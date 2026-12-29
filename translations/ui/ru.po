@@ -1535,7 +1535,7 @@ msgstr "Добавить столбец"
 msgid "Add Curb to Edges"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11734
+#: crates/ui-egui/src/lib.rs:11756
 msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge, or along the whole of a curve. Esc ends."
 msgstr ""
 
@@ -1856,7 +1856,7 @@ msgstr "Добавить семейство в избранное"
 msgid "Add to Group"
 msgstr "Добавить в группу"
 
-#: crates/ui-egui/src/lib.rs:11352
+#: crates/ui-egui/src/lib.rs:11361
 msgid "Add to Group: click a greyed element, or drag a box, to add it to the group. Esc or Add again stops."
 msgstr "Добавление в группу. Выберите серый элемент или выделите элементы рамкой. Esc или повторное нажатие «Добавить» завершает команду."
 
@@ -2171,7 +2171,7 @@ msgstr "Для выравнивания щёлкните на контуре п�
 msgid "Align to Wall"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11297
+#: crates/ui-egui/src/lib.rs:11306
 msgid "Align with True North ({}°)"
 msgstr "Совместить с истинным севером ({}°)"
 
@@ -2197,7 +2197,7 @@ msgstr "Параллельный размер (DI). Выберите парал�
 msgid "Aligned Dimension in 3D"
 msgstr "Параллельный размер в 3D"
 
-#: crates/ui-egui/src/orbit.rs:2554
+#: crates/ui-egui/src/orbit.rs:2563
 msgid "Aligned dimension: {}"
 msgstr "Параллельный размер: {}"
 
@@ -2246,7 +2246,7 @@ msgstr "По выбранным уровням"
 msgid "Aligned to Selected Views"
 msgstr "По выбранным видам"
 
-#: crates/ui-egui/src/orbit.rs:3879
+#: crates/ui-egui/src/orbit.rs:3890
 msgid "Aligned to wall"
 msgstr ""
 
@@ -2734,8 +2734,8 @@ msgid "Angle to true north"
 msgstr "Угол до истинного севера"
 
 #: crates/ui-egui/src/editor/modify.rs:563
-#: crates/ui-egui/src/lib.rs:11259
-#: crates/ui-egui/src/lib.rs:11285
+#: crates/ui-egui/src/lib.rs:11268
+#: crates/ui-egui/src/lib.rs:11294
 #: crates/ui-egui/src/orbit/sweep_edit.rs:493
 #: crates/ui-rune/src/messages.rs:29
 msgid "Angle:"
@@ -2856,7 +2856,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "Перо аннотаций {}"
 
-#: crates/ui-egui/src/orbit.rs:2508
+#: crates/ui-egui/src/orbit.rs:2517
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr "Для условного обозначения откройте лист или плоский вид в диспетчере проекта."
 
@@ -3076,10 +3076,9 @@ msgstr ""
 msgid "Arabic"
 msgstr "Арабские цифры"
 
-#: crates/ui-egui/src/editor/document.rs:907
-#: crates/ui-egui/src/editor/document.rs:949
+#: crates/core/src/schedule.rs:1588
 msgid "Arc"
-msgstr "Дуга"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8722
 #: crates/ui-egui/src/properties.rs:584
@@ -3233,7 +3232,7 @@ msgstr ""
 msgid "Area on the slope"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1138
+#: crates/ui-egui/src/orbit.rs:1147
 msgid "Area {}"
 msgstr "Площадь {}"
 
@@ -4776,7 +4775,7 @@ msgid "Building"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3896
-#: crates/ui-egui/src/orbit.rs:2817
+#: crates/ui-egui/src/orbit.rs:2828
 msgid "Building 3D view…"
 msgstr "Построение 3D-вида…"
 
@@ -5694,7 +5693,7 @@ msgstr "Поиск по имени категории:"
 #: crates/ui-egui/src/editor/dimensions.rs:1254
 #: crates/ui-egui/src/editor/types_dialog.rs:1075
 #: crates/ui-egui/src/editor.rs:2730
-#: crates/ui-egui/src/lib.rs:11026
+#: crates/ui-egui/src/lib.rs:11031
 #: crates/ui-egui/src/table_edit.rs:465
 #: crates/ui-egui/src/table_edit.rs:487
 #: crates/ui-rune/src/family/dialogs/param.rs:198
@@ -5965,7 +5964,7 @@ msgstr "Керамическая плитка"
 
 #: crates/ui-egui/src/editor/line_tool.rs:523
 #: crates/ui-egui/src/editor/sketch.rs:2227
-#: crates/ui-egui/src/lib.rs:11234
+#: crates/ui-egui/src/lib.rs:11243
 #: crates/ui-egui/src/linestyles.rs:520
 #: crates/ui-egui/src/linestyles.rs:540
 #: crates/ui-egui/src/structure.rs:308
@@ -6350,6 +6349,10 @@ msgstr "Выбрать поправки"
 msgid "Choose Amendments…"
 msgstr "Выбрать поправки…"
 
+#: crates/ui-egui/src/tool_views.rs:202
+msgid "Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view."
+msgstr ""
+
 #: crates/ui-egui/src/adaptive_view.rs:1000
 #: crates/ui-rune/src/ui/family/adaptive.rs:490
 msgid "Choose Point and click on the work plane."
@@ -6586,7 +6589,7 @@ msgstr "Очистить поиск"
 msgid "Clearance"
 msgstr "Зазор"
 
-#: crates/ui-egui/src/lib.rs:11591
+#: crates/ui-egui/src/lib.rs:11613
 #: crates/ui-egui/src/sketch.rs:2739
 msgid "Click a base point to measure from."
 msgstr "Укажите начальную точку измерения."
@@ -6603,11 +6606,11 @@ msgstr ""
 msgid "Click a corner of the rectangle."
 msgstr "Укажите угол прямоугольника."
 
-#: crates/ui-egui/src/lib.rs:11604
+#: crates/ui-egui/src/lib.rs:11626
 msgid "Click a corner of the region to export. Esc goes back to Export."
 msgstr "Укажите угол области экспорта. Esc возвращает к экспорту."
 
-#: crates/ui-egui/src/lib.rs:11837
+#: crates/ui-egui/src/lib.rs:11859
 msgid "Click a corner of the shaft opening."
 msgstr "Укажите угол проёма шахты."
 
@@ -6620,23 +6623,23 @@ msgid "Click a face of the model for the work plane. Esc goes back to the dialog
 msgstr "Укажите грань модели для рабочей плоскости. Esc вернёт вас в диалог."
 
 #: crates/ui-egui/src/editor/document.rs:2660
-#: crates/ui-egui/src/lib.rs:11697
+#: crates/ui-egui/src/lib.rs:11719
 msgid "Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."
 msgstr "Выберите грань для окраски материалом с панели параметров. Вращение 3D-вида остаётся доступным."
 
-#: crates/ui-egui/src/lib.rs:11524
+#: crates/ui-egui/src/lib.rs:11546
 msgid "Click a flip arrow to turn it over about its insertion point; Space turns it a quarter round."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11518
+#: crates/ui-egui/src/lib.rs:11540
 msgid "Click a flip arrow, or press Space, to turn it left/right or inside/outside."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11764
+#: crates/ui-egui/src/lib.rs:11786
 msgid "Click a floor or a roof: the spot slope reads how steeply its top falls there, and which way."
 msgstr "Щёлкните по перекрытию или крыше для обозначения величины и направления уклона верхней поверхности."
 
-#: crates/ui-egui/src/lib.rs:11763
+#: crates/ui-egui/src/lib.rs:11785
 msgid "Click a floor, a roof, a stair or a wall: the spot elevation reads the height of its top there."
 msgstr "Щёлкните по перекрытию, крыше, лестнице или стене, чтобы проставить отметку верха в этой точке."
 
@@ -6660,23 +6663,23 @@ msgstr ""
 msgid "Click a found text first"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11747
+#: crates/ui-egui/src/lib.rs:11769
 msgid "Click a framed floor, roof or wall where the callout starts. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11751
+#: crates/ui-egui/src/lib.rs:11773
 msgid "Click a framing member of a framed floor, roof or wall to tag it. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11742
+#: crates/ui-egui/src/lib.rs:11764
 msgid "Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11745
+#: crates/ui-egui/src/lib.rs:11767
 msgid "Click a layer or an element to number it. Tab switches between the layer and the whole element."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11593
+#: crates/ui-egui/src/lib.rs:11615
 msgid "Click a level line in this section or elevation: the pasted elements go onto it. Esc cancels."
 msgstr "Укажите на разрезе или фасаде линию уровня для вставки элементов. Esc — отмена."
 
@@ -6705,7 +6708,7 @@ msgstr "Выберите линию. Shift добавляет к выбору. �
 msgid "Click a line, a wall or a grid to draw along it."
 msgstr "Выберите линию, стену или ось для построения вдоль неё."
 
-#: crates/ui-egui/src/lib.rs:11600
+#: crates/ui-egui/src/lib.rs:11622
 msgid "Click a linked model or a CAD drawing: this project takes its shared coordinates. Esc cancels."
 msgstr "Выберите связанную модель или чертёж САПР, чтобы принять общие координаты. Esc — отмена."
 
@@ -6718,7 +6721,7 @@ msgid "Click a padlock to lock or unlock its length, EQ to make a string's lengt
 msgstr "Замок фиксирует или освобождает длину, EQ уравнивает сегменты цепочки. Метка и значение задаются на панели параметров. Delete удаляет размер."
 
 #: crates/ui-egui/src/editor/document.rs:2658
-#: crates/ui-egui/src/lib.rs:11698
+#: crates/ui-egui/src/lib.rs:11720
 msgid "Click a painted face to take its paint off."
 msgstr "Щёлкните по окрашенной грани, чтобы снять окраску."
 
@@ -6746,23 +6749,23 @@ msgstr "Укажите точку на окружности. Esc — отмен�
 msgid "Click a point the arc passes through. Esc cancels."
 msgstr "Укажите точку на дуге. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11415
+#: crates/ui-egui/src/lib.rs:11424
 msgid "Click a point to mark its height."
 msgstr "Укажите точку для высотной отметки."
 
-#: crates/ui-egui/src/lib.rs:11439
+#: crates/ui-egui/src/lib.rs:11448
 msgid "Click a point, a corner or an edge to select it (Shift adds), then type its height or drag its arrows; Delete removes it."
 msgstr "Выберите точку, угол или ребро, затем введите высоту или перетащите стрелки. Shift добавляет к выделению, Delete удаляет."
 
-#: crates/ui-egui/src/lib.rs:11871
+#: crates/ui-egui/src/lib.rs:11893
 msgid "Click a point, a corner or an edge to select it (Shift adds), then type its height; drag a point to move it; Delete removes it."
 msgstr "Выберите точку, угол или ребро и введите высоту. Перетаскивание перемещает точку, Shift добавляет к выделению, Delete удаляет."
 
-#: crates/ui-egui/src/lib.rs:11635
+#: crates/ui-egui/src/lib.rs:11657
 msgid "Click a polyline or a spline where a vertex goes."
 msgstr "Укажите место новой вершины на полилинии или сплайне."
 
-#: crates/ui-egui/src/lib.rs:11636
+#: crates/ui-egui/src/lib.rs:11658
 msgid "Click a polyline's corner or a spline's point to take it out."
 msgstr "Для удаления укажите угол полилинии или точку сплайна."
 
@@ -6792,7 +6795,7 @@ msgstr "Выберите опорную плоскость, опорную ли�
 msgid "Click a reference plane, a reference line or a form's edge: a line of the path along it."
 msgstr "Выберите опорную плоскость, опорную линию или ребро формы, чтобы провести вдоль них траекторию."
 
-#: crates/ui-egui/src/lib.rs:11499
+#: crates/ui-egui/src/lib.rs:11521
 msgid "Click a reference to add it, or one it has to take it out. Tab steps through them."
 msgstr ""
 
@@ -6800,7 +6803,7 @@ msgstr ""
 msgid "Click a roof's gutter to run a downspout from it."
 msgstr "Щёлкните жёлоб крыши, чтобы провести от него водосточную трубу."
 
-#: crates/ui-egui/src/lib.rs:11826
+#: crates/ui-egui/src/lib.rs:11848
 msgid "Click a roof's slope where the dormer's front wall goes, across the slope."
 msgstr "Укажите на скате крыши положение передней стенки слухового окна поперёк ската."
 
@@ -6809,40 +6812,40 @@ msgstr "Укажите на скате крыши положение перед�
 msgid "Click a second point away from the first"
 msgstr "Укажите вторую точку на расстоянии от первой"
 
-#: crates/ui-egui/src/lib.rs:11502
+#: crates/ui-egui/src/lib.rs:11524
 msgid "Click a sheet to place a TextTable, then edit its Markdown table."
 msgstr "Укажите на листе место для TextTable, затем отредактируйте таблицу Markdown."
 
-#: crates/ui-egui/src/lib.rs:11512
+#: crates/ui-egui/src/lib.rs:11534
 msgid "Click a sheet to place a legend of a category's types."
 msgstr "Укажите на листе место для легенды типов категории."
 
-#: crates/ui-egui/src/lib.rs:11516
+#: crates/ui-egui/src/lib.rs:11538
 msgid "Click a sheet to place a numbered note block."
 msgstr "Укажите на листе место для нумерованной ведомости примечаний."
 
-#: crates/ui-egui/src/lib.rs:11817
+#: crates/ui-egui/src/lib.rs:11839
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Выберите лестницу или пандус для ограждений по обеим сторонам либо укажите начало траектории."
 
-#: crates/ui-egui/src/lib.rs:11566
+#: crates/ui-egui/src/lib.rs:11588
 msgid "Click a straight line, a wall or a grid: the new line runs along it, beside it by the Offset."
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:6225
-#: crates/ui-egui/src/lib.rs:11767
+#: crates/ui-egui/src/lib.rs:11789
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
 msgstr "Выберите прямую стену, линию или ребро плиты, на которое будет направлен фасад."
 
-#: crates/ui-egui/src/lib.rs:11589
+#: crates/ui-egui/src/lib.rs:11611
 msgid "Click a stretch of a grid line in a section, an elevation or the 3D view to take it off or put it back. Esc ends."
 msgstr "На разрезе, фасаде или 3D-виде щёлкните сегмент сетки, чтобы убрать или вернуть его. Esc — завершить."
 
-#: crates/ui-egui/src/lib.rs:11388
+#: crates/ui-egui/src/lib.rs:11397
 msgid "Click a view on the sheet to select it, drag it to move it, double-click it to open it."
 msgstr "Щёлкните по виду на листе для выбора, перетащите для перемещения или дважды щёлкните для открытия."
 
-#: crates/ui-egui/src/lib.rs:11637
+#: crates/ui-egui/src/lib.rs:11659
 msgid "Click a wall or a line where to split it."
 msgstr "Укажите точку разделения стены или линии."
 
@@ -6850,27 +6853,27 @@ msgstr "Укажите точку разделения стены или лин�
 msgid "Click a wall to add the sweep to it, or one that has it to take it off."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/openings.rs:120
+#: crates/ui-egui/src/orbit/openings.rs:232
 msgid "Click a wall to place it."
 msgstr "Укажите место на стене."
 
-#: crates/ui-egui/src/lib.rs:11545
+#: crates/ui-egui/src/lib.rs:11567
 msgid "Click a wall to place the door. Space flips it left/right; the pointer's side of the wall sets which side it opens to."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11541
+#: crates/ui-egui/src/lib.rs:11563
 msgid "Click a wall to place the door; the pointer's side of the wall sets which side it opens to."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11550
+#: crates/ui-egui/src/lib.rs:11572
 msgid "Click a wall to place the window. Space flips its face, then left/right too; the pointer's side sets which face is out."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11554
+#: crates/ui-egui/src/lib.rs:11576
 msgid "Click a wall to place the window. Space flips its face; the pointer's side sets which face is out."
 msgstr "Укажите место окна на стене. Курсор задаёт наружную сторону окна, пробел меняет ориентацию."
 
-#: crates/ui-egui/src/lib.rs:11507
+#: crates/ui-egui/src/lib.rs:11529
 msgid "Click a wall to run the sweep along it at the same height, or a wall that has it to take it off. Esc ends."
 msgstr ""
 
@@ -6886,11 +6889,11 @@ msgstr ""
 msgid "Click a wall, a grid, a reference plane, a line (a polyline, an arc or a spline) or a run to follow. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11483
+#: crates/ui-egui/src/lib.rs:11505
 msgid "Click a wall, a line or a grid to mirror about."
 msgstr "Выберите в качестве оси симметрии стену, линию или координационную ось."
 
-#: crates/ui-egui/src/lib.rs:11574
+#: crates/ui-egui/src/lib.rs:11596
 msgid "Click a wall: the blue strip is where its area line goes. Space turns it to the other side, Tab takes the walls joined to it too; Esc ends."
 msgstr ""
 
@@ -6902,7 +6905,7 @@ msgstr ""
 msgid "Click along the rows: how far apart they are. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11510
+#: crates/ui-egui/src/lib.rs:11532
 msgid "Click an eave of the roof to add it to the fascia, or one it runs on to take it off. Esc ends."
 msgstr ""
 
@@ -6922,19 +6925,19 @@ msgstr ""
 msgid "Click an edge of a hardscape, a floor or a toposolid to stand a curb along it"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11827
+#: crates/ui-egui/src/lib.rs:11849
 msgid "Click an edge of a roof's footprint: it raises a slope again."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11829
+#: crates/ui-egui/src/lib.rs:11851
 msgid "Click an edge of a roof's footprint: it raises no slope, a gable's end or a shed's high edge."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11853
+#: crates/ui-egui/src/lib.rs:11875
 msgid "Click an edge of the ceiling: it rises from there at the Options Bar's slope. Click one that slopes to pick it. Esc or Finish leaves Edit Slopes."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11693
+#: crates/ui-egui/src/lib.rs:11715
 msgid "Click an edge to draw it in the line style in the Options Bar; <By Category> puts it back."
 msgstr "Выберите ребро, чтобы назначить стиль линии с панели параметров. «<По категории>» вернёт исходный стиль."
 
@@ -6942,19 +6945,19 @@ msgstr "Выберите ребро, чтобы назначить стиль л
 msgid "Click an edge to take the curb along it away"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11417
+#: crates/ui-egui/src/lib.rs:11426
 msgid "Click an element the view sees to tag it here, its tag where you click, with the field in Label."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11746
+#: crates/ui-egui/src/lib.rs:11768
 msgid "Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."
 msgstr "Выберите элемент, чтобы указать его тип, марку двери или окна либо поле из настройки «Метка»."
 
-#: crates/ui-egui/src/lib.rs:11692
+#: crates/ui-egui/src/lib.rs:11714
 msgid "Click an element to take it down in the view's phase; click it again to take it back."
 msgstr "Щёлкните по элементу для сноса на стадии текущего вида. Повторный щелчок отменяет снос."
 
-#: crates/ui-egui/src/lib.rs:11504
+#: crates/ui-egui/src/lib.rs:11526
 msgid "Click an end of the sweep: Return turns it back into the wall at the Angle, Straight Cut stops it square. Esc ends."
 msgstr ""
 
@@ -6992,11 +6995,11 @@ msgstr ""
 msgid "Click each edge whose curb goes away. Esc ends."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11633
+#: crates/ui-egui/src/lib.rs:11655
 msgid "Click each line to trim or extend to it, on the part to keep; Esc picks another boundary."
 msgstr "Для обрезки или удлинения до границы укажите сохраняемую часть каждой линии. Esc позволяет выбрать другую границу."
 
-#: crates/ui-egui/src/lib.rs:11824
+#: crates/ui-egui/src/lib.rs:11846
 msgid "Click how far across the roof is swept, to either side of the line. Esc cancels."
 msgstr "Укажите глубину выдавливания крыши по любую сторону линии. Esc — отмена."
 
@@ -7012,7 +7015,7 @@ msgstr "Укажите конец второй оси. Esc — отмена."
 msgid "Click how far the items reach: as many go as fit. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11514
+#: crates/ui-egui/src/lib.rs:11536
 msgid "Click in a drafting view to place the front elevation of the door or window chosen in the Options Bar."
 msgstr ""
 
@@ -7024,27 +7027,27 @@ msgstr ""
 msgid "Click in the plan to place it. Its settings are on the Options Bar."
 msgstr "Укажите место на плане. Настройки доступны на панели параметров."
 
-#: crates/ui-egui/src/lib.rs:11563
+#: crates/ui-egui/src/lib.rs:11585
 msgid "Click in the plan to sketch the soffit's boundary."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11572
+#: crates/ui-egui/src/lib.rs:11594
 msgid "Click inside a loop of area lines to place the area. Esc ends."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11832
+#: crates/ui-egui/src/lib.rs:11854
 msgid "Click inside a room: a ceiling out to its walls' faces, as high as the Options Bar says."
 msgstr "Щёлкните внутри помещения, чтобы создать потолок до граней стен на высоте, указанной на панели параметров."
 
-#: crates/ui-egui/src/lib.rs:11831
+#: crates/ui-egui/src/lib.rs:11853
 msgid "Click inside the walls to floor them: the slab runs under their outline, its top at the level."
 msgstr "Щёлкните внутри контура стен, чтобы создать под ними плиту перекрытия. Верх плиты совпадёт с уровнем."
 
-#: crates/ui-egui/src/lib.rs:11819
+#: crates/ui-egui/src/lib.rs:11841
 msgid "Click inside the walls to roof them, on the level above: the overhang runs past their faces."
 msgstr "Щёлкните внутри стен, чтобы построить крышу на следующем уровне. Свес выступит за грани стен."
 
-#: crates/ui-egui/src/lib.rs:11564
+#: crates/ui-egui/src/lib.rs:11586
 msgid "Click inside walls to place a room; the outline shows the room you'd get."
 msgstr "Щёлкните внутри стен для размещения помещения. Контур показывает его будущие границы."
 
@@ -7052,19 +7055,19 @@ msgstr "Щёлкните внутри стен для размещения по�
 msgid "Click inside walls to place the room picked here, then the next one not placed yet"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11713
+#: crates/ui-egui/src/lib.rs:11735
 msgid "Click its end: each contour it crosses reads its elevation. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11711
+#: crates/ui-egui/src/lib.rs:11733
 msgid "Click its end: its length and angle read beside it. Esc cancels."
 msgstr "Укажите конечную точку. Длина и угол показаны рядом. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11868
+#: crates/ui-egui/src/lib.rs:11890
 msgid "Click its head: the floor rises toward it at the Options Bar's slope. Esc cancels."
 msgstr "Укажите конец стрелки. Перекрытие поднимется в этом направлении с заданным уклоном. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11865
+#: crates/ui-egui/src/lib.rs:11887
 msgid "Click its head: the soffit rises toward it at the Options Bar's slope. Esc cancels."
 msgstr ""
 
@@ -7076,15 +7079,15 @@ msgstr "Укажите следующую контрольную точку. Ent
 msgid "Click its next point; Enter finishes it, the first point again closes it. Esc cancels."
 msgstr "Укажите следующую точку. Enter — завершить, первая точка — замкнуть, Esc — отменить."
 
-#: crates/ui-egui/src/lib.rs:11849
+#: crates/ui-egui/src/lib.rs:11871
 msgid "Click its next point; Enter finishes it, the first point again closes it; Tab steps length and angle; Backspace or Ctrl+Z takes back the last point and line; Q pins a guide. Esc cancels."
 msgstr "Укажите следующую точку. Enter — завершить, первая точка — замкнуть. Tab переключает длину и угол. Backspace или Ctrl+Z удаляет последний сегмент. Q фиксирует направляющую. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11834
+#: crates/ui-egui/src/lib.rs:11856
 msgid "Click its opposite corner. Edit Boundary redraws it in any shape."
 msgstr "Укажите противоположный угол. Команда «Изменить границу» позволит задать любую форму."
 
-#: crates/ui-egui/src/lib.rs:11485
+#: crates/ui-egui/src/lib.rs:11507
 msgid "Click its second point: the selection shows how it would mirror."
 msgstr "Укажите вторую точку оси. Предпросмотр показывает отражение выбранных элементов."
 
@@ -7096,20 +7099,20 @@ msgstr "Выберите пересекающиеся опорные линии,
 msgid "Click near an end of the selected sweep."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11371
-#: crates/ui-egui/src/lib.rs:11890
+#: crates/ui-egui/src/lib.rs:11380
+#: crates/ui-egui/src/lib.rs:11912
 msgid "Click on Bottom Left Corner"
 msgstr "Укажите левый нижний угол"
 
-#: crates/ui-egui/src/lib.rs:11372
+#: crates/ui-egui/src/lib.rs:11381
 msgid "Click on Top Right Corner"
 msgstr "Укажите правый верхний угол"
 
-#: crates/ui-egui/src/lib.rs:11586
+#: crates/ui-egui/src/lib.rs:11608
 msgid "Click on the curtain wall in a section, an elevation or the 3D view to place a horizontal grid. Esc ends."
 msgstr "На разрезе, фасаде или 3D-виде укажите место горизонтальной линии сетки витража. Esc — завершить."
 
-#: crates/ui-egui/src/lib.rs:11583
+#: crates/ui-egui/src/lib.rs:11605
 msgid "Click on the curtain wall to place a vertical grid. Esc ends."
 msgstr "Укажите место вертикальной линии сетки витража. Esc — завершить."
 
@@ -7121,11 +7124,11 @@ msgstr ""
 msgid "Click on the model: a point of its surface."
 msgstr "Щёлкните модель, чтобы указать точку на её поверхности."
 
-#: crates/ui-egui/src/lib.rs:11878
+#: crates/ui-egui/src/lib.rs:11900
 msgid "Click on the top to add a point at the Options Bar's elevation, or click a point of its shape to remove it."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11875
+#: crates/ui-egui/src/lib.rs:11897
 msgid "Click on the top: a point there, the Options Bar's offset over the surface, or at its Absolute elevation."
 msgstr "Укажите точку на верхней поверхности. Задайте на панели параметров смещение от поверхности или абсолютную отметку."
 
@@ -7136,15 +7139,15 @@ msgstr "Для создания опорной точки щёлкните на 
 
 #: crates/ui-egui/src/clipboard.rs:460
 #: crates/ui-egui/src/clipboard.rs:608
-#: crates/ui-egui/src/lib.rs:11447
+#: crates/ui-egui/src/lib.rs:11456
 msgid "Click on the work plane where the pasted elements go. Esc cancels."
 msgstr "Укажите точку вставки на рабочей плоскости. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11835
+#: crates/ui-egui/src/lib.rs:11857
 msgid "Click one corner of the fragment to call out."
 msgstr "Укажите угол выносного фрагмента."
 
-#: crates/ui-egui/src/lib.rs:11833
+#: crates/ui-egui/src/lib.rs:11855
 msgid "Click one corner of the scope box."
 msgstr "Укажите угол области видимости."
 
@@ -7156,7 +7159,7 @@ msgstr "Укажите один конец оси."
 msgid "Click parallel reference planes, extrusion ends or lines of forms, then click where the dimension goes."
 msgstr "Выберите параллельные опорные плоскости, торцы выдавливания или линии форм и укажите место размера."
 
-#: crates/ui-egui/src/lib.rs:11444
+#: crates/ui-egui/src/lib.rs:11453
 msgid "Click points along what to measure: each length and the total read beside them. Click the first point again to close it and read its area; Enter ends the chain, Esc clears it."
 msgstr "Укажите точки измерения. Рядом показаны длины отрезков и общая длина. Щёлкните первую точку для расчёта площади. Enter завершает цепочку, Esc очищает её."
 
@@ -7180,11 +7183,11 @@ msgstr "Укажите центр дуги."
 msgid "Click the axis' second point away from its first."
 msgstr "Вторая точка оси должна отличаться от первой."
 
-#: crates/ui-egui/src/lib.rs:11474
+#: crates/ui-egui/src/lib.rs:11496
 msgid "Click the base point on the model. Turned to a side with the triad, points go up and down as well as along."
 msgstr "Укажите базовую точку на модели. На боковом виде, выбранном с помощью триады, точки можно перемещать и по вертикали."
 
-#: crates/ui-egui/src/lib.rs:11596
+#: crates/ui-egui/src/lib.rs:11618
 #: crates/ui-egui/src/sketch.rs:2742
 msgid "Click the centre of rotation."
 msgstr "Укажите центр вращения."
@@ -7193,15 +7196,15 @@ msgstr "Укажите центр вращения."
 msgid "Click the centre the items turn round. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11599
+#: crates/ui-egui/src/lib.rs:11621
 msgid "Click the centre the model turns about."
 msgstr "Укажите центр поворота модели."
 
-#: crates/ui-egui/src/lib.rs:11801
+#: crates/ui-egui/src/lib.rs:11823
 msgid "Click the centre the ramp winds round."
 msgstr "Укажите центр поворота пандуса."
 
-#: crates/ui-egui/src/lib.rs:11782
+#: crates/ui-egui/src/lib.rs:11804
 msgid "Click the centre the spiral stair winds about."
 msgstr "Укажите центр винтовой лестницы."
 
@@ -7225,7 +7228,7 @@ msgstr "Укажите конец линии. Дуга продолжит её �
 msgid "Click the end of its first axis."
 msgstr "Укажите конец первой оси."
 
-#: crates/ui-egui/src/lib.rs:11598
+#: crates/ui-egui/src/lib.rs:11620
 #: crates/ui-egui/src/sketch.rs:2744
 msgid "Click the end of the angle. Esc cancels."
 msgstr "Укажите конечную точку угла. Esc — отмена."
@@ -7234,15 +7237,15 @@ msgstr "Укажите конечную точку угла. Esc — отмен�
 msgid "Click the end of the angle: the items turn that far. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11615
+#: crates/ui-egui/src/lib.rs:11637
 msgid "Click the end of the angle: the model turns, and true north with it, so nothing moves in the world. Esc cancels."
 msgstr "Укажите конечную точку угла. Модель повернётся вместе с истинным севером, сохранив мировые координаты. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11482
+#: crates/ui-egui/src/lib.rs:11504
 msgid "Click the end of the angle: the selection shows how it would turn."
 msgstr "Укажите конец угла. Предпросмотр показывает поворот выделения."
 
-#: crates/ui-egui/src/lib.rs:11625
+#: crates/ui-egui/src/lib.rs:11647
 #: crates/ui-egui/src/sketch.rs:2747
 msgid "Click the end of the mirror axis."
 msgstr "Укажите конец оси отражения."
@@ -7251,11 +7254,15 @@ msgstr "Укажите конец оси отражения."
 msgid "Click the end of the run. Esc stops the chain."
 msgstr "Укажите конец участка. Esc завершает цепочку."
 
-#: crates/ui-egui/src/lib.rs:11841
+#: crates/ui-egui/src/lib.rs:11493
+msgid "Click the face of a wall, a floor, a ceiling or a roof to place it there."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11863
 msgid "Click the first corner of the mass's footprint."
 msgstr "Укажите первый угол основания формы."
 
-#: crates/ui-egui/src/lib.rs:11881
+#: crates/ui-egui/src/lib.rs:11903
 msgid "Click the first point of the toposolid at the Options Bar's elevation; a second click, then Esc, cancels."
 msgstr ""
 
@@ -7263,15 +7270,15 @@ msgstr ""
 msgid "Click the first point the spline passes through."
 msgstr "Укажите первую точку, через которую пройдёт сплайн."
 
-#: crates/ui-egui/src/lib.rs:11620
+#: crates/ui-egui/src/lib.rs:11642
 msgid "Click the first point, the one that stays. Esc cancels."
 msgstr "Укажите первую неподвижную точку. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11842
+#: crates/ui-egui/src/lib.rs:11864
 msgid "Click the footprint's next corner. Esc cancels."
 msgstr "Укажите следующий угол контура. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11836
+#: crates/ui-egui/src/lib.rs:11858
 msgid "Click the fragment's opposite corner; the callout is made at the Options Bar's scale."
 msgstr "Укажите противоположный угол фрагмента. Масштаб нового вида задаётся на панели параметров."
 
@@ -7287,7 +7294,7 @@ msgstr "Укажите начало и конец элемента каркас�
 msgid "Click the framing member's start; its role and section are the Options Bar's."
 msgstr "Укажите начало элемента каркаса. Назначение и сечение задаются на панели параметров."
 
-#: crates/ui-egui/src/lib.rs:11778
+#: crates/ui-egui/src/lib.rs:11800
 msgid "Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels."
 msgstr "Укажите левый край следующего подступенка по ходу подъёма. Enter создаст лестницу, Esc отменит действие."
 
@@ -7295,11 +7302,11 @@ msgstr "Укажите левый край следующего подступе
 msgid "Click the line of the sketch that moves onto it; its padlock locks them."
 msgstr "Выберите перемещаемую линию эскиза. Замок фиксирует выравнивание."
 
-#: crates/ui-egui/src/lib.rs:11631
+#: crates/ui-egui/src/lib.rs:11653
 msgid "Click the line to trim or extend to it, on the part to keep."
 msgstr "Укажите сохраняемую часть линии для обрезки или удлинения до границы."
 
-#: crates/ui-egui/src/lib.rs:11822
+#: crates/ui-egui/src/lib.rs:11844
 msgid "Click the line's end: the profile rises from it at the Options Bar's slope."
 msgstr "Укажите конец линии. От него профиль поднимается с уклоном, заданным на панели параметров."
 
@@ -7307,7 +7314,7 @@ msgstr "Укажите конец линии. От него профиль по�
 msgid "Click the line's end; the next starts there. The first point again closes the loop; Esc stops."
 msgstr "Укажите конец линии. Там начнётся следующая линия. Щёлкните первую точку, чтобы замкнуть контур. Esc завершает построение."
 
-#: crates/ui-egui/src/lib.rs:11576
+#: crates/ui-egui/src/lib.rs:11598
 msgid "Click the line's next point; each click places a line. Esc ends the chain."
 msgstr "Укажите следующую точку линии. Каждый щелчок создаёт отрезок. Esc завершает цепочку."
 
@@ -7315,15 +7322,15 @@ msgstr "Укажите следующую точку линии. Каждый щ
 msgid "Click the main roof, the one to cut."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11804
+#: crates/ui-egui/src/lib.rs:11826
 msgid "Click the middle of its foot: it winds round the centre from there until it reaches its top."
 msgstr "Укажите середину основания. Отсюда начнётся подъём по спирали вокруг центра."
 
-#: crates/ui-egui/src/lib.rs:11484
+#: crates/ui-egui/src/lib.rs:11506
 msgid "Click the mirror axis's first point on the model."
 msgstr "Укажите первую точку оси отражения на модели."
 
-#: crates/ui-egui/src/lib.rs:11843
+#: crates/ui-egui/src/lib.rs:11865
 msgid "Click the next corner; Enter, or the first corner again, finishes the mass. Esc cancels."
 msgstr "Укажите следующий угол. Enter или щелчок по первому углу завершит форму. Esc — отмена."
 
@@ -7335,11 +7342,11 @@ msgstr "Укажите следующую точку на кривой. Enter �
 msgid "Click the next point. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11884
+#: crates/ui-egui/src/lib.rs:11906
 msgid "Click the next point. Finish Edit Mode makes the toposolid; Esc takes back the last point, then cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11533
+#: crates/ui-egui/src/lib.rs:11555
 msgid "Click the next point; Enter or Esc ends the chain, Shift keeps it square. Tab steps length and angle, or the wall's lines; Backspace or Ctrl+Z takes back the last point and wall; Q pins a guide."
 msgstr "Укажите следующую точку. Enter или Esc завершает цепочку, Shift задаёт прямой угол. Tab переключает длину, угол или линии стены. Backspace или Ctrl+Z отменяет последний сегмент. Q фиксирует направляющую."
 
@@ -7356,7 +7363,7 @@ msgstr "Укажите следующую точку профиля. Остав�
 msgid "Click the opposite corner. Esc cancels."
 msgstr "Укажите противоположный угол. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11839
+#: crates/ui-egui/src/lib.rs:11861
 msgid "Click the opposite corner: the shaft cuts the floors, ceilings and roofs up to its top. Esc cancels."
 msgstr "Укажите противоположный угол. Шахта прорежет перекрытия, потолки и крыши до своей верхней границы. Esc отменяет действие."
 
@@ -7368,15 +7375,15 @@ msgstr "Укажите второй конец."
 msgid "Click the other walls, then the sloped lines where the two roofs meet, and the main roof's eave if the dormer breaks through it."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11818
+#: crates/ui-egui/src/lib.rs:11840
 msgid "Click the path's next point. Enter finishes, Esc cancels."
 msgstr "Укажите следующую точку пути. Enter — завершить, Esc — отменить."
 
-#: crates/ui-egui/src/lib.rs:11535
+#: crates/ui-egui/src/lib.rs:11557
 msgid "Click the pipe, duct, cable tray or conduit to join the component into."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11744
+#: crates/ui-egui/src/lib.rs:11766
 msgid "Click the place the note is about."
 msgstr ""
 
@@ -7388,15 +7395,15 @@ msgstr "Укажите центр поворота в пересечении п�
 msgid "Click the point that stays, then a second point; type the length between them, and the second goes to it."
 msgstr "Укажите неподвижную точку, затем вторую точку и введите расстояние между ними. Вторая точка переместится на это расстояние."
 
-#: crates/ui-egui/src/lib.rs:11619
+#: crates/ui-egui/src/lib.rs:11641
 msgid "Click the point that stays: the selection grows or shrinks about it. Esc cancels."
 msgstr "Укажите неподвижную точку масштабирования выбранных элементов. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11608
+#: crates/ui-egui/src/lib.rs:11630
 msgid "Click the point the shared coordinates typed are at: it snaps, and a wall's corner is its bottom, a slab's its top. Esc goes back."
 msgstr "Укажите точку с введёнными общими координатами. Привязка в углу стены идёт по низу, в углу плиты — по верху. Esc — назад."
 
-#: crates/ui-egui/src/lib.rs:11601
+#: crates/ui-egui/src/lib.rs:11623
 msgid "Click the point the spot coordinate reads; it snaps."
 msgstr "Укажите точку для координатной отметки. Действуют привязки."
 
@@ -7417,43 +7424,43 @@ msgstr "Выберите ориентир для выравнивания."
 msgid "Click the reference to align to: a reference plane, a reference line or a line."
 msgstr "Выберите ориентир для выравнивания — опорную плоскость, опорную или обычную линию."
 
-#: crates/ui-egui/src/lib.rs:11605
+#: crates/ui-egui/src/lib.rs:11627
 msgid "Click the region's opposite corner. Esc goes back to Export."
 msgstr "Укажите противоположный угол области. Esc возвращает к экспорту."
 
-#: crates/ui-egui/src/lib.rs:11780
+#: crates/ui-egui/src/lib.rs:11802
 msgid "Click the right end of this riser."
 msgstr "Укажите правый конец подступенка."
 
-#: crates/ui-egui/src/lib.rs:11537
+#: crates/ui-egui/src/lib.rs:11559
 msgid "Click the roof this one runs into. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11710
+#: crates/ui-egui/src/lib.rs:11732
 msgid "Click the ruler's start: points snap as they do drawing."
 msgstr "Укажите начало измерения. Действуют те же привязки, что и при построении."
 
-#: crates/ui-egui/src/lib.rs:11621
+#: crates/ui-egui/src/lib.rs:11643
 msgid "Click the second point: then type the length between them. Esc cancels."
 msgstr "Укажите вторую точку, затем введите расстояние между точками. Esc отменяет действие."
 
-#: crates/ui-egui/src/lib.rs:11766
+#: crates/ui-egui/src/lib.rs:11788
 msgid "Click the section's end."
 msgstr "Укажите конец разреза."
 
-#: crates/ui-egui/src/lib.rs:11765
+#: crates/ui-egui/src/lib.rs:11787
 msgid "Click the section's start: it looks to the left of the line you draw."
 msgstr "Укажите начало разреза. Взгляд направлен влево от проводимой линии."
 
-#: crates/ui-egui/src/lib.rs:11568
+#: crates/ui-egui/src/lib.rs:11590
 msgid "Click the separation line's start."
 msgstr "Укажите начало линии разделения."
 
-#: crates/ui-egui/src/lib.rs:11867
+#: crates/ui-egui/src/lib.rs:11889
 msgid "Click the slope arrow's tail: where the floor's top stays at its height offset."
 msgstr "Укажите начало стрелки уклона. Здесь верх перекрытия сохранит заданное смещение по высоте."
 
-#: crates/ui-egui/src/lib.rs:11862
+#: crates/ui-egui/src/lib.rs:11884
 msgid "Click the slope arrow's tail: where the soffit's underside stays at its height offset."
 msgstr ""
 
@@ -7465,11 +7472,11 @@ msgstr "Укажите первую управляющую точку сплай
 msgid "Click the spline's points; Enter or a double click ends it, and its first point again closes it."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11480
+#: crates/ui-egui/src/lib.rs:11502
 msgid "Click the start of the angle on the model, about the centre shown."
 msgstr "Укажите начало угла на модели относительно показанного центра."
 
-#: crates/ui-egui/src/lib.rs:11597
+#: crates/ui-egui/src/lib.rs:11619
 #: crates/ui-egui/src/sketch.rs:2743
 msgid "Click the start of the angle, or type an angle and press Enter."
 msgstr "Укажите начало угла или введите угол и нажмите Enter."
@@ -7478,11 +7485,11 @@ msgstr "Укажите начало угла или введите угол и �
 msgid "Click the start of the angle. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11820
+#: crates/ui-egui/src/lib.rs:11842
 msgid "Click the start of the line the roof's profile runs along."
 msgstr "Укажите начало линии, вдоль которой проходит профиль крыши."
 
-#: crates/ui-egui/src/lib.rs:11624
+#: crates/ui-egui/src/lib.rs:11646
 #: crates/ui-egui/src/sketch.rs:2746
 msgid "Click the start of the mirror axis."
 msgstr "Укажите начало оси отражения."
@@ -7519,23 +7526,23 @@ msgstr ""
 msgid "Click to define location line"
 msgstr "Щёлкните, чтобы задать линию привязки"
 
-#: crates/ui-egui/src/lib.rs:11579
+#: crates/ui-egui/src/lib.rs:11601
 msgid "Click to enter the grid's end point."
 msgstr "Укажите конечную точку оси."
 
-#: crates/ui-egui/src/lib.rs:11578
+#: crates/ui-egui/src/lib.rs:11600
 msgid "Click to enter the grid's start point."
 msgstr "Укажите начальную точку оси."
 
-#: crates/ui-egui/src/lib.rs:11581
+#: crates/ui-egui/src/lib.rs:11603
 msgid "Click to enter the reference plane's end point."
 msgstr "Укажите конец опорной плоскости."
 
-#: crates/ui-egui/src/lib.rs:11580
+#: crates/ui-egui/src/lib.rs:11602
 msgid "Click to enter the reference plane's start point."
 msgstr "Укажите начало опорной плоскости."
 
-#: crates/ui-egui/src/lib.rs:11531
+#: crates/ui-egui/src/lib.rs:11553
 msgid "Click to enter the wall's start point; Q pins a guide there."
 msgstr "Укажите начало стены. Q фиксирует направляющую в этой точке."
 
@@ -7543,7 +7550,7 @@ msgstr "Укажите начало стены. Q фиксирует напра�
 msgid "Click to lock to {}"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11770
+#: crates/ui-egui/src/lib.rs:11792
 msgid "Click to place a column, as high as the Options Bar says."
 msgstr "Укажите место колонны. Высота задаётся на панели параметров."
 
@@ -7559,11 +7566,11 @@ msgstr "Укажите место отдельно стоящего фундам
 msgid "Click to see which rules, and what would bring it inside them"
 msgstr "Щёлкните, чтобы увидеть нарушенные требования и способы их выполнить"
 
-#: crates/ui-egui/src/lib.rs:11528
+#: crates/ui-egui/src/lib.rs:11550
 msgid "Click to select the tag, Tab for the room it names."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11391
+#: crates/ui-egui/src/lib.rs:11400
 msgid "Click to select what the view cuts or sees; the middle button pans, the wheel zooms."
 msgstr "Щёлкните для выбора видимых и рассечённых объектов. Средняя кнопка перемещает вид, колесо меняет масштаб."
 
@@ -7571,7 +7578,7 @@ msgstr "Щёлкните для выбора видимых и рассечён�
 msgid "Click to select, Ctrl adds; drag a box to select (left to right what is inside it, right to left what it touches); drag a point or a gizmo arrow to move it; Shift and the middle button orbit."
 msgstr "Щёлкните для выбора, Ctrl добавляет. Рамка слева направо выделяет всё внутри, справа налево — всё пересечённое. Перетащите точку или стрелку для перемещения. Shift и средняя кнопка вращают вид."
 
-#: crates/ui-egui/src/lib.rs:11530
+#: crates/ui-egui/src/lib.rs:11552
 msgid "Click to select, Tab for what's underneath, Ctrl adds, Shift takes away; drag to box or to move."
 msgstr "Щёлкните для выбора. Tab перебирает элементы под курсором, Ctrl добавляет, Shift исключает. Перетащите для выделения рамкой или перемещения."
 
@@ -7579,7 +7586,7 @@ msgstr "Щёлкните для выбора. Tab перебирает элем�
 msgid "Click to select, Tab for what's underneath, Ctrl adds; box: left to right inside, right to left touching; drag a point or arrow to move; Shift+middle orbits."
 msgstr "Щёлкните для выбора. Tab перебирает элементы, Ctrl добавляет. Рамка вправо выбирает объекты внутри, влево — пересечённые. Перетащите точку или стрелку. Shift и средняя кнопка вращают вид."
 
-#: crates/ui-egui/src/lib.rs:11384
+#: crates/ui-egui/src/lib.rs:11393
 msgid "Click to select, drag a box to select several. Shift and the middle button orbit, the middle button pans, the wheel zooms. Alt (Option on a Mac) and the left button stand in for the middle one."
 msgstr "Выберите элемент щелчком или несколько рамкой. Shift и средняя кнопка вращают вид, средняя кнопка сдвигает его, колесо меняет масштаб. Alt (Option на Mac) и левая кнопка заменяют среднюю."
 
@@ -7617,7 +7624,7 @@ msgstr "Выберите стены на виде. Команда «Начерт
 msgid "Click what moves onto it."
 msgstr "Выберите перемещаемый объект."
 
-#: crates/ui-egui/src/lib.rs:11769
+#: crates/ui-egui/src/lib.rs:11791
 msgid "Click what the camera looks at; its eye and target heights are the Options Bar's."
 msgstr "Укажите цель камеры. Высоты камеры и цели задаются на панели параметров."
 
@@ -7625,15 +7632,15 @@ msgstr "Укажите цель камеры. Высоты камеры и це�
 msgid "Click where a corner goes. Esc cancels."
 msgstr "Укажите положение угла. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11739
+#: crates/ui-egui/src/lib.rs:11761
 msgid "Click where it ends: the ground between is made one straight grade. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11696
+#: crates/ui-egui/src/lib.rs:11718
 msgid "Click where it ends: the group repeats along the line every spacing."
 msgstr "Укажите конец участка. Группа повторится вдоль линии с заданным шагом."
 
-#: crates/ui-egui/src/lib.rs:11887
+#: crates/ui-egui/src/lib.rs:11909
 msgid "Click where it ends: the top folds along it. Esc cancels."
 msgstr "Укажите конец линии сгиба верхней части. Esc — отмена."
 
@@ -7642,11 +7649,11 @@ msgstr "Укажите конец линии сгиба верхней част�
 msgid "Click where it goes."
 msgstr "Укажите место размещения."
 
-#: crates/ui-egui/src/lib.rs:11785
+#: crates/ui-egui/src/lib.rs:11807
 msgid "Click where it starts: the middle of its first riser. Esc cancels."
 msgstr "Укажите начало в середине первого подступенка. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11602
+#: crates/ui-egui/src/lib.rs:11624
 msgid "Click where its leader ends. Esc cancels."
 msgstr "Укажите конец выноски. Esc — отмена."
 
@@ -7655,7 +7662,7 @@ msgstr "Укажите конец выноски. Esc — отмена."
 msgid "Click where the angle ends."
 msgstr "Укажите конечную точку угла."
 
-#: crates/ui-egui/src/lib.rs:11403
+#: crates/ui-egui/src/lib.rs:11412
 msgid "Click where the annotation symbol goes."
 msgstr "Укажите место условного обозначения."
 
@@ -7671,7 +7678,7 @@ msgstr "Укажите конец дуги."
 msgid "Click where the arc ends. Esc cancels."
 msgstr "Укажите конец дуги. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11753
+#: crates/ui-egui/src/lib.rs:11775
 msgid "Click where the arc goes: the angle on that side. Esc cancels."
 msgstr "Укажите сторону дуги для измерения угла. Esc — отмена."
 
@@ -7679,24 +7686,24 @@ msgstr "Укажите сторону дуги для измерения угл�
 msgid "Click where the arc starts."
 msgstr "Укажите начало дуги."
 
-#: crates/ui-egui/src/lib.rs:11845
+#: crates/ui-egui/src/lib.rs:11867
 msgid "Click where the area line starts, or take lines from walls with Pick Walls or All Exterior Walls."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11594
+#: crates/ui-egui/src/lib.rs:11616
 #: crates/ui-egui/src/sketch.rs:2740
 msgid "Click where the base point goes, or type a distance and press Enter. Esc cancels."
 msgstr "Укажите новое положение базовой точки или введите расстояние и нажмите Enter. Esc отменяет действие."
 
-#: crates/ui-egui/src/lib.rs:11477
+#: crates/ui-egui/src/lib.rs:11499
 msgid "Click where the base point goes: the selection shows where it would stand."
 msgstr "Укажите новое положение базовой точки. Предпросмотр показывает результат перемещения."
 
-#: crates/ui-egui/src/lib.rs:11749
+#: crates/ui-egui/src/lib.rs:11771
 msgid "Click where the callout ends, or the same spot again to lay it across the field. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11768
+#: crates/ui-egui/src/lib.rs:11790
 msgid "Click where the camera's eye stands: it looks at the point you click next."
 msgstr "Укажите положение камеры, затем выберите точку, на которую она будет направлена."
 
@@ -7704,50 +7711,50 @@ msgstr "Укажите положение камеры, затем выбери�
 msgid "Click where the component goes, on the view's work plane."
 msgstr "Укажите место компонента на рабочей плоскости вида."
 
-#: crates/ui-egui/src/lib.rs:11776
+#: crates/ui-egui/src/lib.rs:11798
 msgid "Click where the component goes; Space turns it a quarter turn."
 msgstr "Укажите место компонента. Пробел поворачивает его на 90°."
 
-#: crates/ui-egui/src/lib.rs:11595
+#: crates/ui-egui/src/lib.rs:11617
 #: crates/ui-egui/src/sketch.rs:2741
 msgid "Click where the copy's base point goes, or type a distance and press Enter. Esc cancels."
 msgstr "Укажите положение базовой точки копии или введите расстояние и нажмите Enter. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11407
-#: crates/ui-egui/src/lib.rs:11773
+#: crates/ui-egui/src/lib.rs:11416
+#: crates/ui-egui/src/lib.rs:11795
 msgid "Click where the detail item ends: it stretches from its start to here."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11413
+#: crates/ui-egui/src/lib.rs:11422
 msgid "Click where the detail item goes: it is drawn at its size in the building."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11409
-#: crates/ui-egui/src/lib.rs:11775
+#: crates/ui-egui/src/lib.rs:11418
+#: crates/ui-egui/src/lib.rs:11797
 msgid "Click where the detail item starts, then where it ends."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11847
+#: crates/ui-egui/src/lib.rs:11869
 msgid "Click where the detail line starts; Q pins a guide there."
 msgstr "Укажите начало линии детализации. Q фиксирует направляющую в этой точке."
 
-#: crates/ui-egui/src/lib.rs:11760
+#: crates/ui-egui/src/lib.rs:11782
 msgid "Click where the diameter goes. Esc cancels."
 msgstr "Укажите положение размера диаметра. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11758
+#: crates/ui-egui/src/lib.rs:11780
 msgid "Click where the dimension's arc goes, or pick two points on the arc to measure between. Esc cancels."
 msgstr "Укажите положение размерной дуги или две точки измерения на дуге. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11738
+#: crates/ui-egui/src/lib.rs:11760
 msgid "Click where the grade starts."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11694
+#: crates/ui-egui/src/lib.rs:11716
 msgid "Click where the group's origin goes."
 msgstr "Укажите положение начала координат группы."
 
-#: crates/ui-egui/src/lib.rs:11712
+#: crates/ui-egui/src/lib.rs:11734
 msgid "Click where the label line starts, on one side of the contours to label."
 msgstr ""
 
@@ -7755,7 +7762,7 @@ msgstr ""
 msgid "Click where the last item goes. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11740
+#: crates/ui-egui/src/lib.rs:11762
 msgid "Click where the legend's top left goes."
 msgstr ""
 
@@ -7768,7 +7775,7 @@ msgid "Click where the line ends; the next starts there. Esc ends the chain."
 msgstr ""
 
 #: crates/ui-egui/src/editor/line_tool.rs:273
-#: crates/ui-egui/src/lib.rs:11888
+#: crates/ui-egui/src/lib.rs:11910
 msgid "Click where the line starts."
 msgstr "Укажите начало линии."
 
@@ -7780,15 +7787,15 @@ msgstr "Укажите, где должна проходить линия при
 msgid "Click where the middle of a side goes. Esc cancels."
 msgstr "Укажите положение середины стороны. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11394
+#: crates/ui-egui/src/lib.rs:11403
 msgid "Click where the new level goes, or type its elevation in the Options Bar, then Create."
 msgstr "Укажите место уровня или введите отметку на панели параметров и нажмите «Создать»."
 
-#: crates/ui-egui/src/lib.rs:11488
+#: crates/ui-egui/src/lib.rs:11510
 msgid "Click where the new level goes: at the height of what is under the cursor, or, turned to a side with the triad, anywhere."
 msgstr "Укажите новый уровень на высоте объекта под курсором. На боковом виде, выбранном с помощью триады, высоту можно указать произвольно."
 
-#: crates/ui-egui/src/lib.rs:11603
+#: crates/ui-egui/src/lib.rs:11625
 msgid "Click where the north arrow goes. Esc cancels."
 msgstr "Укажите положение стрелки севера. Esc — отмена."
 
@@ -7797,7 +7804,7 @@ msgid "Click where the note goes: its top left corner."
 msgstr "Укажите левый верхний угол примечания."
 
 #: crates/ui-egui/src/clipboard.rs:462
-#: crates/ui-egui/src/lib.rs:11592
+#: crates/ui-egui/src/lib.rs:11614
 #: crates/ui-rune/src/app/clip.rs:89
 msgid "Click where the pasted elements go. Esc cancels."
 msgstr "Укажите точку вставки элементов. Esc — отмена."
@@ -7806,15 +7813,15 @@ msgstr "Укажите точку вставки элементов. Esc — о�
 msgid "Click where the polyline starts."
 msgstr "Укажите начало полилинии."
 
-#: crates/ui-egui/src/lib.rs:11761
+#: crates/ui-egui/src/lib.rs:11783
 msgid "Click where the radius goes. Esc cancels."
 msgstr "Укажите положение размера радиуса. Esc — отмена."
 
-#: crates/ui-egui/src/lib.rs:11806
+#: crates/ui-egui/src/lib.rs:11828
 msgid "Click where the ramp starts: the middle of its foot."
 msgstr "Укажите начало пандуса в середине его основания."
 
-#: crates/ui-egui/src/lib.rs:11695
+#: crates/ui-egui/src/lib.rs:11717
 msgid "Click where the repeating detail starts."
 msgstr "Укажите начало повторяющегося узла."
 
@@ -7826,11 +7833,11 @@ msgstr ""
 msgid "Click where the second item goes. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11886
+#: crates/ui-egui/src/lib.rs:11908
 msgid "Click where the split line starts: a point, a corner or an edge of the top."
 msgstr "Начните линию разделения в точке, углу или на ребре верхней поверхности."
 
-#: crates/ui-egui/src/lib.rs:11788
+#: crates/ui-egui/src/lib.rs:11810
 msgid "Click where the stair starts. It is drawn along the line you click, a flight or a landing at a time."
 msgstr "Укажите начало лестницы. Стройте её вдоль заданной линии по одному маршу или площадке."
 
@@ -7838,24 +7845,24 @@ msgstr "Укажите начало лестницы. Стройте её вдо
 msgid "Click where the text goes on"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11379
+#: crates/ui-egui/src/lib.rs:11388
 #: crates/ui-egui/src/notes.rs:515
 msgid "Click where the text goes on: in this view, or open another sheet or view first. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11814
+#: crates/ui-egui/src/lib.rs:11836
 msgid "Click where this flight ends, at the Options Bar's slope: past the top, the ramp is done. Landing, in the ribbon, draws a landing next; a double click or Enter finishes the ramp as drawn."
 msgstr "Укажите конец марша с заданным уклоном. При достижении верха пандус завершится. Кнопка «Площадка» добавляет площадку. Двойной щелчок или Enter завершит пандус."
 
-#: crates/ui-egui/src/lib.rs:11797
+#: crates/ui-egui/src/lib.rs:11819
 msgid "Click where this flight ends: past the top, the stair is done. Landing, in the ribbon, draws a landing next; a double click or Enter finishes the stair as drawn, its top under its top level by what is not drawn."
 msgstr "Укажите конец марша. При достижении верха лестница завершится. Кнопка «Площадка» добавляет площадку. Двойной щелчок или Enter завершит лестницу на текущей высоте."
 
-#: crates/ui-egui/src/lib.rs:11809
+#: crates/ui-egui/src/lib.rs:11831
 msgid "Click where this landing ends. Flight, in the ribbon, goes on with a flight; a double click or Enter finishes the ramp."
 msgstr "Укажите конец площадки. Выберите «Марш» для продолжения. Двойной щелчок или Enter завершит пандус."
 
-#: crates/ui-egui/src/lib.rs:11792
+#: crates/ui-egui/src/lib.rs:11814
 msgid "Click where this landing ends. Steps, in the ribbon, goes on with a flight; a double click or Enter finishes the stair."
 msgstr "Укажите конец площадки. Выберите «Ступени» для продолжения. Двойной щелчок или Enter завершит лестницу."
 
@@ -7964,7 +7971,7 @@ msgstr "По часовой стрелке"
 msgid "Close"
 msgstr "Закрыть"
 
-#: crates/ui-egui/src/lib.rs:12171
+#: crates/ui-egui/src/lib.rs:12193
 #: crates/ui-rune/src/ui/family/window.rs:121
 msgid "Close Family"
 msgstr "Закрыть семейство"
@@ -7983,7 +7990,7 @@ msgid "Close Inactive Views: keep this view and one view of every other open fam
 msgstr "Оставить текущий вид и по одному виду каждого другого открытого семейства"
 
 #: crates/ui-egui/src/lib.rs:8219
-#: crates/ui-egui/src/lib.rs:12173
+#: crates/ui-egui/src/lib.rs:12195
 msgid "Close Project"
 msgstr ""
 
@@ -8026,7 +8033,7 @@ msgstr ""
 
 #: crates/ui-egui/src/dock.rs:990
 #: crates/ui-egui/src/dock.rs:1562
-#: crates/ui-egui/src/lib.rs:12175
+#: crates/ui-egui/src/lib.rs:12197
 msgid "Close {}"
 msgstr "Закрыть {}"
 
@@ -8663,8 +8670,8 @@ msgid "Connectors"
 msgstr "Соединители"
 
 #: crates/ui-egui/src/editor/modify.rs:557
-#: crates/ui-egui/src/lib.rs:11243
-#: crates/ui-egui/src/lib.rs:11246
+#: crates/ui-egui/src/lib.rs:11252
+#: crates/ui-egui/src/lib.rs:11255
 #: crates/ui-rune/src/messages.rs:90
 msgid "Constrain"
 msgstr "Наложить зависимость"
@@ -8998,9 +9005,9 @@ msgstr "Медь"
 #: crates/ui-egui/src/editor/modify.rs:589
 #: crates/ui-egui/src/framing_ui.rs:587
 #: crates/ui-egui/src/inquiry.rs:213
-#: crates/ui-egui/src/lib.rs:11217
-#: crates/ui-egui/src/lib.rs:11251
-#: crates/ui-egui/src/lib.rs:11278
+#: crates/ui-egui/src/lib.rs:11226
+#: crates/ui-egui/src/lib.rs:11260
+#: crates/ui-egui/src/lib.rs:11287
 #: crates/ui-egui/src/parameters.rs:1627
 #: crates/ui-egui/src/plugins.rs:582
 #: crates/ui-egui/src/site/mod.rs:207
@@ -9182,7 +9189,7 @@ msgid "Cost"
 msgstr "Стоимость"
 
 #: crates/ui-egui/src/editor/document.rs:3900
-#: crates/ui-egui/src/orbit.rs:2821
+#: crates/ui-egui/src/orbit.rs:2832
 msgid "Could not fit the 3D view: {}"
 msgstr "Не удалось вписать 3D-вид в окно. {}"
 
@@ -9190,7 +9197,7 @@ msgstr "Не удалось вписать 3D-вид в окно. {}"
 msgid "Could not open the file: {}"
 msgstr "Не удалось открыть файл: {}"
 
-#: crates/ui-egui/src/lib.rs:12071
+#: crates/ui-egui/src/lib.rs:12093
 msgid "Could not open the folder: {}"
 msgstr ""
 
@@ -9371,7 +9378,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/edit_label.rs:461
 #: crates/ui-egui/src/editor/groups.rs:1066
 #: crates/ui-egui/src/groups.rs:373
-#: crates/ui-egui/src/lib.rs:11315
+#: crates/ui-egui/src/lib.rs:11324
 #: crates/ui-egui/src/printsets.rs:149
 #: crates/ui-egui/src/publisher.rs:626
 #: crates/ui-egui/src/pyaddins.rs:1130
@@ -10947,7 +10954,7 @@ msgstr "Линия детализации (DL). Каждый щелчок про
 msgid "Detail elements only ({})"
 msgstr "Только элементы детализации ({})"
 
-#: crates/ui-egui/src/orbit.rs:2514
+#: crates/ui-egui/src/orbit.rs:2523
 msgid "Detail items go in a plan, a section, an elevation or a callout: open one from the Project Browser."
 msgstr ""
 
@@ -11278,7 +11285,7 @@ msgstr "Разъединить уровни"
 msgid "Disconnected"
 msgstr "Отсоединено"
 
-#: crates/ui-egui/src/lib.rs:12036
+#: crates/ui-egui/src/lib.rs:12058
 #: crates/ui-egui/src/properties.rs:9197
 #: crates/ui-egui/src/swap.rs:62
 #: crates/ui-rune/src/ui/swap.rs:31
@@ -11417,7 +11424,7 @@ msgstr "Не разрешать"
 msgid "Don't Import"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:12583
+#: crates/ui-egui/src/lib.rs:12605
 #: crates/ui-rune/src/ui/guard.rs:69
 msgid "Don't Save"
 msgstr "Не сохранять"
@@ -12467,7 +12474,7 @@ msgstr "Изменить состав группы. При завершении 
 msgid "Edit Group: change what it holds; Finish changes every group of its type"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11359
+#: crates/ui-egui/src/lib.rs:11368
 msgid "Edit Group: only the group's members can be picked and changed; the rest is greyed. Finish Edit Group keeps it."
 msgstr "В режиме редактирования группы доступны только её элементы. Остальные показаны серым. Завершите редактирование для сохранения."
 
@@ -12739,7 +12746,7 @@ msgstr ""
 msgid "Edit roof pitches"
 msgstr "Изменить уклоны крыши"
 
-#: crates/ui-egui/src/lib.rs:11339
+#: crates/ui-egui/src/lib.rs:11348
 msgid "Edit roof pitches: click an eave; Ctrl/Command-click toggles edges. Apply pitches commits; Escape cancels."
 msgstr "Выберите карниз. Ctrl/Command и щелчок меняют выбор рёбер. Примените уклоны для сохранения или нажмите Esc для отмены."
 
@@ -12904,7 +12911,7 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:1193
 #: crates/ui-egui/src/family_browser.rs:34
 #: crates/ui-egui/src/lib.rs:9177
-#: crates/ui-egui/src/lib.rs:11311
+#: crates/ui-egui/src/lib.rs:11320
 #: crates/ui-egui/src/properties.rs:8699
 #: crates/ui-egui/src/site/surface.rs:22
 #: crates/ui-egui/src/underlay.rs:387
@@ -13217,7 +13224,7 @@ msgstr "Текст равенства"
 msgid "Equipment Working Space"
 msgstr "Зоны обслуживания оборудования"
 
-#: crates/ui-egui/src/lib.rs:12019
+#: crates/ui-egui/src/lib.rs:12041
 #: crates/ui-egui/src/plugins.rs:915
 #: crates/ui-rune/src/discipline/plugins.rs:99
 msgid "Error"
@@ -13375,11 +13382,11 @@ msgstr "Точные оси системы координат"
 msgid "Excavate"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11727
+#: crates/ui-egui/src/lib.rs:11749
 msgid "Excavate, step 1 of 2: click each element that digs into the ground: a floor, a roof, a component or another toposolid."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11730
+#: crates/ui-egui/src/lib.rs:11752
 msgid "Excavate, step 1 of 2: click more elements, or one again to take it out. Press Enter or Finish Picking to choose how to dig. Esc cancels."
 msgstr ""
 
@@ -14206,8 +14213,8 @@ msgid "Filter Rules"
 msgstr "Правила фильтра"
 
 #: crates/ui-egui/src/editor/document.rs:2777
-#: crates/ui-egui/src/lib.rs:11906
-#: crates/ui-egui/src/lib.rs:11907
+#: crates/ui-egui/src/lib.rs:11928
+#: crates/ui-egui/src/lib.rs:11929
 msgid "Filter Selection"
 msgstr "Фильтр выбора"
 
@@ -16524,6 +16531,10 @@ msgstr "Если чертёж съёмки или связанная модел�
 msgid "Head Height"
 msgstr "Высота верха"
 
+#: crates/ui-egui/src/orbit/openings.rs:210
+msgid "Head Height {}"
+msgstr ""
+
 #: crates/ui-egui/src/levelheads.rs:156
 msgid "Head at the left of {}"
 msgstr ""
@@ -16927,7 +16938,7 @@ msgid "Home"
 msgstr "Главная"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4588
+#: crates/ui-egui/src/orbit.rs:4596
 msgid "Home View"
 msgstr "Исходный вид"
 
@@ -17472,7 +17483,7 @@ msgstr "Идентификация"
 msgid "If you don't save it, your changes still apply to this project."
 msgstr "Даже без сохранения изменения будут действовать в этом проекте."
 
-#: crates/ui-egui/src/lib.rs:12578
+#: crates/ui-egui/src/lib.rs:12600
 #: crates/ui-rune/src/ui/guard.rs:61
 msgid "If you don't, the changes since it was last saved are lost."
 msgstr "Иначе будут потеряны изменения с момента последнего сохранения."
@@ -17791,23 +17802,23 @@ msgstr "В файле"
 msgid "In Project"
 msgstr "В проекте"
 
-#: crates/ui-egui/src/lib.rs:11559
+#: crates/ui-egui/src/lib.rs:11581
 msgid "In a 3D view, a section or an elevation, click a wall to cut a groove along it."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11562
+#: crates/ui-egui/src/lib.rs:11584
 msgid "In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11561
+#: crates/ui-egui/src/lib.rs:11583
 msgid "In a 3D view, click a gutter to run a downspout from it."
 msgstr "В 3D-виде щёлкните жёлоб, чтобы провести от него водосточную трубу."
 
-#: crates/ui-egui/src/lib.rs:11560
+#: crates/ui-egui/src/lib.rs:11582
 msgid "In a 3D view, click a roof's eaves and gable edges to run a fascia along them."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11557
+#: crates/ui-egui/src/lib.rs:11579
 msgid "In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it."
 msgstr ""
 
@@ -18273,15 +18284,15 @@ msgstr "Внутреннее начало координат"
 msgid "Interpolate Point"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11718
+#: crates/ui-egui/src/lib.rs:11740
 msgid "Interpolate Point, step 1 of 3: click a point on the ground whose height is right."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11721
+#: crates/ui-egui/src/lib.rs:11743
 msgid "Interpolate Point, step 2 of 3: click a second point whose height is right. Esc takes the first back."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11724
+#: crates/ui-egui/src/lib.rs:11746
 msgid "Interpolate Point, step 3 of 3: click where the new point goes; its height is read beside the cursor, from the straight line between your two points. Click again for more points. Esc picks two new points."
 msgstr ""
 
@@ -18636,7 +18647,7 @@ msgstr "Файл использует геодезические координ�
 msgid "Its family has no flip arrow for this way."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11526
+#: crates/ui-egui/src/lib.rs:11548
 msgid "Its family has no flip arrows, so it turns over neither way."
 msgstr ""
 
@@ -19739,7 +19750,7 @@ msgstr ""
 #: crates/ui-egui/src/areas.rs:752
 #: crates/ui-egui/src/areas.rs:759
 #: crates/ui-egui/src/editor/document.rs:1839
-#: crates/ui-egui/src/lib.rs:11087
+#: crates/ui-egui/src/lib.rs:11095
 #: crates/ui-egui/src/orbit/reveals.rs:444
 #: crates/ui-egui/src/orbit/sweep_edit.rs:634
 #: crates/ui-egui/src/orbit/tools3d.rs:128
@@ -20431,7 +20442,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Файл загружен. Импорт ещё не выполнен."
 
 #: crates/ui-egui/src/editor/document.rs:4170
-#: crates/ui-egui/src/orbit.rs:3236
+#: crates/ui-egui/src/orbit.rs:3247
 msgid "Loading 3D view onto the card…"
 msgstr "Загрузка 3D-вида на видеокарту…"
 
@@ -20486,7 +20497,7 @@ msgstr "Смещение линии привязки"
 
 #: crates/ui-egui/src/lib.rs:10664
 #: crates/ui-egui/src/lib.rs:10767
-#: crates/ui-egui/src/lib.rs:11223
+#: crates/ui-egui/src/lib.rs:11232
 #: crates/ui-egui/src/sketch.rs:2222
 msgid "Location Line:"
 msgstr "Линия привязки:"
@@ -22332,7 +22343,7 @@ msgstr ""
 msgid "Move map"
 msgstr "Переместить карту"
 
-#: crates/ui-egui/src/lib.rs:11715
+#: crates/ui-egui/src/lib.rs:11737
 msgid "Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading."
 msgstr ""
 
@@ -22480,7 +22491,7 @@ msgid "Multiline Text"
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:559
-#: crates/ui-egui/src/lib.rs:11247
+#: crates/ui-egui/src/lib.rs:11256
 #: crates/ui-rune/src/messages.rs:259
 msgid "Multiple"
 msgstr "Несколько"
@@ -22548,7 +22559,7 @@ msgstr "НЕ ЗАМКНУТО"
 #: crates/ui-egui/src/electrical.rs:296
 #: crates/ui-egui/src/electrical.rs:347
 #: crates/ui-egui/src/framing_ui.rs:843
-#: crates/ui-egui/src/lib.rs:11313
+#: crates/ui-egui/src/lib.rs:11322
 #: crates/ui-egui/src/manage_links.rs:144
 #: crates/ui-egui/src/materials.rs:851
 #: crates/ui-egui/src/objectstyles.rs:241
@@ -23102,7 +23113,7 @@ msgstr ""
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1140
+#: crates/ui-egui/src/orbit.rs:1149
 msgid "No area: its points aren't in one plane"
 msgstr "Нельзя вычислить площадь. Точки лежат в разных плоскостях"
 
@@ -23150,7 +23161,7 @@ msgstr ""
 msgid "No dictionary is loaded yet."
 msgstr "Словарь ещё не загружен."
 
-#: crates/ui-egui/src/lib.rs:11044
+#: crates/ui-egui/src/lib.rs:11049
 #: crates/ui-egui/src/table_edit.rs:550
 msgid "No door or window types in the project."
 msgstr ""
@@ -23219,7 +23230,7 @@ msgstr "В системе нет шрифта с китайскими иерог
 msgid "No framing member here: click on a joist, rafter, stud or beam."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:12693
+#: crates/ui-egui/src/lib.rs:12715
 msgid "No graphics card found: drawing in software, frame rate limited"
 msgstr "Видеокарта не найдена. Используется программная отрисовка с ограниченной частотой кадров"
 
@@ -23842,7 +23853,7 @@ msgid "Not visible on this network: another session on this machine has the port
 msgstr "Сеанс не виден в локальной сети. Порт занят другим сеансом на этом компьютере"
 
 #: crates/core/src/takeoff.rs:327
-#: crates/ui-egui/src/lib.rs:12019
+#: crates/ui-egui/src/lib.rs:12041
 #: crates/ui-egui/src/schedgrid/checks.rs:493
 msgid "Note"
 msgstr "Примечание"
@@ -24500,7 +24511,7 @@ msgstr "Смещать можно опорные плоскости и лини�
 #: crates/ui-egui/src/draw.rs:652
 #: crates/ui-egui/src/editor/modify.rs:583
 #: crates/ui-egui/src/lib.rs:10676
-#: crates/ui-egui/src/lib.rs:11214
+#: crates/ui-egui/src/lib.rs:11223
 #: crates/ui-egui/src/properties.rs:4479
 #: crates/ui-egui/src/sketch.rs:2645
 #: crates/ui-egui/src/structure.rs:302
@@ -25272,7 +25283,7 @@ msgstr ""
 msgid "Over a setback, underground"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11070
+#: crates/ui-egui/src/lib.rs:11075
 msgid "Over the level's toposolid, a component stands on its top and follows it; off, it stands on the level"
 msgstr ""
 
@@ -26161,7 +26172,7 @@ msgstr ""
 msgid "Pick Roof Edges: click on a roof's edge."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11889
+#: crates/ui-egui/src/lib.rs:11911
 msgid "Pick Roof Edges: point to a roof's edge, it lights along its length; click to put a line on it."
 msgstr ""
 
@@ -26186,7 +26197,7 @@ msgstr "Выбрать стены: построить границу по пов
 msgid "Pick Walls: an area line along the side of each wall clicked; Space turns it to the other side, Tab takes the walls joined to it too"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11427
+#: crates/ui-egui/src/lib.rs:11436
 msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings, unhosted components and model groups (along the view)."
 msgstr "Укажите начальную и конечную точки. На этом виде можно перемещать аннотации, проёмы прямых стен, компоненты без основы и группы модели в плоскости вида."
 
@@ -26199,19 +26210,20 @@ msgstr "Выберите окружность или дугу и укажите 
 msgid "Pick a colour"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2559
+#: crates/ui-egui/src/orbit.rs:2568
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Выберите угол, ребро или грань модели для простановки размера."
 
-#: crates/ui-egui/src/orbit.rs:4303
+#: crates/ui-egui/src/orbit.rs:4313
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Выберите угол, ребро или грань модели для измерения."
 
-#: crates/ui-egui/src/lib.rs:11754
+#: crates/ui-egui/src/lib.rs:11776
 msgid "Pick a curved wall or an arc."
 msgstr "Выберите криволинейную стену или дугу."
 
-#: crates/ui-egui/src/orbit.rs:4229
+#: crates/ui-egui/src/orbit/by_camera.rs:167
+#: crates/ui-egui/src/orbit.rs:4240
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Выберите грань стены, перекрытия, потолка или крыши для размещения."
 
@@ -26232,7 +26244,7 @@ msgstr ""
 msgid "Pick a line and use the work plane it was sketched in"
 msgstr "Выбрать линию и использовать рабочую плоскость, на которой она построена"
 
-#: crates/ui-egui/src/lib.rs:11434
+#: crates/ui-egui/src/lib.rs:11443
 msgid "Pick a line of a wall's or a roof's pattern: the whole pattern turns and moves onto the reference."
 msgstr ""
 
@@ -26335,7 +26347,7 @@ msgstr ""
 msgid "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
 msgstr "Выберите линию профиля. Перетаскивайте ручки на концах или меняйте продольное положение и высоту в свойствах. Нажмите «Завершить», чтобы применить открытый профиль, или «Отмена», чтобы отказаться от изменений."
 
-#: crates/ui-egui/src/lib.rs:11626
+#: crates/ui-egui/src/lib.rs:11648
 msgid "Pick a reference edge or centre line; the line under the cursor is highlighted."
 msgstr "Выберите опорное ребро или осевую линию. Линия под курсором подсвечивается."
 
@@ -26384,15 +26396,15 @@ msgstr "Выберите опорную плоскость, торец выда�
 msgid "Pick a region…"
 msgstr "Выбрать регион…"
 
-#: crates/ui-egui/src/lib.rs:11536
+#: crates/ui-egui/src/lib.rs:11558
 msgid "Pick a roof or a floor: the bases of what's selected stand on it."
 msgstr "Выберите крышу или перекрытие для привязки оснований выбранных элементов."
 
-#: crates/ui-egui/src/lib.rs:11538
+#: crates/ui-egui/src/lib.rs:11560
 msgid "Pick a roof or a floor: the tops of what's selected follow its underside."
 msgstr "Выберите крышу или перекрытие для привязки верха выбранных элементов к нижней поверхности."
 
-#: crates/ui-egui/src/lib.rs:11755
+#: crates/ui-egui/src/lib.rs:11777
 msgid "Pick a round column, a curved wall, a circle or an arc."
 msgstr "Выберите круглую колонну, криволинейную стену, окружность или дугу."
 
@@ -26451,15 +26463,15 @@ msgstr ""
 msgid "Pick a symbol's line, on the part to keep."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11701
+#: crates/ui-egui/src/lib.rs:11723
 msgid "Pick a wall line, a door, a window, a grid or an endpoint to measure from. Tab steps on through a wall's lines and into the parts of a door, a window or a component."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11623
+#: crates/ui-egui/src/lib.rs:11645
 msgid "Pick a wall or grid to mirror across."
 msgstr "Выберите стену или ось для отражения."
 
-#: crates/ui-egui/src/lib.rs:11752
+#: crates/ui-egui/src/lib.rs:11774
 msgid "Pick a wall, a grid or another line; then one that meets it."
 msgstr "Выберите стену, ось или линию, затем пересекающую её линию."
 
@@ -26471,7 +26483,7 @@ msgstr "Выберите область на карте"
 msgid "Pick an asset to see where it's used."
 msgstr "Выберите ресурс, чтобы увидеть, где он используется."
 
-#: crates/ui-egui/src/lib.rs:11431
+#: crates/ui-egui/src/lib.rs:11440
 #: crates/ui-egui/src/pattern_pick.rs:363
 msgid "Pick an edge, a level, a grid, a roof's slope or a pattern's line to line a pattern up with."
 msgstr ""
@@ -26485,7 +26497,7 @@ msgstr "Укажите сохраняемую часть другой линии
 msgid "Pick another ordinary straight wall."
 msgstr "Выберите другую обычную прямую стену."
 
-#: crates/ui-egui/src/lib.rs:11539
+#: crates/ui-egui/src/lib.rs:11561
 msgid "Pick another straight wall on the same level and base. Click to place; Esc cancels."
 msgstr "Выберите другую прямую стену с тем же уровнем и основанием. Щелчок размещает проём, Esc отменяет действие."
 
@@ -26501,7 +26513,7 @@ msgstr ""
 msgid "Pick in the View"
 msgstr "Выбрать на виде"
 
-#: crates/ui-egui/src/lib.rs:11421
+#: crates/ui-egui/src/lib.rs:11430
 msgid "Pick levels, perpendicular grids, detail lines or the lines of what this view shows, then click to place the dimension. Tab steps on through a wall's lines and into the parts of a door, a window or a component."
 msgstr ""
 
@@ -26527,7 +26539,7 @@ msgstr "Сначала выберите линии эскиза."
 msgid "Pick lines that cross, then click where the dimension goes."
 msgstr "Выберите пересекающиеся линии и укажите место размера."
 
-#: crates/ui-egui/src/lib.rs:11706
+#: crates/ui-egui/src/lib.rs:11728
 msgid "Pick more references, or click away from them where the dimension line goes; Tab steps over the faces, axes and corners of the element under the cursor. A picked reference clicked again is taken out, Backspace takes out the last, Esc starts over. Space steps Auto, Aligned, Horizontal, Vertical."
 msgstr "Выберите дополнительные привязки или укажите положение размерной линии. Tab перебирает грани, оси и углы. Повторный щелчок исключает привязку, Backspace убирает последнюю, Esc начинает заново. Пробел переключает автоматический, параллельный, горизонтальный и вертикальный режимы."
 
@@ -26539,11 +26551,11 @@ msgstr "Выбрать на карте…"
 msgid "Pick one category above to see its parameters"
 msgstr "Выберите одну из категорий выше, чтобы увидеть её параметры"
 
-#: crates/ui-egui/src/lib.rs:11683
+#: crates/ui-egui/src/lib.rs:11705
 msgid "Pick one of a joined pair, to switch which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11687
+#: crates/ui-egui/src/lib.rs:11709
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr ""
 
@@ -26567,23 +26579,23 @@ msgstr "Выберите текстовые файлы или изображен
 msgid "Pick the colours assigned in order to the open projects' and families' tabs"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11673
+#: crates/ui-egui/src/lib.rs:11695
 msgid "Pick the component that no longer cuts the wall. Esc picks another wall."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11665
+#: crates/ui-egui/src/lib.rs:11687
 msgid "Pick the component to remove its cut. Esc picks another element."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11658
+#: crates/ui-egui/src/lib.rs:11680
 msgid "Pick the component whose voids cut the element, or a toposolid to cut away what lies in the ground. Esc picks another element."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11662
+#: crates/ui-egui/src/lib.rs:11684
 msgid "Pick the component whose voids cut the element. Esc picks another element."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11669
+#: crates/ui-egui/src/lib.rs:11691
 msgid "Pick the component whose voids cut the wall, or a toposolid to cut away what lies in the ground. Esc picks another wall."
 msgstr ""
 
@@ -26591,19 +26603,19 @@ msgstr ""
 msgid "Pick the drafting view the callout refers to"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11652
+#: crates/ui-egui/src/lib.rs:11674
 msgid "Pick the element that no longer cuts the ground. Esc picks another element."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11639
+#: crates/ui-egui/src/lib.rs:11661
 msgid "Pick the element to cut: a wall, floor, roof, ceiling, component or toposolid."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11641
+#: crates/ui-egui/src/lib.rs:11663
 msgid "Pick the element to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11627
+#: crates/ui-egui/src/lib.rs:11649
 msgid "Pick the element's highlighted edge to move and turn onto the reference."
 msgstr "Выберите подсвеченное ребро элемента для перемещения и поворота до совмещения с ориентиром."
 
@@ -26619,15 +26631,15 @@ msgstr "Щёлкните сохраняемую часть первой лини
 msgid "Pick the first sketch line, on the part to keep."
 msgstr "Щёлкните сохраняемую часть первой линии эскиза."
 
-#: crates/ui-egui/src/lib.rs:11677
+#: crates/ui-egui/src/lib.rs:11699
 msgid "Pick the first to join: a wall or a ceiling. Tab steps through what is under the cursor."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11678
+#: crates/ui-egui/src/lib.rs:11700
 msgid "Pick the first to join: a wall, a floor or a roof. Tab steps through what is under the cursor."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11628
+#: crates/ui-egui/src/lib.rs:11650
 msgid "Pick the first wall or line, on the part to keep."
 msgstr "Укажите сохраняемую часть первой стены или линии."
 
@@ -26643,7 +26655,7 @@ msgstr "Укажите сохраняемую часть линии для об�
 msgid "Pick the line to trim or extend to."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11630
+#: crates/ui-egui/src/lib.rs:11652
 msgid "Pick the line to trim or extend to: a line, a wall or a grid."
 msgstr "Выберите границу обрезки или удлинения — линию, стену или ось."
 
@@ -26651,19 +26663,19 @@ msgstr "Выберите границу обрезки или удлинения
 msgid "Pick the lines and the tile's corners again: the pattern keeps its name"
 msgstr "Повторно выбрать линии и углы ячейки, сохранив имя штриховки"
 
-#: crates/ui-egui/src/lib.rs:11704
+#: crates/ui-egui/src/lib.rs:11726
 msgid "Pick the next reference or endpoint."
 msgstr "Выберите следующую привязку или конечную точку."
 
-#: crates/ui-egui/src/lib.rs:11689
+#: crates/ui-egui/src/lib.rs:11711
 msgid "Pick the one it is joined to: neither cuts the other from then on. Esc picks another."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11685
+#: crates/ui-egui/src/lib.rs:11707
 msgid "Pick the one it is joined to: the one that was cut cuts the other. Esc picks another."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11681
+#: crates/ui-egui/src/lib.rs:11703
 msgid "Pick the one it meets, which it cuts; Tab steps through what is there. Esc picks another first."
 msgstr ""
 
@@ -26675,7 +26687,7 @@ msgstr "Щёлкните сохраняемую часть второй лини
 msgid "Pick the second line."
 msgstr "Выберите вторую линию."
 
-#: crates/ui-egui/src/lib.rs:11756
+#: crates/ui-egui/src/lib.rs:11778
 msgid "Pick the second point on the arc. Esc cancels."
 msgstr "Укажите вторую точку на дуге. Esc — отмена."
 
@@ -26683,7 +26695,7 @@ msgstr "Укажите вторую точку на дуге. Esc — отмен
 msgid "Pick the second sketch line, on the part to keep."
 msgstr "Щёлкните сохраняемую часть второй линии эскиза."
 
-#: crates/ui-egui/src/lib.rs:11629
+#: crates/ui-egui/src/lib.rs:11651
 msgid "Pick the second wall or line, on the part to keep."
 msgstr "Укажите сохраняемую часть второй стены или линии."
 
@@ -26705,7 +26717,7 @@ msgstr "Указать три точки: нажмите «ОК» и укажи�
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Выберите минимум две привязки и укажите место размера."
 
-#: crates/ui-egui/src/lib.rs:11646
+#: crates/ui-egui/src/lib.rs:11668
 msgid "Pick what cuts the ground: a floor, roof, wall, footing, column, component or another toposolid. The earth over it stays. Esc picks another element."
 msgstr ""
 
@@ -26955,19 +26967,19 @@ msgid "Place Ceiling"
 msgstr "Разместить потолок"
 
 #: crates/ui-egui/src/editor/modify.rs:568
-#: crates/ui-egui/src/lib.rs:11270
-#: crates/ui-egui/src/lib.rs:11303
+#: crates/ui-egui/src/lib.rs:11279
+#: crates/ui-egui/src/lib.rs:11312
 #: crates/ui-rune/src/ui/family/tools.rs:84
 msgid "Place Centre"
 msgstr "Указать центр"
 
 #: crates/ui-egui/src/lib.rs:3770
-#: crates/ui-egui/src/orbit.rs:2577
+#: crates/ui-egui/src/orbit.rs:2586
 msgid "Place Column"
 msgstr "Разместить колонну"
 
 #: crates/ui-egui/src/lib.rs:3774
-#: crates/ui-egui/src/orbit.rs:2579
+#: crates/ui-egui/src/orbit.rs:2588
 msgid "Place Component"
 msgstr "Разместить компонент"
 
@@ -27202,7 +27214,7 @@ msgid "Place Voice Outlet"
 msgstr "Разместить телефонную розетку"
 
 #: crates/ui-egui/src/lib.rs:3713
-#: crates/ui-egui/src/orbit.rs:2576
+#: crates/ui-egui/src/orbit.rs:2585
 msgid "Place Wall"
 msgstr "Построить стену"
 
@@ -27255,15 +27267,15 @@ msgstr ""
 msgid "Place by latitude and longitude"
 msgstr "Разместить по широте и долготе"
 
-#: crates/ui-egui/src/lib.rs:11079
+#: crates/ui-egui/src/lib.rs:11084
 msgid "Place on Face"
 msgstr "На грани"
 
-#: crates/ui-egui/src/lib.rs:11069
+#: crates/ui-egui/src/lib.rs:11074
 msgid "Place on Toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11076
+#: crates/ui-egui/src/lib.rs:11081
 msgid "Place on Work Plane"
 msgstr "На рабочей плоскости"
 
@@ -27322,7 +27334,7 @@ msgstr "Размещение"
 msgid "Placement Plane"
 msgstr "Плоскость размещения"
 
-#: crates/ui-egui/src/lib.rs:11091
+#: crates/ui-egui/src/lib.rs:11099
 msgid "Placement Plane:"
 msgstr "Плоскость размещения:"
 
@@ -27635,7 +27647,15 @@ msgstr ""
 msgid "Point angle to true north"
 msgstr "Угол от точки до истинного севера"
 
-#: crates/ui-egui/src/lib.rs:11471
+#: crates/ui-egui/src/lib.rs:11484
+msgid "Point at a wall that faces the view: the door shows on the story under the cursor. Click to place it; Space flips it; Esc stops."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11489
+msgid "Point at a wall that faces the view: the window follows the cursor, and lines up with the heads and sills near it. Click to place it; Space flips it; Esc stops."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11480
 msgid "Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops."
 msgstr "Наведите курсор на стену и щёлкните, чтобы разместить проём. Пробел меняет ориентацию, Esc завершает команду."
 
@@ -27679,27 +27699,27 @@ msgstr "Точка эскиза"
 msgid "Point the cursor the way the items go, then press Enter"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11468
+#: crates/ui-egui/src/lib.rs:11477
 msgid "Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends."
 msgstr "Наведите на жёлоб: подсветится линия, по которой пройдёт водосточная труба. Щёлкните, чтобы разместить её; Esc завершает."
 
-#: crates/ui-egui/src/lib.rs:11464
+#: crates/ui-egui/src/lib.rs:11473
 msgid "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11458
+#: crates/ui-egui/src/lib.rs:11467
 msgid "Point to a roof's eave or gable: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11691
+#: crates/ui-egui/src/lib.rs:11713
 msgid "Point to a wall or a line: the offset goes to the cursor's side. Click to place it."
 msgstr "Наведите курсор на стену или линию. Смещение направлено к курсору. Щёлкните для размещения."
 
-#: crates/ui-egui/src/lib.rs:11453
+#: crates/ui-egui/src/lib.rs:11462
 msgid "Point to a wall: the groove lights up where a click would cut it. Click off the walls or press Esc to finish."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11449
+#: crates/ui-egui/src/lib.rs:11458
 msgid "Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends."
 msgstr ""
 
@@ -27866,7 +27886,7 @@ msgstr "Коэффициент мощности"
 msgid "Precipitation Rate"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11003
+#: crates/ui-egui/src/lib.rs:11008
 msgid "Prefer:"
 msgstr ""
 
@@ -29505,7 +29525,7 @@ msgstr ""
 msgid "Remove Curb from Edges"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11737
+#: crates/ui-egui/src/lib.rs:11759
 msgid "Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."
 msgstr ""
 
@@ -29601,7 +29621,7 @@ msgstr ""
 msgid "Remove from Group"
 msgstr "Исключить из группы"
 
-#: crates/ui-egui/src/lib.rs:11355
+#: crates/ui-egui/src/lib.rs:11364
 msgid "Remove from Group: click a member, or drag a box, to take it out of the group. Esc or Remove again stops."
 msgstr "Для удаления из группы выберите элементы щелчком или рамкой. Esc или повторное нажатие команды завершает выбор."
 
@@ -30593,7 +30613,7 @@ msgstr "Крыша {}: отметка карниза {} → {}"
 msgid "Roof: Downspout"
 msgstr "Крыша: водосточная труба"
 
-#: crates/ui-egui/src/tool_views.rs:199
+#: crates/ui-egui/src/tool_views.rs:200
 msgid "Roof: Downspout places in a 3D view, a section or an elevation: open one and click a gutter."
 msgstr ""
 
@@ -30607,7 +30627,7 @@ msgstr "Крыша: водосточная труба: в 3D-виде щёлкн
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:197
+#: crates/ui-egui/src/tool_views.rs:198
 msgid "Roof: Fascia places in a 3D view, a section or an elevation: open one and click a roof's eave."
 msgstr ""
 
@@ -30621,7 +30641,7 @@ msgstr ""
 msgid "Roof: Gutter"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:198
+#: crates/ui-egui/src/tool_views.rs:199
 msgid "Roof: Gutter places in a 3D view, a section or an elevation: open one and click a roof's eave."
 msgstr ""
 
@@ -30801,7 +30821,7 @@ msgstr ""
 msgid "Rotate Project North"
 msgstr "Повернуть условный север"
 
-#: crates/ui-egui/src/lib.rs:11612
+#: crates/ui-egui/src/lib.rs:11634
 msgid "Rotate Project North: click the start of the angle, or type an angle and press Enter. It turns the whole model."
 msgstr "Повернуть условный север. Укажите начало угла или введите угол и нажмите Enter. Повернётся вся модель."
 
@@ -30821,9 +30841,9 @@ msgstr "Повернуть подложку: укажите центр пово�
 msgid "Rotate a Copy"
 msgstr "Повернуть копию"
 
-#: crates/ui-egui/src/lib.rs:11073
-#: crates/ui-egui/src/lib.rs:11083
-#: crates/ui-egui/src/lib.rs:11095
+#: crates/ui-egui/src/lib.rs:11078
+#: crates/ui-egui/src/lib.rs:11090
+#: crates/ui-egui/src/lib.rs:11103
 msgid "Rotate after placement"
 msgstr "Повернуть после размещения"
 
@@ -31413,7 +31433,7 @@ msgid "Save changes in {}"
 msgstr "Сохранить изменения в «{}»"
 
 #: crates/ui-egui/src/editor/tabs.rs:350
-#: crates/ui-egui/src/lib.rs:12571
+#: crates/ui-egui/src/lib.rs:12593
 #: crates/ui-rune/src/ui/family/ask.rs:95
 #: crates/ui-rune/src/ui/guard.rs:72
 msgid "Save changes to {}?"
@@ -31423,7 +31443,7 @@ msgstr "Сохранить изменения в {}?"
 msgid "Save publishes your changes and releases borrowed elements. Leave Central keeps a separate copy in this window."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:12576
+#: crates/ui-egui/src/lib.rs:12598
 msgid "Save publishes your changes to the central model. Don't Save discards your unpublished edits."
 msgstr ""
 
@@ -31583,7 +31603,7 @@ msgstr "Масштаб:"
 msgid "Scale: `{}` isn't a factor above 0."
 msgstr "Укажите положительный коэффициент масштаба вместо «{}»."
 
-#: crates/ui-egui/src/lib.rs:11618
+#: crates/ui-egui/src/lib.rs:11640
 msgid "Scale: choose by a percentage or by a length between two points, then OK."
 msgstr "Выберите масштабирование в процентах или по расстоянию между двумя точками и нажмите «ОК»."
 
@@ -32231,7 +32251,7 @@ msgstr "Выбрать по ID: вставьте один или несколь�
 msgid "Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11365
+#: crates/ui-egui/src/lib.rs:11374
 msgid "Select fill pattern lines then press Enter"
 msgstr "Выберите линии штриховки и нажмите Enter"
 
@@ -33259,6 +33279,10 @@ msgstr "Подоконник"
 msgid "Sill Height"
 msgstr "Высота подоконника"
 
+#: crates/ui-egui/src/orbit/openings.rs:219
+msgid "Sill Height {}"
+msgstr ""
+
 #: crates/ui-egui/src/framing_diagram.rs:57
 #: crates/ui-egui/src/properties.rs:2416
 msgid "Sill Plates"
@@ -33984,7 +34008,7 @@ msgstr ""
 msgid "Space by"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11521
+#: crates/ui-egui/src/lib.rs:11543
 msgid "Space mirrors the curb where it stands: its splay, batter or rounded corner goes to its other side."
 msgstr ""
 
@@ -36547,7 +36571,7 @@ msgstr "Допустимые токи кабелей, поправки на те
 msgid "The current project would be saved to {}."
 msgstr "Текущий проект будет сохранён в {}."
 
-#: crates/ui-egui/src/lib.rs:11935
+#: crates/ui-egui/src/lib.rs:11957
 msgid "The cursor in shared coordinates: the active location's east and north, in the map system's unit"
 msgstr "Общие координаты курсора по востоку и северу для активного местоположения в единицах системы координат карты"
 
@@ -36977,7 +37001,7 @@ msgstr ""
 msgid "The line has no length."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11015
+#: crates/ui-egui/src/lib.rs:11020
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
 msgstr ""
 
@@ -38018,7 +38042,7 @@ msgstr "Плоскость эскиза видна с ребра. Поверни
 msgid "The view isn't made yet: try again in a moment."
 msgstr "Вид ещё строится. Повторите попытку позже."
 
-#: crates/ui-egui/src/orbit.rs:2541
+#: crates/ui-egui/src/orbit.rs:2550
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Вид направлен вдоль размера. Поверните вид, чтобы разместить размерную линию."
 
@@ -38323,11 +38347,11 @@ msgstr ""
 msgid "There's a view named {} already"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11126
+#: crates/ui-egui/src/lib.rs:11134
 msgid "There's no ceiling here to place it on."
 msgstr "Здесь нет потолка для размещения элемента."
 
-#: crates/ui-egui/src/lib.rs:11128
+#: crates/ui-egui/src/lib.rs:11136
 msgid "There's no floor, roof or toposolid here to place it on."
 msgstr ""
 
@@ -38544,7 +38568,7 @@ msgstr "Линия, к которой привязан размер, удале�
 msgid "This eave is at {}; the soffit stays at the first eave picked, {}."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/by_camera.rs:165
+#: crates/ui-egui/src/orbit/by_camera.rs:212
 msgid "This edge doesn't face this view: click it in the elevation or the section it faces, or in a 3D view."
 msgstr ""
 
@@ -38818,6 +38842,10 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit/sweeps.rs:103
 msgid "This wall already has this sweep there."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/openings.rs:230
+msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4486
@@ -39388,7 +39416,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "Всего выбрано: {}"
 
-#: crates/ui-egui/src/orbit.rs:1131
+#: crates/ui-egui/src/orbit.rs:1140
 msgid "Total {}"
 msgstr "Итого: {}"
 
@@ -39920,7 +39948,7 @@ msgstr ""
 msgid "Type the area's name on the Options Bar first, such as MAIN LEVEL."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11570
+#: crates/ui-egui/src/lib.rs:11592
 msgid "Type the area's name on the Options Bar, then click inside a loop of area lines."
 msgstr ""
 
@@ -39942,23 +39970,23 @@ msgstr "Нажимайте буквы по очереди:"
 msgid "Type the limits between bands, or leave blank for round bands that fit the ground. Then press Analyse."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11622
+#: crates/ui-egui/src/lib.rs:11644
 msgid "Type the new length between the two points and press Enter. Esc cancels."
 msgstr "Введите новое расстояние между точками и нажмите Enter. Esc отменяет действие."
 
-#: crates/ui-egui/src/lib.rs:11397
+#: crates/ui-egui/src/lib.rs:11406
 msgid "Type the new level's elevation in the Options Bar, then Create."
 msgstr "Введите отметку нового уровня на панели параметров и нажмите «Создать»."
 
-#: crates/ui-egui/src/lib.rs:11400
+#: crates/ui-egui/src/lib.rs:11409
 msgid "Type the note in the Options Bar, then click where it goes."
 msgstr "Введите примечание на панели параметров и укажите место на виде."
 
-#: crates/ui-egui/src/lib.rs:11762
+#: crates/ui-egui/src/lib.rs:11784
 msgid "Type the note in the Options Bar, then click where it goes: its top left corner."
 msgstr "Введите примечание на панели параметров и укажите его левый верхний угол."
 
-#: crates/ui-egui/src/lib.rs:11376
+#: crates/ui-egui/src/lib.rs:11385
 msgid "Type the note. Enter or a click outside it finishes; Shift+Enter starts a line."
 msgstr ""
 
@@ -40006,7 +40034,7 @@ msgstr "Введите текст. Shift+Enter — новая строка, Ente
 msgid "Type the words to find."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11858
+#: crates/ui-egui/src/lib.rs:11880
 msgid "Type this edge's slope on the Options Bar and press Enter, or click it again to stop it sloping. Esc twice or Finish leaves Edit Slopes."
 msgstr ""
 
@@ -40028,7 +40056,7 @@ msgid "Type's"
 msgstr ""
 
 #: crates/ui-egui/src/areas.rs:709
-#: crates/ui-egui/src/lib.rs:11038
+#: crates/ui-egui/src/lib.rs:11043
 #: crates/ui-egui/src/notes.rs:792
 #: crates/ui-egui/src/plants.rs:947
 #: crates/ui-egui/src/typeprops.rs:114
@@ -40452,7 +40480,7 @@ msgstr ""
 msgid "Unpublished steps"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11951
+#: crates/ui-egui/src/lib.rs:11973
 msgid "Unsaved changes"
 msgstr "Несохранённые изменения"
 
@@ -41506,7 +41534,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3878
+#: crates/ui-egui/src/orbit.rs:3889
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -41560,7 +41588,7 @@ msgstr ""
 msgid "Wall: Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:195
+#: crates/ui-egui/src/tool_views.rs:196
 msgid "Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall."
 msgstr ""
 
@@ -42837,7 +42865,7 @@ msgstr "Уменьшить"
 #: crates/ui-egui/src/canvas.rs:5519
 #: crates/ui-egui/src/editor/document.rs:2427
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4591
+#: crates/ui-egui/src/orbit.rs:4599
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -43326,7 +43354,7 @@ msgid "circle"
 msgstr "окружность"
 
 #: crates/ui-egui/src/clipboard.rs:622
-#: crates/ui-egui/src/section.rs:1154
+#: crates/ui-egui/src/section.rs:1155
 msgid "click a level line"
 msgstr "Укажите линию уровня"
 
@@ -43346,11 +43374,11 @@ msgstr "Укажите линию сетки витража"
 msgid "click on the curtain wall"
 msgstr "Укажите витраж"
 
-#: crates/ui-egui/src/orbit.rs:4417
+#: crates/ui-egui/src/orbit.rs:4425
 msgid "click on the floor's top"
 msgstr "Укажите верхнюю поверхность перекрытия"
 
-#: crates/ui-egui/src/orbit.rs:4275
+#: crates/ui-egui/src/orbit.rs:4285
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "Укажите точку на рабочей плоскости на виде, где она не видна с ребра"
 
@@ -43668,7 +43696,7 @@ msgstr ""
 msgid "key or text"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11328
+#: crates/ui-egui/src/lib.rs:11337
 msgid "level: `{}` is not an elevation"
 msgstr "Недопустимая отметка уровня «{}»"
 
@@ -43941,8 +43969,8 @@ msgstr "Недопустимый уклон крыши «{}»"
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "Введите числовые значения уклона «{}» и свеса «{}» крыши"
 
-#: crates/ui-egui/src/lib.rs:11266
-#: crates/ui-egui/src/lib.rs:11292
+#: crates/ui-egui/src/lib.rs:11275
+#: crates/ui-egui/src/lib.rs:11301
 msgid "rotate: `{}` is not an angle in degrees"
 msgstr "Недопустимый угол поворота «{}». Введите значение в градусах"
 
@@ -44177,7 +44205,7 @@ msgstr "в модели нет уровней"
 msgid "the nested instance is gone"
 msgstr "вложенный экземпляр удалён"
 
-#: crates/ui-egui/src/lib.rs:11314
+#: crates/ui-egui/src/lib.rs:11323
 msgid "the next free name"
 msgstr "следующее свободное имя"
 
@@ -44253,7 +44281,7 @@ msgstr "Выберите линии детализации и нажмите «�
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:2441
+#: crates/ui-egui/src/orbit.rs:2450
 msgid "there's no face to paint there"
 msgstr "Здесь нет грани для окраски"
 
@@ -45295,7 +45323,7 @@ msgstr "Подъём: {} из {}, отметка {}"
 
 #: crates/ui-egui/src/canvas.rs:11165
 #: crates/ui-egui/src/orbit/gutters.rs:161
-#: crates/ui-egui/src/orbit.rs:3950
+#: crates/ui-egui/src/orbit.rs:3961
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} of {} {}"
@@ -46010,11 +46038,11 @@ msgstr "{}: столбец {}, ряд {}"
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: высота над уровнем отсчёта"
 
-#: crates/ui-egui/src/orbit.rs:2591
+#: crates/ui-egui/src/orbit.rs:2600
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level) or on a toposolid: point at one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2586
+#: crates/ui-egui/src/orbit.rs:2595
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}. На 3D-виде размещайте точки на горизонтальной поверхности перекрытия, колонны, плоской крыши или уровня"
 
@@ -47722,156 +47750,6 @@ msgstr ""
 #: crates/ui-egui/src/site/irrigation.rs:93
 msgctxt "valve box"
 msgid "In a Row"
-msgstr ""
-
-#: crates/ui-egui/src/site/toposurface.rs:185
-msgid "A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"
-msgstr ""
-
-#: crates/ui-egui/src/site/toposolid.rs:94
-msgid "By Points"
-msgstr ""
-
-#: crates/ui-egui/src/tool_views.rs:202
-msgid "Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11169
-msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
-msgstr "Выберите грань, ось или угол. Повторный щелчок снимает выбор. Tab перебирает привязки под курсором. Подтвердите кнопкой или Enter. Esc отменяет действие."
-
-#: crates/ui-egui/src/lib.rs:11140
-msgid "Click the face of a wall, a floor, a ceiling or a roof to place it there."
-msgstr ""
-
-#: crates/ui-egui/src/railingtype.rs:1050
-msgid "Continuous (joined on a slope)"
-msgstr "Непрерывное (стык на уклоне)"
-
-#: crates/ui-egui/src/site/flat.rs:300
-msgid "Drag a line across the contours first"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:283
-msgid "Drag a line across the contours. The wheel zooms, the middle button pans."
-msgstr ""
-
-#: crates/ui-egui/src/site/toposolid.rs:449
-msgid "Flat Contours: a line across the contours gives each its height"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:168
-msgid "Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own"
-msgstr ""
-
-#: crates/ui-egui/src/railingtype.rs:1051
-msgid "Gooseneck (level, then up)"
-msgstr "Гусак (горизонтально, затем вверх)"
-
-#: crates/core/src/commands.rs:3252
-msgid "Graphic Legend"
-msgstr ""
-
-#: crates/ui-egui/src/tool_views.rs:205
-msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:8559
-msgid "Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"
-msgstr ""
-
-#: crates/ui-egui/src/orbit/openings.rs:180
-msgid "Head Height {}"
-msgstr ""
-
-#: crates/ui-egui/src/stairtype.rs:341
-msgid "How thick each side stringer is."
-msgstr "Толщина каждого бокового косоура."
-
-#: crates/ui-egui/src/site/flat.rs:476
-msgid "Lines across"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:529
-msgid "Move Every Start by {}"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:480
-msgid "None yet: drag one in the picture, from a contour whose height you know."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11368
-msgid "Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11078
-msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
-msgstr "Выберите на этом виде уровни, перпендикулярные оси или линии детализации, затем укажите место размера."
-
-#: crates/ui-egui/src/lib.rs:3622
-msgid "Place Graphic Legend"
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11131
-msgid "Point at a wall that faces the view: the door shows on the story under the cursor. Click to place it; Space flips it; Esc stops."
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:11136
-msgid "Point at a wall that faces the view: the window follows the cursor, and lines up with the heads and sills near it. Click to place it; Space flips it; Esc stops."
-msgstr ""
-
-#: crates/ui-egui/src/railingtype.rs:1052
-msgid "Separate (each rail ends)"
-msgstr "Раздельное (ригели заканчиваются в месте стыка)"
-
-#: crates/ui-egui/src/settings.rs:984
-msgid "Show the view's name in the corner of plans"
-msgstr "Показывать имя вида в углу плана"
-
-#: crates/ui-egui/src/orbit/openings.rs:189
-msgid "Sill Height {}"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:493
-msgid "The height of the first contour it crosses"
-msgstr ""
-
-#: crates/ui-egui/src/lib.rs:10600
-msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'."
-msgstr ""
-
-#: crates/ui-egui/src/settings.rs:985
-msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
-msgstr "Имя плана этажа или потолка в левом нижнем углу. Видно только на экране. Имя также указано на вкладке вида"
-
-#: crates/ui-egui/src/editor.rs:943
-msgid "This changes the project's materials now, not on Load into Project; the project's Undo takes it back."
-msgstr "Материалы проекта изменятся сразу, до загрузки семейства. Отменить действие можно в проекте."
-
-#: crates/ui-egui/src/orbit/openings.rs:200
-msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
-msgstr ""
-
-#: crates/ui-egui/src/orbit/reveals.rs:15
-msgid "Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall."
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:494
-msgid "falls"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:494
-msgid "rises"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:452
-msgctxt "category"
-msgid "Graphic Legend"
-msgstr ""
-
-#: crates/ui-egui/src/lang.rs:452
-msgctxt "category-plural"
-msgid "Graphic Legends"
 msgstr ""
 
 #: crates/ui-egui/src/notes.rs:614

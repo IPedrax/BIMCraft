@@ -11002,6 +11002,26 @@ impl BimApp {
         matches!(self.tool, Tool::Component) && self.place_on_face && self.placing_on_work_plane()
     }
 
+    /// The Options Bar's Prefer: which of a wall's lines a click over it measures to, while a dimension is made and while its
+    /// references are edited.
+    fn prefer_options(&mut self, ui: &mut Ui) {
+        let l = ui.label(t("Prefer:"));
+        let mut prefer = self.dim_prefer;
+        ComboBox::from_id_salt("dimension-prefer")
+            .selected_text(t(prefer.label()))
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                for p in bimcraft_core::dims::Prefer::ALL {
+                    ui.selectable_value(&mut prefer, p, t(p.label()));
+                }
+            })
+            .response
+            .labelled_by(l.id)
+            .on_hover_text(t("The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
+                 its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."));
+        self.dim_prefer = prefer;
+    }
+
     /// The Graphic Legend tool's Options Bar: the door or window category and the type placed in a drafting view.
     fn graphic_legend_options(&mut self, ui: &mut Ui) {
         let categories = [("door", lang::category("door", false)), ("window", lang::category("window", false))];
