@@ -50,6 +50,54 @@ fn a_window_goes_where_the_cursor_is_on_a_wall_that_faces_the_elevation() {
 }
 
 #[test]
+fn a_click_far_off_every_wall_places_nothing_and_one_just_off_it_does() {
+    let (mut h, view) = elevation(TALL);
+    shortcut(&mut h, "WN");
+    let on = hover(&mut h, view, [2000.0, -100.0, 1900.0]);
+    // Well below the ground, with the pointer on the wall just before.
+    let below = super::by_camera::px(&h, view, [2000.0, -100.0, -1500.0]);
+    for at in [on, below] {
+        h.hover_at(at);
+        h.run();
+    }
+    assert!(h.state().opening_ghost().is_none(), "its shadow goes");
+    click_at(&mut h, below);
+    assert!(ids(&h, "window").is_empty());
+    assert!(h.state().status.error && h.state().status.text.starts_with("Click a wall"), "{}", h.state().status.text);
+    // By the top of the wall, a few pixels over it.
+    let top = hover(&mut h, view, [5000.0, -100.0, 5950.0]);
+    let over = super::by_camera::px(&h, view, [5000.0, -100.0, 6000.0]) - egui::vec2(0.0, 4.0);
+    for at in [top, over] {
+        h.hover_at(at);
+        h.run();
+    }
+    click_at(&mut h, over);
+    assert_eq!(ids(&h, "window").len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn a_window_places_in_an_elevation_with_a_3d_view_beside_it() {
+    for first_3d in [false, true] {
+        let (mut h, view) = elevation(TALL);
+        let elevation = Sheet::Section(view);
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        open(&mut h, view);
+        h.state_mut().views = if first_3d { vec![Sheet::View3D, elevation] } else { vec![elevation, Sheet::View3D] };
+        h.state_mut().tile_views();
+        for _ in 0..4 {
+            h.run();
+        }
+        shortcut(&mut h, "WN");
+        let at = [2000.0, -100.0, 1900.0];
+        hover(&mut h, view, at);
+        assert!(h.state().opening_ghost().is_some(), "its shadow, the 3D view first: {first_3d}");
+        click_on(&mut h, view, at);
+        assert_eq!(ids(&h, "window").len(), 1, "{}", h.state().status.text);
+    }
+}
+
+#[test]
 fn a_window_lines_up_with_its_neighbours_head_and_with_its_types_sill() {
     let (mut h, view) = elevation(TALL);
     let south = ids(&h, "wall")[0];

@@ -2648,6 +2648,9 @@ impl BimApp {
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
             self.dormer_hover_3d(on_view);
+        }
+        // What it finds is every pane's: a 3D view beside the active view leaves it alone.
+        if !placement_captured && !self.passive {
             self.camera_hover_3d(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
@@ -4291,7 +4294,7 @@ impl BimApp {
             self.open_work_plane();
         }
         self.paint_dormer_cut(&p, &screen);
-        self.paint_by_camera(&p, &screen, true);
+        self.paint_by_camera(&p, &screen, !self.passive);
         self.paint_sweep_edit(ui, &p, &screen, hover, Some(&(&cam).into()));
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
