@@ -6,9 +6,11 @@
 //! Everything goes to the draft, so the dialog's Apply, OK and Cancel (and the document's history) take it as one.
 //! Lock (T21) locks every dimension a parameter labels, so dragging in a view can't change its value; it is greyed for a
 //! parameter that labels none or that a formula works out. Lookup tables and type catalogs are not here.
+use super::formula_cell::formula_cell;
 use super::*;
 use crate::icons::Icon;
-use bimcraft_core::family::{Group, Under, Val};
+use bimcraft_core::family::suggest::Known;
+use bimcraft_core::family::{Group, Under, Val, WALL};
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::Scope;
 use bimcraft_core::parameters::{family_kind, table};
@@ -49,6 +51,8 @@ pub(crate) struct TypesDialog {
     said: Option<String>,
     /// Why Apply or OK was refused (a formula that doesn't read), while the draft is as it was then.
     refused: Option<(super::document::Draft, String)>,
+    /// What a formula being typed may go on with, under its cell.
+    formula: super::formula_cell::List,
     /// The type's picture on the right, and the scene it was taken of.
     preview: Option<(u64, egui::TextureHandle)>,
 }
@@ -608,6 +612,7 @@ fn row(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, f: &crate::properties::Form
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
     let owner = egui::IdSalt::new((&ed.name, ed.types.get(ed.picked).map(|(name, _)| name)));
+    let hosted = ed.category.hosted();
     let FamilyEditor { params, types, picked, types_dialog, dimensions, images, nested, .. } = ed;
     let p = &mut params[i];
     let name = p.name.trim().to_string();
@@ -770,12 +775,21 @@ fn row(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, f: &crate::properties::Form
             .filter(|y| y.name == name && ui.memory(|m| m.has_focus(y.id)) && formulas.typed(&y.text, p.kind) == p.formula);
         let mut text = typing.map_or_else(|| formulas.shown(&p.formula, p.kind), |y| y.text.clone());
         let before = text.clone();
-        let r = field(ui, formula_label, &mut text, FORMULA_W);
+        let cell_id = ui.make_persistent_id(("family-types-formula", owner, &name));
+        let mut known = Vec::new();
+        if ui.memory(|m| m.has_focus(cell_id)) {
+            known.extend(params.iter().map(|o| Known { name: o.name.trim(), formula: &o.formula, kind: o.kind, of: o.original.of }));
+            if hosted && known.iter().all(|k| k.name != WALL) {
+                known.push(Known { name: WALL, formula: "", kind: Holds::Length, of: None });
+            }
+        }
+        formula_cell(ui, &mut types_dialog.formula, cell_id, &formula_label, &mut text, &name, &known, FORMULA_W);
         if text != before {
-            p.formula = formulas.typed(&text, p.kind);
-            types_dialog.typing = Some(Typing { name: name.clone(), id: r.id, text });
+            params[i].formula = formulas.typed(&text, params[i].kind);
+            types_dialog.typing = Some(Typing { name: name.clone(), id: cell_id, text });
         }
     }
+    let p = &mut params[i];
     let lock_label = format!("{} {name}", t("Lock"));
     // Locked, the dimensions it labels: a drag in a view that would change it is refused (T21).
     let labels: Vec<usize> =
