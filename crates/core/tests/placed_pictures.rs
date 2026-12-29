@@ -357,6 +357,9 @@ mod tests {
         };
         let behind = red(&d);
         assert!(behind > 1000, "{behind}");
+        // On screen, where the wall's edges are lines, its face hides as much of the picture.
+        let on_screen = red(&sheet::draw_on_screen(&s.model, sheet_id, &mut sheet::Busy::default()).unwrap());
+        assert!(on_screen.abs_diff(behind) * 30 < behind, "{on_screen} {behind}");
         run(&mut s, "modify", json!({"id": v["id"], "front": true}));
         assert_eq!((in_section(&s, id, wall), in_section(&s, id, sky)), (RED, RED), "in front, over the wall");
         assert!(red(&sheet::draw(&s.model, sheet_id).unwrap()) > behind);

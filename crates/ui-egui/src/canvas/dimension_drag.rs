@@ -89,7 +89,8 @@ pub(super) struct Target {
 
 /// What `dim`'s witness line of `old` may go to at pixel `at`: first what letting go there takes, then what Tab steps to. A
 /// point (an end, a corner, a midpoint) comes first; then, as a click of the Dimension tool ranks them, the nearest of a
-/// wall's lines that `prefer` names or another element's nearest; then, over a wall, its other lines across it, nearest first.
+/// wall's lines that `prefer` names or another element's nearest; then the parts of its
+/// family there; last, over a wall, a door or a window, its other lines across it, nearest first. With them, how many letting go may take without a Tab: none, where Tab alone finds any.
 pub(super) fn retargets(
     m: &Model,
     drawing: &Shown,
@@ -98,8 +99,9 @@ pub(super) fn retargets(
     old: Reference,
     at: (f32, f32),
     prefer: Prefer,
-) -> Vec<Target> {
-    let Some(index) = dim.refs.iter().position(|r| *r == old) else { return Vec::new() };
+) -> (Vec<Target>, usize) {
+    let Some(index) = dim.refs.iter().position(|r| *r == old) else { return (Vec::new(), 0) };
+    let was = m.reference_line(&old).ok();
     let p = view.mm(at);
     let reach = f64::from(PICK) / view.scale;
     let mut choices = Vec::new();
@@ -144,19 +146,24 @@ pub(super) fn retargets(
             };
             choices.push((rank, distance, r, (a, b)));
         }
+        for (r, (a, b)) in family_parts::picks(m, None, id, p, 2.0 * reach, was) {
+            choices.push((4, geom::dist_to_segment(p, a, b), r, (a, b)));
+        }
     }
     choices.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    let mut out: Vec<Target> = Vec::new();
+    let mut out: Vec<(u8, Target)> = Vec::new();
+    // Where nothing is near, Tab reaches no line across a wall, but the parts of a family right there.
+    let free = choices.first().is_some_and(|c| c.0 < 3);
     for (rank, _, reference, line) in choices {
-        if out.is_empty() && rank == 3 {
-            break;
+        if !free && rank == 3 {
+            continue;
         }
         // Two lines in one place are one.
-        if out.iter().any(|t| t.reference.point.is_none() && reference.point.is_none() && same_line(t.line, line)) {
+        if out.iter().any(|(_, t)| t.reference.point.is_none() && reference.point.is_none() && same_line(t.line, line)) {
             continue;
         }
         if reference == old {
-            out.push(Target { reference, line, next: None });
+            out.push((rank, Target { reference, line, next: None }));
             continue;
         }
         if dim.refs.contains(&reference) {
@@ -170,10 +177,21 @@ pub(super) fn retargets(
             && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
             && stations.iter().all(|(_, (a, b), r)| r.point.is_some() || geom::parallel(*a, *b, P2(0.0, 0.0), along.perp()))
         {
-            out.push(Target { reference, line, next: Some(trial) });
+            out.push((rank, Target { reference, line, next: Some(trial) }));
         }
     }
-    out
+    // What letting go without a Tab takes stays first; then what is near, the parts here, and the lines farther across last.
+    let first = out.iter().position(|(rank, _)| *rank != 4).filter(|_| free);
+    if let Some((rank, _)) = first.and_then(|i| out.get_mut(i)) {
+        *rank = 0;
+    }
+    out.sort_by_key(|(rank, _)| match rank {
+        4 => 3,
+        3 => 4,
+        near => *near,
+    });
+    let count = if first.is_some() { out.len() } else { 0 };
+    (out.into_iter().map(|(_, t)| t).collect(), count)
 }
 
 /// Whether two lines lie along one.
@@ -193,14 +211,15 @@ impl BimApp {
         old: Reference,
         at: (f32, f32),
     ) -> Option<Target> {
-        let mut found = retargets(m, d, v, dim, old, at, self.dim_prefer);
+        let (mut found, free) = retargets(m, d, v, dim, old, at, self.dim_prefer);
         let first = found.first()?.reference;
         let (from, step) = self.canvas.witness_tab;
         if from != Some(first) {
             self.canvas.witness_tab = (Some(first), 0);
-            return Some(found.swap_remove(0));
+            return (free > 0).then(|| found.swap_remove(0));
         }
-        let i = step % found.len();
+        // With nothing to take without a Tab, the first step is the first part, and past the last there is none again.
+        let i = if free > 0 { step % found.len() } else { (step % (found.len() + 1)).checked_sub(1)? };
         Some(found.swap_remove(i))
     }
 

@@ -205,6 +205,16 @@ a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and jo
 seam so that an edge on the seam is whole; `MAX_PARTED`, the most
 pixels so joined, is more than the largest custom sheet has.
 
+On screen a sheet shows no such picture (`sheet::draw_on_screen`, which the desktop's `paper.rs` calls): the edges past the line of a
+section, an elevation or a detail of one are lines, in their categories' projection pens, so they are sharp at every zoom. They are
+the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
+They are traced once for a state of the model, with the sheet's drawing: a zoom, a pan or a hover traces nothing. The picture's
+pixels say which edges show (`view3d/projected_edges.rs`) and the surfaces where each lies (`view3d/projected_lines.rs`). What a
+pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn, and a strip narrower than that may come out in dashes. A view of
+too many edges keeps its picture, which the drawing's notes and, once, the desktop's status bar say; `sheet::Busy` remembers it
+by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, so do 3D views, and so do the blank faces
+over a picture placed at the view's back, which they hide.
+
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.
 
@@ -367,13 +377,19 @@ type has it already. A family's own bold and italic faces are taken where it has
 `wght` 700, any other is made bold by its outline drawn round heavier (our lettering by heavier strokes), and italic by
 slanting it. A character a face hasn't is lettered from Plex Sans, then Plex Mono, then the system's wide fonts
 (`system::FALLBACKS`: Noto Sans CJK, Microsoft YaHei, PingFang…), else drawn as the lettering's question mark.
-`text::shape` reads a glyph's outline with `ttf-parser` once and keeps it. `text_type` without a name lists the fonts
+`text::shape` reads a glyph's outline with `ttf-parser` once and keeps it. A line is laid out by `text::shapes`, which hands each
+stretch of Thai to `text/thai.rs`: `harfrust` places its vowels and tone marks by the font's own `GSUB` and `GPOS` tables (a
+tone over an upper vowel stands higher, sara am's ring goes under the tone), and each character still has one `Shape` and one
+`Placed`, a mark's 0 wide, so runs, carets and selections count characters as before; a font may draw a vowel and its tone as
+one glyph, which the vowel's shape then holds. No letter spacing goes before a mark, and a click never puts the caret there.
+Thai a face hasn't is lettered from `system::THAI` (Leelawadee UI, Tahoma, Noto Sans Thai, Thonburi…). Other scripts whose marks
+need placing (Arabic, Indic ones) are still drawn a character at a time. `text_type` without a name lists the fonts
 (`text::families`) and what letters each type here (`drawn_with`); Type Properties shows "drawn with" when that differs. A note may override bold, italic and underline on parts of itself: `override_format`
 lets its `runs` (character ranges, a line break one character) count, each setting any of the three either way, so a part
 stays bold, or not, whatever type the note gets. `modify` with new `text` alone keeps the runs on what didn't change
 (`text::remap`: the common start and end keep theirs, what came in takes the format before it). `text::layout` lays a note out
 in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), adding `letter_spacing` after every
-character of a line except the last (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
+character of a line except the last and those a Thai mark follows (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
 stays the glyph's own width), and notes and title blocks carry it in
 `Prim::Text` with placement and exact fallback paint (letters as non-zero `Prim::Fill` rings, our lettering, Plex Mono's bold
 and underlines as lines; `Part::Text`). Existing painters draw that fallback. The desktop's editor reads the layout
@@ -381,8 +397,76 @@ for its caret, its selection and a click's place (`Layout::caret`, `boxes`, `ind
 end, not in the spacing before the next character, and a click in that spacing selects the next character;
 `Drawing::note_frame` turns layout mm into the drawing's pixels and back). The canvas fills a letter, holes and all, from
 `text::triangles` (strips between every corner's and crossing's height), kept by its points for the frames that draw it again.
-FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
-gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (4,000) characters and `MAX_RUNS` (1,000) runs.
+
+A note's own setting is `Note::block` (`text::Block`), which `text::layout_block` lays out: `width` (mm on paper) breaks its
+lines after a space, a tab or a hyphen, between ideographs, or, for a word wider than the note, where it must
+(`Line::wrapped`; the caret after such a line's last character stands on the next); `columns` puts that many columns of
+`width` side by side, `column_gap` apart, each filled to `column_height` before the next (the last takes what is left), or
+all as even as the lowest height that holds them (`pour`); `modify` gives a note of no width one when it is put in columns. `paragraphs` (`text/paragraphs.rs`; a paragraph is what stands
+between line breaks) sets stretches of them in a `list` at a `level`, with a `hanging` indent. **A number is never text**: `paragraphs::marks`
+works the numbers out as the note is laid out, and `Line::mark` holds their letters, lettered as the paragraph's first
+character is, not underlined; `elements` lists them as `marks`. A list counts on through blank lines and deeper paragraphs, and starts at 1 again after a paragraph no
+deeper that isn't of it, unless that first item says `start` or `resume`. A level's text stands where the widest number of
+that level leaves room, so 9. and 10. line up; an unnumbered paragraph one level deeper stands under the item's text. In a paragraph that
+isn't in a list, `hanging` moves every line but the first in, and the first tab of its first line reaches there (a term,
+then what it means). `line_spacing` (times `LINE_PITCH`) and `paragraph_spacing` (mm on paper after a line break) are the
+type's, or the note's own. `modify` with new `text` alone keeps the paragraphs' lists as it does the runs
+(`paragraphs::remap`).
+
+On the desktop (`notes.rs`), the Options Bar of a note being written has List (with Start at 1 and Continue Numbering),
+Decrease and Increase Indent and Hanging (the hanging indent), for the paragraphs selected. In a list Enter starts the next item, and on an empty one
+goes up a level or ends the list; Tab and Shift+Tab change the level, and a numbered item takes the numbers of the list it comes into (1. a. i. going deeper); Backspace at an item's start takes its number away
+and leaves its text where it is. The frame of a note written or selected has a grip on its right side, its columns' width, and in
+columns one at the foot of the first, their height (`Grip`); its layout is kept from frame to frame (`note_laid`). Properties has the rest.
+
+**What is pasted into a note being written keeps its lists** (`text/paste.rs`). The clipboard's HTML, as Word, Google Docs, LibreOffice and
+browsers write it, is read for its lists and levels, its indents and hanging indents, bold, italic, underline and all-capitals
+styles (`from_html`; `text {html}` takes the same); a list keeps the numbers it had (`paragraphs::number_as`), 4) and (4) come in as 4., and a
+number a note can't write (1.2) stays as text. A table's cells come in a tab apart. Without HTML the numbers typed in the plain
+text are read (`from_text`): those a tab follows, and those a space follows where the lines count on, so a line that begins with an
+initial or a year stays as it is. Bold turns the note's Override Formatting on. Ctrl+Shift+V pastes the text alone. The desktop reads the HTML
+through `arboard` (`notes::system_clipboard`), as egui hands over plain text only; on Wayland, where that finds none, the plain text's numbers do.
+What comes in is hostile: its size, elements, rules and tags are capped, and any text at all gives a note's text or none.
+
+**Words are found and replaced across a project** (`text/find.rs`, the `find_replace` command): in text notes, what is typed at
+dimensions, note blocks, text tables and table headings, room names and sheet names, everywhere, in one view or in the elements
+given. A note's lists and bold stay, and what comes in is lettered as the first character it replaces; words of notes that carry on
+are found in the one that shows them. What is in a group is left, and said (`in_groups`): it changes in Edit Group. Annotate > Find/Replace (`find_replace.rs`) lists them as they are typed, beside the drawing and not over
+the whole window; a click on a row opens the view or sheet and selects the text, Enter goes to the next, and Replace and Replace All
+are the command. The list is found again only when the project or what is asked changed. The Family Editor has a dialog of its own.
+
+**Spelling is checked** (`text/spell.rs`, `check_spelling`) against SCOWL's English word lists up to level 60 (a list with a free
+licence, in `NOTICE`; no spelling library, as those looked at are MPL-2.0 or unclear), about 420 words of building (`data/spelling/building.txt`, a line
+each: add what is missing there) and the project's own (`Model::spelling_words`, the `spelling_words` command). `data/spelling/make.py` makes the
+packed list, which is unpacked the first time a word is looked up. American spelling is right in a project of feet or inches, both in
+others, or as asked; the dictionary is English alone, so a project in another language is checked only when `english` says so. Words
+in capitals are checked too, but not those of up to four letters (GWB, TYP), nor what has a digit, a web address or a name like BIMCraft.
+Suggestions are the words one or two letters away, the commonest first, and first of all the same letters in another order or
+other vowels between the same consonants. Annotate > Spelling (`spelling.rs`) lists the words, with Change, Change All, Ignore and Add to
+Dictionary; it changes them with `find_replace`.
+
+`check_spelling` gives suggestions for its first twenty words, as each is a look through the whole dictionary; `suggest` gives any other's.
+
+**A text type may be all capitals** (`TextType::all_caps`, All Caps in its properties): notes, tags and labels of it are drawn in capitals
+and keep their text as it was typed, so taking it off brings the small letters back, and find and spelling read what was typed. A
+letter whose capital is two (ß) stays as it is.
+
+**A note carries on in others** (`text/flow.rs`): the first of a run holds the text and lists the rest (`Note::then`); each of
+those has no text of its own, points back at the first (`continues`) and knows which it is (`part`), so a note is laid out from
+itself alone (`flow::layout`), in any view or on any sheet, with what those before it have no room for in their
+`column_height`, the numbers going on. A list's item goes over whole, unless it alone is taller than the note; then its line that breaks between the two goes on at the
+width of the second. `text {continues}` makes one,
+right after the note named. After each command `flow::settle` puts the runs it touched in order: the type or spacing `modify` gives any
+of them is given to all, and the text is the first's to change; the first deleted leaves the text to the next, and one after it gives what it showed back to the
+others; a copy of a whole run is a run, and of one note of it a note by itself that says what that one showed, its numbers kept
+(`flow::alone`); one note of a run isn't cut to the clipboard. `elements` lists what each `shows` and its place `from` in the
+text. A run is laid out once, each note from where the one before stopped, and kept in the core while it is as it was (`flow::laid`). A plan drawn again takes the whole run, as each note of it points at the first and that at the rest. On the desktop, Continue in
+Another Note (the Options Bar of a selected note) places the next with a click, in this view or after opening another; the
+notes of a selected one's run are framed and joined by arrows (on screen only), Join with Previous Note takes it out of the run again, and one written shows the part under the caret, which goes from note
+to note with it. FORMAT 52 holds it.
+
+FORMAT 48 holds lists, columns and spacing, and an older file has none of them. FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
+gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (30,000) characters and `MAX_RUNS` (5,000) runs.
 
 Detail groups (`groups.rs`) are Revit's, and so are model groups: both are written up in [groups](groups.md). `create_group`
 (GP) makes the detail lines, filled regions, text notes and dimensions given, all of one view (a dimension only with what it
@@ -1148,8 +1232,8 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 
 ## The 3D scene's modules
 
-`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/background.rs` its background; `view3d/light.rs` its light
-and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once.
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines; `view3d/background.rs` its background; `view3d/light.rs` its light
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
 
@@ -1457,7 +1541,7 @@ core does. `walls::reference_offset` places each line; `walls::layer_references`
 and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
 `Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
 through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
-reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_lines`, in the
 command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
 them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
@@ -1490,9 +1574,25 @@ are its centre lines, `Centre` along it (Center (Front/Back)) and `Across` (Cent
 `Face::Plane(GUID)`. Where planes lie over each other, a point and the Dimension tool take a strong or named one before a weak one, as
 Revit prefers the strong reference. A component tilted off the plan or placed by adaptive points has none. The reference names the plane
 by its GUID, so a family loaded again (`family {path | definition, overwrite}`) keeps the project's dimensions to every plane it gives
-again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane at its
-place before (`library::keep_parts`), so a publisher writes them. A load that takes away a plane a project dimension measures to, or makes
-it Not a Reference or tilts it, is refused whole, naming the dimension; `invalid_dimensions` deletes only the family's own. A linked model's element is
+again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane of its
+name, or that says the same (`library::keep_known_parts`), so a publisher writes them. A load that takes away a plane a project dimension
+measures to, or makes it Not a Reference, takes the reference with it, and says so; one that tilts it out of the view's line is refused whole; `invalid_dimensions` deletes only the family's own. **The parts of a family** (`family_parts.rs`, file format 57). A component, a door and a window are measured to their
+family's reference planes and to the flat faces of its own solids, the faces its voids cut among them, as the line a plan, a section or an
+elevation sees each edge on as. A plane named for a side (Left to Top) is held by that name (`{"named": "left"}`), so another family that
+has one takes the dimension over; any other by its GUID (`{"plane": GUID}`), and given so, one with a side's name is held by the name
+(`Model::spelled`; a file of 47's as it is read), so no line is measured to twice; a face by its form and its own key (`{"solid": {"form", "cut"?,
+"face"}}`, the keys of `family/faces.rs`). What a shape has is worked out once for its family, type and values and kept with the model's
+copies (`Derived::family_parts`). `Model::reference_lines` lists an element's own lines alone, so a click takes what it did; the parts are a
+second list, `family_parts::picks`, which Tab steps on to after the own lines: those by the pointer, parallel to the first line picked, the
+nearest first, one for each place, a named plane before another plane before a face. Between a door's or a window's sides, where a
+click takes the wall or nothing, they come first, then the opening's own lines, then the wall's others. While Tab is inside a family, a label by the pointer says of
+what (`family_parts::label`). A part a view doesn't show is not gone; one its family no longer has is: `dims::drop_lost_lines` takes the
+reference out in the command's step, or the dimension with fewer than two left, and the reply lists them in `dimensions_lost`, which the
+window's note counts, with Show. For that to be true, a family's lists given again without ids are matched by what they say, not by
+place (`keep_forms`, `keep_planes`, `keep_form_lines`): a form taken away never leaves its name to the next. Not measured: nested families'
+parts, round faces, meshes, symbolic and model lines, and parts in a linked model from the window.
+
+A linked model's element is
 measured as Revit measures into a link: the reference keeps the link (`Reference::link`, the project's element) and the element's
 GUID in the linked file, which never change, so it survives the link moved, reloaded or linked twice (`link::origin_of` finds them
 for an element the views bring in, whose id there, from `LINKED` up, is given anew each time). It is measured in the link's model
@@ -1805,13 +1905,13 @@ sheet (or placed with `place`) as a schedule, with the same snapping to title-bl
 Heading and width for every column, separate wide Title and Graphic heading rows, and Row Height controlling the rows);
 the same button is over the schedule's view, which shows the drawing a sheet has of it. See [Schedules and quantities](schedules.md#graphic-schedule).
 
-A **Graphic Legend** (`graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
+A **Type Elevation** (called Graphic Legend before, as its command and file keys still are: `graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
 front elevation in a drafting view, not a table: its family's forms projected to the front view at actual size in the view's
 millimetres about `at` (the middle of the opening's bottom), with an optional title lettered below. It lives only in a
-drafting view; the Annotate > Text panel's **Graphic Legend** tool places the type chosen in the Options Bar, whose narrow
+drafting view; the Annotate > Text panel's **Type Elevation** tool, grey in every other view with a tip on how to make a drafting view, places the type chosen in the Options Bar, whose narrow
 Category and Type drop-downs are only as wide as their widest name; the category defaults to Door's starter family type
 (`Single Door`, which draws its frame and handles, rather than a project type's plain rectangle). The command takes `view`,
-`at`, `category`, `type?` and `title?`. Selecting a Graphic Legend shows its Type Selector in Properties: a drop-down of
+`at`, `category`, `type?` and `title?`. Selecting one shows its Type Selector in Properties: a drop-down of
 the door and window types grouped under Door and Window; picking one changes its category and type through
 `graphic_legend {id, category, type}`. Its title is a parameter of the legend (Identity Data > Title in Properties, changed by
 `modify`), not a dialog; there is no separate Edit button. Its font is another parameter (Graphics > Font, `title_font`, a

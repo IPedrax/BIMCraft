@@ -124,6 +124,8 @@ pub(crate) enum Action {
     LevelHeads(Option<crate::levelheads::Heads>),
     AddJog,
     RemoveJog,
+    /// One more post where the selected railing was right clicked (`railing_part`'s `add`).
+    AddRailingPost,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
@@ -132,6 +134,8 @@ pub(crate) enum Action {
     Repeat,
     /// Recent Commands: `None` is the item that opens the list of the tools started last; `Some` the one picked from it.
     Recent(Option<u8>),
+    /// Dimension Stair: the selected stair's dimensions placed in the view shown.
+    DimensionStair,
 }
 
 impl Action {
@@ -158,6 +162,7 @@ impl Action {
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
+            Action::DimensionStair => msg!("Dimension Stair"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
@@ -196,6 +201,7 @@ impl Action {
             Action::LevelHeads(_) => msg!("Show Level Head"),
             Action::AddJog => msg!("Add Jog"),
             Action::RemoveJog => msg!("Remove Jog"),
+            Action::AddRailingPost => msg!("Add Post Here"),
         }
     }
 
@@ -371,6 +377,10 @@ impl BimApp {
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
+                // One stair, in a view its dimensions can stand in.
+                if self.stair_to_dimension().is_some() {
+                    edits.push(Item::new(Action::DimensionStair, true));
+                }
                 edits.extend([
                     Item::new(Action::EditType, self.can_edit_type()),
                     Item::new(
@@ -466,6 +476,9 @@ impl BimApp {
             // What stands on a level may go on another, where it is.
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
+            }
+            if self.railing_post_at.is_some_and(|(id, _)| self.selection == [id]) {
+                groups.push(vec![Item::new(Action::AddRailingPost, true)]);
             }
             // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
             if self.level_heads_in_hand().is_some() {
@@ -595,6 +608,11 @@ impl BimApp {
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),
             Action::PickNewHost => self.start_rehost(),
+            Action::DimensionStair => {
+                if let Some(id) = self.stair_to_dimension() {
+                    self.dimension_stair(id);
+                }
+            }
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
             Action::ResetCrop => self.uncrop_pictures(),
@@ -626,6 +644,7 @@ impl BimApp {
             Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
             Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
             Action::AddJog => self.set_level_jogs(true),
+            Action::AddRailingPost => self.add_railing_post(),
             Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));

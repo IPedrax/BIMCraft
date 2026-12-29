@@ -9,7 +9,9 @@
 //! - `{"token": T, "op": "lifecycle", "action": "save|new|open", "file": "/home/u/house.bimc"}` saves, creates or opens a
 //!   project file: the one narrow door through which an agent may replace the project, with the current one auto-saved first;
 //! - `{"token": T, "op": "catalog"}` is the command catalog, with the window's plugin commands (`Session::catalog`);
-//! - `{"token": T, "op": "context"}` reads the desktop selection and active view, answered by the window in its frame.
+//! - `{"token": T, "op": "context"}` reads the desktop selection and active view, answered by the window in its frame;
+//! - `{"token": T, "op": "show", "view": "Level 1", "ids": [100005]}` moves what the window shows ([`Show`]): it opens a view, goes to
+//!   elements or to a place and selects, where the user lets agents do so ([`LET_SHOW`]). It is answered as `context` is.
 //!
 //! `execute` and `script` may say `"read_only": true`: the agent's side asks to only read (`bimcraft-cli mcp --connect
 //! --read-only`). The reply is `{"ok": value}` or `{"error": text}`. The token is made when the window starts and kept in a file
@@ -21,10 +23,14 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::engine::{REPLACES, Session, find};
 use crate::favorites;
+use crate::geom::P2;
+use crate::inquiry::MAX_NAMES;
+use crate::model::MAX_COORD;
+use crate::view3d::P3;
 
 /// The longest request line read: a script of a whole building is a few megabytes.
 pub const MAX_LINE: usize = 16 << 20;
@@ -48,6 +54,9 @@ pub const LET_EDIT: &str = "the user lets agents edit it in the window, with Fil
 pub const ASKED: &str =
     "this agent's connection asked to only read it (bimcraft-cli mcp --connect --read-only): connect without --read-only to edit";
 
+/// What a refusal says lets the window's agents move what it shows: off until the user ticks it, as the view is theirs.
+pub const LET_SHOW: &str = "the user does not let agents move what the window shows: they do in the window, with File > Settings > Agents > Let agents move my view";
+
 /// The file the window leaves its port and token in, in the folder of the user's favorites.
 pub const FILE: &str = "bridge.json";
 
@@ -60,6 +69,8 @@ pub enum Request {
     Hello,
     /// The current desktop selection and active view; only a window can answer this.
     Context,
+    /// Move what the window shows; only a window can do this. It changes no model, so it may be asked by who may only read.
+    Show(Show),
     /// `read_only`: the agent's side asks to only read, whatever the window lets.
     Execute {
         command: String,
@@ -87,6 +98,101 @@ pub enum Request {
         compress: bool,
         read_only: bool,
     },
+}
+
+/// What an agent asks the window to show: a view, a place in it and a selection, each only if it is said.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Show {
+    /// The view to open: its name (a sheet's number too), its id or its GUID. None: the view on screen.
+    pub view: Option<Value>,
+    /// The ceiling plan of the level or plan view `view` names, rather than its floor plan.
+    pub ceiling: bool,
+    /// The elements to select, and to go to unless `place` says where: ids, GUIDs or IFC GlobalIds. An empty list clears the selection.
+    pub ids: Option<Vec<String>>,
+    /// `select: false`: go to `ids` and leave the selection as it is.
+    pub keep_selection: bool,
+    pub place: Option<Place>,
+    /// Room round what is gone to, mm.
+    pub margin: f64,
+}
+
+/// Where in a view to go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    /// All of the view, as Zoom to Fit.
+    Fit,
+    /// A rectangle in the view's own axes, mm: a plan's x and y, a section's distance along its line and height, a sheet's paper.
+    Rect([P2; 2]),
+    /// A box of the model, mm, for a 3D view.
+    Box([P3; 2]),
+}
+
+impl Show {
+    /// What a `show` request may say, for a side that checks before it asks.
+    pub const KEYS: [&str; 7] = ["view", "ceiling", "ids", "select", "extent", "fit", "margin"];
+
+    fn read(o: &Map<String, Value>) -> Result<Show, String> {
+        if let Some(key) = o.keys().find(|k| !Show::KEYS.contains(&k.as_str()) && !["token", "op", "read_only"].contains(&k.as_str())) {
+            return Err(format!("`show` has no `{key}`; it takes {}", Show::KEYS.join(", ")));
+        }
+        let flag = |key: &str, or: bool| match o.get(key) {
+            None | Some(Value::Null) => Ok(or),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(format!("`{key}` is true or false")),
+        };
+        let view = match o.get("view") {
+            None | Some(Value::Null) => None,
+            Some(v @ Value::String(s)) if !s.is_empty() => Some(v.clone()),
+            Some(v @ Value::Number(n)) if n.is_u64() => Some(v.clone()),
+            Some(_) => return Err("`view` is a view's name, id or GUID".into()),
+        };
+        let ids = match o.get("ids") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(a)) if a.len() > MAX_NAMES => return Err(format!("`ids` names at most {MAX_NAMES} elements")),
+            Some(Value::Array(a)) => Some(
+                a.iter()
+                    .map(|v| match v {
+                        Value::String(s) if !s.trim().is_empty() => Ok(s.clone()),
+                        Value::Number(n) if n.is_u64() => Ok(n.to_string()),
+                        _ => Err(format!("`ids` is a list of ids, GUIDs or IFC GlobalIds, not {v}")),
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            Some(_) => return Err("`ids` is a list of ids, GUIDs or IFC GlobalIds".into()),
+        };
+        let place = match (o.get("extent").filter(|v| !v.is_null()), flag("fit", false)?) {
+            (Some(_), true) => return Err("`extent` goes to a place and `fit` to all of the view: ask for one".into()),
+            (Some(v), false) => Some(Place::read(v)?),
+            (None, true) => Some(Place::Fit),
+            (None, false) => None,
+        };
+        let margin = match o.get("margin") {
+            None | Some(Value::Null) => 0.0,
+            Some(v) => v.as_f64().filter(|x| (0.0..=MAX_COORD).contains(x)).ok_or("`margin` is a length in mm, 0 or more")?,
+        };
+        let show = Show { view, ceiling: flag("ceiling", false)?, ids, keep_selection: !flag("select", true)?, place, margin };
+        if show.view.is_none() && show.ids.is_none() && show.place.is_none() {
+            return Err("`show` needs a `view`, `ids`, an `extent` or `fit`".into());
+        }
+        if show.ceiling && show.view.is_none() {
+            return Err("`ceiling` needs the `view` it is of: a level or a plan view".into());
+        }
+        Ok(show)
+    }
+}
+
+impl Place {
+    /// `extent`: two opposite corners, in any order, both of two numbers or both of three.
+    fn read(v: &Value) -> Result<Place, String> {
+        let numbers =
+            |v: &Value| -> Option<Vec<f64>> { v.as_array()?.iter().map(|x| x.as_f64().filter(|x| x.abs() <= MAX_COORD)).collect() };
+        let corners = v.as_array().and_then(|a| a.iter().map(numbers).collect::<Option<Vec<_>>>()).unwrap_or_default();
+        match corners.iter().map(Vec::as_slice).collect::<Vec<_>>()[..] {
+            [&[ax, ay], &[bx, by]] => Ok(Place::Rect([P2(ax.min(bx), ay.min(by)), P2(ax.max(bx), ay.max(by))])),
+            [&[ax, ay, az], &[bx, by, bz]] => Ok(Place::Box([[ax.min(bx), ay.min(by), az.min(bz)], [ax.max(bx), ay.max(by), az.max(bz)]])),
+            _ => Err("`extent` is two corners in mm: [[x, y], [x, y]], or [[x, y, z], [x, y, z]] in a 3D view".into()),
+        }
+    }
 }
 
 /// The three file actions of [`Request::Lifecycle`].
@@ -136,6 +242,7 @@ pub fn parse(line: &str, token: &str) -> Result<Request, Error> {
     match o.get("op").and_then(Value::as_str) {
         Some("hello") => Ok(Request::Hello),
         Some("context") => Ok(Request::Context),
+        Some("show") => Show::read(o).map(Request::Show).map_err(Error::Request),
         Some("execute") => {
             let command = o.get("command").and_then(Value::as_str).ok_or_else(|| bad("`execute` needs a `command`, a string"))?;
             let params = match o.get("params") {
@@ -196,7 +303,7 @@ pub fn parse(line: &str, token: &str) -> Result<Request, Error> {
             let (overwrite, discard_current, compress) = (flag("overwrite")?, flag("discard_current")?, flag("compress")?);
             Ok(Request::Lifecycle { action, file, name, overwrite, discard_current, compress, read_only })
         }
-        Some(other) => Err(Error::Request(format!("unknown op `{other}`: hello, execute, script, lifecycle, catalog or context"))),
+        Some(other) => Err(Error::Request(format!("unknown op `{other}`: hello, execute, script, lifecycle, catalog, context or show"))),
         None => Err(bad("a request has an `op`")),
     }
 }
@@ -233,7 +340,7 @@ pub fn run(session: &mut Session, request: &Request, access: Access) -> Result<V
 
 fn answer(session: &mut Session, request: &Request, access: Access) -> Result<Value, String> {
     match request {
-        Request::Context => Err(NO_CONTEXT.into()),
+        Request::Context | Request::Show(_) => Err(NO_CONTEXT.into()),
         Request::Hello => Ok(json!({
             "app": "bimcraft",
             "version": env!("CARGO_PKG_VERSION"),
@@ -402,6 +509,52 @@ mod tests {
         }
         assert!(std::sync::Arc::ptr_eq(&kept, &session.model));
         assert!(session.history().is_empty());
+    }
+
+    #[test]
+    fn a_show_request_says_what_to_open_where_to_go_and_what_to_select_and_what_is_wrong_with_it() {
+        let show = |mut body: Value| {
+            body["op"] = json!("show");
+            body["token"] = json!(T);
+            parse(&line(body), T)
+        };
+        let read = |body: Value| match show(body) {
+            Ok(Request::Show(s)) => s,
+            other => panic!("{other:?}"),
+        };
+        let s = read(json!({"view": "Level 1", "ceiling": true, "read_only": true}));
+        assert_eq!(s, Show { view: Some(json!("Level 1")), ceiling: true, ..Show::default() });
+        let s = read(json!({"ids": [100005, "2O2Fr$t4X7Zf8NOew3FNr2"], "select": false, "margin": 500}));
+        assert_eq!(s.ids, Some(vec!["100005".to_string(), "2O2Fr$t4X7Zf8NOew3FNr2".to_string()]));
+        assert!(s.keep_selection && s.margin == 500.0);
+        assert_eq!(read(json!({"ids": []})).ids, Some(Vec::new()), "an empty list clears the selection");
+        assert_eq!(read(json!({"fit": true})).place, Some(Place::Fit));
+        // The corners in any order.
+        assert_eq!(read(json!({"extent": [[5, 1], [2, 4]]})).place, Some(Place::Rect([P2(2.0, 1.0), P2(5.0, 4.0)])));
+        assert_eq!(read(json!({"extent": [[0, 0, 9], [1, 1, 3]]})).place, Some(Place::Box([[0.0, 0.0, 3.0], [1.0, 1.0, 9.0]])));
+        for (body, word) in [
+            (json!({}), "needs a `view`"),
+            (json!({"zoom": 2}), "no `zoom`"),
+            (json!({"view": ["Level 1"]}), "`view`"),
+            (json!({"view": ""}), "`view`"),
+            (json!({"ids": 100005}), "`ids`"),
+            (json!({"ids": [-1]}), "`ids`"),
+            (json!({"ids": [], "select": "no"}), "`select`"),
+            (json!({"ceiling": true, "fit": true}), "`ceiling`"),
+            (json!({"extent": [[0, 0], [1, 1]], "fit": true}), "`fit`"),
+            (json!({"extent": [[0, 0], [1, 1, 1]]}), "`extent`"),
+            (json!({"extent": [[0, 0]]}), "`extent`"),
+            (json!({"extent": [[0, 0], [1e300, 1]]}), "`extent`"),
+            (json!({"fit": true, "margin": -1}), "`margin`"),
+        ] {
+            assert!(matches!(show(body.clone()), Err(Error::Request(why)) if why.contains(word)), "{body}");
+        }
+        assert_eq!(parse(&line(json!({"op": "show", "fit": true})), T), Err(Error::Token));
+        // Without a window there is nothing to move, and nothing changes.
+        let mut session = Session::new();
+        let kept = std::sync::Arc::clone(&session.model);
+        assert_eq!(run(&mut session, &Request::Show(Show::default()), Access::Edit), Err(NO_CONTEXT.into()));
+        assert!(std::sync::Arc::ptr_eq(&kept, &session.model) && session.history().is_empty());
     }
 
     #[test]

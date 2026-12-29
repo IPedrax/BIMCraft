@@ -1954,7 +1954,7 @@ impl BimApp {
 
     /// Editing tools must remain available in the sketch's contextual ribbon.
     pub(crate) fn sketch_modify_panel(&mut self, ui: &mut Ui) {
-        // Laid out as Revit's Modify panel, three rows: Move, Copy, Rotate and the Mirrors take the lines picked
+        // Two rows, as tall as a big button, so the ribbon stands as it does on the other tabs: Move, Copy, Rotate and the Mirrors take the lines picked
         // (`sketch/transform.rs`) and are greyed until some are.
         let tools = [
             (Icon::Align, msg!("Align"), msg!("Align (AL): pick a reference line, then what to line up with it"), Tool::Align(None)),
@@ -2002,8 +2002,10 @@ impl BimApp {
         let profile = self.editing_roof_profile();
         let tools: Vec<_> = tools.into_iter().filter(|(_, _, _, tool)| !profile || !matches!(tool, Tool::Align(_))).collect();
         let picked = self.sketch.as_ref().is_some_and(|sk| !sk.picked.is_empty());
-        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(3) };
+        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(2) };
         panel(ui, "Modify", |ui| {
+            // Its name on the line the others' stand on.
+            ribbon::full_height(ui);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for row in tools.chunks(columns) {
@@ -2500,6 +2502,7 @@ impl BimApp {
         match target {
             Some(ContourTarget::Roof { .. }) => self.roof_sketch_options(ui),
             Some(ContourTarget::Soffit { .. }) => {
+                self.show_soffit_height();
                 let l = ui.label(t("Height Offset From Level:"));
                 let hint = self.session.model.units.name();
                 let field = ui.add(TextEdit::singleline(&mut self.soffit_offset).desired_width(84.0).hint_text(hint)).labelled_by(l.id);
@@ -2728,6 +2731,8 @@ impl BimApp {
                 msg!("Pick Walls: a boundary line on the wall's core face under the pointer.")
             }
             Tool::SketchPick => msg!("Pick Walls: a boundary line on the wall's finish face under the pointer."),
+            // A soffit's own tools say their steps with the other tools' (`BimApp::prompt`).
+            Tool::SketchPickRoof | Tool::SlopeArrow(_) => return None,
             Tool::RoofEdge { slopes: true } => msg!("Click a line of the roof's footprint: it raises a slope again."),
             Tool::RoofEdge { slopes: false } => msg!("Click a line of the roof's footprint: it raises no slope."),
             // Move, Copy, Rotate and Mirror on the lines picked, as on a selection.
