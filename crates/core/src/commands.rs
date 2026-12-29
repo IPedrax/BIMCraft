@@ -27734,7 +27734,9 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
         let near = point_req(c, v, "at")?;
         crate::railings::reach(m, &rl, near).map_err(|e| bad(c, e))?;
         let ty = m.types.railing.get(&rl.type_name);
-        let posts = || ty.iter().flat_map(|t| &t.posts).filter(|x| x.kind == crate::model::PostKind::Post);
+        // The usual post first, whichever is listed first.
+        let kinds = || ty.iter().flat_map(|t| &t.posts).filter(|x| x.kind == crate::model::PostKind::Post);
+        let posts = || kinds().filter(|x| x.stands.is_empty()).chain(kinds().filter(|x| !x.stands.is_empty()));
         let name = match string(c, v, "name")? {
             Some(n) => posts().find(|x| x.name == n).ok_or_else(|| bad(c, format!("type `{}` has no post `{n}`", rl.type_name)))?,
             None => posts()
@@ -34853,7 +34855,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "posts",
                 old.posts,
-                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), grows?: bottom|top (which end of a family's baluster takes up its height over the shortest), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
+                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), stands?: [start|end|landings|corners, …] (the places this kind of post has to itself, a bigger newel at a stair's foot say; without it, the type's one usual post, wherever no other kind stands), grows?: bottom|top (which end of a family's baluster takes up its height over the shortest), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
             )?;
             let panel = part(
                 c,

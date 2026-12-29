@@ -444,6 +444,8 @@ mod railing_check_tests;
 #[cfg(test)]
 mod railing_family_tests;
 #[cfg(test)]
+mod railing_posts_tests;
+#[cfg(test)]
 mod railing_profile_tests;
 #[cfg(test)]
 mod railing_starters_tests;
