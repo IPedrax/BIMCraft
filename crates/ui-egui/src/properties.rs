@@ -1191,6 +1191,10 @@ const DETAIL_REFERENCE: &[Row] = &[
     ("Extents", "region", msg!("Region"), Shown),
 ];
 
+/// A reference section's parameters: its mark's place alone, the rest being the section's it opens.
+const SECTION_REFERENCE: &[Row] =
+    &[("Other", "label_offset", msg!("Label Offset"), PaperPoint), ("Other", "start", "Start", Point), ("Other", "end", "End", Point)];
+
 pub(crate) fn icon(category: &str) -> Icon {
     match category {
         "wall" => Icon::Wall,
@@ -3627,6 +3631,8 @@ impl BimApp {
                     match e {
                         // A reference callout has no name of its own: its number, parent and region.
                         Element::DetailView(v) if v.target.is_some() => DETAIL_REFERENCE,
+                        // Nor has a reference section a view of its own.
+                        Element::Section(v) if v.target.is_some() => SECTION_REFERENCE,
                         _ if camera_view => &[][..],
                         Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
                         Element::UnplacedRoom(_) => UNPLACED_ROOM,
@@ -3645,7 +3651,12 @@ impl BimApp {
                     _ => lang::category(named_together(&model, &ids, category), true),
                 };
                 let hedges = ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Hedge(_))));
-                (format!("{headed} ({})", ids.len()), ids.clone(), if hedges { HEDGE } else { filed_rows(&model, &ids, category) })
+                let rows = match category {
+                    _ if hedges => HEDGE,
+                    "section" if ids.iter().all(|id| model.is_reference_section(*id)) => SECTION_REFERENCE,
+                    _ => filed_rows(&model, &ids, category),
+                };
+                (format!("{headed} ({})", ids.len()), ids.clone(), rows)
             }
             Subject::Mixed(n) => (tf("Multiple Categories ({})", &[&n.to_string()]), Vec::new(), &[][..]),
             Subject::New(category) => (tf("New {}", &[&lang::category(category, true)]), Vec::new(), &[][..]),
@@ -4942,6 +4953,7 @@ impl BimApp {
         self.headed.clear();
         let Some(&id) = ids.first() else { return };
         self.callout_reference(ui, model, id);
+        self.section_reference(ui, model, id);
         let all = self.elements_json(model, ids);
         let Some(first) = all.first().map(Arc::clone) else { return };
         let v: serde_json::Map<String, Value> = rows

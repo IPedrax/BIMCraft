@@ -8568,6 +8568,7 @@ mod schedgrid;
 mod schedgroups;
 mod scope_boxes;
 mod section_box;
+mod section_reference;
 mod shape3d;
 mod shared_nested;
 mod sheets;

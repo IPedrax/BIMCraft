@@ -802,7 +802,8 @@ impl Names {
         let (name, taken) = match e {
             Element::Level(l) => (&mut l.name, &mut self.views),
             Element::PlanView(v) if whole && v.primary => (&mut v.name, &mut self.views),
-            Element::Section(v) | Element::Elevation(v) => (&mut v.name, &mut self.views),
+            // A reference section goes by the name of the section it opens.
+            Element::Section(v) | Element::Elevation(v) if v.target.is_none() => (&mut v.name, &mut self.views),
             Element::View3D(v) => (&mut v.name, &mut self.views),
             Element::Schedule(sc) => (&mut sc.name, &mut self.views),
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),
