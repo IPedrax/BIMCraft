@@ -355,20 +355,8 @@ impl RailingEditor {
                     PostStand::Start => (msg!("Start Newel"), q.start_family.clone()),
                     _ => (msg!("End Newel"), q.end_family.clone()),
                 };
-                let p = PostPart {
-                    name: Self::fresh(name, self.posts.iter().map(|p| p.name.clone())),
-                    stands: vec![at],
-                    family: own,
-                    start_family: None,
-                    end_family: None,
-                    spacing: 0.0,
-                    steps: 0,
-                    skip_ends: false,
-                    skip_landings: false,
-                    flight_ends: false,
-                    ..q
-                };
-                self.posts.push(p);
+                let name = Self::fresh(name, self.posts.iter().map(|p| p.name.clone()));
+                self.posts.push(Self::newel(&q, at, name, own));
             }
         }
         let placed: Vec<PostStand> = self.posts.iter().flat_map(|p| p.stands.iter().copied()).collect();
@@ -402,6 +390,54 @@ impl RailingEditor {
     #[cfg(test)]
     pub(crate) fn post_names(&self) -> Vec<(String, Vec<PostStand>)> {
         self.posts.iter().map(|p| (p.name.clone(), p.stands.clone())).collect()
+    }
+
+    /// The usual post `q` standing at `at` alone, as a post of its own with this name and family.
+    fn newel(q: &PostPart, at: PostStand, name: String, family: Option<RailProfile>) -> PostPart {
+        PostPart {
+            name,
+            stands: vec![at],
+            family,
+            start_family: None,
+            end_family: None,
+            spacing: 0.0,
+            steps: 0,
+            skip_ends: false,
+            skip_landings: false,
+            flight_ends: false,
+            ..q.clone()
+        }
+    }
+
+    /// The posts as the type keeps them: a post standing at the start or the end alone that is the usual post but for
+    /// its name and family goes back into the usual post's own start or end family, as it was before the window showed
+    /// it as a post. So a type opened and saved is the same type, and what was changed by hand on a railing's first
+    /// post, which goes by the post's name, stays on it.
+    fn saved_posts(&self) -> Vec<PostPart> {
+        let mut posts = self.posts.clone();
+        for at in [PostStand::Start, PostStand::End] {
+            let Some(q) = posts.iter().find(|p| usual(p)).cloned() else { break };
+            let free = match at {
+                PostStand::Start => q.start_family.is_none(),
+                _ => q.end_family.is_none(),
+            };
+            if !free || q.skip_ends {
+                continue;
+            }
+            let found = posts
+                .iter()
+                .position(|p| p.stands == [at] && p.family.is_some() && *p == Self::newel(&q, at, p.name.clone(), p.family.clone()));
+            if let Some(i) = found {
+                let p = posts.remove(i);
+                if let Some(q) = posts.iter_mut().find(|p| usual(p)) {
+                    match at {
+                        PostStand::Start => q.start_family = p.family,
+                        _ => q.end_family = p.family,
+                    }
+                }
+            }
+        }
+        posts
     }
 
     /// The type as it is being made.
@@ -1496,7 +1532,7 @@ impl BimApp {
             });
         self.railing_section_detail = detail;
         if ok || apply {
-            let params = json!({"category": "railing", "name": d.name, "rails": d.rails, "posts": d.posts, "panel": d.panel});
+            let params = json!({"category": "railing", "name": d.name, "rails": d.rails, "posts": d.saved_posts(), "panel": d.panel});
             let done = self.run_for_type("type", params, &mut d.error);
             ok &= done;
             if done && let Some(open) = &mut self.type_dialog {
