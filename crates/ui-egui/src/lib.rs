@@ -2798,7 +2798,7 @@ const PANELS: [(Tab, &[&str]); 17] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
     (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
-    (Tab::Hvac, &["Select", "Ducts"]),
+    (Tab::Hvac, &["Select", "Ducts", "Supports"]),
     (Tab::Electrical, &["Select", "Electrical", "Symbols", "Conduit & Wire"]),
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
@@ -11773,6 +11773,9 @@ impl BimApp {
                 msg!("Click where the detail item ends: it stretches from its start to here.")
             }
             Tool::Component if self.placing_line_based().is_some() => msg!("Click where the detail item starts, then where it ends."),
+            Tool::Fixture("hanger") => {
+                msg!("Click a duct, a pipe, a conduit, a tray or a unit: the hanger's rod reaches the structure over that point.")
+            }
             Tool::Component | Tool::Fixture(_) => msg!("Click where the component goes; Space turns it a quarter turn."),
             Tool::Stair(pts) if self.stair_shape == StairShape::Risers && pts.len() % 2 == 0 => {
                 msg!("Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels.")

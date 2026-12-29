@@ -1060,6 +1060,10 @@ const FITTING: &[Own] = &[
     PHASE_DEMOLISHED,
     DESIGN_OPTION,
 ];
+/// A hanger's: what it holds; its rod and whether anything holds it up are its family's parameters
+/// ([`crate::hangers`]).
+const HANGER: &[Own] =
+    &[ID, FAMILY, TYPE, LEVEL, COUNT, ("Host", Kind::Number, From::Ref("host_element")), PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION];
 /// What an irrigation element is in, by its zone's name.
 const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
 const SPRINKLERS: Own = (msg!("Sprinklers"), Kind::Number, From::Key("sprinklers"));
@@ -1703,6 +1707,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("ductfitting", 9, FITTING),
     ("cabletrayfitting", 9, FITTING),
     ("conduitfitting", 9, FITTING),
+    ("hanger", 6, HANGER),
     (
         "cable",
         6,
@@ -2214,11 +2219,12 @@ pub(crate) fn held(kind: ParameterKind) -> Kind {
 }
 
 /// The families whose parameters are fields of category `cat`: any for components, those of columns for
-/// columns, of doors for doors and of windows for windows.
+/// columns, of hangers for hangers, of doors for doors and of windows for windows.
 fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
     m.families.values().filter(move |f| match cat {
         "component" => true,
         "column" => f.category == family::Category::Column,
+        "hanger" => f.category == family::Category::Hanger,
         "door" => f.category == family::Category::Door,
         "window" => f.category == family::Category::Window,
         _ => false,

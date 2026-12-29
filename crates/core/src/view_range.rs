@@ -190,9 +190,10 @@ impl PlanRange {
 }
 
 /// Whether a plan shows elements of model category `category` (as [`crate::graphics::category_of`] names it) over its cut
-/// plane, under its top, as Revit does: doors, windows, casework and generic models.
+/// plane, under its top, as Revit does: doors, windows, casework and generic models; and hangers, whose runs
+/// a plan draws there.
 pub fn shown_over_cut(category: &str) -> bool {
-    matches!(category, "door" | "window" | "casework" | "generic")
+    matches!(category, "door" | "window" | "casework" | "generic" | "hanger")
 }
 
 impl Model {

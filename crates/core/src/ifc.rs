@@ -107,7 +107,7 @@ const AREA_DEFINES: u64 = 121;
 const PLANTS_MATERIALS: u64 = 122;
 const PLANTS_PROPERTIES: u64 = 123;
 const PLANTS_DEFINES: u64 = 124;
-/// What a placed family says of its capacity and its airflow (`ifc/hvac.rs`).
+/// What a placed family says of its capacity, its airflow and how it hangs (`ifc/hvac.rs`).
 const HVAC_PSET: u64 = 135;
 const HVAC_DEFINES: u64 = 136;
 const DISTRIBUTION_SERVES: u64 = 81;

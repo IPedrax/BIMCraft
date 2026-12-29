@@ -108,6 +108,8 @@ const CATEGORY_IDS: &[(&str, Category)] = &[
     ("-2001120", Category::Lighting),
     ("-2000151", Category::Generic),
     ("-2000100", Category::Column),
+    ("-2001140", Category::Mechanical),
+    ("-2008010", Category::DuctFitting),
     ("-2000023", Category::Door),
     ("-2000014", Category::Window),
 ];

@@ -144,6 +144,13 @@ How do I draw pipes and ducts and size water, drains, vents, storm drains and hy
 - Commands: `pipe`, `duct`, `network`, `water_size`, `reservoir_size`, `drain_size`, `vent_size`, `storm_size`, `hydrant_size`, `carrier_fill`
 - Docs: `docs/areas/structure-and-mep.md`
 
+## hangers
+
+How do I hang ducts, pipes, trays and units from the structure over them, and find what nothing holds?
+
+- Commands: `hanger`
+- Docs: `docs/areas/hvac.md`
+
 ## routing
 
 How do I route pipes, ducts, cable trays and conduits, with their fittings, connectors and slopes?

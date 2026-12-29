@@ -629,8 +629,8 @@ request or a roadmap row already carries the request, it is named. "Not schedule
 - **#893 Basic steel connections** — shear tab, double-angle clip, seated, cap plate and base plate placed at a joint,
   following the members and exported as `IfcPlate` / `IfcMechanicalFastener`; 2.x Structure; not scheduled.
 - **#444 HVAC / air-conditioning module** — a maintainer marked it on the roadmap and asked for a contributor; 2.x MEP's next
-  discipline. Capacity (kW, Btu/h, TR) and airflow as kinds a family's parameter holds are done
-  ([HVAC](docs/areas/hvac.md)); left: hangers, and equipment and terminals of their own on the tab.
+  discipline. Hangers with their rods worked out, and capacity (kW, Btu/h, TR) and airflow as kinds a family's parameter
+  holds, are done ([HVAC](docs/areas/hvac.md)); left: equipment and terminals of their own on the tab.
 - ~~**#603 Pipes are not joined at the edges**~~ — fittings placed at every joint by the routing solver, the runs cut back to them in 3D, plan and IFC.
 - **#755, #761, #760, #759, #758, #757, #756 — automation requests** — automated window and door schedules with
   elevations and sections, smart 2D component placement and patterning, automatic internal room dimensioning, automatic
