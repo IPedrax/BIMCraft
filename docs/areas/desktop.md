@@ -1758,6 +1758,32 @@ An unchanged Apply/OK skips the type command, so one Undo reaches the real edit.
 existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
 paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
 
+## Editing a view on its sheet
+
+A double click on a floor plan, a section, an elevation, a detail or a drafting view placed on a sheet goes into it there (`onsheet.rs`), with no tab of its own opened.
+Every tool then works as in the view's tab: `BimApp::sheet`, which the tools ask, is the view, and `BimApp::through` says the sheet
+and the viewport it is seen through. What asks which tab is on screen instead (the tab row, the browser's highlight, tiled panes,
+Co-Work's presence, what is saved as open) asks `BimApp::tab_sheet`. Nothing else should ask `through`.
+
+- **No camera of its own.** Where the view shows is worked out from the paper's camera and `sheet::frame` each time it is asked
+  (`Canvas::view`, `onsheet::Framed`); zooming, panning and Zoom to Fit move the paper. The view's own tab keeps its zoom.
+- **As on paper.** It is drawn in the paper's colours, white or Dark Sheets' own, clipped to its viewport (`Canvas::clip`), and at the viewport's scale where
+  that isn't the view's (`graphics::hold_at_scale`, on the model drawn, never the project's). A tool may still click past the frame:
+  an uncropped view's frame grows to what is drawn, and the paper stays still ([views and graphics](views-and-graphics.md)).
+- **The rest of the sheet** is the last whole drawing of it, at about a third of its strength, and can't be picked. The frame carries the
+  view's name on a tab, which a viewport only selected doesn't, and the view control bar shows and changes the scale the view is placed at. An edit leaves it as it is
+  until the hand has paused; then a worker draws it again, so no edit waits for a sheet. A section shows the sheet's picture of it until its own is made.
+- **Finishing**: a double click outside the view with nothing in hand, Finish in the Options Bar, Finish Editing View in the
+  right-click menu, or opening any other view. Esc never leaves: pressed once too often, the next drag would move the viewport.
+  While a sketch, a
+  group or a railing's hosts are open in the view, theirs is the only Finish. What was picked stays picked on coming out. Undo and Redo stay inside, and an undo that takes the viewport away comes back to the sheet.
+- **In a tab instead**: Ctrl and a double click, or Open View in Its Own Tab in the right-click menu. 3D views,
+  graphic schedules and views turned on their sheet open so for now.
+- **A schedule's cells** (`schedgrid/placed.rs`) are typed in where the sheet draws them, in every block of a split one and only the
+  rows this viewport has: `sheet::split::cells` gives the drawing and the cells of one layout. Picking, typing, copying, pasting and
+  filling are the grid's own code, which both go through (`schedgrid::Cells`: where a cell stands); fields, sorting and filters stay
+  in the schedule's tab. The totals and headings are no cells.
+
 ## The selection and the right-click menu
 
 The selection is the model's, not a view's: opening any view (a plan, a section, the 3D view, a sheet, a schedule) keeps it

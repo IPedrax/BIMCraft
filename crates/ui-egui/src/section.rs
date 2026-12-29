@@ -732,20 +732,20 @@ impl BimApp {
             .filter(|(_, _, shown, ..)| *shown == id)
             .map(|(.., drawing)| Arc::clone(drawing))
             .unwrap_or_else(|| Arc::clone(&d));
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, color(render::PAPER));
-        self.paint_background_grid(&p, rect, view);
+        // On a sheet the section goes through `ground`, kept to its frame; the sheet's own picture of it shows until one is made.
+        let (ground, p) = (self.view_ground(ui, rect, displaying), ui.painter_at(rect));
+        self.paint_background_grid(&ground, rect, view);
         // The underlay, made once the section is: behind it here, or over it below.
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
-        self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), false);
         if let Some(b) = &behind {
             let textures = self.cut.behind.pictures.of(ui.ctx(), b, &mut self.pictures);
-            paint(&p, place, b, &lit, lit_hover, self.thin, &textures);
+            paint(&ground, place, b, &lit, lit_hover, self.thin, &textures);
         }
         let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
-            p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ground.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
         self.cut.placed = displaying.then_some((place, image_rect));
         #[cfg(test)]
@@ -756,15 +756,15 @@ impl BimApp {
         let pipeline = self.card.canvas();
         let textures = self.cut.textures.of(ui.ctx(), &d, &mut self.pictures);
         let kept = pipeline.as_ref().is_some_and(|pipeline| {
-            self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
+            self.cut.retained.paint(ui.ctx(), pipeline, &ground, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
         });
         if !kept {
-            paint(&p, place, &d, &lit, lit_hover, self.thin, &textures);
+            paint(&ground, place, &d, &lit, lit_hover, self.thin, &textures);
         }
         let own = crate::pictures::own_place(&model, id, view);
         self.image_frames(&p, rect, &own, id, hovered);
         if boxing {
-            crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
+            crate::canvas::paint_hovered(&ground, place, &d, &boxed, self.thin);
         }
         self.dimension_text_preview(&p, rect, &view, &model);
         // The working aid a plan has: which view this is. On the screen only; the drawing has no name here.
@@ -776,7 +776,7 @@ impl BimApp {
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
         }
         crate::nested_tab::outline_seen(&p, &model, hovered, &self.selection, nested, |q| place.pos(q));
-        self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
+        self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("section", id), rect, &view, (&d, place));

@@ -157,7 +157,9 @@ one and only the wrong ones left out; more than that change nothing. A text is r
 with its own (`2.1 m`), an area in the unit shown, a decimal comma where there is no point.
 
 In the window (`schedgrid/edit.rs`) a double click, F2, Enter or typing opens the cell, with what may be chosen there listed under it
-(`cells::choices`); Enter writes and goes down, Tab goes along the row, Shift+Enter starts a line in a text, Escape leaves it. A yes
+(`cells::choices`); Enter writes and goes down, Tab goes along the row, Shift+Enter starts a line in a text, Escape leaves it. The next cell is the one
+that stood below before the write, wherever the sort takes either row (`View::follow`), and what is typed faster than a slow frame waits
+for its cell (`View::late`). A yes
 or no turns over at once. Ctrl+D fills a range from its first row; the square at the range's corner, dragged down, goes on in its
 series (`cells::series`: `D-01`, `D-02`). Copy and paste are a spreadsheet's (tabs and lines), one cell pasted over a range fills
 it; Delete clears cells, never elements; Replace All, beside the search, is one undo step. Cells that can't be typed in are paler and
