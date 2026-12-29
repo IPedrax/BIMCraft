@@ -7,8 +7,9 @@ use crate::model::{PartAt, PlaceOn, RailingPartEdit, RailingPartKind, RailingPla
 
 /// How far off a part of a plain stretch may be from where one was changed and be taken for it, where it is the only one, mm.
 const NEAR: f64 = 500.0;
-/// How far along what they stand on two kinds of post may be apart and be the one post there, mm: each stands half its own depth in.
-const SAME: f64 = 250.0;
+/// How far along what they stand on two kinds of post may be apart and be the one post there, mm: on a landing each stands half its
+/// own depth in; along a plain line both stand on the very spot.
+const SAME: (f64, f64) = (250.0, 1.0);
 
 /// The place `s` along a line `len` long over `stretches`.
 pub(super) fn place(stretches: &[Stretch], len: f64, s: f64) -> RailingPlace {
@@ -47,7 +48,7 @@ pub(super) fn station(at: &RailingPlace, stretches: &[Stretch], len: f64) -> Opt
 /// file, before it is given one) goes by its number; a post added by hand is `added`'s, by the edit it is. A post taken out or
 /// moved where none of its kind stands now is the post of another kind there, unless that one has a change of its own
 /// ([`carried`]): the place is what was meant.
-pub(super) fn resolved(edits: &[RailingPartEdit], there: &[(PartAt, RailingPlace, Option<usize>)]) -> Vec<Option<PartAt>> {
+pub(crate) fn resolved(edits: &[RailingPartEdit], there: &[(PartAt, RailingPlace, Option<usize>)]) -> Vec<Option<PartAt>> {
     let mut out: Vec<Option<PartAt>> = vec![None; edits.len()];
     let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
     for (i, e) in edits.iter().enumerate() {
@@ -92,9 +93,10 @@ pub(super) fn resolved(edits: &[RailingPartEdit], there: &[(PartAt, RailingPlace
     for (i, e) in edits.iter().enumerate() {
         let about_place = e.at.kind == RailingPartKind::Post && !e.added && (e.excluded || e.moved != 0.0);
         let Some(at) = e.place.as_ref().filter(|_| about_place && !named.contains(&i)) else { continue };
+        let reach = if at.on == PlaceOn::Line { SAME.1 } else { SAME.0 };
         let on = |x: &RailingPlace| (x.on, x.host, x.flight, x.step) == (at.on, at.host, at.flight, at.step);
         let there = there.iter().enumerate().filter(|(_, x)| x.2.is_none() && x.0.kind == e.at.kind && x.0.name != e.at.name && on(&x.1));
-        others.extend(there.map(|(k, x)| ((x.1.along - at.along).abs(), i, k)).filter(|x| x.0 <= SAME));
+        others.extend(there.map(|(k, x)| ((x.1.along - at.along).abs(), i, k)).filter(|x| x.0 <= reach));
     }
     others.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     take(others);

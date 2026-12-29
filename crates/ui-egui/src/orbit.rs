@@ -22,6 +22,7 @@
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
 //! `BimApp::view3d`, between them.
 
+pub(crate) mod by_camera;
 mod downspouts;
 mod fascias;
 pub(crate) use fascias::FROM_PROFILES;
@@ -54,7 +55,7 @@ use bimcraft_core::view3d::gpu::{CapPicker, Hit, Mesh, Patched};
 use bimcraft_core::view3d::shadow::ShadowMap;
 use bimcraft_core::view3d::{
     AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, STEEPEST, Scene, Surface, box_grips,
-    move_box_face, on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
+    move_box_face, on_floor_top, shape_pick_3d, shape_snap_3d,
 };
 use bimcraft_core::workplane::{CursorPlane, Frame, cursor_plane};
 use egui::{
@@ -71,7 +72,7 @@ use crate::sketch3d::Plane;
 use crate::style::{canvas_pal, pal};
 use crate::triad::Ask;
 use crate::workplane::Picking;
-use crate::{BimApp, Status, Tool, icon_button};
+use crate::{BimApp, Sheet, Status, Tool, icon_button};
 
 /// What a picture is of: the model, the camera, the elements tinted, the ground it is drawn on (which says whether it is dark
 /// too), whether the card drew it, the section box it is cut to while one is dragged, and the caps it shows.
@@ -645,6 +646,17 @@ pub(crate) enum OnCard {
     Loading,
 }
 
+/// Where an agent asked a 3D view to go (`agent_show.rs`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Asked {
+    /// The box from its least corner to its greatest.
+    Box(P3, P3),
+    /// All the view shows.
+    Fit,
+    /// The fit asked for is being worked out.
+    Fitting,
+}
+
 /// What a picture shows: the model and its scene, the camera, the tints, the work plane's marks, the section box it is cut
 /// to (`dragged` while one of its grips is, a picture tells by that too, else `cut`, the model's) and the `caps` that fill what
 /// the box cuts, once made.
@@ -735,6 +747,10 @@ pub struct Orbit {
     fit_target: Option<Camera>,
     fit_requested: Option<Camera>,
     fit_from: Option<Camera>,
+    /// What an agent asked this view to go to (`agent_show.rs`), until it has a camera to bring there.
+    pub(crate) asked: Option<Asked>,
+    /// The camera an agent left: the project's own is written over once the user's hand moves on from it, never by the agent.
+    lent: Option<Camera>,
     /// A drag under way: whether it orbits (else it pans), where the pointer was last, and the model point it orbits about,
     /// the one under the pointer where it began (none: the target).
     drag: Option<(bool, Pos2, Option<P3>)>,
@@ -813,6 +829,8 @@ pub struct Orbit {
     downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
+    /// How a section or an elevation saw the pointer when a tool last looked: a click says why an edge there is not taken.
+    missed: Option<by_camera::Missed>,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -898,6 +916,8 @@ impl Default for Orbit {
             fit_target: None,
             fit_requested: None,
             fit_from: None,
+            asked: None,
+            lent: None,
             drag: None,
             about: None,
             select: None,
@@ -935,6 +955,7 @@ impl Default for Orbit {
             gutter_hot: None,
             gutter_passed: None,
             sweep_edit: Default::default(),
+            missed: None,
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -1329,6 +1350,42 @@ impl Orbit {
         }
     }
 
+    /// Goes where an agent asked, now that there is a camera; and notes the camera it leaves as lent. A frame's picture is prepared,
+    /// a fit's included, before this.
+    fn go_asked(&mut self) {
+        if self.camera.is_none() {
+            return;
+        }
+        match self.asked.take() {
+            Some(Asked::Box(lo, hi)) => {
+                self.cancel_fit();
+                self.glide = None;
+                self.show(lo, hi);
+                self.lent = self.camera;
+            }
+            Some(Asked::Fit) => {
+                self.glide = None;
+                self.fit();
+                self.asked = Some(Asked::Fitting);
+            }
+            Some(Asked::Fitting) if self.fitting() => self.asked = Some(Asked::Fitting),
+            Some(Asked::Fitting) => self.lent = self.camera,
+            None => {}
+        }
+    }
+
+    /// Whether `cam` is the one an agent left, whatever size the picture has been given since.
+    fn is_lent(&self, cam: &Camera) -> bool {
+        self.lent.is_some_and(|l| {
+            let now = cam.sized(l.width, l.height, l.lens);
+            let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * a.abs().max(1.0);
+            now.target.iter().zip(l.target).all(|(a, b)| near(*a, b))
+                && near(now.azimuth, l.azimuth)
+                && near(now.elevation, l.elevation)
+                && (now.scale / l.scale - 1.0).abs() <= 1e-6
+        })
+    }
+
     /// Whether a fit asked for (Zoom to Fit, Home) is still to come.
     pub(crate) fn fitting(&self) -> bool {
         self.fit_target.is_some()
@@ -1514,6 +1571,7 @@ impl Orbit {
         self.fit_requested = None;
         self.fit_from = None;
         self.fitting = false;
+        self.asked = None;
     }
 
     /// A model that differs from the last only in its section box, or in what the scene doesn't draw (a camera view's camera
@@ -2602,14 +2660,8 @@ impl BimApp {
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
             self.opening_hover(&model, on_view);
-            self.sweep_hover(&model, on_view);
-            self.fascia_hover(&model, on_view);
             self.dormer_hover_3d(on_view);
-            self.gutter_hover(&model, on_view);
-            self.downspout_hover(&model, on_view);
-            self.hold_sweep_height(&model);
-            self.sweep_edit_hover(&model, on_view);
-            self.reveal_hover(&model, on_view);
+            self.camera_hover_3d(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -2658,16 +2710,15 @@ impl BimApp {
             (self.tool == Tool::AddRemovePoint, model.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0));
         let offset = model.units.parse(&self.shape_offset).unwrap_or(0.0);
         let typed_z = model.units.parse(&self.shape_z);
-        let handles = shaping.as_ref().map(|f| shape_handles(&model, f).0).unwrap_or_default();
         let base = self.shape_base;
         // Modify Sub Elements' selection, shown only while it's on.
         let picked = if self.tool == Tool::ModifySubElements { self.shape_picked.clone() } else { Vec::new() };
         let shaped = self.shaping();
+        // Its marks, what can be picked of it and its contours, kept while the model stays; and how high its top lies.
+        let kept = shaped.zip(shaping.as_ref()).map(|(id, f)| self.shape_cache.marks(&model, id, f));
+        let tops = shaping.as_ref().map(|f| model.shape_tops(f));
         // Where the floor's top is over plan point `q`; an edge's middle, between its ends.
-        let top_at = |q: P2| -> Option<P3> {
-            let f = shaping.as_ref()?;
-            Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
-        };
+        let top_at = |q: P2| -> Option<P3> { Some([q.0, q.1, tops.as_ref()?(q)]) };
         let anchor = |ends: &[P2]| -> Option<P3> {
             let tops: Vec<P3> = ends.iter().filter_map(|q| top_at(*q)).collect();
             let n = tops.len().max(1) as f64;
@@ -2708,10 +2759,7 @@ impl BimApp {
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
         // selection's tint nor the hover's takes.
         let mut lit_ids = self.lit_in_3d();
-        let lit_alone = [
-            self.sweep_in_hand().or(self.reveal.sel).map(|(wall, _)| wall),
-            self.fascia_lit_alone().or(self.gutter_sel).map(|(roof, _)| roof),
-        ];
+        let lit_alone = self.parts_lit_alone();
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -2771,6 +2819,10 @@ impl BimApp {
         }
         if let Some(error) = o.prepare_fit(ui.ctx(), &model) {
             self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true, folders: Vec::new() };
+        }
+        if o.asked.is_some() {
+            o.go_asked();
+            ui.ctx().request_repaint();
         }
         // A model needing more memory than the machine has free is shown whole all the same: the view says so, plainly.
         if let Some(heavy) = o.heavy {
@@ -3044,11 +3096,8 @@ impl BimApp {
                 near.then(|| (s.ends(), at, origin))
             });
             o.lift = arrows.or_else(|| {
-                handles
-                    .iter()
-                    .filter(|(_, p)| off(p) <= 8.0)
-                    .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
-                    .map(|(q, p)| (vec![*q], *p, origin))
+                let handles = kept.iter().flat_map(|k| &k.picks.handles);
+                handles.filter(|(_, p)| off(p) <= 8.0).min_by(|a, b| off(&a.1).total_cmp(&off(&b.1))).map(|(q, p)| (vec![*q], *p, origin))
             });
         }
         if !lifting {
@@ -3445,7 +3494,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
+                (self.chain_note, self.status) = crate::chain_said(crate::chain::status(n, self.canvas.chain_truncated()));
             }
         }
         if cycling && tabbed && !self.canvas.chain_active && (finished_parts || !curtain_tabbed && !railing_tabbed && !member_tabbed) {
@@ -3464,39 +3513,14 @@ impl BimApp {
             if modify { crate::groups::hover_lit(&model, hovered, scope.as_ref(), pick_mode) } else { hovered.into_iter().collect() };
         // A wall's sweep under the pointer lights alone, as Revit preselects it (`sweep_edit.rs` paints it); Tab goes on to the
         // wall. So does a roof's fascia (`fascias.rs`), Tab going on to the roof.
-        let on_sweep = if modify {
-            sweep_edit::hovered_sweep(&model, hovered, &o.sweep_edit).or_else(|| fascias::hovered(&model, hovered, &o.sweep_edit))
-        } else {
-            None
-        };
-        if tabbed && on_sweep.is_some() {
-            o.sweep_edit.passed = on_sweep;
-        }
-        if o.sweep_edit.passed != on_sweep {
-            o.sweep_edit.passed = None;
-        }
-        let hot_sweep = on_sweep.filter(|_| o.sweep_edit.passed.is_none());
-        o.sweep_edit.hot = hot_sweep;
-        if let Some((host, _)) = hot_sweep {
-            hover_lit.retain(|id| *id != host);
-        }
-        // A roof's gutter under the pointer too: what a click takes is what lights (`gutters.rs`).
-        let on_gutter = if modify { gutters::hovered_gutter(&model, hovered, &o.sweep_edit) } else { None };
-        if tabbed && on_gutter.is_some() {
-            o.gutter_passed = on_gutter;
-        }
-        if o.gutter_passed != on_gutter {
-            o.gutter_passed = None;
-        }
-        o.gutter_hot = on_gutter.filter(|_| o.gutter_passed.is_none());
-        if let Some((roof, _)) = o.gutter_hot {
-            hover_lit.retain(|id| *id != roof);
-        }
-        // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
-        if !self.passive
-            && let Some(wall) = self.reveal.light(hovered, modify && hot_sweep.is_none())
-        {
-            hover_lit.retain(|id| *id != wall);
+        // A roof's gutter too: what a click takes is what lights (`by_camera.rs`). Another pane's stands while it has the pointer.
+        if !self.passive {
+            let hosts = o.light_parts(&model, hovered, modify, tabbed);
+            hover_lit.retain(|id| !hosts.contains(&Some(*id)));
+            // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
+            if let Some(wall) = self.reveal.light(hovered, modify && hosts[0].is_none()) {
+                hover_lit.retain(|id| *id != wall);
+            }
         }
         for id in self.canvas.chain_members() {
             if !hover_lit.contains(&id) {
@@ -3734,7 +3758,11 @@ impl BimApp {
             }
         }
         // The section box's frame, as the held grip would leave it.
-        let screen = |p: P3| on_screen(&cam, rect, ppp, p);
+        let projected = cam.projected();
+        let screen = |p: P3| {
+            let (x, y, _) = projected(p);
+            rect.min + vec2(x as f32 / ppp, y as f32 / ppp)
+        };
         // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
         if self.curtain_part.is_none() {
             for w in selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
@@ -3954,18 +3982,12 @@ impl BimApp {
         // What a click there would pick, lit: a point or an edge.
         let lit = hover
             .filter(|_| lifting && o.lift.is_none())
-            .and_then(|h| crate::shape::Sub::of(&shape_pick_3d(&model, shaping.as_ref()?, &cam, px(h), 8.0 * f64::from(ppp))));
+            .and_then(|h| crate::shape::Sub::of(&kept.as_ref()?.picks.in_3d(&cam, px(h), 8.0 * f64::from(ppp))));
         let mut labels: Vec<(Pos2, P2, Vec<P2>, String)> = Vec::new();
-        // Where the floor's top is over plan point `q`.
-        let on_top = |q: P2| -> Option<P3> {
-            let f = shaping.as_ref()?;
-            Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
-        };
-        if let Some(f) = &shaping {
-            let kept = shaped.map(|id| self.shape_cache.marks(&model, id, f));
+        if let (Some(f), Some(height)) = (&shaping, &tops) {
             // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
             if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
-                let kept = self.shape_cache.change(&model, id, now, held);
+                let kept = self.shape_cache.change(&model, id, now, f, held);
                 let seen = |[a, b]: &[P3; 2]| Some([screen(*a), screen(*b)]).filter(|[a, b]| a.is_finite() && b.is_finite());
                 for e in kept.change.creases.iter().filter_map(seen) {
                     p.extend(egui::Shape::dashed_line(&e, Stroke::new(1.5, pal().accent), 6.0, 4.0));
@@ -4014,7 +4036,6 @@ impl BimApp {
             // Each point's height beside it, and the selection's (an edge's at its middle, ▲/▼ beside it): a click on one
             // types it; a held one's follows the drag.
             // Only those in sight, and none but the selection's when they are too many to read.
-            let height = model.shape_tops(f);
             let sight = rect.expand(40.0);
             let mut items: Vec<(P2, Vec<P2>)> = f
                 .shape
@@ -4039,7 +4060,7 @@ impl BimApp {
                 if !to.is_finite() {
                     continue;
                 }
-                let text = crate::shape::heights_text(&model, f, &ends, base, lift);
+                let text = crate::shape::heights_text(&model, f, height, &ends, base, lift);
                 if is_held {
                     crate::canvas::tag(&p, to + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, text);
                 } else {
@@ -4057,7 +4078,7 @@ impl BimApp {
                         p.line_segment([a, b], Stroke::new(3.0, pal().accent));
                     }
                 }
-                if let Some(at) = on_top(q) {
+                if let Some(at) = top_at(q) {
                     let to = screen(at);
                     let surface = at[2] - base.at(&model, f, q);
                     let z = if add_remove {
@@ -4070,7 +4091,7 @@ impl BimApp {
                         }
                     };
                     crate::canvas::tag(&p, to + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, model.length(z));
-                    match split_start.and_then(on_top) {
+                    match split_start.and_then(top_at) {
                         Some(start) => {
                             p.line_segment([screen(start), to], Stroke::new(1.5, pal().accent));
                         }
@@ -4190,10 +4211,7 @@ impl BimApp {
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));
-                self.sweep_pick_up(&model, &found);
-                self.reveal_pick_up(&found);
-                self.fascia_pick_up(&model, &found);
-                self.gutter_pick_up(&model, &found);
+                self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -4240,24 +4258,11 @@ impl BimApp {
                 }
             }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
-            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
-            Some(_) if self.tool == Tool::WallReveal => self.place_reveal(),
-            Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
             Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
-            Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
-            Some(_) if self.tool == Tool::Gutter => self.place_gutter_3d(),
-            Some(_) if self.tool == Tool::Downspout => self.place_downspout_3d(),
-            Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
-            Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
+            Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
-            Some(_) => {
-                self.status = Status {
-                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
-                    error: true,
-                    folders: Vec::new(),
-                }
-            }
+            Some(_) => self.click_unplaced(Sheet::View3D),
             None => {}
         }
         if let Some(r) = specify_click {
@@ -4324,15 +4329,9 @@ impl BimApp {
         }
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
-        self.paint_sweep(&p, &screen);
-        self.paint_reveal(&p, &screen);
-        self.paint_fascia_selected(&p, &screen);
-        self.paint_fascia(&p, &screen);
         self.paint_dormer_cut(&p, &screen);
-        self.paint_gutter_selected(&p, &screen);
-        self.paint_gutter(&p, &screen);
-        self.paint_downspout(&p, &screen);
-        self.paint_sweep_edit(ui, &p, &screen, hover);
+        self.paint_by_camera(&p, &screen, true);
+        self.paint_sweep_edit(ui, &p, &screen, hover, true);
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
@@ -4441,6 +4440,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
+            && !self.orbit.is_lent(&cam)
             && stored.is_some()
             && built_key(&self.session.model, active) == current_built
             && let (Some(eye), Some(lens)) = (cam.eye(), lens)
@@ -4463,6 +4463,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
+            && !self.orbit.is_lent(&cam)
             && lens.is_none()
             && built_key(&self.session.model, active) == current_built
             && let Some(id) = active

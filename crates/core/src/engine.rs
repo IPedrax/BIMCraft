@@ -1023,6 +1023,8 @@ impl Session {
                 // A cloud's revision, given as text, is one of the project's list.
                 if cmd.undoable && !REPLACES.contains(&cmd.id) {
                     crate::revisions::settle(self, &before);
+                    // Notes that carry on in others, whatever was done to one of them.
+                    crate::text::flow::settle(self, &before);
                 }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
@@ -1139,8 +1141,12 @@ impl Session {
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
                 }
-                // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
-                let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
+                // A dimension to a wall layer or a family's part the command took away loses it, and the reply warns.
+                let (mut layer_notes, dimensions_lost) =
+                    if cmd.undoable { crate::dims::drop_lost_lines(self, &before) } else { Default::default() };
+                if !dimensions_lost.is_empty() && v.is_object() {
+                    v["dimensions_lost"] = json!(dimensions_lost);
+                }
                 // The roofs that follow their walls in this command, whose edges are numbered again.
                 let mut followed_roofs = crate::pick_walls::Roofs::new();
                 // Locked and equal dimensions moved what they measure to as the command moved it.
@@ -1269,6 +1275,13 @@ impl Session {
                         .collect();
                     if !changed.is_empty() {
                         self.model_mut().types.stair.extend(changed);
+                    }
+                }
+                // A stair copied with its number gets the next, as a copied door does.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let copied = crate::stairs::numbers::copied(&self.model, &before);
+                    if !copied.is_empty() {
+                        crate::stairs::numbers::give(self.model_mut(), &copied)?;
                     }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
@@ -1440,6 +1453,7 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 crate::revisions::settle(self, &before);
+                crate::text::flow::settle(self, &before);
                 crate::revisions::guard(&before, &self.model)?;
                 self.model_mut().sync_library();
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
