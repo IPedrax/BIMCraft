@@ -95,6 +95,71 @@ fn a_layer_is_put_in_between_two_others() {
 }
 
 #[test]
+fn a_click_on_the_edge_of_a_rows_box_or_between_two_rows_buttons_puts_no_layer_in() {
+    let mut h = open();
+    let rect = |h: &Harness<BimApp>, role, label: &'static str, n| {
+        let id = nth!(h, role, label, n);
+        h.get_by(|n| n.id() == id).rect()
+    };
+    // The top edge of a Thickness box, and the gap between one row's Down and the next row's Up.
+    let thick = rect(&h, Role::TextInput, "Thickness", 1);
+    click_at(&mut h, egui::pos2(thick.center().x, thick.top() + 0.5));
+    let (down, up) = (rect(&h, Role::Button, "Down", 1), rect(&h, Role::Button, "Up", 2));
+    click_at(&mut h, egui::pos2(down.center().x, (down.bottom() + up.top()) / 2.0));
+    press(&mut h, "OK");
+    assert_eq!(layers(&h).len(), 4, "only the plus takes the click");
+}
+
+#[test]
+fn a_new_layer_is_half_an_inch_where_the_project_counts_in_inches() {
+    let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{WALL}"));
+    click(&mut h, P2(4000.0, 0.0));
+    press(&mut h, "Edit Type");
+    press(&mut h, "Insert Layer");
+    press(&mut h, "OK");
+    let now = layers(&h);
+    assert_eq!(now.len(), 5);
+    assert!((now[0].1 - 12.7).abs() < 1e-9, "half an inch, which is what it shows: {}", now[0].1);
+}
+
+#[test]
+fn the_total_and_the_core_stand_beside_the_heading() {
+    let h = open();
+    let heading = h.get_by_label("Insert Layer").rect();
+    for label in ["Total 300 mm", "Core 140 mm"] {
+        let r = h.get_by_label(label).rect();
+        assert!(heading.y_range().contains(r.center().y), "{label} is on the heading's line");
+    }
+}
+
+#[test]
+fn the_drawing_starts_beside_width_and_the_rows_of_its_group_stand_right_of_it() {
+    let h = open();
+    let drawing = h.get_by_role_and_label(Role::Image, "Layers, drawn to scale").rect();
+    let id = nth!(h, Role::Label, "Width", 0);
+    let width = h.get_by(|n| n.id() == id).rect();
+    assert!(drawing.top() <= width.top() + 1.0, "the drawing starts at the group's first row: {drawing:?} {width:?}");
+    assert!(width.left() >= drawing.right(), "Width stands right of the drawing: {drawing:?} {width:?}");
+    let last = nth!(h, Role::Button, "Delete", 3);
+    assert!(drawing.bottom() >= h.get_by(|n| n.id() == last).rect().bottom(), "and runs down past the last layer");
+}
+
+#[test]
+fn the_whole_drawing_stays_in_sight_where_the_rows_run_past_the_dialog() {
+    // Seven layers in the usual window: more rows than the dialog shows at once.
+    let mut h = open();
+    for _ in 0..3 {
+        press(&mut h, "Insert Layer");
+    }
+    let dialog = h.ctx.memory(|m| m.area_rect(egui::Id::unique("type-properties"))).expect("Type Properties is open");
+    let drawing = h.get_by_role_and_label(Role::Image, "Layers, drawn to scale").rect();
+    let ok = h.get_by_label("OK").rect();
+    assert!(dialog.contains_rect(drawing), "inside the dialog: {drawing:?} in {dialog:?}");
+    assert!(drawing.bottom() <= ok.top(), "and over its buttons, the interior's end with it: {drawing:?} {ok:?}");
+    assert!(drawing.height() > 150.0, "still a drawing to read: {drawing:?}");
+}
+
+#[test]
 fn a_layer_is_dragged_by_its_handle_to_where_it_is_dropped() {
     let mut h = open();
     let handle = |h: &Harness<BimApp>, n| {
