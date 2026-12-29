@@ -1,11 +1,12 @@
 //! Site > Flat Contours: ground from a drawing whose contours are all flat
 //! ([the site](../../../../docs/areas/site.md#ground-from-flat-contours)). One box: which layers hold the main contours and
-//! which those between, the height between one and the next, and the drawing itself, where a line dragged across its contours
-//! gives each a height. It draws what `flat_contours` works out and makes ground with `toposolid_import`.
+//! which those between, the height between one and the next, and the drawing itself, each contour in the colour of the height
+//! `flat_contours` works out for it. Where the drawing says no heights, the lowest is typed, or a contour is clicked and its
+//! own is. It makes ground with `toposolid_import`.
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::site::flat::{self, Heights, MAJOR_EVERY};
+use bimcraft_core::site::flat::{self, By, Heights, MAJOR_EVERY, Query, Traced};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{
@@ -24,8 +25,11 @@ const LOW: Color32 = Color32::from_rgb(52, 140, 120);
 const HIGH: Color32 = Color32::from_rgb(196, 104, 40);
 /// The picture's size.
 const PICTURE: Vec2 = Vec2::new(470.0, 400.0);
-/// The shortest drag that is a line, points.
-const DRAG: f32 = 8.0;
+/// How near a contour a click picks it, points.
+const PICK: f32 = 8.0;
+
+/// The field that says how often a main contour comes.
+const EVERY: &str = msg!("A main one every");
 
 /// What a layer of the drawing holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,12 +51,11 @@ impl Holds {
     }
 }
 
-/// A line dragged across the contours: the height of the first it crosses, as typed, and whether the ground falls along it.
+/// The height of the contour at a place, as typed.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Across {
-    pub(crate) ends: [P2; 2],
-    pub(crate) start: String,
-    pub(crate) falls: bool,
+pub(crate) struct Given {
+    pub(crate) at: P2,
+    pub(crate) z: String,
 }
 
 /// What is asked of the drawing: what a change of works the heights out again.
@@ -60,10 +63,14 @@ pub(crate) struct Across {
 pub(crate) struct Asked {
     pub(crate) cad: Id,
     pub(crate) layers: Vec<(String, Holds)>,
+    /// The height between a contour and the next; empty, as the heights written in the drawing have it.
     pub(crate) interval: String,
     pub(crate) every: String,
     pub(crate) zero: String,
-    pub(crate) lines: Vec<Across>,
+    /// The lowest contour's height, where nothing else says one.
+    pub(crate) lowest: String,
+    pub(crate) flip: bool,
+    pub(crate) known: Vec<Given>,
 }
 
 /// The Flat Contours box.
@@ -72,13 +79,15 @@ pub(crate) struct FlatBox {
     /// What was worked out, and what it was worked out from.
     pub(crate) found: Heights,
     done: Option<Asked>,
+    /// The drawing's contours joined, and what of the question that hangs on.
+    traced: Option<(Id, Query, Traced)>,
     pub(crate) error: Option<String>,
     /// The picture: the place at its middle, points a millimetre, and where it was drawn last.
     pub(crate) middle: P2,
     pub(crate) scale: f64,
     pub(crate) rect: Rect,
-    /// Where the line being dragged began.
-    from: Option<P2>,
+    /// Whether the height given last is to be typed over.
+    typing: bool,
 }
 
 impl FlatBox {
@@ -94,7 +103,7 @@ impl FlatBox {
 
     /// The whole drawing in the picture.
     fn fit(&mut self) {
-        let all = self.found.contours.iter().flat_map(|c| &c.pieces).flat_map(|p| &p.0);
+        let all = self.found.contours.iter().flat_map(|c| &c.points);
         let (lo, hi) = all.fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
             (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
         });
@@ -115,19 +124,24 @@ impl Asked {
         if main.is_empty() && between.is_empty() {
             return Err(t("Say which layers hold the contours.").to_string());
         }
-        let lines = self
-            .lines
+        let known = self
+            .known
             .iter()
-            .map(|l| Ok(json!({"line": l.ends, "start": length(msg!("Starts at"), &l.start)?, "falls": l.falls})))
+            .filter(|k| !k.z.trim().is_empty())
+            .map(|k| Ok(json!({"at": k.at, "z": length(msg!("Height"), &k.z)?})))
             .collect::<Result<Vec<_>, String>>()?;
         let every = self.every.trim();
-        let every: u32 = every.parse().map_err(|_| tf("{}: `{}` is not a whole number", &[t(msg!("A main one every")), every]))?;
+        let every: u32 = every.parse().map_err(|_| tf("{}: `{}` is not a whole number", &[t(EVERY), every]))?;
+        // Left empty, the drawing's own written heights say it, and the lowest is worked out.
+        let or_none = |what: &str, v: &str| if v.trim().is_empty() { Ok(None) } else { length(what, v).map(Some) };
         let flat = json!({
-            "interval": length(msg!("Contour Interval"), &self.interval)?,
+            "interval": or_none(msg!("Contour Interval"), &self.interval)?,
             "major_layers": main,
             "major_every": every,
             "zero": length(msg!("Height at Project Zero"), &self.zero)?,
-            "lines": lines,
+            "lowest": or_none(msg!("Lowest contour at"), &self.lowest)?,
+            "flip": self.flip,
+            "known": known,
         });
         Ok((json!(between), flat))
     }
@@ -165,7 +179,8 @@ fn layers(m: &Model, id: Id) -> Vec<(String, Holds)> {
 impl BimApp {
     /// Site > Model Site > Flat Contours.
     pub(crate) fn flat_contours_button(&mut self, ui: &mut Ui) {
-        let tip = msg!("Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own");
+        let tip =
+            msg!("Flat Contours: ground from a drawing whose contours are all drawn flat; their heights are worked out from how they lie");
         if crate::stacked_button(ui, Icon::FlatContours, "Flat Contours", self.site.flat.is_some(), tip).clicked() {
             self.open_flat_contours(None);
         }
@@ -185,20 +200,33 @@ impl BimApp {
             asked: Asked {
                 cad,
                 layers: layers(m, cad),
-                interval: units.length(1000.0),
+                interval: String::new(),
                 every: MAJOR_EVERY.to_string(),
                 // How high the site says the project's zero stands is what a survey's heights count from.
                 zero: units.length(m.site().height),
-                lines: Vec::new(),
+                lowest: String::new(),
+                flip: false,
+                known: Vec::new(),
             },
             found: Heights::default(),
             done: None,
+            traced: None,
             error: None,
             middle: P2(0.0, 0.0),
             scale: 1.0,
             rect: Rect::ZERO,
-            from: None,
+            typing: false,
         });
+        self.fresh_flat();
+    }
+
+    /// A drawing just picked: its heights worked out, the whole of it in the picture. Where no written height says how far
+    /// apart its contours are, a metre until it is typed.
+    fn fresh_flat(&mut self) {
+        self.work_out_flat();
+        let units = self.session.model.units;
+        let Some(b) = self.site.flat.as_mut() else { return };
+        b.asked.interval = units.length(b.found.written_interval.unwrap_or(1000.0));
         self.work_out_flat();
         if let Some(b) = self.site.flat.as_mut() {
             b.fit();
@@ -213,9 +241,16 @@ impl BimApp {
             return;
         }
         b.done = Some(b.asked.clone());
+        let traced = &mut b.traced;
+        let cad = b.asked.cad;
         let found = b.asked.fields(model.units).and_then(|(layers, mut p)| {
             p["layers"] = layers;
-            flat::query("flat_contours", &p, true).and_then(|q| flat::heights(&model, b.asked.cad, &q))
+            let q = flat::query("flat_contours", &p)?;
+            // Joining the drawing's lines takes the longest: only where they or their layers changed.
+            if !traced.as_ref().is_some_and(|(id, was, _)| *id == cad && was.traces_as(&q)) {
+                *traced = Some((cad, q.clone(), flat::trace(&model, cad, &q)?));
+            }
+            traced.as_ref().map_or_else(|| Ok(Heights::default()), |(_, _, t)| t.heights(&q))
         });
         match found {
             Ok(h) => (b.found, b.error) = (h, None),
@@ -280,12 +315,11 @@ impl BimApp {
                         ui.vertical(|ui| {
                             picture(ui, b, units);
                             ui.label(
-                                RichText::new(t("Drag a line across the contours. The wheel zooms, the middle button pans."))
-                                    .color(pal().muted),
+                                RichText::new(t("Click a contour to type its height. The wheel zooms, dragging pans.")).color(pal().muted),
                             );
                         });
                         ui.add_space(8.0);
-                        ui.vertical(|ui| asked(ui, &mut b.asked, &all, units));
+                        ui.vertical(|ui| asked(ui, b, &all, units));
                     });
                     ui.add_space(4.0);
                     ui.separator();
@@ -297,18 +331,16 @@ impl BimApp {
                         let any = b.error.is_none() && b.found.contours.iter().any(|c| c.z.is_some());
                         make = ui
                             .add_enabled(any, Button::new(t("Make Toposolid")))
-                            .on_disabled_hover_text(t("Drag a line across the contours first"))
+                            .on_disabled_hover_text(t("No contour has a height yet"))
                             .clicked();
                     });
                 });
             });
         if b.asked.cad != was {
-            // Another drawing: its own layers, and no line across it yet.
-            (b.asked.layers, b.asked.lines) = (layers(&model, b.asked.cad), Vec::new());
-            self.work_out_flat();
-            if let Some(b) = self.site.flat.as_mut() {
-                b.fit();
-            }
+            // Another drawing: its own layers, and nothing said of it yet.
+            (b.asked.layers, b.asked.known) = (layers(&model, b.asked.cad), Vec::new());
+            (b.asked.interval, b.asked.lowest, b.asked.flip) = (String::new(), String::new(), false);
+            self.fresh_flat();
         } else if make {
             self.make_flat_ground();
         } else if close || r.should_close() {
@@ -322,23 +354,8 @@ fn tint(z: f64, lo: f64, hi: f64) -> Color32 {
     LOW.lerp_to_gamma(HIGH, if hi > lo { ((z - lo) / (hi - lo)) as f32 } else { 0.0 })
 }
 
-/// The lowest and the highest height given.
-fn range(h: &Heights) -> Option<(f64, f64)> {
-    let zs = h.contours.iter().filter_map(|c| c.z);
-    zs.fold(None, |r, z| Some(r.map_or((z, z), |(lo, hi): (f64, f64)| (lo.min(z), hi.max(z)))))
-}
-
-/// A line from `a` to `b` with a small head, whatever its length.
-fn arrow(p: &egui::Painter, a: Pos2, b: Pos2, stroke: Stroke) {
-    p.line_segment([a, b], stroke);
-    let way = (b - a).normalized() * 9.0;
-    for turn in [0.45_f32, -0.45] {
-        p.line_segment([b, b - egui::emath::Rot2::from_angle(turn) * way], stroke);
-    }
-}
-
-/// The drawing's contours, in the colour of their heights and grey without one, with the lines across them; where a new one
-/// is dragged.
+/// The drawing's contours, in the colour of their heights and grey without one, the gaps joined dotted, with the heights given;
+/// where a contour is clicked to give it one.
 fn picture(ui: &mut Ui, b: &mut FlatBox, units: Units) {
     let (r, p) = ui.allocate_painter(PICTURE, Sense::click_and_drag());
     b.rect = r.rect;
@@ -352,32 +369,53 @@ fn picture(ui: &mut Ui, b: &mut FlatBox, units: Units) {
             b.middle = b.middle + (under - b.place(at));
         }
     }
-    if r.dragged_by(PointerButton::Middle) {
+    if r.dragged_by(PointerButton::Middle) || r.dragged_by(PointerButton::Primary) {
         let d = r.drag_delta();
         b.middle = b.middle - P2(f64::from(d.x), -f64::from(d.y)) * (1.0 / b.scale);
     }
-    let (lo, hi) = range(&b.found).unwrap_or_default();
+    let (lo, hi) = b.found.range().unwrap_or_default();
     let font = FontId::proportional(10.5);
-    let mut heights = Vec::new();
+    let mut heights: Vec<(Pos2, String, Color32)> = Vec::new();
+    let mut nearest: Option<(f32, P2)> = None;
+    let cursor = r.hover_pos().filter(|_| !r.dragged());
     for c in &b.found.contours {
         let color = c.z.map_or(pal().muted.gamma_multiply(0.7), |z| tint(z, lo, hi));
         let stroke = Stroke::new(if c.major { 2.2 } else { 1.1 }, color);
-        for (pts, closed) in &c.pieces {
-            // Points that fall within a point of the one before draw nothing more.
-            let mut line: Vec<Pos2> = Vec::with_capacity(pts.len().min(4096));
-            for q in pts.iter().map(|q| b.screen(*q)) {
-                if line.last().is_none_or(|l: &Pos2| l.distance(q) >= 1.0) {
-                    line.push(q);
+        // Points that fall within a point of the one before draw nothing more.
+        let mut line: Vec<Pos2> = Vec::with_capacity(c.points.len().min(4096));
+        for q in c.points.iter().map(|q| b.screen(*q)) {
+            if line.last().is_none_or(|l: &Pos2| l.distance(q) >= 1.0) {
+                line.push(q);
+            }
+        }
+        if c.closed {
+            line.extend(line.first().copied());
+        }
+        if let Some(at) = cursor {
+            for w in line.windows(2) {
+                let (u, v) = (w[1] - w[0], at - w[0]);
+                let q = w[0] + u * (v.dot(u) / u.length_sq().max(1e-6)).clamp(0.0, 1.0);
+                if q.distance(at) <= nearest.map_or(PICK, |(d, _)| d) {
+                    nearest = Some((q.distance(at), b.place(q)));
                 }
             }
-            if *closed {
-                line.extend(line.first().copied());
-            }
-            p.add(Shape::line(line, stroke));
         }
-        let longest = c.pieces.iter().max_by_key(|(pts, _)| pts.len());
-        if let (true, Some(z), Some((pts, _))) = (c.major, c.z, longest) {
-            heights.extend(pts.get(pts.len() / 3).map(|q| (b.screen(*q), units.length(z), color)));
+        // A height where none stands near yet: along the longer ones, over the picture.
+        if let (Some(z), Some(at)) = (c.z, line.get(line.len() / 3)) {
+            let long: f32 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+            let clear = |h: &(Pos2, String, Color32)| (h.0.x - at.x).abs() > 44.0 || (h.0.y - at.y).abs() > 16.0;
+            if long > 60.0 && r.rect.shrink2(Vec2::new(30.0, 10.0)).contains(*at) && heights.iter().all(clear) {
+                heights.push((*at, units.length(z), color));
+            }
+        }
+        p.add(Shape::line(line, stroke));
+        for [from, to] in &c.bridges {
+            let (from, to) = (b.screen(*from), b.screen(*to));
+            if from.distance(to) >= 5.0 {
+                // The straight segment that joins a gap, told from the drawing's own line.
+                p.line_segment([from, to], Stroke::new(stroke.width + 1.0, pal().surface));
+                p.extend(Shape::dashed_line(&[from, to], stroke, 2.5, 2.5));
+            }
         }
     }
     let tag = |at: Pos2, text: String, color: Color32| {
@@ -389,37 +427,27 @@ fn picture(ui: &mut Ui, b: &mut FlatBox, units: Units) {
     for (at, text, color) in heights {
         tag(at, text, color);
     }
-    let accent = Stroke::new(1.8, pal().accent);
-    for (n, l) in b.asked.lines.iter().enumerate() {
-        let [a, c] = l.ends.map(|q| b.screen(q));
-        arrow(&p, a, c, accent);
-        p.circle_filled(a, 8.0, pal().primary_fill);
-        p.text(a, Align2::CENTER_CENTER, n + 1, FontId::proportional(11.0), crate::style::on_primary());
+    for (n, k) in b.asked.known.iter().enumerate() {
+        let at = b.screen(k.at);
+        p.circle_filled(at, 8.0, pal().primary_fill);
+        p.text(at, Align2::CENTER_CENTER, n + 1, FontId::proportional(11.0), crate::style::on_primary());
     }
     for (at, _) in &b.found.issues {
         p.circle_stroke(b.screen(*at), 6.0, Stroke::new(1.8, pal().error));
     }
-    // A line dragged: made when the button is let go.
-    if r.drag_started_by(PointerButton::Primary) {
-        b.from = ui.input(|i| i.pointer.press_origin()).map(|q| b.place(q));
-    }
-    let Some(from) = b.from else { return };
-    let Some(at) = r.interact_pointer_pos().or(r.hover_pos()) else { return };
-    arrow(&p, b.screen(from), at, accent);
-    if r.drag_stopped() {
-        b.from = None;
-        if b.screen(from).distance(at) >= DRAG && b.asked.lines.len() < flat::MAX_LINES {
-            let ends = [from, b.place(at)];
-            // Where it starts on a contour that has a height, it starts at that.
-            let known = b.found.first_height(&ends).map(|z| units.length(z));
-            let start = known.or_else(|| b.asked.lines.last().map(|l| l.start.clone())).unwrap_or_else(|| units.length(0.0));
-            b.asked.lines.push(Across { ends, start, falls: false });
-        }
+    let Some((_, at)) = nearest else { return };
+    p.circle_stroke(b.screen(at), 5.0, Stroke::new(1.8, pal().accent));
+    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    if r.clicked() && b.asked.known.len() < flat::MAX_KNOWN {
+        b.asked.known.push(Given { at, z: String::new() });
+        b.typing = true;
     }
 }
 
-/// The drawing, its layers, the interval and the lines, to change.
-fn asked(ui: &mut Ui, a: &mut Asked, all: &[(Id, String)], units: Units) {
+/// The drawing, its layers, the interval and the heights given, to change.
+fn asked(ui: &mut Ui, b: &mut FlatBox, all: &[(Id, String)], units: Units) {
+    let a = &mut b.asked;
+    let between = a.layers.iter().any(|(_, h)| *h == Holds::Between);
     Grid::new("site-flat-fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         let l = ui.label(t("Drawing"));
         let shown = all.iter().find(|(id, _)| *id == a.cad).map_or("", |(_, n)| n.as_str());
@@ -432,12 +460,7 @@ fn asked(ui: &mut Ui, a: &mut Asked, all: &[(Id, String)], units: Units) {
         ui.end_row();
         for (label, value, unit, tip) in [
             (msg!("Contour Interval"), &mut a.interval, units.name(), msg!("The height between a contour and the next")),
-            (
-                msg!("A main one every"),
-                &mut a.every,
-                t(msg!("contours")),
-                msg!("The main contours are checked to stand at whole multiples"),
-            ),
+            (EVERY, &mut a.every, t(msg!("contours")), msg!("The main contours are checked to stand at whole multiples")),
             (
                 msg!("Height at Project Zero"),
                 &mut a.zero,
@@ -445,6 +468,10 @@ fn asked(ui: &mut Ui, a: &mut Asked, all: &[(Id, String)], units: Units) {
                 msg!("The survey's height that the project's zero stands at: the ground is made that much lower"),
             ),
         ] {
+            // How often a main one comes says nothing where there are no others between them.
+            if label == EVERY && !between {
+                continue;
+            }
             let l = ui.label(t(label));
             ui.horizontal(|ui| {
                 ui.add_sized([90.0, 20.0], TextEdit::singleline(value)).labelled_by(l.id).on_hover_text(t(tip));
@@ -473,30 +500,34 @@ fn asked(ui: &mut Ui, a: &mut Asked, all: &[(Id, String)], units: Units) {
         });
     });
     ui.add_space(6.0);
-    ui.label(RichText::new(t("Lines across")).strong());
-    if a.lines.is_empty() {
-        ui.add(
-            egui::Label::new(
-                RichText::new(t("None yet: drag one in the picture, from a contour whose height you know.")).color(pal().muted),
-            )
-            .wrap(),
-        );
+    ui.label(RichText::new(t("Known heights")).strong());
+    if a.known.is_empty() {
+        let text = match b.found.by {
+            By::Written => tf("Read from the drawing at {} contours.", &[&b.found.read.to_string()]),
+            _ => t("None in the drawing. Type the lowest contour's, or click a contour and type its own.").to_string(),
+        };
+        ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).wrap());
+    }
+    if a.known.is_empty() && b.found.by == By::Lowest {
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Lowest contour at"));
+            let hint = b.found.range().map(|(lo, _)| units.length(lo)).unwrap_or_default();
+            ui.add_sized([90.0, 20.0], TextEdit::singleline(&mut a.lowest).hint_text(hint)).labelled_by(l.id);
+            ui.label(RichText::new(units.name()).color(pal().muted));
+        });
     }
     let mut gone = None;
-    ScrollArea::vertical().id_salt("site-flat-lines").max_height(110.0).show(ui, |ui| {
-        Grid::new("site-flat-lines").num_columns(5).spacing([8.0, 4.0]).show(ui, |ui| {
-            for (n, line) in a.lines.iter_mut().enumerate() {
+    let last = a.known.len().saturating_sub(1);
+    ScrollArea::vertical().id_salt("site-flat-known").max_height(110.0).show(ui, |ui| {
+        Grid::new("site-flat-known").num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
+            for (n, k) in a.known.iter_mut().enumerate() {
                 ui.label(RichText::new((n + 1).to_string()).strong());
-                let l = ui.label(t("Starts at"));
-                ui.add_sized([80.0, 20.0], TextEdit::singleline(&mut line.start))
-                    .labelled_by(l.id)
-                    .on_hover_text(t("The height of the first contour it crosses"));
-                let way = |falls: bool| t(if falls { msg!("falls") } else { msg!("rises") });
-                ComboBox::from_id_salt(("site-flat-way", n)).selected_text(way(line.falls)).width(70.0).show_ui(ui, |ui| {
-                    for falls in [false, true] {
-                        ui.selectable_value(&mut line.falls, falls, way(falls));
-                    }
-                });
+                let l = ui.label(t("Height"));
+                let field = ui.add_sized([90.0, 20.0], TextEdit::singleline(&mut k.z)).labelled_by(l.id);
+                if b.typing && n == last {
+                    field.request_focus();
+                    b.typing = false;
+                }
                 if ui.small_button("×").on_hover_text(t("Delete")).clicked() {
                     gone = Some(n);
                 }
@@ -505,7 +536,19 @@ fn asked(ui: &mut Ui, a: &mut Asked, all: &[(Id, String)], units: Units) {
         });
     });
     if let Some(n) = gone {
-        a.lines.remove(n);
+        a.known.remove(n);
+    }
+    if b.found.guessed {
+        ui.add_space(4.0);
+        if ui
+            .button(t("Turn Upside Down"))
+            .on_hover_text(t(
+                "Which way is up is a guess by the contours' shape: turn it, or give the highest and the lowest contour their heights",
+            ))
+            .clicked()
+        {
+            a.flip = !a.flip;
+        }
     }
 }
 
@@ -518,21 +561,27 @@ fn found(ui: &mut Ui, b: &mut FlatBox, units: Units) {
     }
     let (all, set) = (b.found.contours.len(), b.found.contours.iter().filter(|c| c.z.is_some()).count());
     let mut said = tf("{} of {} contours have a height", &[&set.to_string(), &all.to_string()]);
-    if let Some((lo, hi)) = range(&b.found) {
+    if let Some((lo, hi)) = b.found.range() {
         said = tf("{}, from {} to {}", &[&said, &units.length_with_unit(lo), &units.length_with_unit(hi)]);
     }
     if set < all && set > 0 {
         said = tf("{}. The grey ones will be left out", &[&said]);
     }
     ui.label(said);
+    if b.found.elevated {
+        let text = t("These lines have heights of their own in the drawing: Create from Import makes ground of them as they are.");
+        ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).wrap());
+    }
     if let Some(by) = b.found.shift {
-        let text = tf("Move Every Start by {}", &[&units.length_with_unit(by)]);
+        let text = tf("Move Every Height by {}", &[&units.length_with_unit(by)]);
         if ui.button(text).on_hover_text(t("So the main contours stand at whole multiples of their interval")).clicked() {
-            for l in &mut b.asked.lines {
-                if let Some(z) = units.parse(l.start.trim()) {
-                    l.start = units.length(z + by);
+            let moved = |z: &mut String| {
+                if let Some(old) = units.parse(z.trim()) {
+                    *z = units.length(old + by);
                 }
-            }
+            };
+            b.asked.known.iter_mut().for_each(|k| moved(&mut k.z));
+            moved(&mut b.asked.lowest);
         }
     }
     ScrollArea::vertical().id_salt("site-flat-issues").max_height(64.0).auto_shrink([false, true]).show(ui, |ui| {

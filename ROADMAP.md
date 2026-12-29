@@ -140,7 +140,7 @@ The goal is a printable, coordinated drawing set.
 | Fill patterns: `.pat` import and export, an editor for patterns of many line families, and model patterns aligned, rotated and locked to a line on regions, floors, ceilings and toposolids, and drawn on walls and roofs in sections and elevations, where a wall's is aligned, rotated and locked too, to a roof's slope as well: done, as are roofs' own, a slope at a time, one set of courses in plans and elevations, and curved walls'; left: walls both curved and slanted; a `.pat` file is read up to 2,000 patterns and the reply names 100 of those left out | M | Open requests: #796 (origin and rotation of textures and fill patterns), #795 (curved walls map textures distorted) |
 | Detail annotation: done (insulation along any curve; Linework in plans; Detail Groups, placed, turned, mirrored and ungrouped; repeating details along a line; ~~Edit Group in place, model groups, group types~~, [groups](docs/areas/groups.md)); left: groups placed outside plans | M | In review: #877 hides whole detail and model groups in a view (issue #809, item 1) |
 | Better than Revit: line patterns and fill patterns made from lines drawn on a plan, as Archicad and pyRevit's pattern maker do: fill patterns done (Fill Patterns > New Pattern > Custom, `make_fill_pattern`), and line patterns as a command (`make_line_pattern`); left: Line Patterns' screen for it | M | |
-| ~~Drafting views~~, detail components (2D families), legends | L | Drafting views: done (`drafting_view`, `replace_view`, reference callouts; [drafting views](docs/areas/views-and-graphics.md#drafting-views-and-replace-view)). A Graphic Legend draws a door's or a window's front elevation in a drafting view, and a Graphic Schedule lists their types with theirs ([graphic schedule](docs/areas/schedules.md#graphic-schedule), #807 and #819): done. Detail components: a `detail_item` family category placed with `detail_component` ([detail items](docs/areas/detail-items.md)); left: their constraints, line-based items, draw order, repeating, schedules, tags and nesting, and legend entries that draw each type as it appears in a plan (line and symbol entries), which issue #807 details |
+| ~~Drafting views~~, detail components (2D families), legends | L | Drafting views: done (`drafting_view`, `replace_view`, reference callouts; [drafting views](docs/areas/views-and-graphics.md#drafting-views-and-replace-view)). A Type Elevation draws a door's or a window's front elevation in a drafting view, and a Graphic Schedule lists their types with theirs ([graphic schedule](docs/areas/schedules.md#graphic-schedule), #807 and #819): done. Detail components: a `detail_item` family category placed with `detail_component` ([detail items](docs/areas/detail-items.md)); left: their constraints, line-based items, draw order, repeating, schedules, tags and nesting, and legend entries that draw each type as it appears in a plan (line and symbol entries), which issue #807 details |
 | Annotation types: tag styles (text types and dimension types are done); room tags with fields and tag families that look like Revit's (`tag` names any element with a field of its schedule, drawn as plain text, a door's in a box and a window's in a hexagon) | M | Open requests: #894 (tag by category in sections and elevations, associative to the host), #873 (a tag following the orientation of the element it names) |
 | ~~Area plans, area sets (gross, rentable)~~ and colour-fill legends by parameter | L | Done: area lines, areas, types, plans and the Area Summary, by command and in the desktop app ([area plans](docs/areas/area-plans.md)); the legends are to come |
 | Plan regions (a local view range) and depth cueing in elevations | M | |
@@ -243,7 +243,7 @@ This runs alongside the releases, roughly one item per release, because agent us
 |---|---|---|
 | **JSON Schema for every command's params** (generated from typed param structs), exposed in `list_commands` and as MCP `inputSchema`s | L | 0.5 to 0.6. RFC merged (#782); `list_commands` and `inspect_model` now give headings first and details on request (#853); in review: #859 adds `edit_profile`, a `schema` command, `capabilities`, search and evals |
 | Structured errors: a code, a field path and a suggestion, not only text | M | 0.6 — RFC merged (#782), not implemented yet |
-| ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet) | L | 0.6 |
+| ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet), and `desktop_show` lets them move the view and select, where the user allows it | L | 0.6 |
 | MCP resources (the model summary, element JSON, rendered views by URI) and prompts (for example "model a house from this brief") | M | 0.6 — not started |
 | MCP streamable HTTP transport and multiple sessions | M | 0.7 — not started |
 | Richer queries: by parameter value, room, host and 3D bounding box (done through `query_elements`). Relations bounded by and joined to remain | M | 0.7 |
@@ -394,9 +394,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   line and values change afterwards; left: a
   component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
-- **Ground from flat contours**: ~~contour lines imported flat, set to their heights by a start and an interval along a line
-  across them~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project with detail lines, the heights
-  written in the drawing read from its text, and a ground from the edges of the elements round it.
+- **Ground from flat contours**: ~~contour lines imported flat, their pieces joined and their heights worked out from how they
+  lie and from the heights written in the drawing~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project
+  with detail lines, and a ground from the edges of the elements round it.
 
 ---
 
@@ -585,7 +585,7 @@ request or a roadmap row already carries the request, it is named. "Not schedule
   editable `{Parameter}` template.
 - **#819 Graphic schedules for doors and windows** — done: `graphic_schedule`.
 - **#807 Legends are not usable on drawings: types only as a table, forced uppercase, schematic fills, no line or symbol
-  entries** — a Graphic Legend draws one door or window in a drafting view; line and symbol entries remain.
+  entries** — a Type Elevation draws one door or window in a drafting view; line and symbol entries remain.
 - **#894 Tag by Category: allow placing tags in section and elevation views** — associative tags that follow the host when
   it moves; 0.7's annotation types row; not scheduled.
 - **#873 Tags: an option to follow the orientation of the element they name** (Horizontal / Vertical / Model); a commenter

@@ -36,6 +36,11 @@ pub(crate) struct GutterAim {
     pub(crate) removing: bool,
 }
 
+/// Whether pixel `at` is on an edge a gutter can hang on, whichever way it faces the view of `aim`.
+pub(super) fn on_an_edge(aim: &by_camera::Aim, at: (f64, f64)) -> bool {
+    gutter::host_at(aim.model, aim.sight.uncut(), at, REACH, aim.shown).is_some()
+}
+
 /// The gutter of roof `hovered` under the pointer, where the pointer is on that roof now (`h.under`) and not on a fascia of
 /// it, which comes first: what Modify lights and a click takes.
 pub(super) fn hovered_gutter(m: &Model, hovered: Option<Id>, h: &sweep_edit::Hover) -> Option<(Id, usize)> {
@@ -54,17 +59,17 @@ impl BimApp {
         self.types.get("gutter").filter(|t| all.contains_key(*t)).cloned().or_else(|| all.keys().next().cloned())
     }
 
-    /// Roof: Gutter's aim at pixel `at` of the 3D view showing `base`; none while another tool is on or off every edge.
-    pub(super) fn gutter_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// Roof: Gutter's aim in the view of `aim`; none while another tool is on or off every edge.
+    pub(super) fn gutter_hover(&mut self, aim: &by_camera::Aim) {
+        let base = aim.model;
         if self.tool != Tool::Gutter {
             self.orbit.gutter = None;
             self.gutter_current = None;
             return;
         }
-        let cam = self.orbit.camera;
         let type_name = self.gutter_type().unwrap_or_else(|| FIRST_TYPE.into());
-        self.orbit.gutter = at.zip(cam).and_then(|(at, cam)| {
-            let (roof, edge, on, corner) = gutter::host_for(base, &cam, at, REACH, &|_| true, &type_name, self.gutter_current)?;
+        self.orbit.gutter = aim.at.and_then(|at| {
+            let (roof, edge, on, corner) = gutter::host_for(base, aim.sight, at, REACH, aim.shown, &type_name, self.gutter_current)?;
             self.gutter_aim(base, roof, edge, on, corner)
         });
         if self.orbit.gutter.as_ref().map(|a| a.line) != self.orbit.gutter_fresh {
@@ -77,7 +82,7 @@ impl BimApp {
     /// gutter of the picked type there.
     fn gutter_aim(&self, base: &Model, roof: Id, edge: usize, on: GutterOn, corner: Option<usize>) -> Option<GutterAim> {
         let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
-        // With no type yet the edge lights all the same: the click brings the starter types (`place_gutter_3d`).
+        // With no type yet the edge lights all the same: the click brings the starter types (`place_gutter`).
         let type_name = self.gutter_type().unwrap_or_else(|| FIRST_TYPE.into());
         let line = gutter::host_line(base, roof, edge, on, corner)?;
         let this = |g: &Gutter| g.type_name == type_name && g.on == on && g.corner == corner;
@@ -264,7 +269,7 @@ impl BimApp {
 
     /// A click of Roof: Gutter in the 3D view: the edge under the cursor given its gutter, or one it has taken off. Says why
     /// where it can't be.
-    pub(crate) fn place_gutter_3d(&mut self) {
+    pub(crate) fn place_gutter(&mut self) {
         // A click on white space finishes placing, as Revit's: the gutter ends and the tool goes back to Modify.
         let Some(aim) = self.orbit.gutter.take() else {
             self.finish_placing();
