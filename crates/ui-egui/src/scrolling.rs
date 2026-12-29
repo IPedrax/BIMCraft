@@ -105,6 +105,8 @@ pub(crate) fn take(ctx: &Context, events: &mut [Event]) {
                         modifiers.shift = false;
                     }
                 }
+                // The end of a gesture under way goes to another window.
+                Event::WindowFocused(false) => h.touching = false,
                 Event::PointerButton { button, pressed, modifiers, .. } if *button == PointerButton::Primary => {
                     if *pressed {
                         h.stands = h.over && modifiers.alt;
