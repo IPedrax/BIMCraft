@@ -3697,6 +3697,7 @@ fn unwoven(
     for &(id, e) in elements {
         // Drawn as another program drew it, while it is the element it was drawn for.
         if e.imported().is_some()
+            && !matches!(e, Element::Ceiling(c) if !m.ceiling_standing_at(c, phase))
             && let Some(solids) = imported_solids(m, id, imported_color(e))
         {
             out.extend(solids);

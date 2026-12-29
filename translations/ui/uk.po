@@ -10095,8 +10095,8 @@ msgstr "Циліндр"
 msgid "Cyrillic Upper"
 msgstr "Верхня кирилиця"
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -10750,7 +10750,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Щільність: `{}` не кг/м³"
 
-#: crates/core/src/commands.rs:30314
+#: crates/core/src/commands.rs:30315
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -10882,7 +10882,7 @@ msgstr "Відʼєднайте верх/основу"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Відʼєднайте верх/основу: вершини та основи стін і колон знову належать"
 
-#: crates/core/src/commands.rs:29906
+#: crates/core/src/commands.rs:29907
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11464,7 +11464,7 @@ msgid "Done."
 msgstr "Готово."
 
 #: crates/core/src/commands.rs:800
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11618,7 +11618,7 @@ msgstr "Водостічні труби, видалені разом із жол
 msgid "Downward"
 msgstr "Вниз"
 
-#: crates/core/src/commands.rs:29977
+#: crates/core/src/commands.rs:29978
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Складання проєкту"
@@ -16010,9 +16010,9 @@ msgstr "Градієнт"
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24544
-#: crates/core/src/commands.rs:24569
-#: crates/core/src/commands.rs:24572
+#: crates/core/src/commands.rs:24545
+#: crates/core/src/commands.rs:24570
+#: crates/core/src/commands.rs:24573
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16034,7 +16034,7 @@ msgid "Graphic Overrides"
 msgstr "Графічні перевизначення"
 
 #: crates/core/src/commands.rs:3289
-#: crates/core/src/commands.rs:24681
+#: crates/core/src/commands.rs:24682
 #: crates/ui-egui/src/browser.rs:2576
 #: crates/ui-egui/src/lib.rs:9200
 #: crates/ui-egui/src/table_edit.rs:433
@@ -40118,8 +40118,8 @@ msgstr "Види, відокремлені комами"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "UP"
 msgstr "ВГОРУ"
 
@@ -40491,7 +40491,7 @@ msgstr "Розблокувати"
 msgid "Unlock alignment"
 msgstr "Розблокування"
 
-#: crates/core/src/commands.rs:30939
+#: crates/core/src/commands.rs:30940
 msgid "Unnamed"
 msgstr "Без назви"
 
@@ -42277,7 +42277,7 @@ msgid "Winders:"
 msgstr "Вітер:"
 
 #: crates/core/src/commands.rs:818
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719

@@ -1872,8 +1872,12 @@ mod tests {
     /// itself was marked demolished in Demolition on the way, as the element's own phasing
     /// says in the properties while the replacement is being configured: a composition
     /// standing after that phase is the ceiling standing there, so the element's demolition
-    /// no longer holds. With no snapshot after Demolition, the demolished ceiling is simply
-    /// gone from New Construction. A floor configured the same way stands its new structure.
+    /// no longer holds. With no snapshot after Demolition, the demolished ceiling has no
+    /// geometry in New Construction at all — it does not show there as pre-existing in
+    /// plan, ceiling plan, section or 3D — and the new structure is created while
+    /// configuring that phase from a view where the original ceiling is visible, with
+    /// the same geometry and no new ceiling drawn. A floor configured the same way
+    /// stands its new structure.
     #[test]
     fn a_demolished_ceiling_structure_is_replaced_by_the_next_phases() {
         let mut s = Session::new();
@@ -1888,8 +1892,7 @@ mod tests {
         // The element itself marked demolished in Demolition too, as the Demolish tool in
         // the demolition view left it: marking the whole build-up demolished there is the
         // replacement being configured, so the element's own mark no longer holds it down
-        // in the phases after, where the designer has to select it to create the new
-        // structure.
+        // once the new structure stands in a later phase.
         run(&mut s, "modify", json!({"id": ceiling, "params": {"Phase Demolished": "Demolition"}}));
         run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": gypsum}));
         let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
@@ -1906,6 +1909,41 @@ mod tests {
         assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
         let ty = &s.model.types.ceiling[&c.type_name];
         assert!(c.seeded_layers(&s.model.phases, "New Construction", ty).is_empty(), "an empty list to create the new structure in");
+        // And no geometry of it stands in New Construction either: a ceiling marked
+        // demolished does not show there as pre-existing, in plan, ceiling plan, section
+        // or 3D, until the designer creates the new structure. It stands in Existing and
+        // in Demolition, where it is visible and its composition for every phase can be
+        // configured from there.
+        assert!(!s.model.ceiling_prisms_at(c, Some("Existing")).is_empty());
+        assert!(!s.model.ceiling_prisms_at(c, Some("Demolition")).is_empty(), "demolished work still shows in its phase");
+        assert!(s.model.ceiling_prisms_at(c, Some("New Construction")).is_empty(), "nothing stands in the next phase");
+        assert!(s.model.ceiling_under_at(c, P2(2000.0, 1500.0), Some("New Construction")).is_none());
+        let solids_in = |s: &Session, phase: &str| {
+            let mut s = s.clone();
+            run(&mut s, "graphics", json!({"view": "{3D}", "phase": phase}));
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .any(|solid| solid.owner() == ceiling)
+        };
+        assert!(solids_in(&s, "Existing") && solids_in(&s, "Demolition"));
+        assert!(!solids_in(&s, "New Construction"), "no solid of the demolished ceiling in the new phase");
+        let ceiling_plan_in = |s: &Session, phase: &str| {
+            let mut s = s.clone();
+            run(&mut s, "graphics", json!({"view": 100000, "phase": phase}));
+            crate::render::ceiling_plan(&s.model, 100000, 800, 600).owners.contains(&Some(ceiling))
+        };
+        assert!(ceiling_plan_in(&s, "Existing"), "visible where the original ceiling stands");
+        assert!(!ceiling_plan_in(&s, "New Construction"), "not drawn as pre-existing in the ceiling plan");
+        let section = run(&mut s, "section", json!({"start": [-1000, 1500], "end": [5000, 1500]}))["id"].as_u64().unwrap();
+        let section_in = |s: &Session, phase: &str| {
+            let mut s = s.clone();
+            run(&mut s, "graphics", json!({"view": section, "phase": phase}));
+            let view = crate::render::section_fit(&s.model, section, 800, 600);
+            !owned(&crate::render::section(&s.model, section, view), ceiling).is_empty()
+        };
+        assert!(section_in(&s, "Existing"));
+        assert!(!section_in(&s, "New Construction"), "not cut in a section of the new phase");
         // The designer creates the timber structure in New Construction while configuring
         // it, and the same ceiling stands there again.
         let timber = json!([{"function": "structure", "material": "Timber", "thickness": 25}]);
@@ -1923,6 +1961,8 @@ mod tests {
         run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction"}));
         let solids = crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false).unwrap();
         assert!(solids.iter().any(|solid| solid.owner() == ceiling), "the timber ceiling is drawn in the new phase");
+        assert!(ceiling_plan_in(&s, "New Construction"), "and in its ceiling plan, same geometry, new material");
+        assert!(section_in(&s, "New Construction"), "and cut in its section");
 
         // The floor in the same scenario: structure demolished in Demolition, a new structure
         // standing in New Construction.

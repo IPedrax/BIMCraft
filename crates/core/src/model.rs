@@ -14395,9 +14395,13 @@ impl Model {
             }
         }
         let shape = self.ceiling_shape(c).ok().flatten();
-        let gross = match &shape {
-            Some(shape) => shape.under.iter().map(|(ring, p)| geom::area(ring).abs() * p.g.length().hypot(1.0)).sum(),
-            None => geom::area(&c.boundary).abs(),
+        let gross = if !self.ceiling_standing_at(c, None) {
+            0.0
+        } else {
+            match &shape {
+                Some(shape) => shape.under.iter().map(|(ring, p)| geom::area(ring).abs() * p.g.length().hypot(1.0)).sum(),
+                None => geom::area(&c.boundary).abs(),
+            }
         };
         Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: shape.map(|_| plan), volume }
     }
@@ -14626,6 +14630,18 @@ impl Model {
             Some(_) => self.ceiling_layers_at(c, phase).iter().map(|l| l.thickness.max(0.0)).sum(),
             None => self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness),
         }
+    }
+
+    /// Whether any of ceiling `c`'s build-up stands in `phase` (none: last phase): a
+    /// ceiling is one element — gypsum, timber, glass — and where its whole build-up was
+    /// demolished in an earlier phase and no new structure has been created there yet,
+    /// nothing of it stands: it has no geometry in that phase and does not show there as
+    /// pre-existing. In the demolition phase itself the demolished build-up still stands,
+    /// with its override; a new structure created in a later phase, while configuring it
+    /// from a view where the original ceiling is visible, stands there with the same
+    /// geometry and no new ceiling drawn.
+    pub fn ceiling_standing_at(&self, c: &Ceiling, phase: Option<&str>) -> bool {
+        self.ceiling_depth_at(c, phase) > 0.0
     }
 
     /// The layers a ceiling has marked demolished in `phase` (none: last phase), each with where

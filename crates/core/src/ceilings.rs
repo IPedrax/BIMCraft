@@ -279,6 +279,11 @@ impl Model {
 
     /// [`ceiling_prisms`](Self::ceiling_prisms) in `phase` (none: last phase).
     pub fn ceiling_prisms_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Vec<P2>, Plane, Plane)> {
+        // Nothing standing there, no solids: a build-up demolished whole in an earlier
+        // phase is not a zero-thickness ceiling in the phases after it.
+        if !self.ceiling_standing_at(c, phase) {
+            return Vec::new();
+        }
         let base = self.ceiling_base_at(c, phase);
         if let Ok(Some(shape)) = self.ceiling_shape_at(c, phase) {
             let up = |p: &Plane| Plane { z: p.z + base, ..*p };
@@ -310,6 +315,9 @@ impl Model {
 
     /// [`ceiling_under`](Self::ceiling_under) in `phase` (none: last phase).
     pub fn ceiling_under_at(&self, c: &Ceiling, q: P2, phase: Option<&str>) -> Option<Plane> {
+        if !self.ceiling_standing_at(c, phase) {
+            return None;
+        }
         let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
         if !near(&c.boundary) || c.openings.iter().any(|o| geom::contains(o, q)) {
             return None;

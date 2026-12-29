@@ -10095,8 +10095,8 @@ msgstr "Цилиндр"
 msgid "Cyrillic Upper"
 msgstr "Прописные кириллические буквы"
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -10750,7 +10750,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Недопустимая плотность «{}». Введите значение в кг/м³"
 
-#: crates/core/src/commands.rs:30314
+#: crates/core/src/commands.rs:30315
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -10882,7 +10882,7 @@ msgstr "Отсоединить верх/основание"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Отсоединить верх и основание стен и колонн, чтобы задавать их независимо"
 
-#: crates/core/src/commands.rs:29906
+#: crates/core/src/commands.rs:29907
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11464,7 +11464,7 @@ msgid "Done."
 msgstr "Готово."
 
 #: crates/core/src/commands.rs:800
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11618,7 +11618,7 @@ msgstr "Водосточные трубы, удалённые вместе с ж
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:29977
+#: crates/core/src/commands.rs:29978
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Условная"
@@ -16010,9 +16010,9 @@ msgstr "Градиент"
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24544
-#: crates/core/src/commands.rs:24569
-#: crates/core/src/commands.rs:24572
+#: crates/core/src/commands.rs:24545
+#: crates/core/src/commands.rs:24570
+#: crates/core/src/commands.rs:24573
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16034,7 +16034,7 @@ msgid "Graphic Overrides"
 msgstr "Переопределения графики"
 
 #: crates/core/src/commands.rs:3289
-#: crates/core/src/commands.rs:24681
+#: crates/core/src/commands.rs:24682
 #: crates/ui-egui/src/browser.rs:2576
 #: crates/ui-egui/src/lib.rs:9200
 #: crates/ui-egui/src/table_edit.rs:433
@@ -40118,8 +40118,8 @@ msgstr "Типы через запятую (пусто — все):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "UP"
 msgstr "ВВЕРХ"
 
@@ -40491,7 +40491,7 @@ msgstr "Разблокировать"
 msgid "Unlock alignment"
 msgstr "Снять фиксацию выравнивания"
 
-#: crates/core/src/commands.rs:30939
+#: crates/core/src/commands.rs:30940
 msgid "Unnamed"
 msgstr "Без имени"
 
@@ -42277,7 +42277,7 @@ msgid "Winders:"
 msgstr "Забежных ступеней:"
 
 #: crates/core/src/commands.rs:818
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719

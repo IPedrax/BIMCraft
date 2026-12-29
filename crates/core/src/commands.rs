@@ -20622,9 +20622,10 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
                 .is_some_and(|down| down < s.model.phases.iter().position(|n| n == &phase).unwrap_or(0));
         // The whole build-up marked demolished in the phase the ceiling itself is marked
         // demolished in is the replacement being configured, not the element coming down
-        // for good: the layer marks carry the demolition, and the element's own mark would
-        // hide the ceiling in every later phase, leaving nothing to select there to create
-        // the new structure in. It no longer holds.
+        // for good: the layer marks carry the demolition. The element's own mark would
+        // hide the ceiling in every later phase even once the new structure stands there,
+        // so it no longer holds; until then the demolished build-up itself keeps the
+        // ceiling out of those phases' geometry.
         let whole_buildup_demolished = !layers.is_empty()
             && layers.iter().all(|l| l.demolished)
             && current.params.get(phasing::DEMOLISHED).and_then(Value::as_str) == Some(phase.as_str());

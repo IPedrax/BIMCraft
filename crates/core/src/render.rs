@@ -10303,6 +10303,11 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 /// Whether a reflected ceiling plan of `range` shows ceiling `c`: over its cut plane, some of a sloped one, and starting under
 /// its top.
 fn ceiling_seen(m: &Model, c: &Ceiling, range: &PlanRange, phase: Option<&str>) -> bool {
+    // A build-up demolished whole in an earlier phase, not yet replaced, is not drawn
+    // in this phase's ceiling plan as pre-existing: no outline, no tiles.
+    if !m.ceiling_standing_at(c, phase) {
+        return false;
+    }
     let (low, high) = m.ceiling_heights_at(c, phase);
     range.cut < high && low <= range.top
 }

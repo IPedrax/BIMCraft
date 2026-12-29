@@ -409,8 +409,8 @@ msgid "Copper"
 msgstr "Kupfer"
 
 #: crates/core/src/commands.rs:5285
-#: crates/core/src/commands.rs:30270
-#: crates/core/src/commands.rs:30519
+#: crates/core/src/commands.rs:30271
+#: crates/core/src/commands.rs:30520
 msgid "Copy"
 msgstr "Kopie"
 
@@ -477,8 +477,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "DN"
 msgstr "AB"
 
@@ -523,7 +523,7 @@ msgstr "Abbruch"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:30314
+#: crates/core/src/commands.rs:30315
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -549,7 +549,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:29906
+#: crates/core/src/commands.rs:29907
 msgid "Detail"
 msgstr ""
 
@@ -586,7 +586,7 @@ msgstr "Verteiler"
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 msgid "Door"
@@ -620,7 +620,7 @@ msgstr "Doppelflügelig"
 msgid "Down Conductor"
 msgstr "Ableitung"
 
-#: crates/core/src/commands.rs:29977
+#: crates/core/src/commands.rs:29978
 msgid "Drafting"
 msgstr ""
 
@@ -668,9 +668,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:29616
-#: crates/core/src/commands.rs:29647
-#: crates/core/src/commands.rs:38500
+#: crates/core/src/commands.rs:29617
+#: crates/core/src/commands.rs:29648
+#: crates/core/src/commands.rs:38501
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -821,7 +821,7 @@ msgstr "Absperrventil"
 #: crates/core/src/family.rs:5571
 #: crates/core/src/model.rs:7751
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4275
+#: crates/core/src/view3d.rs:4276
 msgid "Glass"
 msgstr "Glas"
 
@@ -829,14 +829,14 @@ msgstr "Glas"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:24544
-#: crates/core/src/commands.rs:24569
-#: crates/core/src/commands.rs:24572
+#: crates/core/src/commands.rs:24545
+#: crates/core/src/commands.rs:24570
+#: crates/core/src/commands.rs:24573
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:24681
+#: crates/core/src/commands.rs:24682
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1186,7 +1186,7 @@ msgstr "Marke"
 msgid "Masking"
 msgstr "Maskierung"
 
-#: crates/core/src/commands.rs:20880
+#: crates/core/src/commands.rs:20881
 #: crates/core/src/schedule.rs:1947
 #: crates/core/src/tag_types.rs:936
 msgid "Mass"
@@ -1244,7 +1244,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:8881
-#: crates/core/src/commands.rs:35678
+#: crates/core/src/commands.rs:35679
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5571
 #: crates/core/src/model.rs:12953
@@ -1818,7 +1818,7 @@ msgstr ""
 msgid "Roof: Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:22329
+#: crates/core/src/commands.rs:22330
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/tag_types.rs:911
 msgid "Room"
@@ -1944,8 +1944,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:29500
-#: crates/core/src/commands.rs:38499
+#: crates/core/src/commands.rs:29501
+#: crates/core/src/commands.rs:38500
 #: crates/core/src/schedule.rs:1916
 #: crates/core/src/schedule.rs:1944
 msgid "Section"
@@ -2321,8 +2321,8 @@ msgstr "Typ"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "UP"
 msgstr "AUF"
 
@@ -2366,7 +2366,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:30939
+#: crates/core/src/commands.rs:30940
 msgid "Unnamed"
 msgstr "Unbenannt"
 
@@ -2528,7 +2528,7 @@ msgstr "Breite"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 msgid "Window"
@@ -2597,11 +2597,11 @@ msgstr "keine"
 msgid "spatial"
 msgstr ""
 
-#: crates/core/src/model.rs:16502
+#: crates/core/src/model.rs:16518
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:16504
+#: crates/core/src/model.rs:16520
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

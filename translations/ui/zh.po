@@ -10095,8 +10095,8 @@ msgstr "圆柱体"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "DN"
 msgstr "下"
 
@@ -10750,7 +10750,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:30314
+#: crates/core/src/commands.rs:30315
 msgid "Dependent"
 msgstr "相关"
 
@@ -10882,7 +10882,7 @@ msgstr "分离顶部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:29906
+#: crates/core/src/commands.rs:29907
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11464,7 +11464,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:800
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11618,7 +11618,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:29977
+#: crates/core/src/commands.rs:29978
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "绘图"
@@ -16010,9 +16010,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24544
-#: crates/core/src/commands.rs:24569
-#: crates/core/src/commands.rs:24572
+#: crates/core/src/commands.rs:24545
+#: crates/core/src/commands.rs:24570
+#: crates/core/src/commands.rs:24573
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16034,7 +16034,7 @@ msgid "Graphic Overrides"
 msgstr "图形替换"
 
 #: crates/core/src/commands.rs:3289
-#: crates/core/src/commands.rs:24681
+#: crates/core/src/commands.rs:24682
 #: crates/ui-egui/src/browser.rs:2576
 #: crates/ui-egui/src/lib.rs:9200
 #: crates/ui-egui/src/table_edit.rs:433
@@ -40118,8 +40118,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11324
-#: crates/core/src/render.rs:11921
+#: crates/core/src/render.rs:11329
+#: crates/core/src/render.rs:11926
 msgid "UP"
 msgstr "上"
 
@@ -40491,7 +40491,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解锁对齐"
 
-#: crates/core/src/commands.rs:30939
+#: crates/core/src/commands.rs:30940
 msgid "Unnamed"
 msgstr "未命名"
 
@@ -42277,7 +42277,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:818
-#: crates/core/src/commands.rs:24680
+#: crates/core/src/commands.rs:24681
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719
