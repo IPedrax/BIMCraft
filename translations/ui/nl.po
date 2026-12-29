@@ -2215,7 +2215,7 @@ msgstr "Uitgelijnd op geselecteerde niveaus"
 msgid "Aligned to Selected Views"
 msgstr "Uitgelijnd op geselecteerde weergaven"
 
-#: crates/ui-egui/src/orbit.rs:3861
+#: crates/ui-egui/src/orbit.rs:3864
 msgid "Aligned to wall"
 msgstr ""
 
@@ -4675,7 +4675,7 @@ msgid "Building"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3896
-#: crates/ui-egui/src/orbit.rs:2805
+#: crates/ui-egui/src/orbit.rs:2808
 msgid "Building 3D view…"
 msgstr "3D-weergave wordt opgebouwd…"
 
@@ -6670,7 +6670,7 @@ msgstr "Klik op een wand of een lijn waar je ze wilt splitsen."
 msgid "Click a wall to add the sweep to it, or one that has it to take it off."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/openings.rs:202
+#: crates/ui-egui/src/orbit/openings.rs:232
 msgid "Click a wall to place it."
 msgstr "Klik op een wand om het te plaatsen."
 
@@ -8967,7 +8967,7 @@ msgid "Cost"
 msgstr "Kostprijs"
 
 #: crates/ui-egui/src/editor/document.rs:3900
-#: crates/ui-egui/src/orbit.rs:2809
+#: crates/ui-egui/src/orbit.rs:2812
 msgid "Could not fit the 3D view: {}"
 msgstr "Kon de 3D-weergave niet passend maken: {}"
 
@@ -16138,7 +16138,7 @@ msgstr "Heb je al een opmetingstekening of een gekoppeld model op de juiste plaa
 msgid "Head Height"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/openings.rs:180
+#: crates/ui-egui/src/orbit/openings.rs:210
 msgid "Head Height {}"
 msgstr ""
 
@@ -16539,7 +16539,7 @@ msgid "Home"
 msgstr "Startpagina"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4566
+#: crates/ui-egui/src/orbit.rs:4569
 msgid "Home View"
 msgstr "Startweergave"
 
@@ -19927,7 +19927,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Geladen. Nog niets geïmporteerd."
 
 #: crates/ui-egui/src/editor/document.rs:4170
-#: crates/ui-egui/src/orbit.rs:3223
+#: crates/ui-egui/src/orbit.rs:3226
 msgid "Loading 3D view onto the card…"
 msgstr "3D-weergave wordt naar de grafische kaart geladen…"
 
@@ -25522,7 +25522,7 @@ msgstr ""
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Kies een hoek, een rand of een vlak van het model om te bematen."
 
-#: crates/ui-egui/src/orbit.rs:4291
+#: crates/ui-egui/src/orbit.rs:4294
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Kies een hoek, een rand of een vlak van het model om te meten."
 
@@ -25531,7 +25531,7 @@ msgid "Pick a curved wall or an arc."
 msgstr "Kies een gebogen wand of een boog."
 
 #: crates/ui-egui/src/orbit/by_camera.rs:167
-#: crates/ui-egui/src/orbit.rs:4218
+#: crates/ui-egui/src/orbit.rs:4221
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Kies een vlak van een wand, een vloer, een plafond of een dak om het op te plaatsen."
 
@@ -32463,7 +32463,7 @@ msgstr "Borstweringshoogte"
 msgid "Sill Height"
 msgstr "Borstweringshoogte"
 
-#: crates/ui-egui/src/orbit/openings.rs:189
+#: crates/ui-egui/src/orbit/openings.rs:219
 msgid "Sill Height {}"
 msgstr ""
 
@@ -37821,7 +37821,7 @@ msgstr "Deze weergave toont de eerste fase, waar niets aan voorafgaat: toon een 
 msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/openings.rs:200
+#: crates/ui-egui/src/orbit/openings.rs:230
 msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
 msgstr ""
 
@@ -40461,7 +40461,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3860
+#: crates/ui-egui/src/orbit.rs:3863
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -41744,7 +41744,7 @@ msgstr "Uitzoomen"
 #: crates/ui-egui/src/canvas.rs:5243
 #: crates/ui-egui/src/editor/document.rs:2427
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4569
+#: crates/ui-egui/src/orbit.rs:4572
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -42252,11 +42252,11 @@ msgstr "klik op een rasterlijn van de vliesgevel"
 msgid "click on the curtain wall"
 msgstr "klik op de vliesgevel"
 
-#: crates/ui-egui/src/orbit.rs:4397
+#: crates/ui-egui/src/orbit.rs:4400
 msgid "click on the floor's top"
 msgstr "klik op de bovenkant van de vloer"
 
-#: crates/ui-egui/src/orbit.rs:4263
+#: crates/ui-egui/src/orbit.rs:4266
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "klik op het werkvlak, waar de weergave er niet langs loopt"
 
@@ -44184,7 +44184,7 @@ msgstr "{} van {} omhoog, bij {}"
 
 #: crates/ui-egui/src/canvas.rs:10770
 #: crates/ui-egui/src/orbit/gutters.rs:161
-#: crates/ui-egui/src/orbit.rs:3932
+#: crates/ui-egui/src/orbit.rs:3935
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} van {} {}"

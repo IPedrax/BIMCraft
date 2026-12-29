@@ -10,6 +10,7 @@ use super::by_camera::{Aim, On};
 use super::*;
 use bimcraft_core::model::Element;
 use bimcraft_core::opening_heights::{self, Stand};
+use bimcraft_core::view3d::Sight;
 use bimcraft_core::walls::{self, Axis};
 use serde_json::Value;
 
@@ -27,6 +28,29 @@ pub(crate) struct OpeningAim {
     view: Option<Id>,
     /// How it stands where a section or an elevation set its height.
     pub(crate) stand: Option<Stand>,
+}
+
+impl OpeningAim {
+    /// Whether pixel `at` is within `reach` of its shadow, or of where the pointer was last on its wall.
+    fn is_by(&self, sight: &Sight, at: (f64, f64), reach: f64) -> bool {
+        let to = |q: &P3| {
+            let (x, y, _) = sight.project(*q);
+            (x, y)
+        };
+        let far = |lo: (f64, f64), hi: (f64, f64)| {
+            let off = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
+            off(at.0, lo.0, hi.0).hypot(off(at.1, lo.1, hi.1))
+        };
+        let last = to(&self.at);
+        let shadow = self
+            .ghost
+            .iter()
+            .flatten()
+            .map(to)
+            .map(|q| (q, q))
+            .reduce(|(lo, hi), (q, _)| ((lo.0.min(q.0), lo.1.min(q.1)), (hi.0.max(q.0), hi.1.max(q.1))));
+        far(last, last) <= reach || shadow.is_some_and(|(lo, hi)| far(lo, hi) <= reach)
+    }
 }
 
 /// What [`opening_heights::heights`] found, in which view of which model.
@@ -58,7 +82,7 @@ pub(super) fn paint_ghost(p: &egui::Painter, corners: &[P3; 8], screen: &dyn Fn(
 
 impl BimApp {
     /// The Door or Window tool's opening where `aim` has the pointer; none while another tool is on. Off every wall the last one
-    /// in this view stays, so a click just off it still places it.
+    /// in this view stays while the pointer is by it, so a click just off it still places it.
     pub(super) fn opening_hover(&mut self, aim: &Aim) {
         let door = match self.tool {
             Tool::Door => true,
@@ -72,7 +96,13 @@ impl BimApp {
             self.orbit.opening = None;
         }
         self.orbit.opening_end_on = false;
-        let Some((on, w)) = aim.on.and_then(|on| Some((on, aim.model.wall(on.id)?))) else { return };
+        let Some((on, w)) = aim.on.and_then(|on| Some((on, aim.model.wall(on.id)?))) else {
+            let reach = SNAP * if aim.sight.is_cut() { 1.0 } else { f64::from(self.orbit.ppp) };
+            if !self.orbit.opening.as_ref().zip(aim.at).is_some_and(|(o, at)| o.is_by(&aim.sight, at, reach)) {
+                self.orbit.opening = None;
+            }
+            return;
+        };
         // Cut across or seen end on, a wall shows a section no face to place one on.
         if aim.sight.is_cut() && on.face(aim.model, &aim.sight).is_none() {
             (self.orbit.opening, self.orbit.opening_end_on) = (None, true);
