@@ -145,15 +145,14 @@ over it stays until a schedule is opened again, and leaving the schedule goes ba
 |---|---|
 | Fields | Schedule Properties at its fields, with a calculated value to write, or at the picked column's format; Calculate Total |
 | Columns | A field put in after the column picked, columns taken out, renamed, moved, frozen, made as wide as typed (nothing typed: as their cells need), hidden and shown again; Show Hidden Columns shows them dimmed (`schedule::table_with_hidden`), which a sheet and an export never do |
-| Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; the rows numbered in a first column; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows |
+| Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; the rows numbered in a first column; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows. Highlight in Model opens the plan the selected elements are in; Selected Only leaves their rows |
 | Headings | One heading written over those of the columns picked, or taken away |
-| Appearance | As on Sheet: the fills, stripes, conditional looks and letter case the sheet has. The columns' alignment, text type, borders and conditional formats, the Formatting and Appearance tabs, and their first look put back |
-| Element | Highlight in Model opens the plan the selected elements are in; Selected Only leaves their rows |
+| Appearance | The style of every row, column or cell picked ([styles](#styles-of-rows-columns-and-cells)): text type, colours, bold, alignment, border and a row's height; all of them cleared. As on Sheet: the fills, stripes, conditional looks and letter case the sheet has. The columns' alignment, text type, borders and conditional formats, the Formatting and Appearance tabs, and their first look put back |
 | Data | [Spreadsheet](#to-a-spreadsheet-and-back), and [Check and Compare](#checks-and-what-changed-since-an-issue) |
 
 What acts on columns acts on all those picked, as one undo step, and is grey, its tip saying why, until some are. **Delete Rows** names
 the elements and asks, since they go from the project; it is grey over rows of a part of something else (a curtain panel, a gutter, a
-storey of a stair), whose element would go whole. A material takeoff's tab has only what works on one (As on Sheet, Element,
+storey of a stair), whose element would go whole. A material takeoff's tab has only what works on one (As on Sheet, Highlight in Model, Selected Only,
 Spreadsheet, Compare), a graphic schedule's its Edit. A panel schedule, a column schedule and a reinforcement detail have bars of
 their own and bring no tab up; over any table the Modify tab has none of a drawing's tools.
 
@@ -768,6 +767,22 @@ resets all line rules, the title's frame lines and the fallback border line styl
 Not part of this model yet: fitting a table to the sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
+## Styles of rows, columns and cells
+
+`Schedule::overrides` (`schedule/overrides.rs`) styles a single row, column or cell: text type, colours, bold, alignment, a border's
+line style and, of a row, its height. A row is its element's, by GUID, or in a grouped schedule its group's, by the values of the
+sort fields; so it keeps its style wherever sorting puts it, and an element deleted takes its style along. `Dress` puts them
+together, one over the other: the column's, the conditional formats', the row's, the cell's. The sheet and the grid both ask it; the
+grid shows them always, and what else the sheet has with As on Sheet.
+
+- A conditional format may colour its whole row (`row`), compare with another field (`to`) and show on sheets or on screen alone
+  (`on`).
+- `title_lines` are lines under the title, with the project's values where they say `[Project: Client Name]`
+  (`schedule/titles.rs`).
+- A schedule follows the style it takes (`Schedule::style`, `schedule/styles.rs`): saved again, the style dresses every schedule that
+  follows it. `schedule_style` renames and deletes styles, brings them from another project's file with the text types and line
+  styles they need, and names the one new schedules take. A style holds no overrides: those are of one schedule's own rows.
+
 ## Pipes, ducts, trays and conduits, and their fittings
 
 A routed run's **Length** is its cut length, between the connectors of the fittings at its ends, since fittings are placed at

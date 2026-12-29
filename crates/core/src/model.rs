@@ -698,7 +698,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 62: a schedule may keep to a phase, a phase filter and design options, list what linked models build and hold another within it
 /// (`Schedule::phase`, `phase_filter`, `options`, `linked`, `embed`). A build that reads up to 61 would list the project's elements
 /// alone, of every phase and option. A file of 61 needs no step.
-pub const FORMAT: u32 = 62;
+///
+/// 63: a schedule may style single rows, columns and cells (`Schedule::overrides`), have lines under its title (`title_lines`) and
+/// follow a style (`style`), a conditional format compare with a field, take the whole row and show in one place, and a project name
+/// the style new schedules take (`schedule_style`). A build that reads up to 62 would draw its schedules without them. A file of 62
+/// needs no step.
+pub const FORMAT: u32 = 63;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -3460,6 +3465,15 @@ pub struct Schedule {
     /// A schedule within it: under each of its rows, the elements of another category that stand there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<crate::schedule::embed::Embed>,
+    /// The styles of single rows, columns and cells.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<crate::schedule::overrides::Override>,
+    /// Lines of text under its title.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub title_lines: Vec<crate::schedule::titles::TitleLine>,
+    /// The schedule style it follows: one saved again dresses it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
     /// Of windows: a row for each window or windows joined into one, not for each of those ([`Model::window_unit`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_unit: bool,
@@ -8995,6 +9009,9 @@ pub struct Model {
     /// dress schedules alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
+    /// The schedule style a new schedule takes and follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_style: Option<String>,
     /// What schedules said at a time, by the name it is kept under (an issue's): what `schedule_compare` holds them to.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_snapshots: BTreeMap<String, crate::shared::Shared<crate::schedule::snapshot::Snapshot>>,
@@ -9923,6 +9940,7 @@ impl Model {
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
             schedule_styles: BTreeMap::new(),
+            schedule_style: None,
             schedule_snapshots: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
@@ -17761,6 +17779,9 @@ impl Model {
         for (n, style) in &self.schedule_styles {
             crate::schedule::check_style(self, n, style)?;
         }
+        if let Some(s) = self.schedule_style.as_ref().filter(|s| !self.schedule_styles.contains_key(*s)) {
+            return Err(format!("new schedules take schedule style `{s}`, which the project doesn't have"));
+        }
         crate::key_tables::check(self)?;
         crate::schedule::snapshot::sound(self)?;
         if self.viewport_types.len() > crate::viewport::MAX_TYPES {
@@ -21246,6 +21267,7 @@ impl Model {
             view_filters,
             view_templates,
             schedule_styles,
+            schedule_style,
             schedule_snapshots,
             phases,
             phase_filters,
@@ -21339,6 +21361,7 @@ impl Model {
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
             && *schedule_styles == o.schedule_styles
+            && *schedule_style == o.schedule_style
             && *schedule_snapshots == o.schedule_snapshots
             && *phases == o.phases
             && *phase_filters == o.phase_filters

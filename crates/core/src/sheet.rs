@@ -1314,7 +1314,19 @@ struct ZoneFace {
 }
 
 impl ZoneFace {
-    fn with_look(&self, look: schedule::CellLook) -> ZoneFace {
+    /// It in the text type its cell's override names, among `types`.
+    fn typed(&self, types: &BTreeMap<String, crate::text::TextType>, look: Option<&schedule::CellLook>) -> std::borrow::Cow<'_, ZoneFace> {
+        let Some(tt) = look.and_then(|l| l.text_type.as_ref()).and_then(|n| types.get(n)) else { return std::borrow::Cow::Borrowed(self) };
+        std::borrow::Cow::Owned(ZoneFace {
+            tt: Some(tt.clone()),
+            px: (tt.size * DENSITY) as f32,
+            color: rgb(tt.color),
+            background: self.background,
+            bold: false,
+        })
+    }
+
+    fn with_look(&self, look: &schedule::CellLook) -> ZoneFace {
         let mut face = self.clone();
         if let Some(c) = look.text_color {
             face.color = rgb(c);
@@ -1534,6 +1546,11 @@ struct Table {
     title_vertical: schedule::VerticalAlignment,
     stripe: Option<Rgb>,
     looks: Vec<Vec<schedule::CellLook>>,
+    stripe_other: Option<Rgb>,
+    /// The text types its overrides name.
+    types: BTreeMap<String, crate::text::TextType>,
+    /// The lines under its title, each with its lettering, where it stands across and its height, all within `title_row`.
+    lines: Vec<(String, ZoneFace, schedule::Alignment, f32)>,
     rules: schedule::Rules,
     border_pen: Option<Pen>,
     border_line_style: Option<String>,
@@ -1580,7 +1597,8 @@ impl Reading {
 }
 
 /// What a group's heading and what its totals are of are lettered in, over their own face.
-const HEADED: schedule::CellLook = schedule::CellLook { text_color: None, background: None, bold: true };
+const HEADED: schedule::CellLook =
+    schedule::CellLook { text_color: None, background: None, bold: true, alignment: None, text_type: None, border: None };
 
 /// How far in a group's heading stands for each group round it, px.
 const INDENT: f32 = 3.0 * DENSITY as f32;
@@ -1619,7 +1637,7 @@ impl ColumnBorders {
 
 /// Schedule `sc`, laid out as sheet `on` has it.
 fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table {
-    let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None, bands: Vec::new() };
+    let empty = schedule::Table::default();
     let kept = schedule::table_kept_on(m, view, sc, on).ok();
     let t = kept.as_deref().unwrap_or(&empty);
     let base = sc.text_type.as_ref().and_then(|n| m.text_types.get(n).cloned());
@@ -1714,12 +1732,11 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         }
         rows.push(row);
     }
-    let mut looks: Vec<Vec<schedule::CellLook>> = t
-        .rows
-        .iter()
-        .chain(t.totals.iter())
-        .map(|row| row.iter().zip(&t.columns).map(|(v, c)| schedule::cell_look(&sc.conditional, &c.field, c.kind, v, m.units)).collect())
-        .collect();
+    let dress = schedule::overrides::Dress::of(m, sc, schedule::overrides::On::Sheet);
+    let types: BTreeMap<String, crate::text::TextType> =
+        sc.overrides.iter().filter_map(|o| o.text_type.as_ref()).filter_map(|n| Some((n.clone(), m.text_types.get(n)?.clone()))).collect();
+    let mut looks: Vec<Vec<schedule::CellLook>> =
+        t.rows.iter().chain(t.totals.iter()).enumerate().map(|(j, row)| dress.row(t, j, row)).collect();
     schedule::snapshot::mark(m, view, sc, t, &mut looks);
     let mut kinds: Vec<Reading> = (0..t.rows.len()).map(Reading::Cells).collect();
     if !t.bands.is_empty() {
@@ -1819,6 +1836,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         k if k.sums() => total_faces.get(i),
         _ => cell_faces.get(i),
     };
+    let own = |j: usize, i: usize| looks.get(j).and_then(|l| l.get(i));
     // What stands across several columns, which no one of them is widened for.
     let stands_across = |j: usize, i: usize| kind(j).across(columns).is_some_and(|(from, _)| from == i);
     // A column's own width on paper, else fitted to its heading (horizontal) and its widest cell; a turned heading fits its
@@ -1834,7 +1852,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             let mut widest = heading;
             for (j, row) in rows.iter().enumerate().filter(|(j, _)| !stands_across(*j, i)) {
                 if let (Some(text), Some(face)) = (row.get(i), face_of(j, i)) {
-                    widest = widest.max(face.measure(text));
+                    widest = widest.max(face.typed(&types, own(j, i)).measure(text));
                 }
             }
             let narrowest = if vertical { 2.0 * pad_x + cell_face.text_height() } else { 0.0 };
@@ -1851,7 +1869,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             && let (Some(text), Some(face)) = (row.get(from), face_of(j, from))
         {
             let inset = if let Reading::Opens { level } = k { INDENT * level as f32 } else { 0.0 };
-            across.push((from, to, face.with_look(HEADED).measure(text) + inset));
+            across.push((from, to, face.with_look(&HEADED).measure(text) + inset));
         }
     }
     for (from, to, wide) in across {
@@ -1875,7 +1893,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             }
             for (j, row) in rows.iter_mut().enumerate().filter(|(j, _)| !stands_across(*j, i)) {
                 if let (Some(text), Some(face)) = (row.get_mut(i), face_of(j, i)) {
-                    *text = wrap_text(face, text, inner);
+                    *text = wrap_text(&face.typed(&types, own(j, i)), text, inner);
                 }
             }
         }
@@ -1918,12 +1936,34 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     } else {
         0.0
     };
+    let lines: Vec<(String, ZoneFace, schedule::Alignment, f32)> = sc
+        .title_lines
+        .iter()
+        .map(|l| {
+            let mut face = cell_faces.first().unwrap_or(&title_face).clone();
+            if let Some(tt) = l.text_type.as_ref().and_then(|n| m.text_types.get(n)) {
+                (face.px, face.color, face.bold, face.tt) = ((tt.size * DENSITY) as f32, rgb(tt.color), false, Some(tt.clone()));
+            }
+            face.background = l.background.map(rgb);
+            let needed = face.text_height() + 2.0 * pad_y;
+            let height = l.height_mm.map_or(ROW, |mm| (mm * DENSITY) as f32).max(needed);
+            (schedule::titles::said(m, &l.text), face, l.alignment.unwrap_or_default(), height)
+        })
+        .collect();
+    let title_row = title_row + lines.iter().map(|l| l.3).sum::<f32>();
     let mut row_heights = Vec::with_capacity(rows.len());
     for (j, cells) in rows.iter().enumerate() {
         let is_total = kind(j).sums();
-        let content =
-            cells.iter().enumerate().filter_map(|(i, text)| Some(face_of(j, i)?.block_height(text))).fold(0.0f32, f32::max) + 2.0 * pad_y;
-        let base = if is_total {
+        let content = cells
+            .iter()
+            .enumerate()
+            .filter_map(|(i, text)| Some(face_of(j, i)?.typed(&types, own(j, i)).block_height(text)))
+            .fold(0.0f32, f32::max)
+            + 2.0 * pad_y;
+        let set = if let Reading::Cells(r) = kind(j) { dress.height(t, r) } else { None };
+        let base = if let Some(mm) = set {
+            (mm * DENSITY) as f32
+        } else if is_total {
             app.total_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(total_auto)
         } else {
             let shows_one = photos.range((j, 0)..=(j, usize::MAX)).next().is_some();
@@ -1975,7 +2015,10 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         pad_y,
         title_vertical: app.title.vertical_alignment.unwrap_or(vertical_align),
         stripe: app.stripe.map(rgb),
+        stripe_other: app.stripe_other.map(rgb),
         looks,
+        types,
+        lines,
         rules: app.rules.clone(),
         border_pen: sc.border_pen,
         border_line_style: sc.border_line_style.clone(),
@@ -2030,6 +2073,7 @@ fn table_size(t: &Table) -> (u32, u32) {
         t.title_face.measure(&t.title)
     };
     let width = if t.title_visible { columns.max(2.0 * t.pad_x + title_span) } else { columns };
+    let width = t.lines.iter().map(|(text, face, _, _)| 2.0 * t.pad_x + face.measure(text)).fold(width, f32::max);
     let height = t.title_row + t.head + t.row_heights.iter().sum::<f32>();
     (width.ceil().max(1.0) as u32, height.ceil().max(1.0) as u32)
 }
@@ -2206,12 +2250,14 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
         };
         draw_line(d, m, t, pts, closed, style, b.pen, None, b.weight_mm, Pen::FINE);
     };
+    // The title's own row ends where the lines under it begin.
+    let title_end = top - t.lines.iter().map(|l| l.3).sum::<f32>();
     // Fills first, behind all rules and lettering: zone backgrounds, then a stripe on every other body row, then any
     // conditional background cell by cell.
     if t.title_visible
         && let Some(bg) = t.title_face.background
     {
-        fill(d, x, y, x + w, top, bg);
+        fill(d, x, y, x + w, title_end, bg);
     }
     if !t.headings.is_empty() {
         let mut left = x;
@@ -2227,7 +2273,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
         let row_top = row_tops[j];
         let row_h = t.row_heights[j];
         let kind = t.kinds.get(j).copied().unwrap_or(Reading::Totals);
-        let stripe_here = matches!(kind, Reading::Cells(r) if r % 2 == 1) && t.stripe.is_some();
+        let stripe = if let Reading::Cells(r) = kind { if r % 2 == 1 { t.stripe } else { t.stripe_other } } else { None };
         let mut left = x;
         for i in 0..row.len() {
             let width = t.widths.get(i).copied().unwrap_or(0.0);
@@ -2236,7 +2282,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
                 k if k.sums() => t.total_faces.get(i),
                 _ => t.cell_faces.get(i),
             };
-            let bg = if stripe_here { t.stripe } else { face.and_then(|f| f.background) };
+            let bg = stripe.or_else(|| face.and_then(|f| f.background));
             if let Some(bg) = bg {
                 fill(d, left, row_top, left + width, row_top + row_h, bg);
             }
@@ -2258,8 +2304,8 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             let along = t.title_face.measure(&t.title);
             let ty = match t.title_vertical {
                 schedule::VerticalAlignment::Top => y + t.pad_y + along / 2.0,
-                schedule::VerticalAlignment::Bottom => top - t.pad_y - along / 2.0,
-                schedule::VerticalAlignment::Middle => y + t.title_row / 2.0,
+                schedule::VerticalAlignment::Bottom => title_end - t.pad_y - along / 2.0,
+                schedule::VerticalAlignment::Middle => (y + title_end) / 2.0,
             };
             let center = (tx, ty);
             let start = d.prims.len();
@@ -2275,11 +2321,27 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             let cap = t.title_face.text_height();
             let ty = match t.title_vertical {
                 schedule::VerticalAlignment::Top => y + t.pad_y + cap / 2.0,
-                schedule::VerticalAlignment::Bottom => top - t.pad_y - cap / 2.0,
-                schedule::VerticalAlignment::Middle => y + t.title_row / 2.0,
+                schedule::VerticalAlignment::Bottom => title_end - t.pad_y - cap / 2.0,
+                schedule::VerticalAlignment::Middle => (y + title_end) / 2.0,
             };
             draw_text(d, &t.title_face, &t.title, tx, ty);
         }
+    }
+    // The lines under the title, each across the table.
+    let mut line_top = title_end;
+    for (text, face, alignment, height) in &t.lines {
+        if let Some(bg) = face.background {
+            fill(d, x, line_top, x + w, line_top + height, bg);
+        }
+        if line_top > y + 0.01 && t.rules.rows.shown(true) {
+            draw_rule_styled(d, &t.rules.rows, Pen::FINE, vec![(x, line_top), (x + w, line_top)], false);
+        }
+        let (across, middle) = (schedule::HeadingOrientation::Horizontal, schedule::VerticalAlignment::Middle);
+        draw_lines(d, face, text, x, w, line_top, *height, *alignment, across, t.pad_x, middle, t.pad_y);
+        line_top += height;
+    }
+    let titled = t.title_visible || !t.lines.is_empty();
+    if titled {
         draw_hspans(d, &t.rules.title, Pen::PROJECTION, true, top, &heading_over);
     }
     // Headings: horizontal ones across their cells (wrapped to the column's own width), vertical ones turned a quarter turn
@@ -2352,7 +2414,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
         {
             let opens = matches!(kind, Reading::Opens { .. });
             let inset = if let Reading::Opens { level } = kind { INDENT * level as f32 } else { 0.0 };
-            let face = if opens { t.heading_faces.get(from) } else { t.total_faces.get(from) }.unwrap_or(&t.title_face).with_look(HEADED);
+            let face = if opens { t.heading_faces.get(from) } else { t.total_faces.get(from) }.unwrap_or(&t.title_face).with_look(&HEADED);
             let width = t.widths.get(from..to).unwrap_or_default().iter().sum::<f32>() - inset;
             let (way, down) = (schedule::HeadingOrientation::Horizontal, schedule::VerticalAlignment::Middle);
             draw_lines(d, &face, text, left + inset, width, row_top, row_h, schedule::Alignment::Left, way, t.pad_x, down, t.pad_y);
@@ -2377,9 +2439,10 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
                     t.cell_verticals.get(i).copied().unwrap_or_default(),
                 )
             };
-            let look = t.looks.get(j).and_then(|l| l.get(i)).copied().unwrap_or_default();
+            let look = t.looks.get(j).and_then(|l| l.get(i)).cloned().unwrap_or_default();
+            let alignment = look.alignment.unwrap_or(alignment);
             let base = if is_total { t.total_faces.get(i) } else { t.cell_faces.get(i) };
-            let face = base.unwrap_or(&t.title_face).with_look(look);
+            let face = base.unwrap_or(&t.title_face).typed(&t.types, Some(&look)).with_look(&look);
             match t.photos.get(&(j, i)) {
                 Some(p) => photo(d, p, [left, row_top, width, row_h], (t.pad_x.min(t.pad_y), alignment, vertical)),
                 None => draw_lines(d, &face, text, left, width, row_top, row_h, alignment, orientation, t.pad_x, vertical, t.pad_y),
@@ -2435,6 +2498,17 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             }
         }
     }
+    // The cells whose overrides give them lines of their own.
+    for (j, row) in t.looks.iter().enumerate() {
+        for (i, border) in row.iter().enumerate().filter_map(|(i, l)| Some((i, l.border.as_deref()?))) {
+            let (Some(a), Some(wide), Some(up), Some(tall)) = (col_lefts.get(i), t.widths.get(i), row_tops.get(j), t.row_heights.get(j))
+            else {
+                continue;
+            };
+            let (b, low) = (a + wide, up + tall);
+            draw_line(d, m, t, vec![(*a, *up), (b, *up), (b, low), (*a, low)], true, Some(border), None, None, None, Pen::FINE);
+        }
+    }
     // Each column with its own borders draws its heading's horizontal borders (over it and under it) in the heading's
     // style and its cells' (under the heading, between rows and at the bottom) in the cells' style; the table's rules
     // skipped those spans.
@@ -2462,7 +2536,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
     let base = t.rules.frame.shown(true);
     let edges = &t.rules.title_edges;
     let frame = &t.rules.frame_edges;
-    if t.title_visible {
+    if titled {
         if edges.top_shown() {
             draw_rule_styled(d, &t.rules.title, Pen::PROJECTION, vec![(x, y), (x + w, y)], false);
         }
@@ -2473,7 +2547,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             draw_rule_styled(d, &t.rules.title, Pen::PROJECTION, vec![(x + w, y), (x + w, top)], false);
         }
     }
-    let top_shown = !t.title_visible && base;
+    let top_shown = !titled && base;
     let bottom_shown = frame.bottom_shown(base);
     let left_shown = frame.left_shown(base);
     let right_shown = frame.right_shown(base);

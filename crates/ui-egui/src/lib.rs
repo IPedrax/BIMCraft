@@ -158,6 +158,7 @@ mod scale;
 mod schedfields;
 mod schedgrid;
 mod schedscope;
+mod schedstyle;
 mod scope_box;
 mod script;
 mod section;

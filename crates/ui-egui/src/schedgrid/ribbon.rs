@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use bimcraft_core::model::{Id, Model, Schedule};
+use bimcraft_core::schedule::overrides::{MAX_OVERRIDES, Override};
 use bimcraft_core::schedule::{self, Alignment, Field, Kind, Table};
 use bimcraft_i18n::msg;
 use egui::{Align, Context, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui, vec2};
@@ -20,7 +21,7 @@ use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
 use crate::style::pal;
-use crate::{BimApp, Tool, big_button, drop_caret, ribbon, small_button, stacked, stacked_button};
+use crate::{BimApp, Tool, big_button, drop_caret, ribbon, schedstyle, small_button, stacked, stacked_button};
 
 /// The contextual tab's name, and the one its panels' keys carry (a key's tab has no `/` in it).
 pub(crate) const TAB: &str = msg!("Modify Schedule/Quantities");
@@ -272,6 +273,14 @@ const PANELS: &[Panel] = &[
                     }),
                 )
                 .needs(|s, _| if s.sc.filters.is_empty() { Err(msg!("It has no filters")) } else { Ok(()) }),
+                button(
+                    Icon::SchedHighlight,
+                    msg!("Highlight in Model"),
+                    msg!("Highlight in Model: show the selected elements in a view of the model"),
+                    Do(|_, _, a| a.then = Some(Box::new(BimApp::highlight_in_model))),
+                )
+                .needs(|s, _| if s.selected.is_empty() { Err(PICK_ROWS) } else { Ok(()) })
+                .shows(rows_of_its_own),
             ],
             &[
                 button(
@@ -317,6 +326,19 @@ const PANELS: &[Panel] = &[
                     Do(delete),
                 )
                 .needs(deletable),
+                button(
+                    Icon::SchedSelectedOnly,
+                    msg!("Selected Only"),
+                    msg!("Selected Only: show only the rows of what is selected in the model"),
+                    Do(|_, v, _| {
+                        v.selected_only = !v.selected_only;
+                        // The rows picked stand elsewhere now: the grid finds them again.
+                        v.at = None;
+                        v.seen.clear();
+                    }),
+                )
+                .lit(|_, v| v.selected_only)
+                .shows(rows_of_its_own),
             ],
         ],
         named: false,
@@ -359,6 +381,22 @@ const PANELS: &[Panel] = &[
         rows: &[
             &[
                 button(
+                    Icon::SchedRowStyle,
+                    msg!("Row Style"),
+                    msg!("Row Style: the colours, lettering, borders and height of the rows picked, over the schedule's own"),
+                    List(|_, ui, s, v, a| styled(ui, s, v, a, Part::Row)),
+                )
+                .needs(rows)
+                .lit(|s, v| has_style(s, v, Part::Row)),
+                button(
+                    Icon::SchedColumnStyle,
+                    msg!("Column Style"),
+                    msg!("Column Style: the colours, lettering and borders of the columns picked, over the schedule's own"),
+                    List(|_, ui, s, v, a| styled(ui, s, v, a, Part::Column)),
+                )
+                .needs(column)
+                .lit(|s, v| has_style(s, v, Part::Column)),
+                button(
                     Icon::SchedOnSheet,
                     msg!("As on Sheet"),
                     msg!("As on Sheet: show the fills, colours and letter case the sheet has"),
@@ -387,6 +425,21 @@ const PANELS: &[Panel] = &[
                 .needs(column),
             ],
             &[
+                button(
+                    Icon::SchedCellStyle,
+                    msg!("Cell Style"),
+                    msg!("Cell Style: the colours, lettering and borders of the cells picked, over their row's and their column's"),
+                    List(|_, ui, s, v, a| styled(ui, s, v, a, Part::Cell)),
+                )
+                .needs(rows)
+                .lit(|s, v| has_style(s, v, Part::Cell)),
+                button(
+                    Icon::SchedClearStyles,
+                    msg!("Clear Styles"),
+                    msg!("Clear Styles: take every row's, column's and cell's own style away"),
+                    Do(|_, _, a| a.change = Some(json!({"overrides": null}))),
+                )
+                .needs(|s, _| if s.sc.overrides.is_empty() { Err(msg!("No row, column or cell has a style of its own")) } else { Ok(()) }),
                 button(
                     Icon::SchedBorders,
                     msg!("Column Borders"),
@@ -421,34 +474,6 @@ const PANELS: &[Panel] = &[
                 )
                 .needs(column),
             ],
-        ],
-        named: false,
-    },
-    Panel {
-        title: msg!("Element"),
-        big: &[],
-        rows: &[
-            &[button(
-                Icon::SchedHighlight,
-                msg!("Highlight in Model"),
-                msg!("Highlight in Model: show the selected elements in a view of the model"),
-                Do(|_, _, a| a.then = Some(Box::new(BimApp::highlight_in_model))),
-            )
-            .needs(|s, _| if s.selected.is_empty() { Err(PICK_ROWS) } else { Ok(()) })
-            .shows(rows_of_its_own)],
-            &[button(
-                Icon::SchedSelectedOnly,
-                msg!("Selected Only"),
-                msg!("Selected Only: show only the rows of what is selected in the model"),
-                Do(|_, v, _| {
-                    v.selected_only = !v.selected_only;
-                    // The rows picked stand elsewhere now: the grid finds them again.
-                    v.at = None;
-                    v.seen.clear();
-                }),
-            )
-            .lit(|_, v| v.selected_only)
-            .shows(rows_of_its_own)],
         ],
         named: false,
     },
@@ -573,6 +598,66 @@ fn numbers(s: &Shown, v: &View) -> Result<(), &'static str> {
 fn grouped(s: &Shown, v: &View) -> Option<(usize, usize, String)> {
     let (c, _) = columns(s, v)?;
     groups::shared(s).into_iter().find(|(from, to, _)| (*from..*to).contains(&c))
+}
+
+/// Rows picked that a style may be given to: an element's or a group's.
+fn rows(s: &Shown, v: &View) -> Result<(), &'static str> {
+    if places(s, v, Part::Row).is_empty() { Err(PICK_ROWS) } else { Ok(()) }
+}
+
+/// What a style is given to.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Row,
+    Column,
+    Cell,
+}
+
+/// The rows, the columns or the cells picked, as `Schedule::overrides` names each; no more than it holds.
+fn places(s: &Shown, v: &View, part: Part) -> Vec<Override> {
+    let Some([(r0, r1), (c0, c1)]) = range(s, v) else { return Vec::new() };
+    let rows = if part == Part::Column { r0..=r0 } else { r0..=r1 };
+    let columns = if part == Part::Row { c0..=c0 } else { c0..=c1 };
+    let mut out: Vec<Override> = Vec::new();
+    for r in rows {
+        for c in columns.clone() {
+            let Some((_, f)) = s.field(c) else { continue };
+            let schedstyle::Place { element, group, field } = s.place(r, &f.name);
+            let place = match part {
+                Part::Column => Override { field: Some(field.to_string()), ..Override::default() },
+                _ if element.is_none() && group.is_empty() => continue,
+                Part::Row => Override { element, group, ..Override::default() },
+                Part::Cell => Override { element, group, field: Some(field.to_string()), ..Override::default() },
+            };
+            if out.len() >= MAX_OVERRIDES {
+                return out;
+            }
+            out.push(place);
+        }
+    }
+    out
+}
+
+fn has_style(s: &Shown, v: &View, part: Part) -> bool {
+    !s.sc.overrides.is_empty() && places(s, v, part).iter().any(|p| s.sc.overrides.iter().any(|o| o.same_place(p)))
+}
+
+/// The looks of what is picked, those of the first of them: what is changed is given to every one of them.
+fn styled(ui: &mut Ui, s: &Shown, v: &View, asked: &mut Asked, part: Part) {
+    let places = places(s, v, part);
+    let Some(first) = places.first() else { return };
+    let was = s.sc.overrides.iter().find(|o| o.same_place(first)).unwrap_or(first);
+    if let Some(new) = schedstyle::looks(ui, s.m, was, part == Part::Row) {
+        let all: Vec<Override> = (places.iter())
+            .map(|p| Override { element: p.element, group: p.group.clone(), field: p.field.clone(), ..new.clone() })
+            .collect();
+        asked.change = Some(json!({"override": all}));
+    }
+    ui.separator();
+    if ui.add_enabled(has_style(s, v, part), egui::Button::new(t(msg!("Clear Its Style")))).clicked() {
+        asked.change = Some(json!({"override": places}));
+        ui.close();
+    }
 }
 
 /// The elements the rows picked list, each once.
@@ -898,7 +983,7 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let made = super::look(&model, id, &sc, view.hidden).ok();
         let marks = checks::Marks::of(&model, id, &sc, made.as_ref(), &mut view);
-        let none = || Arc::new(Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None, bands: Vec::new() });
+        let none = || Arc::new(Table::default());
         let held = Held::new(model, sc, made.unwrap_or_else(none), marks, &view, &self.selection);
         let shown = held.shown();
         let mut asked = Asked::default();

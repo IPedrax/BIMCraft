@@ -8931,8 +8931,13 @@ fn field_border_style(ui: &mut Ui, model: &Model, field: &mut Field, i: usize, w
     changed
 }
 
+/// Conditional format `r`'s comparison, as a filter's.
+fn as_filter(r: &schedule::ConditionalFormat) -> Filter {
+    Filter { field: r.field.clone(), op: r.op, value: r.value.clone(), to: r.to.clone(), ..Filter::default() }
+}
+
 /// A swatch for a colour that may be unset, with an × to clear it once set; whether it changed.
-fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool {
+pub(crate) fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool {
     let before = *value;
     let mut rgb = value.unwrap_or(default);
     let r = crate::colour::srgb(ui, &mut rgb);
@@ -10347,7 +10352,9 @@ impl BimApp {
                                             |ui| {
                                                 for (op, label) in ops(kind) {
                                                     if ui.selectable_label(r.op == op, t(label)).clicked() && r.op != op {
-                                                        r.op = op;
+                                                        let mut f = Filter { op, ..as_filter(r) };
+                                                        schedfields::fit(&mut f, kind);
+                                                        (r.op, r.value, r.to) = (op, f.value, f.to);
                                                         edited = true;
                                                     }
                                                 }
@@ -10355,12 +10362,21 @@ impl BimApp {
                                         );
                                         c.response.labelled_by(l.id);
                                         let l = ui.label(t("Value"));
+                                        let several = matches!(r.op, Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf);
+                                        if several {
+                                            let mut f = as_filter(r);
+                                            if self.filter_list(ui, key, 1000 + ri, &mut f, kind, units, l.id) {
+                                                r.value = f.value;
+                                                edited = true;
+                                            }
+                                        }
                                         let current = match &r.value {
                                             Value::Null => String::new(),
                                             Value::String(s) => s.clone(),
                                             v => v.to_string(),
                                         };
-                                        if let Some(typed) = self.field(ui, key, &format!("cond-value.{ri}"), current, l.id, "")
+                                        if !several
+                                            && let Some(typed) = self.field(ui, key, &format!("cond-value.{ri}"), current, l.id, "")
                                             && let Ok(v) = filter_value(kind, &typed, units)
                                         {
                                             r.value = v;
@@ -10381,6 +10397,9 @@ impl BimApp {
                                         if ui.checkbox(&mut r.bold, t("Bold")).changed() {
                                             edited = true;
                                         }
+                                        if ui.checkbox(&mut r.row, t(msg!("Whole row"))).changed() {
+                                            edited = true;
+                                        }
                                         if ui.button(t("Remove")).clicked() {
                                             gone = Some(ri);
                                         }
@@ -10395,9 +10414,8 @@ impl BimApp {
                                         field: picked_name.clone(),
                                         op: Op::Greater,
                                         value: json!(0),
-                                        text_color: None,
                                         background: Some([255, 235, 150]),
-                                        bold: false,
+                                        ..Default::default()
                                     });
                                     edited = true;
                                 }
@@ -10454,6 +10472,7 @@ impl BimApp {
                         let mut app_edited = false;
                         let mut apply_style: Option<String> = None;
                         let mut save_style: Option<String> = None;
+                        let mut titles_change: Option<Value> = None;
                         let mut text_type_change: Option<Value> = None;
                         let mut border_line_style_change: Option<Option<String>> = None;
                         let mut border_width_change: Option<Option<f64>> = None;
@@ -10481,6 +10500,9 @@ impl BimApp {
                                         save_style = Some(d.style_name.trim().to_string());
                                     }
                                 });
+                                self.schedule_styles(ui, &model, made, &sc, &mut d.style_pick);
+                                titles_change = crate::schedstyle::lines(ui, &sc);
+                                ui.separator();
                                 ui.add_space(4.0);
                                 ui.horizontal(|ui| {
                                     let default_label = t("Built-in lettering");
@@ -10731,6 +10753,12 @@ impl BimApp {
                                             let mut stripe = app.stripe;
                                             if opt_color(ui, &mut stripe, [235, 235, 235]) {
                                                 app.stripe = stripe;
+                                                app_edited = true;
+                                            }
+                                            ui.label(t(msg!("and the rows between")));
+                                            let mut other = app.stripe_other;
+                                            if opt_color(ui, &mut other, [250, 250, 250]) {
+                                                app.stripe_other = other;
                                                 app_edited = true;
                                             }
                                         });
@@ -11100,6 +11128,7 @@ impl BimApp {
                                         cleared.vertical_alignment = None;
                                         cleared.wrap = None;
                                         cleared.stripe = None;
+                                        cleared.stripe_other = None;
                                     }
                                     schedule::Zone::Total => cleared.total = schedule::TextStyle::default(),
                                 }
@@ -11148,6 +11177,9 @@ impl BimApp {
                                     payload.insert("save_style".into(), json!(name));
                                 }
                             }
+                        }
+                        if let Some(Value::Object(more)) = titles_change {
+                            payload.extend(more);
                         }
                         if !payload.is_empty() {
                             change = Some(Value::Object(payload));

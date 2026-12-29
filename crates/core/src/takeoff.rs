@@ -368,7 +368,7 @@ impl Eval {
             Value::Null,
             Value::Null,
         ]);
-        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new() }
+        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new(), groups: Vec::new() }
     }
 }
 

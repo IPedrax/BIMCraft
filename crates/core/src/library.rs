@@ -1995,6 +1995,22 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
         f(&Kind::PhaseFilter, p);
     }
     options_refs(&mut sc.options, f);
+    for o in &mut sc.overrides {
+        if let Some(t) = &mut o.text_type {
+            f(&Kind::TextType, t);
+        }
+        if let Some(b) = &mut o.border {
+            f(&Kind::LineStyle, b);
+        }
+    }
+    for l in &mut sc.title_lines {
+        if let Some(t) = &mut l.text_type {
+            f(&Kind::TextType, t);
+        }
+    }
+    let mut named: Vec<&mut String> = sc.overrides.iter_mut().filter_map(|o| o.field.as_mut()).collect();
+    named.extend(sc.conditional.iter_mut().flat_map(|c| std::iter::once(&mut c.field).chain(&mut c.to)));
+    rules_refs(&mut named, &mut [], f);
     if let Some(e) = &mut sc.embed {
         let mut names: Vec<&mut String> = e.fields.iter_mut().map(|x| &mut x.name).chain(e.sort.iter_mut().map(|x| &mut x.field)).collect();
         rules_refs(&mut names, &mut e.filters, f);

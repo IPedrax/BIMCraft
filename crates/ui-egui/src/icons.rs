@@ -411,6 +411,10 @@ icon_names! {
     SchedCheck,
     SchedCompare,
     SchedEditGraphic,
+    SchedRowStyle,
+    SchedColumnStyle,
+    SchedCellStyle,
+    SchedClearStyles,
     SchedRowNumbers,
 }
 
@@ -819,6 +823,44 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(6.0, 5.0), (6.0, 7.0)]);
             g.line(&[(6.0, 11.0), (6.0, 13.0)]);
             g.line(&[(6.0, 17.0), (6.0, 19.0)]);
+        }
+        Icon::SchedRowStyle => {
+            // A row's own style: a table with one of its rows picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(3.0, 9.0), (21.0, 9.0), (21.0, 15.0), (3.0, 15.0)]);
+            g.line(&[(6.0, 12.0), (18.0, 12.0)]);
+            if !compact {
+                g.line(&[(9.0, 4.0), (9.0, 9.0)]);
+                g.line(&[(9.0, 15.0), (9.0, 20.0)]);
+            }
+        }
+        Icon::SchedColumnStyle => {
+            // A column's own style: a table with one of its columns picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(9.0, 4.0), (15.0, 4.0), (15.0, 20.0), (9.0, 20.0)]);
+            g.line(&[(12.0, 7.0), (12.0, 17.0)]);
+            if !compact {
+                g.line(&[(3.0, 9.0), (9.0, 9.0)]);
+                g.line(&[(15.0, 9.0), (21.0, 9.0)]);
+            }
+        }
+        Icon::SchedCellStyle => {
+            // A cell's own style: a table with one of its cells picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(9.0, 9.0), (15.0, 9.0), (15.0, 15.0), (9.0, 15.0)]);
+            g.line(&[(3.0, 9.0), (9.0, 9.0)]);
+            g.line(&[(15.0, 15.0), (21.0, 15.0)]);
+            if !compact {
+                g.line(&[(9.0, 4.0), (9.0, 9.0)]);
+                g.line(&[(15.0, 15.0), (15.0, 20.0)]);
+            }
+        }
+        Icon::SchedClearStyles => {
+            // Styles taken away: a table and a cross at its corner.
+            g.closed(&[(2.5, 3.0), (17.0, 3.0), (17.0, 14.5), (2.5, 14.5)]);
+            g.closed(&[(2.5, 6.5), (17.0, 6.5), (17.0, 10.5), (2.5, 10.5)]);
+            g.line(&[(14.8, 14.8), (21.2, 21.2)]);
+            g.line(&[(21.2, 14.8), (14.8, 21.2)]);
         }
         Icon::SchedEditGraphic => {
             // A graphic schedule edited: a door's drawing in a table, and a pencil.

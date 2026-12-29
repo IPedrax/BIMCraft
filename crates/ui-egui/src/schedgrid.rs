@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use crate::context;
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, canvas};
+use crate::{BimApp, canvas, schedstyle};
 
 /// A row's and the headings' height, a cell's margin at each side, and the row numbers' width, at zoom 1.
 const ROW: f32 = 23.0;
@@ -414,6 +414,12 @@ fn ink(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
+/// Black or white, whichever reads on a cell filled with `c`.
+fn legible(c: [u8; 3]) -> Color32 {
+    let [r, g, b] = c.map(f32::from);
+    if 0.299 * r + 0.587 * g + 0.114 * b > 140.0 { Color32::BLACK } else { Color32::WHITE }
+}
+
 /// Each column's width at zoom 1: its own on paper, or fitted to its heading and the longest of its cells.
 fn widths(ui: &Ui, view: &mut View, table: &Arc<Table>, reads: &Reads) -> Vec<f32> {
     let fresh = view.fitted.as_ref().is_some_and(|(of, units, _)| Arc::ptr_eq(of, table) && *units == reads.show_units);
@@ -667,6 +673,17 @@ impl Shown<'_> {
         }
     }
 
+    /// Row `r` and the column of `field`, as a style is given to them.
+    fn place<'s>(&self, r: usize, field: &'s str) -> schedstyle::Place<'s>
+    where
+        Self: 's,
+    {
+        let group = self.rows.get(r).and_then(|r| self.table.groups.get(*r)).cloned().unwrap_or_default();
+        // A grouped row is its group's; another, its element's.
+        let element = self.ids(r).first().filter(|id| group.is_empty() && self.m.elements.contains_key(**id)).map(|id| self.m.guid(*id));
+        schedstyle::Place { element, group, field }
+    }
+
     /// What a right click on a cell offers of the schedule, before what it offers of the row's elements.
     fn cell_menu(&self, ui: &mut Ui, view: &View, asked: &mut Asked) {
         let Some((r, c)) = view.menu_at else { return };
@@ -681,6 +698,12 @@ impl Shown<'_> {
                 ui.close();
             }
             ui.separator();
+        }
+        if self.open
+            && let Some((_, f)) = self.field(c)
+            && let Some(change) = schedstyle::menu(ui, self.m, self.sc, &self.place(r, &f.name))
+        {
+            asked.change = Some(change);
         }
         for (label, keep) in [(msg!("Filter by This Value"), true), (msg!("Leave Out This Value"), false)] {
             if ui.add_enabled(self.open, egui::Button::new(t(label))).clicked() {
@@ -1018,6 +1041,9 @@ impl BimApp {
         let range = view.range();
         let find = view.find.trim().to_lowercase();
         let edge = (lay.clip.left() + lay.gutter + lay.width()).min(lay.clip.right());
+        // What single rows, columns and cells are styled as shows however the grid is drawn; the formats as on its sheet.
+        let dress = schedule::overrides::Dress::of(shown.m, shown.sc, schedule::overrides::On::Screen);
+        let dress = if view.dressed { dress } else { dress.plain() };
         let hovered = ui.input(|i| i.pointer.hover_pos()).filter(|p| lay.clip.contains(*p) && p.y > lay.clip.top() + lay.head);
         // The columns that stay are drawn last, over the ones that scroll under them.
         for r in lay.in_sight() {
@@ -1030,6 +1056,7 @@ impl BimApp {
             if !band.is_positive() {
                 continue;
             }
+            let looks = shown.rows.get(r).map(|r| dress.row(table, *r, row)).unwrap_or_default();
             for &c in columns.iter().rev() {
                 let (Some(column), Some(v)) = (table.columns.get(c), row.get(c)) else { continue };
                 let (cell, sight) = (lay.cell(r, c), lay.seen(c, true));
@@ -1038,13 +1065,12 @@ impl BimApp {
                     continue;
                 }
                 let hidden = shown.field(c).is_some_and(|(_, f)| f.hidden);
-                let look = view.dressed.then(|| schedule::cell_look(&shown.sc.conditional, &column.field, column.kind, v, shown.m.units));
-                let look = look.unwrap_or_default();
+                let look = looks.get(c).cloned().unwrap_or_default();
                 let fill = if view.dressed {
-                    let stripe = app.stripe.filter(|_| r % 2 == 1);
+                    let stripe = if r % 2 == 1 { app.stripe } else { app.stripe_other };
                     look.background.or(stripe).or(app.cell.background).map_or(ground, ink)
                 } else {
-                    ground
+                    look.background.map_or(ground, ink)
                 };
                 let painter = ui.painter();
                 painter.rect_filled(area, 0.0, fill);
@@ -1067,16 +1093,21 @@ impl BimApp {
                 if !find.is_empty() && said.to_lowercase().contains(&find) {
                     painter.rect_filled(area.shrink(1.0), 2.0, Color32::from_rgb(255, 214, 64).gamma_multiply(0.45));
                 }
-                let color = if hidden { dim } else { look.text_color.map_or(text, ink) };
+                let color = if hidden {
+                    dim
+                } else {
+                    look.text_color.map_or_else(|| if view.dressed { text } else { look.background.map_or(text, legible) }, ink)
+                };
+                let alignment = look.alignment.unwrap_or(column.alignment);
                 let can = shown.can(r, c);
                 let color = if can.is_err() && !view.dressed { edit::muted(color) } else { color };
                 let photo = if column.kind == Kind::Image { bimcraft_core::photos::of_row(shown.m, ids, &column.field) } else { None };
                 let whole = match photo {
                     Some((_, photo)) => {
-                        photos::draw(&mut self.pictures, ui, photo, cell, area, column.alignment, k);
+                        photos::draw(&mut self.pictures, ui, photo, cell, area, alignment, k);
                         false
                     }
-                    None => write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked),
+                    None => write(ui, cell, sight, &said, size, color, alignment, look.bold || picked),
                 };
                 let empty = column.kind == Kind::Image && photo.is_none() && can.is_ok() && !self.passive;
                 if empty && view.at.is_some() && view.to == (r, c) {

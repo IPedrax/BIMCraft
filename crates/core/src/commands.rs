@@ -2366,6 +2366,18 @@ pub static ALL: &[Command] = &[
         refresh_takeoff,
         Files::Conditional,
     ),
+    edit_files(
+        "schedule_style",
+        ui_msg!("Schedule Styles"),
+        &[],
+        "{name?, rename?, delete?: true, default?: bool | null, follow?: [schedule, …], unfollow?: [schedule, …], path?, names?} the \
+         project's named schedule styles, which `schedule {save_style}` makes: `rename` and `delete` one; `default` true makes new \
+         schedules take it and follow it (null: they take none); `follow` dresses these schedules in it and dresses them again whenever it \
+         is saved, `unfollow` leaves them as they look. `path`, another project's file, brings its styles (those of `names`, or all) with \
+         the text types and line styles they need, over ones of the same name. Returns {styles: [{name, schedules}], default}",
+        schedule::styles::schedule_style,
+        Files::Conditional,
+    ),
     edit(
         "key_table",
         ui_msg!("Key Tables"),
@@ -6461,7 +6473,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, overrides?, override?, title_lines?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
@@ -6582,7 +6594,14 @@ pub static ALL: &[Command] = &[
          and heading text to a column's own width; heights (0.5 to 500 mm), padding (0 to 50 mm) and each line's line style, pen, width \
          (0.01 to 20 mm) and colour; `border_line_style`/`border_pen`/`border_weight_mm` remain each line's fallback. `conditional`: [{field, op, \
          value, text_color?: [r,g,b], background?: [r,g,b], bold?}] colours or emboldens a shown field's cells whose value meets \
-         the rule (ops as filters; up to 32 rules). `style` names a schedule style the project keeps and applies its appearance, \
+         the rule (ops as filters; up to 32 rules); `to: field` compares it with another field shown in place of `value`, `row: true` gives \
+         the looks to the whole row, `on: sheet|screen` shows them only there. `overrides`: [{element | group, field?, text_type?, \
+         text_color?, background?, bold?, alignment?, border?, height_mm?}] styles single rows (`element`, an id whose row it is; `group`, \
+         the values of a grouped schedule's sort fields in turn), columns (`field` alone) and cells (both); `border` is a line style, \
+         `height_mm` a row's. A cell's goes over its row's, that over the conditional formats, those over its column's. `overrides` replaces \
+         them all; `override`, a list of the same, changes the places it names and with no looks takes one out. `title_lines`: \
+         [text or {text, text_type?, alignment?, background?, height_mm?}] are lines under the title, with the project's values where they \
+         say `[Project: Client Name]`. `style` names a schedule style the project keeps and applies its appearance, \
          conditional formats and named fields' visual formatting; `save_style` keeps this schedule's look under that name \
          (model `schedule_styles`). `appearance`, `conditional` and `fields` each replace the last; null or [] clears. The sheet \
          and the PDF drawn from it take the lettering, weights and looks; the on-screen schedule table stays a plain table for \
@@ -11311,6 +11330,17 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     }
 }
 
+/// Schedule style overrides, each `element` given by its id or GUID.
+fn overrides_of(c: &str, m: &Model, v: &Value) -> Result<Vec<schedule::overrides::Override>, String> {
+    let mut v = v.clone();
+    for x in v.as_array_mut().into_iter().flatten() {
+        if let Some(e) = x.get_mut("element").filter(|e| !e.is_null()) {
+            *e = json!(m.guid(element_id(c, m, e)?));
+        }
+    }
+    serde_json::from_value(v).map_err(|e| bad(c, format!("`overrides`: {e}")))
+}
+
 /// `reply` with what the drawing could not draw as asked (`notes`), when it could not.
 fn with_notes(mut reply: Value, notes: &[String]) -> Value {
     if !notes.is_empty() {
@@ -11586,9 +11616,37 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         }
         Some(v) => return Err(bad(c, format!("`total_label` is a word, not {v}"))),
     }
+    // The styles of single rows, columns and cells: `overrides` replaces them all, `override` changes those of its places.
+    match p.get("overrides") {
+        None => {}
+        Some(Value::Null) => (sc.overrides, changed) = (Vec::new(), true),
+        Some(v) => (sc.overrides, changed) = (overrides_of(c, m, v)?, true),
+    }
+    if let Some(v) = p.get("override").filter(|v| !v.is_null()) {
+        for o in overrides_of(c, m, v)? {
+            schedule::overrides::put(&mut sc.overrides, o);
+        }
+        changed = true;
+    }
+    match p.get("title_lines") {
+        None => {}
+        Some(Value::Null) => (sc.title_lines, changed) = (Vec::new(), true),
+        Some(v) => {
+            let mut v = v.clone();
+            v.as_array_mut().into_iter().flatten().filter(|x| x.is_string()).for_each(|x| *x = json!({"text": x.clone()}));
+            sc.title_lines = serde_json::from_value(v).map_err(|e| bad(c, format!("`title_lines`: {e}")))?;
+            changed = true;
+        }
+    }
     // A named style dresses the schedule: its appearance, conditional formats and the visual formatting of the fields it
     // names.
-    if let Some(name) = string(c, p, "style")? {
+    let given = string(c, p, "style")?;
+    // A new schedule takes the project's own, and follows it.
+    let own = m.schedule_style.clone().filter(|_| found.is_none() && builtin.is_none() && given.is_none() && !sc.name.is_empty());
+    if own.is_some() {
+        sc.style.clone_from(&own);
+    }
+    if let Some(name) = given.or(own) {
         let style = m.schedule_styles.get(name.trim()).cloned().ok_or_else(|| {
             let there: Vec<&str> = m.schedule_styles.keys().map(String::as_str).collect();
             bad(c, format!("there's no schedule style `{name}` (there are: {})", there.join(", ")))
@@ -11625,7 +11683,8 @@ fn schedule(s: &mut Session, p: &Value) -> R {
             fields: schedule::field_styles(&sc),
         };
         schedule::check_style(&s.model, &name, &style).map_err(|e| bad(c, e))?;
-        s.model_mut().schedule_styles.insert(name, style);
+        s.model_mut().schedule_styles.insert(name.clone(), style);
+        schedule::styles::dress(s.model_mut(), &name);
     }
     let m = &s.model;
     // Sound before its table is made; and a file only for one the model keeps.

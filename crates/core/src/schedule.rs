@@ -50,6 +50,9 @@ mod lists_tests;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
+pub mod overrides;
+#[cfg(test)]
+mod overrides_tests;
 pub(crate) mod rows;
 pub mod scope;
 #[cfg(test)]
@@ -57,6 +60,8 @@ mod scope_tests;
 pub mod snapshot;
 #[cfg(test)]
 mod snapshot_tests;
+pub(crate) mod styles;
+pub mod titles;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
 /// length (mm), an area (m²), a volume (m³), yes or no (1 or 0 to a formula), or a picture, by its name.
@@ -408,6 +413,9 @@ pub struct Appearance {
     /// Fill of every other body row (the second, fourth…), on paper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stripe: Option<[u8; 3]>,
+    /// Fill of the rows between those (the first, third…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stripe_other: Option<[u8; 3]>,
     /// Whether the schedule's title is drawn above its table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_visible: Option<bool>,
@@ -486,7 +494,7 @@ pub enum Zone {
 
 /// A conditional format: a field whose cells hold a value `op` compares with `value` takes these looks. Colours are RGB,
 /// and `bold` emboldens the cell's text.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConditionalFormat {
     pub field: String,
@@ -499,6 +507,24 @@ pub struct ConditionalFormat {
     pub background: Option<[u8; 3]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bold: bool,
+    /// The field it is compared with, in place of a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Whether the whole row takes the looks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub row: bool,
+    /// Where it shows: on sheets or on screen; both when unsaid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<overrides::On>,
+}
+
+impl ConditionalFormat {
+    /// Puts its looks over `look`.
+    pub(crate) fn over(&self, look: &mut CellLook) {
+        look.text_color = self.text_color.or(look.text_color);
+        look.background = self.background.or(look.background);
+        look.bold |= self.bold;
+    }
 }
 
 /// A field's visual formatting, as a named schedule style keeps it: copied between schedules by field name.
@@ -801,6 +827,8 @@ impl crate::model::Schedule {
         self.text_type.as_deref() == Some(name)
             || self.appearance.uses_text_type(name)
             || self.fields.iter().any(|f| f.uses_text_type(name))
+            || self.overrides.iter().any(|o| o.text_type.as_deref() == Some(name))
+            || self.title_lines.iter().any(|l| l.text_type.as_deref() == Some(name))
     }
 
     /// Whether its borders, a rule or a field names line style `name`.
@@ -808,6 +836,7 @@ impl crate::model::Schedule {
         self.border_line_style.as_deref() == Some(name)
             || self.appearance.uses_line_style(name)
             || self.fields.iter().any(|f| f.uses_line_style(name))
+            || self.overrides.iter().any(|o| o.border.as_deref() == Some(name))
     }
 }
 
@@ -955,7 +984,7 @@ pub struct Column {
     pub border_weight_mm: Option<f64>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Table {
     pub columns: Vec<Column>,
     pub rows: Vec<Vec<Value>>,
@@ -965,6 +994,8 @@ pub struct Table {
     pub totals: Option<Vec<Value>>,
     /// Its groups' headings and footers, in the order they stand down the page.
     pub bands: Vec<groups::Band>,
+    /// Of a grouped schedule, the values of its sort fields that each row is the group of; empty for any other.
+    pub groups: Vec<Vec<Value>>,
 }
 
 /// What a table is of: a schedule element, or one every project has, by its category.
@@ -2915,6 +2946,11 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     }
     groups::sound(&sc.sort)?;
     scope::check(m, sc)?;
+    overrides::check(m, sc, &fields_of(sc))?;
+    titles::check(m, &sc.title_lines)?;
+    if let Some(s) = sc.style.as_ref().filter(|s| !m.schedule_styles.contains_key(*s)) {
+        return Err(format!("it follows schedule style `{s}`, which the project doesn't have"));
+    }
     embed::check(m, sc, fields_of(sc).iter().filter(|f| !f.hidden).count())?;
     Ok(())
 }
@@ -3142,6 +3178,14 @@ fn check_conditional(rules: &[ConditionalFormat], fields: &[Field], kinds: &BTre
         }
         if k == Kind::YesNo && !matches!(r.op, Op::Equals | Op::NotEquals | Op::HasValue | Op::HasNoValue) {
             return Err(format!("{who}: yes or no only equals or doesn't"));
+        }
+        if matches!(r.op, Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf) || r.to.is_some() {
+            if let Some(to) = r.to.as_ref().filter(|n| !fields.iter().any(|f| f.name == **n && !f.hidden)) {
+                return Err(format!("{who}: `{to}`, which it compares with, isn't a field it shows"));
+            }
+            let as_filter = Filter { field: r.field.clone(), op: r.op, value: r.value.clone(), to: r.to.clone(), ..Filter::default() };
+            check_filter(&as_filter, kinds, &|n| format!("`{n}` isn't a field it shows")).map_err(|e| format!("{who}: {e}"))?;
+            continue;
         }
         let fits = match (&r.op, k, &r.value) {
             (Op::HasValue | Op::HasNoValue, _, v) => match v {
@@ -4354,6 +4398,7 @@ fn table_of(
         }
     }
     let each = if late { rows.clone() } else { Vec::new() };
+    let mut heads: Vec<Vec<Value>> = Vec::new();
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<Vec<&rows::Made>> = Vec::new();
         for made in &rows {
@@ -4363,6 +4408,7 @@ fn table_of(
             }
         }
         let ids: Vec<Vec<Id>> = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
+        heads.extend(groups.iter().map(|g| g.first().map(|r| r.heads.clone()).unwrap_or_default()));
         let kinds: Vec<Option<Kind>> = fields.iter().map(|f| kind_of(&f.name)).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
@@ -4448,7 +4494,7 @@ fn table_of(
         rows = rows.iter().map(|row| shown.iter().map(|&i| row.get(i).cloned().unwrap_or(Value::Null)).collect()).collect();
         totals = totals.map(|totals| shown.iter().map(|&i| totals.get(i).cloned().unwrap_or(Value::Null)).collect());
     }
-    Ok(Table { columns, rows, ids, totals, bands })
+    Ok(Table { columns, rows, ids, totals, bands, groups: heads })
 }
 
 /// Whether `f` is the area of an area, in a schedule of `cat`: a column shown and added rounded ([`crate::areas::rounded`]).
@@ -4826,11 +4872,15 @@ pub fn in_case(text: &str, case: TextCase) -> String {
 }
 
 /// What a matching conditional format does to a cell: its text's colour and bold, and the fill behind it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CellLook {
     pub text_color: Option<[u8; 3]>,
     pub background: Option<[u8; 3]>,
     pub bold: bool,
+    /// An override's own ([`overrides`]): its alignment, its text type, and the line style round the cell.
+    pub alignment: Option<Alignment>,
+    pub text_type: Option<String>,
+    pub border: Option<String>,
 }
 
 /// The look conditional formats `rules` give a cell of `field` holding `v` of `kind`: each matching rule in turn, later ones
@@ -4839,13 +4889,7 @@ pub fn cell_look(rules: &[ConditionalFormat], field: &str, kind: Kind, v: &Value
     let mut look = CellLook::default();
     for r in rules.iter().filter(|r| r.field == field) {
         if holds(r.op, &r.value, v, Some(kind), units) {
-            if let Some(color) = r.text_color {
-                look.text_color = Some(color);
-            }
-            if let Some(color) = r.background {
-                look.background = Some(color);
-            }
-            look.bold |= r.bold;
+            r.over(&mut look);
         }
     }
     look
@@ -5324,6 +5368,7 @@ mod tests {
     fn csv_leaves_no_text_a_spreadsheet_would_take_for_a_formula() {
         let t = Table {
             bands: Vec::new(),
+            groups: Vec::new(),
             columns: vec![
                 Column { heading: "Name".into(), kind: Kind::Text, ..Column::default() },
                 Column { heading: "Offset".into(), kind: Kind::Length, ..Column::default() },
@@ -5430,6 +5475,7 @@ mod tests {
         let column = |h: &str, kind| Column { heading: h.into(), kind, ..Column::default() };
         let t = Table {
             bands: Vec::new(),
+            groups: Vec::new(),
             columns: vec![column("Name", Kind::Text), column("Area", Kind::Area)],
             rows: vec![vec![json!("A, B"), json!(1.5)], vec![json!("say \"hi\""), Value::Null]],
             ids: Vec::new(),
@@ -5663,6 +5709,7 @@ mod tests {
             text_color: Some([1, 2, 3]),
             background: None,
             bold: true,
+            ..Default::default()
         }];
         let look = cell_look(&rules, "Area", Kind::Area, &json!(18.0), s.model.units);
         assert_eq!((look.text_color, look.bold), (Some([1, 2, 3]), true));

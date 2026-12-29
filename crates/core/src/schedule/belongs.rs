@@ -74,7 +74,8 @@ impl Schedule {
         }
         self.sort.iter_mut().for_each(|s| swap(&mut s.field));
         self.filters.iter_mut().flat_map(|r| std::iter::once(&mut r.field).chain(&mut r.to)).for_each(swap);
-        self.conditional.iter_mut().for_each(|c| swap(&mut c.field));
+        self.conditional.iter_mut().flat_map(|c| std::iter::once(&mut c.field).chain(&mut c.to)).for_each(swap);
+        self.overrides.iter_mut().filter_map(|o| o.field.as_mut()).for_each(swap);
         for (from, to) in &names {
             super::check::renamed(self, from, to);
         }
@@ -89,7 +90,8 @@ impl Schedule {
         for name in sources.chain(own).collect::<Vec<_>>() {
             self.fields.retain(|f| f.name != name || f.formula.is_some());
             self.sort.retain(|s| s.field != name);
-            self.conditional.retain(|c| c.field != name);
+            self.conditional.retain(|c| c.field != name && c.to.as_ref() != Some(&name));
+            self.overrides.retain(|o| o.field.as_ref() != Some(&name));
             super::check::forget(self, &name);
             let filters = self.filters.len();
             self.filters.retain(|f| f.field != name && f.to.as_ref() != Some(&name));
@@ -297,15 +299,20 @@ impl<'a, 'r> Belongs<'a, 'r> {
     }
 
     fn project(&self, name: &str) -> Value {
-        let text = |s: &str| if s.is_empty() { Value::Null } else { Value::String(s.to_string()) };
-        if name == PROJECT_NAME {
-            return text(&self.m.name);
-        }
-        let Some((_, info)) = self.m.project_info() else { return Value::Null };
-        match crate::project_info::FIELDS.iter().find(|(_, n)| *n == name) {
-            Some((key, _)) => info.get(key).map_or(Value::Null, text),
-            None => info.params.get(name).cloned().unwrap_or(Value::Null),
-        }
+        project_value(self.m, name)
+    }
+}
+
+/// Field `name` of the project itself: its name, its information or its value of a parameter.
+pub(super) fn project_value(m: &Model, name: &str) -> Value {
+    let text = |s: &str| if s.is_empty() { Value::Null } else { Value::String(s.to_string()) };
+    if name == PROJECT_NAME {
+        return text(&m.name);
+    }
+    let Some((_, info)) = m.project_info() else { return Value::Null };
+    match crate::project_info::FIELDS.iter().find(|(_, n)| *n == name) {
+        Some((key, _)) => info.get(key).map_or(Value::Null, text),
+        None => info.params.get(name).cloned().unwrap_or(Value::Null),
     }
 }
 

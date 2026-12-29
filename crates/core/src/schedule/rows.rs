@@ -191,9 +191,9 @@ impl Maker<'_> {
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
 
-    /// Whether its groups say what they share.
+    /// Whether its rows keep what they share with those they are grouped with: a heading says it, and a grouped row is known by it.
     fn headed(&self) -> bool {
-        super::groups::any(&self.sc.sort)
+        self.sc.grouped || super::groups::any(&self.sc.sort)
     }
 
     pub(super) fn kind(&self, name: &str) -> Option<Kind> {

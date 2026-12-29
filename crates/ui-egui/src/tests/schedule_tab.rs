@@ -267,6 +267,28 @@ fn rows_are_numbered_and_not() {
 }
 
 #[test]
+fn rows_columns_and_cells_are_styled_from_the_tab() {
+    let mut h = wide_doors();
+    assert!(off(&h, "Row Style") && off(&h, "Column Style") && off(&h, "Cell Style") && off(&h, "Clear Styles"));
+    pick_column(&mut h, "Width");
+    press(&mut h, "Column Style");
+    does(&mut h, "Bold", |s| {
+        s.overrides.len() == 1
+            && s.overrides[0].bold == Some(true)
+            && s.overrides[0].field.as_deref() == Some("Width")
+            && s.overrides[0].element.is_none()
+    });
+    h.state_mut().schedule_view().at = Some((1, 0));
+    h.state_mut().schedule_view().to = (2, 1);
+    h.run();
+    press(&mut h, "Row Style");
+    does(&mut h, "Bold", |s| s.overrides.iter().filter(|o| o.element.is_some() && o.field.is_none()).count() == 2);
+    press(&mut h, "Cell Style");
+    does(&mut h, "Bold", |s| s.overrides.iter().filter(|o| o.element.is_some() && o.field.is_some()).count() == 4);
+    does(&mut h, "Clear Styles", |s| s.overrides.is_empty());
+}
+
+#[test]
 fn a_columns_look_is_set_and_put_back() {
     let mut h = wide_doors();
     pick_column(&mut h, "Width");
@@ -371,7 +393,7 @@ fn every_panel_is_in_reach_in_a_narrow_window() {
     for width in [1280.0, 1024.0] {
         h.set_size(vec2(width, 800.0));
         h.run_steps(4);
-        for panel in ["Fields", "Columns", "Rows", "Headings", "Appearance", "Element", "Data"] {
+        for panel in ["Fields", "Columns", "Rows", "Headings", "Appearance", "Data"] {
             let r = h.query_by_label(&format!("{panel} ▾")).or_else(|| h.query_by_label(panel)).map(|n| n.rect());
             let r = r.unwrap_or_else(|| panic!("{panel} at {width}"));
             assert!(r.right() <= width, "{panel} ends at {} of {width}", r.right());
