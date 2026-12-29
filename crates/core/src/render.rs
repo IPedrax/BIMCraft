@@ -2410,6 +2410,12 @@ fn style_of(m: &Model, owner: Option<Id>, sub: Option<&'static str>) -> ObjectSt
     owner.and_then(|id| m.elements.get(id)).map_or_else(|| m.object_style(""), |e| m.object_style_of(e))
 }
 
+/// The pen of an edge of `owner`'s solids seen past a cut or in a 3D view, `sub` its part's row of Visibility/Graphics.
+pub(crate) fn projection_pen(m: &Model, owner: Id, sub: Option<&'static str>) -> Pen {
+    let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
+    style_of(m, Some(owner), styled).projection
+}
+
 /// Whether what `owner` is draws in the annotation's pens: a dimension, a tag, text, a spot elevation, a grid, a level, a
 /// room's tag, the mark of a section or an elevation. The rest is the model's.
 fn annotates(m: &Model, owner: Option<Id>) -> bool {
@@ -4641,8 +4647,7 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
             let Some((owner, sub)) = path.key else { continue };
             projection.own(Some(owner));
             projection.sub(sub);
-            let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
-            let pen = style_of(m, Some(owner), styled).projection;
+            let pen = projection_pen(m, owner, sub);
             // The window starts at the part's own pixels.
             let pts = path.points.into_iter().map(|P2(x, y)| ((x + f64::from(at.0)) as f32, (y + f64::from(at.1)) as f32)).collect();
             projection.stroke(pts, pen, view3d::EDGE, None, path.closed);
