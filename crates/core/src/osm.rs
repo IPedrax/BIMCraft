@@ -6,6 +6,8 @@
 //!
 //! Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL).
 
+pub mod indoor;
+
 use std::collections::{BTreeMap, HashMap};
 
 use crate::geom::P2;
@@ -61,7 +63,7 @@ struct Relation {
 #[derive(Clone, Debug, Default)]
 pub struct Osm {
     nodes: HashMap<i64, LonLat>,
-    /// The nodes that are entrances or doors: their id, place and tags.
+    /// The nodes that are entrances, doors (`door=no`, a passage, too) or columns inside: their id, place and tags.
     entrances: Vec<(i64, LonLat, Tags)>,
     ways: BTreeMap<i64, Way>,
     relations: BTreeMap<i64, Relation>,
@@ -210,13 +212,13 @@ fn is_entrance(tags: &Tags) -> bool {
     set("entrance") || set("door") || tags.get("barrier").map(String::as_str) == Some("entrance")
 }
 
-/// Keeps the node as an entrance if it is one (read lazily: most nodes have no tags), within the cap and on the Earth.
+/// Keeps the node if it is an entrance, or a door or a column inside (read lazily: most nodes have no tags), within the cap and on the Earth.
 fn note_entrance(osm: &mut Osm, id: i64, at: LonLat, tags: impl FnOnce() -> Tags) {
     if osm.entrances.len() >= MAX_ENTRANCES || !(at.0.is_finite() && at.1.is_finite()) {
         return;
     }
     let tags = tags();
-    if is_entrance(&tags) {
+    if is_entrance(&tags) || tags.contains_key("door") || matches!(tags.get("indoor").map(String::as_str), Some("door" | "column")) {
         osm.entrances.push((id, at, tags));
     }
 }
@@ -735,6 +737,7 @@ pub fn buildings(osm: &Osm, o: &Options) -> Found {
         found.entrances = osm
             .entrances
             .iter()
+            .filter(|(_, _, tags)| is_entrance(tags))
             .filter(|(_, at, _)| near.is_none_or(|[s, w, n, e]| at.1 >= s && at.1 <= n && at.0 >= w && at.0 <= e))
             .map(|(id, at, tags)| entrance_of(*id, *at, tags))
             .collect();

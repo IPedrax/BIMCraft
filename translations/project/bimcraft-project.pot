@@ -2605,3 +2605,11 @@ msgstr ""
 #: crates/core/src/model.rs:16342
 msgid "{count} treads at {each} = {total}"
 msgstr ""
+
+#: crates/core/src/commands/osm_plans.rs:196
+msgid "Corridor"
+msgstr ""
+
+#: crates/core/src/commands/osm_plans.rs:195
+msgid "Stairs"
+msgstr ""

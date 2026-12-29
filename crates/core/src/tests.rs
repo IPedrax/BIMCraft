@@ -3743,6 +3743,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path: made
     // after the sweep of every command, which drawing it after each would slow by a sixth.
     targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
+    // A building from OpenStreetMap, and the payloads that make its floor plans.
+    targeted.extend(crate::osm_plans_tests::sweep_payloads(&mut base));
     // A shaped toposolid, last too, and the payloads aimed at it: its contours, its shape and its pattern frame.
     let ground = base
         .execute(

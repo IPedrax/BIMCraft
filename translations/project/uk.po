@@ -2606,6 +2606,14 @@ msgstr "Підсходинок: {count} по {each} = {total}"
 msgid "{count} treads at {each} = {total}"
 msgstr "Проступів: {count} по {each} = {total}"
 
+#: crates/core/src/commands/osm_plans.rs:196
+msgid "Corridor"
+msgstr "Коридор"
+
+#: crates/core/src/commands/osm_plans.rs:195
+msgid "Stairs"
+msgstr "Сходи"
+
 #~ msgid "Project number"
 #~ msgstr ""
 #~ msgid "Plain Title Block"

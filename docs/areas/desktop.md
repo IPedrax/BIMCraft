@@ -1679,7 +1679,8 @@ finished `heading_text`.
 area box (a distance round the site's place, or a box of degrees; its km² against the 25 km² cap, live) for `fetch_osm` (default and level
 heights; the Overpass query it
 will ask, live, with Copy), and Build Shell (`site/shell.rs`) runs `building_shell` on the selected masses (Storey height; Outer walls,
-Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. The fetch runs on a thread of its own
+Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. **Indoor Plans** (`site/plans.rs`) fetches what is mapped inside the selected
+buildings and runs `osm_floor_plans` ([OSM import](osm-import.md#floor-plans)), then shows the ground floor's plan. The fetch runs on a thread of its own
 and comes back through the unchanged command ([geofetch](geofetch.md#the-site-tabs-context-tools)); while it runs the window's keys
 wait. Where the project is on Earth is Manage > Location's ([coordinates](coordinates.md)): with no place, the area box says so and
 Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees, opens OpenStreetMap's map (`GeoSource::tile`, two loader

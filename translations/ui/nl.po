@@ -48185,6 +48185,56 @@ msgstr "Plaatsen om een import mee te proberen"
 msgid "{} is not a building: the box is round where it is"
 msgstr "{} is geen gebouw: het kader ligt om de plek waar het is"
 
+#: crates/ui-egui/src/site/plans.rs:77
+msgid "Build the shell of a building that has none"
+msgstr "Bouw de schil van een gebouw dat er geen heeft"
+
+#: crates/ui-egui/src/site/plans.rs:78
+msgid "Doors and passages"
+msgstr "Deuren en doorgangen"
+
+#: crates/ui-egui/src/site/mod.rs:718
+msgid "Fetching floor plans from OpenStreetMap…"
+msgstr "Plattegronden ophalen uit OpenStreetMap…"
+
+#: crates/ui-egui/src/site/plans.rs:73
+msgid "Few buildings are mapped inside: stations, malls, schools and museums are the likeliest."
+msgstr "Van weinig gebouwen is het interieur in kaart gebracht: stations, winkelcentra, scholen en musea maken de meeste kans."
+
+#: crates/core/src/commands.rs:1177
+msgid "Floor Plans from OpenStreetMap"
+msgstr "Plattegronden uit OpenStreetMap"
+
+#: crates/ui-egui/src/site/mod.rs:290
+#: crates/ui-egui/src/site/plans.rs:56
+#: crates/ui-egui/src/site/plans.rs:156
+msgid "Indoor Plans"
+msgstr "Plattegronden binnen"
+
+#: crates/ui-egui/src/site/mod.rs:288
+msgid "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
+msgstr "Plattegronden binnen: de verdiepingen, ruimten, gangen, kolommen en deuren die OpenStreetMap binnen de geselecteerde gebouwen kent, opgehaald via Overpass"
+
+#: crates/ui-egui/src/site/plans.rs:80
+msgid "Make again the plans a building has already"
+msgstr "Maak de plattegronden die een gebouw al heeft opnieuw"
+
+#: crates/ui-egui/src/site/plans.rs:79
+msgid "Rooms, with their names and numbers"
+msgstr "Ruimten, met hun namen en nummers"
+
+#: crates/ui-egui/src/site/plans.rs:69
+msgid "What OpenStreetMap maps inside the selected buildings ({}): their storeys, rooms, corridors and columns."
+msgstr "Wat OpenStreetMap binnen de geselecteerde gebouwen ({}) kent: hun verdiepingen, ruimten, gangen en kolommen."
+
+#: crates/ui-egui/src/site/plans.rs:140
+msgid "{} partitions, {} doors, {} passages and {} columns"
+msgstr "{} binnenwanden, {} deuren, {} doorgangen en {} kolommen"
+
+#: crates/ui-egui/src/site/plans.rs:139
+msgid "{} rooms on {} storeys"
+msgstr "{} ruimten op {} verdiepingen"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"

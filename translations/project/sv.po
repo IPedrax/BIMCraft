@@ -2606,6 +2606,14 @@ msgstr ""
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
+#: crates/core/src/commands/osm_plans.rs:196
+msgid "Corridor"
+msgstr "Korridor"
+
+#: crates/core/src/commands/osm_plans.rs:195
+msgid "Stairs"
+msgstr "Trappa"
+
 #~ msgid "bath"
 #~ msgstr "bath"
 #~ msgid "bwc"

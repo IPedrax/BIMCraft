@@ -59,6 +59,8 @@ mod cut_geometry;
 mod fittings;
 mod join_geometry;
 mod model_by_code;
+mod osm_plans;
+pub(crate) use osm_plans::floor_plans_bbox;
 mod pipe_layer;
 mod quantities;
 mod rebar_detail;
@@ -1173,6 +1175,24 @@ pub static ALL: &[Command] = &[
          Material`. `walls`, `floors`, `roof`, `doors`, `colours` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
          skipped (`update_by_face` makes them follow the mass). Ordinary elements from then on, marked as the by-face ones are",
         building_shell,
+    ),
+    edit_files(
+        "osm_floor_plans",
+        ui_msg!("Floor Plans from OpenStreetMap"),
+        &[],
+        "{ids: [mass, …], path? | data?, storey_height?, type?, shell?, doors?, rooms?, replace?} the floor plans OpenStreetMap maps \
+         inside buildings `import_osm` or `fetch_osm` brought in (Simple Indoor Tagging), building by building: a level for each \
+         storey (`level`, `repeat_on`; the ground's is 0), the project's where one is at that height; a partition along each edge of an `indoor=room` \
+         and each `indoor=wall`, neighbours' shared edge once, and round corridors, with room separation lines where a corridor or an \
+         area opens on another; a column for each `indoor=column`; a door at each door node, a passage at `door=no`; and a room for each, named by its `name`, else its `room`, and numbered by its `ref`. `ids` \
+         are up to 20 masses; any piece or part of a building is the whole of it. With no `path` or `data` (as `import_osm`'s) it is fetched \
+         from Overpass, which needs a build with network access. Storeys are `storey_height` apart, else as the building's shell has \
+         them, else its height over its `OSM Levels`, else 3000 mm. `type` is the partitions' wall type, else the project's thinnest. `shell` \
+         (true) runs `building_shell` first for a building with none; partitions stop at the outer walls and never double them. A \
+         building that has floor plans already is refused unless `replace` takes them away first. Few buildings are mapped \
+         inside: one with nothing is refused, and nothing changes. Data (c) OpenStreetMap contributors, under the ODbL",
+        osm_plans::osm_floor_plans,
+        Files::Read,
     ),
     edit(
         "fetch_osm",
@@ -21848,14 +21868,23 @@ fn door_type_for(m: &mut Model, width: f64, height: f64, operation: Option<crate
     name
 }
 
+/// A door OpenStreetMap maps: where, and what it says of it.
+pub(crate) struct Mapped {
+    at: P2,
+    /// What the entrance is (`main`, `exit`, `yes`); empty for a door inside.
+    kind: String,
+    width: Option<f64>,
+    height: Option<f64>,
+    /// How it opens: `hinged`, `sliding`, ...
+    opening: String,
+    mark: String,
+}
+
 /// A door cut into the wall nearest each entrance a mass holds (`OSM Entrances`, `x,y,kind,width,height,door;...`), in the walls
 /// `wall_ids` just made on it, its facade `facade` mm tall: how many were made, and a note for each that could not be.
 fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usize, Vec<String>) {
-    const REACH: f64 = 400.0;
-    const MAX_TYPES: usize = 64;
     let Some(text) = ms.params.get("OSM Entrances").and_then(Value::as_str) else { return (0, Vec::new()) };
-    let (mut made, mut notes) = (0usize, Vec::new());
-    let mut on_wall: Vec<(Id, f64, f64)> = Vec::new();
+    let (mut doors, mut notes) = (Vec::new(), Vec::new());
     for entry in text.split(';').filter(|e| !e.trim().is_empty()) {
         let f: Vec<&str> = entry.split(',').collect();
         let number = |i: usize| f.get(i).and_then(|t| t.trim().parse::<f64>().ok()).filter(|x| x.is_finite());
@@ -21866,16 +21895,33 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
         if x.abs() > MAX_COORD || y.abs() > MAX_COORD {
             continue;
         }
-        let kind = f.get(2).map(|k| k.trim()).filter(|k| !k.is_empty()).unwrap_or("yes");
-        let opening = f.get(5).map(|d| d.trim()).unwrap_or("");
-        let height = number(4).filter(|h| (1800.0..=3500.0).contains(h)).unwrap_or(2100.0);
-        let width = number(3).filter(|w| (600.0..=4000.0).contains(w)).unwrap_or(if kind == "main" { 1000.0 } else { 900.0 });
+        let kind = f.get(2).map(|k| k.trim()).filter(|k| !k.is_empty()).unwrap_or("yes").to_string();
+        let opening = f.get(5).map(|d| d.trim()).unwrap_or("").to_string();
+        doors.push(Mapped { at: P2(x, y), mark: kind.clone(), kind, width: number(3), height: number(4), opening });
+    }
+    let (made, more) = cut_doors(s, &doors, wall_ids, facade);
+    notes.extend(more);
+    (made.len(), notes)
+}
+
+/// Each door of `doors` cut into the nearest of the walls `wall_ids`, `facade` mm tall: the ones made, and a note for each that
+/// could not be.
+fn cut_doors(s: &mut Session, doors: &[Mapped], wall_ids: &[Id], facade: f64) -> (Vec<Id>, Vec<String>) {
+    const REACH: f64 = 400.0;
+    const MAX_TYPES: usize = 64;
+    let (mut made, mut notes) = (Vec::new(), Vec::new());
+    let mut on_wall: Vec<(Id, f64, f64)> = Vec::new();
+    for d in doors {
+        let (P2(x, y), kind, opening) = (d.at, d.kind.as_str(), d.opening.as_str());
+        let what = if kind.is_empty() { "door" } else { "entrance" };
+        let height = d.height.filter(|h| (1800.0..=3500.0).contains(h)).unwrap_or(2100.0);
+        let width = d.width.filter(|w| (600.0..=4000.0).contains(w)).unwrap_or(if kind == "main" { 1000.0 } else { 900.0 });
         if facade < height + 100.0 {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: the facade is lower than a door of {height:.0} mm"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: the facade is lower than a door of {height:.0} mm"));
             continue;
         }
         // The wall nearest it, within reach.
-        let at = P2(x, y);
+        let at = d.at;
         let nearest = wall_ids
             .iter()
             .filter_map(|id| match s.model.elements.get(*id) {
@@ -21885,17 +21931,17 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
             .filter(|(.., d)| *d <= REACH)
             .min_by(|a, b| a.3.total_cmp(&b.3));
         let Some((wall_id, start, end, _)) = nearest else {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: no wall near it"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: no wall near it"));
             continue;
         };
         let length = start.dist(end);
         if length < width + 100.0 {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: its wall is shorter than the door"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: its wall is shorter than the door"));
             continue;
         }
         let along = (at - start).dot((end - start).unit()).clamp(width / 2.0 + 50.0, length - width / 2.0 - 50.0);
         if on_wall.iter().any(|(id, o, w)| *id == wall_id && (o - along).abs() < (w + width) / 2.0) {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: it overlaps another on its wall"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: it overlaps another on its wall"));
             continue;
         }
         let operation = (opening == "sliding").then_some(crate::model::Operation::Sliding);
@@ -21908,18 +21954,21 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
             break;
         }
         let type_name = door_type_for(s.model_mut(), width, height, operation);
-        match door(s, &json!({"wall": wall_id, "offset": along, "type": type_name, "mark": kind})) {
+        match door(s, &json!({"wall": wall_id, "offset": along, "type": type_name, "mark": d.mark})) {
             Ok(v) => {
-                if let Some(Element::Door(d)) = v["id"].as_u64().and_then(|id| s.model_mut().elements.get_mut(id)) {
-                    d.params.insert("OSM Entrance".into(), json!(kind));
+                let id = v["id"].as_u64();
+                if let Some(Element::Door(d)) = id.and_then(|id| s.model_mut().elements.get_mut(id)) {
+                    if !kind.is_empty() {
+                        d.params.insert("OSM Entrance".into(), json!(kind));
+                    }
                     if !opening.is_empty() {
                         d.params.insert("OSM Door".into(), json!(opening.chars().take(64).collect::<String>()));
                     }
                 }
                 on_wall.push((wall_id, along, width));
-                made += 1;
+                made.extend(id);
             }
-            Err(why) => notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: {why}")),
+            Err(why) => notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: {why}")),
         }
     }
     (made, notes)

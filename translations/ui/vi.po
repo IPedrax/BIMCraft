@@ -48182,6 +48182,56 @@ msgstr ""
 msgid "{} is not a building: the box is round where it is"
 msgstr ""
 
+#: crates/ui-egui/src/site/plans.rs:77
+msgid "Build the shell of a building that has none"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:78
+msgid "Doors and passages"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:718
+msgid "Fetching floor plans from OpenStreetMap…"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:73
+msgid "Few buildings are mapped inside: stations, malls, schools and museums are the likeliest."
+msgstr ""
+
+#: crates/core/src/commands.rs:1177
+msgid "Floor Plans from OpenStreetMap"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:290
+#: crates/ui-egui/src/site/plans.rs:56
+#: crates/ui-egui/src/site/plans.rs:156
+msgid "Indoor Plans"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:288
+msgid "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:80
+msgid "Make again the plans a building has already"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:79
+msgid "Rooms, with their names and numbers"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:69
+msgid "What OpenStreetMap maps inside the selected buildings ({}): their storeys, rooms, corridors and columns."
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:140
+msgid "{} partitions, {} doors, {} passages and {} columns"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:139
+msgid "{} rooms on {} storeys"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"
