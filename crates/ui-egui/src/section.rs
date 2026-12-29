@@ -788,7 +788,7 @@ impl BimApp {
             // What the tools that pick by the camera would do at the pointer, and their parts picked or under it.
             self.paint_by_camera(&p, &screen, !self.passive);
             if !self.passive {
-                self.paint_sweep_edit(ui, &p, &screen, response.hover_pos(), false);
+                self.paint_sweep_edit(ui, &p, &screen, false);
             }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {

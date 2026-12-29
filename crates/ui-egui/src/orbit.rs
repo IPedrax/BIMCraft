@@ -4329,14 +4329,9 @@ impl BimApp {
         }
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
-        self.paint_sweep(&p, &screen);
-        self.paint_reveal(&p, &screen);
-        self.paint_fascia_selected(&p, &screen);
-        self.paint_fascia(&p, &screen);
-        self.paint_gutter_selected(&p, &screen);
-        self.paint_gutter(&p, &screen);
-        self.paint_downspout(&p, &screen);
-        self.paint_sweep_edit(ui, &p, &screen);
+        self.paint_dormer_cut(&p, &screen);
+        self.paint_by_camera(&p, &screen, true);
+        self.paint_sweep_edit(ui, &p, &screen, true);
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
