@@ -62,6 +62,9 @@ mod model_by_code;
 mod pipe_layer;
 mod quantities;
 mod rebar_detail;
+mod revisions;
+mod route;
+mod routing_display;
 mod type_catalog;
 mod work_plane;
 mod writer;
@@ -4816,6 +4819,38 @@ pub static ALL: &[Command] = &[
         type_catalog::type_catalog,
         Files::Read,
     ),
+    edit_files(
+        "starters",
+        ui_msg!("Starter Library"),
+        &[],
+        "{category?, names?: [name | {category, name}, …], path?, existing?: skip|rename} the starter library: what a new project starts with (families, \
+         materials, and the types of walls, floors, roofs, railings, curtain walls, fascias and the rest), for a project that lacks them: an older one, a purged one, one from IFC. `path` reads another project (.bimc) or \
+         template (.bimt) as the library in its place: one of your own families, types and materials; its elements stay there. With \
+         neither `category` nor `names` it lists them and changes nothing: `library`, by category, each `{name, what: \
+         family|type|material, have: no|same|partly|differs|other, types?: {type: have}}` (`partly`: the family, less some of its \
+         types; `differs`: the same one, changed since; `other`: another of that name). With `category` (one the list has, as \
+         `door`, `fascia` or `material`) it adds all of that category, with `names` those alone, and what they need: a type's \
+         materials and profile family, a material's pictures and patterns. What the project has is never written over: it is \
+         `skipped`, or with `existing: rename` the library's comes in beside it as `name 2` where they differ. A family the project \
+         has less some of its types gets those. The reply lists `added`, `skipped`, `renamed`, `with` (what came along), \
+         `uses_yours` (an entry that came in uses one of the project's own that differs from the library's: `{name, kind, uses}`; \
+         name both with `existing: rename` for the library's instead) and `left_out`",
+        starters,
+        Files::Conditional,
+    )
+    .menu("Insert > Asset Manager"),
+    other_files(
+        "family_library",
+        ui_msg!("Insert Family"),
+        "{folder?, query?, path?} the families BIMCraft comes with, or those under the folder `path`: files in folders, none of \
+         them in the project until loaded. Lists `families`, each its `name`, `folder` (`Seating/Chairs`), `category`, `types` \
+         and `path`, and every one of the library's `folders`; `folder` keeps those in it and in its own folders, `query` those \
+         whose name, folder or types hold every word of it. Look at one with `render` {file: its path, bare: true}, load it \
+         with `family` {path}, and place it with `component`, `column`, `door` or `window`",
+        family_library,
+        Files::Read,
+    )
+    .menu("Insert > Insert Family"),
     edit(
         "symbol_set",
         ui_msg!("Load Symbol Set"),
