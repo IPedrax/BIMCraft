@@ -65,6 +65,8 @@ pub(crate) enum Action {
     PutTagBack,
     /// Another number for a keynote tag.
     ChangeKeynote,
+    /// Edit Slopes on the ceiling selected.
+    EditSlopes,
     /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
     SelectRoom,
     /// Tags' leaders bent, straight again.
@@ -81,10 +83,14 @@ pub(crate) enum Action {
     Ungroup,
     /// The group selected in Edit Group.
     EditGroup,
+    /// The sides of the dormer cut selected, picked again.
+    EditDormerCut,
     /// The members selected excluded from their groups, or every excluded member of the groups selected back.
     ExcludeMember,
     RestoreExcluded,
     Delete,
+    /// The pictures selected shown whole again.
+    ResetCrop,
     /// The linked CAD drawings selected, read again from their files.
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
@@ -98,13 +104,16 @@ pub(crate) enum Action {
     /// The selected elements pinned where they are, or unpinned.
     Pin,
     Unpin,
-    /// Revit's Arrange: the selected detail elements up or down their view's draw order (`arrange`).
+    /// Revit's Arrange: the selected detail elements up or down their view's draw order (`arrange`). To the front and to the
+    /// back also for pictures: drawn over their view's lines, or under them.
     BringToFront,
     BringForward,
     SendToBack,
     SendBackward,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
+    /// Delete Witness Line, on a witness line's grip: what it measures to taken out of the selected dimension.
+    DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
     SelectAlongGrid,
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
@@ -115,6 +124,8 @@ pub(crate) enum Action {
     LevelHeads(Option<crate::levelheads::Heads>),
     AddJog,
     RemoveJog,
+    /// One more post where the selected railing was right clicked (`railing_part`'s `add`).
+    AddRailingPost,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
@@ -123,6 +134,8 @@ pub(crate) enum Action {
     Repeat,
     /// Recent Commands: `None` is the item that opens the list of the tools started last; `Some` the one picked from it.
     Recent(Option<u8>),
+    /// Dimension Stair: the selected stair's dimensions placed in the view shown.
+    DimensionStair,
 }
 
 impl Action {
@@ -144,10 +157,12 @@ impl Action {
             Action::EditType => "Edit Type",
             Action::PutTagBack => msg!("Put Tag Back"),
             Action::ChangeKeynote => msg!("Change Keynote…"),
+            Action::EditSlopes => msg!("Edit Slopes"),
             Action::SelectRoom => msg!("Select Room"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
+            Action::DimensionStair => msg!("Dimension Stair"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
@@ -157,9 +172,11 @@ impl Action {
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
+            Action::EditDormerCut => msg!("Edit Dormer Cut"),
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
+            Action::ResetCrop => msg!("Reset Crop"),
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
             Action::WorkPlane => msg!("Set Work Plane…"),
@@ -173,6 +190,7 @@ impl Action {
             Action::SendToBack => msg!("Send to Back"),
             Action::SendBackward => msg!("Send Backward"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
+            Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
@@ -183,6 +201,7 @@ impl Action {
             Action::LevelHeads(_) => msg!("Show Level Head"),
             Action::AddJog => msg!("Add Jog"),
             Action::RemoveJog => msg!("Remove Jog"),
+            Action::AddRailingPost => msg!("Add Post Here"),
         }
     }
 
@@ -352,8 +371,15 @@ impl BimApp {
                 if self.rehost_selected() {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
                 }
+                if self.dormer_cut_in_hand().is_some() {
+                    edits.push(Item::new(Action::EditDormerCut, true));
+                }
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
+                }
+                // One stair, in a view its dimensions can stand in.
+                if self.stair_to_dimension().is_some() {
+                    edits.push(Item::new(Action::DimensionStair, true));
                 }
                 edits.extend([
                     Item::new(Action::EditType, self.can_edit_type()),
@@ -366,6 +392,9 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if self.selected_ceiling().is_some() && !matches!(self.tool, Tool::CeilingSlopes(_)) {
+                    edits.insert(0, Item::new(Action::EditSlopes, self.can_edit_slopes()));
+                }
                 if self.keynote_selected().is_some() {
                     edits.insert(0, Item::new(Action::ChangeKeynote, true));
                 }
@@ -424,6 +453,15 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
+            let front: Vec<bool> = self.pictures_selected().map(|(_, im)| im.front).collect();
+            if !front.is_empty() {
+                let mut items =
+                    vec![Item::new(Action::BringToFront, front.contains(&false)), Item::new(Action::SendToBack, front.contains(&true))];
+                if self.pictures_selected().any(|(_, im)| im.crop.is_some()) {
+                    items.push(Item::new(Action::ResetCrop, true));
+                }
+                groups.push(items);
+            }
             if !self.linked_cads().is_empty() {
                 groups.push(vec![Item::new(Action::ReloadCad, true)]);
             }
@@ -438,6 +476,9 @@ impl BimApp {
             // What stands on a level may go on another, where it is.
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
+            }
+            if self.railing_post_at.is_some_and(|(id, _)| self.selection == [id]) {
+                groups.push(vec![Item::new(Action::AddRailingPost, true)]);
             }
             // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
             if self.level_heads_in_hand().is_some() {
@@ -463,11 +504,18 @@ impl BimApp {
                 && let Some(bimcraft_core::model::Element::Dimension(d)) = m.elements.get(*id)
                 && !d.alignment
             {
-                groups.push(vec![Item::new(Action::EditDimensionReferences, true)]);
+                let mut items = vec![Item::new(Action::EditDimensionReferences, true)];
+                if self.witness_line_in_menu() {
+                    items.push(Item::new(Action::DeleteWitnessLine, true));
+                }
+                groups.push(items);
             }
         }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
-        if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) | Sheet::View3D) {
+        if matches!(
+            self.sheet,
+            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Drafting(_) | Sheet::Paper(_) | Sheet::View3D
+        ) {
             groups.push(vec![
                 Item::new(Action::Cut, some),
                 Item::new(Action::CopyToClipboard, some),
@@ -476,7 +524,7 @@ impl BimApp {
         }
         let zoom = vec![Item::new(Action::ZoomToFit, true), Item::new(Action::ZoomIn, true), Item::new(Action::ZoomOut, true)];
         match self.sheet {
-            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) => groups.push(zoom),
+            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Drafting(_) | Sheet::Paper(_) => groups.push(zoom),
             Sheet::View3D => {
                 groups.push(vec![Item::new(Action::WorkPlane, self.sketch.is_none())]);
                 groups.push([vec![Item::new(Action::HomeView, true)], zoom].concat());
@@ -510,7 +558,10 @@ impl BimApp {
             Action::Cancel => self.escape(),
             Action::Cut => self.clip_request = Some(crate::clipboard::Request::Cut),
             Action::CopyToClipboard => self.clip_request = Some(crate::clipboard::Request::Copy),
-            Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
+            Action::Paste => {
+                self.paste_point = self.menu_at;
+                self.clip_request = Some(crate::clipboard::Request::Paste);
+            }
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
             Action::SnapFrom => self.start_snap_from(),
@@ -534,6 +585,7 @@ impl BimApp {
                     self.change_keynote(id);
                 }
             }
+            Action::EditSlopes => self.edit_ceiling_slopes(),
             Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
             Action::StraightenLeader | Action::ReattachLeader => {
                 let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
@@ -547,12 +599,23 @@ impl BimApp {
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
+            Action::EditDormerCut => {
+                if let Some(id) = self.dormer_cut_in_hand() {
+                    self.edit_dormer_cut(id);
+                }
+            }
             Action::ExcludeMember => self.exclude_selected(),
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),
             Action::PickNewHost => self.start_rehost(),
+            Action::DimensionStair => {
+                if let Some(id) = self.stair_to_dimension() {
+                    self.dimension_stair(id);
+                }
+            }
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
+            Action::ResetCrop => self.uncrop_pictures(),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {
                     self.run("reload_cad", serde_json::json!({"cad": cad}));
@@ -567,17 +630,21 @@ impl BimApp {
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),
             Action::Pin => self.set_pinned(true),
-            Action::BringToFront => self.arrange("front"),
+            Action::BringToFront if self.arrangeable() => self.arrange("front"),
+            Action::BringToFront => self.order_pictures(true),
             Action::BringForward => self.arrange("forward"),
-            Action::SendToBack => self.arrange("back"),
+            Action::SendToBack if self.arrangeable() => self.arrange("back"),
+            Action::SendToBack => self.order_pictures(false),
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
+            Action::DeleteWitnessLine => self.delete_witness_line(),
             Action::Repeat => self.repeat_tool(0),
             Action::Recent(None) | Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
             Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
             Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
             Action::AddJog => self.set_level_jogs(true),
+            Action::AddRailingPost => self.add_railing_post(),
             Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
@@ -679,6 +746,9 @@ impl BimApp {
 
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
+        if response.secondary_clicked() {
+            self.menu_at = response.interact_pointer_pos().or_else(|| response.ctx.pointer_latest_pos());
+        }
         let groups = self.context_items();
         let lists = self.menu_lists();
         let mut chosen = None;

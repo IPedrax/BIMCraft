@@ -24,6 +24,12 @@ positions are preserved. `place` returns the chosen `scale` with its id and posi
 1" = 200'-0"), and 1 : n for any other. The Scale menu, Properties, templates and sheets' titles name them so, and a scale is typed
 as n, 1 : n, or two lengths (`1/4" = 1'-0"`).
 
+A viewport's frame is what its view draws and `ROOM` round it (`sheet::framing`). A cropped section, elevation or detail of
+one has its crop's middle for the frame's (`render::section_on_paper`), so its crop is centred where it is placed: names of
+levels take room, as much either side, only where the crop shows a level, and grids over and under it only where it shows a
+grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it.
+`keep_still` leaves such a viewport where it is when its heads take another room.
+
 With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
 sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
 Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
@@ -82,7 +88,7 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
-**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — DSTU B A.2.4-4:2009:
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009 — and VN — TCVN 5671 / 5570, `standards/vn.rs`:
 `standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A
 built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins,
 and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,
@@ -198,6 +204,16 @@ A section's picture on a sheet has five pixels to the millimetre, and one pictur
 a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and joins them, each drawn a few pixels past its
 seam so that an edge on the seam is whole; `MAX_PARTED`, the most
 pixels so joined, is more than the largest custom sheet has.
+
+On screen a sheet shows no such picture (`sheet::draw_on_screen`, which the desktop's `paper.rs` calls): the edges past the line of a
+section, an elevation or a detail of one are lines, in their categories' projection pens, so they are sharp at every zoom. They are
+the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
+They are traced once for a state of the model, with the sheet's drawing: a zoom, a pan or a hover traces nothing. The picture's
+pixels say which edges show (`view3d/projected_edges.rs`) and the surfaces where each lies (`view3d/projected_lines.rs`). What a
+pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn, and a strip narrower than that may come out in dashes. A view of
+too many edges keeps its picture, which the drawing's notes and, once, the desktop's status bar say; `sheet::Busy` remembers it
+by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, so do 3D views, and so do the blank faces
+over a picture placed at the view's back, which they hide.
 
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.
@@ -361,13 +377,19 @@ type has it already. A family's own bold and italic faces are taken where it has
 `wght` 700, any other is made bold by its outline drawn round heavier (our lettering by heavier strokes), and italic by
 slanting it. A character a face hasn't is lettered from Plex Sans, then Plex Mono, then the system's wide fonts
 (`system::FALLBACKS`: Noto Sans CJK, Microsoft YaHei, PingFang…), else drawn as the lettering's question mark.
-`text::shape` reads a glyph's outline with `ttf-parser` once and keeps it. `text_type` without a name lists the fonts
+`text::shape` reads a glyph's outline with `ttf-parser` once and keeps it. A line is laid out by `text::shapes`, which hands each
+stretch of Thai to `text/thai.rs`: `harfrust` places its vowels and tone marks by the font's own `GSUB` and `GPOS` tables (a
+tone over an upper vowel stands higher, sara am's ring goes under the tone), and each character still has one `Shape` and one
+`Placed`, a mark's 0 wide, so runs, carets and selections count characters as before; a font may draw a vowel and its tone as
+one glyph, which the vowel's shape then holds. No letter spacing goes before a mark, and a click never puts the caret there.
+Thai a face hasn't is lettered from `system::THAI` (Leelawadee UI, Tahoma, Noto Sans Thai, Thonburi…). Other scripts whose marks
+need placing (Arabic, Indic ones) are still drawn a character at a time. `text_type` without a name lists the fonts
 (`text::families`) and what letters each type here (`drawn_with`); Type Properties shows "drawn with" when that differs. A note may override bold, italic and underline on parts of itself: `override_format`
 lets its `runs` (character ranges, a line break one character) count, each setting any of the three either way, so a part
 stays bold, or not, whatever type the note gets. `modify` with new `text` alone keeps the runs on what didn't change
 (`text::remap`: the common start and end keep theirs, what came in takes the format before it). `text::layout` lays a note out
 in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), adding `letter_spacing` after every
-character of a line except the last (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
+character of a line except the last and those a Thai mark follows (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
 stays the glyph's own width), and notes and title blocks carry it in
 `Prim::Text` with placement and exact fallback paint (letters as non-zero `Prim::Fill` rings, our lettering, Plex Mono's bold
 and underlines as lines; `Part::Text`). Existing painters draw that fallback. The desktop's editor reads the layout
@@ -375,8 +397,76 @@ for its caret, its selection and a click's place (`Layout::caret`, `boxes`, `ind
 end, not in the spacing before the next character, and a click in that spacing selects the next character;
 `Drawing::note_frame` turns layout mm into the drawing's pixels and back). The canvas fills a letter, holes and all, from
 `text::triangles` (strips between every corner's and crossing's height), kept by its points for the frames that draw it again.
-FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
-gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (4,000) characters and `MAX_RUNS` (1,000) runs.
+
+A note's own setting is `Note::block` (`text::Block`), which `text::layout_block` lays out: `width` (mm on paper) breaks its
+lines after a space, a tab or a hyphen, between ideographs, or, for a word wider than the note, where it must
+(`Line::wrapped`; the caret after such a line's last character stands on the next); `columns` puts that many columns of
+`width` side by side, `column_gap` apart, each filled to `column_height` before the next (the last takes what is left), or
+all as even as the lowest height that holds them (`pour`); `modify` gives a note of no width one when it is put in columns. `paragraphs` (`text/paragraphs.rs`; a paragraph is what stands
+between line breaks) sets stretches of them in a `list` at a `level`, with a `hanging` indent. **A number is never text**: `paragraphs::marks`
+works the numbers out as the note is laid out, and `Line::mark` holds their letters, lettered as the paragraph's first
+character is, not underlined; `elements` lists them as `marks`. A list counts on through blank lines and deeper paragraphs, and starts at 1 again after a paragraph no
+deeper that isn't of it, unless that first item says `start` or `resume`. A level's text stands where the widest number of
+that level leaves room, so 9. and 10. line up; an unnumbered paragraph one level deeper stands under the item's text. In a paragraph that
+isn't in a list, `hanging` moves every line but the first in, and the first tab of its first line reaches there (a term,
+then what it means). `line_spacing` (times `LINE_PITCH`) and `paragraph_spacing` (mm on paper after a line break) are the
+type's, or the note's own. `modify` with new `text` alone keeps the paragraphs' lists as it does the runs
+(`paragraphs::remap`).
+
+On the desktop (`notes.rs`), the Options Bar of a note being written has List (with Start at 1 and Continue Numbering),
+Decrease and Increase Indent and Hanging (the hanging indent), for the paragraphs selected. In a list Enter starts the next item, and on an empty one
+goes up a level or ends the list; Tab and Shift+Tab change the level, and a numbered item takes the numbers of the list it comes into (1. a. i. going deeper); Backspace at an item's start takes its number away
+and leaves its text where it is. The frame of a note written or selected has a grip on its right side, its columns' width, and in
+columns one at the foot of the first, their height (`Grip`); its layout is kept from frame to frame (`note_laid`). Properties has the rest.
+
+**What is pasted into a note being written keeps its lists** (`text/paste.rs`). The clipboard's HTML, as Word, Google Docs, LibreOffice and
+browsers write it, is read for its lists and levels, its indents and hanging indents, bold, italic, underline and all-capitals
+styles (`from_html`; `text {html}` takes the same); a list keeps the numbers it had (`paragraphs::number_as`), 4) and (4) come in as 4., and a
+number a note can't write (1.2) stays as text. A table's cells come in a tab apart. Without HTML the numbers typed in the plain
+text are read (`from_text`): those a tab follows, and those a space follows where the lines count on, so a line that begins with an
+initial or a year stays as it is. Bold turns the note's Override Formatting on. Ctrl+Shift+V pastes the text alone. The desktop reads the HTML
+through `arboard` (`notes::system_clipboard`), as egui hands over plain text only; on Wayland, where that finds none, the plain text's numbers do.
+What comes in is hostile: its size, elements, rules and tags are capped, and any text at all gives a note's text or none.
+
+**Words are found and replaced across a project** (`text/find.rs`, the `find_replace` command): in text notes, what is typed at
+dimensions, note blocks, text tables and table headings, room names and sheet names, everywhere, in one view or in the elements
+given. A note's lists and bold stay, and what comes in is lettered as the first character it replaces; words of notes that carry on
+are found in the one that shows them. What is in a group is left, and said (`in_groups`): it changes in Edit Group. Annotate > Find/Replace (`find_replace.rs`) lists them as they are typed, beside the drawing and not over
+the whole window; a click on a row opens the view or sheet and selects the text, Enter goes to the next, and Replace and Replace All
+are the command. The list is found again only when the project or what is asked changed. The Family Editor has a dialog of its own.
+
+**Spelling is checked** (`text/spell.rs`, `check_spelling`) against SCOWL's English word lists up to level 60 (a list with a free
+licence, in `NOTICE`; no spelling library, as those looked at are MPL-2.0 or unclear), about 420 words of building (`data/spelling/building.txt`, a line
+each: add what is missing there) and the project's own (`Model::spelling_words`, the `spelling_words` command). `data/spelling/make.py` makes the
+packed list, which is unpacked the first time a word is looked up. American spelling is right in a project of feet or inches, both in
+others, or as asked; the dictionary is English alone, so a project in another language is checked only when `english` says so. Words
+in capitals are checked too, but not those of up to four letters (GWB, TYP), nor what has a digit, a web address or a name like BIMCraft.
+Suggestions are the words one or two letters away, the commonest first, and first of all the same letters in another order or
+other vowels between the same consonants. Annotate > Spelling (`spelling.rs`) lists the words, with Change, Change All, Ignore and Add to
+Dictionary; it changes them with `find_replace`.
+
+`check_spelling` gives suggestions for its first twenty words, as each is a look through the whole dictionary; `suggest` gives any other's.
+
+**A text type may be all capitals** (`TextType::all_caps`, All Caps in its properties): notes, tags and labels of it are drawn in capitals
+and keep their text as it was typed, so taking it off brings the small letters back, and find and spelling read what was typed. A
+letter whose capital is two (ß) stays as it is.
+
+**A note carries on in others** (`text/flow.rs`): the first of a run holds the text and lists the rest (`Note::then`); each of
+those has no text of its own, points back at the first (`continues`) and knows which it is (`part`), so a note is laid out from
+itself alone (`flow::layout`), in any view or on any sheet, with what those before it have no room for in their
+`column_height`, the numbers going on. A list's item goes over whole, unless it alone is taller than the note; then its line that breaks between the two goes on at the
+width of the second. `text {continues}` makes one,
+right after the note named. After each command `flow::settle` puts the runs it touched in order: the type or spacing `modify` gives any
+of them is given to all, and the text is the first's to change; the first deleted leaves the text to the next, and one after it gives what it showed back to the
+others; a copy of a whole run is a run, and of one note of it a note by itself that says what that one showed, its numbers kept
+(`flow::alone`); one note of a run isn't cut to the clipboard. `elements` lists what each `shows` and its place `from` in the
+text. A run is laid out once, each note from where the one before stopped, and kept in the core while it is as it was (`flow::laid`). A plan drawn again takes the whole run, as each note of it points at the first and that at the rest. On the desktop, Continue in
+Another Note (the Options Bar of a selected note) places the next with a click, in this view or after opening another; the
+notes of a selected one's run are framed and joined by arrows (on screen only), Join with Previous Note takes it out of the run again, and one written shows the part under the caret, which goes from note
+to note with it. FORMAT 52 holds it.
+
+FORMAT 48 holds lists, columns and spacing, and an older file has none of them. FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
+gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (30,000) characters and `MAX_RUNS` (5,000) runs.
 
 Detail groups (`groups.rs`) are Revit's, and so are model groups: both are written up in [groups](groups.md). `create_group`
 (GP) makes the detail lines, filled regions, text notes and dimensions given, all of one view (a dimension only with what it
@@ -431,6 +521,13 @@ a plan clears the voids' slice at its cut plane within the wall's faces (`render
 symbols, medium its patterns (`cut_layer`, a floor's `surface`), fine draws as before. In the 3D view `Look::style` picks how
 `Scene::picture` draws: shaded as ever, hidden line as a section's picture is (paper faces, edges), wireframe by `Scene::edges` (where
 surfaces meet at an angle or end, found once) drawn through the faces; a pixel within two of a line picks its element.
+
+The 3D end grips of a straight, upright wall display its length during a drag. In open space the length rounds about the fixed
+end, retaining the pointer's bearing. Multiples of 100 mm and 1000 mm temporarily hold the length, with a wider capture and
+release range at 1000 mm. Alignment to a visible neighbour's end or extended axis, and the set clearance from a nearby wall
+face, take precedence and use the exact landing. A guide marks the wall reference while it holds. Manage > Snaps > 3D Wall
+End Drag sets the length step (10 mm by default, zero to disable rounding) and the clearance (zero disables clearance).
+Ending a 3D wall-end drag that would add or remove a wall join leaves the model as it was.
 
 The processor's picture is made at a **scale** (`view3d::PictureScale`): `Full` at rest, and `Half` while the camera moves — a drag,
 the wheel, a pinch, the 3D mouse, a selection box or a section box's grip (`Orbit::paint`, from whether `Orbit::navigate` settled).
@@ -881,9 +978,10 @@ Sections also accept plain `duplicate_view` (the default mode): **Project Browse
 The copy opens as an independent `Element::Section` with a new id and GUID and a unique default name (`<view> Copy 1`), or
 the supplied `name`. Its cut line, far clip depth, crop, graphics (including scale, detail and any assigned template) and
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
-assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
-annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
-schedules and sheets remains unsupported.
+assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. **Duplicate with Detailing**
+(`mode: "detailing"`) also copies the source view's annotations in the same undo step. Copied annotations get their own IDs and
+GUIDs. A copied dimension refers to the copied detail lines or to the shared model geometry it measures. Plain duplication
+leaves the annotations in the source. Duplication of schedules and sheets remains unsupported.
 
 A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
 made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
@@ -902,8 +1000,9 @@ name or id and `mode: "duplicate"` (the default). The copy opens as an elevation
 line, reference, mark, far clip depth, crop, scale, detail level, graphics, assigned view template and underlay. Its name and
 view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
 show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
-leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
-and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP stay with plans and the 3D view.
+leaves view-specific annotations, including text and detail lines, in the source. **Duplicate with Detailing** copies
+the elevation's annotations as it does for sections. **Duplicate as Dependent** applies to plans. View > Duplicate
+View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
@@ -1133,8 +1232,8 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 
 ## The 3D scene's modules
 
-`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/background.rs` its background; `view3d/light.rs` its light
-and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once.
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines; `view3d/background.rs` its background; `view3d/light.rs` its light
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
 
@@ -1281,10 +1380,10 @@ Image and Link Image do: a picture of `Model::images` (`texture::Picture`, the o
 picture, at most `MAX_SIDE` px a side and `MAX_IMAGES` of them) with its middle on `at` on a level, `width` mm across and as tall as its
 pixels say, in every plan of its level or one (`view`). `render::images` draws it under the CAD drawings and the model: the
 picture's nearest pixel to each of the view's, clipped to the view, as one `Prim::Image` owned by the element, so it's picked,
-moved (`transform` moves its middle; a turn keeps it upright, a mirror is refused) and deleted as any element. Linked, it keeps
+moved, turned, mirrored and deleted as any element. Linked, it keeps
 its file (`path`), which `reload_image {id, path?}` reads again for every image of that picture and file, and Manage Links lists on
 its Images tab; the picture it showed goes when nothing else shows it. The Asset Manager lists it among the picture's users.
-A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024):
+A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024; a texture of a larger one is looked up from the level that fits, `Sampler`):
 `Picture::import_at`. A file that fits is kept byte for byte, so a JPEG stays the JPEG it came in as (`Picture::is_jpeg`), as
 small as it was; one halved to fit is written again as what it was (a JPEG at quality 90 through jpeg-encoder, or a PNG). A
 project file holds either under the picture's `png` key, which every version reads (both are known by their first bytes).
@@ -1329,13 +1428,50 @@ shorter than 2 points (a step of a curve followed) its line alone; a glyph's fil
 text doesn't crowd the snaps.
 
 An image draws under the model, or over it with `front` (Properties' Draw in Front of Model): `render::images` runs twice, under
-the CAD drawings and after the model. `flip_x` and `flip_y` are what `mirror` makes of it about an upright or a level line (a
-slanted axis is refused: it stands square to the plan). `modify` takes its `width`, and for its size two keys that aren't
+the CAD drawings and after the model. `flip_x` and `flip_y`, and its angle, are what `mirror` makes of it about
+any line. `modify` takes its `width`, and for its size two keys that aren't
 fields: `height`, and a PDF's `scale` (1 : n, its paper's size n times), each setting the width at its aspect; `elements` shows
-a PDF's `paper` and `scale`. In the desktop its corners are grips (`image_grips.rs`): a drag resizes it about the corner
-across, keeping its aspect, and the Modify tab offers only Move, Copy, the Mirrors and Delete while images alone are
-selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: on sheets and in sections, turned, and a PDF's clip
+a PDF's `paper` and `scale`. The right-click menu's Bring to Front and Send to Back set `front` of the images selected. In the
+desktop its corners are grips, on a sheet too (`image_grips.rs`): a drag resizes it about the corner
+across, keeping its aspect; bars on its edges crop it and a round grip over its top turns it, stopping at each 15 degrees. The Modify
+tab offers only Move, Copy, Rotate, the Mirrors and Delete while images alone are
+selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: a PDF's clip
 paths (everything on a page is drawn, clipped or not).
+
+A picture goes on a sheet too: `image {view: "A101"}`, with the paper's millimetres for `at` and `width` (96 px to the inch
+unless given). `PlacedImage::level` is then none and `view` the sheet, which `Model::check` holds it to. `sheet::draw` draws it over
+the sheet's views, whose white paper would hide it, and under its regions, lines and notes; with `front`, over all (Properties' Draw in Front of Lines there). `image` takes
+a file's bytes as `data` (base64) besides a `path`: what a paste gives, so it reads no file, and a plugin or a Co-Work guest may
+([copy and paste](copy-paste.md#pictures-from-other-programs)).
+
+An image turns (`PlacedImage::angle`, degrees counter-clockwise about its middle) and is cropped (`crop`, the shares of the picture
+cut off its own left, top, right and bottom). `at`, `width` and its height are of what the crop leaves, so all that asks where an
+image is asks `corners`, `place` and `unplace`, and `shown_at` and `picture_at` go between that and the whole picture, mirrored or
+not. `modify {crop}` alone keeps what is left where it stood, as large (`PlacedImage::cropped`; Reset Crop in the right-click menu
+is `crop: null`). A turned picture is one `Prim::Image` with an angle; a PDF's page is drawn square, cut to its crop and then turned
+(`render::pdf_page_turned`).
+
+A section, an elevation or a detail of one takes an image too (`view`, no level; `at` along the line and up, a detail's in its
+section's coordinates: `render::section_shift`). One in front is drawn over the model and under the view's regions and notes. One
+at the back is behind the model, a sky or a site photo: the section's own picture then has its paper cleared where no model stands
+(`Image::clear_paper`) and is laid over `render::section_behind`, in a PNG, on a sheet and in the window (`section.rs`, `Behind`,
+which keeps it with the model and the framing). A section with none at the back is drawn exactly as before. In a PDF/A-1 file, which
+allows nothing see-through, the section's own picture is laid on what is under it first (`Drawing::under_image`). A section that
+isn't cropped takes in its pictures as a plan does (`render::section_bare`).
+
+A turned picture can't be cut to a box by a smaller part of it, so `Full::cut` is the ring of it that shows: its view's edges
+(which on a sheet are its frame), a crop region's or a print's region's. `Prim::cut_turned` makes it; a PDF clips to it and the
+window draws it as that ring.
+
+A drawing holds none of a placed picture's pixels: its `Prim::Image` has an empty `rgba`, and in `full` the project's `Picture` and
+the part of it that lies there. What needs pixels asks `Prim::pixels` (a PNG, an SVG); a PDF embeds the picture itself, up to
+300 dpi (`pdf.rs`, `placed`); the window draws a quad of the picture's texture. `pictures.rs` in the window holds the textures: one
+for each of the project's pictures, sent once however many plans, sheets and schedule cells show it, through pans, zooms and edits
+(`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them), at up to 2048 px a side, and once more whole
+when a view zooms in past that. Past 256 MB it lets go of those asked for longest ago that no view shows. A print in grey or black
+carries `Full::grey`, so its pictures are as fine as in colour. A plan's pictures under all the rest leave its
+lines on the card as they were kept (`retained::under`). What a plan takes in (`render::plan_shows`: its print, its place on a
+sheet, Zoom to Fit) reaches round its pictures, so one beside the building isn't cut off. Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types
 
@@ -1405,13 +1541,21 @@ core does. `walls::reference_offset` places each line; `walls::layer_references`
 and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
 `Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
 through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
-reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_lines`, in the
 command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
 them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
-centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
-the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
-line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+centerlines, Wall faces, Center of core, or Faces of core, the default; the desktop remembers it between starts): a click anywhere over a
+wall takes the line it names nearest the pointer (`dims::preferred`), however near another line lies, and lights it: the drawn line itself turns
+the hover colour, where it is and as thick as it shows (`render::lit`, which leaves out what fills drawn later cover: a wall's
+outline shows only its half outside the layers), and a line of its own stands where none is drawn, as on a wall's centre line; the
+lines picked already are in the accent, and the element is left untinted; Tab steps on from that line to every other line across the wall, nearest first (a door's and a window's are all
+reached too). A section and an elevation pick the same way (`drawing_plane::picks`), but for a wall's top or bottom right under the
+pointer, which are taken as they are. A click on a witness line's
+grip steps through the lines most often wanted instead (`Model::next_reference`: a wall's centre line, faces and core faces; a door's or a
+window's centre line, left and right jambs). From the first pick on, the dimension follows the pointer in the project's halftone
+(`BimApp::dimension_following`, painted over the plan or the section, which isn't drawn again): with the reference under the pointer in it,
+or, with nothing there and one pick, its string run to the pointer itself (`Dimension::loose`, never stored). Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
 on for a floor, as Revit's.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
@@ -1430,9 +1574,25 @@ are its centre lines, `Centre` along it (Center (Front/Back)) and `Across` (Cent
 `Face::Plane(GUID)`. Where planes lie over each other, a point and the Dimension tool take a strong or named one before a weak one, as
 Revit prefers the strong reference. A component tilted off the plan or placed by adaptive points has none. The reference names the plane
 by its GUID, so a family loaded again (`family {path | definition, overwrite}`) keeps the project's dimensions to every plane it gives
-again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane at its
-place before (`library::keep_parts`), so a publisher writes them. A load that takes away a plane a project dimension measures to, or makes
-it Not a Reference or tilts it, is refused whole, naming the dimension; `invalid_dimensions` deletes only the family's own. A linked model's element is
+again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane of its
+name, or that says the same (`library::keep_known_parts`), so a publisher writes them. A load that takes away a plane a project dimension
+measures to, or makes it Not a Reference, takes the reference with it, and says so; one that tilts it out of the view's line is refused whole; `invalid_dimensions` deletes only the family's own. **The parts of a family** (`family_parts.rs`, file format 57). A component, a door and a window are measured to their
+family's reference planes and to the flat faces of its own solids, the faces its voids cut among them, as the line a plan, a section or an
+elevation sees each edge on as. A plane named for a side (Left to Top) is held by that name (`{"named": "left"}`), so another family that
+has one takes the dimension over; any other by its GUID (`{"plane": GUID}`), and given so, one with a side's name is held by the name
+(`Model::spelled`; a file of 47's as it is read), so no line is measured to twice; a face by its form and its own key (`{"solid": {"form", "cut"?,
+"face"}}`, the keys of `family/faces.rs`). What a shape has is worked out once for its family, type and values and kept with the model's
+copies (`Derived::family_parts`). `Model::reference_lines` lists an element's own lines alone, so a click takes what it did; the parts are a
+second list, `family_parts::picks`, which Tab steps on to after the own lines: those by the pointer, parallel to the first line picked, the
+nearest first, one for each place, a named plane before another plane before a face. Between a door's or a window's sides, where a
+click takes the wall or nothing, they come first, then the opening's own lines, then the wall's others. While Tab is inside a family, a label by the pointer says of
+what (`family_parts::label`). A part a view doesn't show is not gone; one its family no longer has is: `dims::drop_lost_lines` takes the
+reference out in the command's step, or the dimension with fewer than two left, and the reply lists them in `dimensions_lost`, which the
+window's note counts, with Show. For that to be true, a family's lists given again without ids are matched by what they say, not by
+place (`keep_forms`, `keep_planes`, `keep_form_lines`): a form taken away never leaves its name to the next. Not measured: nested families'
+parts, round faces, meshes, symbolic and model lines, and parts in a linked model from the window.
+
+A linked model's element is
 measured as Revit measures into a link: the reference keeps the link (`Reference::link`, the project's element) and the element's
 GUID in the linked file, which never change, so it survives the link moved, reloaded or linked twice (`link::origin_of` finds them
 for an element the views bring in, whose id there, from `LINKED` up, is given anew each time). It is measured in the link's model
@@ -1453,7 +1613,8 @@ arc's length along it (`reference_sweep`), all of it or, with two point referenc
 Each dimension has a dimension type (`dims.rs`, `Model::dimension_types`, a library entry `Kind::DimensionType`, the `dimension_type` command),
 Revit's type parameters with lengths in mm on paper: Dimension String Type (continuous, baseline, ordinate), tick mark (diagonal, arrow, open
 arrow, dot, none) and its size, line and tick pens, colour, dimension line extension, Witness Line Control (gap to element, or fixed to the
-dimension line with its length), witness line gap and extension, baseline spacing, centre marks, and its text: font (as text types take one,
+dimension line with its length), witness line gap (a witness line may have its own instead: `Dimension::gaps`, model millimetres
+from what it measures, the command's `gaps`, file format 47) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
 `DimensionType::lettering`), size, bold, italic, underline, width factor, offset, opaque or transparent background, Read Convention, units and
 rounding (`DimensionType::length`), and the radius and diameter symbols and the equality text. A project starts with `Diagonal - 2.5mm Arial`,
 which aligned, linear, angular and arc length dimensions start in, and `Arrow - 2.5mm Arial`, which radial and diameter ones do
@@ -1480,7 +1641,15 @@ draws nothing of it): the window shows each locked segment's shut padlock whethe
 lock's padlock beside where its lines meet, which a click unlocks (deletes). Format 15 holds them; 14 would read one as a dimension of
 nothing.
 `render/dimensions.rs` draws them all as the type says (`Ink`: its lines, ticks and witness lines, and its numbers laid out by `crate::text`
-over the paper where the background is opaque).
+over the paper where the background is opaque). A number wider than the segment between its witness lines moves past the outer witness
+line of the dimension string (the nearest one, the right on a tie; further out if another narrow number is already there), on paper
+millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. `auto_text_outside` (true by
+default, the `dimension` command and Properties' Move Narrow Text Outside) turns that off per dimension, keeping every number between its
+witness lines as before. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
+Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
+`offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
+segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
+and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
 
 A 3D view has dimensions of its own (`Element::Dimension3D`, the `dimension_3d` command; `dims3d.rs`), as Revit's aligned dimension in a 3D
 view: two references (`Ref3`), each a point of the model or a point on an edge (its two ends with it), and a point its line passes through,
@@ -1584,7 +1753,9 @@ title fields (only its `title_offset`) and `ViewportType` holds its formatting o
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
-title block's lines (`sheet::title_corners`).
+title block's lines (`sheet::title_corners`). Moving a table annotation or a placed schedule (including a Graphic Schedule) on
+a sheet snaps it the same way: `paper::snap_drag` snaps its corners to the title block's lines' ends/corners and to the
+corners of the other tables and schedules on the sheet, marking the snapped corner.
 
 **Older projects.** A file of FORMAT 22 (title block families placed on sheets) opens with a sheet type for each title block
 its sheets have (`sheet::types_of_22`), named after the title block's type (`Family: Type` when that name is taken), and
@@ -1680,6 +1851,77 @@ placed by `place` as any view, is titled with its name and scale and prints to P
 itself (`detail plan` or `detail section`). The Project Browser lists Callouts in the **Callouts** group; a detail of a
 plan opens as a plan, and a detail of a section as a section.
 
+## Drafting views and Replace View
+
+A **Drafting View** (`drafting_view`, `model::DraftingView`, category `drafting`) is a drawing of the project's own: a sheet
+in its own 2D coordinates, in millimetres at 1 : 1, showing no model. In the interface it is **View > Create > Drafting
+View**, and the browser lists it in the **Drafting Views** group. The model keeps its name, scale (1 to 100000, 1 by default),
+optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
+round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
+
+The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
+annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
+plan.
+
+Its coordinates are its own: `Model::plan_level` is none, `render::view_angle` is 0, and `drawing_plane::DrawingPlane::of`
+gives the identity plane (x right, y up, the origin at 0, 0), so the existing annotation works unchanged. `detail_line`,
+`filled_region`, `text`, `dimension`, `repeating_detail`, `detail_group`, `annotation` and `detail_component` name it in `view`
+and are in its millimetres, stacked in its draw order (`arrange`) as a section's are; a
+dimension measures its own detail lines (or points), because there is no model to measure. `render::drafting` (and
+`render::drafting_at` for a sheet) draws its annotation alone, over the pictures placed in it (`image {view}`, those with `front` over
+it all); the window draws a screen more on each side and moves that drawing, kept on the card, through a pan, drawing it again
+when the project changed, a zoom ended or the view came past it (`drafting::Drawn`); elements copy and paste
+between it and other views (`clipboard::Frame::Drafting`); `render::drafting_extent` gives its crop, else the bounds of
+what is drawn with a margin, and an empty view keeps a ten-metre sheet round its origin. `render::drafting_fit` fits it into
+a picture, as `render {view}` and the canvas do.
+
+`place` puts it on a sheet as any view; `sheet::framing_in` frames it by its extent, the viewport is titled with its name and
+scale (1 : n), and it prints to PNG/PDF/SVG with the sheet. IFC and glTF leave it out: it has no geometry. `duplicate_view`
+copies the view and all annotation whose `view` is it, with a new number; `crop {view}` crops it or, with `region: null`,
+shows everything again; what the copies measure, tag or group is the copy's own; `scale` changes its 1 : n as a Callout's, and its viewports follow when they do.
+
+**Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
+`Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
+when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
+replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
+other sheet, no reference callout opening it). One command is one undo step.
+
+A **reference callout** (`detail_view {parent, region, drafting}`) is a mark on a plan, section or elevation that opens an
+existing drafting view instead of making a fragment: `DetailView::target` holds it, `render::detail_extent` gives none (it
+has no drawing of its own), `place` refuses it, its name is the target's, its number its own. Deleting the mark leaves the
+drafting view; deleting the drafting view takes its marks. This is Revit's **Reference Other View**, limited in this version
+to drafting views.
+
+`Table`, `Legend` and `Note Block` can be placed in a drafting view: their `view` is the drafting view, their `at` is in
+its millimetres, `render::drafting` draws them with the view's annotation and `render::drafting_extent` includes each
+table's full rectangle (`table::size` times the view's scale), not just its top-left corner, so crop, fit and sheet framing
+cover the whole table. A **Graphic Schedule** (`graphic_schedule`) is a schedule view (`Element::Schedule` with `graphic`)
+listed under **Graphic Schedules** in the Project Browser: it lists door or window types with each type's vector front
+elevation drawn from the family's forms (`table::TypeGraphic`, `fit_graphic`), one image per row, with configurable columns
+(`Type`, `Family`, `Width`, `Height`, `Sill`, `Operation`) and per-column widths. It is created from **View > Schedules >
+Graphic Schedule** in the Project Browser (no dialog, not on a sheet yet), opened in its view tab, and dragged onto a
+sheet (or placed with `place`) as a schedule, with the same snapping to title-block lines and other schedules.
+**Edit Graphic Schedule…** in Properties opens the editor (Category and columns as drop-downs, types as checkboxes, a
+Heading and width for every column, separate wide Title and Graphic heading rows, and Row Height controlling the rows);
+the same button is over the schedule's view, which shows the drawing a sheet has of it. See [Schedules and quantities](schedules.md#graphic-schedule).
+
+A **Type Elevation** (called Graphic Legend before, as its command and file keys still are: `graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
+front elevation in a drafting view, not a table: its family's forms projected to the front view at actual size in the view's
+millimetres about `at` (the middle of the opening's bottom), with an optional title lettered below. It lives only in a
+drafting view; the Annotate > Text panel's **Type Elevation** tool, grey in every other view with a tip on how to make a drafting view, places the type chosen in the Options Bar, whose narrow
+Category and Type drop-downs are only as wide as their widest name; the category defaults to Door's starter family type
+(`Single Door`, which draws its frame and handles, rather than a project type's plain rectangle). The command takes `view`,
+`at`, `category`, `type?` and `title?`. Selecting one shows its Type Selector in Properties: a drop-down of
+the door and window types grouped under Door and Window; picking one changes its category and type through
+`graphic_legend {id, category, type}`. Its title is a parameter of the legend (Identity Data > Title in Properties, changed by
+`modify`), not a dialog; there is no separate Edit button. Its font is another parameter (Graphics > Font, `title_font`, a
+drop-down of `text::families()`; empty means BIMCraft Lettering) and is drawn with `text::layout`/`render::lettering`. The
+title may insert parameters in braces — `{FamilyName}`, `{FamilyType}`, `{Category}`, `{Width}`, `{Height}`, `{Sill}`,
+`{Operation}` and the family's parameters such as `{Frame Width}` or `{Leaf Thickness}` (case-insensitive, spaces optional); hovering the
+Title field lists every token with its current value, and the drawn title is expanded (`table::graphic_legend_title`). It
+is picked, moved, copied, duplicated with its view, exported and printed with the drafting view; deleting the view deletes
+its legends.
+
 ## Elevations that look at a reference
 
 The Elevation tool asks for something to look at (`elevation.rs`): a straight wall, a line (a detail line, a grid, a line of a
@@ -1715,6 +1957,11 @@ far clip is on (`depth`, Properties' Far Clip Offset), the line it sees as far a
 them, dashed. `elevation::grips` says what can be held: a round grip at each end of the line only while the view is
 cropped (uncropped the line moves and doesn't stretch, since the view then shows everything along it), and a pair of arrows in
 the middle of the far clip line.
+
+A view's label in plan (a section's head text and sheet reference, an elevation's name behind its mark) moves by `label_offset`
+mm on paper, x right and y up: `section` and `elevation` take it, `modify` and Properties' Label Offset change it, and a view
+without one draws as before. The plan's extent includes the shifted label, so a sheet frames and places the view with it whole;
+an elevation mark's box (`elevation_mark_box`) does too.
 
 Each part moves through `move` with the part as its `end` (`elevation::Part`, worked out by `elevation::dragged`, which the
 desktop also draws its preview from): `start` and `end` go along the line and no shorter than `SHORTEST` (what is noted in

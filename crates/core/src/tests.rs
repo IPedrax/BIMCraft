@@ -2376,8 +2376,15 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + 1 + 1 + 2,
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' profile and the gutters' two"
+            10 + 6
+                + crate::fixtures::library(language).len()
+                + 1
+                + 1
+                + 2
+                + crate::routing::starters::library(language).len()
+                + crate::irrigation::starters::library(language).len(),
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' \
+             profile, the gutters' two, the built-in fittings and the irrigation's"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -3195,6 +3202,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     ];
     let mut base = Session::new();
     house(&mut base);
+    // Its elements cut each other by material, so whatever a command makes is cut, and cuts.
+    base.execute("material_priorities", &json!({"on": true})).unwrap();
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000}));
     // Another, lofted, which is 8.
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000, "lean": [1500, 500]}));
@@ -3481,6 +3490,22 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": scope, "crop_visible": "x"}),
         json!({"id": on_box, "crop_visible": false}),
     ];
+    // A dormer cut's walls, faces, offsets and edges, in a model with no dormer to cut and one with two roofs that meet.
+    let roof = |s: &mut Session, p: Value| s.execute("roof", &p).ok().and_then(|r| r["id"].as_u64());
+    let (host, over) = (
+        roof(&mut base, json!({"boundary": [[50000, 0], [62000, 0], [62000, 8000], [50000, 8000]], "slope": 45, "gables": [1, 3]})),
+        roof(&mut base, json!({"boundary": [[54700, 700], [57300, 700], [57300, 5000], [54700, 5000]], "slope": 30, "offset": 2000})),
+    );
+    let front = base.execute("wall", &json!({"points": [[55000, 1000], [57000, 1000]]})).map_or(Value::Null, |r| r["ids"][0].clone());
+    let cuts = [
+        json!({"roof": host, "dormer": over, "walls": [front]}),
+        json!({"roof": host, "dormer": host, "walls": [front]}),
+        json!({"roof": host, "dormer": over, "walls": [{"wall": front, "offset": 1e300}]}),
+        json!({"roof": host, "dormer": over, "walls": [{"wall": front, "face": "location"}], "edges": [0, 0]}),
+        json!({"roof": host, "dormer": over, "walls": [front, front, host], "edges": [u64::MAX]}),
+        json!({"roof": over, "dormer": host, "walls": [front], "edges": [{"edge": 0, "offset": -1e300}]}),
+        json!({"id": host, "walls": vec![front.clone(); 1000]}),
+    ];
     // A distribution board with a circuit of a luminaire, and a second luminaire and an outlet out of it, which the circuit payloads
     // name: made after the views, so that no id the other payloads use moves.
     let place = |s: &mut Session, family: &str| {
@@ -3592,6 +3617,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(grips)
         .chain(plots)
         .chain(scopes)
+        .chain(cuts)
         .chain(marks)
         .chain(circuits)
         .chain(face_paints)
@@ -5772,6 +5798,12 @@ fn a_section_a_hair_off_a_ridge_cuts_the_roof_once() {
             // One that weaves across is cut in two halves end to end, one from each slope.
             assert_eq!(cut, beside + usize::from(from != to), "turned {turn}, off the ridge by {from} and {to}");
         }
+        // Off by less than arithmetic leaves, it lies on the ridge, whichever way each end is off: sines differ in their last digit
+        // from one system to another.
+        for (from, to) in [(1e-9, -1e-9), (-1e-9, 1e-9), (1e-9, 0.0), (0.0, -1e-9)] {
+            let cut = count(&mut s, roof, at(-1000.0, 4000.0 + from), at(11000.0, 4000.0 + to));
+            assert_eq!(cut, beside, "turned {turn}, a hair off the ridge by {from} and {to}");
+        }
     }
     // A window's jamb is such a seam of its wall: a section right on it cuts the wall as one through the window does.
     let mut s = Session::new();
@@ -7592,6 +7624,32 @@ fn a_levels_plane_in_3d_hides_its_near_edges_until_selected_and_names_itself_on_
     assert!(lettered > 10, "{lettered}");
 }
 
+#[test]
+fn a_levels_head_in_3d_is_a_size_in_the_model_and_keeps_it_as_the_view_zooms() {
+    use crate::view3d::{AZIMUTH, ELEVATION, Scene};
+    let mut s = Session::new();
+    house(&mut s);
+    let scene = Scene::new(&s.model);
+    let cam = scene.fit(AZIMUTH, ELEVATION, 1600, 1000);
+    let heads = scene.level_heads(&cam);
+    assert!(!heads.is_empty());
+    // Zoomed in eight times and out eight times, each head stands where it stood, as big as it was: a plan's head is
+    // a size on paper, a 3D view's is one in the model.
+    for zoom in [8.0, 0.125] {
+        let zoomed = crate::view3d::Camera { scale: cam.scale * zoom, ..cam };
+        for (a, b) in heads.iter().zip(scene.level_heads(&zoomed)) {
+            assert_eq!(a.level, b.level);
+            for (p, q) in a.corners.iter().zip(b.corners) {
+                assert!((0..3).all(|i| (p[i] - q[i]).abs() < 1e-6), "zoomed {zoom}x: {:?} became {:?}", a.corners, b.corners);
+            }
+        }
+    }
+    // Fitted, the lettering is still about as tall as a plan's name on screen: neither a speck nor a banner.
+    let head = &heads[0];
+    let tall = cam.project(head.corners[0]).1 - cam.project(head.corners[3]).1;
+    assert!((5.0..60.0).contains(&tall), "{tall} px");
+}
+
 /// `v` as a file from before GUIDs: no `format`, elements numbered from 1, what points at one holding its number.
 fn before_guids(v: &Value) -> Value {
     fn walk(v: &mut Value, old: &std::collections::HashMap<String, u64>) {
@@ -7736,10 +7794,10 @@ fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_take
 }
 
 #[test]
-fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
+fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 29 is
-    // this release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; what is
+    // past this release's is refused as newer.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
     // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
@@ -7754,11 +7812,34 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's.
-    assert_eq!(FORMAT, 29);
+    // Drafting views, graphic schedules and graphic legends (a door's or window's elevation in a drafting view) are 30's.
+    // A dimension to an element's midpoint is 31's.
+    // 33 a run's own size and a run type's routing preference; 34 duct, tray and conduit fittings; 35 a fitting family's contract with
+    // the solver; 36 fittings placed between runs; 37 a fitting rule's `when`; 38 a run's roll, a rule's `fits`, conduits bent in the run
+    // and a fitting contract's host and radius; 39 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
+    // 40 irrigation pipes, a run following the ground, drip lines, and the irrigation sprinkler and valve categories.
+    // 41 is pictures without a level: on sheets and in sections. 42 is ceilings that slope: an older version would open one as level.
+    // 43 is schedules standing in blocks that go on on other sheets.
+    // 44 is dormer cuts, an element older versions do not know.
+    // 45 is ellipses and splines in families.
+    // 46 steel pan stairs, a stair type's contrast strips, the stair schedule, and dimensions to a stair's lines that count its steps.
+    // 47 a dimension's witness lines' own gaps.
+    // 48 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
+    // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
+    // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
+    // 51 what a rail is for and its brackets.
+    // 52 text notes' lists, columns, spacing and notes that carry on, a text type's all capitals, and the project's own dictionary.
+    // 53 rails running on past a stair's end, and a railing up the middle of a flight.
+    // 54 a railing on one storey of a stair, and round its well and the opening at the top.
+    // 55 railing panels of welded wire.
+    // 56 the building code's guards, and more of its handrails' rules.
+    // 57 a dimension to a part of a family.
+    // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
+    assert_eq!(FORMAT, 58);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
-    for old in FORMAT + 1..=32 {
+    for old in FORMAT + 1..=FORMAT + 3 {
         let mut was = v.clone();
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();

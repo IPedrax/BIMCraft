@@ -51,6 +51,11 @@ A roof's body is read by `Reader::body_out`: each item whose faces close a body 
 whose signed volume is negative is wound inside out, so its faces are turned the other way before its top and underside are
 told apart. A mesh that does not close is read as the file winds it.
 
+A ceiling whose underside slopes comes in as its edges' slopes (`ceiling_from`): each edge of the outline that lies at the
+underside's lowest, and from which it rises square to the edge, slopes; the height where it goes level is `flat_at`. What that
+makes is worked out (`Model::ceiling_shape`) and has to be the file's underside, to a millimetre or so, or the ceiling is left
+out and the reason listed. A level top over a sloped underside still comes in as a level ceiling.
+
 An `IfcOpeningElement` through a slab, a covering or a roof comes in as a shaft over its body's height, which cuts every floor,
 ceiling and roof it passes through. When its host is a roof (an `IfcRoof`, a roof slab, or a part of an `IfcRoof`), the shaft
 reaches no higher or lower than that roof and its parts, because an exporter's opening often runs on past the roof it voids,
@@ -134,6 +139,11 @@ representation lies on that line. `AttachTop` and `AttachBase`, when present, ar
 wall follows. Reopening keeps those choices and the drawn endpoints, without extending them to nearby walls. A recognized
 location with no attachment property means unattached, so geometric roof inference does not add a link.
 
+A wall shorter than its neighbours are thick can stand wholly inside the corner they make, its joins leaving it a body only
+over or under them. `Base` and `Top` (lengths over the wall's placement) are then its own base and top, written only where its
+body stops short of them; the import takes a wall's height from its body and as far past it as they say, never less. A wall
+its joins leave nothing of is written whole, its ends square, so its `Body` is never empty.
+
 Walls without a recognized location still come in from the body's centre line and retain the existing join and roof
 inference. A wall with no axis runs along its own x or its own y, whichever its body is longer along (x where they
 tie), and is as thick as the body is across that. A missing axis, or a layer usage that reverses it, also keeps the
@@ -142,6 +152,12 @@ are ignored. The axis is read through the file's placements and length units, so
 coordinate system. Other native wall constraints (such as height and top offsets) continue to be inferred from geometry;
 this set does not preserve all native parameters.
 The native project schema and file format are unchanged.
+
+## Ports and fittings
+
+A fitting read (a component of a pipe, duct, cable tray or conduit fitting category) takes `fitting` with `auto` false, so the
+solver leaves it alone, and its `joins` from the ports its product nests and the `IfcRelConnectsPorts` that join them; its
+family takes a connector at each port where it has none: [routing](routing.md#exchange-ports).
 
 ## Georeference
 
@@ -186,7 +202,8 @@ goes back out where it came from (#223).
   that names the element's own `Pset_*Common` goes in the one the export writes for it (with `LoadBearing` and `Status`), so an
   element never has two sets of a name. A category's values of a name come in one set, the first; the same property in another set
   on the same category is left out and listed. What the export writes itself (`ifc::own_property`: a common set's `LoadBearing`
-  and `Status`, a device's poles, power factor and voltage) is the export's, and a set BIMCraft reads into fields of its own
+  and `Status`, a device's poles, power factor and voltage) is the export's. Walls preserve `Pset_WallCommon.LoadBearing`
+  as a Yes/No project parameter. A set BIMCraft reads into fields of its own
   (`BIMCraft_*`, `RoomSeparation`, `Project Parameters`) isn't a parameter's (`ifc::foreign_set`). A property renamed to be a
   parameter's name (`Cargas (G2)`) goes to `Project Parameters`, since it couldn't go back by its own.
 - **A type's sets** (`HasPropertySets` of the type object): its occurrences' values, unless they hold their own of the name.

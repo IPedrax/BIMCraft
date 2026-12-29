@@ -100,7 +100,7 @@ impl User {
 
 impl User {
     /// The user a name's holder is.
-    fn of(holder: &Holder, slot: Slot) -> User {
+    pub(crate) fn of(holder: &Holder, slot: Slot) -> User {
         let (kind, name) = match holder {
             Holder::Element(id) => return User::Element(*id),
             Holder::ScheduleStyle(n) => return User::ScheduleStyle(n.to_string()),
@@ -357,7 +357,7 @@ fn user_is(u: &User, kind: &str, name: &str) -> bool {
 }
 
 /// How a use reads in a message: `wall 100234`, `wall type Generic 200`, `material Oak`.
-fn describe(u: &User, m: &Model) -> String {
+pub(crate) fn describe(u: &User, m: &Model) -> String {
     match u {
         User::Element(id) => format!("{} {id}", m.elements.get(*id).map_or("element", |e| e.category())),
         User::Type { category, name, .. } => format!("{category} type {name}"),

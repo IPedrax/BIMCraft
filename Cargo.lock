@@ -534,6 +534,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "getrandom 0.4.4",
+ "harfrust",
  "hayro",
  "image-webp",
  "jpeg-encoder",
@@ -552,6 +553,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "ttf-parser",
+ "unicode-general-category",
  "zip",
  "zune-core",
  "zune-jpeg",
@@ -647,6 +649,7 @@ dependencies = [
 name = "bimcraft-ui-egui"
 version = "1.0.0-pre.1"
 dependencies = [
+ "arboard",
  "bimcraft-assistant",
  "bimcraft-core",
  "bimcraft-cowork",
@@ -672,7 +675,6 @@ dependencies = [
  "softbuffer",
  "sys-locale",
  "tempfile",
- "unicode-general-category",
 ]
 
 [[package]]

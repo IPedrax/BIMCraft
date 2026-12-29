@@ -157,3 +157,17 @@ fn a_file_of_every_format_since_22_opens_with_its_column_families_and_flip_arrow
         assert_eq!(m.elements, s.model.elements, "{format}");
     }
 }
+
+/// A pipe type's fitting rules name families: a renamed one is followed, and one a rule names isn't deleted under it.
+#[test]
+fn a_routing_preference_follows_its_fittings() {
+    let mut s = Session::new();
+    let ruled = |s: &Session, name: &str| {
+        s.model.types.runs["pipe"].values().filter_map(|t| t.routing.as_ref()).any(|r| r.elbow.iter().any(|rule| rule.family == name))
+    };
+    assert!(ruled(&s, "Pipe Elbow"));
+    run(&mut s, "rename", json!({"family": "Pipe Elbow", "rename": "Our Elbow"}));
+    assert!(ruled(&s, "Our Elbow") && !ruled(&s, "Pipe Elbow"));
+    round_trip(&s);
+    assert!(s.execute("delete_type", &json!({"family": "Our Elbow"})).is_err(), "pipe types place it");
+}

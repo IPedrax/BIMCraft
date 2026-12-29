@@ -88,12 +88,29 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     types,
                     &name,
                     |t| (t.width - width).abs() < 0.05 && (t.depth - depth).abs() < 0.05 && t.round == round,
-                    RunType { width, depth, round, material: String::new(), profile: None, clear_section: None, lift: 0.0 },
+                    RunType {
+                        routing: None,
+                        width,
+                        depth,
+                        round,
+                        material: String::new(),
+                        profile: None,
+                        clear_section: None,
+                        system: String::new(),
+                        insulation: None,
+                        drip: None,
+                        lift: 0.0,
+                    },
                 );
                 let offset = micron(mm(a[2]) - mm(elevation));
                 let end = micron(mm(b[2]) - mm(elevation));
                 Ok(Run {
                     curb: None,
+                    size: None,
+                    roll: 0.0,
+                    slope_arrow: true,
+                    follow: None,
+                    drip: None,
                     imported: None,
                     type_name,
                     level,

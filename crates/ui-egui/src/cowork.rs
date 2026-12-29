@@ -316,6 +316,7 @@ impl BimApp {
             Sheet::Ceiling(id) => ("ceiling", Some(id)),
             Sheet::View3D => ("3d", self.active_3d()),
             Sheet::Section(id) => ("section", Some(id)),
+            Sheet::Drafting(id) => ("drafting", Some(id)),
             Sheet::Paper(id) => ("sheet", Some(id)),
             Sheet::Table(id) => ("schedule", Some(id)),
             _ => return None,
@@ -331,6 +332,7 @@ impl BimApp {
             ("ceiling", Some(id)) => Sheet::Ceiling(id),
             ("3d", _) => Sheet::View3D,
             ("section", Some(id)) => Sheet::Section(id),
+            ("drafting", Some(id)) => Sheet::Drafting(id),
             ("sheet", Some(id)) => Sheet::Paper(id),
             ("schedule", Some(id)) => Sheet::Table(id),
             _ => return None,
@@ -346,7 +348,7 @@ impl BimApp {
         };
         // The pointer, in the drawing of the view it is over: a plan's model point, a section's or a sheet's own.
         let drawn = match self.sheet {
-            Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Paper(k) => Some(k),
+            Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Drafting(k) | Sheet::Paper(k) => Some(k),
             _ => None,
         };
         Presence {

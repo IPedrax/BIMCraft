@@ -210,11 +210,12 @@ pub(crate) struct Choose {
 }
 
 impl BimApp {
-    /// The view on screen a copy is made in and a paste goes into: a plan, a section or an elevation, a sheet, the 3D view.
+    /// The view on screen a copy is made in and a paste goes into: a plan, a section or an elevation, a
+    /// drafting view, a sheet, the 3D view.
     pub(crate) fn clipboard_view(&self) -> Option<Id> {
         match self.sheet {
             Sheet::Plan(k) | Sheet::Ceiling(k) => Some(k),
-            Sheet::Section(id) | Sheet::Paper(id) => Some(id),
+            Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id) => Some(id),
             Sheet::View3D => self.active_3d(),
             _ => None,
         }
@@ -281,7 +282,7 @@ impl BimApp {
         let events: Vec<Event> = ctx.input_mut(|i| {
             let (ours, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events).into_iter().partition(|e| match e {
                 Event::Copy | Event::Cut => !text_selected,
-                Event::Paste(_) => true,
+                Event::Paste(_) | Event::PasteImage(_) => true,
                 _ => false,
             });
             i.events = rest;
@@ -293,7 +294,7 @@ impl BimApp {
         let events = match self.paste_asked {
             Some((_, _, doc)) if doc != self.active_doc() => {
                 self.paste_asked = None;
-                events.into_iter().filter(|e| !matches!(e, Event::Paste(_))).collect()
+                events.into_iter().filter(|e| !matches!(e, Event::Paste(_) | Event::PasteImage(_))).collect()
             }
             _ => events,
         };
@@ -313,7 +314,25 @@ impl BimApp {
                 Event::Cut => self.copy_to_clipboard(ctx, true),
                 Event::Paste(text) => {
                     let mode = self.paste_asked.take().map_or_else(|| self.ctrl_v_mode(), |(m, ..)| m);
-                    self.pasted_text(Some(text), mode);
+                    let point = self.paste_point.take();
+                    // Text that isn't BIMCraft's own copy may come with a picture (cells copied from a spreadsheet do): the
+                    // picture is what a view takes.
+                    let ours = clip::is_clipboard(&text) || bimcraft_core::family::clipboard::is_family_clipboard(&text);
+                    let picture = if ours || self.active_family().is_some() { None } else { (self.clipboard_picture)() };
+                    match picture {
+                        Some(image) => self.paste_picture(&image, point),
+                        None => self.pasted_text(Some(text), mode),
+                    }
+                }
+                Event::PasteImage(image) if self.own_picture(&image) => {
+                    let mode = self.paste_asked.take().map_or_else(|| self.ctrl_v_mode(), |(m, ..)| m);
+                    self.paste_point = None;
+                    self.pasted_text(None, mode);
+                }
+                Event::PasteImage(image) => {
+                    self.paste_asked = None;
+                    let point = self.paste_point.take();
+                    self.paste_picture(&image, point);
                 }
                 _ => {}
             }
@@ -323,6 +342,7 @@ impl BimApp {
             && now - at >= PASTE_WAIT
         {
             self.paste_asked = None;
+            self.paste_point = None;
             self.pasted_text(None, mode);
         } else if self.paste_asked.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(PASTE_WAIT));
@@ -359,9 +379,15 @@ impl BimApp {
         if let Some(v) = self.clipboard_view() {
             p["view"] = json!(v);
         }
+        // One picture is given to other programs as a picture; a paste here still finds what was copied of it.
+        let picture = self.selected_picture();
         let Some(reply) = self.run(if cut { "cut_to_clipboard" } else { "copy_to_clipboard" }, p) else { return };
         let Some(text) = reply["clipboard"].as_str() else { return };
-        ctx.copy_text(text.to_string());
+        self.copied_picture = picture.as_ref().map(|(_, copied)| *copied);
+        match picture {
+            Some((image, _)) => ctx.copy_image(image),
+            None => ctx.copy_text(text.to_string()),
+        }
         self.copied = Some(text.to_string());
         self.clip_text = Some(Arc::from(text));
         if cut {
@@ -459,13 +485,14 @@ impl BimApp {
     }
 
     /// The views Aligned to Selected Views offers: those like the ones the view-specific elements were copied from (plans
-    /// for a plan, sections and elevations looking the same way for a section or an elevation, sheets for a sheet).
+    /// for a plan, sections and elevations looking the same way for a section or an elevation, drafting views for one,
+    /// sheets for a sheet).
     fn views_like(&self, c: &Clip) -> Vec<(Id, String)> {
         let m = &self.session.model;
         let from: Vec<&Frame> = c.source.views.values().collect();
         let like = |f: &Frame| {
             from.iter().any(|g| match (g, f) {
-                (Frame::Sheet, Frame::Sheet) => true,
+                (Frame::Sheet, Frame::Sheet) | (Frame::Drafting, Frame::Drafting) => true,
                 _ => g.same_orientation(f),
             })
         };
@@ -473,7 +500,15 @@ impl BimApp {
             .elements
             .iter()
             .filter(|(_, e)| {
-                matches!(e, Element::Level(_) | Element::PlanView(_) | Element::Section(_) | Element::Elevation(_) | Element::Sheet(_))
+                matches!(
+                    e,
+                    Element::Level(_)
+                        | Element::PlanView(_)
+                        | Element::Section(_)
+                        | Element::Elevation(_)
+                        | Element::DraftingView(_)
+                        | Element::Sheet(_)
+                )
             })
             .filter_map(|(id, e)| {
                 let f = Frame::of(m, *id)?;

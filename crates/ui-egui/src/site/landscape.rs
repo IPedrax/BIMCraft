@@ -1,4 +1,4 @@
-//! The Site tab's Landscape panel: Terrain Analysis, Scatter, Number and Step Walls. Each is a box over what is selected
+//! The Site tab's Landscape panel: Terrain Analysis, Scatter and Step Walls; and Annotate's Number. Each is a box over what is selected
 //! that runs one command ([the site](../../../../docs/areas/site.md#landscape-tools)).
 
 use bimcraft_core::model::{Element, Id, ParameterKind};
@@ -175,7 +175,9 @@ impl BimApp {
                     let kept =
                         self.site.landscape.scattered.clone().filter(|(f, t)| families.get(f).is_some_and(|f| f.types.contains_key(t)));
                     let (family, type_name) = kept.unwrap_or_else(|| {
-                        let family = families.keys().next().cloned().unwrap_or_default();
+                        // A pipe's, a duct's, a tray's or a conduit's fitting or accessory is never scattered over the ground.
+                        let family =
+                            families.iter().find(|(_, f)| f.category.fitting_of().is_none()).map(|(n, _)| n.clone()).unwrap_or_default();
                         let type_name = families.get(&family).and_then(|f| f.types.keys().next().cloned()).unwrap_or_default();
                         (family, type_name)
                     });
@@ -191,24 +193,6 @@ impl BimApp {
                         inset: units.length(0.0),
                         turned: false,
                         seed: "1".into(),
-                        error: None,
-                    });
-                }
-                let tip = msg!("Number: number the selected elements, in the order they were selected, into a project parameter");
-                let on = self.site.landscape.number.is_some();
-                let r = ui
-                    .add_enabled_ui(!self.selection.is_empty(), |ui| crate::stacked_button(ui, Icon::NumberElements, "Number", on, tip))
-                    .inner;
-                if r.on_disabled_hover_text(t("Select the elements to number first, in order")).clicked() {
-                    let parameter = self.numbering_parameters().into_iter().next().unwrap_or_default();
-                    self.site.landscape.number = Some(NumberBox {
-                        ids: self.selection.clone(),
-                        parameter,
-                        start: "1".into(),
-                        step: "1".into(),
-                        prefix: String::new(),
-                        suffix: String::new(),
-                        digits: String::new(),
                         error: None,
                     });
                 }
@@ -231,6 +215,26 @@ impl BimApp {
                 }
             });
         });
+    }
+
+    /// Annotate > Tag > Number: the elements selected numbered, in the order they were selected.
+    pub(crate) fn number_button(&mut self, ui: &mut Ui) {
+        let tip = msg!("Number: number the selected elements, in the order they were selected, into a project parameter");
+        let on = self.site.landscape.number.is_some();
+        let r = ui.add_enabled_ui(!self.selection.is_empty(), |ui| big_button(ui, Icon::NumberElements, "Number", on, tip)).inner;
+        if r.on_disabled_hover_text(t("Select the elements to number first, in order")).clicked() {
+            let parameter = self.numbering_parameters().into_iter().next().unwrap_or_default();
+            self.site.landscape.number = Some(NumberBox {
+                ids: self.selection.clone(),
+                parameter,
+                start: "1".into(),
+                step: "1".into(),
+                prefix: String::new(),
+                suffix: String::new(),
+                digits: String::new(),
+                error: None,
+            });
+        }
     }
 
     /// The Terrain Analysis button, on the Site tab and on Modify for a toposolid selected: lit while its box is open, or
@@ -555,7 +559,8 @@ impl BimApp {
     fn scatter_window(&mut self, ctx: &Context) {
         let units = self.session.model.units;
         let families: Vec<(String, Vec<String>)> =
-            self.session.model.families.iter().map(|(n, f)| (n.clone(), f.types.keys().cloned().collect())).collect();
+            // A run's fittings and accessories are placed on runs, never scattered over the ground.
+            self.session.model.families.iter().filter(|(_, f)| f.category.fitting_of().is_none()).map(|(n, f)| (n.clone(), f.types.keys().cloned().collect())).collect();
         let Some(b) = self.site.landscape.scatter.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
         let r = Modal::new(UiId::unique("site-scatter"), t("Scatter")).icon(crate::icons::Icon::Scatter).width(420.0).show(ctx, |ui| {

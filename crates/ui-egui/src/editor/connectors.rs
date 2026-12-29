@@ -77,7 +77,8 @@ impl ConnectorText {
     /// whole: a pipe's facing down, 15 mm, cold water (a fitting's or accessory's takes its pipe's); a duct's round, 200 mm,
     /// supply air; a tray's 300 by 100; a conduit's 25 mm; a device's balanced.
     pub(crate) fn blank(kind: ConnectorKind, category: Category) -> ConnectorText {
-        let fitting = kind == ConnectorKind::Pipe && matches!(category, Category::PipeFitting | Category::PipeAccessory);
+        let carrier = kind.carrier();
+        let fitting = carrier.is_some() && category.fitting_of() == carrier;
         let n = |x: f64| Some(Expr::Number(x));
         let (size, shape, width, depth) = match kind {
             ConnectorKind::Pipe => (n(15.0), None, None, None),
@@ -100,7 +101,7 @@ impl ConnectorText {
             },
             domain: domain.filter(|_| !fitting),
             at: Some([Expr::Number(0.0), Expr::Number(0.0), Expr::Number(0.0)]),
-            direction: kind.routed().then_some([Expr::Number(0.0), Expr::Number(0.0), Expr::Number(-1.0)]),
+            direction: carrier.is_some().then_some([Expr::Number(0.0), Expr::Number(0.0), Expr::Number(-1.0)]),
             size,
             shape,
             width,
@@ -300,7 +301,7 @@ pub(crate) fn connector_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize)
                 }
                 ui.end_row();
             }
-            _ if kind.routed() => {
+            _ if kind.carrier().is_some() => {
                 ui.label(t("Domain"));
                 // A fitting's or an accessory's may have none: it takes its run's; a tray's or a conduit's too.
                 let all: Vec<Option<Domain>> = std::iter::once(None).chain(Domain::of(kind).iter().copied().map(Some)).collect();

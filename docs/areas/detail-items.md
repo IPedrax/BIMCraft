@@ -98,8 +98,8 @@ Left for later: the draw order inside a family, which is the order of its `symbo
   Generic Annotation with Scale with View off: its plan, a foot-square canvas (`Width` × `Height`, 304.8 mm) in the
   model's millimetres (`editor::Template`, `FamilyEditor::blank_detail`).
 - **Annotate > Detail > Detail Component** is the Component tool on a detail item's type: the one picked before, else
-  the project's first; with none loaded the status bar says how to make one. A click in a plan, a section or an
-  elevation places it (`placing_detail_item`; in a section or an elevation, `vertical_tools` in `section/tools.rs`); the
+  the project's first; with none loaded the status bar says how to make one. A click in a plan, a section, an
+  elevation or a drafting view places it (`placing_detail_item`; in a section or an elevation, `vertical_tools` in `section/tools.rs`); the
   3D view says where it goes instead.
 - **File > New > Family > Detail Item line based** opens a line-based one: an instance `Length` (304.8 mm) and a
   `Depth` (38.1 mm) to draw against. Family Category and Parameters shows Line Based, greyed (the template decides it,
@@ -124,5 +124,4 @@ These are the later slices of the plan, each its own pull request:
 - A repeating detail that repeats a detail item.
 - Detail Items schedules and Detail Item Tags.
 - Detail items nested in model families (seen in parallel views) and in profile families (seen where a sweep is cut).
-- Drafting views (upstream #789) take them once that lands.
 - Legends: whether Revit draws a detail component in a legend is still to be checked.

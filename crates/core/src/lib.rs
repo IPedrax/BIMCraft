@@ -42,9 +42,14 @@ pub mod cad;
 mod cad_tests;
 #[cfg(test)]
 mod camera_view_tests;
+pub mod capabilities;
 mod carrier_fill;
+pub mod catalog;
 #[cfg(test)]
 mod ceiling_plan_tests;
+#[cfg(test)]
+mod ceiling_slope_tests;
+pub mod ceilings;
 pub mod central;
 #[cfg(test)]
 mod central_tests;
@@ -115,6 +120,9 @@ mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;
 mod doors;
+pub mod dormer_cut;
+#[cfg(test)]
+mod dormer_cut_tests;
 pub mod downspout;
 #[cfg(test)]
 mod downspout_tests;
@@ -156,6 +164,8 @@ mod family_code_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_curve_tests;
+#[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
 mod family_elevation_tests;
@@ -184,6 +194,9 @@ mod family_options_tests;
 mod family_paint_tests;
 #[cfg(test)]
 mod family_parameter_tests;
+pub mod family_parts;
+#[cfg(test)]
+mod family_parts_tests;
 #[cfg(test)]
 mod family_pin_tests;
 #[cfg(test)]
@@ -309,6 +322,8 @@ mod ifc_member_tests;
 #[cfg(test)]
 mod ifc_sweep_tests;
 #[cfg(test)]
+mod ifc_wall_join_tests;
+#[cfg(test)]
 mod image_tests;
 pub mod import;
 pub mod imported;
@@ -316,6 +331,7 @@ pub mod imported;
 mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
+pub mod irrigation;
 #[cfg(test)]
 mod join_cleanup_tests;
 #[cfg(test)]
@@ -354,6 +370,9 @@ mod mass_blend_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;
+pub mod material_use;
+#[cfg(test)]
+mod material_use_tests;
 pub mod materials;
 pub mod memory;
 pub mod mesh_in;
@@ -408,6 +427,11 @@ mod planting_tests;
 pub mod plants;
 pub mod plumbing;
 pub mod printset;
+pub mod priority;
+#[cfg(test)]
+mod priority_tests;
+#[cfg(test)]
+mod priority_volume_tests;
 #[cfg(test)]
 mod profile_cad_tests;
 #[cfg(test)]
@@ -427,9 +451,13 @@ mod quantities_tests;
 #[cfg(test)]
 mod rafter_cut_tests;
 #[cfg(test)]
+mod railing_check_tests;
+#[cfg(test)]
 mod railing_family_tests;
 #[cfg(test)]
 mod railing_profile_tests;
+#[cfg(test)]
+mod railing_starters_tests;
 pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
@@ -487,6 +515,7 @@ mod room_height_tests;
 #[cfg(test)]
 mod room_of_tests;
 pub mod rooms;
+pub mod routing;
 #[cfg(test)]
 mod run_join_tests;
 pub mod runs;
@@ -497,6 +526,7 @@ mod scale_tests;
 #[cfg(test)]
 mod scene_memory_tests;
 pub mod schedule;
+pub mod schema;
 pub mod scope_box;
 #[cfg(test)]
 mod scope_box_tests;
@@ -507,6 +537,7 @@ mod section_dimension_tests;
 #[cfg(test)]
 mod section_fineness_tests;
 pub mod selection;
+pub mod shape_change;
 #[cfg(test)]
 mod shape_tests;
 pub mod shared;
@@ -532,7 +563,15 @@ mod soffit_tests;
 mod spot_coordinate_tests;
 pub mod spots;
 #[cfg(test)]
+mod stair_dimension_tests;
+#[cfg(test)]
+mod stair_number_tests;
+#[cfg(test)]
+mod stair_pan_tests;
+#[cfg(test)]
 mod stair_side_tests;
+#[cfg(test)]
+mod stair_strip_tests;
 #[cfg(test)]
 mod stair_trim_tests;
 pub mod stairs;
@@ -579,6 +618,7 @@ pub mod units;
 mod units_tests;
 #[cfg(test)]
 mod unplaced_room_tests;
+mod used_by;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
@@ -625,11 +665,15 @@ pub use commands::{
 #[cfg(test)]
 mod connector_tests;
 #[cfg(test)]
+mod delete_type_tests;
+#[cfg(test)]
 mod detail_tests;
 #[cfg(test)]
 mod dimension_edit_tests;
 #[cfg(test)]
 mod dimension_tests;
+#[cfg(test)]
+mod drafting_tests;
 #[cfg(test)]
 mod line_tests;
 #[cfg(test)]

@@ -224,21 +224,42 @@ pub fn from_rows(rows: &[Vec<String>]) -> Read {
 /// of; quoted cells, doubled quotes; and the `'` a schedule's CSV puts before text a spreadsheet would run, taken off.
 pub fn read_csv(text: &str) -> Vec<Vec<String>> {
     let first = text.lines().next().unwrap_or("");
-    read_by(text, if first.matches(';').count() > first.matches(',').count() { ';' } else { ',' })
+    let sep = if first.matches(';').count() > first.matches(',').count() { ';' } else { ',' };
+    read_by(text, sep, false).unwrap_or_default()
 }
 
 /// [`read_csv`], of a text whose cells a comma, a semicolon, a tab or a bar parts: the one its first lines have most of.
 pub fn read_separated(text: &str) -> Vec<Vec<String>> {
-    let most = |sep: char| text.lines().take(3).map(|l| l.matches(sep).count()).max().unwrap_or(0);
-    // Of those as many, the first.
-    let sep = [',', ';', '\t', '|'].into_iter().rev().max_by_key(|s| most(*s)).unwrap_or(',');
-    read_by(text, sep)
+    read_by(text, separator(text), false).unwrap_or_default()
 }
 
-fn read_by(text: &str, sep: char) -> Vec<Vec<String>> {
+/// The rows of the table of values at `path`: a workbook's first sheet, or a text as [`read_separated`] reads it, but refused
+/// where its quotes don't close or a cell goes on after them, since what follows would be other elements' values.
+pub(crate) fn read_values(path: &str) -> Result<Vec<Vec<String>>, String> {
+    let lower = path.to_lowercase();
+    let read = if lower.ends_with(".xlsx") {
+        xlsx::read(&bytes_of(path)?)
+    } else if lower.ends_with(".csv") || lower.ends_with(".txt") {
+        let text = decode(&bytes_of(path)?);
+        read_by(&text, separator(&text), true)
+    } else {
+        return Err(format!("{path}: a path ending .csv, .txt or .xlsx"));
+    };
+    read.map_err(|e| format!("{path}: {e}"))
+}
+
+/// What parts the cells of `text`: of a comma, a semicolon, a tab and a bar, the one its first lines have most of.
+fn separator(text: &str) -> char {
+    let most = |sep: char| text.lines().take(3).map(|l| l.matches(sep).count()).max().unwrap_or(0);
+    // Of those as many, the first.
+    [',', ';', '\t', '|'].into_iter().rev().max_by_key(|s| most(*s)).unwrap_or(',')
+}
+
+fn read_by(text: &str, sep: char, strict: bool) -> Result<Vec<Vec<String>>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let (mut rows, mut row, mut cell) = (Vec::new(), Vec::new(), String::new());
     let mut quoted = false;
+    let mut closed_quote = false;
     let mut chars = text.chars().peekable();
     let tidy = |c: String| -> String {
         match c.strip_prefix('\'') {
@@ -262,12 +283,17 @@ fn read_by(text: &str, sep: char) -> Vec<Vec<String>> {
                     cell.push('"');
                 } else {
                     quoted = false;
+                    closed_quote = true;
                 }
             } else {
                 cell.push(c);
             }
             continue;
         }
+        if strict && ((closed_quote && !matches!(c, '\n' | '\r') && c != sep) || (c == '"' && !cell.is_empty())) {
+            return Err(format!("row {}: a quoted cell is followed by unexpected text or starts inside an unquoted cell", rows.len() + 1));
+        }
+        closed_quote = false;
         match c {
             '"' if cell.is_empty() => quoted = true,
             '\n' | '\r' => {
@@ -281,11 +307,14 @@ fn read_by(text: &str, sep: char) -> Vec<Vec<String>> {
             c => cell.push(c),
         }
     }
+    if strict && quoted {
+        return Err(format!("row {}: a quoted cell is not closed", rows.len() + 1));
+    }
     if !cell.is_empty() || !row.is_empty() {
         keep(&mut row, cell);
         rows.push(row);
     }
-    rows
+    Ok(rows)
 }
 
 /// A Revit shared parameter file. Its GUIDs are kept, which is why it is worth reading. It says nothing of categories, so each

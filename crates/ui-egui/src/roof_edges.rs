@@ -25,6 +25,8 @@ fn name_at(line: &[Pos2; 2]) -> Pos2 {
     line[0].lerp(line[1], 0.5) + vec2(0.0, -12.0)
 }
 
+/// An edge of the footprint: the outlines of the planes that rise from it (none for an edge without a slope), and where the
+/// roof's surface ends along it.
 struct Edge {
     rings: Vec<Vec<[f64; 3]>>,
     eaves: Vec<[[f64; 3]; 2]>,
@@ -41,6 +43,9 @@ pub(crate) struct RoofEdgeEdit {
     /// Each edge's plate offset, mm, and as it was.
     plates: Vec<f64>,
     plates_before: Vec<f64>,
+    /// Which edges raise no slope (the roof's `gables`), and which didn't.
+    flat: Vec<bool>,
+    flat_before: Vec<bool>,
     error: Option<String>,
 }
 
@@ -48,10 +53,21 @@ impl RoofEdgeEdit {
     fn new(before: Arc<Model>, id: Id) -> Result<Self, String> {
         let Some(Element::Roof(r)) = before.elements.get(id) else { return Err(t("Select a footprint roof.").into()) };
         let mut edges = BTreeMap::<usize, Edge>::new();
+        let flat = before.roof_uprights(r)?;
         for (index, (loops, plane)) in before.roof_faces_by_edge(r)? {
             let Some((a, b)) = r.edges().nth(index) else { continue };
             let rise = before.roof_rise(r, &plane);
             let lift = |q: P2| [q.0, q.1, plane.at(q) + rise];
+            // Where this plane ends at an edge without a slope: a gable's rake, a shed's high edge.
+            for (i, (a, b)) in r.edges().enumerate().filter(|(i, _)| flat.get(*i) == Some(&true)) {
+                let along = loops
+                    .iter()
+                    .flat_map(|ring| geom::ring_edges(ring))
+                    .filter(|(c, d)| geom::dist_to_segment(*c, a, b) < 1e-5 && geom::dist_to_segment(*d, a, b) < 1e-5);
+                for (c, d) in along {
+                    edges.entry(i).or_insert_with(|| Edge { rings: Vec::new(), eaves: Vec::new() }).eaves.push([lift(c), lift(d)]);
+                }
+            }
             let edge = edges.entry(index).or_insert_with(|| Edge { rings: Vec::new(), eaves: Vec::new() });
             for ring in loops {
                 edge.eaves.extend(
@@ -79,6 +95,8 @@ impl RoofEdgeEdit {
             slopes,
             plates_before: plates.clone(),
             plates,
+            flat_before: flat.clone(),
+            flat,
             default,
             error: None,
         })
@@ -90,6 +108,15 @@ impl RoofEdgeEdit {
 
     fn pending_plates(&self) -> Vec<usize> {
         self.plates.iter().zip(&self.plates_before).enumerate().filter_map(|(i, (a, b))| (a != b).then_some(i)).collect()
+    }
+
+    /// The edges now sloping that weren't, or no longer.
+    fn pending_flats(&self) -> Vec<usize> {
+        self.flat.iter().zip(&self.flat_before).enumerate().filter_map(|(i, (a, b))| (a != b).then_some(i)).collect()
+    }
+
+    fn slopes_from(&self, i: usize) -> bool {
+        self.flat.get(i) != Some(&true)
     }
 
     pub(crate) fn hit(&self, at: Pos2, project: impl Fn([f64; 3]) -> Pos2) -> Option<usize> {
@@ -250,10 +277,24 @@ impl BimApp {
             } else {
                 model.with_unit(raised)
             };
+            // Whether the edges picked raise a slope at all, as a sketch line's Defines Slope.
+            let flats = edit.picked.iter().filter(|i| !edit.slopes_from(**i)).count();
+            let mixed_flat = flats > 0 && flats < edit.picked.len();
+            let mut defines = !none && flats == 0;
+            let sloping = none || flats < edit.picked.len();
+            let tick = egui::Checkbox::new(&mut defines, t("Defines Slope")).indeterminate(mixed_flat);
+            if ui.add_enabled(!none, tick).changed() {
+                for i in &edit.picked {
+                    if let Some(flat) = edit.flat.get_mut(*i) {
+                        *flat = !defines;
+                    }
+                }
+                edit.error = None;
+            }
             let mut typed_plate = None;
             let mut typed = None;
             egui::Grid::new(("roof-edge-pitch", &edit.picked)).num_columns(2).show(ui, |ui| {
-                if none {
+                if none || !sloping {
                     ui.disable();
                 }
                 let label = ui.label(t("Selected pitch"));
@@ -301,20 +342,24 @@ impl BimApp {
             let edges = moved.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", ");
             ui.label(tf("Pending plate offsets: edges {}", &[&edges]));
         }
+        let turned = edit.pending_flats();
+        if !turned.is_empty() {
+            let edges = turned.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", ");
+            ui.label(tf("Pending slopes on or off: edges {}", &[&edges]));
+        }
 
         if let Some(error) = &edit.error {
             ui.colored_label(crate::style::pal().error, error);
         }
         let (apply, cancel) = ui
             .horizontal_wrapped(|ui| {
-                let apply = ui
-                    .add_enabled(!(pending.is_empty() && moved.is_empty()) && edit.error.is_none(), egui::Button::new(t("Apply pitches")))
-                    .clicked();
+                let any = !(pending.is_empty() && moved.is_empty() && turned.is_empty());
+                let apply = ui.add_enabled(any && edit.error.is_none(), egui::Button::new(t("Apply pitches"))).clicked();
                 (apply, ui.button(t("Cancel pitch edit")).clicked())
             })
             .inner;
         ui.separator();
-        // Every sloping edge with its pitch and its plate offset: a row picked is its edge picked, lit in the view.
+        // Every edge with its pitch, or that it has none, and its plate offset: a row picked is its edge picked, lit in the view.
         egui::Grid::new("roof-edges").num_columns(3).striped(true).show(ui, |ui| {
             for heading in [msg!("Edge"), msg!("Slope"), msg!("Plate Offset")] {
                 ui.label(egui::RichText::new(t(heading)).strong());
@@ -325,8 +370,13 @@ impl BimApp {
                     row = Some((*i, ui.input(|x| x.modifiers)));
                 }
                 let slope = edit.slopes.get(*i).copied().filter(|s| *s > 0.0).unwrap_or(edit.default);
-                ui.label(crate::properties::roof_pitch_text(slope, model.units));
-                ui.label(model.with_unit(edit.plates.get(*i).copied().unwrap_or(0.0)));
+                if edit.slopes_from(*i) {
+                    ui.label(crate::properties::roof_pitch_text(slope, model.units));
+                    ui.label(model.with_unit(edit.plates.get(*i).copied().unwrap_or(0.0)));
+                } else {
+                    ui.label(t("No Slope"));
+                    ui.label("");
+                }
                 ui.end_row();
             }
         });
@@ -342,6 +392,11 @@ impl BimApp {
             }
             if !moved.is_empty() {
                 p["plate_offsets"] = json!(edit.plates);
+            }
+            if !turned.is_empty() {
+                let flat: Vec<usize> = edit.flat.iter().enumerate().filter_map(|(i, f)| f.then_some(i)).collect();
+                p["gables"] = json!(flat);
+                p["gable"] = json!(false);
             }
             if self.run("modify", p).is_some() {
                 self.selection = vec![edit.id];

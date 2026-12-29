@@ -33,6 +33,18 @@ fn kinds(n: &Value) -> Vec<String> {
     n["warnings"].as_array().unwrap().iter().map(|w| w["kind"].as_str().unwrap().to_string()).collect()
 }
 
+/// A session whose pipe and conduit types join with no fittings and are of no system: networks of runs alone.
+fn bare() -> Session {
+    let mut s = Session::new();
+    for category in ["pipe", "conduit"] {
+        let names: Vec<String> = s.model.types.runs[category].keys().cloned().collect();
+        for name in names {
+            s.execute("type", &json!({"category": category, "name": name, "routing": null, "system": null})).unwrap();
+        }
+    }
+    s
+}
+
 #[test]
 fn pipes_end_to_end_are_one_network_with_two_open_ends() {
     let mut s = Session::new();
@@ -120,7 +132,7 @@ fn a_waste_and_a_cold_water_connector_in_one_network_are_warned_of() {
 
 #[test]
 fn a_pipe_met_along_its_length_is_split_there_and_warned_of() {
-    let mut s = Session::new();
+    let mut s = bare();
     let main = pipe(&mut s, json!([[0, 0], [4000, 0]]), json!({"offset": 500}))[0];
     pipe(&mut s, json!([[1000, 0], [1000, 2000]]), json!({"offset": 500}));
     let n = net(&mut s, json!({}));
@@ -136,7 +148,7 @@ fn a_pipe_met_along_its_length_is_split_there_and_warned_of() {
 
 #[test]
 fn a_drain_that_narrows_downstream_is_warned_of() {
-    let mut s = Session::new();
+    let mut s = bare();
     made(&mut s, "component", json!({"family": "WC", "at": [0, 0]}));
     // The WC's waste down a 110 to a node, then on down a 50.
     pipe(&mut s, json!([[0, -300], [2000, -300]]), json!({"offset": 0, "end_offset": -40, "type": "PVC 110"}));
@@ -144,7 +156,7 @@ fn a_drain_that_narrows_downstream_is_warned_of() {
     let n = net(&mut s, json!({}));
     assert_eq!(kinds(&n), vec!["smaller_downstream"], "{n}");
     // The other way round, widening as it goes down, is right.
-    let mut s = Session::new();
+    let mut s = bare();
     made(&mut s, "component", json!({"family": "WC", "at": [0, 0]}));
     pipe(&mut s, json!([[0, -300], [2000, -300]]), json!({"offset": 0, "end_offset": -40, "type": "PVC 50"}));
     pipe(&mut s, json!([[2000, -300], [4000, -300]]), json!({"offset": -40, "end_offset": -80, "type": "PVC 110"}));
@@ -183,7 +195,7 @@ fn what_it_cant_use_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_stack_standing_upright_joins_the_drain_at_its_foot() {
-    let mut s = Session::new();
+    let mut s = bare();
     // A stack from 2500 down to the floor (the same point twice, two heights), then a drain on from its foot.
     let stack = pipe(&mut s, json!([[0, 0], [0, 0]]), json!({"offset": 2500, "end_offset": 0, "type": "PVC 110"}))[0];
     let drain = pipe(&mut s, json!([[0, 0], [3000, 0]]), json!({"offset": 0, "end_offset": -60, "type": "PVC 110"}))[0];
@@ -231,4 +243,114 @@ fn a_drain_as_long_as_a_query_takes_is_checked_in_time() {
     assert_eq!(n["groups"][0]["elements"].as_array().map(Vec::len), Some(99_991), "the WC and its drain");
     assert_eq!(n["groups"][0]["domains"], json!(["waste"]));
     assert_eq!(kinds(&n), Vec::<String>::new());
+}
+
+/// The ids of the elements of each group of network `n`.
+fn groups(n: &Value) -> Vec<Vec<u64>> {
+    n["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["elements"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect())
+        .collect()
+}
+
+#[test]
+fn the_graph_joins_a_duct_and_its_fitting_by_their_ports() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({
+            "name": "Rect Elbow", "category": "ductfitting", "kind": "bend", "types": {"A": {}},
+            "connectors": [
+                {"kind": "duct", "shape": "rect", "width": 400, "depth": 200, "at": [-300, 0, 0], "direction": [-1, 0, 0]},
+                {"kind": "duct", "shape": "rect", "width": 400, "depth": 200, "at": [0, 300, 0], "direction": [0, 1, 0]}
+            ]
+        }),
+    );
+    let elbow = made(&mut s, "component", json!({"family": "Rect Elbow", "at": [0, 0], "offset": 2700}))[0];
+    let a = made(&mut s, "duct", json!({"points": [[-3000, 0], [-300, 0]], "offset": 2700, "system": "Supply Air"}))[0];
+    let b = made(&mut s, "duct", json!({"points": [[0, 300], [0, 3000]], "offset": 2700, "system": "Supply Air"}))[0];
+    let n = net(&mut s, json!({"carrier": "duct"}));
+    let mut all = vec![elbow, a, b];
+    all.sort();
+    assert_eq!(groups(&n), vec![all], "{n}");
+    assert_eq!(n["groups"][0]["systems"], json!(["Supply Air"]));
+    let through: Vec<&Value> = n["edges"].as_array().unwrap().iter().filter(|e| e["through"] == elbow).collect();
+    assert_eq!(through.len(), 1, "the way through the elbow: {n}");
+    assert_eq!(n["open"].as_array().unwrap().len(), 2, "the ducts' far ends: {n}");
+    // A duct's end is named as a duct's, and its connector's shape and size come with it.
+    let joined = n["nodes"].as_array().unwrap().iter().find(|x| x["joins"].as_array().unwrap().len() == 2).unwrap();
+    assert!(joined["joins"].as_array().unwrap().iter().any(|j| j["duct"] == a && j["end"] == "end"), "{joined}");
+    let c = joined["joins"].as_array().unwrap().iter().find(|j| j["component"] == elbow).unwrap();
+    assert_eq!((c["shape"].as_str(), c["width"].as_f64(), c["depth"].as_f64()), (Some("rect"), Some(400.0), Some(200.0)), "{c}");
+    // The pipe network, as before, has none of it.
+    let pipes = net(&mut s, json!({}));
+    assert_eq!(pipes["nodes"], json!([]), "{pipes}");
+    let e = s.execute("network", &json!({"carrier": "wire"})).unwrap_err();
+    assert!(e.contains("conduit") && e.contains("cabletray"), "{e}");
+}
+
+#[test]
+fn a_conduit_network_is_found_as_a_pipe_one_is() {
+    let mut s = bare();
+    let ids = made(&mut s, "conduit", json!({"points": [[0, 0], [3000, 0], [3000, 2000]], "offset": 2500}));
+    assert_eq!(ids.len(), 2);
+    let n = net(&mut s, json!({"carrier": "conduit"}));
+    assert_eq!(n["nodes"].as_array().unwrap().len(), 3, "{n}");
+    assert_eq!(n["edges"].as_array().unwrap().len(), 2);
+    assert_eq!(n["edges"][0]["length"], 3000.0);
+    assert_eq!(n["edges"][0]["conduit"], ids[0], "{n}");
+    assert_eq!(groups(&n).len(), 1);
+    assert_eq!(n["open"].as_array().unwrap().len(), 2);
+    assert_eq!(kinds(&n), Vec::<String>::new());
+    // A branch drawn to the first one's length, with no fitting, splits it in the network and is warned of, as a pipe's is.
+    made(&mut s, "conduit", json!({"points": [[1500, 0], [1500, -2000]], "offset": 2500}));
+    let n = net(&mut s, json!({"carrier": "conduit"}));
+    assert_eq!(n["edges"].as_array().unwrap().len(), 4, "{n}");
+    assert_eq!(kinds(&n), ["joined_mid_run"], "{n}");
+    assert!(n["warnings"][0]["message"].as_str().unwrap().contains("conduit"), "{n}");
+}
+
+#[test]
+fn carriers_never_join_each_other() {
+    let mut s = Session::new();
+    // Four carriers' runs from one point: a pipe, a conduit, a duct and a cable tray.
+    let mut by = Vec::new();
+    for (command, points) in [
+        ("pipe", json!([[0, 0], [3000, 0]])),
+        ("conduit", json!([[3000, 0], [6000, 0]])),
+        ("duct", json!([[3000, 0], [3000, 3000]])),
+        ("cable_tray", json!([[3000, 0], [3000, -3000]])),
+    ] {
+        by.push(made(&mut s, command, json!({"points": points, "offset": 2500}))[0]);
+    }
+    for (carrier, id) in ["pipe", "conduit", "duct", "cabletray"].into_iter().zip(&by) {
+        let n = net(&mut s, json!({"carrier": carrier}));
+        assert_eq!(groups(&n), vec![vec![*id]], "{carrier}: {n}");
+        assert_eq!(n["open"].as_array().unwrap().len(), 2, "{carrier}: both its ends are open: {n}");
+        assert!(n["nodes"].as_array().unwrap().iter().all(|x| x["joins"].as_array().unwrap().len() == 1), "{carrier}: {n}");
+    }
+    // The ports index holds all four there, each of its carrier.
+    let mut carriers: Vec<_> = s.model.ports().near([3000.0, 0.0, 2500.0]).iter().map(|p| p.carrier).collect();
+    carriers.sort();
+    carriers.dedup();
+    assert_eq!(carriers.len(), 4, "{carriers:?}");
+}
+
+#[test]
+fn fittings_the_solver_placed_join_their_pipes_at_the_joint_with_no_loop_or_warning() {
+    let mut s = Session::new();
+    // An L and a branch onto its first leg: an elbow at the corner, a tee splitting the leg.
+    pipe(&mut s, json!([[0, 0], [3000, 0], [3000, 2000]]), json!({"type": "PVC Water"}));
+    pipe(&mut s, json!([[1500, 0], [1500, -1500]]), json!({"type": "PVC Water"}));
+    let n = net(&mut s, json!({}));
+    assert_eq!(kinds(&n), Vec::<String>::new(), "{n}");
+    assert_eq!(n["groups"].as_array().unwrap().len(), 1, "{n}");
+    // A tree: one edge fewer than its nodes, so no second way round a joint through a fitting's connectors.
+    let (nodes, edges) = (n["nodes"].as_array().unwrap().len(), n["edges"].as_array().unwrap().len());
+    assert_eq!(edges + 1, nodes, "{n}");
+    // The pipes' open ends are the three far ends.
+    assert_eq!(n["open"].as_array().unwrap().len(), 3, "{n}");
 }

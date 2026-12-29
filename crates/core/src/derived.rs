@@ -63,7 +63,7 @@ pub struct Lookup {
     /// Each banded element's group and bands, by chunk of ids.
     banded: BTreeMap<Id, Arc<Banded>>,
     /// What a plan finds no other way: the elements of the kinds it looks for among all of them (grids, floors, roofs,
-    /// stairs, sections…), and the runs too steep to band.
+    /// stairs, sections…), and the runs too steep to band or that follow the ground.
     other: Arc<BTreeSet<Id>>,
     /// Components by their level and the plan tile of the point they stand on (tile [`ANY`] for a point that isn't finite):
     /// what a dimension's point asks of a storey's components, which was every element of the project.
@@ -148,6 +148,10 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
         return Some((Group::Run { category: "structuralframing", type_name: String::new() }, lo, hi));
     }
     let r = e.run()?;
+    // Following the ground, its heights are the ground's: not banded, looked at wherever heights are asked.
+    if r.follow.is_some() {
+        return None;
+    }
     let base = elevation_in(elements, r.level);
     let (mut z0, mut z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
     // A curb with a line of its own reaches as high and as low as its bends do.
@@ -202,9 +206,11 @@ pub const RARE: &[&str] = &[
     "viewport",
     "planview",
     "scopebox",
+    "dormercut",
     "section",
     "elevation",
     "detail",
+    "drafting",
     "schedule",
     "panelschedule",
     "rebardetail",
@@ -237,6 +243,7 @@ pub const DRAWING_SET: &[&str] = &[
     "section",
     "elevation",
     "detail",
+    "drafting",
     "schedule",
     "panelschedule",
     "rebardetail",
@@ -716,6 +723,11 @@ impl Lookup {
         out
     }
 
+    /// Every component, by its level and where it stands.
+    pub fn components(&self) -> impl Iterator<Item = Id> + '_ {
+        self.placed.values().flat_map(|set| set.iter().copied())
+    }
+
     /// The levels, by id.
     pub fn levels(&self) -> impl Iterator<Item = Id> + '_ {
         self.levels.iter().copied()
@@ -752,6 +764,14 @@ pub struct Derived {
     index: Mutex<Option<KeptIndex>>,
     /// The index of the model this was copied from, taken to bring up to date when this one's is first asked for.
     parent_index: Mutex<Option<KeptIndex>>,
+    /// The ports of its carriers ([`crate::routing::ports::Ports`]), with the token and version of the elements and the
+    /// types and codes they were found with: what routing asks after every edit.
+    ports: Mutex<Option<KeptPorts>>,
+    /// The irrigation's zones and what its pipes carry ([`crate::irrigation::zones::Water`]), with what they were found with: every
+    /// row of a pipes' schedule asks for them.
+    water: Mutex<Option<KeptWater>>,
+    /// The ports of the model this was copied from, taken to bring up to date when this one's are first asked for.
+    parent_ports: Mutex<Option<KeptPorts>>,
     /// The box round every solid ([`crate::model::Model::model_box`]), with what it was made of: making every solid again for it
     /// cost a tower's 3D view seconds a frame.
     model_box: Mutex<Option<KeptBox>>,
@@ -801,6 +821,8 @@ pub struct Derived {
     model_lines: Arc<Mutex<KeptLines<Vec<crate::family::ModelLinePart>>>>,
     /// Each shape's symbols on upright planes, shared as the model lines are.
     facing_lines: Arc<Mutex<KeptLines<crate::family::elevation::FacingLines>>>,
+    /// The planes and flat faces dimensions measure to on each shape ([`crate::family_parts`]), shared so too.
+    family_parts: Arc<Mutex<KeptLines<crate::family_parts::Parts>>>,
     /// What plans cut of columns' shapes in their own axes ([`Derived::column_cut`]), shared so too.
     column_cuts: Arc<Mutex<KeptLines<crate::render::ColumnCut, ColumnCutKey>>>,
     pub(crate) component_index: crate::component_geometry::index::Store,
@@ -811,14 +833,17 @@ pub struct Derived {
     framing: Mutex<Option<KeptFraming>>,
     /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
     /// survey of thousands of points is triangulated once, not at each draw.
-    tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
+    tops: Arc<Mutex<crate::site::pieces::Recent<crate::site::pieces::Top>>>,
+    /// The ground under each toposolid a pipe follows, with the toposolids and the levels it was made of as they were: shared
+    /// by the model's copies, whose elements keep their revisions.
+    grounds: Arc<Mutex<HashMap<Id, KeptGround>>>,
     /// Shaped tops' triangulations in plan ([`Model::triangulated`]) by what they are made of there: an outline, its
     /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
     /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
-    top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    top_plans: Arc<Mutex<crate::site::pieces::Recent<KeptPlan>>>,
     /// Shaped tops' planes ([`Model::shape_planes`]) by what they are made of, heights too: a command and the drawing after
     /// it ask for them again and again.
-    planes: Arc<Mutex<HashMap<u64, KeptPlanes>>>,
+    planes: Arc<Mutex<crate::site::pieces::Recent<KeptPlanes>>>,
     /// The last triangulation of each large top, by its outline and holes, for a change of its points or lines to start
     /// from ([`crate::triangulation::Net::edited`]): the one used last is last.
     nets: Arc<Mutex<Vec<KeptNet>>>,
@@ -840,15 +865,41 @@ pub struct Derived {
     /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
     /// profile once.
     profiles: Arc<Mutex<KeptProfiles>>,
+    /// Sloped ceilings worked out ([`crate::ceilings::Shape`]), or why they can't be, by what they are made of: shared by the
+    /// model's copies, so the check after a command, the plans and the 3D view find where the slopes meet once between them.
+    ceilings: Arc<Mutex<HashMap<Vec<u64>, KeptCeiling>>>,
     /// Stairs' meshes ([`crate::stairs::treads::shaped`]) by what they are made of, and how many bytes they are: shared by the
     /// model's copies, so a section drawn again, a snap over a stair and another stair's edit make none again.
     treads: Arc<Mutex<KeptTreads>>,
     /// Walls with their reveals cut out ([`Derived::grooved`]), by what went into the cut: shared by the model's copies, so a
     /// view drawn again, or an edit elsewhere, cuts no groove again.
     grooved: Arc<Mutex<KeptGrooved>>,
+    /// Where the elements that cut each other by material are and what each fills before another cuts it
+    /// ([`crate::view3d::weave`]), with what they were made of.
+    weave: Mutex<Option<KeptWeave>>,
     /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
     /// after an edit works out only the roofs the edit changed.
     roofs: Arc<Mutex<roofs::Kept>>,
+}
+
+/// A sloped ceiling worked out, or why it can't be.
+type KeptCeiling = Result<Arc<crate::ceilings::Shape>, String>;
+
+/// The most sloped ceilings kept; past that they are let go, all at once.
+const CEILINGS_KEPT: usize = 4096;
+
+/// What [`crate::view3d::weave`] keeps of a model: the token and version of the elements and the library it is of, the
+/// elements' boxes, and each element's skins by the view they are of, with how many triangles those are.
+struct KeptWeave {
+    of: (u64, u64),
+    types: crate::shared::Identity<crate::model::Types>,
+    families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    materials: crate::shared::Identity<BTreeMap<String, crate::model::Material>>,
+    near: Option<Arc<crate::view3d::weave::Near>>,
+    skins: HashMap<(Id, u64), Arc<Vec<crate::view3d::weave::Skin>>>,
+    triangles: usize,
+    /// What each element's layers gain and lose by it, once asked for.
+    changes: HashMap<Id, Arc<crate::view3d::weave::Changes>>,
 }
 
 /// A top's triangulation, by its outline and holes.
@@ -897,8 +948,12 @@ pub(crate) type KeptPlanes = Arc<Result<Vec<crate::model::Slope>, String>>;
 const NETS_KEPT: usize = 8;
 const NET_CORNERS: usize = 200;
 
-/// The most toposolid tops kept; past that they are let go, all at once.
-const TOPS_KEPT: usize = 64;
+/// The most toposolid tops kept, and the most pieces in them together; past that the oldest are let go.
+const TOPS_KEPT: usize = 512;
+const PIECES_KEPT: usize = 6_000_000;
+
+/// The most grounds kept ([`Derived::ground`]); past that they are let go, all at once.
+const GROUNDS_KEPT: usize = 64;
 
 /// A profile family type's outline as [`crate::family::Family::profile_regions`] answers it.
 pub(crate) type Outline = Result<Arc<Vec<crate::geom::Region>>, String>;
@@ -1002,9 +1057,27 @@ type KeptBox = (
     Option<([f64; 3], [f64; 3])>,
 );
 
+type KeptGround = (Vec<(Id, crate::ids::Revision)>, Arc<crate::site::ground::Ground>);
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
+type KeptWater = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<crate::codes::Codes>,
+    crate::shared::Identity<Families>,
+    Arc<crate::irrigation::zones::Water>,
+);
+type KeptPorts = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<crate::codes::Codes>,
+    crate::shared::Identity<Families>,
+    Arc<crate::routing::ports::Ports>,
+);
+type Families = BTreeMap<String, crate::family::Family>;
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
 type KeptOutlines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(Guid, u64), Outlines>);
 /// A level's outlines, each in stretches along its walls.
@@ -1164,6 +1237,71 @@ impl Derived {
             _ => Arc::new(make()),
         };
         *now = Some((token, version, types.identity(), Arc::clone(&made)));
+        made
+    }
+
+    /// The irrigation of `elements` with `types`, `codes` and `families`, kept until any of them changes, or made by `make`.
+    pub(crate) fn irrigation(
+        &self,
+        elements: &Elements,
+        (types, codes, families): (
+            &crate::shared::Shared<crate::model::Types>,
+            &crate::shared::Shared<crate::codes::Codes>,
+            &crate::shared::Shared<Families>,
+        ),
+        make: impl FnOnce() -> Result<crate::irrigation::zones::Water, String>,
+    ) -> Result<Arc<crate::irrigation::zones::Water>, String> {
+        let (token, version) = elements.state();
+        if let Ok(now) = self.water.lock()
+            && let Some((t, v, ty, co, fa, water)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && ty.is_of(types)
+            && co.is_of(codes)
+            && fa.is_of(families)
+        {
+            return Ok(Arc::clone(water));
+        }
+        let made = Arc::new(make()?);
+        if let Ok(mut now) = self.water.lock() {
+            *now = Some((token, version, types.identity(), codes.identity(), families.identity(), Arc::clone(&made)));
+        }
+        Ok(made)
+    }
+
+    /// The ports of the carriers of `elements` with `types`, `codes` and `families` (whose connectors a fitting's ports
+    /// are), kept until any of them changes: the ports of the model this was copied from brought up to date by `update`
+    /// with what changed, when they were found with the same types, codes and families; else made by `make`.
+    pub(crate) fn ports(
+        &self,
+        elements: &Elements,
+        (types, codes, families): (
+            &crate::shared::Shared<crate::model::Types>,
+            &crate::shared::Shared<crate::codes::Codes>,
+            &crate::shared::Shared<Families>,
+        ),
+        make: impl FnOnce() -> crate::routing::ports::Ports,
+        update: impl FnOnce(&crate::routing::ports::Ports, &BTreeSet<Id>) -> crate::routing::ports::Ports,
+    ) -> Arc<crate::routing::ports::Ports> {
+        let (token, version) = elements.state();
+        let Ok(mut now) = self.ports.lock() else { return Arc::new(make()) };
+        if let Some((t, v, ty, co, fa, ports)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && ty.is_of(types)
+            && co.is_of(codes)
+            && fa.is_of(families)
+        {
+            return Arc::clone(ports);
+        }
+        let parent = self.parent_ports.lock().ok().and_then(|mut p| p.take());
+        let made = match (parent, elements.touched()) {
+            (Some((t, v, ty, co, fa, parent)), Some(ids))
+                if (t, v) == elements.base() && ty.is_of(types) && co.is_of(codes) && fa.is_of(families) =>
+            {
+                Arc::new(update(&parent, &ids))
+            }
+            _ => Arc::new(make()),
+        };
+        *now = Some((token, version, types.identity(), codes.identity(), families.identity(), Arc::clone(&made)));
         made
     }
 
@@ -1787,27 +1925,149 @@ impl Derived {
         if let Ok(mut roofs) = self.roof_bounds.lock() {
             *roofs = None;
         }
+        if let Ok(mut water) = self.water.lock() {
+            *water = None;
+        }
         if let Ok(mut lines) = self.fascia_lines.lock() {
             *lines = None;
         }
         if let Ok(mut heights) = self.wall_heights.lock() {
             *heights = None;
         }
+        if let Ok(mut weave) = self.weave.lock() {
+            *weave = None;
+        }
     }
 
-    /// A toposolid's whole top, kept by `key` (what it is made of), or made by `make` and kept.
-    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> Arc<Vec<crate::site::topo::Piece>> {
-        if let Ok(kept) = self.tops.lock()
-            && let Some(top) = kept.get(&key)
-        {
-            return Arc::clone(top);
+    /// What is kept of `m`'s weave, of `m` as it is now, given to `f`; none if another thread broke it.
+    fn weaving<T>(&self, m: &crate::model::Model, f: impl FnOnce(&mut KeptWeave) -> T) -> Option<T> {
+        let mut now = self.weave.lock().ok()?;
+        let of = m.elements.state();
+        let is = |k: &KeptWeave| k.of == of && k.types.is_of(&m.types) && k.families.is_of(&m.families) && k.materials.is_of(&m.materials);
+        if !now.as_ref().is_some_and(is) {
+            *now = Some(KeptWeave {
+                of,
+                types: m.types.identity(),
+                families: m.families.identity(),
+                materials: m.materials.identity(),
+                near: None,
+                skins: HashMap::new(),
+                triangles: 0,
+                changes: HashMap::new(),
+            });
+        }
+        now.as_mut().map(f)
+    }
+
+    /// Where the elements that cut each other by material are.
+    pub(crate) fn near(&self, m: &crate::model::Model) -> Arc<crate::view3d::weave::Near> {
+        if let Some(Some(near)) = self.weaving(m, |k| k.near.clone()) {
+            return near;
+        }
+        let made = Arc::new(crate::view3d::weave::Near::of(m));
+        self.weaving(m, |k| k.near = Some(Arc::clone(&made)));
+        made
+    }
+
+    /// The skins of the element and the view `key` says, made by `make` where none are kept.
+    pub(crate) fn skins(
+        &self,
+        m: &crate::model::Model,
+        key: (Id, u64),
+        make: impl FnOnce() -> Vec<crate::view3d::weave::Skin>,
+    ) -> Arc<Vec<crate::view3d::weave::Skin>> {
+        if let Some(Some(skins)) = self.weaving(m, |k| k.skins.get(&key).cloned()) {
+            return skins;
+        }
+        // Out of the lock: making one asks this model for other things it keeps.
+        let made = Arc::new(make());
+        let n = made.iter().map(|s| s.tris.len()).sum::<usize>();
+        self.weaving(m, |k| {
+            if k.triangles + n > crate::view3d::weave::KEPT_TRIANGLES {
+                k.skins.clear();
+                k.triangles = 0;
+            }
+            if k.skins.insert(key, Arc::clone(&made)).is_none() {
+                k.triangles += n;
+            }
+        });
+        made
+    }
+
+    /// What element `id`'s layers gain and lose where elements cut each other by material, made by `make` where it isn't kept.
+    pub(crate) fn changes(
+        &self,
+        m: &crate::model::Model,
+        id: Id,
+        make: impl FnOnce() -> crate::view3d::weave::Changes,
+    ) -> Arc<crate::view3d::weave::Changes> {
+        if let Some(Some(changes)) = self.weaving(m, |k| k.changes.get(&id).cloned()) {
+            return changes;
         }
         let made = Arc::new(make());
+        self.weaving(m, |k| k.changes.insert(id, Arc::clone(&made)));
+        made
+    }
+
+    /// Lets go of the tops kept, for a test of what making them takes.
+    #[cfg(test)]
+    pub(crate) fn forget_tops(&self) {
         if let Ok(mut kept) = self.tops.lock() {
-            if kept.len() >= TOPS_KEPT {
+            *kept = Default::default();
+        }
+    }
+
+    /// A toposolid's top, whole or cut, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> crate::site::pieces::Top {
+        if let Ok(mut kept) = self.tops.lock()
+            && let Some(top) = kept.get(key)
+        {
+            return top;
+        }
+        let made: crate::site::pieces::Top = Arc::new(make().into());
+        if let Ok(mut kept) = self.tops.lock() {
+            kept.put(key, Arc::clone(&made), made.len(), TOPS_KEPT, PIECES_KEPT);
+        }
+        made
+    }
+
+    /// A sloped ceiling worked out, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn ceiling(&self, key: Vec<u64>, make: impl FnOnce() -> Result<crate::ceilings::Shape, String>) -> KeptCeiling {
+        if let Ok(kept) = self.ceilings.lock()
+            && let Some(shape) = kept.get(&key)
+        {
+            return shape.clone();
+        }
+        let made = make().map(Arc::new);
+        if let Ok(mut kept) = self.ceilings.lock() {
+            if kept.len() >= CEILINGS_KEPT {
                 kept.clear();
             }
-            kept.insert(key, Arc::clone(&made));
+            kept.insert(key, made.clone());
+        }
+        made
+    }
+
+    /// The ground under toposolid `id`, kept while `made_of` (the toposolids and the levels as they are) is the same, or made by
+    /// `make` and kept.
+    pub(crate) fn ground(
+        &self,
+        id: Id,
+        made_of: Vec<(Id, crate::ids::Revision)>,
+        make: impl FnOnce() -> crate::site::ground::Ground,
+    ) -> Arc<crate::site::ground::Ground> {
+        if let Ok(kept) = self.grounds.lock()
+            && let Some((of, ground)) = kept.get(&id)
+            && *of == made_of
+        {
+            return Arc::clone(ground);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.grounds.lock() {
+            if kept.len() >= GROUNDS_KEPT {
+                kept.clear();
+            }
+            kept.insert(id, (made_of, Arc::clone(&made)));
         }
         made
     }
@@ -1831,34 +2091,28 @@ impl Derived {
 
     /// A shaped top's triangulation in plan, kept by `key` (what it is made of there), or made by `make` and kept.
     pub(crate) fn top_plan(&self, key: u64, make: impl FnOnce() -> Result<crate::triangulation::Triangulation, String>) -> KeptPlan {
-        if let Ok(kept) = self.top_plans.lock()
-            && let Some(plan) = kept.get(&key)
+        if let Ok(mut kept) = self.top_plans.lock()
+            && let Some(kept) = kept.get(key)
         {
-            return Arc::clone(plan);
+            return kept;
         }
         let made = Arc::new(make());
         if let Ok(mut kept) = self.top_plans.lock() {
-            if kept.len() >= TOPS_KEPT {
-                kept.clear();
-            }
-            kept.insert(key, Arc::clone(&made));
+            kept.put(key, Arc::clone(&made), made.as_ref().as_ref().map_or(1, |t| t.triangles.len()), TOPS_KEPT, PIECES_KEPT);
         }
         made
     }
 
     /// A shaped top's planes, kept by `key` (all it is made of), or made by `make` and kept.
     pub(crate) fn planes(&self, key: u64, make: impl FnOnce() -> Result<Vec<crate::model::Slope>, String>) -> KeptPlanes {
-        if let Ok(kept) = self.planes.lock()
-            && let Some(planes) = kept.get(&key)
+        if let Ok(mut kept) = self.planes.lock()
+            && let Some(kept) = kept.get(key)
         {
-            return Arc::clone(planes);
+            return kept;
         }
         let made = Arc::new(make());
         if let Ok(mut kept) = self.planes.lock() {
-            if kept.len() >= TOPS_KEPT {
-                kept.clear();
-            }
-            kept.insert(key, Arc::clone(&made));
+            kept.put(key, Arc::clone(&made), made.as_ref().as_ref().map_or(1, Vec::len), TOPS_KEPT, PIECES_KEPT);
         }
         made
     }
@@ -1925,6 +2179,16 @@ impl Derived {
         make: impl FnOnce() -> crate::family::elevation::FacingLines,
     ) -> Arc<crate::family::elevation::FacingLines> {
         kept_lines(&self.facing_lines, families, key, make, |lines| lines.bytes() + key_text(key))
+    }
+
+    /// The parts of shape `key` a dimension may measure to, in its own axes, as [`Derived::model_lines`] keeps its model lines.
+    pub(crate) fn family_parts(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> crate::family_parts::Parts,
+    ) -> Arc<crate::family_parts::Parts> {
+        kept_lines(&self.family_parts, families, key, make, |parts| parts.bytes() + key_text(key))
     }
 
     /// What a plan cuts of column shape `key` in its own axes, of families `families`: kept, or made by `make` and kept, as
@@ -2002,17 +2266,34 @@ impl Derived {
     }
 }
 
+impl Derived {
+    /// A copy that keeps shaped tops to itself: for shapes tried and let go, whose hundreds would push what is kept of the
+    /// model's own out.
+    pub(crate) fn aside(&self) -> Derived {
+        Derived {
+            tops: Default::default(),
+            top_plans: Default::default(),
+            planes: Default::default(),
+            nets: Default::default(),
+            ..self.clone()
+        }
+    }
+}
+
 impl Clone for Derived {
     /// For the model's copy: what it starts from, this one's lookup. It is the copy's to bring up to date, if its elements
     /// were cloned from the elements this lookup is of, as they were then.
     fn clone(&self) -> Derived {
         Derived {
+            water: Mutex::new(None),
             now: Mutex::new(None),
             parent: self.current(),
             shafts: Mutex::new(None),
             flows: Mutex::new(None),
             index: Mutex::new(None),
             parent_index: Mutex::new(self.index.lock().ok().and_then(|i| i.clone())),
+            ports: Mutex::new(None),
+            parent_ports: Mutex::new(self.ports.lock().ok().and_then(|i| i.clone())),
             model_box: Mutex::new(None),
             plans: Mutex::new(None),
             outlines: Mutex::new(None),
@@ -2031,11 +2312,13 @@ impl Clone for Derived {
             made_shapes: Arc::clone(&self.made_shapes),
             model_lines: Arc::clone(&self.model_lines),
             facing_lines: Arc::clone(&self.facing_lines),
+            family_parts: Arc::clone(&self.family_parts),
             column_cuts: Arc::clone(&self.column_cuts),
             component_index: self.component_index.clone(),
             schedule_rows: Arc::clone(&self.schedule_rows),
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
+            grounds: Arc::clone(&self.grounds),
             top_plans: Arc::clone(&self.top_plans),
             planes: Arc::clone(&self.planes),
             nets: Arc::clone(&self.nets),
@@ -2044,9 +2327,11 @@ impl Clone for Derived {
             fascia_lines: Mutex::new(None),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
+            ceilings: Arc::clone(&self.ceilings),
             grooved: Arc::clone(&self.grooved),
             treads: Arc::clone(&self.treads),
             roofs: Arc::clone(&self.roofs),
+            weave: Mutex::new(None),
         }
     }
 }

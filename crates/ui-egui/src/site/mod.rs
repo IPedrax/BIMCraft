@@ -11,6 +11,8 @@ mod excavate;
 pub(crate) mod flat;
 mod hardscape;
 mod in3d;
+mod irrigation;
+mod irrigation_check;
 mod landscape;
 pub(crate) mod limits;
 mod map;
@@ -144,6 +146,10 @@ pub(crate) struct Site {
     subdivide_offset: f64,
     /// The Landscape panel's boxes.
     landscape: landscape::Landscape,
+    /// The Irrigation Pipe tool's Follow Ground and Depth.
+    pub(crate) irrigation: irrigation::IrrigationOptions,
+    /// The Irrigation Check box.
+    pub(crate) irrigation_check: Option<irrigation_check::CheckBox>,
     /// The contour label line Tab picked on the toposolid selected alone: the toposolid and the line's place in its
     /// `labels`. Delete takes that line away, never the toposolid.
     pub(crate) label_picked: Option<(Id, usize)>,
@@ -763,5 +769,6 @@ impl BimApp {
         self.flat_contours_window(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);
+        self.irrigation_check_window(ctx);
     }
 }

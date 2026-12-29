@@ -995,7 +995,7 @@ impl Welder {
 
 /// Boxes `[x0, y0, x1, y1]` in a tree (halved again and again along their longer side, a few to a leaf), to find which
 /// overlap which, and which hold a point, without trying them all.
-struct Boxes {
+pub(crate) struct Boxes {
     /// The boxes in the order the leaves hold them, so that looking through a leaf is looking through a stretch of memory.
     packed: Vec<[f64; 4]>,
     /// Each packed box's place in the boxes given.
@@ -1019,7 +1019,7 @@ fn overlap(a: &[f64; 4], b: &[f64; 4]) -> bool {
 }
 
 impl Boxes {
-    fn new(boxes: Vec<[f64; 4]>) -> Boxes {
+    pub(crate) fn new(boxes: Vec<[f64; 4]>) -> Boxes {
         let mut order: Vec<usize> = (0..boxes.len()).collect();
         let mut nodes = Vec::new();
         if !boxes.is_empty() {
@@ -1051,7 +1051,7 @@ impl Boxes {
 
     /// Calls `f(i, j)` for each pair of boxes that overlap, once, until it says `false`. Ok(true) when all were looked at,
     /// Ok(false) when `f` stopped it; Err when it took more than [`MAX_WORK`] steps, `work` counting them.
-    fn pairs(&self, work: &mut usize, mut f: impl FnMut(usize, usize) -> bool) -> Result<bool, ()> {
+    pub(crate) fn pairs(&self, work: &mut usize, mut f: impl FnMut(usize, usize) -> bool) -> Result<bool, ()> {
         let mut stack = if self.nodes.is_empty() { Vec::new() } else { vec![(0, 0)] };
         while let Some((a, b)) = stack.pop() {
             *work += 1;
@@ -2398,10 +2398,15 @@ mod hostile_tests {
     fn a_sketch_kept_with_too_many_pieces_is_refused_by_the_model_as_the_command_refuses_it() {
         let mut s = Session::new();
         let f = s.execute("floor", &json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]})).unwrap()["id"].clone();
+        // A test holds the incremental check to the whole model's after each command, which solves the library's families'
+        // sketches (a fitting's swept path): what that takes is not the refusal's.
+        let before = super::SPENT.with(std::cell::Cell::get);
+        assert_eq!(s.model.check(), Ok(()));
+        let whole = super::SPENT.with(std::cell::Cell::get) - before;
         let (r, steps) = timed(&mut s, "modify", &json!({"id": f, "sketch": circles(100, 1.0e6, 1000.0)}));
         assert!(r.unwrap_err().contains("straight pieces"));
-        // Those of the starter gutters' profiles, which the check works out, and none of the circles'.
-        assert!(steps <= 10_000, "{steps} steps");
+        // Those of the whole model's check (the starter gutters' profiles among them), and none of the circles'.
+        assert!(steps <= 1_000 + whole, "{steps} steps, {whole} of them the whole model's check");
     }
 
     #[test]

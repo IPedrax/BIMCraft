@@ -39,6 +39,7 @@ mod imperial;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
+pub mod linework;
 pub mod nested;
 pub mod options;
 mod origin;
@@ -101,6 +102,8 @@ pub use planes::{
     CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DATUMS, Face, Frame, MAX_LINES, MAX_PLANES, ModelLine, PlaneRef, Planes, REF_LEVEL, RefLine,
     RefPlane, Reference, datums,
 };
+pub use planes::{keep_planes, keep_ref_lines};
+pub use sketch::keep_forms;
 
 /// What a family is: how IFC names its components; a door or a window is hosted in a wall, which
 /// its `Width` and `Height` open.
@@ -118,6 +121,18 @@ pub enum Category {
     PipeFitting,
     /// A valve, a cleanout.
     PipeAccessory,
+    /// An elbow, a tee, a transition: what joins ducts.
+    #[serde(rename = "ductfitting")]
+    DuctFitting,
+    /// A damper, a duct silencer.
+    #[serde(rename = "ductaccessory")]
+    DuctAccessory,
+    /// A cable tray's bend, tee or cross.
+    #[serde(rename = "cabletrayfitting")]
+    CableTrayFitting,
+    /// A conduit's bend, tee or box.
+    #[serde(rename = "conduitfitting")]
+    ConduitFitting,
     /// A distribution board.
     Equipment,
     /// A power outlet (tomada).
@@ -164,6 +179,13 @@ pub enum Category {
     FireAlarm,
     /// What gives a drawing its scale and is no part of the building: a car, a bicycle.
     Entourage,
+    /// An irrigation sprinkler: a spray, a rotor, an impact head, a bubbler or a drip emitter, its arc and radius instance
+    /// values ([irrigation](../../../docs/areas/irrigation.md)).
+    #[serde(rename = "irrigationsprinkler")]
+    IrrigationSprinkler,
+    /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
+    #[serde(rename = "irrigationvalve")]
+    IrrigationValve,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -194,12 +216,16 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them; not a column's, whose products an import reads as columns.
-    pub const PLACED: [Category; 19] = [
+    pub const PLACED: [Category; 25] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
         Category::PipeFitting,
         Category::PipeAccessory,
+        Category::DuctFitting,
+        Category::DuctAccessory,
+        Category::CableTrayFitting,
+        Category::ConduitFitting,
         Category::Equipment,
         Category::Outlet,
         Category::Switch,
@@ -214,6 +240,8 @@ impl Category {
         Category::Rack,
         Category::Planting,
         Category::Site,
+        Category::IrrigationSprinkler,
+        Category::IrrigationValve,
     ];
 
     /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
@@ -247,7 +275,25 @@ impl Category {
                 | Category::Beam
                 | Category::PipeFitting
                 | Category::PipeAccessory
+                | Category::DuctFitting
+                | Category::DuctAccessory
+                | Category::CableTrayFitting
+                | Category::ConduitFitting
+                | Category::IrrigationValve
         )
+    }
+
+    /// The carrier whose runs a family of it joins or sits in, for a fitting's or an accessory's: its connectors take their
+    /// run's domain, and a network goes through it.
+    pub fn fitting_of(self) -> Option<crate::routing::Carrier> {
+        use crate::routing::Carrier;
+        match self {
+            Category::PipeFitting | Category::PipeAccessory | Category::IrrigationValve => Some(Carrier::Pipe),
+            Category::DuctFitting | Category::DuctAccessory => Some(Carrier::Duct),
+            Category::CableTrayFitting => Some(Carrier::CableTray),
+            Category::ConduitFitting => Some(Carrier::Conduit),
+            _ => None,
+        }
     }
 
     /// How IFC writes a component of it: the product's class, its predefined type, and the object type a proxy carries where
@@ -260,6 +306,12 @@ impl Category {
             Category::Drain => ("IFCWASTETERMINAL", ".FLOORTRAP.", None),
             Category::PipeFitting => ("IFCPIPEFITTING", OPEN, None),
             Category::PipeAccessory => ("IFCVALVE", OPEN, None),
+            Category::DuctFitting => ("IFCDUCTFITTING", OPEN, None),
+            // A duct's accessory is most often a damper; IFC4 has a class for each kind (a silencer, a filter), none for all.
+            Category::DuctAccessory => ("IFCDAMPER", OPEN, None),
+            Category::CableTrayFitting => ("IFCCABLECARRIERFITTING", OPEN, None),
+            // IFC4 writes a conduit's fittings as a tray's, cable carrier fittings: the object type tells them apart.
+            Category::ConduitFitting => ("IFCCABLECARRIERFITTING", ".USERDEFINED.", Some("ConduitFitting")),
             Category::Equipment => ("IFCELECTRICDISTRIBUTIONBOARD", ".DISTRIBUTIONBOARD.", None),
             Category::Outlet => ("IFCOUTLET", ".POWEROUTLET.", None),
             Category::Switch => ("IFCSWITCHINGDEVICE", ".TOGGLESWITCH.", None),
@@ -284,6 +336,10 @@ impl Category {
             Category::FireProtection => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("FireProtection")),
             Category::FireAlarm => ("IFCSENSOR", OPEN, None),
             Category::Entourage => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("Entourage")),
+            // IFC4 has no irrigation head: a flow terminal (a class with no predefined type) of an object type a reader can
+            // filter on; a valve is a valve, told from a pipe accessory by its object type.
+            Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
+            Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
@@ -307,12 +363,35 @@ impl Category {
                 ("urinal", ".URINAL."),
             ],
             Category::Drain => &[("floor_drain", ".FLOORTRAP."), ("floor_waste", ".FLOORWASTE."), ("roof_drain", ".ROOFDRAIN.")],
-            Category::PipeFitting => &[
+            // A pipe's and a duct's fittings share IFC4's predefined types.
+            Category::PipeFitting | Category::DuctFitting => &[
                 ("bend", ".BEND."),
                 ("tee", ".JUNCTION."),
+                ("wye", ".JUNCTION."),
                 ("cross", ".JUNCTION."),
                 ("transition", ".TRANSITION."),
                 ("coupling", ".CONNECTOR."),
+                ("cap", ".EXIT."),
+                ("tap", ".JUNCTION."),
+            ],
+            // A cable carrier fitting's: IFC4 has a tee and a cross of its own, and calls a transition a reducer; it has no
+            // coupling and no cap, which go out as NOTDEFINED (read back as the first of them, a coupling).
+            Category::CableTrayFitting | Category::ConduitFitting => &[
+                ("bend", ".BEND."),
+                ("tee", ".TEE."),
+                ("wye", ".TEE."),
+                ("cross", ".CROSS."),
+                ("transition", ".REDUCER."),
+                ("coupling", ".NOTDEFINED."),
+                ("cap", ".NOTDEFINED."),
+            ],
+            Category::IrrigationSprinkler => &[("spray", ""), ("rotor", ""), ("impact", ""), ("bubbler", ""), ("drip_emitter", "")],
+            Category::IrrigationValve => &[
+                ("zone_valve", ".ISOLATING."),
+                ("master_valve", ".SAFETYCUTOFF."),
+                ("valve_box", ".USERDEFINED."),
+                ("quick_coupler", ".DRAWOFFCOCK."),
+                ("backflow", ".DOUBLECHECK."),
             ],
             _ => &[],
         }
@@ -814,7 +893,7 @@ pub enum VAlign {
 }
 
 /// A Filled Region or a Masking Region of a family: the project's filled region in the family's axes. Its `sketch` is lines
-/// drawn as a project region's sketch is (lines, arcs and circles, each a part with an id and a GUID), whose numbers may be
+/// drawn as a project region's sketch is (lines, arcs, circles and curves, each a part with an id and a GUID), whose numbers may be
 /// formulas of the family's parameters (a tag's box as wide as its `Width`); read for a type, they are the project's sketch
 /// lines, closed into an outline with its holes, an island in a hole an outline again, by the project's [`crate::sketch::solve`],
 /// and drawn as a drafting filled region is ([`Fill::shape`]). The filled region type supplies its patterns, colours and
@@ -1185,7 +1264,7 @@ impl SnapShape {
                 SnapShape::Curve(Curve::Poly { points: points.iter().map(|p| f(*p)).collect(), arcs: arcs.clone(), closed: *closed })
             }
             SnapShape::Curve(Curve::Circle { centre, radius }) => SnapShape::Curve(Curve::Circle { centre: f(*centre), radius: *radius }),
-            SnapShape::Curve(c) => SnapShape::Curve(c.clone()),
+            SnapShape::Curve(c) => SnapShape::Curve(c.map(f)),
         }
     }
 }
@@ -1232,8 +1311,9 @@ impl Mark {
 }
 
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; a line or an arc on an upright
-/// `host` is what its elevations and sections draw instead (`family/elevation.rs`); `visible` (a yes/no parameter, or a formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
+/// through points, an `arc`, a `curve` (an ellipse or a spline), a `text` label, a `dot`, a solid disc, or a `fill`, a filled
+/// area; a line, an arc or a curve on an upright `host` is what its elevations and sections draw instead
+/// (`family/elevation.rs`); `visible` (a yes/no parameter, or a formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
 /// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1250,11 +1330,14 @@ pub struct Symbol {
     pub line: Vec<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc: Option<Curve>,
+    /// An ellipse or a spline ([`linework`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<Box<linework::SymbolCurve>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<Label>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dot: Option<Circle>,
-    /// A filled area; none for a line, an arc, a text or a dot.
+    /// A filled area; none for a line, an arc, a curve, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
     /// The revisions of the sheet a title block is on, in a table; none for any other symbol.
@@ -1264,7 +1347,7 @@ pub struct Symbol {
     /// ([`crate::flips`]). It reads `visible` alone of the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip: Option<crate::flips::FlipArrow>,
-    /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
+    /// The project's line style its line, arc or curve is drawn in; none, `Thin Lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1314,6 +1397,18 @@ impl ConnectorKind {
     /// Whether it joins a run (a pipe, a duct, a cable tray or a conduit), so it faces a way and has a section.
     pub fn routed(self) -> bool {
         matches!(self, ConnectorKind::Pipe | ConnectorKind::Duct | ConnectorKind::Tray | ConnectorKind::Conduit)
+    }
+
+    /// The carrier whose run it joins: a pipe's, a duct's, a tray's or a conduit's; none for the others.
+    pub fn carrier(self) -> Option<crate::routing::Carrier> {
+        use crate::routing::Carrier;
+        match self {
+            ConnectorKind::Pipe => Some(Carrier::Pipe),
+            ConnectorKind::Duct => Some(Carrier::Duct),
+            ConnectorKind::Tray => Some(Carrier::CableTray),
+            ConnectorKind::Conduit => Some(Carrier::Conduit),
+            _ => None,
+        }
     }
 
     /// Its connector's word, as a file spells it.
@@ -1971,6 +2066,10 @@ pub struct Family {
     /// Family Editor's drawing of it, never a project's, and never kept in a file.
     #[serde(skip)]
     pub show_drawn: bool,
+    /// A fitting family's contract with the solver ([`crate::routing::contract`]): which carrier's fitting it is, which
+    /// part, and the parameters its angle and its connectors' sizes are set by; none for any other family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::FittingRole>,
 }
 
 impl Default for Family {
@@ -2022,6 +2121,7 @@ impl Default for Family {
             arrays: Vec::new(),
             samples: false,
             show_drawn: false,
+            routing: None,
         }
     }
 }
@@ -3073,6 +3173,7 @@ impl Family {
             if let Some(a) = &mut sym.arc {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
             }
+            sym.curve.iter_mut().flat_map(|c| c.exprs_mut()).for_each(&mut expr);
             if let Some(l) = &mut sym.text {
                 l.at.iter_mut().chain([&mut l.height]).chain(l.wrap.iter_mut()).chain(l.angle.iter_mut()).for_each(&mut expr);
                 l.value = renamed_in_label(&l.value, old, new);
@@ -3611,6 +3712,7 @@ impl Family {
                 .flatten()
                 .chain(&y.visible)
                 .chain(y.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
+                .chain(y.curve.iter().flat_map(|c| c.exprs()))
                 .chain(label)
                 .chain(dot)
                 .chain(y.fill.iter().flat_map(Fill::exprs))
@@ -3659,6 +3761,7 @@ impl Family {
         self.check_title_block()?;
         self.check_options()?;
         self.check_connectors()?;
+        self.check_routing()?;
         self.check_nested(has_material, chain, total)?;
         // Each formula read once across the types; past what a family may build, refused.
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
@@ -3755,13 +3858,13 @@ impl Family {
             }
             let kind = c.kind.word();
             let domains = || Domain::of(c.kind).iter().map(|d| d.word()).collect::<Vec<_>>().join(", ");
-            match (c.kind.routed(), c.domain) {
-                (false, Some(_)) => {
+            match (c.kind.carrier(), c.domain) {
+                (None, Some(_)) => {
                     return Err(format!(
                         "{who}: a `domain` is a pipe's, a duct's, a tray's or a conduit's connector's, not a {kind} one's"
                     ));
                 }
-                (true, Some(d)) if !Domain::of(c.kind).contains(&d) => {
+                (Some(_), Some(d)) if !Domain::of(c.kind).contains(&d) => {
                     return Err(format!("{who}: a {kind} connector's domain is one of {}, not {}", domains(), d.word()));
                 }
                 _ => {}
@@ -3790,17 +3893,21 @@ impl Family {
                     return Err(format!("{who}: only a power connector carries a load; leave `load_va` out"));
                 }
             }
-            if c.kind.routed() {
-                // A fitting's or a valve's takes the domain of the pipe it joins, as its system is the pipe's. A tray's and a
-                // conduit's may carry none: a tray carries power and data side by side.
-                let pipe = c.kind == ConnectorKind::Pipe;
-                let fitting = pipe && matches!(self.category, Category::PipeFitting | Category::PipeAccessory);
-                if c.domain.is_none() && (pipe || c.kind == ConnectorKind::Duct) && !fitting {
-                    let but = if pipe { " (only a pipe fitting's or accessory's takes its pipe's)" } else { "" };
-                    return Err(format!("{who}: a {kind} connector needs its `domain`: {}{but}", domains()));
+            if let Some(carrier) = c.kind.carrier() {
+                // A fitting's or an accessory's takes the domain of the run it joins, as its system is the run's. A tray's
+                // and a conduit's may carry none: a tray carries power and data side by side.
+                let run = carrier.noun();
+                if c.domain.is_none()
+                    && matches!(c.kind, ConnectorKind::Pipe | ConnectorKind::Duct)
+                    && self.category.fitting_of() != Some(carrier)
+                {
+                    return Err(format!(
+                        "{who}: a {kind} connector needs its `domain`: {} (only a {run} fitting's or accessory's takes its {run}'s)",
+                        domains()
+                    ));
                 }
                 if c.direction.is_none() {
-                    return Err(format!("{who}: a {kind} connector needs its `direction`, the way the {kind} leaves it"));
+                    return Err(format!("{who}: a {kind} connector needs its `direction`, the way the {run} leaves it"));
                 }
                 match c.shape.unwrap_or_default() {
                     ConnectorShape::Round => {
@@ -3861,10 +3968,21 @@ impl Family {
 
     /// Its connectors, worked out for type `type_name` and a component's `instance` values.
     pub fn connector_values(&self, type_name: &str, instance: &BTreeMap<String, Value>) -> Result<Vec<ConnectorValues>, String> {
+        self.connector_values_seeded(type_name, instance, &BTreeMap::new())
+    }
+
+    /// [`Family::connector_values`], with `seeds` taken as some of its parameters' values over its type's and the instance's
+    /// ([`Family::values_seeded`]): what the fitting contract's check and the solver set a fitting's sizes and angle by.
+    pub fn connector_values_seeded(
+        &self,
+        type_name: &str,
+        instance: &BTreeMap<String, Value>,
+        seeds: &BTreeMap<String, Val>,
+    ) -> Result<Vec<ConnectorValues>, String> {
         if self.connectors.is_empty() {
             return Ok(Vec::new());
         }
-        let values = self.values(type_name, instance)?;
+        let values = self.values_seeded(type_name, instance, DEFAULT_WALL, seeds)?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
         for (i, c) in self.connectors.iter().enumerate() {
@@ -4118,6 +4236,11 @@ impl Family {
                         vec![SnapShape::Curve(Curve::arc(at(from), at(to), to - from))]
                     }
                 }
+                // An ellipse or a spline as itself: its axes' ends, its centre and its points.
+                Some(_) if let Some(c) = &sym.curve => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    vec![SnapShape::Curve(c.curve(&mut n)?)]
+                }
                 Some((mark, ..)) => {
                     let mut shapes = of_mark(&mark);
                     // An annotation family's text of a box given both ways: its sides and corners, as a rectangle's.
@@ -4203,18 +4326,7 @@ impl Family {
     ) -> Result<Option<Tagged>, String> {
         let Some(sym) = self.symbols.get(i) else { return Ok(None) };
         let said = |e: String| format!("symbol {}: {e}", i + 1);
-        let ways = usize::from(!sym.line.is_empty())
-            + usize::from(sym.arc.is_some())
-            + usize::from(sym.text.is_some())
-            + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some())
-            + usize::from(sym.revisions.is_some())
-            + usize::from(sym.flip.is_some());
-        if ways != 1 || sym.line.len() > MAX_PROFILE {
-            return Err(said(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot`, a `fill`, its `revisions` or a `flip`, one of them"
-            )));
-        }
+        sym.check_kind().map_err(said)?;
         // A flip arrow is drawn where it is placed, the Family Editor, at every detail level, and in no project's plan.
         if let Some(a) = &sym.flip {
             let shown = match &sym.visible {
@@ -4281,6 +4393,7 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
+        pts.extend(sym.curve_points(&mut n).map_err(|e| if e.starts_with("symbol ") { e } else { said(e) })?);
         Ok(Some((Mark::Line { pts, style: sym.style.clone() }, sub, color)))
     }
 
@@ -5435,9 +5548,11 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     ));
     families.extend(hosted_library(language));
     families.extend(crate::fixtures::library(language));
+    families.extend(crate::routing::starters::library(language));
     families.extend(crate::plants::generic::library(language));
     families.push(crate::fascia::starters::family(language));
     families.extend(crate::gutter::starters::library(language));
+    families.extend(crate::irrigation::starters::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }
 

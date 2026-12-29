@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use super::faces::FormFace;
 use super::forms::{self, FormKind, MAX_RING};
-use super::sketch::{FormCurve, MAX_SKETCH, chorded};
+use super::sketch::{FormCurve, FormLine, MAX_SKETCH, RawFormLine, chorded};
 use super::*;
 use crate::geom::P2;
 use crate::ids::{Guid, Id};
@@ -47,7 +47,7 @@ pub enum Along {
     Edge(EdgeRef),
     /// A reference line of the family.
     Line(Guid),
-    /// A line, an arc or a circle drawn on a plane of its own, in that plane's axes.
+    /// A line, an arc, a circle, an ellipse or a spline drawn on a plane of its own, in that plane's axes.
     Drawn { on: PlaneRef, curve: FormCurve },
 }
 
@@ -87,23 +87,60 @@ struct RawLeg {
     centre: Option<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     radius: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    radii: Option<[Expr; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    angle: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    span: Option<[Expr; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    control: Option<Vec<[Expr; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    knots: Option<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fit: Option<Vec<[Expr; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_tangent: Option<P2>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    end_tangent: Option<P2>,
+}
+
+impl RawLeg {
+    /// The line it is drawn as, its fields a sketch line's.
+    fn sketched(&mut self) -> RawFormLine {
+        RawFormLine {
+            start: self.start.take(),
+            end: self.end.take(),
+            turn: self.turn.take(),
+            centre: self.centre.take(),
+            radius: self.radius.take(),
+            radii: self.radii.take(),
+            angle: self.angle.take(),
+            span: self.span.take(),
+            control: self.control.take(),
+            knots: self.knots.take(),
+            fit: self.fit.take(),
+            start_tangent: self.start_tangent.take(),
+            end_tangent: self.end_tangent.take(),
+            ..RawFormLine::default()
+        }
+    }
 }
 
 impl TryFrom<RawLeg> for PathLeg {
     type Error = String;
-    fn try_from(r: RawLeg) -> Result<PathLeg, String> {
-        let along = match (r.edge, r.line, r.on, (r.start, r.end, r.turn), (r.centre, r.radius)) {
-            (Some(edge), None, None, (None, None, None), (None, None)) => Along::Edge(edge),
-            (None, Some(line), None, (None, None, None), (None, None)) => Along::Line(line),
-            (None, None, Some(on), (Some(start), Some(end), turn), (None, None)) => {
-                Along::Drawn { on, curve: FormCurve::Line { start, end, turn } }
-            }
-            (None, None, Some(on), (None, None, None), (Some(centre), Some(radius))) => {
-                Along::Drawn { on, curve: FormCurve::Circle { centre, radius } }
+    fn try_from(mut r: RawLeg) -> Result<PathLeg, String> {
+        let drawn = r.sketched();
+        let along = match (r.edge, r.line, r.on) {
+            (Some(edge), None, None) if drawn.is_empty() => Along::Edge(edge),
+            (None, Some(line), None) if drawn.is_empty() => Along::Line(line),
+            (None, None, Some(on)) => {
+                Along::Drawn { on, curve: FormLine::try_from(drawn).map_err(|e| format!("a path's leg drawn `on` a plane: {e}"))?.curve }
             }
             _ => {
                 return Err("a path's leg is an `edge` ({form, between: [face, face]}), a reference `line`, or drawn `on` a plane with \
-                            `start` and `end` (and a `turn` for an arc) or `centre` and `radius`"
+                            a sketch line's fields: `start` and `end` (and a `turn` for an arc), `centre` and `radius`, an ellipse's \
+                            or a spline's"
                     .into());
             }
         };
@@ -118,11 +155,24 @@ impl From<PathLeg> for RawLeg {
             Along::Edge(e) => r.edge = Some(e),
             Along::Line(g) => r.line = Some(g),
             Along::Drawn { on, curve } => {
-                r.on = Some(on);
-                match curve {
-                    FormCurve::Line { start, end, turn } => (r.start, r.end, r.turn) = (Some(start), Some(end), turn),
-                    FormCurve::Circle { centre, radius } => (r.centre, r.radius) = (Some(centre), Some(radius)),
-                }
+                let c = RawFormLine::from(FormLine { id: 0, guid: Guid::default(), curve, axis: false });
+                r = RawLeg {
+                    on: Some(on),
+                    start: c.start,
+                    end: c.end,
+                    turn: c.turn,
+                    centre: c.centre,
+                    radius: c.radius,
+                    radii: c.radii,
+                    angle: c.angle,
+                    span: c.span,
+                    control: c.control,
+                    knots: c.knots,
+                    fit: c.fit,
+                    start_tangent: c.start_tangent,
+                    end_tangent: c.end_tangent,
+                    ..r
+                };
             }
         }
         r
@@ -352,6 +402,9 @@ pub struct Route {
     pub seed: usize,
     /// The profile's y there, square to that segment.
     pub up: P3,
+    /// The way an open sketched path runs at its two ends, where that is its line's own: an arc's tangent, not its first
+    /// chord's way. The profile stands square to it there, true to size, so it meets what it joins flush. None, by the chords.
+    pub ends: Option<[P3; 2]>,
 }
 
 /// A leg's points in turn, whether they close, and the way the profile's y wants to go at each segment.
@@ -373,6 +426,7 @@ impl Route {
             at: host.point(path.at, 0.0),
             seed: 0,
             up: host.z,
+            ends: path.ends.map(|e| e.map(|d| host.dir(d))),
         }
     }
 
@@ -456,6 +510,12 @@ impl Route {
             .map(|k| {
                 let before = if self.closed { (k + segs - 1) % segs } else { k.saturating_sub(1) };
                 let after = if self.closed { k } else { k.min(segs - 1) };
+                if let Some([first, last]) = self.ends
+                    && (k == 0 || k == n - 1)
+                {
+                    let y = ups[before];
+                    return Ok(forms::Station { at: p[k], x: cross(if k == 0 { first } else { last }, y), y });
+                }
                 let (d, half) = (ways[before], unit(add(ways[before], ways[after])));
                 let c = half.map_or(0.0, |m| dot(d, m));
                 let (Some(m), true) = (half, c >= 0.05) else {
@@ -583,7 +643,7 @@ fn chained(pieces: Vec<Piece3>) -> Result<Route, String> {
             left -= len;
         }
     }
-    let route = Route { points, closed, legs, faces, at, seed, up: [0.0; 3] };
+    let route = Route { points, closed, legs, faces, at, seed, up: [0.0; 3], ends: None };
     let way = route.ways().get(seed).copied().ok_or("its path has no length")?;
     let up = ups.get(seed).copied().unwrap_or([0.0, 0.0, 1.0]);
     let up = unit(sub(up, mul(way, dot(up, way)))).ok_or("its profile can't stand on its first leg: put another leg first")?;
@@ -842,8 +902,9 @@ impl Family {
                 Along::Drawn { on, curve } => {
                     let plane = self.frame(on).map_err(who)?;
                     let line = curve.drawn(&mut |e| number(e, values, read)).map_err(who)?;
-                    let closed = matches!(line, crate::curves::Curve::Circle { .. });
-                    let mut points: Vec<P2> = chorded(&crate::sketch::SketchLine::from(line)).curve.points();
+                    let line = chorded(&crate::sketch::SketchLine::from(line)).curve;
+                    let closed = line.is_closed();
+                    let mut points: Vec<P2> = line.points();
                     if closed && points.len() > 1 && points[0].dist(points[points.len() - 1]) <= 1e-9 {
                         points.pop();
                     }

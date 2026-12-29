@@ -36,18 +36,21 @@ pub enum Frame {
     Section { start: P2, end: P2 },
     /// A sheet: paper millimetres.
     Sheet,
+    /// A drafting view: its own coordinates.
+    Drafting,
     /// A 3D view.
     ThreeD,
 }
 
 impl Frame {
-    /// The frame of view `key` of `m`: a level's plan, a plan view, a section, an elevation, a sheet or a 3D view.
+    /// The frame of view `key` of `m`: a level's plan, a plan view, a section, an elevation, a sheet, a drafting view or a 3D view.
     pub fn of(m: &Model, key: impl crate::model::Key) -> Option<Frame> {
         Some(match m.elements.get(key)? {
             Element::Level(l) => Frame::Plan { level: m.elements.guid(key)?, elevation: l.elevation },
             Element::PlanView(v) => Frame::Plan { level: v.level, elevation: m.elevation(v.level) },
             Element::Section(v) | Element::Elevation(v) => Frame::Section { start: v.start, end: v.end },
             Element::Sheet(_) => Frame::Sheet,
+            Element::DraftingView(_) => Frame::Drafting,
             Element::View3D(_) => Frame::ThreeD,
             _ => return None,
         })
@@ -59,8 +62,14 @@ impl Frame {
             Frame::Plan { .. } => "a plan",
             Frame::Section { .. } => "a section or an elevation",
             Frame::Sheet => "a sheet",
+            Frame::Drafting => "a drafting view",
             Frame::ThreeD => "a 3D view",
         }
+    }
+
+    /// Whether it shows no model: a sheet's, a drafting view's.
+    fn flat(&self) -> bool {
+        matches!(self, Frame::Sheet | Frame::Drafting)
     }
 
     /// A section's direction along its line.
@@ -94,6 +103,12 @@ impl Frame {
             _ => false,
         }
     }
+}
+
+/// Why no model element is pasted into a view of frame `to`, one that shows none.
+fn no_model(to: &Frame) -> String {
+    let there = if matches!(to, Frame::Drafting) { "into a drafting view" } else { "onto a sheet" };
+    format!("model elements can't be pasted {there}: paste them into a plan, a section or a 3D view")
 }
 
 /// Where a clipboard's elements were copied from.
@@ -148,7 +163,12 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
     Ok(match e {
         Element::Level(_) => return Err("a level is added in a section or an elevation, not pasted"),
         Element::Sheet(_) | Element::Viewport(_) => return Err("a sheet and its views are duplicated in the Project Browser"),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) | Element::PlanView(_) => {
+        Element::Schedule(_)
+        | Element::PanelSchedule(_)
+        | Element::RebarDetail(_)
+        | Element::ColumnSchedule(_)
+        | Element::PlanView(_)
+        | Element::DraftingView(_) => {
             return Err("a view is duplicated in the Project Browser");
         }
         Element::View3D(v) if v.camera.is_none() => return Err("a 3D view is duplicated in the Project Browser"),
@@ -159,6 +179,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         Element::Text(_)
         | Element::Annotation(_)
         | Element::Table(_)
+        | Element::GraphicLegend(_)
         | Element::Spot(_)
         | Element::NorthArrow(_)
         | Element::DetailLine(_)
@@ -169,6 +190,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         | Element::Tag(_)
         | Element::Dimension3D(_) => Sort::Annotation,
         Element::CadImport(ci) if ci.view.is_some() => Sort::Annotation,
+        Element::Image(im) if im.view.is_some() => Sort::Annotation,
         _ => Sort::Model,
     })
 }
@@ -178,6 +200,7 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
     match e {
         Element::Dimension3D(d) => Some(d.view),
         Element::CadImport(ci) => ci.view,
+        Element::Image(im) => im.view,
         _ => m.annotation_plan(e),
     }
 }
@@ -197,8 +220,8 @@ fn fits(m: &Model, e: &Element, to: &Frame) -> bool {
     }
 }
 
-/// Element `e`, a view-specific one, drawn in view `view` of frame `frame` instead.
-fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
+/// Element `e`, a view-specific one, drawn in view `view` of frame `frame` instead; `section` is whether it was in a section.
+fn into_view(e: &mut Element, view: Guid, frame: &Frame, section: bool) {
     let plan = |frame: &Frame| match frame {
         Frame::Plan { level, .. } => Some(*level),
         _ => None,
@@ -219,9 +242,15 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
                 ci.level = l;
             }
         }
+        Element::Image(im) => {
+            // From elsewhere into a section it comes in front, where the model doesn't hide it.
+            im.front |= matches!(frame, Frame::Section { .. }) && !section;
+            (im.view, im.level) = (Some(view), plan(frame));
+        }
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
         | Element::Table(crate::table::Table { view: v, .. })
+        | Element::GraphicLegend(crate::table::GraphicLegend { view: v, .. })
         | Element::NorthArrow(crate::model::NorthArrow { view: v, .. })
         | Element::Spot(Spot { view: v, .. })
         | Element::DetailLine(DetailLine { view: v, .. })
@@ -237,7 +266,8 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
 fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     let mut take = BTreeSet::new();
     let mut left_out = Vec::new();
-    for &id in ids {
+    // A valve box brings the valves standing in it.
+    for id in crate::irrigation::boxes::with_valves(m, ids) {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         // A tag on a shared nested instance names an element no file holds: it stays.
         if let Element::Tag(t) = e
@@ -274,6 +304,8 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
             take.insert(id);
         }
     }
+    // A dormer's roof and walls bring the cut under them, as they do copied in place.
+    take.extend(crate::dormer_cut::copied_with(m, take.iter().copied().collect()).unwrap_or_default());
     if take.is_empty() {
         return Err(match left_out.first() {
             Some(why) => format!("nothing to copy: {why}"),
@@ -285,7 +317,20 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
 
 /// Elements `ids` of `m` to the clipboard, copied in view `view` (or none: a plan of their lowest level).
 pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
-    let (take, left_out) = taken(m, ids)?;
+    let (mut take, left_out) = taken(m, ids)?;
+    // A whole run of notes that carry on is copied as one; of a part of a run, each as a note by itself that says what it shows.
+    let mut apart: BTreeMap<Id, Note> = BTreeMap::new();
+    let whole: BTreeSet<Id> =
+        take.iter().copied().filter(|id| crate::text::flow::run_of(m, *id).iter().all(|x| take.contains(x))).collect();
+    take.retain(|id| match m.elements.get(*id) {
+        Some(Element::Text(n)) if n.linked() && !whole.contains(id) => {
+            crate::text::flow::alone(m, n).map(|n| apart.insert(*id, n)).is_some()
+        }
+        _ => true,
+    });
+    if take.is_empty() {
+        return Err("nothing to copy: the note shows none of the text it carries on".into());
+    }
     // What they point at goes too, so a paste knows where a door was in its wall, and the levels, so it knows their heights.
     let mut keep: BTreeSet<Id> = take.clone();
     for id in &take {
@@ -332,6 +377,11 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
     };
     let mut clip = m.clone();
     clip.elements.retain(|id, _| keep.contains(id));
+    for (id, n) in apart {
+        if let Some(e) = clip.elements.get_mut(id) {
+            *e = Element::Text(n);
+        }
+    }
     clip.pinned.clear();
     let project = clip.to_json()?;
     let head = serde_json::to_string(&source).map_err(|e| format!("the clipboard couldn't be written: {e}"))?;
@@ -460,7 +510,7 @@ impl Clip {
     pub fn shift_of(&self, id: Id, to: &Frame) -> Option<P2> {
         let e = self.model.elements.get(id)?;
         match sort(e).ok()? {
-            Sort::Model => (!matches!(to, Frame::Sheet)).then_some(P2(0.0, 0.0)),
+            Sort::Model => (!to.flat()).then_some(P2(0.0, 0.0)),
             Sort::Annotation => fits(&self.model, e, to).then(|| self.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(to))),
         }
     }
@@ -547,10 +597,10 @@ pub fn paste(to: &mut Model, clip: &Clip, mode: &Mode, view: Option<Id>) -> Resu
                     Some(l) => (*by, Some(to.level(*l).ok_or_else(|| format!("no level {l}"))?.elevation - base)),
                     None => (*by, None),
                 },
-                Frame::Sheet => (P2(0.0, 0.0), None),
+                Frame::Sheet | Frame::Drafting => (P2(0.0, 0.0), None),
             };
-            if !model.is_empty() && matches!(frame, Frame::Sheet) {
-                return Err("model elements can't be pasted onto a sheet: paste them into a plan, a section or a 3D view".into());
+            if !model.is_empty() && frame.flat() {
+                return Err(no_model(&frame));
             }
             let levels = match dz {
                 Some(dz) => by_height(clip, to, dz),
@@ -564,8 +614,8 @@ pub fn paste(to: &mut Model, clip: &Clip, mode: &Mode, view: Option<Id>) -> Resu
                 Frame::Plan { elevation, .. } => by_height(clip, to, *elevation - base),
                 _ => by_name(clip, to),
             };
-            if !model.is_empty() && matches!(frame, Frame::Sheet) {
-                return Err("model elements can't be pasted onto a sheet: paste them into a plan, a section or a 3D view".into());
+            if !model.is_empty() && frame.flat() {
+                return Err(no_model(&frame));
             }
             let in_place =
                 clip.source.project == to.uid && matches!(&frame, Frame::Plan { level, .. } if Some(*level) == clip.source.level);
@@ -746,6 +796,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 let shift = clip.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(frame)) + t.view_by;
                 let map = model_mo(shift);
                 let mo = crate::commands::Motion { map: &map, slide: Some(shift), mirror: false };
+                let from_e = e;
                 let mut e = match crate::commands::transformed("paste", from, id, &mo, &asked) {
                     Ok(e) => e,
                     Err(why) => {
@@ -753,7 +804,8 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                         continue;
                     }
                 };
-                into_view(&mut e, *view, frame);
+                let was = clip.frame_of(from_e);
+                into_view(&mut e, *view, frame, matches!(was, Some(Frame::Section { .. })));
                 if let (Some(Element::Tag(Tag { note: Some(was), .. })), Element::Tag(Tag { note: Some(now), .. })) =
                     (from.elements.get(id), &mut e)
                 {
@@ -772,6 +824,18 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                             continue;
                         }
                     }
+                }
+                // A picture from a plan, a section or a drafting view onto a sheet, or back, stays as big on paper as that view's scale makes it.
+                if let Element::Image(im) = &mut e {
+                    im.width *= match (was, frame) {
+                        (Some(Frame::Plan { .. } | Frame::Section { .. } | Frame::Drafting), Frame::Sheet) => {
+                            1.0 / view_of(from, from_e).map_or(1.0, |v| crate::graphics::scale_of(from, v))
+                        }
+                        (Some(Frame::Sheet), Frame::Plan { .. } | Frame::Section { .. } | Frame::Drafting) => {
+                            crate::graphics::scale_of(to, *view)
+                        }
+                        _ => 1.0,
+                    };
                 }
                 staged.push((id, e));
             }
@@ -878,6 +942,9 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             joins.retain(&copied);
         }
         crate::fills::lock::copied(&mut e, |g| copied(g).then_some(*g));
+        if let Element::Component(c) = &mut e {
+            c.in_box = c.in_box.filter(|b| copied(&b.of));
+        }
         // Whatever else it points at must be copied with it or be this project's.
         if let Some(g) = e.refs().into_iter().find(|g| !copied(g) && !to.elements.contains_key(*g)) {
             leave(
@@ -904,6 +971,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
     let made = crate::insert::insert(to, &src, &ids)?;
     let pasted: Vec<Id> = ids.iter().filter_map(|id| made.ids.get(id).copied()).collect();
     renumber(to, &pasted);
+    crate::irrigation::boxes::renamed(to, &pasted);
     left_out.extend(made.left_out);
     Ok(Pasted { ids: pasted, left_out })
 }

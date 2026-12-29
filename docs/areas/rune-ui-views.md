@@ -245,6 +245,15 @@ skipped. Enter opens the cursor's row through the same `App::press_row(pick, kin
 keys are taken in `App::browser_key` (on each row and in `ui::on_key` before `finish_tool`) while no manual tool is in hand.
 The search field, an open dialog or a rename keeps Enter. A group's header toggles its fold on Enter too.
 
+**Sheets.** Every sheet row has a disclosure marker and starts folded; `Views::expanded` keeps which sheets are open and
+`Views::toggle_sheet` flips one without opening a view. An open sheet lists its contents from `Model::on_sheet` in order: its
+viewports (the view's own `ViewKind` and name, matching the row in its group), then what is drawn on it in 2D
+(`browser::drawn_on`: its tables, then its notes, symbols, regions and detail lines; not its title block) with a short label. Nested rows are keyed
+`sheet-<id>-viewport-<viewport id>` and `sheet-<id>-elem-<element id>`; a press on a view opens it, on a 2D element selects it.
+A search matches nested rows and shows their sheet open, and an expanded sheet's views join `order` right after their sheet for
+Ctrl and Shift picking. Rebuilding the tree after a deletion drops gone rows and cleans `expanded`; egui's browser lists the
+same rows under each sheet, folded with the sheet's `+`. The keyboard cursor walks the nested rows on screen too.
+
 **The right-click menu**, by `context::browser_items` and `App::act`, the plan's menu's own mechanism: the same `Action` type, `rune_kit`'s `Menu` at the
 point the click came from, one open at a time with the plan's. Over a level's or a plan view's plan: Duplicate, Duplicate with Detailing, Duplicate as
 Dependent (`duplicate_view`, the copy opens); Delete over a plan view, a callout, a 3D view other than `{3D}`, a schedule of the project's and a reinforcement

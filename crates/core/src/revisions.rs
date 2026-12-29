@@ -960,7 +960,8 @@ fn places_revisions(m: &Model, id: Id) -> bool {
             | Element::PlanView(_)
             | Element::Section(_)
             | Element::Elevation(_)
-            | Element::DetailView(_),
+            | Element::DetailView(_)
+            | Element::DraftingView(_),
         ) => true,
         _ => false,
     }

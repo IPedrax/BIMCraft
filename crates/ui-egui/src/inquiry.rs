@@ -6,7 +6,9 @@ use crate::popup::Modal;
 
 use bimcraft_i18n::msg;
 
+use bimcraft_core::geom::P2;
 use bimcraft_core::inquiry::{self, Names};
+use bimcraft_core::model::Id;
 use egui::{Align, Button, Context, Grid, Id as UiId, Label, Layout, RichText, ScrollArea, TextEdit};
 
 use crate::lang::{category, t, tf};
@@ -57,6 +59,28 @@ fn copied(rows: &[Names], column: Option<Column>) -> String {
 }
 
 impl BimApp {
+    /// Selects `ids` and brings the view to them: the plan open, where they are of its level, or the 3D view; from any other view,
+    /// the plan of the level they are on.
+    pub(crate) fn go_to(&mut self, ids: Vec<Id>) {
+        let m = std::sync::Arc::clone(&self.session.model);
+        let around = inquiry::around(&m, &ids);
+        let level = ids.iter().find_map(|id| m.elements.get(*id).and_then(|e| m.level_of(e)).and_then(|l| m.elements.id(l)));
+        self.selection = ids;
+        let Some([lo, hi]) = around else { return };
+        if self.sheet == Sheet::View3D {
+            self.orbit.show(lo, hi);
+            return;
+        }
+        let here = match self.sheet {
+            Sheet::Plan(key) if level.is_none() || m.plan_level(key) == level => Some(key),
+            _ => level,
+        };
+        if let Some(key) = here {
+            self.open_sheet(Sheet::Plan(key));
+            self.canvas.show(key, P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+        }
+    }
+
     /// Manage > Select by ID.
     pub(crate) fn open_select_by_id(&mut self) {
         self.select_by_id = Some(SelectById::default());

@@ -10,6 +10,7 @@ use std::f64::consts::{PI, TAU};
 mod compound;
 mod index;
 pub(crate) mod profile;
+pub(crate) mod run_on;
 pub(crate) mod slant;
 pub mod sweep_ends;
 pub mod sweeps;
@@ -17,7 +18,7 @@ pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall};
+use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, Roof, TOL, Wall};
 
 /// A wall's location line, from its start to its end: straight, or an arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -244,7 +245,8 @@ pub fn centre(m: &Model, w: &Wall) -> f64 {
 
 /// A wall's face across its thickness: its location line, a finish face or a core face. The exterior side is the
 /// one to its left, as [`faces`] says; `Centre` is the line half way through the wall.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Face {
     /// The line half way through the wall ([`centre`]).
     #[default]
@@ -352,6 +354,15 @@ pub fn face_offset(m: &Model, w: &Wall, face: Face) -> Option<f64> {
     }
 }
 
+/// The face of wall `w` a click at `at` takes: the side the cursor is on (the exterior one its left), and on the centre line
+/// itself the exterior where `exterior` says so. `core` takes the core's face rather than the finish's, `flip` the other side.
+pub fn picked_face(m: &Model, w: &Wall, at: P2, exterior: bool, core: bool, flip: bool) -> Face {
+    let off = Axis::of(w).project(at).1 - centre(m, w);
+    let left = if off.abs() <= TOL { exterior } else { off > 0.0 };
+    let face = (if left { Face::ExteriorFinish } else { Face::InteriorFinish }).with_core(core);
+    if flip { face.flipped() } else { face }
+}
+
 /// How far to the left of wall `w`'s location line the line along it that a dimension's `face` names lies: its centre line,
 /// finish faces, core faces and core centre line (a wall with no core falls back to its finish faces and centre line), and
 /// its layers' boundaries, by the layer's GUID in its type. None for a face that isn't a line along a wall (its ends, a
@@ -375,7 +386,9 @@ pub fn reference_offset(m: &Model, w: &Wall, face: crate::model::Face) -> Option
         F::CoreCentre => Ok(core.map_or((ext + int) / 2.0, |c| (c.0 + c.1) / 2.0)),
         F::Layer(g) => layer(g, false),
         F::LayerInside(g) => layer(g, true),
-        F::Start | F::End | F::Across | F::Edge(_) | F::Plane(_) | F::Top | F::Bottom => return None,
+        F::Start | F::End | F::Across | F::Edge(_) | F::Stair(_) | F::Plane(_) | F::Top | F::Bottom | F::Named(_) | F::Solid(_) => {
+            return None;
+        }
     })
 }
 
@@ -948,6 +961,14 @@ pub(crate) fn centre_line_filtered(m: &Model, id: Id, index: Option<&Index>, kee
     line
 }
 
+/// A wall's outline in plan with no wall joined to it: its faces from one end to the other, its ends square.
+pub(crate) fn square_outline(m: &Model, w: &Wall) -> Vec<P2> {
+    let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
+    let mut ring = axis.points(0.0, axis.length(), ext);
+    ring.extend(axis.points(axis.length(), 0.0, int));
+    ring
+}
+
 /// Wall `id`'s outline in plan: its start cap, its exterior face, its end cap and its interior face.
 pub fn outline(m: &Model, id: Id) -> Vec<P2> {
     outline_in(m, id, None)
@@ -1133,8 +1154,12 @@ impl Bound {
             && let Some(Element::Roof(r)) = m.elements.get(rid)
         {
             let regions = m.derived.roof_bound(m, rid, top, || {
+                // A roof that runs into another ends where it meets that one's top. A wall under it that goes on past there keeps
+                // to the plane it would run on in, inside the other roof, rather than stand up through that to a height of its own.
+                let on = (!top && r.join.is_some()).then(|| m.roof_prisms(&Roof { join: None, ..r.clone() }));
                 m.roof_prisms(r)
                     .into_iter()
+                    .chain(on.into_iter().flatten())
                     .flat_map(|(ring, bottom, up)| {
                         let plane = if top { up } else { bottom };
                         convex_pieces(&ring).into_iter().map(move |c| (c, plane))

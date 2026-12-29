@@ -45,6 +45,12 @@ fn app_at(script: &str, step: f32) -> Harness<'static, BimApp> {
     harness(script, step, crate::style::Profile::Rev)
 }
 
+/// The project's library as the Materials window shows it: with the changes that wait for its OK, while it is open.
+fn library<'a>(h: &'a Harness<BimApp>) -> &'a bimcraft_core::model::Model {
+    let app = h.state();
+    app.materials_dialog.as_ref().and_then(|d| d.shown()).unwrap_or(&app.session.model)
+}
+
 /// `app` in a window wide enough for a selected wall's Modify tab: at 1280 its panels fold into lists (Clipboard, Modify, View...),
 /// so the tests that press Rotate, Delete and the like on a selection use this one.
 fn wide(script: &str) -> Harness<'static, BimApp> {
@@ -138,6 +144,10 @@ fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
+    // In a window just resized, a label is where it stood before until the next frame lays it out again.
+    if h.input().screen_rect.is_some_and(|r| r != h.ctx.content_rect()) {
+        h.run();
+    }
     // A dialog is as tall as its window lets it be, so a control may lie below its form's edge: scrolled to, as a user would.
     named_node(h, label).scroll_to_me();
     h.run();
@@ -997,7 +1007,7 @@ fn a_flick_on_a_sheets_view_selects_it_and_does_not_move_it() {
     // New Sheet: the title block picked, the project's first.
     press(&mut h, "OK");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
@@ -1230,6 +1240,27 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
         let s = h.state().screen(p);
         assert!(s.x.is_finite() && s.y.is_finite());
     }
+}
+
+#[test]
+fn a_long_zoom_keeps_the_point_under_the_cursor_on_a_canvas_of_a_fractional_size() {
+    // A display at 125% or 150% leaves the canvas a fraction of a point wide and high.
+    let mut h = harness_in(SAMPLE, 0.25, crate::style::Profile::Rev, [1280.7, 800.7]);
+    let p = P2(8000.0, 3500.0);
+    let at = h.state().screen(p);
+    h.hover_at(at);
+    for dy in [50.0, 50.0, -50.0, -50.0].repeat(5) {
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, dy),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+    }
+    let off = h.state().screen(p) - at;
+    assert!(off.length() < 0.5, "it slid by {off:?}");
 }
 
 #[test]
@@ -2747,7 +2778,8 @@ fn aligned_dimensions_pick_parallel_references_then_place_the_line() {
     let dims = ids(&h, "dimension");
     assert_eq!((dims.len(), field(&h, dims[0], "values")), (1, json!([7800.0])));
     assert_eq!(h.state().tool, Tool::Dimension(DimMode::Aligned, Vec::new()), "the tool stays on for the next one");
-    // A wall across the first isn't picked; centre lines are, where the cursor is on them.
+    // A wall across the first isn't picked; centre lines are, once Prefer names them.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     click(&mut h, P2(0.0, 3000.0));
     click(&mut h, P2(4000.0, 0.0));
     click(&mut h, P2(8000.0, 3000.0));
@@ -3214,7 +3246,7 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     assert_eq!(h.query_all_by_label("A101 - Unnamed").count(), 2, "its entry in the browser, and its tab");
     // Place View offers the views on no sheet yet.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport");
     assert_eq!((vp.len(), field(&h, vp[0], "view")), (1, json!(100000)));
@@ -3237,11 +3269,11 @@ fn place_view_offers_a_schedule_on_every_sheet_but_those_it_is_on() {
         press(h, "Sheet");
         press(h, "OK");
         press(h, "View");
-        press(h, "Place View");
+        press_in_panel(h, "Sheet Composition", "Place View");
     };
     new_sheet(&mut h);
     press(&mut h, "Schedule: Door Schedule");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Door Schedule").is_none(), "it's on this sheet");
     press(&mut h, "Floor Plan: Level 1");
     // On the second sheet the schedule is offered again, the plan not.
@@ -3261,7 +3293,7 @@ fn a_viewport_follows_its_views_scale_until_it_is_given_one() {
     press(&mut h, "OK");
     let sheet = ids(&h, "sheet")[0];
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
     let size = |h: &Harness<BimApp>| field(h, vp, "size");
@@ -3952,7 +3984,7 @@ fn place_view_menu_keeps_long_view_titles_separate_on_the_sheet() {
     press(&mut h, "OK");
     for name in &names {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, &format!("Floor Plan: {name}"));
     }
     let viewports = ids(&h, "viewport");
@@ -3988,14 +4020,14 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     press(&mut h, "OK");
     for view in ["Schedule: Room Schedule", "3D View: {3D}"] {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, view);
     }
     let (schedules, views) = (ids(&h, "schedule"), ids(&h, "view3d"));
     assert_eq!((schedules.len(), views.len(), ids(&h, "viewport").len()), (1, 1, 2));
     // Placed, they're no longer offered.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Room Schedule").is_none() && h.query_by_label("Schedule: Door Schedule").is_some());
     key(&mut h, Key::Escape);
     // A double click on the schedule opens it.
@@ -4686,6 +4718,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
     tool(&mut h, "Component");
     assert!(h.query_by_label("Modify | Place Component").is_some());
     press(&mut h, "Type Selector");
+    // The list holds every family's types: this one lies under its fold.
+    h.get_by_label("Bed: 900 x 2000").scroll_to_me();
+    h.run();
     press(&mut h, "Bed: 900 x 2000");
     // A quarter turn before it goes down, as Revit's Space gives.
     key(&mut h, Key::Space);
@@ -4710,7 +4745,8 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
 
 #[test]
 fn rotate_turns_a_component_about_its_own_point() {
-    let mut h = app(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
+    // Wide: a fixture's Modify tab has its Routing panel (Connect Into) too, which folds Rotate into a list at 1280.
+    let mut h = wide(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
     let c = ids(&h, "component")[0];
     click(&mut h, P2(4000.0, 5670.0));
     assert_eq!(h.state().selection, [c]);
@@ -5213,26 +5249,32 @@ fn dormers_go_where_a_roof_slope_is_clicked() {
 }
 
 #[test]
-fn gable_edge_stands_a_roof_edge_upright_and_slopes_it_again() {
+fn no_slope_and_defines_slope_set_the_roof_edge_clicked() {
     let mut h = app(&format!("{BOX}\nroof {{}}"));
-    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's Gable Edge.
+    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's No Slope.
     click(&mut h, P2(-600.0, 3000.0));
     let roof = ids(&h, "roof")[0];
     assert_eq!(h.state().selection, vec![roof]);
-    press(&mut h, "Gable Edge");
-    // Its east end and its west end, upright; the east one again, sloping.
+    press(&mut h, "No Slope");
+    // Its east end and its west end, twice clicked and still without a slope; the east one, sloping again.
+    click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(-600.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([1, 3]));
+    press(&mut h, "Defines Slope");
     click(&mut h, P2(8600.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([3]));
-    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[roof][..], &Tool::GableEdge), "the roof stays selected");
+    assert_eq!(
+        (h.state().selection.as_slice(), &h.state().tool),
+        (&[roof][..], &Tool::RoofEdge { slopes: true }),
+        "the roof stays selected"
+    );
     // A courtyard's edges are the roof's too, numbered on after the outline's.
     let court = r#"roof {"boundary": [[20000, 0], [30000, 0], [30000, 8000], [20000, 8000]], "courtyards": [[[23000, 3000], [27000, 3000], [27000, 5000], [23000, 5000]]]}"#;
     let mut h = app(&format!("{BOX}\n{court}"));
     click(&mut h, P2(20000.0, 4000.0));
     let roof = ids(&h, "roof")[0];
-    press(&mut h, "Gable Edge");
+    press(&mut h, "No Slope");
     click(&mut h, P2(25000.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([4]));
 }
@@ -5246,25 +5288,25 @@ fn the_materials_window_edits_the_projects_library() {
     // A new one, picked: its cut pattern, then its name.
     press(&mut h, "New");
     press(&mut h, "Custom");
-    assert!(h.state().session.model.materials.contains_key("Material 1"));
+    assert!(library(&h).materials.contains_key("Material 1"));
     h.get_by_role_and_label(Role::ComboBox, "Cut Foreground Pattern").click();
     h.run();
     press(&mut h, "Diagonal");
-    assert_eq!(h.state().session.model.materials["Material 1"].cut, Pattern::Diagonal);
+    assert_eq!(library(&h).materials["Material 1"].cut, Pattern::Diagonal);
     // How see-through it is, on its slider (a click on the slider's track, then its arrow keys).
-    assert_eq!(h.state().session.model.materials["Material 1"].transparency, 0);
+    assert_eq!(library(&h).materials["Material 1"].transparency, 0);
     h.get_by_role_and_label(Role::Slider, "Transparency").focus();
     h.run();
     key(&mut h, Key::ArrowRight);
     key(&mut h, Key::ArrowRight);
-    assert_eq!(h.state().session.model.materials["Material 1"].transparency, 2);
+    assert_eq!(library(&h).materials["Material 1"].transparency, 2);
     type_into(&mut h, "Name", "Oak");
     key(&mut h, Key::Enter);
-    let m = &h.state().session.model.materials;
+    let m = &library(&h).materials;
     assert!(m.contains_key("Oak") && !m.contains_key("Material 1"), "{:?}", m.keys().collect::<Vec<_>>());
     press(&mut h, "Delete");
-    assert!(!h.state().session.model.materials.contains_key("Oak"));
-    press(&mut h, "Close");
+    assert!(!library(&h).materials.contains_key("Oak"));
+    press(&mut h, "Cancel");
     assert!(h.query_by_label("Cut Foreground Pattern").is_none());
 }
 
@@ -5427,8 +5469,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        49,
-        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions and Revision Clouds"
+        58,
+        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
@@ -5581,7 +5623,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::ComboBox, "Comparison");
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
-    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0) }]);
+    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0), group: 0 }]);
     // Only what plans show: those on its sheet, or some by name, and never both.
     let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
     pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
@@ -5612,7 +5654,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(schedule(&h).calculate, bimcraft_core::schedule::Calculate::Exact);
     pick(&mut h, Role::CheckBox, "Calculate with the numbers shown");
     let s = schedule(&h);
-    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true, footer: false }], true));
+    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true, ..Sort::default() }], true));
     press(&mut h, "Close");
     // The view: the room its filter keeps, its cost, and the totals.
     assert!(h.query_by_label("Living").is_some() && h.query_by_label("Kitchen").is_none());
@@ -5624,7 +5666,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     // New Sheet: the title block picked, the project's first.
     press(&mut h, "OK");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Schedule: Room Areas");
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
@@ -8117,7 +8159,7 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Materials");
     // Brick, with its pattern; give it a tile's, of its own size and turned.
     press(&mut h, "Brick");
-    let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
+    let texture = |h: &Harness<BimApp>| library(h).materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     // The form is taller than the dialog's body in this window: its field is brought into view first.
     h.get_by_role_and_label(Role::ComboBox, "Texture").scroll_to_me();
@@ -8137,10 +8179,11 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     assert!(h.state().status.error && texture(&h) == Some(t));
     // Kept in the Favorites, once, whatever it is now.
     pick(&mut h, Role::CheckBox, "Favorite Brick");
+    assert!(!file.exists(), "nothing is kept before OK");
+    press(&mut h, "OK");
     let kept = bimcraft_core::favorites::Favorites::read(&file).unwrap();
     assert_eq!(kept.materials["Brick"].material.texture.as_ref().map(|t| t.angle), Some(45.0));
     // And, from the Favorites window, into the project again, under another name, since it has that one.
-    press(&mut h, "Close");
     press(&mut h, "Favorites");
     press(&mut h, "Add to Project");
     assert_eq!(h.state().session.model.materials["Brick 2"].texture.as_ref().map(|t| t.angle), Some(45.0));
@@ -8189,7 +8232,7 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     }
     h.run();
     // Settings.
-    press(&mut h, "Close");
+    press(&mut h, "Cancel");
     press(&mut h, "File");
     press(&mut h, "Settings");
     h.run();
@@ -8401,6 +8444,7 @@ mod autosave;
 mod browser;
 mod browser_delete;
 mod browser_edit_family;
+mod by_camera;
 mod cad;
 mod camera_marks;
 mod camera_views;
@@ -8416,6 +8460,7 @@ mod codes;
 mod column_families;
 mod column_schedule;
 mod component_paint;
+mod connectors;
 mod contour;
 mod control;
 mod coordinates;
@@ -8423,6 +8468,7 @@ mod coordination;
 mod cowork;
 mod curtain;
 mod curtain_shapes;
+mod dark_sheets;
 mod detail_items;
 mod dialog;
 mod dimensions;
@@ -8430,6 +8476,7 @@ mod dims3d;
 mod display;
 mod dock;
 mod dock_policy;
+mod dormer_cut;
 mod downspout;
 mod draw;
 mod electrical;
@@ -8440,18 +8487,21 @@ mod fascia;
 mod file_extensions;
 mod fills;
 mod filter;
+mod filter_groups;
 mod fonts;
 mod framing;
 mod framing_floors;
 mod framing_members;
 mod framing_roofs;
 mod gpu;
+mod graphic_schedule;
 mod graphics;
 mod groups;
 mod guides;
 mod gutter;
 mod hardscape;
 mod inspector;
+mod irrigation;
 mod join_roofs;
 mod key_tables;
 mod keynotes;
@@ -8479,6 +8529,7 @@ mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
+mod pictures;
 mod plan_fineness;
 mod planting;
 mod plants;
@@ -8509,9 +8560,12 @@ mod revit;
 mod ribbon_fit;
 mod ribbon_tabs;
 mod rooms;
+mod route_draw;
+mod routing;
 mod run_script_shortcut;
 mod scale;
 mod schedgrid;
+mod schedgroups;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
@@ -8544,6 +8598,7 @@ mod texttypes;
 mod themes;
 mod title_block_sheets;
 mod titlebar;
+mod tool_views;
 mod tools;
 mod toposolid;
 mod toposurface;
@@ -8653,6 +8708,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
 }
 
 mod reveals;
+mod ribbon_groups;
 mod roof_menu;
 mod sketch_ribbon;
 mod structure;
@@ -9657,6 +9713,7 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
 mod background_grid;
 mod box_preview;
 mod stair_display;
+mod stair_tools;
 mod tag_drawn;
 
 mod extrusion_properties;
@@ -9670,6 +9727,7 @@ mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
 mod family_code;
+mod family_curves;
 mod family_cut_join;
 mod family_dimensions;
 mod family_document;
@@ -9748,8 +9806,11 @@ mod nested_families;
 mod plan_window;
 mod preview_visibility;
 mod select_instances;
+mod sheet_borders;
 mod sheet_fit;
 
+mod tool_tabs;
+mod topo_perf;
 mod view3d_tools;
 mod window_drag;
 
@@ -10016,7 +10077,8 @@ fn a_dimension_picked_over_a_wall_measures_to_the_line_prefer_names() {
     press(&mut h, "Annotate");
     press(&mut h, "Aligned");
     assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
-    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::WallCentrelines, "Revit's default");
+    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::CoreFaces, "it starts on the framing");
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     // Over the wall, between its lines: its centre line, to the grid.
     click(&mut h, P2(4000.0, 200.0));
     click(&mut h, P2(4000.0, 3000.0));
@@ -10047,8 +10109,9 @@ fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
             seen.push(r.face);
         }
     }
-    // The one a click would take first (the centre line, as Prefer says), then the rest, the core's and layers' among them.
-    assert_eq!(seen.first(), Some(&Face::Centre), "{seen:?}");
+    // The core's face, which Prefer names, is lit before Tab, so the first Tab goes to the nearest of the rest.
+    assert_eq!(h.state().dimension_reference_preview.map(|r| r.face), Some(Face::CoreLeft));
+    assert!(matches!(seen.first(), Some(Face::Centre | Face::Layer(_))), "{seen:?}");
     for f in [Face::Left, Face::Right, Face::CoreLeft, Face::CoreRight, Face::CoreCentre] {
         assert!(seen.contains(&f), "{f:?} in {seen:?}");
     }
@@ -10108,4 +10171,120 @@ fn a_door_taken_down_with_demolish_is_replaced_by_one_placed_where_it_was() {
     assert_eq!(ids(&h, "door").len(), 2);
     let status = h.state().status.clone();
     assert!(status.error && status.text.contains("overlap"), "{status:?}");
+}
+
+/// Edit Slopes: an edge clicked slopes as the Options Bar says, one that slopes is picked, and clicked again stops.
+#[test]
+fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
+    let ceiling = r#"ceiling {"boundary": [[500, 500], [7500, 500], [7500, 5500], [500, 5500]], "offset": 2400}"#;
+    let mut h = app(&format!("{BOX}\n{ceiling}"));
+    let c = ids(&h, "ceiling")[0];
+    h.state_mut().open_sheet(Sheet::Ceiling(100000));
+    h.run();
+    click(&mut h, P2(500.0, 3000.0));
+    assert_eq!(h.state().selection, vec![c]);
+    // From the ribbon, or from its right-click menu.
+    press(&mut h, "Edit Slopes");
+    assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
+    assert!(!h.state().context_items().iter().flatten().any(|i| i.action == Action::EditSlopes), "it is on already");
+    press(&mut h, "Finish");
+    assert_eq!((&h.state().tool, h.state().selection.as_slice()), (&Tool::Modify, &[c][..]), "Finish leaves it, the ceiling selected");
+    assert!(h.state().context_items().iter().flatten().any(|i| i.action == Action::EditSlopes && i.enabled));
+    h.state_mut().act(Action::EditSlopes);
+    h.run();
+    assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
+    // The first click works: the slope is there to begin with.
+    click(&mut h, P2(3000.0, 500.0));
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 0.0, 0.0]), "{}", h.state().status.text);
+    click(&mut h, P2(3000.0, 5500.0));
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 30.0, 0.0]));
+    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[c][..], &Tool::CeilingSlopes(Some(2))), "it stays selected");
+    assert!(painted(&h).iter().filter(|s| *s == "30°").count() >= 2, "each slope is written by its edge");
+    // The picked edge's slope, typed as a pitch.
+    type_into(&mut h, "Slope:", "12/12");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 45.0, 0.0]), "{}", h.state().status.text);
+    type_into(&mut h, "Flat Top At:", "3000");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!((field(&h, c, "flat_at"), field(&h, c, "peak")), (json!(3000.0), json!(3000.0)), "{}", h.state().status.text);
+    assert_eq!(h.state().ceiling_slopes.flat, "3000 mm", "with its unit, as Peak Height beside it");
+    // Picked, the other edge shows its slope; clicked again, it stops sloping.
+    click(&mut h, P2(3000.0, 500.0));
+    assert_eq!((&h.state().tool, h.state().ceiling_slopes.slope.as_str()), (&Tool::CeilingSlopes(Some(0)), "30°"));
+    click(&mut h, P2(3000.0, 500.0));
+    assert_eq!(field(&h, c, "slopes"), json!([0.0, 0.0, 45.0, 0.0]));
+    press(&mut h, "Slope All Edges");
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 30.0, 30.0, 30.0]));
+    press(&mut h, "Make Level");
+    assert_eq!((field(&h, c, "slopes"), field(&h, c, "flat_at")), (Value::Null, Value::Null));
+}
+
+#[test]
+fn a_sloped_ceiling_of_tiles_says_its_grid_is_not_drawn() {
+    let mut h = app(BOX);
+    let s = &mut h.state_mut().session;
+    let square = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    s.execute("type", &json!({"category": "ceiling", "name": "Tiles", "thickness": 20, "grid": 600})).unwrap();
+    let c = s.execute("ceiling", &json!({"boundary": square, "type": "Tiles"})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![c];
+    h.run();
+    assert!(h.query_by_label("Tile Grid Drawn").is_none());
+    h.state_mut().session.execute("modify", &json!({"id": c, "slopes": [30, 0, 30, 0]})).unwrap();
+    h.run();
+    h.get_by_label("Tile Grid Drawn");
+}
+
+/// The slopes' labels of a tray whose slopes are too narrow for them stand on its flat top, off the line round it.
+#[test]
+fn edit_slopes_letters_a_narrow_slope_on_the_flat_top() {
+    let tray =
+        r#"ceiling {"boundary": [[500, 500], [7500, 500], [7500, 5500], [500, 5500]], "offset": 2400, "slopes": 45, "flat_at": 2700}"#;
+    let mut h = app(&format!("{BOX}\n{tray}"));
+    let c = ids(&h, "ceiling")[0];
+    h.state_mut().open_sheet(Sheet::Ceiling(100000));
+    h.run();
+    click(&mut h, P2(500.0, 3000.0));
+    assert_eq!(h.state().selection, vec![c]);
+    press(&mut h, "Edit Slopes");
+    h.run();
+    // Its flat top, 300 mm in from each edge, on the screen.
+    let (a, b) = (h.state().screen(P2(800.0, 5200.0)), h.state().screen(P2(7200.0, 800.0)));
+    let flat = egui::Rect::from_two_pos(a, b);
+    let labels: Vec<egui::Rect> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "45°" => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels.len(), 4);
+    assert!(labels.iter().all(|l| flat.contains_rect(*l)), "{labels:?} in {flat:?}");
+}
+
+/// Edit Slopes on a vault and on a tray in the three looks, and a sloped ceiling's Properties, to look at: run with
+/// `BIMCRAFT_CEILING_SLOPES_UI_DUMP` a folder.
+#[test]
+fn edit_slopes_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_CEILING_SLOPES_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let tray = r#"ceiling {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "offset": 2400, "slopes": 30, "flat_at": 3000}"#;
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(&format!("{BOX}\n{tray}"));
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        h.state_mut().open_sheet(Sheet::Ceiling(100000));
+        h.run();
+        // The edge of its flat top is a line of its own to click.
+        click(&mut h, P2(600.0 / 30f64.to_radians().tan(), 3000.0));
+        assert_eq!(h.state().selection, ids(&h, "ceiling"));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("ceiling-{name}.png"))).unwrap();
+        press(&mut h, "Edit Slopes");
+        click(&mut h, P2(3000.0, 0.0));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("edit-slopes-{name}.png"))).unwrap();
+    }
 }

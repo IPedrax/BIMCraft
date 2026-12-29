@@ -1,7 +1,7 @@
 //! Schedules: one row per element of a category, as a schedule view lists them. Its fields are its
 //! columns: its category's own, the project parameters for it and, for components, doors and windows, their
 //! families' parameters; or calculated, worked out from the others by a formula, as a family's are. Its
-//! filters keep the elements every one of them holds for; its rows sort by its sort fields in turn
+//! filters keep the elements every one of them holds for, or any (`matching.rs`); its rows sort by its sort fields in turn
 //! (a phase by its place in the project's order, not its name) and, grouped, come together into one
 //! row for each set of their values. A multi-category schedule (`MULTI`) lists the elements of several
 //! categories, with the fields they share.
@@ -36,6 +36,9 @@ mod depends;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
+pub mod matching;
+#[cfg(test)]
+mod matching_tests;
 pub(crate) mod rows;
 pub mod snapshot;
 #[cfg(test)]
@@ -650,6 +653,9 @@ pub struct Field {
     /// Its column's heading, when it isn't its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
+    /// A heading over its own, which the columns beside it that say the same share.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
     /// Summed in a totals row under the rows, and over each group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub total: bool,
@@ -794,17 +800,32 @@ pub struct Filter {
     pub op: Op,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub value: Value,
+    /// The group of a schedule's filters it joins (1 to [`MAX_FIELDS`]), none being 0: see [`matching::Match`].
+    #[serde(default, skip_serializing_if = "alone", deserialize_with = "matching::group")]
+    pub group: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Whether a filter is in no group.
+fn alone(group: &u8) -> bool {
+    *group == 0
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sort {
     pub field: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub descending: bool,
-    /// Whether each run of rows that share this field's value (and the sort fields' before it) ends in a row of its totals.
+    /// Whether each run of rows that share this field's value, and those of the sort fields before it, starts under a heading
+    /// that says it ([`groups`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub header: bool,
+    /// Whether each such run ends in a row of its totals.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub footer: bool,
+    /// Whether its heading and its footer say how many elements it is of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub count: bool,
 }
 
 /// The most fields, filters or sort fields a schedule has.
@@ -819,6 +840,8 @@ pub struct Column {
     /// The field's name (not its heading), for conditional formats and named styles.
     pub field: String,
     pub heading: String,
+    /// The heading it shares with the columns beside it, over its own.
+    pub over: Option<String>,
     pub kind: Kind,
     /// The word its heading writes its unit as, where that isn't the unit's own.
     pub unit: Option<String>,
@@ -864,16 +887,8 @@ pub struct Table {
     pub ids: Vec<Vec<Id>>,
     /// Its total fields' sums, each under its column, `null` under the rest; none without one.
     pub totals: Option<Vec<Value>>,
-    /// The rows among `rows`, in order, that are a group's totals ([`Sort::footer`]): each has a label, no elements, and its
-    /// total fields' sums.
-    pub footers: Vec<usize>,
-}
-
-impl Table {
-    /// Whether row `r` is a group's totals, not elements'.
-    pub fn is_footer(&self, r: usize) -> bool {
-        self.footers.binary_search(&r).is_ok()
-    }
+    /// Its groups' headings and footers, in the order they stand down the page.
+    pub bands: Vec<groups::Band>,
 }
 
 /// What a table is of: a schedule element, or one every project has, by its category.
@@ -922,7 +937,7 @@ pub fn builtin(name: Option<&str>, cat: Option<&str>) -> Option<(&'static str, &
 pub fn standard_id(m: &Model, cat: &str) -> Option<Id> {
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
         Some(Element::Schedule(sc)) => {
-            sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
+            sc.graphic.is_none() && sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
         }
         _ => false,
     })
@@ -938,6 +953,7 @@ pub fn named(m: &Model, name: &str) -> Option<Id> {
         return Some(id);
     }
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
+        Some(Element::Schedule(sc)) if sc.graphic.is_some() => false,
         Some(Element::Schedule(sc)) if twin.is_some() => builtin(Some(&sc.name), None) == twin,
         Some(Element::Schedule(sc)) => sc.name == name,
         _ => false,
@@ -1008,6 +1024,34 @@ const PLAN_AREA: Own = (msg!("Plan Area"), Kind::Area, From::Key("plan_area_m2")
 const WIDTH: Own = ("Width", Kind::Length, From::Key("width"));
 const HEIGHT: Own = ("Height", Kind::Length, From::Key("height"));
 const LENGTH: Own = ("Length", Kind::Length, From::Key("length"));
+/// A pipe's, duct's, tray's or conduit's line from joint to joint, where `Length` is between its fittings' connectors.
+const CENTRE_LINE_LENGTH: Own = (msg!("Centre Line Length"), Kind::Length, From::Key("centre_line_length"));
+/// A pipe's or duct's type's insulation.
+const INSULATION_THICKNESS: Own = (ui_msg!("Insulation Thickness"), Kind::Length, From::Key("insulation_thickness"));
+const INSULATION_MATERIAL: Own = (ui_msg!("Insulation Material"), Kind::Text, From::Key("insulation_material"));
+/// A fitting's (`routing::fitting::described`): its part, its size, its angle and its carrier.
+const FITTING: &[Own] = &[
+    ID,
+    FAMILY,
+    TYPE,
+    LEVEL,
+    (msg!("Part"), Kind::Text, From::Key("part")),
+    (msg!("Size"), Kind::Text, From::Key("size")),
+    (msg!("Angle"), Kind::Number, From::Key("angle")),
+    SYSTEM,
+    (msg!("Carrier"), Kind::Text, From::Key("carrier")),
+    COUNT,
+    PHASE_CREATED,
+    PHASE_DEMOLISHED,
+    DESIGN_OPTION,
+];
+/// What an irrigation element is in, by its zone's name.
+const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
+const SPRINKLERS: Own = (msg!("Sprinklers"), Kind::Number, From::Key("sprinklers"));
+const FLOW: Own = (msg!("Flow"), Kind::Number, From::Key("flow_l_min"));
+const PRECIPITATION: Own = (msg!("Precipitation Rate"), Kind::Number, From::Key("precip_mm_h"));
+const VALVE_BOX: Own = (msg!("Valve Box"), Kind::Number, From::Key("box"));
+const MASTER_VALVE: Own = (msg!("Master Valve"), Kind::Number, From::Key("master"));
 const THICKNESS: Own = ("Thickness", Kind::Length, From::Key("thickness"));
 const DEPTH: Own = ("Depth", Kind::Length, From::Key("depth"));
 const SYSTEM: Own = (ui_msg!("System"), Kind::Text, From::Key("system"));
@@ -1500,9 +1544,100 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
+            INSULATION_THICKNESS,
+            INSULATION_MATERIAL,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+        ],
+    ),
+    // An irrigation pipe's: a pipe's, and what a drip line gives and how deep one that follows the ground lies.
+    (
+        "irrigationpipe",
+        6,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            ("Diameter", Kind::Length, From::Key("width")),
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            (msg!("Depth"), Kind::Length, From::Key("follow_depth")),
+            (msg!("Drip Rate"), Kind::Number, From::Key("drip_l_h_per_m")),
+            FLOW,
+            SPRINKLERS,
+            ZONE,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // Sprinklers and irrigation valves: components of their categories, with what the zones say of them (`crate::irrigation::zones`).
+    (
+        "irrigationsprinkler",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            (msg!("Radius"), Kind::Length, From::Key("radius")),
+            (msg!("Arc"), Kind::Number, From::Key("arc")),
+            FLOW,
+            PRECIPITATION,
+            COUNT,
+            (msg!("Pressure"), Kind::Number, From::Key("pressure_kpa")),
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    (
+        "irrigationvalve",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            VALVE_BOX,
+            MASTER_VALVE,
+            SPRINKLERS,
+            FLOW,
+            COUNT,
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // A row for each irrigation zone, its valve's (`crate::irrigation::runtime::rows`): what it feeds, wets, needs and how long it runs.
+    (
+        "irrigationzone",
+        9,
+        &[
+            ZONE,
+            (msg!("Valve"), Kind::Number, From::Key("valve")),
+            SPRINKLERS,
+            (msg!("Drip Length"), Kind::Length, From::Key("drip_mm")),
+            FLOW,
+            AREA,
+            PRECIPITATION,
+            (msg!("Water per Week"), Kind::Number, From::Key("need_mm_week")),
+            (msg!("Run Time per Week"), Kind::Number, From::Key("minutes_week")),
+            (msg!("Water Need Total"), Kind::Number, From::Key("litres_week")),
+            VALVE_BOX,
+            MASTER_VALVE,
+            (msg!("Source"), Kind::Number, From::Key("source")),
+            (msg!("Plants"), Kind::Number, From::Key("plants")),
+            LEVEL,
+            COUNT,
         ],
     ),
     (
@@ -1516,13 +1651,43 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
         ],
     ),
-    ("cabletray", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
-    ("duct", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    (
+        "cabletray",
+        7,
+        &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, CENTRE_LINE_LENGTH, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
+    (
+        "duct",
+        7,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            WIDTH,
+            DEPTH,
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            INSULATION_THICKNESS,
+            INSULATION_MATERIAL,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // The fittings of each carrier, as Revit schedules Pipe Fittings apart from Duct Fittings: components of the carrier's
+    // fitting category, by their family's.
+    ("pipefitting", 9, FITTING),
+    ("ductfitting", 9, FITTING),
+    ("cabletrayfitting", 9, FITTING),
+    ("conduitfitting", 9, FITTING),
     (
         "cable",
         6,
@@ -1714,6 +1879,29 @@ const OWN: &[(&str, usize, &[Own])] = &[
         5,
         &[("Mass", Kind::Text, From::Key("mass")), LEVEL, AREA, ("Perimeter", Kind::Length, From::Metres("perimeter_m")), VOLUME, COUNT],
     ),
+    // A row for each storey each stair climbs (`stairs::numbers::rows`).
+    (
+        "stairstorey",
+        9,
+        &[
+            (msg!("Stair"), Kind::Text, From::Key("mark")),
+            LEVEL,
+            TOP_LEVEL,
+            WIDTH,
+            HEIGHT,
+            (msg!("Risers"), Kind::Number, From::Key("risers")),
+            (msg!("Riser Height"), Kind::Length, From::Key("riser_height")),
+            (msg!("Treads"), Kind::Number, From::Key("treads")),
+            (msg!("Tread"), Kind::Length, From::Key("tread")),
+            (msg!("Landings"), Kind::Number, From::Key("landings")),
+            TYPE,
+            ID,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     // A row for each member of each framed wall, floor and roof (`sources`): grouped by Role, Section and Length with Count,
     // the cut list.
     (
@@ -1858,12 +2046,14 @@ pub fn built() -> Vec<&'static str> {
                     | "level"
                     | "mass"
                     | "massfloor"
+                    | "stairstorey"
                     | "framingmember"
                     | "wallsweep"
                     | "fascia"
                     | "gutter"
                     | "propertyline"
                     | "planting"
+                    | "irrigationzone"
                     | "sheet"
                     | "keynote"
                     | crate::revisions::LIST
@@ -1903,12 +2093,33 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// How much of each finish a room takes, at its walls' faces, less its doors and windows ([`crate::rooms::finishes`]): each
+/// field with what it holds and its key in the room's JSON. Worked out, and given way to by what a project already has of the
+/// name, as Head Height is.
+const FINISHES: [(&str, Kind, &str); 4] = [
+    (msg!("Floor Finish Area"), Kind::Area, "floor_finish_area_m2"),
+    (msg!("Base Length"), Kind::Length, "base_length_m"),
+    (msg!("Wall Finish Area"), Kind::Area, "wall_finish_area_m2"),
+    (msg!("Ceiling Finish Area"), Kind::Area, "ceiling_finish_area_m2"),
+];
+
+/// Which of a room's finishes' quantities `name` is, where it is one and not a project parameter of the name.
+fn finish(m: &Model, cat: &str, name: &str) -> Option<&'static (&'static str, Kind, &'static str)> {
+    let found = FINISHES.iter().find(|(n, _, _)| cat == "room" && *n == name)?;
+    (!m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))).then_some(found)
+}
+
+/// Whether one of `names` is a finish's quantity ([`FINISHES`]), which costs a look at the walls round every room.
+fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
+    names.any(|name| FINISHES.iter().any(|(n, _, _)| *n == name))
+}
+
 /// How high a thing is over the level it is on (`Model::elevation_from_level`). Worked out, and given way to by what a project
 /// already has of the name, as Head Height is.
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 39] = [
+const OVER_LEVEL: [&str; 46] = [
     "propertyline",
     "room",
     "door",
@@ -1936,6 +2147,13 @@ const OVER_LEVEL: [&str; 39] = [
     "conduit",
     "cabletray",
     "duct",
+    "pipefitting",
+    "ductfitting",
+    "cabletrayfitting",
+    "conduitfitting",
+    "irrigationpipe",
+    "irrigationsprinkler",
+    "irrigationvalve",
     "cable",
     "downconductor",
     "groundconductor",
@@ -1962,6 +2180,7 @@ fn over_level(m: &Model, cat: &str, name: &str) -> bool {
 pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
     over_level(m, cat, name)
         || head_height(m, cat, name)
+        || finish(m, cat, name).is_some()
         || crate::type_mark::unset(m, cat, name)
         || name == "Level" && LEVEL_WORKED_OUT.contains(&cat)
 }
@@ -2072,6 +2291,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if over_level(m, cat, FROM_LEVEL) {
         add(FROM_LEVEL, Kind::Length);
     }
+    for (name, kind, _) in FINISHES.iter().filter(|(n, _, _)| finish(m, cat, n).is_some()) {
+        add(name, *kind);
+    }
     out
 }
 
@@ -2081,7 +2303,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
-    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false, finishes: false, shape: false });
     let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
@@ -2104,7 +2326,7 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
         None => (MULTI, of(MULTI)?),
     };
     let by = Reckoning::default();
-    let parts = Parts { told: false, quantities: measured(name) };
+    let parts = Parts { told: false, quantities: measured(name), finishes: of_finishes(std::iter::once(name)), shape: false };
     let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
     match row.get(name) {
         Value::Null => None,
@@ -2269,11 +2491,20 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(v) = &sc.visible_in {
         check_visible_in(m, sc, v)?;
     }
+    if let Some(g) = &sc.graphic {
+        if sc.takeoff.is_some() || !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+            return Err("a graphic schedule has no fields, filters, sort or takeoff of its own".to_string());
+        }
+        if !sc.categories.is_empty() || sc.standard {
+            return Err("a graphic schedule has no categories or standard flag".to_string());
+        }
+        return crate::table::check_graphic_schedule(m, g);
+    }
     if let Some(t) = &sc.takeoff {
         if category(&sc.of) != "takeoff" {
             return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));
         }
-        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped || !sc.matching.is_all() {
             return Err("a takeoff has no fields, filters or sort of its own: it groups them by its `by`".to_string());
         }
         return crate::takeoff::check(m, t);
@@ -2298,6 +2529,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                 !matches!(
                     *c,
                     "massfloor"
+                        | "stairstorey"
                         | "framingmember"
                         | "wallsweep"
                         | "fascia"
@@ -2335,6 +2567,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         }
         if f.heading.as_ref().is_some_and(|h| h.chars().count() > MAX_TEXT) {
             return Err(format!("field `{}`: a heading is up to {MAX_TEXT} characters", f.name));
+        }
+        if f.over.as_ref().is_some_and(|h| h.trim().is_empty() || h.chars().count() > MAX_TEXT || h.contains(['\n', '\r'])) {
+            return Err(format!("field `{}`: the heading `over` its own is one line, of up to {MAX_TEXT} characters", f.name));
         }
         match &f.formula {
             None if !kinds.contains_key(f.name.as_str()) => return Err(unknown(&f.name)),
@@ -2493,12 +2728,14 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(f) = fields.iter().find(|f| f.total && f.middle) {
         return Err(format!("field `{}`: calculation is either total or middle, not both", f.name));
     }
+    matching::sound(&sc.filters)?;
     for flt in &sc.filters {
         check_filter(flt, &kinds, &unknown)?;
     }
     if let Some(s) = sc.sort.iter().find(|s| !kinds.contains_key(s.field.as_str())) {
         return Err(format!("sorting: {}", unknown(&s.field)));
     }
+    groups::sound(&sc.sort)?;
     Ok(())
 }
 
@@ -2782,6 +3019,9 @@ pub fn check_rules(m: &Model, cats: &[String], rules: &[Filter]) -> Result<(), S
     if rules.len() > MAX_FIELDS {
         return Err(format!("it has {} rules; a filter has up to {MAX_FIELDS}", rules.len()));
     }
+    if let Some(f) = rules.iter().find(|f| f.group != 0) {
+        return Err(format!("filter on `{}`: only a schedule's filters have a `group`; a view's filter holds every rule", f.field));
+    }
     for cat in cats {
         let available = fields(m, cat);
         let kinds: BTreeMap<&str, Kind> = available.iter().map(|(n, k)| (n.as_str(), *k)).collect();
@@ -2802,7 +3042,12 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     let by = Reckoning::default();
     let mut out = BTreeSet::new();
     let rooms = Rooms::new(m);
-    let parts = Parts { told: false, quantities: rules.iter().any(|f| measured(&f.field)) };
+    let parts = Parts {
+        told: false,
+        quantities: rules.iter().any(|f| measured(&f.field)),
+        finishes: of_finishes(rules.iter().map(|f| f.field.as_str())),
+        shape: false,
+    };
     for (&id, e) in &m.elements {
         let cat = m.filed_category(e);
         let Some(of) = kinds.get(cat) else { continue };
@@ -3023,6 +3268,8 @@ impl Row<'_> {
                 },
                 // An area no loop closes round has no number, which is no zero.
                 From::Key(k) if matches!(self.e, Element::Area(_)) && j.get(k).is_none_or(Value::is_null) => Value::Null,
+                // What the irrigation can't work out is blank, not none of it.
+                From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
@@ -3131,6 +3378,13 @@ impl Row<'_> {
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
         }
+        // A room that isn't enclosed, or has no place, has none, rather than one of zero.
+        if let Some((_, kind, key)) = finish(m, cat, name) {
+            let of = if exact { j.get(EXACT).and_then(|x| x.get(key)) } else { j.get(key) };
+            return of.and_then(Value::as_f64).map_or(Value::Null, |x| {
+                if *kind == Kind::Length { serde_json::json!(fine(x * 1000.0)) } else { serde_json::json!(finer(x)) }
+            });
+        }
         if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
             return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));
         }
@@ -3188,8 +3442,8 @@ impl Row<'_> {
                 .find(|l| matches!(l.function, crate::model::Function::Structure))
                 .or_else(|| ls.iter().filter(named).max_by(|a, b| a.thickness.total_cmp(&b.thickness)))
                 .map(|l| l.material.clone()),
-            None => match (m.run_type(e), e.family()) {
-                (Some(t), _) => Some(t.material.clone()),
+            None => match (m.run_type(e).map(|t| &t.material).or_else(|| m.column_type(e).map(|t| &t.material)), e.family()) {
+                (Some(material), _) => Some(material.clone()),
                 (None, Some(_)) => m.family_of(e).and_then(|f| {
                     f.parameters
                         .iter()
@@ -3256,8 +3510,14 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     if cat == "framingmember" {
         return framing_members(m);
     }
+    if cat == "stairstorey" {
+        return crate::stairs::numbers::rows(m);
+    }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);
+    }
+    if cat == "irrigationzone" {
+        return crate::irrigation::runtime::rows(m);
     }
     let mut out = Vec::new();
     for (&id, e) in &m.elements {
@@ -3620,6 +3880,9 @@ pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, Strin
 
 /// [`table_on`], of the rows `made` gives, sorted: every one made now, or those kept from before an edit ([`rows`]).
 fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows::Maker) -> Vec<Arc<rows::Made>>) -> Result<Table, String> {
+    if let Some(g) = &sc.graphic {
+        return Ok(crate::table::graphic_schedule_text(m, g));
+    }
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t);
     }
@@ -3665,6 +3928,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             Column {
                 field: f.name.clone(),
                 heading: f.heading.clone().unwrap_or_else(|| f.name.clone()),
+                over: f.over.clone(),
                 kind: match f.formula {
                     Some(_) => f.kind.unwrap_or_default(),
                     None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
@@ -3726,9 +3990,6 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
     }
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
-    // What each row sorts by, to know where a group of rows ends.
-    let mut keyed: Vec<Vec<rows::Key>> = Vec::new();
-    let footed = sc.sort.iter().any(|s| s.footer);
     // Areas in m², added as areas are: each rounded, as its label reads.
     let area_total = |f: &Field, column: &mut dyn Iterator<Item = &Value>| -> Value {
         let column: Vec<&Value> = column.collect();
@@ -3738,31 +3999,56 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         })
     };
     let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle)).then(|| {
-        fields
-            .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                if f.total {
-                    sum(rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)))
-                } else if f.middle {
-                    average(rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)))
-                } else {
-                    Value::Null
-                }
-            })
-            .collect()
+        let column = |i: usize, f: &Field| rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)).collect::<Vec<_>>();
+        let of = |(i, f): (usize, &Field)| match (f.total, f.middle) {
+            (true, _) => sum(column(i, f).into_iter()),
+            (false, true) => average(column(i, f).into_iter()),
+            _ => Value::Null,
+        };
+        fields.iter().enumerate().map(of).collect()
     });
+    let mut bands = Vec::new();
+    if groups::any(&sc.sort) {
+        // Which row each element's comes to: its own, or its group's.
+        let mut at = Vec::with_capacity(rows.len());
+        for (i, r) in rows.iter().enumerate() {
+            let before = i.checked_sub(1).and_then(|b| Some((*at.get(b)?, rows.get(b)?)));
+            at.push(before.map_or(0, |(n, b)| if sc.grouped && b.groups_with(r) { n } else { n + 1 }));
+        }
+        let about = |n: &str| {
+            let f = fields.iter().find(|f| f.name == n);
+            let heading = f.and_then(|f| f.heading.clone()).unwrap_or_else(|| n.to_string());
+            (heading, kind_of(n).unwrap_or_default(), f.and_then(|f| f.format.clone()))
+        };
+        // A group's totals, as its rows would show them were they one: areas as they are rounded, and one that is open said.
+        let totalled = |rows: &[Arc<rows::Made>], i: usize, f: &Field| {
+            let mut column = rows.iter().filter_map(|r| r.cells.get(i));
+            if f.middle && !f.total {
+                average(column.map(|v| counted(f, v)))
+            } else if areas.contains(&i) && f.total {
+                area_total(f, &mut column)
+            } else if summed(f) && cat == "area" {
+                sum_known(m, column.map(|v| counted(f, v)))
+            } else if summed(f) {
+                sum(column.map(|v| counted(f, v)))
+            } else {
+                Value::Null
+            }
+        };
+        let footed =
+            |rows: &[Arc<rows::Made>]| fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, f)| totalled(rows, i, f)).collect();
+        bands = groups::bands(&sc.sort, &rows, &at, &about, &footed);
+        // A footer with the count under its column needn't say it beside its name.
+        if fields.iter().any(|f| !f.hidden && f.formula.is_none() && f.name == "Count") {
+            bands.iter_mut().filter(|b| b.footer).for_each(|b| b.counted = false);
+        }
+    }
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<Vec<&rows::Made>> = Vec::new();
         for made in &rows {
             match groups.last_mut() {
                 Some(g) if g.last().is_some_and(|last| last.groups_with(made)) => g.push(made),
-                _ => {
-                    groups.push(vec![made]);
-                    if footed {
-                        keyed.push(made.keys.clone());
-                    }
-                }
+                _ => groups.push(vec![made]),
             }
         }
         let ids: Vec<Vec<Id>> = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
@@ -3804,9 +4090,6 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             .collect();
         (rows, ids)
     } else {
-        if footed {
-            keyed = rows.iter().map(|r| r.keys.clone()).collect();
-        }
         let cells = |r: &rows::Made| -> Vec<Value> {
             let shown = |(i, v): (usize, &Value)| match v.as_f64().filter(|_| areas.contains(&i)) {
                 Some(m2) => rounded_area(m, m2),
@@ -3841,47 +4124,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         rows = rows.iter().map(|row| shown.iter().map(|&i| row.get(i).cloned().unwrap_or(Value::Null)).collect()).collect();
         totals = totals.map(|totals| shown.iter().map(|&i| totals.get(i).cloned().unwrap_or(Value::Null)).collect());
     }
-    let mut table = Table { columns, rows, ids, totals, footers: Vec::new() };
-    if footed {
-        let summed: Vec<Option<&Field>> = shown.iter().filter_map(|i| fields.get(*i)).map(|f| summed(f).then_some(f)).collect();
-        foot(m, sc, &mut table, &keyed, &|v, i| Some(counted(summed.get(i).copied().flatten()?, v)));
-    }
-    Ok(table)
-}
-
-/// Puts a row of totals under each group of `t`'s rows that its schedule's sort fields say to foot: rows whose `keys` are the
-/// same up to that field. Each adds the rows it stands under, as they are shown, in the columns `counted` takes cells of.
-fn foot(m: &Model, sc: &Schedule, t: &mut Table, keys: &[Vec<rows::Key>], counted: &dyn Fn(&Value, usize) -> Option<Value>) {
-    let same = |a: usize, b: usize, upto: usize| match (keys.get(a), keys.get(b)) {
-        (Some(x), Some(y)) => x.iter().zip(y).take(upto + 1).all(|(x, y)| x.order(y) == Ordering::Equal),
-        _ => false,
-    };
-    let (rows, ids) = (std::mem::take(&mut t.rows), std::mem::take(&mut t.ids));
-    let mut starts = vec![0usize; sc.sort.len()];
-    for (k, (row, of)) in rows.iter().zip(ids).enumerate() {
-        t.rows.push(row.clone());
-        t.ids.push(of);
-        // The innermost group's first.
-        for (level, _) in sc.sort.iter().enumerate().rev().filter(|(_, s)| s.footer) {
-            if same(k, k + 1, level) {
-                continue;
-            }
-            let from = starts.get(level).copied().unwrap_or(0);
-            let group = rows.get(from..=k).unwrap_or_default();
-            let mut foot: Vec<Value> =
-                (0..t.columns.len()).map(|i| sum_known(m, group.iter().filter_map(|r| counted(r.get(i)?, i)))).collect();
-            let of = keys.get(k).and_then(|x| x.get(level)).map(|k| k.text.as_str()).unwrap_or_default();
-            if let Some(label) = foot.first_mut().filter(|v| v.is_null()) {
-                *label = Value::String(format!("{} {of}", m.language.word(msg!("Total"))).trim().to_string());
-            }
-            t.footers.push(t.rows.len());
-            t.rows.push(foot);
-            t.ids.push(Vec::new());
-            if let Some(s) = starts.get_mut(level) {
-                *s = k + 1;
-            }
-        }
-    }
+    Ok(Table { columns, rows, ids, totals, bands })
 }
 
 /// Whether `f` is the area of an area, in a schedule of `cat`: a column shown and added rounded ([`crate::areas::rounded`]).
@@ -3982,6 +4225,16 @@ fn holds(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units) -> 
         Op::GreaterOrEqual => order() != Ordering::Less,
         Op::Less => order() == Ordering::Less,
         Op::LessOrEqual => order() != Ordering::Greater,
+    }
+}
+
+impl Column {
+    /// Its heading after the one over it, as a file with one row of headings has it.
+    pub fn full_heading(&self) -> String {
+        match &self.over {
+            Some(over) => format!("{over} {}", self.heading),
+            None => self.heading.clone(),
+        }
     }
 }
 
@@ -4357,9 +4610,10 @@ fn by_unit(maker: &rows::Maker, rows: Vec<Arc<rows::Made>>) -> Vec<Arc<rows::Mad
                 })
             })
             .collect();
-        let (id, keys) = rows.first().map(|r| (r.id, r.keys.clone())).unwrap_or((first, Vec::new()));
+        let (id, keys, heads) =
+            rows.first().map(|r| (r.id, r.keys.clone(), r.heads.clone())).unwrap_or_else(|| (first, Vec::new(), Vec::new()));
         let with = rows.iter().skip(1).map(|r| r.id).collect();
-        Arc::new(rows::Made { id, with, cells, keys })
+        Arc::new(rows::Made { id, with, cells, keys, heads })
     };
     let mut rows: Vec<Arc<rows::Made>> = units.into_iter().map(one).collect();
     rows.sort_by(|a, b| maker.order(a, b));
@@ -4385,14 +4639,16 @@ impl FileUnits {
 
     /// A column's heading: its unit in parentheses after a length's, an area's and a volume's.
     fn heading(&self, c: &Column) -> String {
-        let Some((units, display)) = &self.project else { return heading(Units::Millimetres, c) };
+        let Some((units, display)) = &self.project else {
+            return heading(Units::Millimetres, &Column { heading: c.full_heading(), ..c.clone() });
+        };
         let unit = match c.kind {
             Kind::Length => units.counted().1,
             Kind::Area => display.area(*units, 0.0).1,
             Kind::Volume => display.volume(*units, 0.0).1,
-            _ => return c.heading.clone(),
+            _ => return c.full_heading(),
         };
-        format!(ui_msg!("{} ({})"), c.heading, unit)
+        format!(ui_msg!("{} ({})"), c.full_heading(), unit)
     }
 
     /// A cell's value, in the unit its heading names.
@@ -4494,6 +4750,7 @@ fn cells(t: &Table, units: &FileUnits) -> (Vec<String>, Vec<Vec<crate::xlsx::Cel
     (headings, rows)
 }
 
+pub mod groups;
 pub mod reckon;
 
 #[cfg(test)]
@@ -4654,7 +4911,7 @@ mod tests {
     #[test]
     fn filters_compare_values_as_the_schedule_shows_them() {
         let (ft, feet) = (Units::FeetInches, Units::Feet);
-        let filter = |op, value| Filter { field: String::new(), op, value };
+        let filter = |op, value| Filter { field: String::new(), op, value, group: 0 };
         // 2'-11 7/16" typed is 900.1125 mm: a 900 mm door shows the same.
         assert!(keeps(&filter(Op::Equals, json!(900.1125)), &json!(900.0), Some(Kind::Length), ft));
         assert!(!keeps(&filter(Op::Equals, json!(910.0)), &json!(900.0), Some(Kind::Length), ft));
@@ -4666,7 +4923,7 @@ mod tests {
     #[test]
     fn csv_leaves_no_text_a_spreadsheet_would_take_for_a_formula() {
         let t = Table {
-            footers: Vec::new(),
+            bands: Vec::new(),
             columns: vec![
                 Column { heading: "Name".into(), kind: Kind::Text, ..Column::default() },
                 Column { heading: "Offset".into(), kind: Kind::Length, ..Column::default() },
@@ -4722,7 +4979,7 @@ mod tests {
     fn a_multi_category_schedule_filters_groups_and_totals_as_any_other() {
         let m = house().model;
         let mut sc = multi(&[], &["Category", "Type", "Count"]);
-        sc.sort = vec![Sort { field: "Category".into(), descending: false, footer: false }];
+        sc.sort = vec![Sort { field: "Category".into(), ..Sort::default() }];
         sc.grouped = true;
         let t = table(&m, &sc).unwrap();
         assert_eq!(
@@ -4732,7 +4989,7 @@ mod tests {
         );
         assert_eq!(t.ids.iter().map(Vec::len).collect::<Vec<_>>(), [2, 5]);
         sc.grouped = false;
-        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door") }];
+        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door"), group: 0 }];
         assert_eq!(table(&m, &sc).unwrap().rows.len(), 2);
     }
 
@@ -4748,7 +5005,7 @@ mod tests {
         .unwrap();
         let mut sc = multi(&["wall"], &["Type", "Material"]);
         sc.grouped = true;
-        sc.sort = vec![Sort { field: "Type".into(), descending: false, footer: false }];
+        sc.sort = vec![Sort { field: "Type".into(), ..Sort::default() }];
         let t = table(&s.model, &sc).unwrap();
         let material = |ty: &str| t.rows.iter().find(|r| r[0] == ty).map(|r| r[1].clone());
         assert_eq!(material("Cavity"), Some(json!("Concrete block")), "its structure layer's");
@@ -4772,7 +5029,7 @@ mod tests {
     fn csv_quotes_the_cells_that_need_it_and_ends_with_the_totals() {
         let column = |h: &str, kind| Column { heading: h.into(), kind, ..Column::default() };
         let t = Table {
-            footers: Vec::new(),
+            bands: Vec::new(),
             columns: vec![column("Name", Kind::Text), column("Area", Kind::Area)],
             rows: vec![vec![json!("A, B"), json!(1.5)], vec![json!("say \"hi\""), Value::Null]],
             ids: Vec::new(),

@@ -290,8 +290,10 @@ impl BimApp {
             }
         }
         let Some(sk) = &self.sketch else { return };
-        let picking =
-            matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. }) && sk.drag.is_none();
+        let picking = matches!(
+            self.tool,
+            Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. } | Tool::RoofEdge { .. }
+        ) && sk.drag.is_none();
         let over = hover.filter(|_| picking).and_then(|at| plane.line_at(sk, at));
         // The snapped cursor is for a grip being dragged and for what a sketch tool shows; Move, Copy, Rotate and a drawn
         // mirror axis take theirs from their first point.
@@ -325,6 +327,9 @@ impl BimApp {
         #[cfg(test)]
         self.canvas.boxed_lines.replace(boxed);
         sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &chain);
+        if self.sketch_slopes() {
+            sk.paint_slopes(p, |q| plane.screen(q));
+        }
         // Move, Copy, Rotate and Mirror: their marks, and the lines picked where a click would take them.
         if crate::sketch::transform::transforms(&self.tool) {
             let axis = match self.tool {
@@ -491,6 +496,10 @@ impl BimApp {
             Tool::SketchLine(_) | Tool::SketchPick => {
                 let p = self.snap3(m, plane, raw, &self.sketch_from(), mods.shift);
                 self.sketch_click(m, p, raw, reach, under, mods);
+            }
+            &Tool::RoofEdge { slopes } => {
+                let hit = self.sketch.as_ref().and_then(|sk| plane.line_at(sk, at));
+                self.slope_sketch_line(hit, slopes);
             }
             &Tool::Vertex { delete } => self.vertex_click(None, raw, reach, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset => {

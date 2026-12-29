@@ -45,6 +45,12 @@ impl Query {
         }
     }
 
+    /// Whether a fitting of a pipe that follows the ground shows, which a plan sees with its pipe however deep it lies.
+    fn reaches_buried(self, bounds: Bounds) -> bool {
+        let (Some([_, top]), Some(_)) = (self.heights, self.level) else { return false };
+        Self { heights: Some([f64::NEG_INFINITY, top]), cut: None, ..self }.reaches(bounds, true)
+    }
+
     fn reaches_model_lines(self, bounds: Bounds) -> bool {
         let (Some([depth, _]), Some(cut)) = (self.heights, self.cut) else { return false };
         let heights = Some([depth - crate::model::TOL, cut + crate::model::TOL]);
@@ -64,7 +70,7 @@ fn may_draw_symbols(f: &Family) -> bool {
 }
 
 fn has_plan_marks(f: &Family) -> bool {
-    crate::plants::generic::draws(f) || may_draw_symbols(f)
+    crate::plants::generic::draws(f) || crate::irrigation::symbol::draws(f) || may_draw_symbols(f)
 }
 
 fn local_forms(m: &Model, c: &Component) -> Bounds {
@@ -126,6 +132,8 @@ struct Placed {
     model_lines: Bounds,
     placement: Placement,
     over_cut: bool,
+    /// A fitting of a pipe that follows the ground ([`crate::irrigation::follow::fits`]).
+    buried: bool,
     symbols: Option<Guid>,
     dependencies: Vec<(Guid, Option<Id>)>,
     cells: Option<Vec<(i64, i64)>>,
@@ -248,6 +256,10 @@ impl Index {
                 }
             }
         }
+        // A fitting shows with its pipe where that follows the ground: found again when its pipes change.
+        if let Some(f) = &c.fitting {
+            refs.extend(f.joins.iter().flatten().copied());
+        }
         let dependencies = refs
             .into_iter()
             .filter(|g| !g.is_nil() && Some(*g) != m.elements.guid(id))
@@ -268,6 +280,7 @@ impl Index {
                 model_lines,
                 placement,
                 over_cut: shown_over_cut(m, c),
+                buried: crate::irrigation::follow::fits(m, c),
                 symbols,
                 dependencies,
                 cells,
@@ -385,7 +398,7 @@ impl Index {
         ids.into_iter()
             .filter_map(|id| {
                 let p = self.placed.get(&id)?;
-                let forms = query.reaches(p.forms, p.over_cut);
+                let forms = query.reaches(p.forms, p.over_cut) || p.buried && query.reaches_buried(p.forms);
                 let model_lines = query.reaches_model_lines(p.model_lines);
                 (forms || model_lines || p.symbols.is_some() && p.symbols == query.level)
                     .then(|| (id, Candidate { key: Arc::clone(&p.key), forms, model_lines, placement: p.placement, bounds: p.forms }))
@@ -434,7 +447,8 @@ pub(crate) fn scan(m: &Model, query: Query) -> Candidates {
             let Element::Component(c) = e else { return None };
             let placement = m.component_placement(c);
             let bounds = placed(&placement, c.mirrored, local_forms(m, c));
-            let forms = query.reaches(bounds, shown_over_cut(m, c));
+            let forms =
+                query.reaches(bounds, shown_over_cut(m, c)) || crate::irrigation::follow::fits(m, c) && query.reaches_buried(bounds);
             let marked = query.level == Some(c.level) && m.families.get(&c.family).is_some_and(has_plan_marks);
             let model_lines = query.reaches_model_lines(model_line_bounds(m, c));
             (forms || model_lines || marked)

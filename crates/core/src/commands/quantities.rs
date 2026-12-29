@@ -140,6 +140,13 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
          floor's forms are its soffit, net of what carries it, and its free edges (docs/areas/quantities.md)"
             .to_string(),
     ];
+    if s.model.material_priorities {
+        notes.push(
+            "The project's elements cut each other by material priority: the concrete where members meet is counted for the one that keeps \
+             it, in place of the rules above, which the forms still follow (docs/areas/material-priorities.md)"
+                .to_string(),
+        );
+    }
     if left_out > 0 {
         notes.push(format!(
             "{left_out} member(s) have no concrete here: a steel section is weighed under Weight, and a member needs its type"
@@ -212,11 +219,11 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
             })
             .collect();
         let table = schedule::Table {
+            bands: Vec::new(),
             columns: columns.iter().map(|(h, k)| column(h, *k)).collect(),
             ids: vec![Vec::new(); table_rows.len()],
             rows: table_rows,
             totals: None,
-            footers: Vec::new(),
         };
         write_table(c, &path, &table, "Quantities")?;
         if let Some(reply) = reply.as_object_mut() {

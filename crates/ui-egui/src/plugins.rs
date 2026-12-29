@@ -484,6 +484,9 @@ impl BimApp {
                 let form = crate::plugin_form::PluginForm::from_schema(&function, &self.session.model);
                 self.plugin_forms.insert(id.to_string(), form);
             }
+            if let Some(form) = self.plugin_forms.get_mut(id) {
+                form.prefill(&function, &self.selection, self.framing_member.as_ref());
+            }
             self.plugin_form_open = Some(id.to_string());
             return;
         }
@@ -680,7 +683,7 @@ impl BimApp {
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
-        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).icon(crate::icons::Icon::Code).width(720.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).icon(crate::icons::Icon::Plugins).width(720.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Folder")).strong());

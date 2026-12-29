@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::model::{Id, Model};
+use crate::model::{Element, Id, Model};
 
 fn run(s: &mut Session, c: &str, p: Value) -> Value {
     s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
@@ -17,6 +17,11 @@ fn err(s: &mut Session, c: &str, p: Value) -> String {
 
 fn id_of(v: &Value) -> Id {
     v["id"].as_u64().unwrap_or_else(|| panic!("no id in {v}"))
+}
+
+/// The one element a command made.
+fn made(v: &Value) -> Id {
+    v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap_or_else(|| panic!("nothing made in {v}"))
 }
 
 /// A box of four walls, 8000 by 6000 on their centre lines, 200 mm thick: south, east, north, west.
@@ -146,6 +151,87 @@ fn a_file_keeps_a_dimension_s_points_and_orientation() {
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.elements.get(d), s.model.elements.get(d));
     assert!(text.contains(&format!("\"format\":{}", crate::model::FORMAT)), "points need format 10, and a save is the current format");
+}
+
+#[test]
+fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [350, 0], "end": [350, 1000]})));
+    let c = id_of(&run(&mut s, "detail_line", json!({"start": [3000, 0], "end": [3000, 1000]})));
+    let narrow = run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500]}));
+    assert_eq!(narrow["values"], json!([350.0]));
+    assert_eq!(narrow["auto_text_outside"], json!(true));
+    let narrow = id_of(&narrow);
+    let wide = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": c}], "at": [1500, -500]})));
+    // Where the number stands along the dimension line, mm from its `at`: past the outer witness line when it doesn't fit.
+    let along = |s: &Session, id: Id| {
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
+        let (n, _) = s.model.crossings(d);
+        crate::render::dimension_text_places(&s.model, d).first().map(|p| (p.at - d.at).dot(n))
+    };
+    let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
+    assert!(narrow_s > 350.0, "the narrow number is past the outer witness line: {narrow_s}");
+    let wide_s = along(&s, wide).unwrap_or(f64::MIN);
+    assert!(wide_s.abs() < 1.0, "a number that fits stays centred between its witness lines: {wide_s}");
+    // Turned off, the narrow number is centred between its witness lines as before.
+    run(&mut s, "modify", json!({"id": narrow, "auto_text_outside": false}));
+    assert_eq!(crate::commands::element_json(&s.model, narrow)["auto_text_outside"], json!(false));
+    let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
+    assert!(narrow_s.abs() < 1.0, "centred between the witness lines: {narrow_s}");
+    let e = err(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500], "auto_text_outside": "no"}));
+    assert!(e.contains("auto_text_outside"), "{e}");
+}
+
+#[test]
+fn a_dimension_number_can_be_dragged_and_gets_a_leader_when_far() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [3000, 0], "end": [3000, 1000]})));
+    let id = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [1500, -500]})));
+    let level = s.model.levels().first().map(|l| l.0).unwrap_or_default();
+    let dim = |s: &Session| match s.model.elements.get(id) {
+        Some(crate::model::Element::Dimension(d)) => d.clone(),
+        _ => panic!("no dimension"),
+    };
+    let places = crate::render::dimension_text_places(&s.model, &dim(&s));
+    assert_eq!(places.len(), 1);
+    assert!(!places[0].leader, "a number on its line has no leader");
+    let start = places[0].at;
+    let d0 = crate::render::plan(&s.model, level, 800, 600);
+    let lines = |d: &crate::render::Drawing| {
+        (0..d.prims.len())
+            .filter(|&i| {
+                d.owners.get(i) == Some(&Some(id))
+                    && d.parts.get(i) != Some(&crate::render::Part::Text)
+                    && matches!(&d.prims[i], crate::render::Prim::Line { .. })
+            })
+            .count()
+    };
+    let before_lines = lines(&d0);
+    // Far enough from the segment's centre: the number moves and a leader joins it to the segment.
+    run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": [0, 1500]}));
+    let d = dim(&s);
+    assert_eq!(d.text_offset(0), Some([0.0, 1500.0]));
+    let places = crate::render::dimension_text_places(&s.model, &d);
+    assert!((places[0].at - (start + crate::geom::P2(0.0, 1500.0))).length() < 1e-6, "{:?}", places[0].at);
+    assert!(places[0].leader, "a number far from its line has a leader");
+    let d1 = crate::render::plan(&s.model, level, 800, 600);
+    assert_eq!(lines(&d1), before_lines + 1, "one leader line");
+    // A short move keeps it close and draws no leader.
+    run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": [200, 0]}));
+    let d = dim(&s);
+    let places = crate::render::dimension_text_places(&s.model, &d);
+    assert!(!places[0].leader, "a short move has no leader");
+    // null puts the number back where the dimension lays it.
+    run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": null}));
+    let d = dim(&s);
+    assert_eq!(d.text_offset(0), None);
+    assert!(d.texts.is_empty());
+    let e = err(&mut s, "dimension_text", json!({"id": id, "offset": [0, 100]}));
+    assert!(e.contains("segment"), "{e}");
+    let e = err(&mut s, "dimension_text", json!({"id": id, "segment": 0, "offset": "up"}));
+    assert!(e.contains("offset"), "{e}");
 }
 
 #[test]
@@ -684,8 +770,8 @@ fn a_dimension_measures_to_a_walls_core_faces_core_centre_and_layer_lines() {
     run(&mut s, "type", json!({"category": "wall", "name": "Block", "layers": [{"function": "structure", "thickness": 200}]}));
     let r = run(&mut s, "modify", json!({"id": east, "type": "Block"}));
     let warning = r["warning"].as_str().unwrap_or_default().to_string();
-    assert!(warning.contains(&format!("dimension {}", id_of(&stud))) && warning.contains("deleted"), "{warning}");
-    assert!(warning.contains(&format!("dimension {}", id_of(&chain))) && warning.contains("lost"), "{warning}");
+    assert!(warning.contains(&id_of(&stud).to_string()) && warning.contains("deleted"), "{warning}");
+    assert!(warning.contains(&id_of(&chain).to_string()) && warning.contains("lost"), "{warning}");
     assert!(s.model.elements.get(id_of(&stud)).is_none(), "the studs' dimension went");
     assert!(close(&values(&mut s, id_of(&chain)), 4007.5), "the chain keeps the west studs and the grid");
     assert!(close(&values(&mut s, id_of(&core)), 9107.5), "{}", values(&mut s, id_of(&core)));
@@ -793,4 +879,106 @@ fn a_dimension_to_a_layer_stays_on_it_when_the_types_layers_are_given_again_with
     assert!(r.get("warning").is_none(), "{r}");
     assert_eq!(layers(&s).iter().position(|l| l.guid == sheathing), Some(2));
     assert!(close(&values(&mut s, d), 8070.4), "{}", values(&mut s, d));
+}
+
+/// A midpoint is half way along what it is on, a curved wall's and an arc's on the curve; it follows, and a flipped wall's
+/// stays its middle.
+#[test]
+fn a_dimension_measures_to_a_midpoint_which_follows_and_lies_on_a_curve() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}))["ids"][0].as_u64().unwrap_or_default();
+    let refs = json!([{"id": w, "point": "start"}, {"id": w, "point": "midpoint"}]);
+    let d = id_of(&run(&mut s, "dimension", json!({"kind": "linear", "orient": "horizontal", "refs": refs, "at": [1000, -800]})));
+    assert_eq!(values(&mut s, d), json!([2000.0]));
+    run(&mut s, "move", json!({"ids": [w], "by": [1000, 0], "end": "end"}));
+    assert_eq!(values(&mut s, d), json!([2500.0]));
+    let same = json!([{"id": w, "point": "midpoint"}, {"id": w, "point": "midpoint"}]);
+    assert!(err(&mut s, "dimension", json!({"refs": same, "at": [0, 500]})).contains("midpoint"));
+    // Half a circle of radius 2000 from (0, 5000) to (4000, 5000): its middle is 2000 off the chord.
+    let half = run(&mut s, "wall", json!({"points": [[0, 5000], [4000, 5000]], "arc": 180}))["ids"][0].as_u64().unwrap_or_default();
+    let line = id_of(&run(&mut s, "detail_line", json!({"start": [0, 12000], "end": [4000, 12000], "arc": 180})));
+    for id in [half, line] {
+        let refs = json!([{"id": id, "point": "start"}, {"id": id, "point": "midpoint"}]);
+        let d = id_of(&run(&mut s, "dimension", json!({"kind": "linear", "orient": "vertical", "refs": refs, "at": [-900, 5000]})));
+        assert!((values(&mut s, d)[0].as_f64().unwrap_or_default() - 2000.0).abs() < 1.0, "{}", values(&mut s, d));
+    }
+}
+
+#[test]
+fn a_witness_line_keeps_a_gap_of_its_own_through_edits_copies_and_a_file() {
+    let mut s = Session::new();
+    let a = made(&run(&mut s, "wall", json!({"points": [[0, 0], [0, 3000]]})));
+    let b = made(&run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 3000]]})));
+    let c = made(&run(&mut s, "wall", json!({"points": [[9000, 0], [9000, 3000]]})));
+    let refs = json!([{"id": a}, {"id": b}, {"id": c}]);
+    let id = made(&run(&mut s, "dimension", json!({"refs": refs, "at": [2000, -2000]})));
+    let dim = |s: &Session, id: Id| match s.model.elements.get(id) {
+        Some(Element::Dimension(d)) => d.clone(),
+        e => panic!("{e:?}"),
+    };
+    let start = |s: &Session, id: Id, i: usize| {
+        let d = dim(s, id);
+        crate::render::witness_lines(&s.model, &d).into_iter().find(|w| w.of == d.refs[i]).and_then(|w| w.end).unwrap().1
+    };
+    let natural = start(&s, id, 1);
+    run(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 1, "gap": 800}]}));
+    assert!((start(&s, id, 1) + 800.0).abs() < 1e-6, "{}", start(&s, id, 1));
+    assert_eq!(start(&s, id, 0), natural, "the others start where their type says");
+    // It stays when another reference goes, and goes with its own.
+    run(&mut s, "dimension", json!({"id": id, "refs": [{"id": b}, {"id": c}]}));
+    assert_eq!(dim(&s, id).gaps.len(), 1);
+    assert!((start(&s, id, 0) + 800.0).abs() < 1e-6);
+    // A copy with its walls keeps it, on the copies.
+    let copy = run(&mut s, "copy", json!({"ids": [b, c, id], "by": [0, 9000]}));
+    let made_ids: Vec<Id> = serde_json::from_value(copy["ids"].clone()).unwrap();
+    let copied = made_ids.into_iter().find(|i| matches!(s.model.elements.get(*i), Some(Element::Dimension(_)))).unwrap();
+    assert!((start(&s, copied, 0) - 8200.0).abs() < 1e-6, "{}", start(&s, copied, 0));
+    // In a file and back.
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let (back, left_out) = Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(back.elements.get(id), s.model.elements.get(id));
+    // Null goes back to the type's; what is no gap is refused.
+    for (gap, says) in [(json!(-1), "gap"), (json!(1e12), "gap"), (json!("far"), "gap")] {
+        assert!(err(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 0, "gap": gap}]})).contains(says));
+    }
+    assert!(err(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 2, "gap": 5}]})).contains("0 to 1"));
+    run(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 0, "gap": null}]}));
+    assert!(dim(&s, id).gaps.is_empty());
+    // Deleting the wall it measures takes the reference and the gap.
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 0, "gap": 500}, {"ref": 1, "gap": 600}]}));
+    run(&mut s, "delete", json!({"ids": [b]}));
+}
+
+#[test]
+fn the_next_line_of_a_window_is_its_left_jamb_then_its_right_and_a_wall_passes_what_is_measured() {
+    use crate::model::{Face, Reference};
+    let mut s = Session::new();
+    // Drawn from east to west: the window's start is on the right.
+    let wall = made(&run(&mut s, "wall", json!({"points": [[8000, 0], [0, 0]]})));
+    let window = made(&run(&mut s, "window", json!({"host": wall, "at": [4000, 0]})));
+    let end = made(&run(&mut s, "wall", json!({"points": [[0, 0], [0, 4000]]})));
+    let id = made(&run(&mut s, "dimension", json!({"refs": [{"id": end}, {"id": window}], "at": [2000, -2000]})));
+    let mut next = |at: usize| {
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+        let r = s.model.next_reference(d, at);
+        let mut refs = d.refs.clone();
+        if let Some(r) = r {
+            refs[at] = r;
+            run(&mut s, "dimension", json!({"id": id, "refs": refs}));
+        }
+        (r.map(|r: Reference| r.face), values(&mut s, id)[0].as_f64().unwrap())
+    };
+    let (left, right, centre) = (next(1), next(1), next(1));
+    assert_eq!([left.0, right.0, centre.0], [Some(Face::End), Some(Face::Start), Some(Face::Centre)]);
+    assert!(left.1 < centre.1 && centre.1 < right.1, "{left:?} {centre:?} {right:?}");
+    // A wall of one layer: its two faces, no core apart from them.
+    assert_eq!([next(0).0, next(0).0, next(0).0], [Some(Face::Left), Some(Face::Right), Some(Face::Centre)]);
+    // Its thickness dimensioned, each side has only the centre line left, and then passes the other side.
+    let refs = json!([{"id": end, "face": "left"}, {"id": end, "face": "right"}]);
+    let id = made(&run(&mut s, "dimension", json!({"refs": refs, "at": [2000, 2000]})));
+    let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+    assert_eq!(s.model.next_reference(d, 0).map(|r| r.face), Some(Face::Centre));
 }

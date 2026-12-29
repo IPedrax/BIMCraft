@@ -393,9 +393,11 @@ fn a_sweep_that_fails_only_beside_a_neighbour_that_falls_back_comes_in_and_names
     assert_eq!(got.len(), 1, "{:?}", i.skipped);
     assert_eq!(got[0].profile, "Wall Sweeps");
     assert_eq!(i.model.families["Wall Sweeps"].category, Category::Profile);
-    // The one that fell back is a component, in a family of its own name.
+    // The one that fell back is a component, in a family of its own name beside those a project starts with.
     assert_eq!(components(&i), 1, "{:?}", i.skipped);
-    let generic: Vec<&String> = i.model.families.iter().filter(|(_, f)| f.category == Category::Generic).map(|(n, _)| n).collect();
+    let starts = bimcraft_core::family::library(bimcraft_core::language::Language::English);
+    let new = |n: &String, f: &Family| f.category == Category::Generic && !starts.contains_key(n);
+    let generic: Vec<&String> = i.model.families.iter().filter(|(n, f)| new(n, f)).map(|(n, _)| n).collect();
     assert_eq!(generic, ["Wall Sweeps (2)"], "{:?}", i.model.families.keys().collect::<Vec<_>>());
     let notes = i.skipped.join("\n");
     assert!(notes.contains("isn't rebuilt as a wall sweep, the sweep rebuilt from it doesn't"), "{notes}");

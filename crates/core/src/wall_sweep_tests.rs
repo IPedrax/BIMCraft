@@ -1157,6 +1157,42 @@ fn curved_sweep_rejects_a_profile_crossing_the_axis_centre() {
     assert!(e.contains("radius"), "{e}");
 }
 
+/// A mirror image of a wall with an edited profile has its shape the mirrored way round, and mirrored back is the wall again:
+/// the image runs back the other way, so its profile is measured from the other end.
+#[test]
+fn a_mirrored_walls_profile_is_the_mirror_image_of_it() {
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap();
+    run(
+        &mut s,
+        "modify",
+        json!({"id": wall, "profile": [[[0, 0], [6000, 0], [6000, 2000], [0, 4000]],
+            [[1000, 500], [2000, 500], [2000, 1500], [1000, 1500]]]}),
+    );
+    // Its corners along x and up, as the 3D view has them.
+    let corners = |s: &Session, id: u64| {
+        let mut out = std::collections::BTreeSet::new();
+        for solid in crate::view3d::solids(&s.model).iter().filter(|x| x.owner() == id) {
+            let mut tris = Vec::new();
+            solid.tris(&mut tris);
+            out.extend(tris.iter().flat_map(|t| t.p).map(|p| (p[0].round() as i64, p[2].round() as i64)));
+        }
+        out
+    };
+    let was = corners(&s, wall);
+    assert!([(0, 4000), (6000, 2000), (1000, 1500)].iter().all(|c| was.contains(c)), "{was:?}");
+    let held = s.model.wall(wall).unwrap().clone();
+    let r = run(&mut s, "mirror", json!({"ids": [wall], "axis": [[-1000, 0], [-1000, 1000]], "copy": true}));
+    let copy = s.model.elements.iter().find(|(id, e)| **id != wall && matches!(e, crate::model::Element::Wall(_))).map(|(id, _)| *id);
+    let copy = copy.unwrap_or_else(|| panic!("a copy: {r}"));
+    assert_eq!(corners(&s, copy), was.iter().map(|(x, z)| (-2000 - x, *z)).collect());
+    // Twice over, it is what it was, loops and all.
+    for _ in 0..2 {
+        run(&mut s, "mirror", json!({"ids": [wall], "axis": [[2500, 0], [2500, 1000]]}));
+    }
+    assert_eq!(s.model.wall(wall).unwrap(), &held);
+}
+
 #[test]
 fn a_vertical_sweep_stays_where_it_stands_as_its_wall_is_trimmed_and_one_in_the_part_cut_away_is_refused() {
     let mut s = Session::new();
@@ -1549,4 +1585,58 @@ fn a_baseboard_at_a_walls_foot_under_the_finish_floor_level_stops_at_its_doors()
     slab_profile(&mut s, "Strip", 0.0, 15.0);
     run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Strip", "type": "A", "height": 0}));
     assert!(gaps_along_x(&s, w).is_empty());
+}
+
+#[test]
+fn a_wall_takes_the_same_sweep_in_the_same_place_once() {
+    let mut s = Session::new();
+    band(&mut s);
+    slab_profile(&mut s, "Other", 0.0, 50.0);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    let other = run(&mut s, "wall", json!({"points": [[0, 4000], [5000, 4000]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    let at = |more: Value| {
+        let mut p = json!({"walls": [w], "profile": "Other", "type": "A", "height": 1000});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        p
+    };
+    let count = |s: &Session, w: Id| s.model.wall(w).unwrap().sweeps.len();
+    run(&mut s, "wall_sweep", at(json!({})));
+    // Again, within the model's tolerance (1 mm), painted, or on a list of walls that has one with it: refused whole.
+    for p in [at(json!({})), at(json!({"height": 1000.5})), at(json!({"material": "Oak"})), at(json!({"walls": [other, w]}))] {
+        let e = s.execute("wall_sweep", &p).unwrap_err();
+        assert!(e.contains("already"), "{e}");
+        assert_eq!((count(&s, w), count(&s, other)), (1, 0));
+    }
+    // Another height, face, offset or flip is another sweep, and so is a vertical one, once.
+    run(&mut s, "wall_sweep", at(json!({"height": 1010})));
+    run(&mut s, "wall_sweep", at(json!({"face": "interior"})));
+    run(&mut s, "wall_sweep", at(json!({"offset": 10})));
+    run(&mut s, "wall_sweep", at(json!({"flip": true})));
+    let up = json!({"walls": [w], "profile": "Other", "type": "A", "vertical": true, "along": 2000});
+    run(&mut s, "wall_sweep", up.clone());
+    assert!(s.execute("wall_sweep", &up).unwrap_err().contains("already"));
+    assert_eq!(count(&s, w), 6);
+    // Two runs that share the height and not the length stand side by side; one that overlaps them doesn't.
+    run(&mut s, "wall_sweep", at(json!({"height": 2000, "end_offset": 3000})));
+    run(&mut s, "wall_sweep", at(json!({"height": 2000, "start_offset": 2000})));
+    assert!(s.execute("wall_sweep", &at(json!({"height": 2000, "start_offset": 1000}))).unwrap_err().contains("already"));
+}
+
+#[test]
+fn a_sweep_isnt_moved_onto_its_double_but_a_double_from_a_file_can_still_be_edited() {
+    let mut s = Session::new();
+    slab_profile(&mut s, "Other", 0.0, 50.0);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    for height in [1000, 2000] {
+        run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Other", "type": "A", "height": height}));
+    }
+    let e = s.execute("wall_sweep_set", &json!({"wall": w, "sweep": 1, "height": 1000})).unwrap_err();
+    assert!(e.contains("already"), "{e}");
+    assert_eq!(s.model.wall(w).unwrap().sweeps[1].height, 2000.0);
+    // An older file may hold a double: its mark can be typed, and it can be moved off.
+    if let Some(crate::model::Element::Wall(x)) = s.model_mut().elements.get_mut(w) {
+        x.sweeps[1].height = 1000.0;
+    }
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 1, "mark": "B"}));
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 1, "height": 1500}));
 }

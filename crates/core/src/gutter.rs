@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Element, Model, Roof, TOL};
-use crate::view3d::P3;
+use crate::view3d::{P3, Sight};
 use crate::walls::sweeps::{Built, across};
 
 /// How many gutters one roof holds.
@@ -35,6 +35,8 @@ pub const MAX_GUTTER_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
 pub const CAP: f64 = 2.0;
 /// The least of its profile's height a trough is deep: less is a groove of the profile's, not a trough.
 const TROUGH_SHARE: f64 = 0.125;
+/// How far in from a dormer cut's notch the gutter's outlet stays, mm: half a wide downspout and the end cap.
+const NOTCH_CLEAR: f64 = 60.0;
 
 /// The horizontal edge a gutter hangs on along an eave: the roof's edge at its underside or at its top, or an edge (a
 /// corner of the outline) of the fascia that runs there.
@@ -187,8 +189,10 @@ fn runs(m: &Model, r: &Roof, g: &Gutter) -> Vec<Run> {
         .filter_map(|k| {
             let (a, b) = along.get(*k).copied().flatten()?;
             let (out, z) = origin(m, r, *k, g.on, g.corner);
-            (a.dist(b) > TOL).then_some(Run { a, b, out, z })
+            // Stopped each side of a dormer cut's notch.
+            Some(crate::dormer_cut::past_notches(r, a, b).into_iter().map(move |(a, b)| Run { a, b, out, z }))
         })
+        .flatten()
         .collect()
 }
 
@@ -397,7 +401,7 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
 /// Where the gutter of roof `r` nearest `at` in plan (along eave `edge`, when given) lets its water out there: the middle of the
 /// lowest of its trough, or of its underside where it holds none.
 pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option<crate::downspout::Outlet> {
-    let mut best: Option<(f64, &Gutter, usize, (P2, P2))> = None;
+    let mut best: Option<(f64, &Gutter, usize, [P2; 3])> = None;
     if r.gutters.is_empty() {
         return None;
     }
@@ -408,14 +412,21 @@ pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option
                 continue;
             }
             let Some((a, b)) = along.get(k).copied().flatten().filter(|(a, b)| a.dist(*b) > TOL) else { continue };
-            let gap = crate::geom::dist_to_segment(at, a, b);
-            if best.as_ref().is_none_or(|(near, ..)| gap < near - TOL) {
-                best = Some((gap, g, k, (a, b)));
+            let whole = (a, b);
+            for (a, b) in crate::dormer_cut::past_notches(r, a, b) {
+                let gap = crate::geom::dist_to_segment(at, a, b);
+                if best.as_ref().is_none_or(|(near, ..)| gap < near - TOL) {
+                    // A dormer cut's notch ends the gutter short of the eave's end: its water leaves clear of the end cap there.
+                    let (d, clear) = ((b - a).unit(), NOTCH_CLEAR.min(a.dist(b) / 2.0));
+                    let (from, to) = (if a.dist(whole.0) > TOL { clear } else { 0.0 }, if b.dist(whole.1) > TOL { clear } else { 0.0 });
+                    let along = (at - a).dot(d).clamp(from, a.dist(b) - to);
+                    best = Some((gap, g, k, [a, b, a + d * along]));
+                }
             }
         }
     }
-    let (_, g, k, eave) = best?;
-    Some(outlet_on(m, r, g, k, eave, mouth(m, g)?, at))
+    let (_, g, k, [a, b, at]) = best?;
+    Some(outlet_on(m, r, g, k, (a, b), mouth(m, g)?, at))
 }
 
 /// Where gutter `g`'s profile lets its water out, from its origin: the middle of the lowest of its trough, or of its underside
@@ -519,17 +530,18 @@ fn line_among(m: &Model, r: &Roof, k: usize, (a, b): (P2, P2), on: GutterOn, cor
     Some([[a.0 + n.0, a.1 + n.1, z], [b.0 + n.0, b.1 + n.1, z]])
 }
 
-/// The horizontal edge a gutter can hang on nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the
+/// The horizontal edge a gutter can hang on nearest pixel `at` of a view as `sight` sees it, within `within` pixels, of the
 /// roofs `shown`: a roof's eave at its underside or top, or an edge of the fascia there (a corner of its outline), as the
 /// roof's id, the eave's number, which, and the fascia's corner. Of two as near, the nearer the camera; what the Gutter
 /// tool picks, as Revit hangs a gutter on the edge clicked.
 pub fn host_at(
     m: &Model,
-    cam: &crate::view3d::Camera,
+    sight: impl Into<Sight>,
     at: (f64, f64),
     within: f64,
     shown: &dyn Fn(Id) -> bool,
 ) -> Option<(Id, usize, GutterOn, Option<usize>)> {
+    let sight = sight.into();
     let mut best: Option<(f64, f64, Id, usize, GutterOn, Option<usize>)> = None;
     for rid in m.rare("roof") {
         let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
@@ -538,17 +550,13 @@ pub fn host_at(
         }
         let along = crate::fascia::edge_runs(m, r);
         for k in crate::fascia::eaves(m, r) {
-            let Some(run) = along.get(k).copied().flatten() else { continue };
+            let Some(run) = along.get(k).copied().flatten().filter(|run| sight.faces(crate::fascia::outward(*run))) else { continue };
             // The fascia's profile worked out once for the eave, not again for each of its corners.
             let all = crate::fascia::corners(m, r, k);
             let hosts =
                 [(GutterOn::Bottom, None), (GutterOn::Top, None)].into_iter().chain((0..all.len()).map(|c| (GutterOn::Fascia, Some(c))));
             for (on, corner) in hosts {
-                let Some([p, q]) = line_among(m, r, k, run, on, corner, &all) else { continue };
-                let (p, q) = (cam.project(p), cam.project(q));
-                if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
-                    continue;
-                }
+                let Some([p, q]) = line_among(m, r, k, run, on, corner, &all).and_then(|l| sight.line(l)) else { continue };
                 let gap = crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1));
                 let near = p.2.max(q.2);
                 if gap <= within && best.is_none_or(|(bg, bn, ..)| gap < bg - 0.5 || (gap <= bg + 0.5 && near > bn)) {
@@ -569,14 +577,15 @@ const RIGHT_ON: f64 = 3.0;
 /// edge has a gutter of the type already, which the click takes off, it is the edge found.
 pub fn host_for(
     m: &Model,
-    cam: &crate::view3d::Camera,
+    sight: impl Into<Sight>,
     at: (f64, f64),
     within: f64,
     shown: &dyn Fn(Id) -> bool,
     type_name: &str,
     hung: Option<(Id, crate::ids::Guid)>,
 ) -> Option<(Id, usize, GutterOn, Option<usize>)> {
-    let found = host_at(m, cam, at, within, shown)?;
+    let sight = sight.into();
+    let found = host_at(m, sight, at, within, shown)?;
     let (id, k, on, corner) = found;
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Some(found) };
     let run = hung.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.gutters.iter().find(|g| g.guid == guid));
@@ -587,7 +596,7 @@ pub fn host_for(
     };
     let has = r.gutters.iter().any(|g| g.type_name == type_name && g.on == on && g.corner == corner && g.edges.contains(&k));
     let gap = |on, corner| -> Option<f64> {
-        let [p, q] = host_line(m, id, k, on, corner)?.map(|p| cam.project(p));
+        let [p, q] = host_line(m, id, k, on, corner)?.map(|p| sight.project(p));
         let gap = crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1));
         gap.is_finite().then_some(gap)
     };

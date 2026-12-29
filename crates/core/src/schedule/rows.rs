@@ -11,6 +11,7 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::depends::{self, Reach};
+use super::matching::Match;
 use super::reckon::FormulaUnits;
 use super::{Calculate, Field, FieldFormat, Filter, Kind, MULTI, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources};
 use crate::classification::keynotes::KEYNOTE;
@@ -19,7 +20,7 @@ use crate::model::{Element, Id, Model, Schedule};
 use crate::rooms::Rooms;
 
 /// What a value sorts and groups by: numbers (and numeric text such as marks "2" and "10") by value first, then other text,
-/// in any case first.
+/// in any case first, the numbers in it by value too (`Stair 2` before `Stair 10`).
 #[derive(Clone, Debug)]
 pub(super) struct Key {
     number: Option<f64>,
@@ -40,9 +41,36 @@ impl Key {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
-            (None, None) => self.lower.cmp(&other.lower).then_with(|| self.text.cmp(&other.text)),
+            (None, None) => by_numbers(&self.lower, &other.lower).then_with(|| self.text.cmp(&other.text)),
         }
     }
+}
+
+/// Two texts letter by letter, with each number in them by value, however long: `D-2`, `D-2b`, `D-3`, `D-10`.
+fn by_numbers(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a, b);
+    loop {
+        let ((x, after_x), (y, after_y)) = (number_first(a), number_first(b));
+        if !x.is_empty() && !y.is_empty() {
+            let (p, q) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
+            match p.len().cmp(&q.len()).then_with(|| p.cmp(q)) {
+                Ordering::Equal => (a, b) = (after_x, after_y),
+                unlike => return unlike,
+            }
+            continue;
+        }
+        let (mut rest_a, mut rest_b) = (a.chars(), b.chars());
+        match (rest_a.next(), rest_b.next()) {
+            (None, None) => return Ordering::Equal,
+            (p, q) if p == q => (a, b) = (rest_a.as_str(), rest_b.as_str()),
+            (p, q) => return p.cmp(&q),
+        }
+    }
+}
+
+/// The digits `text` starts with, and what follows them.
+fn number_first(text: &str) -> (&str, &str) {
+    text.split_at(text.bytes().take_while(u8::is_ascii_digit).count())
 }
 
 /// A row made: its element, its cells (one for each field, hidden ones too), and what it sorts by.
@@ -53,6 +81,8 @@ pub(super) struct Made {
     pub(super) with: Vec<Id>,
     pub(super) cells: Vec<Value>,
     pub(super) keys: Vec<Key>,
+    /// Its sort fields' values as its groups say them ([`super::groups`]); none where no group says one.
+    pub(super) heads: Vec<Value>,
 }
 
 impl Made {
@@ -92,7 +122,9 @@ fn plain(cat: &str) -> bool {
             | "wallsweep"
             | "framingmember"
             | "planting"
+            | "irrigationzone"
             | "massfloor"
+            | "stairstorey"
             | KEYNOTE
             | crate::revisions::LIST
     )
@@ -106,9 +138,9 @@ pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
     if cat == MULTI {
         let cats = listed(sc);
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
-        return m.elements.iter().filter(|(_, e)| cats.contains(m.filed_category(e))).map(|(id, _)| *id).collect();
+        return m.elements.iter().filter(|(_, e)| cats.iter().any(|c| m.filed_under(e, c))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| m.filed_category(e) == cat).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat)).map(|(id, _)| *id).collect()
 }
 
 /// How many elements' rows a core makes at a time; fewer than this are made on one.
@@ -128,6 +160,11 @@ impl Maker<'_> {
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
 
+    /// Whether its groups say what they share.
+    fn headed(&self) -> bool {
+        super::groups::any(&self.sc.sort)
+    }
+
     pub(super) fn kind(&self, name: &str) -> Option<Kind> {
         self.by.formulas.get(name).map(|f| f.kind).or_else(|| self.by.kinds.get(name).copied())
     }
@@ -135,8 +172,7 @@ impl Maker<'_> {
     /// Element `e`'s row, unless a filter leaves it out.
     fn row(&self, id: Id, e: &Element, json: Value) -> Option<Made> {
         let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, done: BTreeMap::new() };
-        let kept = |row: &mut Row, f: &Filter| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units);
-        if !self.sc.filters.iter().all(|f| kept(&mut row, f)) {
+        if !self.sc.matching.keeps(&self.sc.filters, |f| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units)) {
             return None;
         }
         let mut cells: Vec<Value> = self.fields.iter().map(|f| row.get(&f.name)).collect();
@@ -149,13 +185,19 @@ impl Maker<'_> {
             }
         }
         let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
-        Some(Made { id, with: Vec::new(), cells, keys })
+        let heads = if self.headed() { self.sort.iter().map(|(n, _)| row.get(n)).collect() } else { Vec::new() };
+        Some(Made { id, with: Vec::new(), cells, keys, heads })
     }
 
     /// The rows of elements `ids`, in their order, on every core where they are many.
     fn of(&self, ids: &[Id]) -> Vec<Arc<Made>> {
         let names = self.names();
-        let parts = Parts { told: false, quantities: names.iter().any(|n| super::measured(n)) };
+        let parts = Parts {
+            told: false,
+            quantities: names.iter().any(|n| super::measured(n)),
+            finishes: super::of_finishes(names.iter().map(String::as_str)),
+            shape: false,
+        };
         let some = |ids: &[Id]| -> Vec<Arc<Made>> {
             let rooms = Rooms::new(self.m);
             ids.iter()
@@ -179,8 +221,7 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        let cat = self.m.filed_category(e);
-        if self.cat == MULTI { listed(self.sc).iter().any(|c| c == cat) } else { cat == self.cat }
+        if self.cat == MULTI { listed(self.sc).iter().any(|c| self.m.filed_under(e, c)) } else { self.m.filed_under(e, self.cat) }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.
@@ -227,7 +268,9 @@ struct Definition {
     fields: Vec<Defined>,
     calculate: Calculate,
     filters: Vec<Filter>,
+    matching: Match,
     sort: Vec<(String, bool)>,
+    headed: bool,
 }
 
 /// A schedule's rows, and what they were made of.
@@ -329,7 +372,8 @@ const BYTES: usize = 256 << 20;
 fn bytes_of(rows: &[Arc<Made>]) -> usize {
     let text = |v: &Value| v.as_str().map_or(0, str::len);
     let row = |r: &Arc<Made>| {
-        96 + r.cells.iter().map(|v| 40 + text(v)).sum::<usize>() + r.keys.iter().map(|k| 72 + k.lower.len() + k.text.len()).sum::<usize>()
+        96 + r.cells.iter().chain(&r.heads).map(|v| 40 + text(v)).sum::<usize>()
+            + r.keys.iter().map(|k| 72 + k.lower.len() + k.text.len()).sum::<usize>()
     };
     rows.iter().map(row).sum()
 }
@@ -349,7 +393,9 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
             fields: maker.fields.iter().map(defined).collect(),
             calculate: sc.calculate,
             filters: sc.filters.clone(),
+            matching: sc.matching,
             sort: maker.sort.iter().map(|(n, down)| (n.to_string(), *down)).collect(),
+            headed: maker.headed(),
         };
         // Taken out while it is worked on, so no other table waits for this one.
         let old = store.lock().ok().and_then(|mut s| s.kept.remove(key));
@@ -384,8 +430,8 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
     {
         let whole = super::table_on(m, sc, on)?;
         assert_eq!(
-            (&made.rows, &made.ids, &made.totals, &made.footers),
-            (&whole.rows, &whole.ids, &whole.totals, &whole.footers),
+            (&made.rows, &made.ids, &made.totals, &made.bands),
+            (&whole.rows, &whole.ids, &whole.totals, &whole.bands),
             "the kept rows of {} are not the table's",
             sc.name
         );

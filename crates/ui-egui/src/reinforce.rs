@@ -1,4 +1,4 @@
-//! Structure > Reinforce (RF): a dialog that arms the selected beam, column, footing or floor by the `reinforce` command. The
+//! Structure > Reinforce (RF): a dialog that arms the selected beam, column, footing, strip footing or floor by the `reinforce` command. The
 //! engineer types how many bars, how thick and how far apart; the dialog builds the command's parameters from the fields that are
 //! filled and the command checks them, so a refusal is the command's words, said inside the dialog. What was typed for a kind of
 //! host is kept for the next of that kind.
@@ -156,6 +156,24 @@ const FOOTING: &[Group] = &[
     },
     Group { name: msg!("Ends turned up"), fields: &[field("mesh.hook", msg!("Hook"), Kind::Length)] },
 ];
+const STRIP_FOOTING: &[Group] = &[
+    Group {
+        name: msg!("Bars across"),
+        fields: &[
+            field("transverse.diameter", msg!("Diameter"), Kind::Diameter),
+            field("transverse.spacing", msg!("Spacing"), Kind::Length),
+        ],
+    },
+    Group {
+        name: msg!("Bars along"),
+        fields: &[
+            field("longitudinal.diameter", msg!("Diameter"), Kind::Diameter),
+            field("longitudinal.spacing", msg!("Spacing"), Kind::Length),
+        ],
+    },
+    Group { name: msg!("Ends turned up"), fields: &[field("hook", msg!("Hook"), Kind::Length)] },
+    Group { name: msg!("Corners"), fields: &[field("corner_arm.diameters", msg!("Arm (diameters)"), Kind::Number)] },
+];
 const FLOOR: &[Group] = &[
     Group { name: msg!("Bottom ends turned up"), fields: &[field("bottom.hook", msg!("Hook"), Kind::Length)] },
     Group { name: msg!("Top ends turned down"), fields: &[field("top.hook", msg!("Hook"), Kind::Length)] },
@@ -192,6 +210,7 @@ pub(crate) enum Form {
     Column,
     RoundColumn,
     Footing,
+    StripFooting,
     Floor,
 }
 
@@ -202,6 +221,7 @@ impl Form {
             Element::Column(_) | Element::StructuralColumn(_) if m.column_type(e).is_some_and(|t| t.round) => Some(Form::RoundColumn),
             Element::Column(_) | Element::StructuralColumn(_) => Some(Form::Column),
             Element::Footing(_) => Some(Form::Footing),
+            Element::StripFooting(_) => Some(Form::StripFooting),
             Element::Floor(_) => Some(Form::Floor),
             _ => None,
         }
@@ -213,6 +233,7 @@ impl Form {
             Form::Beam => "beam",
             Form::Column | Form::RoundColumn => "column",
             Form::Footing => "footing",
+            Form::StripFooting => "strip_footing",
             Form::Floor => "floor",
         }
     }
@@ -223,6 +244,7 @@ impl Form {
             Form::Column => COLUMN,
             Form::RoundColumn => ROUND_COLUMN,
             Form::Footing => FOOTING,
+            Form::StripFooting => STRIP_FOOTING,
             Form::Floor => FLOOR,
         }
     }
@@ -242,6 +264,8 @@ pub(crate) struct ReinforceDialog {
     save_as: String,
     /// What the standard it was told to check said of the bars the last OK made.
     pub(crate) notes: Vec<String>,
+    /// What that check couldn't check, and why: said on the status line, and listed here when notes keep the dialog open.
+    pub(crate) not_checked: Vec<String>,
 }
 
 /// `value` at the dotted `path` of `p`, the objects on the way made.
@@ -319,7 +343,7 @@ impl ReinforceDialog {
                 self.values.insert(key, g.to_string());
             }
         }
-        for key in ["aggressiveness", "fck", "fyk"] {
+        for key in ["aggressiveness", "fck", "fyk", "aggregate"] {
             if let Some(v) = p.get(key).and_then(Value::as_f64) {
                 self.values.insert(key, format!("{v}"));
             }
@@ -378,6 +402,7 @@ impl ReinforceDialog {
             ("aggressiveness", Kind::Count, "Check: Aggressiveness class", !en),
             ("fck", Kind::Number, "Check: fck", true),
             ("fyk", Kind::Number, "Check: fyk", en),
+            ("aggregate", Kind::Number, "Check: dg", true),
         ] {
             if own && let Some(v) = self.read(units, key, kind, t(label))? {
                 p[key] = v;
@@ -418,7 +443,7 @@ impl BimApp {
             .collect();
         let Some(&(_, category, form)) = picked.first().filter(|_| picked.len() == self.selection.len()) else {
             self.status = Status {
-                text: t("Select a beam, a column, a footing or a floor to reinforce first.").into(),
+                text: t("Select a beam, a column, a footing, a strip footing or a floor to reinforce first.").into(),
                 error: true,
                 folders: Vec::new(),
             };
@@ -426,7 +451,7 @@ impl BimApp {
         };
         if picked.iter().any(|(_, _, f)| *f != form) {
             self.status = Status {
-                text: t("Select elements of one kind: all beams, all columns, all footings or all floors.").into(),
+                text: t("Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors.").into(),
                 error: true,
                 folders: Vec::new(),
             };
@@ -451,6 +476,7 @@ impl BimApp {
             preset: String::new(),
             save_as: String::new(),
             notes: Vec::new(),
+            not_checked: Vec::new(),
         });
     }
 
@@ -542,6 +568,7 @@ impl BimApp {
                     if now == EN1992 {
                         labelled(ui, t("fyk (MPa)"), d.values.entry("fyk").or_default(), t("Check: fyk").to_string(), 48.0, "");
                     }
+                    labelled(ui, t("dg (mm)"), d.values.entry("aggregate").or_default(), t("Check: dg").to_string(), 48.0, "");
                 });
             }
             if !d.notes.is_empty() {
@@ -549,6 +576,9 @@ impl BimApp {
                 ui.label(RichText::new(t("Notes of the check, the bars are made:")).strong());
                 for n in &d.notes {
                     ui.label(format!("\u{2022} {n}"));
+                }
+                if !d.not_checked.is_empty() {
+                    ui.label(tf("Not checked: {}.", &[&d.not_checked.join(", ")]));
                 }
             }
             if !d.error.is_empty() {
@@ -610,13 +640,22 @@ impl BimApp {
                 Ok(p) => match self.run("reinforce", p) {
                     Some(reply) => {
                         let (count, kg) = (reply["count"].as_u64().unwrap_or(0), reply["weight_kg"].as_f64().unwrap_or(0.0));
-                        self.status = Status {
-                            text: tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()]),
-                            error: false,
-                            folders: Vec::new(),
+                        let list = |key: &str| -> Vec<String> {
+                            reply[key].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
                         };
+                        d.not_checked = list("not_checked");
+                        // What wasn't checked is on the status line too, which stays when the dialog closes.
+                        let text = if d.not_checked.is_empty() {
+                            tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()])
+                        } else {
+                            tf(
+                                "Reinforced: {} bars, {} kg of steel; not checked: {}.",
+                                &[&count.to_string(), &kg.to_string(), &d.not_checked.join(", ")],
+                            )
+                        };
+                        self.status = Status { text, error: false, folders: Vec::new() };
                         // What the check found stays in the dialog, with the bars made: change a field and OK again to remake them.
-                        d.notes = reply["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
+                        d.notes = list("notes");
                         if !d.notes.is_empty() {
                             d.made = reply["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
                             keep = true;

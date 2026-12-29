@@ -54,7 +54,9 @@ pub(crate) struct NameSet {
 /// not made, the default 3D view before it is changed).
 pub(crate) fn element_of(found: &Found) -> Option<Id> {
     match found {
-        Found::View(Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Paper(id) | Sheet::Table(id)) => Some(*id),
+        Found::View(
+            Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id) | Sheet::Table(id),
+        ) => Some(*id),
         Found::View3D(id) => *id,
         _ => None,
     }

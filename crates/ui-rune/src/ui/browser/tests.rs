@@ -4,7 +4,7 @@ use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime, TextEdit};
 
 use crate::app::App;
 use crate::ui::view;
-use crate::views::{Tab, ViewKind};
+use crate::views::{Pick, Tab, ViewKind};
 
 fn window() -> Runtime<App> {
     let mut rt = Runtime::new(App::sample(), view, (1280.0, 800.0), Env::new(true, 1.0));
@@ -184,4 +184,57 @@ fn a_manual_tool_keeps_enter_instead_of_the_browser() {
     press(&mut rt, Key::Enter);
     assert_eq!(rt.state.view, sheets[0].0, "the tool's Enter does not open the browser row");
     assert_eq!(rt.state.tool, Some("wall"));
+}
+
+fn sheet_entry(rt: &Runtime<App>, sheet: u64) -> crate::views::Entry {
+    let kind = ViewKind::Sheet(sheet);
+    rt.state.views.groups.iter().flat_map(|g| &g.entries).find(|e| e.kind == kind).cloned().expect("the sheet's row")
+}
+
+#[test]
+fn a_sheet_row_expands_with_its_marker_and_nested_rows_open_views_kept_open_for_search() {
+    let mut rt = window();
+    rt.update(|s, _| s.set_browser_tab(Tab::Sheets));
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+    let sheet = rt
+        .state
+        .session
+        .model
+        .sheets()
+        .into_iter()
+        .find(|id| rt.state.session.model.sheet(*id).is_some_and(|s| s.number == "A101"))
+        .expect("A101");
+    let kind = ViewKind::Sheet(sheet);
+    let entry = sheet_entry(&rt, sheet);
+    let toggle = format!("{}-toggle", entry.key);
+    let plan = entry.children.iter().find(|c| matches!(c.kind, ViewKind::Plan(_))).cloned().expect("a plan on the sheet");
+    let other = entry.children.iter().find(|c| c.pick == Pick::Open && c.kind != plan.kind).cloned().expect("another view on the sheet");
+    assert!(rt.find(&plan.key).is_none(), "a sheet starts collapsed");
+    let at = rt.find(&toggle).expect("the sheet's marker");
+    assert!(rt.contains(&toggle, at.0, at.1), "the marker is on screen: {at:?}");
+
+    let before = rt.state.view;
+    tap(&mut rt, &toggle);
+    assert_eq!(rt.state.view, before, "the marker opens no view");
+    assert!(rt.state.views.sheet_expanded(kind));
+    assert!(rt.find(&plan.key).is_some() && rt.find(&other.key).is_some(), "the nested rows are shown");
+
+    tap(&mut rt, &other.key);
+    assert_eq!(rt.state.view, other.kind, "a nested row opens its view");
+    assert!(rt.state.views.sheet_expanded(kind) && rt.find(&plan.key).is_some(), "the sheet stays as it was");
+
+    tap(&mut rt, &toggle);
+    assert!(!rt.state.views.sheet_expanded(kind));
+    assert!(rt.find(&plan.key).is_none(), "folded again");
+
+    rt.update(|s, _| s.views_find = TextEdit::new("room schedule"));
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+    assert!(rt.state.views_find_text() == "room schedule");
+    assert!(rt.find(&format!("sheet-{sheet}-toggle")).is_some());
+    assert!(rt.find(&other.key).is_some(), "a search shows the sheet open on its found nested row");
+    assert!(!rt.state.views.sheet_expanded(kind), "the search does not change the saved state");
 }
