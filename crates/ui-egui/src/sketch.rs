@@ -1954,7 +1954,7 @@ impl BimApp {
 
     /// Editing tools must remain available in the sketch's contextual ribbon.
     pub(crate) fn sketch_modify_panel(&mut self, ui: &mut Ui) {
-        // Laid out as Revit's Modify panel, three rows: Move, Copy, Rotate and the Mirrors take the lines picked
+        // Two rows, as tall as a big button, so the ribbon stands as it does on the other tabs: Move, Copy, Rotate and the Mirrors take the lines picked
         // (`sketch/transform.rs`) and are greyed until some are.
         let tools = [
             (Icon::Align, msg!("Align"), msg!("Align (AL): pick a reference line, then what to line up with it"), Tool::Align(None)),
@@ -2002,8 +2002,10 @@ impl BimApp {
         let profile = self.editing_roof_profile();
         let tools: Vec<_> = tools.into_iter().filter(|(_, _, _, tool)| !profile || !matches!(tool, Tool::Align(_))).collect();
         let picked = self.sketch.as_ref().is_some_and(|sk| !sk.picked.is_empty());
-        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(3) };
+        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(2) };
         panel(ui, "Modify", |ui| {
+            // Its name on the line the others' stand on.
+            ribbon::full_height(ui);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for row in tools.chunks(columns) {
@@ -2384,15 +2386,16 @@ impl BimApp {
     }
 
     /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group, a railing's Edit
-    /// Hosts or a ceiling's Edit Slopes (which has only Finish) is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
+    /// Hosts, a ceiling's Edit Slopes (which has only Finish), or Edit Dimension References is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
     /// ribbon's only while the ribbon doesn't show its own panel for it (another tab is open, or it is folded away).
     pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
+        let refs = self.dimension_refs_edit.is_some();
         let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
         let cutting = self.tool == Tool::DormerCut;
-        if self.sketch.is_none() && !points && !group && !hosts && !sloping && !cutting {
+        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2438,6 +2441,15 @@ impl BimApp {
             if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Hosts"), finish, tip).clicked() {
                 self.railing_hosts = None;
                 self.selection = vec![edit.railing];
+            }
+        } else if refs {
+            let tip = msg!("Finish: the dimension measures to what is lit");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish References"), finish, tip).clicked() {
+                self.commit_dimension_refs();
+            }
+            let tip = msg!("Cancel: the dimension as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel References"), cancel, tip).clicked() {
+                self.cancel_dimension_refs();
             }
         } else if sloping
             && mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Slopes"), finish, crate::ceilingslopes::FINISH).clicked()
@@ -2490,6 +2502,7 @@ impl BimApp {
         match target {
             Some(ContourTarget::Roof { .. }) => self.roof_sketch_options(ui),
             Some(ContourTarget::Soffit { .. }) => {
+                self.show_soffit_height();
                 let l = ui.label(t("Height Offset From Level:"));
                 let hint = self.session.model.units.name();
                 let field = ui.add(TextEdit::singleline(&mut self.soffit_offset).desired_width(84.0).hint_text(hint)).labelled_by(l.id);
@@ -2718,6 +2731,8 @@ impl BimApp {
                 msg!("Pick Walls: a boundary line on the wall's core face under the pointer.")
             }
             Tool::SketchPick => msg!("Pick Walls: a boundary line on the wall's finish face under the pointer."),
+            // A soffit's own tools say their steps with the other tools' (`BimApp::prompt`).
+            Tool::SketchPickRoof | Tool::SlopeArrow(_) => return None,
             Tool::RoofEdge { slopes: true } => msg!("Click a line of the roof's footprint: it raises a slope again."),
             Tool::RoofEdge { slopes: false } => msg!("Click a line of the roof's footprint: it raises no slope."),
             // Move, Copy, Rotate and Mirror on the lines picked, as on a selection.

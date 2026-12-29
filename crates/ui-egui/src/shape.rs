@@ -3,11 +3,12 @@
 //! the plan point; this runs it.
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Floor, Id, Model, Shape, TOL};
+use bimcraft_core::model::{Floor, Id, Model, Shape, TOL};
 use serde_json::{Value, json};
 
 use bimcraft_core::geom;
-use bimcraft_core::view3d::{P3, shape_handles};
+use bimcraft_core::shape_change::{self, Change, Whole, contour_lines};
+use bimcraft_core::view3d::{P3, ShapePicks};
 use egui::{Align2, FontId, Key, Painter, Pos2, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2};
 
 use crate::lang::{t, tf};
@@ -114,9 +115,10 @@ impl Base {
 }
 
 /// How high `ends` lie on floor `f`'s top, raised `by` mm, as the Options Bar's Elevation reads them, over `base`: one
-/// height, or the lowest and the highest, `-30…-10`.
-pub(crate) fn heights_text(m: &Model, f: &Floor, ends: &[P2], base: Base, by: f64) -> String {
-    let read = |q: P2| m.floor_top(f).at(q) + m.shape_height(f, q) + by - base.at(m, f, q);
+/// height, or the lowest and the highest, `-30…-10`. `top` is how high that is (`Model::shape_tops`), made once for all a view
+/// writes: a height looked for in the whole of a survey, for each of its labels, each frame, stops the window.
+pub(crate) fn heights_text(m: &Model, f: &Floor, top: &impl Fn(P2) -> f64, ends: &[P2], base: Base, by: f64) -> String {
+    let read = |q: P2| top(q) + by - base.at(m, f, q);
     let zs: Vec<f64> = ends.iter().map(|q| read(*q)).collect();
     let (lo, hi) = zs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(*z), hi.max(*z)));
     if hi - lo < 0.5 { m.length(lo) } else { format!("{}…{}", m.length(lo), m.length(hi)) }
@@ -131,26 +133,18 @@ pub(crate) struct Marks {
     pub creases: Vec<[P3; 2]>,
 }
 
-/// Floor `f`'s marks, each where its top is.
-pub(crate) fn marks(m: &Model, f: &Floor) -> Marks {
+/// Floor `f`'s marks, each where its top is, `picks` being what can be picked of it.
+fn marks(m: &Model, f: &Floor, picks: &ShapePicks) -> Marks {
     let height = m.shape_tops(f);
     let lift = |q: P2| [q.0, q.1, height(q)];
     let rings: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
     let on = |segs: &[(P2, P2)], q: P2| segs.iter().any(|&(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
     let splits: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-    let (handles, _) = shape_handles(m, f);
     Marks {
-        points: handles.into_iter().map(|(q, p)| (q, p, on(&rings, q))).collect(),
+        points: picks.handles.iter().map(|&(q, p)| (q, p, on(&rings, q))).collect(),
         rims: rings.iter().map(|&(a, b)| [lift(a), lift(b)]).collect(),
         splits: splits.iter().map(|&(a, b)| [lift(a), lift(b)]).collect(),
-        creases: m
-            .shape_creases(f)
-            .into_iter()
-            .filter(|[a, b]| {
-                let mid = P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
-                !on(&rings, mid) && !on(&splits, mid)
-            })
-            .collect(),
+        creases: picks.folds.iter().map(|(_, at)| *at).collect(),
     }
 }
 
@@ -248,60 +242,13 @@ pub(crate) fn arrows(p: &Painter, c: Pos2) -> [Pos2; 2] {
 /// points and edges keep theirs, until the view is closer.
 pub(crate) const LABELS: usize = 300;
 
-/// What a drag of a shape would change, in plan or in the model: the creases it leaves, and a toposolid's contour lines,
-/// each only where they are not as they stand now.
-#[derive(Default)]
-pub(crate) struct Change {
-    pub creases: Vec<[P3; 2]>,
-    pub contours: Vec<[P3; 2]>,
-}
-
-/// How far `p` lies from the segment from `a` to `b`, in space.
-fn off(p: P3, [a, b]: &[P3; 2]) -> f64 {
-    let d = [0, 1, 2].map(|k| b[k] - a[k]);
-    let long: f64 = d.iter().map(|v| v * v).sum();
-    let t = if long > 0.0 { ((0..3).map(|k| (p[k] - a[k]) * d[k]).sum::<f64>() / long).clamp(0.0, 1.0) } else { 0.0 };
-    (0..3).map(|k| (p[k] - a[k] - d[k] * t).powi(2)).sum::<f64>().sqrt()
-}
-
-/// Those of `new` that do not lie along `old`'s: neither one of them, either way round to the hundredth of a millimetre, nor
-/// one cut elsewhere, as an even slope's lines are when its planes are merged another way.
-fn fresh(old: &[[P3; 2]], new: Vec<[P3; 2]>) -> Vec<[P3; 2]> {
-    let key = |[a, b]: &[P3; 2]| {
-        let (a, b) = (a.map(|v| (v * 100.0).round() as i64), b.map(|v| (v * 100.0).round() as i64));
-        if a <= b { (a, b) } else { (b, a) }
-    };
-    let have: std::collections::HashSet<_> = old.iter().map(key).collect();
-    let mut left: Vec<[P3; 2]> = new.iter().filter(|e| !have.contains(&key(e))).copied().collect();
-    let now: std::collections::HashSet<_> = new.iter().map(key).collect();
-    let gone: Vec<&[P3; 2]> = old.iter().filter(|e| !now.contains(&key(e))).collect();
-    // An edit leaves few of either: past that many, all of them count as changed.
-    if left.len().saturating_mul(gone.len()) <= 1_000_000 {
-        left.retain(|e| {
-            let middle = [0, 1, 2].map(|k| (e[0][k] + e[1][k]) / 2.0);
-            ![e[0], middle, e[1]].into_iter().all(|p| gone.iter().any(|g| off(p, g) <= 0.05))
-        });
-    }
-    left
-}
-
-/// The contour lines of toposolid `id` as `f` shapes it, in the model, where a view draws them: none over an open pit, and none
-/// for a floor or a roof.
-fn contour_lines(m: &Model, id: Id, f: &Floor) -> Vec<[P3; 2]> {
-    let Some(Element::Toposolid(t)) = m.elements.get(id) else { return Vec::new() };
-    let t = bimcraft_core::model::Toposolid { shape: f.shape.clone(), ..t.clone() };
-    bimcraft_core::site::contours::shown(m, &t)
-        .into_iter()
-        .flat_map(|c| c.lines.into_iter().map(move |(a, b)| [[a.0, a.1, c.z], [b.0, b.1, c.z]]))
-        .collect()
-}
-
 /// What edit mode keeps of the shape it draws, so a big survey's thousands of points are worked out once and not each
 /// frame: made of one state of the model, and one element of it.
 pub(crate) struct KeptMarks {
     of: std::sync::Weak<Model>,
     id: Id,
     pub marks: Marks,
+    pub picks: ShapePicks,
     contours: Vec<[P3; 2]>,
 }
 
@@ -332,19 +279,23 @@ impl ShapeCache {
         if let Some(kept) = self.marks.as_ref().filter(|k| k.id == id && k.of.ptr_eq(&of)) {
             return std::rc::Rc::clone(kept);
         }
-        let kept = std::rc::Rc::new(KeptMarks { of, id, marks: self::marks(m, f), contours: contour_lines(m, id, f) });
+        let picks = ShapePicks::of(m, f);
+        let kept = std::rc::Rc::new(KeptMarks { of, id, marks: self::marks(m, f, &picks), picks, contours: contour_lines(m, id, f) });
         self.marks = Some(std::rc::Rc::clone(&kept));
         self.change = None;
         kept
     }
 
-    /// What `held`, the shape a drag would leave element `id` with, changes of what `now` marks.
-    pub(crate) fn change(&mut self, m: &Model, id: Id, now: &KeptMarks, held: &Floor) -> std::rc::Rc<KeptChange> {
+    /// What `held`, the shape a drag would leave element `id` with, changes of `was`, which `now` marks.
+    pub(crate) fn change(&mut self, m: &Model, id: Id, now: &KeptMarks, was: &Floor, held: &Floor) -> std::rc::Rc<KeptChange> {
         if let Some(kept) = self.change.as_ref().filter(|k| k.shape == held.shape) {
             return std::rc::Rc::clone(kept);
         }
-        let old: Vec<[P3; 2]> = now.marks.creases.iter().chain(&now.marks.rims).chain(&now.marks.splits).copied().collect();
-        let change = Change { creases: fresh(&old, m.shape_creases(held)), contours: fresh(&now.contours, contour_lines(m, id, held)) };
+        let whole = || Whole {
+            lines: now.marks.creases.iter().chain(&now.marks.rims).chain(&now.marks.splits).copied().collect(),
+            contours: now.contours.clone(),
+        };
+        let change = shape_change::change(m, id, was, held, whole);
         let kept = std::rc::Rc::new(KeptChange { shape: held.shape.clone(), change });
         self.change = Some(std::rc::Rc::clone(&kept));
         kept
@@ -540,12 +491,6 @@ impl BimApp {
         zs.iter().all(|z| (z - first).abs() < 0.5).then_some(first)
     }
 
-    /// How high `ends` lie on floor `f`'s top, as the Options Bar's Elevation reads them: one height, or the lowest and the
-    /// highest, `-30…-10`.
-    pub(crate) fn heights_text(&self, f: &Floor, ends: &[P2]) -> String {
-        heights_text(&self.session.model, f, ends, self.shape_base, 0.0)
-    }
-
     /// The Options Bar's Elevation as the selection reads it now.
     pub(crate) fn shape_refresh(&mut self) {
         if self.tool == Tool::ModifySubElements {
@@ -566,13 +511,18 @@ impl BimApp {
     }
 
     /// The selected edges that are folding lines (`Model::shape_folds`): what Convert Lines would make split lines.
-    pub(crate) fn shape_picked_folds(&self) -> Vec<(P2, P2)> {
-        let Some((_, f)) = self.floor_selected() else { return Vec::new() };
-        let folds = self.session.model.shape_folds(&f);
+    pub(crate) fn shape_picked_folds(&mut self) -> Vec<(P2, P2)> {
+        // Asked every frame: nothing is looked for until an edge is picked, and then in what is kept.
+        if !self.shape_picked.iter().any(|s| matches!(s, Sub::Edge(..))) {
+            return Vec::new();
+        }
+        let Some((id, f)) = self.floor_selected() else { return Vec::new() };
+        let kept = self.shape_cache.marks(&self.session.model, id, &f);
+        let folds = &kept.picks.folds;
         self.shape_picked
             .iter()
             .filter_map(|s| match *s {
-                Sub::Edge(a, b) if folds.iter().any(|&(c, d)| Sub::Edge(c, d).same(Sub::Edge(a, b))) => Some((a, b)),
+                Sub::Edge(a, b) if folds.iter().any(|&((c, d), _)| Sub::Edge(c, d).same(Sub::Edge(a, b))) => Some((a, b)),
                 _ => None,
             })
             .collect()
