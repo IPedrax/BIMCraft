@@ -126,9 +126,8 @@ toposolid {points?: [[x,y,z],…], contours?: [{z, points: [[x,y],…], closed?}
   refusal would have left with no terrain at all): segments that cross another are not kept as edges, their vertices stay
   as points, with how many and the box they lie in; a position given at two elevations takes their mean, with where.
 - Limits: at least three points not on one line; at most the triangulation's own limit (`MAX_CORNERS` in
-  `triangulation.rs`, 20,000 today, after simplifying; the first user's survey has 7,817 vertices), so a toposolid stays as
-  fast in `Model::check` as a shaped floor; raising that shared limit, or a faster triangulator for big surveys, is a later
-  slice (design call). Coordinates finite and within `MAX_COORD`. Checked in `Model::check`.
+  `triangulation.rs`, 260,000, after simplifying; it was 20,000 until an edit came to work only on the ground round it:
+  [big grounds](areas/site.md#big-grounds)). Coordinates finite and within `MAX_COORD`. Checked in `Model::check`.
 - **Vertical datum** (design call). Typed `points` and `contours` are internal elevations. A `cad` import's elevations are
   shared (map) elevations, turned into internal ones through the active location's elevation, as Revit's survey data is; the
   import's level does not move them. A 2,900 m survey on a project whose location has elevation 0 stands 2.9 km over Level 1:

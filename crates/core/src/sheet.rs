@@ -455,17 +455,34 @@ pub fn frame(m: &Model, id: impl Key) -> Option<(View, (f32, f32))> {
     frame_in(m, &Work::new(), id)
 }
 
+/// A view, a schedule or a table as it stands on its sheet, which [`draw`] lists in its drawing: what a front end draws a
+/// border round where it is under the pointer or selected.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    /// The viewport or the table.
+    pub id: Id,
+    /// Its corners on the paper, mm, turned as it is ([`corners`]): top left, top right, bottom right, bottom left.
+    pub corners: [P2; 4],
+    /// A view's title's box on the paper, mm ([`title_bounds`]); none for what has no title, or a hidden one.
+    pub title: Option<[P2; 2]>,
+}
+
 /// Viewport `id`'s four corners on its paper, mm, turned about its `at` as it is: top left, top right,
 /// bottom right, bottom left of the plain frame, with the annotation its margins keep past it. None when it isn't a viewport or its view can't be framed.
 pub fn corners(m: &Model, id: impl Key) -> Option<[P2; 4]> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
-    let P2(w, h) = viewport_size(m, vp)?;
+    let size = viewport_size(m, vp)?;
+    Some(corners_of(m, vp, size))
+}
+
+/// [`corners`] of viewport `vp`, whose view takes `size` of the paper, mm.
+fn corners_of(m: &Model, vp: &Viewport, P2(w, h): P2) -> [P2; 4] {
     let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
     let (sin, cos) = (f64::from(sin), f64::from(cos));
     let at = |(x, y): (f64, f64)| P2(vp.at.0 + x * cos - y * sin, vp.at.1 + x * sin + y * cos);
     let [left, bottom, right, top] = past_used(m, vp.view, vp.scale);
     let (west, south, east, north) = (-w / 2.0 - left, -h / 2.0 - bottom, w / 2.0 + right, h / 2.0 + top);
-    Some([at((west, north)), at((east, north)), at((east, south)), at((west, south))])
+    [at((west, north)), at((east, north)), at((east, south)), at((west, south))]
 }
 
 /// [`frame`], a section's of `work`.
@@ -3126,6 +3143,9 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
         // Paper under it, its own: a click anywhere over a view (a cropped section, over its crop) picks it.
         let (w, h) = (view.width as f32, view.height as f32);
         let middle = (ox + w / 2.0, oy + h / 2.0);
+        // Its frame, from the framing just made: a front end's border asks for no other.
+        let size = P2(f64::from(view.width) / DENSITY, f64::from(view.height) / DENSITY);
+        d.frames.push(Frame { id: vid, corners: corners_of(m, vp, size), title: None });
         let start = d.prims.len();
         let [(x0, y0), (x1, y1)] = crop_box(m, vp.view, &view).unwrap_or([(0.0, 0.0), (w, h)]);
         let paper = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
@@ -3169,6 +3189,9 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
         let Some(plan) = title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(m, vp)) else {
             continue;
         };
+        if let Some(f) = d.frames.last_mut() {
+            f.title = Some(plan.bounds);
+        }
         d.part(Part::Projection);
         // The title: an annotation family's marks, or the name over a line and its scale under that when shown.
         if let Some(ft) = &plan.family {
@@ -3242,6 +3265,9 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
             && t.view == guid
         {
             d.own(Some(nid));
+            let (w, h) = table::size(m, t);
+            let corners = [P2(t.at.0, t.at.1), P2(t.at.0 + w, t.at.1), P2(t.at.0 + w, t.at.1 - h), P2(t.at.0, t.at.1 - h)];
+            d.frames.push(Frame { id: nid, corners, title: None });
             table::draw(&mut d, m, t);
         }
         if let Element::DetailLine(l) = e

@@ -7,7 +7,7 @@ use super::projected_edges::{self, Sample, TraceError};
 use super::projected_lines::{self, Ends, Line};
 use super::{
     Boxed, Camera, Caps, DATUM, Image, MAX_SIDE, MAX_SILHOUETTE, OUTLINE_GAP, P3, ProjectedKey, Scene, add, box_marks, box_style, dot,
-    level_marks, levels_in, mul, projected_stroke, wire_line,
+    head_unit, level_marks, levels_in, mul, projected_stroke, wire_line,
 };
 use crate::geom::P2;
 use crate::graphics::{Look, VisualStyle};
@@ -190,7 +190,7 @@ impl Scene {
             }
         }
         let levels = kept.map_or_else(|| self.levels.clone(), |b| levels_in(&self.levels, b));
-        let marks = level_marks(&levels, cam, &|id| look.shows(id).then(|| (look.edge(id, DATUM), false)));
+        let marks = level_marks(&levels, cam, head_unit(&self.levels), &|id| look.shows(id).then(|| (look.edge(id, DATUM), false)));
         let boxes = box_marks(&self.boxes, cam, kept, &|id| look.shows(id).then(|| box_style(look, id)));
         for mark in marks.into_iter().chain(boxes) {
             let of = line((mark.id, None), mark.color, Weight::Pixels(1.0));
