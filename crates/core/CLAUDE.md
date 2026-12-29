@@ -259,6 +259,8 @@ Compare snapshots across skipped edits, undo and branches with `changed_since`; 
 revises an element, while mutable iterators revise only yielded items. These stamps never enter serialized files
 or semantic equality. `tests/revision_metadata.rs` covers the contract. Deletion's indexed production path is
 compared with its retained full-scan implementation in unit tests; avoid mutable sweeps for read-only filtering.
+Clipboard copies use `Elements::retain_ids` to scan IDs without mutable element access. Fully selected chunks stay
+shared. A partial chunk copies only selected elements. The public mutable `retain` still supports edits in its predicate.
 
 `bounds::BoundsCache` offers lazy column/footing, straight-run and supported component bounds under a configurable
 byte budget (16 MiB by default), including conservative tree-root/node charges. It checks the requested element,
