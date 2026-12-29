@@ -145,7 +145,7 @@ over it stays until a schedule is opened again, and leaving the schedule goes ba
 |---|---|
 | Fields | Schedule Properties at its fields, with a calculated value to write, or at the picked column's format; Calculate Total |
 | Columns | A field put in after the column picked, columns taken out, renamed, moved, frozen, made as wide as typed (nothing typed: as their cells need), hidden and shown again; Show Hidden Columns shows them dimmed (`schedule::table_with_hidden`), which a sheet and an export never do |
-| Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows |
+| Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; the rows numbered in a first column; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows |
 | Headings | One heading written over those of the columns picked, or taken away |
 | Appearance | As on Sheet: the fills, stripes, conditional looks and letter case the sheet has. The columns' alignment, text type, borders and conditional formats, the Formatting and Appearance tabs, and their first look put back |
 | Element | Highlight in Model opens the plan the selected elements are in; Selected Only leaves their rows |
@@ -530,6 +530,20 @@ footer that adds something up, and how many elements it is of, but for a footer 
 
 `Field::over` is a heading over a column's own; columns side by side that say the same share it. A file with one row of headings
 has both in one (`Column::full_heading`).
+
+## Filters of several values, blank lines, row numbers
+
+- A filter's `op` may be `between` and `not-between` (`value: [from, to]`, the ends counted in) and `one-of` and
+  `not-one-of` (`value` a list of up to 256). `to` names another field of the same kind it is compared with, in place of a value; a
+  view's filters take none. `match_case` has a text's capitals count. `check_filter` holds all of it.
+- A sort field's `order` lists values that come first, in that order, whichever way the field runs. `blank` puts an empty line
+  after each of its groups and `untitled` leaves a footer its count and totals. A blank line is a band as a heading is, never a row:
+  no file, copy or total counts it.
+- `grand_count` has the totals row say how many elements it is of.
+- `Row Number` (`schedule::ROW_NUMBER`) numbers the rows as they stand, after they are sorted, so nothing sorts, filters or
+  calculates by it.
+- `only` lists chosen elements alone, by GUID, the filters applying as well: Use Selection in Schedule Properties. Once
+  every one of them is deleted it lists nothing, not everything.
 
 ## A long schedule on sheets
 

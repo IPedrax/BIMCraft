@@ -260,6 +260,13 @@ fn headings_are_put_under_one_and_let_go() {
 }
 
 #[test]
+fn rows_are_numbered_and_not() {
+    let mut h = wide_doors();
+    does(&mut h, "Row Numbers", |s| s.fields[0].name == "Row Number" && s.fields.len() == 5);
+    does(&mut h, "Row Numbers", |s| s.fields[0].name != "Row Number" && s.fields.len() == 4);
+}
+
+#[test]
 fn a_columns_look_is_set_and_put_back() {
     let mut h = wide_doors();
     pick_column(&mut h, "Width");

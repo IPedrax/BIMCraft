@@ -176,8 +176,7 @@ fn totals(m: &Model, sc: &Schedule, t: &Table) -> Option<Vec<Cell>> {
     let sums = t.totals.as_ref()?;
     let mut row: Vec<Cell> = sums.iter().zip(&t.columns).map(|(v, c)| told(m.language, unit(m, c).0, v)).collect();
     if let Some(first) = row.first_mut().filter(|c| **c == Cell::Empty) {
-        let word = sc.total_label.clone().unwrap_or_else(|| m.language.word(super::summary_word(sc)).to_string());
-        *first = Cell::Text(word);
+        *first = Cell::Text(super::total_label(sc, t.ids.iter().map(Vec::len).sum(), &|w| m.language.word(w).to_string()));
     }
     Some(row)
 }

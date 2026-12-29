@@ -8251,6 +8251,7 @@ impl BimApp {
                             gone = Some(i);
                         }
                         if grouped {
+                            edited |= schedfields::filter_more(ui, f, names, kind_of);
                             let (label, tip) = if all {
                                 (msg!("+ Or"), msg!("Add another filter this one may match instead"))
                             } else {
@@ -8288,7 +8289,7 @@ impl BimApp {
             // Where any will do, one that every row matches would show them all: one there is again shows none more.
             let same = filters.iter().rev().find(|f| !all && f.group == 0).cloned();
             let op = if all || filters.is_empty() { Op::HasValue } else { Op::HasNoValue };
-            filters.push(same.unwrap_or_else(|| Filter { field: first.clone(), op, value: Value::Null, group: 0 }));
+            filters.push(same.unwrap_or_else(|| Filter { field: first.clone(), op, value: Value::Null, ..Default::default() }));
             edited = true;
         }
         edited
@@ -8317,10 +8318,10 @@ impl BimApp {
             ui.label(t(caption))
         });
         let caption = caption.inner;
-        let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(t(&f.field)).width(170.0).show_ui(ui, |ui| {
+        let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(schedfields::named(&f.field)).width(170.0).show_ui(ui, |ui| {
             for n in names {
-                if ui.selectable_label(*n == f.field, t(n)).clicked() && *n != f.field {
-                    (f.field, f.op, f.value) = (n.clone(), Op::HasValue, Value::Null);
+                if ui.selectable_label(*n == f.field, schedfields::named(n)).clicked() && *n != f.field {
+                    *f = Filter { field: n.clone(), op: Op::HasValue, group: f.group, ..Filter::default() };
                     edited = true;
                 }
             }
@@ -8331,14 +8332,7 @@ impl BimApp {
             for (op, label) in ops(kind) {
                 if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
                     f.op = op;
-                    let fits = match kind {
-                        schedule::Kind::Text | schedule::Kind::Image => f.value.is_string(),
-                        schedule::Kind::YesNo => f.value.is_boolean(),
-                        _ => f.value.is_number(),
-                    };
-                    if !matches!(op, Op::HasValue | Op::HasNoValue) && !fits {
-                        f.value = blank(kind);
-                    }
+                    schedfields::fit(f, kind);
                     edited = true;
                 }
             }
@@ -8347,6 +8341,10 @@ impl BimApp {
         match (f.op, kind) {
             (Op::HasValue | Op::HasNoValue, _) => {
                 ui.allocate_space(vec2(170.0, height));
+            }
+            _ if f.to.is_some() => edited |= schedfields::compared_with(ui, i, f, kind, names, kind_of),
+            (Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf, _) => {
+                edited |= self.filter_list(ui, key, i, f, kind, units, caption.id)
             }
             (_, schedule::Kind::YesNo) => {
                 let now = if f.value.as_bool().unwrap_or(true) { "Yes" } else { "No" };
@@ -8379,6 +8377,51 @@ impl BimApp {
                     }
                 }
             }
+        }
+        edited
+    }
+
+    /// What filter `f`, of several values, compares with: two ends, or a list with `;` between its values. Whether it changed.
+    #[allow(clippy::too_many_arguments)]
+    fn filter_list(&mut self, ui: &mut Ui, key: Id, i: usize, f: &mut Filter, kind: schedule::Kind, units: Units, caption: UiId) -> bool {
+        let height = ui.spacing().interact_size.y;
+        let said = |v: &Value| match (kind, v.as_f64()) {
+            (schedule::Kind::Length, Some(x)) => units.length(x),
+            (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
+            _ => text(v),
+        };
+        let mut list = f.value.as_array().cloned().unwrap_or_default();
+        let mut edited = false;
+        let mut refused = None;
+        if matches!(f.op, Op::Between | Op::NotBetween) {
+            for (n, end) in list.iter_mut().enumerate() {
+                let id = format!("filter.{i}.{n}");
+                let typed = ui.allocate_ui(vec2(81.0, height), |ui| self.field(ui, key, &id, said(end), caption, "")).inner;
+                match typed.map(|typed| filter_value(kind, &typed, units)) {
+                    Some(Ok(v)) => (*end, edited) = (v, true),
+                    Some(Err(e)) => refused = Some(e),
+                    None => {}
+                }
+            }
+        } else {
+            let now = list.iter().map(said).collect::<Vec<_>>().join("; ");
+            let hint = t(msg!("Values, with ; between them"));
+            let typed = ui.allocate_ui(vec2(170.0, height), |ui| self.field(ui, key, &format!("filter.{i}"), now, caption, hint)).inner;
+            let read = |typed: String| {
+                let parts = typed.split(';').map(str::trim).filter(|x| !x.is_empty());
+                parts.map(|x| filter_value(kind, x, units)).collect::<Result<Vec<_>, _>>()
+            };
+            match typed.map(read) {
+                Some(Ok(new)) if !new.is_empty() => (list, edited) = (new, true),
+                Some(Err(e)) => refused = Some(e),
+                _ => {}
+            }
+        }
+        if let Some(e) = refused {
+            self.status = Status { text: e, error: true, folders: Vec::new() };
+        }
+        if edited {
+            f.value = Value::Array(list);
         }
         edited
     }
@@ -8679,7 +8722,7 @@ const RESULTS: [(schedule::Kind, &str); 6] = [
 ];
 
 /// A filter's comparisons, as Schedule Properties says them.
-const OPS: [(Op, &str); 14] = [
+const OPS: [(Op, &str); 18] = [
     (Op::Equals, "equals"),
     (Op::NotEquals, msg!("does not equal")),
     (Op::Greater, msg!("is greater than")),
@@ -8694,6 +8737,10 @@ const OPS: [(Op, &str); 14] = [
     (Op::NotEndsWith, msg!("does not end with")),
     (Op::HasValue, msg!("has a value")),
     (Op::HasNoValue, msg!("has no value")),
+    (Op::Between, msg!("is between")),
+    (Op::NotBetween, msg!("is not between")),
+    (Op::OneOf, msg!("is one of")),
+    (Op::NotOneOf, msg!("is not one of")),
 ];
 
 /// The comparisons a field holding `kind` takes: text all of them, numbers by size, yes or no
@@ -8900,7 +8947,7 @@ fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool
 }
 
 /// A value of a field holding `kind` that a filter can compare with, when it has none yet.
-fn blank(kind: schedule::Kind) -> Value {
+pub(crate) fn blank(kind: schedule::Kind) -> Value {
     match kind {
         schedule::Kind::Text | schedule::Kind::Image => json!(""),
         schedule::Kind::YesNo => json!(true),
@@ -9464,6 +9511,9 @@ impl BimApp {
                         if self.filter_rows(ui, key, &mut filters, Some(&mut matching), &names, &|n| kind_of(&fields, n), units) {
                             change = Some(json!({"filters": filters, "match": matching}));
                         }
+                        if let Some(v) = self.listed_alone(ui, &sc) {
+                            change = Some(v);
+                        }
                         if schedule::shows_in_plans(&cat) {
                             ui.add_space(8.0);
                             ui.separator();
@@ -9519,6 +9569,9 @@ impl BimApp {
                                 });
                                 s.count &= s.header || s.footer;
                                 ui.end_row();
+                                ui.label("");
+                                edited |= self.sort_more(ui, key, i, s);
+                                ui.end_row();
                             }
                             if let Some(i) = gone {
                                 sort.remove(i);
@@ -9544,6 +9597,13 @@ impl BimApp {
                         if r.on_hover_text(t(msg!("The totals of every row, at the end. Fields are totalled in Formatting."))).changed() {
                             change = Some(json!({"grand_total": grand}));
                         }
+                        ui.add_enabled_ui(!sc.no_grand_total, |ui| {
+                            let mut count = sc.grand_count;
+                            let r = ui.checkbox(&mut count, t(msg!("Grand total says how many")));
+                            if r.on_hover_text(t(msg!("How many elements the schedule lists, after the word for the total."))).changed() {
+                                change = Some(json!({"grand_count": count}));
+                            }
+                        });
                         let mut shown = sc.calculate == schedule::Calculate::Shown;
                         let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
                         if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {

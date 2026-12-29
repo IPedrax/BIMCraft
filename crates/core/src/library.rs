@@ -1913,6 +1913,9 @@ pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedul
             _ => None,
         };
         named(&mut r.field, f);
+        if let Some(to) = &mut r.to {
+            named(to, f);
+        }
         if let (Some(kind), serde_json::Value::String(v)) = (kind, &mut r.value) {
             f(&kind, v);
         }

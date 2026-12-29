@@ -686,7 +686,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 59: a schedule reads fields of what its elements belong to (`Host: Type`, `To Room: Name`), its formulas work with text, and
 /// may be worked out from the row as shown (`Field::of_row`); a door's or a window's two rooms may be taken the other way
 /// (`Opening::swap_rooms`). A build that reads up to 58 would refuse the schedule. A file of 58 needs no step: it holds none.
-pub const FORMAT: u32 = 59;
+///
+/// 60: a filter is between two values or one of a list, compares with another field (`Filter::to`) or minds capitals; a sort
+/// field parts its groups by an empty line and puts values of its own first (`Sort::blank`, `order`), and a schedule lists
+/// chosen elements alone (`Schedule::only`). A build that reads up to 59 would refuse the filter and list every element. A file
+/// of 59 needs no step: it holds none.
+pub const FORMAT: u32 = 60;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -3427,6 +3432,12 @@ pub struct Schedule {
     /// Its totals row left out, where its groups' own totals (`Sort::footer`) are what it is read for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_grand_total: bool,
+    /// Whether its totals row says how many elements it is of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub grand_count: bool,
+    /// The elements it lists, and no others; every one without any. One deleted since is listed no more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<Guid>,
     /// Of windows: a row for each window or windows joined into one, not for each of those ([`Model::window_unit`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_unit: bool,

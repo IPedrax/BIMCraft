@@ -411,6 +411,7 @@ icon_names! {
     SchedCheck,
     SchedCompare,
     SchedEditGraphic,
+    SchedRowNumbers,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -808,6 +809,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if !compact {
                 g.line(&[(2.5, 6.5), (15.0, 6.5)]);
             }
+        }
+        Icon::SchedRowNumbers => {
+            // Rows numbered: a table with a narrow first column, and its numbers.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.closed(&[(3.0, 3.0), (9.0, 3.0), (9.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(9.0, 9.0), (21.0, 9.0)]);
+            g.line(&[(9.0, 15.0), (21.0, 15.0)]);
+            g.line(&[(6.0, 5.0), (6.0, 7.0)]);
+            g.line(&[(6.0, 11.0), (6.0, 13.0)]);
+            g.line(&[(6.0, 17.0), (6.0, 19.0)]);
         }
         Icon::SchedEditGraphic => {
             // A graphic schedule edited: a door's drawing in a table, and a pencil.

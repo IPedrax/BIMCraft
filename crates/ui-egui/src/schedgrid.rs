@@ -190,6 +190,8 @@ fn look(m: &Model, id: Option<Id>, sc: &Schedule, hidden: bool) -> Result<Arc<Ta
 struct Reads<'a> {
     m: &'a Model,
     sc: &'a Schedule,
+    /// How many elements it lists.
+    count: usize,
     show_units: bool,
     /// In the letter case its sheet writes it in.
     cased: bool,
@@ -224,7 +226,7 @@ impl Reads<'_> {
 
     fn total(&self, i: usize, c: &Column, v: &Value) -> String {
         if v.is_null() && i == 0 {
-            return self.sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(self.sc)).to_string());
+            return schedule::total_label(self.sc, self.count, &|w| t(w).to_string());
         }
         self.total_of(c, v)
     }
@@ -491,7 +493,7 @@ fn filter_by(field: &str, v: &Value, keep: bool) -> Filter {
         (false, true) => (Op::Equals, v.clone()),
         (false, false) => (Op::NotEquals, v.clone()),
     };
-    Filter { field: field.to_string(), op, value, group: 0 }
+    Filter { field: field.to_string(), op, value, ..Default::default() }
 }
 
 /// The schedule as the grid draws it.
@@ -790,7 +792,8 @@ impl BimApp {
                 Some(table) => {
                     let held = ribbon::Held::new(Arc::clone(&model), sc.clone(), table, marks, &view, &self.selection);
                     let shown = held.shown();
-                    let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: view.dressed };
+                    let count = shown.table.ids.iter().map(Vec::len).sum();
+                    let reads = Reads { m: &model, sc: &sc, count, show_units: self.show_units, cased: view.dressed };
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
                     ui.allocate_ui(size, |ui| {
@@ -868,7 +871,7 @@ impl BimApp {
             let again = typed.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if again && let Some(table) = table {
                 let model = Arc::clone(&self.session.model);
-                let reads = Reads { m: &model, sc, show_units: self.show_units, cased: false };
+                let reads = Reads { m: &model, sc, count: table.ids.iter().map(Vec::len).sum(), show_units: self.show_units, cased: false };
                 let back = ui.input(|i| i.modifiers.shift);
                 if let Some(at) = next_match(table, &reads, &view.find, view.at, back) {
                     view.selected_only = false;

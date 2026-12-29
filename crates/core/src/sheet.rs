@@ -1554,6 +1554,8 @@ enum Reading {
         from: usize,
         to: usize,
     },
+    /// An empty line after a group.
+    Blank,
     Totals,
 }
 
@@ -1701,7 +1703,8 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     if let Some(totals) = &t.totals {
         let mut row: Vec<String> = totals.iter().zip(&t.columns).map(|(v, c)| said_total(c, v)).collect();
         if let Some(first) = row.first_mut().filter(|f| f.is_empty()) {
-            let label = sc.total_label.clone().unwrap_or_else(|| m.language.word(schedule::summary_word(sc)).to_string());
+            let count = t.ids.iter().map(Vec::len).sum();
+            let label = schedule::total_label(sc, count, &|w| m.language.word(w).to_string());
             let total_case = t.columns.first().map_or_else(|| app.zone_case(schedule::Zone::Total), |c| c.total_case);
             *first = schedule::in_case(&label, total_case);
         }
@@ -1736,7 +1739,9 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
                     let n = t.columns.len();
                     let mut cells = vec![String::new(); n];
                     let says = schedule::groups::said(m, band);
-                    if band.footer {
+                    if band.blank {
+                        kinds.push(Reading::Blank);
+                    } else if band.footer {
                         for ((text, c), v) in cells.iter_mut().zip(&t.columns).zip(&band.cells) {
                             *text = said_total(c, v);
                         }

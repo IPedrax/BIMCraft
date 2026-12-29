@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::groups::Band;
 use super::rows::Made;
-use super::{Field, Formula, Kind, Reckoning, Schedule, Show, average, formula, shown_formatted, sum};
+use super::{Field, Formula, Kind, ROW_NUMBER, Reckoning, Schedule, Show, average, formula, shown_formatted, sum};
 use crate::model::Model;
 
 /// The least, the greatest or both of `values` of a column of `kind`, as `f` asks: both, a range as the column shows them.
@@ -34,8 +34,14 @@ pub(super) fn extremes(m: &Model, kind: Kind, f: &Field, values: impl Iterator<I
 
 /// Whether the fields worked out from the row as shown read only columns there are, none such itself; and nothing worked out
 /// before the rows stand, a filter, a sort or another formula, reads one.
-pub(super) fn sound(sc: &Schedule, fields: &[Field]) -> Result<(), String> {
+pub(super) fn sound(m: &Model, sc: &Schedule, cat: &str, fields: &[Field]) -> Result<(), String> {
+    let numbered = |f: &Field| super::numbers_rows(m, cat, f);
     let late = |n: &str| fields.iter().any(|f| f.of_row && f.name == n);
+    if let Some(f) = fields.iter().find(|f| numbered(f) && f.reckons()) {
+        return Err(format!("field `{}` numbers the rows; it has no total", f.name));
+    }
+    let numbers = fields.iter().any(numbered) || !super::fields(m, cat).iter().any(|(n, _)| n == ROW_NUMBER);
+    let late = |n: &str| late(n) || numbers && n == ROW_NUMBER;
     for f in fields {
         let Some(text) = f.formula.as_deref() else {
             if f.of_row {
@@ -44,7 +50,7 @@ pub(super) fn sound(sc: &Schedule, fields: &[Field]) -> Result<(), String> {
             continue;
         };
         let read = formula::names(text)?;
-        if let Some(n) = read.iter().find(|n| late(n)) {
+        if let Some(n) = read.iter().find(|n| late(n) && !(f.of_row && *n == ROW_NUMBER)) {
             return Err(format!("calculated field `{}` reads `{n}`, which is worked out once the rows stand", f.name));
         }
         if f.of_row
@@ -59,7 +65,7 @@ pub(super) fn sound(sc: &Schedule, fields: &[Field]) -> Result<(), String> {
             return Err(format!("calculated field `{}`: `total` and `subtotal` need `of_row`, worked out from the row as shown", f.name));
         }
     }
-    let mut read = sc.sort.iter().map(|s| &s.field).chain(sc.filters.iter().map(|f| &f.field));
+    let mut read = sc.sort.iter().map(|s| &s.field).chain(sc.filters.iter().flat_map(|f| std::iter::once(&f.field).chain(&f.to)));
     match read.find(|n| late(n)) {
         Some(n) => Err(format!("`{n}` is worked out once the rows stand: nothing sorts or filters by it")),
         None => Ok(()),

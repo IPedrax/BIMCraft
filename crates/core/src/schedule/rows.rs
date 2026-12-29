@@ -14,7 +14,9 @@ use super::belongs::{Above, Belongs};
 use super::depends::{self, Reach};
 use super::matching::Match;
 use super::reckon::FormulaUnits;
-use super::{Calculate, Field, FieldFormat, Filter, Kind, MULTI, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources};
+use super::{
+    Calculate, Field, FieldFormat, Filter, Kind, MULTI, Op, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources,
+};
 use crate::classification::keynotes::KEYNOTE;
 use crate::commands::{Parts, category, element_facts_of};
 use crate::model::{Element, Id, Model, Schedule};
@@ -24,6 +26,8 @@ use crate::rooms::Rooms;
 /// in any case first, the numbers in it by value too (`Stair 2` before `Stair 10`).
 #[derive(Clone, Debug)]
 pub(super) struct Key {
+    /// Its place among the values its sort field puts first.
+    pub(super) first: Option<usize>,
     number: Option<f64>,
     lower: String,
     /// What the row says of it.
@@ -34,10 +38,22 @@ impl Key {
     pub(super) fn of(v: &Value) -> Key {
         let text = super::cell(v);
         let number = text.trim().parse::<f64>().ok();
-        Key { number, lower: if number.is_some() { String::new() } else { text.to_lowercase() }, text }
+        Key { first: None, number, lower: if number.is_some() { String::new() } else { text.to_lowercase() }, text }
     }
 
     pub(super) fn order(&self, other: &Key) -> Ordering {
+        self.leads(other).then_with(|| self.by_value(other))
+    }
+
+    /// Those its sort field puts first, in its order, before the rest.
+    fn leads(&self, other: &Key) -> Ordering {
+        match (self.first, other.first) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (a, b) => b.is_some().cmp(&a.is_some()),
+        }
+    }
+
+    fn by_value(&self, other: &Key) -> Ordering {
         match (self.number, other.number) {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (Some(_), None) => Ordering::Less,
@@ -156,7 +172,12 @@ impl Maker<'_> {
     /// Every field it reads: its columns', its filters' and its sort's, and those its formulas read.
     fn names(&self) -> BTreeSet<String> {
         let read = self.by.formulas.values().flat_map(|f| super::formula::names(f.text).unwrap_or_default());
-        let own = self.fields.iter().filter(|f| !f.of_row).map(|f| f.name.clone()).chain(self.sc.filters.iter().map(|f| f.field.clone()));
+        let own = self
+            .fields
+            .iter()
+            .filter(|f| !f.of_row)
+            .map(|f| f.name.clone())
+            .chain(self.sc.filters.iter().flat_map(|f| std::iter::once(&f.field).chain(&f.to).cloned()));
         let sorted = self.sort.iter().map(|(n, _)| n.to_string());
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
@@ -173,7 +194,15 @@ impl Maker<'_> {
     /// Element `e`'s row, unless a filter leaves it out.
     fn row(&self, id: Id, e: &Element, json: Value, belongs: &dyn Above) -> Option<Made> {
         let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, belongs, done: BTreeMap::new() };
-        if !self.sc.matching.keeps(&self.sc.filters, |f| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units)) {
+        if !self.sc.matching.keeps(&self.sc.filters, |f| {
+            let (v, kind) = (row.get(&f.field), self.kind(&f.field));
+            match f.to.as_ref().map(|to| row.get(to)) {
+                // With nothing to compare it with, it differs.
+                Some(Value::Null) => matches!(f.op, Op::NotEquals | Op::NotContains | Op::NotBeginsWith | Op::NotEndsWith),
+                Some(value) => super::holds_as(f.op, &value, &v, kind, self.m.units, f.match_case),
+                None => keeps(f, &v, kind, self.m.units),
+            }
+        }) {
             return None;
         }
         let mut cells: Vec<Value> = self.fields.iter().map(|f| if f.of_row { Value::Null } else { row.get(&f.name) }).collect();
@@ -185,7 +214,15 @@ impl Maker<'_> {
                 }
             }
         }
-        let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
+        let key = |(i, (n, _)): (usize, &(&str, bool))| {
+            let v = row.get(n);
+            let first = self.sc.sort.get(i).filter(|s| s.field == *n && !s.order.is_empty()).and_then(|s| {
+                let said = super::cell(&v).to_lowercase();
+                s.order.iter().position(|o| o.to_lowercase() == said)
+            });
+            Key { first, ..Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, v))) }
+        };
+        let keys = self.sort.iter().enumerate().map(key).collect();
         let heads = if self.headed() { self.sort.iter().map(|(n, _)| row.get(n)).collect() } else { Vec::new() };
         Some(Made { id, with: Vec::new(), cells, keys, heads })
     }
@@ -229,7 +266,11 @@ impl Maker<'_> {
     /// How row `a` stands to `b`, by its sort fields alone.
     pub(super) fn order(&self, a: &Made, b: &Made) -> Ordering {
         for ((_, down), (x, y)) in self.sort.iter().zip(a.keys.iter().zip(&b.keys)) {
-            let o = x.order(y);
+            let first = x.leads(y);
+            if first != Ordering::Equal {
+                return first;
+            }
+            let o = x.by_value(y);
             if o != Ordering::Equal {
                 return if *down { o.reverse() } else { o };
             }
@@ -275,6 +316,7 @@ struct Definition {
     filters: Vec<Filter>,
     matching: Match,
     sort: Vec<(String, bool)>,
+    order: Vec<Vec<String>>,
     headed: bool,
 }
 
@@ -400,6 +442,7 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
             filters: sc.filters.clone(),
             matching: sc.matching,
             sort: maker.sort.iter().map(|(n, down)| (n.to_string(), *down)).collect(),
+            order: sc.sort.iter().map(|s| s.order.clone()).collect(),
             headed: maker.headed(),
         };
         // Taken out while it is worked on, so no other table waits for this one.

@@ -297,6 +297,13 @@ const PANELS: &[Panel] = &[
                 )
                 .lit(|s, _| !s.sc.grouped),
                 button(
+                    Icon::SchedRowNumbers,
+                    msg!("Row Numbers"),
+                    msg!("Row Numbers: a first column that numbers the rows as they stand"),
+                    Do(number),
+                )
+                .lit(|s, _| s.fields.iter().any(|f| f.name == schedule::ROW_NUMBER)),
+                button(
                     Icon::SchedRooms,
                     msg!("Rooms"),
                     msg!("Rooms: add one to the schedule before it is on a plan, place it, or take it off"),
@@ -626,6 +633,17 @@ fn remove(s: &Shown, v: &mut View, asked: &mut Asked) {
     let left: Vec<&Field> = s.fields.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, f)| f).collect();
     asked.change = Some(json!({"fields": left}));
     // Another column stands there now, which nobody picked.
+    v.at = None;
+}
+
+fn number(s: &Shown, v: &mut View, asked: &mut Asked) {
+    let mut fields = s.fields.to_vec();
+    fields.retain(|f| f.name != schedule::ROW_NUMBER);
+    if fields.len() == s.fields.len() {
+        fields.insert(0, Field { name: schedule::ROW_NUMBER.into(), ..Field::default() });
+    }
+    asked.change = Some(json!({"fields": fields}));
+    // The columns move along: another stands where one was picked.
     v.at = None;
 }
 

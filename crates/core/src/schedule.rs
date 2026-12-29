@@ -37,6 +37,8 @@ mod depends;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
+#[cfg(test)]
+mod filters_tests;
 pub(crate) mod formula;
 #[cfg(test)]
 mod formula_tests;
@@ -803,9 +805,10 @@ impl crate::model::Schedule {
 }
 
 /// How a filter holds a field's value up to its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Op {
+    #[default]
     Equals,
     NotEquals,
     Greater,
@@ -820,16 +823,40 @@ pub enum Op {
     NotEndsWith,
     HasValue,
     HasNoValue,
+    /// From one value to another, both of them in it: its value is `[from, to]`.
+    Between,
+    NotBetween,
+    /// One of the values its list has.
+    OneOf,
+    NotOneOf,
 }
 
-/// A schedule keeps the elements whose `field` holds `op` to `value` (text in any case).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+impl Op {
+    /// Whether it compares with one value, or with another field.
+    pub fn compares(self) -> bool {
+        !matches!(self, Op::HasValue | Op::HasNoValue | Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf)
+    }
+}
+
+/// The most values a filter's list has.
+pub const MAX_LISTED: usize = 256;
+/// The most elements a schedule lists alone.
+pub const MAX_ONLY: usize = 20_000;
+
+/// A schedule keeps the elements whose `field` holds `op` to `value`, or to the element's own field `to` (text in any case,
+/// unless `match_case`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Filter {
     pub field: String,
     pub op: Op,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub value: Value,
+    /// The field it is compared with, in place of a value; a schedule's filters alone have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub match_case: bool,
     /// The group of a schedule's filters it joins (1 to [`MAX_FIELDS`]), none being 0: see [`matching::Match`].
     #[serde(default, skip_serializing_if = "alone", deserialize_with = "matching::group")]
     pub group: u8,
@@ -856,6 +883,15 @@ pub struct Sort {
     /// Whether its heading and its footer say how many elements it is of.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub count: bool,
+    /// Whether its footer leaves out what it is of: its count and its totals alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub untitled: bool,
+    /// Whether an empty line parts each run of rows from the next.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blank: bool,
+    /// The values that come first, in this order, whichever way it runs; the rest after them as they sort.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
 }
 
 /// The most fields, filters or sort fields a schedule has.
@@ -2266,7 +2302,12 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 fn read_by(sc: &Schedule) -> BTreeSet<String> {
     let formulas = sc.fields.iter().filter_map(|f| f.formula.as_deref()).chain(sc.checks.iter().filter_map(|c| c.formula.as_deref()));
     let read = formulas.flat_map(|t| formula::names(t).unwrap_or_default());
-    let own = sc.fields.iter().map(|f| &f.name).chain(sc.sort.iter().map(|x| &x.field)).chain(sc.filters.iter().map(|f| &f.field));
+    let own = sc
+        .fields
+        .iter()
+        .map(|f| &f.name)
+        .chain(sc.sort.iter().map(|x| &x.field))
+        .chain(sc.filters.iter().flat_map(|f| std::iter::once(&f.field).chain(&f.to)));
     let more = sc.conditional.iter().map(|c| &c.field).chain(sc.checks.iter().map(|c| &c.field));
     own.chain(more).cloned().chain(read).collect()
 }
@@ -2274,7 +2315,20 @@ fn read_by(sc: &Schedule) -> BTreeSet<String> {
 /// The fields there are for schedule `sc` of category `cat`: its category's, and those it names of what its elements belong to
 /// ([`belongs`]).
 pub fn fields_for(m: &Model, cat: &str, sc: &Schedule) -> Vec<(String, Kind)> {
-    belongs::with(m, cat, fields(m, cat), read_by(sc))
+    let read = read_by(sc);
+    let mut out = fields(m, cat);
+    if read.contains(ROW_NUMBER) && !out.iter().any(|(n, _)| n == ROW_NUMBER) {
+        out.push((ROW_NUMBER.to_string(), Kind::Number));
+    }
+    belongs::with(m, cat, out, read)
+}
+
+/// The field that numbers a schedule's rows from 1, as they stand; no element's own.
+pub const ROW_NUMBER: &str = msg!("Row Number");
+
+/// Whether `f` is the number of a row, in a schedule of `cat`.
+fn numbers_rows(m: &Model, cat: &str, f: &Field) -> bool {
+    f.formula.is_none() && f.name == ROW_NUMBER && !fields(m, cat).iter().any(|(n, _)| n == ROW_NUMBER)
 }
 
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
@@ -2782,7 +2836,10 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(f) = fields.iter().find(|f| usize::from(f.total) + usize::from(f.middle) + usize::from(f.least || f.greatest) > 1) {
         return Err(format!("field `{}`: calculation is either total or middle, or least and greatest, not both", f.name));
     }
-    late::sound(sc, &fields)?;
+    late::sound(m, sc, &cat, &fields)?;
+    if sc.only.len() > MAX_ONLY {
+        return Err(format!("it lists {} elements alone; a schedule lists up to {MAX_ONLY}", sc.only.len()));
+    }
     for (what, text) in fields.iter().flat_map(|f| [("zero", &f.zero), ("empty", &f.empty)]) {
         if text.as_ref().is_some_and(|t| t.chars().count() > MAX_TEXT || t.contains(['\n', '\r'])) {
             return Err(format!("`{what}`, what a cell says in its place, is one line of up to {MAX_TEXT} characters"));
@@ -3046,6 +3103,47 @@ fn check_conditional(rules: &[ConditionalFormat], fields: &[Field], kinds: &BTre
 /// Whether filter `flt` is sound for fields of these `kinds`: a field there is, compared as what it
 /// holds can be, with a value of that kind.
 fn check_filter(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&str) -> String) -> Result<(), String> {
+    let kind = |n: &str| kinds.get(n).copied().ok_or_else(|| format!("filter: {}", unknown(n)));
+    let k = kind(&flt.field)?;
+    let who = format!("filter on `{}`", flt.field);
+    let one = |value: &Value| check_one(&Filter { op: Op::Equals, value: value.clone(), to: None, ..flt.clone() }, kinds, unknown);
+    if k == Kind::YesNo && matches!(flt.op, Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf) {
+        return Err(format!("{who}: yes or no only equals or doesn't"));
+    }
+    match (flt.op, &flt.to) {
+        (op, Some(to)) => {
+            if !op.compares() {
+                return Err(format!("{who}: with a field it takes equals, greater, less, contains, begins or ends, or the opposites"));
+            }
+            if !flt.value.is_null() {
+                return Err(format!("{who}: it is compared with a `value` or with the field `to`, not both"));
+            }
+            let other = kind(to)?;
+            if other != k {
+                return Err(format!("{who}: `{to}` holds {}, not {}", holding(other), holding(k)));
+            }
+            // The rest of what its comparison asks of its field, with a value that fits any.
+            let any = match k {
+                Kind::Text | Kind::Image => Value::String(String::new()),
+                Kind::YesNo => Value::Bool(true),
+                _ => serde_json::json!(0),
+            };
+            check_one(&Filter { value: any, to: None, ..flt.clone() }, kinds, unknown)
+        }
+        (Op::Between | Op::NotBetween, _) => match flt.value.as_array().map(Vec::as_slice) {
+            Some([from, to]) => one(from).and_then(|()| one(to)),
+            _ => Err(format!("{who}: between takes both its ends, [from, to], not {}", flt.value)),
+        },
+        (Op::OneOf | Op::NotOneOf, _) => match flt.value.as_array() {
+            Some(list) if (1..=MAX_LISTED).contains(&list.len()) => list.iter().try_for_each(one),
+            _ => Err(format!("{who}: one-of takes a list of 1 to {MAX_LISTED} values")),
+        },
+        _ => check_one(flt, kinds, unknown),
+    }
+}
+
+/// [`check_filter`], of a filter that compares with one value.
+fn check_one(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&str) -> String) -> Result<(), String> {
     let k = *kinds.get(flt.field.as_str()).ok_or_else(|| format!("filter: {}", unknown(&flt.field)))?;
     let who = format!("filter on `{}`", flt.field);
     let text_op = matches!(flt.op, Op::Contains | Op::NotContains | Op::BeginsWith | Op::NotBeginsWith | Op::EndsWith | Op::NotEndsWith);
@@ -3089,6 +3187,9 @@ pub fn check_rules(m: &Model, cats: &[String], rules: &[Filter]) -> Result<(), S
     }
     if let Some(f) = rules.iter().find(|f| f.group != 0) {
         return Err(format!("filter on `{}`: only a schedule's filters have a `group`; a view's filter holds every rule", f.field));
+    }
+    if let Some(f) = rules.iter().find(|f| f.to.is_some()) {
+        return Err(format!("filter on `{}`: only a schedule's filters compare with another field; a view's take a `value`", f.field));
     }
     for cat in cats {
         let available = fields(m, cat);
@@ -4077,6 +4178,10 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
     let maker = rows::Maker { m, sc, on, cat: &cat, fields: &fields, by: &by, sort: &sort };
     let mut rows = made(&maker);
     // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
+    if !sc.only.is_empty() {
+        let only: BTreeSet<Id> = sc.only.iter().filter_map(|g| m.elements.id(*g)).collect();
+        rows.retain(|r| only.contains(&r.id));
+    }
     if let Some(only) = listed_only(m, sc, on) {
         rows.retain(|r| only.contains(&r.id));
     }
@@ -4095,7 +4200,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             if parts.is_empty() { Value::Null } else { sum(parts.into_iter()) }
         })
     };
-    let totals = (!sc.no_grand_total && fields.iter().any(Field::reckons)).then(|| {
+    let totals = (!sc.no_grand_total && (sc.grand_count || fields.iter().any(Field::reckons))).then(|| {
         let column = |i: usize, f: &Field| rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)).collect::<Vec<_>>();
         let of = |(i, f): (usize, &Field)| match (f.total, f.middle) {
             (true, _) => sum(column(i, f).into_iter()),
@@ -4106,7 +4211,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         fields.iter().enumerate().map(of).collect()
     });
     let mut bands = Vec::new();
-    if groups::any(&sc.sort) {
+    if groups::any(&sc.sort) || sc.sort.iter().any(|s| s.blank) {
         // Which row each element's comes to: its own, or its group's.
         let mut at = Vec::with_capacity(rows.len());
         for (i, r) in rows.iter().enumerate() {
@@ -4213,6 +4318,11 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
     };
     let mut rows: Vec<Vec<Value>> = rows;
     let mut totals: Option<Vec<Value>> = totals;
+    for (i, _) in fields.iter().enumerate().filter(|(_, f)| numbers_rows(m, &cat, f)) {
+        for (k, v) in rows.iter_mut().enumerate().filter_map(|(k, r)| Some((k, r.get_mut(i)?))) {
+            *v = serde_json::json!(k + 1);
+        }
+    }
     if late {
         let late = late::Late { m, fields: &fields, by: &by, made: &each, spans: &spans, areas: &areas };
         late.work(&mut rows);
@@ -4309,13 +4419,29 @@ fn average(values: impl Iterator<Item = Value>) -> Value {
 /// schedule shows them in `units` (two that show the same are equal); no value only for
 /// `has-no-value` and the filters saying "not".
 fn keeps(f: &Filter, v: &Value, kind: Option<Kind>, units: Units) -> bool {
-    holds(f.op, &f.value, v, kind, units)
+    holds_as(f.op, &f.value, v, kind, units, f.match_case)
 }
 
 /// Whether `v` of a field holding `kind` holds `op` to `value`, as the schedule shows them in `units`.
 fn holds(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units) -> bool {
+    holds_as(op, value, v, kind, units, false)
+}
+
+/// [`holds`], capitals counting where `case`.
+fn holds_as(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units, case: bool) -> bool {
     let empty = v.is_null() || v.as_str() == Some("");
-    let text = |v: &Value| cell(v).to_lowercase();
+    let to = |op: Op, value: &Value| holds_as(op, value, v, kind, units, case);
+    match (op, value.as_array().map(Vec::as_slice)) {
+        (Op::Between, Some([lo, hi])) => return to(Op::GreaterOrEqual, lo) && to(Op::LessOrEqual, hi),
+        (Op::NotBetween, Some([lo, hi])) => return empty || to(Op::Less, lo) || to(Op::Greater, hi),
+        (Op::OneOf, Some(list)) => return list.iter().any(|x| to(Op::Equals, x)),
+        (Op::NotOneOf, Some(list)) => return !list.iter().any(|x| to(Op::Equals, x)),
+        // Its value is a list, or it says nothing.
+        (Op::Between | Op::OneOf, _) => return false,
+        (Op::NotBetween | Op::NotOneOf, _) => return true,
+        _ => {}
+    }
+    let text = |v: &Value| if case { cell(v) } else { cell(v).to_lowercase() };
     let (a, b) = (text(v), text(value));
     let numbers = (v.as_f64(), value.as_f64(), kind.filter(|k| !k.worded()));
     let order = || match numbers {
@@ -4343,6 +4469,7 @@ fn holds(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units) -> 
         Op::GreaterOrEqual => order() != Ordering::Less,
         Op::Less => order() == Ordering::Less,
         Op::LessOrEqual => order() != Ordering::Greater,
+        Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf => false,
     }
 }
 
@@ -4714,8 +4841,18 @@ pub fn field_styles(sc: &Schedule) -> BTreeMap<String, FieldStyle> {
 }
 
 /// The default word in a summary row's first empty cell: `Total` when a field sums, else `Middle` when a field averages.
-pub fn summary_word(sc: &Schedule) -> &'static str {
+fn summary_word(sc: &Schedule) -> &'static str {
     if sc.fields.iter().any(|f| f.middle) && !sc.fields.iter().any(|f| f.total) { "Middle" } else { "Total" }
+}
+
+/// What the totals row of schedule `sc`, over `count` elements, is called, `word` saying a word in the reader's language; and how many
+/// elements it is of, where it says so.
+pub fn total_label(sc: &Schedule, count: usize, word: &dyn Fn(&str) -> String) -> String {
+    let label = sc.total_label.clone().unwrap_or_else(|| word(summary_word(sc)));
+    if !sc.grand_count {
+        return label;
+    }
+    if label.is_empty() { count.to_string() } else { format!("{label} ({count})") }
 }
 
 /// `text` with a field's prefix and suffix around it, when it isn't empty.
@@ -5078,7 +5215,7 @@ mod tests {
     #[test]
     fn filters_compare_values_as_the_schedule_shows_them() {
         let (ft, feet) = (Units::FeetInches, Units::Feet);
-        let filter = |op, value| Filter { field: String::new(), op, value, group: 0 };
+        let filter = |op, value| Filter { field: String::new(), op, value, ..Default::default() };
         // 2'-11 7/16" typed is 900.1125 mm: a 900 mm door shows the same.
         assert!(keeps(&filter(Op::Equals, json!(900.1125)), &json!(900.0), Some(Kind::Length), ft));
         assert!(!keeps(&filter(Op::Equals, json!(910.0)), &json!(900.0), Some(Kind::Length), ft));
@@ -5156,7 +5293,7 @@ mod tests {
         );
         assert_eq!(t.ids.iter().map(Vec::len).collect::<Vec<_>>(), [2, 5]);
         sc.grouped = false;
-        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door"), group: 0 }];
+        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door"), ..Default::default() }];
         assert_eq!(table(&m, &sc).unwrap().rows.len(), 2);
     }
 

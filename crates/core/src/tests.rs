@@ -7836,7 +7836,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 57 a dimension to a part of a family.
     // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
     // 59 is a schedule's fields of what its elements belong to, and formulas of text.
-    assert_eq!(FORMAT, 59);
+    // 60 is schedules' filters of several values and against a field, and schedules of chosen elements.
+    assert_eq!(FORMAT, 60);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

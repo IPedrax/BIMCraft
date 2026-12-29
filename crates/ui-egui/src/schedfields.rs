@@ -1,12 +1,17 @@
-//! Schedule Properties' fields: which source the list of available ones is of (the category, or the room, the wall, the level or the
+//! Schedule Properties' fields, and what its filters and its sort fields have beyond a value and a direction: which source the list of available ones is of (the category, or the room, the wall, the level or the
 //! project its elements belong to), what a column is reckoned to, its own unit, and what it says for zero and for no value.
 
+use bimcraft_core::model::{Id, Schedule};
 use bimcraft_core::schedule::belongs::{self, Source};
 use bimcraft_core::schedule::{self, Field, FieldFormat, Kind};
+use bimcraft_core::schedule::{Filter, Op, Sort};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, Role, Ui, WidgetInfo};
+use egui::{ComboBox, Role, Ui, WidgetInfo, vec2};
+use serde_json::{Value, json};
 
-use crate::lang::t;
+use crate::BimApp;
+use crate::lang::{t, tf};
+use crate::properties::blank;
 
 /// A field as the window names it: the source and that source's field, each in its language.
 pub(crate) fn named(name: &str) -> String {
@@ -115,4 +120,120 @@ pub(crate) fn of_row(ui: &mut Ui, f: &mut Field) -> bool {
     r.labelled_by(l.id);
     ui.end_row();
     f.of_row != was
+}
+
+/// Gives filter `f`, on a field of `kind`, a value its comparison takes, the one it has where it fits.
+pub(crate) fn fit(f: &mut Filter, kind: Kind) {
+    if !f.op.compares() {
+        f.to = None;
+    }
+    if f.to.is_some() {
+        return;
+    }
+    let one = match &f.value {
+        Value::Array(list) => list.first().cloned().unwrap_or(Value::Null),
+        v => v.clone(),
+    };
+    let fits = match kind {
+        Kind::Text | Kind::Image => one.is_string(),
+        Kind::YesNo => one.is_boolean(),
+        _ => one.is_number(),
+    };
+    let one = if fits { one } else { blank(kind) };
+    f.value = match (f.op, &f.value) {
+        // Kept, so that has a value and back gives what was there.
+        (Op::HasValue | Op::HasNoValue, Value::Array(_)) => Value::Null,
+        (Op::HasValue | Op::HasNoValue, v) => v.clone(),
+        (Op::Between | Op::NotBetween, Value::Array(list)) if list.len() == 2 => return,
+        (Op::Between | Op::NotBetween, _) => json!([one, one]),
+        (Op::OneOf | Op::NotOneOf, Value::Array(_)) => return,
+        (Op::OneOf | Op::NotOneOf, _) => json!([one]),
+        _ => one,
+    };
+}
+
+/// The fields a filter on `f.field`, of `kind`, may be compared with.
+fn others<'a>(f: &Filter, kind: Kind, names: &'a [String], kind_of: &dyn Fn(&str) -> Kind) -> Vec<&'a String> {
+    names.iter().filter(|n| **n != f.field && n.as_str() != schedule::ROW_NUMBER && kind_of(n) == kind).collect()
+}
+
+/// The field filter `f` is compared with; whether another was picked.
+pub(crate) fn compared_with(ui: &mut Ui, i: usize, f: &mut Filter, kind: Kind, names: &[String], kind_of: &dyn Fn(&str) -> Kind) -> bool {
+    let now = f.to.clone().unwrap_or_default();
+    let c = ComboBox::from_id_salt(("filter-to", i)).selected_text(named(&now)).width(170.0).show_ui(ui, |ui| {
+        for n in others(f, kind, names, kind_of) {
+            if ui.selectable_label(*n == now, named(n)).clicked() {
+                f.to = Some(n.clone());
+            }
+        }
+    });
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t(msg!("Compared with field"))));
+    f.to.as_ref() != Some(&now)
+}
+
+/// Whether filter `f` is compared with a field, and minds capitals; whether either changed.
+pub(crate) fn filter_more(ui: &mut Ui, f: &mut Filter, names: &[String], kind_of: &dyn Fn(&str) -> Kind) -> bool {
+    let kind = kind_of(&f.field);
+    let mut edited = false;
+    if f.op.compares() {
+        let there = others(f, kind, names, kind_of);
+        let mut with = f.to.is_some();
+        let tip = t(msg!("Compare with another field in place of a value"));
+        if ui.add_enabled(!there.is_empty(), egui::Checkbox::new(&mut with, t(msg!("Field")))).on_hover_text(tip).changed() {
+            f.to = there.first().filter(|_| with).map(|n| n.to_string());
+            f.value = if with { Value::Null } else { blank(kind) };
+            edited = true;
+        }
+    }
+    if kind == Kind::Text && !matches!(f.op, Op::HasValue | Op::HasNoValue) {
+        edited |= ui.checkbox(&mut f.match_case, t(msg!("Match case"))).on_hover_text(t(msg!("Capitals count: A is not a"))).changed();
+    }
+    edited
+}
+
+impl BimApp {
+    /// What sort field `s`, the `i`th, has beyond its header and its footer; whether any of it changed.
+    pub(crate) fn sort_more(&mut self, ui: &mut Ui, key: Id, i: usize, s: &mut Sort) -> bool {
+        let mut edited = false;
+        ui.horizontal(|ui| {
+            edited |= ui.checkbox(&mut s.blank, t(msg!("Blank line"))).on_hover_text(t(msg!("An empty line after each group."))).changed();
+            ui.add_enabled_ui(s.footer, |ui| {
+                let mut title = !s.untitled;
+                let tip = t(msg!("What the footer is of, before its count and its totals."));
+                if ui.checkbox(&mut title, t(msg!("Footer title"))).on_hover_text(tip).changed() {
+                    s.untitled = !title;
+                    edited = true;
+                }
+            });
+        });
+        s.untitled &= s.footer;
+        let l = ui.label(t(msg!("First:"))).on_hover_text(t(msg!("Values that come first, in this order, whichever way the field runs.")));
+        let hint = t(msg!("Values, with ; between them"));
+        let size = vec2(170.0, ui.spacing().interact_size.y);
+        if let Some(typed) = ui.allocate_ui(size, |ui| self.field(ui, key, &format!("order.{i}"), s.order.join("; "), l.id, hint)).inner {
+            s.order = typed.split(';').map(str::trim).filter(|v| !v.is_empty()).map(str::to_string).collect();
+            edited = true;
+        }
+        edited
+    }
+
+    /// Whether schedule `sc` lists chosen elements alone, and the buttons that choose them: the change made, if any.
+    pub(crate) fn listed_alone(&mut self, ui: &mut Ui, sc: &Schedule) -> Option<Value> {
+        let mut change = None;
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(match sc.only.len() {
+                0 => t(msg!("Not held to chosen elements")).to_string(),
+                n => tf("Only {} chosen elements", &[&n.to_string()]),
+            });
+            let picked = !self.selection.is_empty();
+            if ui.add_enabled(picked, egui::Button::new(t(msg!("Use Selection")))).clicked() {
+                change = Some(json!({"only": self.selection}));
+            }
+            if ui.add_enabled(!sc.only.is_empty(), egui::Button::new(t(msg!("Every Element")))).clicked() {
+                change = Some(json!({"only": null}));
+            }
+        });
+        change
+    }
 }

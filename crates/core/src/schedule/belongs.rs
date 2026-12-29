@@ -70,7 +70,7 @@ impl Schedule {
             }
         }
         self.sort.iter_mut().for_each(|s| swap(&mut s.field));
-        self.filters.iter_mut().for_each(|r| swap(&mut r.field));
+        self.filters.iter_mut().flat_map(|r| std::iter::once(&mut r.field).chain(&mut r.to)).for_each(swap);
         self.conditional.iter_mut().for_each(|c| swap(&mut c.field));
         for (from, to) in &names {
             super::check::renamed(self, from, to);
@@ -88,7 +88,7 @@ impl Schedule {
             self.conditional.retain(|c| c.field != name);
             super::check::forget(self, &name);
             let filters = self.filters.len();
-            self.filters.retain(|f| f.field != name);
+            self.filters.retain(|f| f.field != name && f.to.as_ref() != Some(&name));
             if self.filters.len() < filters {
                 super::matching::settle(self);
             }
@@ -190,7 +190,11 @@ pub(super) fn with(
 /// Every field an element of category `cat` can be scheduled, filtered and sorted by: its category's, then each source's.
 pub fn all(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     let more = of(cat).iter().flat_map(|s| s.fields(m, cat).into_iter().map(|(n, k)| (format!("{}: {n}", s.label()), k)));
-    fields(m, cat).into_iter().chain(more).collect()
+    let mut out = fields(m, cat);
+    if !out.iter().any(|(n, _)| n == super::ROW_NUMBER) {
+        out.push((super::ROW_NUMBER.to_string(), Kind::Number));
+    }
+    out.into_iter().chain(more).collect()
 }
 
 /// How far off the wall's faces an opening's rooms are looked for, mm.

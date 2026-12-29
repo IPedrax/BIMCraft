@@ -377,7 +377,7 @@ pub fn template(m: &Model, level: Option<&str>) -> Template {
     let mut name = m.language.word(msg!("Materials Summary")).to_string();
     let mut filters = Vec::new();
     if let Some(l) = level {
-        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l), group: 0 });
+        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l), ..Default::default() });
         name = format!("{name} {l}");
     }
     Template { name, fields, filters, sort }

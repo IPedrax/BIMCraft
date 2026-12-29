@@ -31,12 +31,16 @@ pub(super) fn draw(ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &
         if !area.is_positive() {
             continue;
         }
-        let zone = if band.footer { app.total.background } else { app.heading.background };
+        let zone = match band {
+            b if b.blank => None,
+            b if b.footer => app.total.background,
+            _ => app.heading.background,
+        };
         // On screen the bar's colour is the headings' alone, so groups are found by them; totals are a row in bold under a line.
         let ground = match (view.dressed, band.footer) {
             (true, _) => zone.map_or(Color32::WHITE, ink),
-            (false, true) => pal().surface,
-            (false, false) => pal().bar,
+            (false, _) if band.footer || band.blank => pal().surface,
+            (false, _) => pal().bar,
         };
         ui.painter().rect_filled(area, 0.0, ground);
         let gutter = Rect::from_min_max(pos2(lay.clip.left(), y0), pos2(left, y0 + lay.foot)).intersect(lay.clip.with_min_y(below));
