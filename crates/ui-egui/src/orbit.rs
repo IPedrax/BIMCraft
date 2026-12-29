@@ -2404,15 +2404,37 @@ impl BimApp {
         self.run("paint", json!({"id": id, "face": face, "material": material}));
     }
 
-    /// Paint or Remove Paint clicked on surface `on`, which paint names `face` (empty where it is on none): a component's face
-    /// where its family names one, else the element's.
-    pub(crate) fn paint_seen(&mut self, m: &Model, on: view3d::Surface, face: &'static str) {
+    /// Paint or Remove Paint clicked in a section or an elevation on surface `on`, which paint names `face`: empty where it has no
+    /// name for it, none on a cut. A component's face where its family names one, else the element's. Says what it did, as the
+    /// view may not show it: it draws a surface's pattern, not its colour.
+    pub(crate) fn paint_seen(&mut self, m: &Model, on: view3d::Surface, face: Option<&'static str>) {
         let remove = self.tool == Tool::Unpaint;
+        let Some(face) = face else {
+            let text = t("The section cuts it there, and a cut has no face to paint: click a face it shows beyond the line.");
+            self.status = Status { text: text.into(), error: true, folders: Vec::new() };
+            return;
+        };
+        let before = self.session.history().len();
         // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.
         match m.component_face(on.id, on.at, on.normal).filter(|at| !at.form.is_nil()) {
             Some(at) => self.paint_component_face(on.id, at, remove),
             None => self.paint_face(on.id, Some(face).filter(|f| !f.is_empty()), remove),
         }
+        if self.session.history().len() == before {
+            return;
+        }
+        let text = match self.painting() {
+            _ if remove => t("The paint is off that face.").to_string(),
+            Some(name) if bimcraft_core::render::paint_shows_in_section(&self.session.model, &name) => {
+                tf("Painted with {}.", &[name.as_str()])
+            }
+            Some(name) => tf(
+                "Painted with {}. It has no surface pattern, which is all this view shows of a material: a 3D view shows its color.",
+                &[name.as_str()],
+            ),
+            None => return,
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
     }
 
     /// Paint (PT) on component `id`: the face `at` of it clicked takes the material in the Options Bar, painted on the shared
