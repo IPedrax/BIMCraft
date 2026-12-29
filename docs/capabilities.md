@@ -176,7 +176,7 @@ How do I choose the building codes a project follows, read their rules and check
 
 How do I load, make and place families, by hand or by code?
 
-- Commands: `family`, `family_library`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`
+- Commands: `family`, `family_library`, `type_catalog`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`
 - Docs: `docs/areas/families.md`, `docs/areas/family-library.md`, `docs/areas/starter-library.md`, `docs/areas/model-by-code.md`
 
 ## types-and-names

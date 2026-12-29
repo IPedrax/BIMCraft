@@ -267,6 +267,11 @@ pub fn draws(f: &Family) -> bool {
     f.category == Category::Planting && has(MODEL) && has(PLAN_SYMBOL)
 }
 
+/// Whether parameter `name` is one of the words that choose how a plant is drawn, none of what is bought or planted.
+pub fn own_word(name: &str) -> bool {
+    [MODEL, PLAN_SYMBOL, PLAN_LINE_STYLE].contains(&name)
+}
+
 /// The project's plant family, by name: the first that is drawn as the plant family is ([`draws`]).
 pub fn plant_family(m: &Model) -> Option<&str> {
     m.families.iter().find(|(_, f)| draws(f)).map(|(n, _)| n.as_str())

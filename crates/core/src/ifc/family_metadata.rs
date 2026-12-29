@@ -108,7 +108,9 @@ impl Step {
             if build.family_props.is_none() || nested && !build.family_whole {
                 let mut props = f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true)).unwrap_or_default();
                 if !nested {
-                    props.retain(|p| p.words);
+                    // A plant's own words choose its drawing: its `BIMCraft_Planting` set says what it is.
+                    let plant = crate::plants::generic::draws(f);
+                    props.retain(|p| p.words && !(plant && crate::plants::generic::own_word(&p.name)));
                 }
                 build.family_props = Some(props);
                 build.family_whole = nested;
