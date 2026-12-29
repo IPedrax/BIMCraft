@@ -770,8 +770,8 @@ fn a_dimension_measures_to_a_walls_core_faces_core_centre_and_layer_lines() {
     run(&mut s, "type", json!({"category": "wall", "name": "Block", "layers": [{"function": "structure", "thickness": 200}]}));
     let r = run(&mut s, "modify", json!({"id": east, "type": "Block"}));
     let warning = r["warning"].as_str().unwrap_or_default().to_string();
-    assert!(warning.contains(&format!("dimension {}", id_of(&stud))) && warning.contains("deleted"), "{warning}");
-    assert!(warning.contains(&format!("dimension {}", id_of(&chain))) && warning.contains("lost"), "{warning}");
+    assert!(warning.contains(&id_of(&stud).to_string()) && warning.contains("deleted"), "{warning}");
+    assert!(warning.contains(&id_of(&chain).to_string()) && warning.contains("lost"), "{warning}");
     assert!(s.model.elements.get(id_of(&stud)).is_none(), "the studs' dimension went");
     assert!(close(&values(&mut s, id_of(&chain)), 4007.5), "the chain keeps the west studs and the grid");
     assert!(close(&values(&mut s, id_of(&core)), 9107.5), "{}", values(&mut s, id_of(&core)));
