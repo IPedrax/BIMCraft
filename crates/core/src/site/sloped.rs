@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::geom::{self, P2};
 use crate::model::TOL;
+use crate::site::pieces::Top;
 use crate::skeleton;
 use crate::walls::Plane;
 
@@ -140,22 +141,19 @@ fn around(ring: &[P2], under: Plane, slope: f64, [lo, hi]: [P2; 2]) -> Result<Ve
 
 /// The ground as it lies: the pieces of its top, each convex with its plane.
 pub struct Lay {
-    pieces: Vec<(Vec<P2>, Plane)>,
+    pieces: Top,
     boxes: Vec<Box2>,
 }
 
 impl Lay {
-    pub fn new(pieces: Vec<(Vec<P2>, Plane)>) -> Lay {
+    pub fn new(pieces: Top) -> Lay {
         Lay { boxes: pieces.iter().map(|(r, _)| boxed(r)).collect(), pieces }
     }
 
     /// Its height at `q`; none off it.
     pub fn at(&self, q: P2) -> Option<f64> {
         let mut near: Option<(f64, f64)> = None;
-        for ((ring, plane), around) in self.pieces.iter().zip(&self.boxes) {
-            if !meets(around, &[q, q], TOL) {
-                continue;
-            }
+        for (_, (ring, plane)) in self.pieces.near(&[q.0 - TOL, q.1 - TOL, q.0 + TOL, q.1 + TOL]) {
             if geom::contains(ring, q) {
                 return Some(plane.at(q));
             }
@@ -334,6 +332,9 @@ pub fn folds(pads: &[Pad], fill: bool, lay: &Lay, edges: &[(P2, P2)], fixed: &[P
     let all = candidates(pads, fill, lay);
     let cutters: Vec<(P2, P2)> = all.iter().map(|s| (s.a, s.b)).chain(edges.iter().copied()).collect();
     let boxes: Vec<Box2> = cutters.iter().map(|(a, b)| boxed([a, b])).collect();
+    // A survey's points are many, and few of them where the grading is.
+    let reach = boxed(all.iter().flat_map(|s| [&s.a, &s.b]));
+    let beside: Vec<&P2> = fixed.iter().filter(|q| meets(&reach, &[**q, **q], TOL)).collect();
     let mut places = Places::default();
     for q in edges.iter().map(|e| &e.0).chain(pads.iter().flat_map(|p| &p.ring)).chain(fixed) {
         places.of(*q);
@@ -358,10 +359,10 @@ pub fn folds(pads: &[Pad], fill: bool, lay: &Lay, edges: &[(P2, P2)], fixed: &[P
             );
         }
         at.extend(
-            fixed
+            beside
                 .iter()
-                .filter(|q| meets(&around, &[**q, **q], TOL) && geom::dist_to_segment(**q, seg.a, seg.b) <= TOL)
-                .map(|q| geom::param_on_segment(*q, seg.a, seg.b) * long),
+                .filter(|q| meets(&around, &[***q, ***q], TOL) && geom::dist_to_segment(***q, seg.a, seg.b) <= TOL)
+                .map(|q| geom::param_on_segment(**q, seg.a, seg.b) * long),
         );
         at.sort_by(f64::total_cmp);
         at.dedup_by(|b, a| *b - *a <= SAME);

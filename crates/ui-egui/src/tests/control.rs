@@ -378,9 +378,11 @@ fn the_settings_file_keeps_the_agents_port_and_a_window_opens_the_port_it_keeps(
     agents_page(&mut h);
     pick(&mut h, Role::CheckBox, "Let agents work on this project");
     pick(&mut h, Role::CheckBox, "Allow agents to edit this project");
+    assert!(!h.state().agents.show, "the view is the user's until they say otherwise");
+    pick(&mut h, Role::CheckBox, "Let agents move my view");
     press(&mut h, "Close");
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
-    assert_eq!(kept["agents"], json!({"listen": true, "port": 0, "edit": false}));
+    assert_eq!(kept["agents"], json!({"listen": true, "port": 0, "edit": false, "show": true}));
     // The next window reads them, and its start opens the port they keep (here, any free one), writing its bridge file.
     let bridge = dir.join("bridge.json");
     let mut again = app(BOX);
@@ -389,6 +391,7 @@ fn the_settings_file_keeps_the_agents_port_and_a_window_opens_the_port_it_keeps(
     again.state_mut().listen_as_kept().unwrap();
     again.run();
     assert!(!again.state().agents.edit);
+    assert!(again.state().agents.show);
     let port = entry(&again).port;
     assert_eq!(bimcraft_core::bridge::read_entry(&bridge).map(|e| e.port), Some(port));
     assert!(again.query_by_label(&format!("Agents: port {port}, read-only")).is_some());
@@ -401,8 +404,10 @@ fn the_settings_file_keeps_the_agents_port_and_a_window_opens_the_port_it_keeps(
     assert!(third.state().control.is_none());
     // What is not a setting of the agents' reads as the defaults: closed, on any port, agents may edit.
     let base = h.state().settings_kept.clone().unwrap();
-    let read = crate::settings::Settings::from_json(&json!({"agents": {"listen": "yes", "port": 70000, "edit": 1}}), base.clone());
+    let read =
+        crate::settings::Settings::from_json(&json!({"agents": {"listen": "yes", "port": 70000, "edit": 1, "show": "on"}}), base.clone());
     assert_eq!((read.agents_listen, read.agents_port, read.agents_edit), (base.agents_listen, base.agents_port, base.agents_edit));
+    assert_eq!(read.agents_show, base.agents_show);
     drop(again);
     assert!(bimcraft_core::bridge::read_entry(&bridge).is_none(), "the window's bridge file goes with it");
     let _ = std::fs::remove_dir_all(&dir);
@@ -594,4 +599,170 @@ fn pick_new_host_uses_the_connected_command_and_cancels_a_stale_user_pick() {
     assert_eq!(field(&h, id, "host"), source);
     h.state_mut().control = None;
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+/// What the window answers to `body`, a `show` request; it draws a few frames after, as the 3D view goes there once it is drawn.
+fn show(h: &mut Harness<BimApp>, mut body: Value) -> Value {
+    body["op"] = json!("show");
+    let line = request(h, body);
+    let reply = ask(h, vec![line]).remove(0);
+    h.run_steps(4);
+    reply
+}
+
+/// A window whose user lets agents move the view, and the ids of its walls: four round the origin, one far from them.
+fn shown_window(name: &str) -> (Harness<'static, BimApp>, Vec<Id>) {
+    let (mut h, _file) = controlled(name);
+    h.state_mut().exec("wall", &json!({"points": [[50000, 50000], [58000, 50000]]})).unwrap();
+    h.state_mut().agents.show = true;
+    h.run();
+    let walls = ids(&h, "wall");
+    (h, walls)
+}
+
+/// Whether plan point `p` is on screen, in the view open.
+fn on_screen(h: &Harness<BimApp>, p: P2) -> bool {
+    h.state().canvas.rect.contains(h.state().screen(p))
+}
+
+#[test]
+fn an_agent_shows_the_elements_it_works_on_and_the_project_stays_as_it_was() {
+    let (mut h, walls) = shown_window("show-elements");
+    let far = P2(54000.0, 50000.0);
+    h.state_mut().fit();
+    assert!(show(&mut h, json!({"extent": [[0, 0], [8000, 6000]]}))["ok"].is_object());
+    assert!(on_screen(&h, P2(4000.0, 3000.0)) && !on_screen(&h, far));
+    let (kept, history) = (Arc::clone(&h.state().session.model), h.state().session.history().len());
+    let guid = h.state().session.model.guid(walls[4]);
+    let reply = show(&mut h, json!({"ids": [guid]}));
+    assert_eq!(reply["ok"]["selection"][0]["id"], json!(walls[4]), "{reply}");
+    assert_eq!(h.state().selection, [walls[4]]);
+    assert!(on_screen(&h, far) && !on_screen(&h, P2(4000.0, 3000.0)), "the view went to the wall");
+    // Going to others without taking the selection, and clearing it without going anywhere.
+    assert!(show(&mut h, json!({"ids": [walls[0]], "select": false}))["ok"].is_object());
+    assert_eq!(h.state().selection, [walls[4]]);
+    assert!(on_screen(&h, P2(4000.0, 0.0)) && !on_screen(&h, far));
+    assert_eq!(show(&mut h, json!({"ids": []}))["ok"]["selection"], json!([]));
+    assert!(on_screen(&h, P2(4000.0, 0.0)));
+    assert!(show(&mut h, json!({"fit": true}))["ok"].is_object());
+    assert!(on_screen(&h, P2(4000.0, 0.0)) && on_screen(&h, far), "all of the plan");
+    // A margin leaves room round it.
+    let scale = |h: &Harness<BimApp>| h.state().canvas.view(100000).unwrap().scale;
+    show(&mut h, json!({"ids": [walls[0]]}));
+    let close = scale(&h);
+    show(&mut h, json!({"ids": [walls[0]], "margin": 10000}));
+    assert!(scale(&h) < close * 0.5, "{} {close}", scale(&h));
+    assert!(Arc::ptr_eq(&kept, &h.state().session.model), "showing changes no model");
+    assert_eq!(h.state().session.history().len(), history);
+}
+
+#[test]
+fn an_agent_opens_every_kind_of_view_by_its_name() {
+    let (mut h, walls) = shown_window("show-views");
+    for (command, params) in [
+        ("section", json!({"start": [0, 3000], "end": [8000, 3000], "name": "Synthetic Cut"})),
+        ("elevation", json!({"facing": "north", "name": "Synthetic North"})),
+        ("sheet", json!({"number": "A101", "name": "Synthetic"})),
+        ("drafting_view", json!({"name": "Synthetic Detail"})),
+    ] {
+        h.state_mut().exec(command, &params).unwrap();
+    }
+    h.run();
+    for (view, kind, name) in [
+        (json!({"view": "Synthetic Cut"}), "section", "Synthetic Cut"),
+        (json!({"view": "Level 1", "ceiling": true}), "ceiling", "Level 1"),
+        (json!({"view": "Synthetic North"}), "elevation", "Synthetic North"),
+        (json!({"view": "{3D}"}), "3d", "{3D}"),
+        (json!({"view": "A101"}), "sheet", "A101 - Synthetic"),
+        (json!({"view": "Synthetic Detail"}), "drafting", "Synthetic Detail"),
+        (json!({"view": "Room Schedule"}), "schedule", "Room Schedule"),
+        (json!({"view": 100000}), "plan", "Level 1"),
+    ] {
+        let reply = show(&mut h, view);
+        assert_eq!((&reply["ok"]["active_view"]["kind"], &reply["ok"]["active_view"]["name"]), (&json!(kind), &json!(name)), "{reply}");
+        assert_eq!(h.state().view_name(h.state().sheet), name);
+    }
+    // In a section a place is along its line and up; elements are found there by where they stand.
+    let reply = show(&mut h, json!({"view": "Synthetic Cut", "ids": [walls[1]]}));
+    assert!(reply["ok"].is_object(), "{reply}");
+    let Sheet::Section(id) = h.state().sheet else { panic!("{:?}", h.state().sheet) };
+    assert!((h.state().canvas.view(id).unwrap().cx - 8000.0).abs() < 200.0, "the east wall is at the line's end");
+    // From a view that draws no walls, the plan that does.
+    show(&mut h, json!({"view": "Room Schedule"}));
+    assert_eq!(show(&mut h, json!({"ids": [walls[4]]}))["ok"]["active_view"]["name"], "Level 1");
+    assert!(on_screen(&h, P2(54000.0, 50000.0)));
+}
+
+#[test]
+fn an_agent_moves_a_3d_view_whose_camera_the_project_keeps_and_only_the_users_hand_writes_it_back() {
+    let (mut h, walls) = shown_window("show-3d");
+    let eye = json!({"view": "{3D}", "eye": [-9000, -9000, 9000], "target": [4000, 3000, 0], "lens": 35});
+    h.state_mut().exec("camera", &eye).unwrap();
+    h.run_steps(4);
+    let (kept, history) = (Arc::clone(&h.state().session.model), h.state().session.history().len());
+    assert_eq!(show(&mut h, json!({"view": "{3D}", "ids": [walls[4]]}))["ok"]["active_view"]["kind"], "3d");
+    let at = h.state().orbit.camera.unwrap().target;
+    assert!((at[0] - 54000.0).abs() < 500.0 && (at[1] - 50000.0).abs() < 500.0, "the camera looks at the wall: {at:?}");
+    show(&mut h, json!({"fit": true}));
+    let all = h.state().orbit.camera.unwrap();
+    assert!((at[0] - all.target[0]).abs() > 5000.0, "and then at the whole model: {:?}", all.target);
+    let reply = show(&mut h, json!({"extent": [[0, 0, 0], [8000, 6000, 3000]]}));
+    assert!(reply["ok"].is_object(), "{reply}");
+    assert_eq!(h.state().orbit.camera.unwrap().target, [4000.0, 3000.0, 1500.0]);
+    h.run_steps(10);
+    assert!(Arc::ptr_eq(&kept, &h.state().session.model), "the project's camera is as it was");
+    assert_eq!(h.state().session.history().len(), history);
+    // The user zooms on from there: that is theirs, and kept as ever.
+    let middle = h.state().orbit.rect.center();
+    h.hover_at(middle);
+    h.input_mut().events.push(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 100.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(20);
+    assert!(!Arc::ptr_eq(&kept, &h.state().session.model), "the camera the user left is the project's");
+}
+
+#[test]
+fn an_agent_moves_nothing_without_the_users_leave_or_while_their_hand_is_in_something() {
+    let (mut h, walls) = shown_window("show-refused");
+    let before = |h: &Harness<BimApp>| (h.state().sheet, h.state().selection.clone(), h.state().canvas.view(100000).map(|v| (v.cx, v.cy)));
+    let was = before(&h);
+    let refused = |h: &mut Harness<BimApp>, body: Value, word: &str| {
+        let reply = show(h, body.clone());
+        assert!(reply["error"].as_str().is_some_and(|e| e.contains(word)), "{body}: {reply}");
+    };
+    h.state_mut().agents.show = false;
+    refused(&mut h, json!({"view": "{3D}"}), "Let agents move my view");
+    h.state_mut().agents.show = true;
+    // What names nothing, or no place of that view, is refused whole: the view named beside it does not open.
+    refused(&mut h, json!({"view": "Level 9"}), "Level 9");
+    refused(&mut h, json!({"view": walls[0]}), "is not a view");
+    refused(&mut h, json!({"view": "{3D}", "ids": [walls[0], 999999]}), "999999");
+    refused(&mut h, json!({"view": "{3D}", "extent": [[0, 0], [1, 1]]}), "[x, y, z]");
+    refused(&mut h, json!({"view": "Room Schedule", "extent": [[0, 0], [1, 1]]}), "table");
+    refused(&mut h, json!({"extent": [[0, 0, 0], [1, 1, 1]]}), "two numbers");
+    refused(&mut h, json!({"view": "{3D}", "ceiling": true}), "ceiling plan");
+    // The user draws a wall: the chain stays in their hand.
+    h.state_mut().set_tool(Tool::Wall(vec![P2(1000.0, 1000.0)]));
+    refused(&mut h, json!({"view": "{3D}"}), "tool in hand");
+    assert_eq!(h.state().tool, Tool::Wall(vec![P2(1000.0, 1000.0)]));
+    h.state_mut().set_tool(Tool::Modify);
+    assert_eq!(before(&h), was);
+    h.state_mut().show_start_page();
+    h.run();
+    refused(&mut h, json!({"fit": true}), "at Home");
+    let replies = ask(&mut h, vec![json!({"op": "show", "fit": true, "token": "incorrect"}).to_string()]);
+    assert!(replies[0]["error"].as_str().unwrap().contains("token"));
+}
+
+#[test]
+fn an_agent_that_may_only_read_still_shows() {
+    let (mut h, walls) = shown_window("show-read-only");
+    h.state_mut().agents.edit = false;
+    let reply = show(&mut h, json!({"ids": [walls[4]], "read_only": true}));
+    assert_eq!(reply["ok"]["selection"][0]["id"], json!(walls[4]), "{reply}");
 }
