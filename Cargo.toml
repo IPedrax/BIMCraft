@@ -95,6 +95,8 @@ laz = { version = "0.14", default-features = false }
 # GNOME Shell matches to any launcher whose `StartupWMClass=` is empty (Remmina's Flatpak one is).
 # The vendored copy is that release with the one line changed to pass `app_id` as the instance too.
 # Drop this patch and `vendor/` once egui-winit upstream does the same.
+# A second change there: `round_borderless`, which has a window with no system frame ask Windows 11 for round corners
+# (winit's `with_corner_preference`, which egui's `ViewportBuilder` has no word for); a dialog's window does in the Floating layout.
 [patch.crates-io]
 egui-winit = { path = "vendor/egui-winit" }
 

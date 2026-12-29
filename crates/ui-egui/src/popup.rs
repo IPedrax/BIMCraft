@@ -449,8 +449,10 @@ fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
 }
 
 /// The dialog's own frame in the surface's colour, as the Studio dialogs are: its sides padded and its bars set to its edges.
+/// Its corners are the layout's: round in Floating, square in Compact, as the cards are.
 pub(crate) fn studio_frame(ctx: &Context) -> Frame {
-    Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(egui::Margin {
+    let corners = if crate::style::compact() { 0 } else { crate::style::WINDOW_RADIUS };
+    Frame::popup(&ctx.global_style()).fill(pal().surface).corner_radius(corners).inner_margin(egui::Margin {
         left: PAD as i8,
         right: PAD as i8,
         top: 0,
