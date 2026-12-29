@@ -121,7 +121,7 @@ fn shelf() -> MutexGuard<'static, Shelf> {
     SHELF.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether a script couldn't tell the two apart: numbers bit for bit, since 1 / x tells 0 from -0.
+/// Whether the two are the same to a script, numbers bit for bit: a shape is never given for a value that is only near its own.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(a), Value::Number(b)) => a.to_bits() == b.to_bits(),
