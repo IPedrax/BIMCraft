@@ -42,13 +42,19 @@ fn every_kind_of_type_opens_in_one_dialog_of_one_size_with_family_type_duplicate
         (s.type_dialog, s.family_dialog, s.text_type_dialog, s.fill_patterns_dialog) = (None, None, None, None);
         h.run();
     }
-    assert!(widths.iter().all(|w| (w - widths[0]).abs() <= 1.0), "one width: {widths:?}");
+    // One width, but that a type of layers is wider by the drawing of them beside their table.
+    let drawing = crate::typeprops::SECTION;
+    assert!(
+        (widths[0] - drawing - widths[1]).abs() <= 1.0 && widths[1..].iter().all(|w| (w - widths[1]).abs() <= 1.0),
+        "one width: {widths:?}"
+    );
     assert_eq!(h.state().session.model.to_json().unwrap(), m.to_json().unwrap(), "looking changes nothing");
 }
 
 #[test]
 fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
-    let mut h = app_wide(BOX);
+    // Tall enough that the dialog, with its layers' strips and total, does not scroll at the largest scale.
+    let mut h = app_wide_tall(BOX);
     let wall = ids(&h, "wall")[0];
     h.state_mut().select_and_edit_type(wall);
     for scale in [1.0, 1.25, 1.5] {
@@ -87,7 +93,7 @@ fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
         let thickness = rect(Role::TextInput, "Thickness");
         same_row(function, material);
         same_row(material, thickness);
-        same_row(thickness, button("Out"));
+        same_row(thickness, button("Up"));
         assert!(button("Insert Layer").bottom() < function.top());
     }
 }
@@ -147,7 +153,7 @@ fn rename_in_type_properties_renames_a_wall_type_and_a_family_type_and_what_is_o
 }
 
 impl BimApp {
-    fn select_and_edit_type(&mut self, id: Id) {
+    pub(super) fn select_and_edit_type(&mut self, id: Id) {
         self.selection = vec![id];
         self.edit_type();
     }

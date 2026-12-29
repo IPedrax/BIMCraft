@@ -47883,6 +47883,50 @@ msgstr ""
 msgid "The sweep runs on the other side of this wall: click the wall in a view of that side, in a plan or in a 3D view."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Bottom Side"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7535
+msgid "Core {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7634
+msgid "Drag to Reorder"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7502
+msgid "Exterior Side"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7759
+msgid "Insert Layer Here"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7503
+msgid "Interior Side"
+msgstr ""
+
+#: crates/ui-egui/src/layer_section.rs:90
+msgid "Layers, drawn to scale"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7504
+msgid "Move toward the exterior"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7505
+msgid "Move toward the interior"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7616
+msgid "Take this layer away"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Top Side"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"

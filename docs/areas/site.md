@@ -982,8 +982,8 @@ toposolid is 300 mm thick until its type says otherwise; `type {category:
 toposolid, name, thickness? | layers?}` makes or changes one, and every toposolid of it follows. `Model::migrate` gives a file
 from before `FORMAT` 21 that type.
 
-On the desktop Type Properties has the layer editor a floor type has (Insert Layer, Function, Material, Thickness, Up,
-Down, Delete), and the Properties palette draws the layers of the toposolid selected, top down, in their materials'
+On the desktop Type Properties has the layer editor a floor type has (Top Side and Bottom Side, Insert Layer, Function, Material, Thickness, Up,
+Down, Delete, and the layers drawn beside it), and the Properties palette draws the layers of the toposolid selected, top down, in their materials'
 colours.
 
 ### A variable layer

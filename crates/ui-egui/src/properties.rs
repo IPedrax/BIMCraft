@@ -6949,6 +6949,8 @@ impl BimApp {
         let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
         let strong = Some(&*model).filter(|m| m.material_priorities);
         let column = if layered && strong.is_some() { typeprops::PRIORITY } else { 0.0 };
+        // A type of layers has them drawn to scale beside their table, and is wider by that.
+        let column = column + if layered { typeprops::SECTION } else { 0.0 };
         let title = match d.category {
             "framingsystem" => t("Framing System Type"),
             "framing" if d.back.is_some() => t("Framing Rule"),
@@ -7052,8 +7054,13 @@ impl BimApp {
                             tb.pick(t(msg!("Insulation Material")), material, &choices);
                         }
                     }
+                    // A layered type's layers are drawn beside its Construction rows, from the group's top.
+                    let mut section_top: Option<f32> = None;
                     for g in groups {
                         tb.group(g);
+                        if g == "Construction" && layered {
+                            section_top = Some(tb.beside(typeprops::SECTION));
+                        }
                         for (_, key, label, typed, original) in d.fields.iter_mut().filter(|f| f.0 == g) {
                             // A round section has a diameter and no depth; a curb, the sizes of its shape.
                             if (round && *key == "depth") || !curb_has(d.curb_shape, key) {
@@ -7225,7 +7232,6 @@ impl BimApp {
                             rows.rows(tb, g, &model);
                         }
                         if g == "Construction" && layered {
-                            let (out, inward) = if d.category == "wall" { (msg!("Out"), msg!("In")) } else { ("Up", "Down") };
                             let variable = matches!(d.category, "floor" | "roof" | "toposolid");
                             let framed = matches!(d.category, "wall" | "floor" | "roof");
                             // A framed wall type's framed layer is as thick as its framing type's depth.
@@ -7234,7 +7240,7 @@ impl BimApp {
                                 .as_ref()
                                 .and_then(|(now, _)| model.types.framing.get(now.as_str()).map(|f| f.depth).or_else(|| bimcraft_core::framing::preset(&model, now).map(|f| f.depth)))
                                 .map(|depth| model.units.length(depth));
-                            tb.full(|ui| layer_editor(ui, &mut d.layers, model.units, (&materials, strong), (out, inward), (variable, framed), lock.as_deref()));
+                            tb.full(|ui| layer_editor(ui, &mut d.layers, &model, (&materials, strong.is_some()), d.category == "wall", (variable, framed), (lock.as_deref(), section_top)));
                         }
                     }
                     if let Some(ramp) = &mut d.ramp {
@@ -7467,157 +7473,324 @@ impl BimApp {
 /// A type's layers, exterior or top first: what each does, what it's made of (from the library),
 /// how thick; with `variable` (a floor's or a roof's), which one takes up a shaped top's falls; with `framed` (a wall's, a floor's
 /// or a roof's), which structure layer the framing members stand in; in a project that goes by priorities, how strong each one's
-/// material is, to read; a new one on the outside, or on top, and each moved, or
-/// taken away.
+/// material is, to read. A strip over the first says which side it faces (a `wall`'s exterior, another's top) and one under the
+/// last the other; the core's layers (the first structure layer to the last) are tinted; beside the heading, the total and the core.
+/// Each is moved by its arrows or dragged by its handle, or taken away; a new one goes on the outside, or on top, or between
+/// two where the pointer rests. Beside the table the layers are drawn to scale in the rows' order ([`layer_section`]), a row
+/// and its layer lit together; the drawing starts at `top`, the top of the rows it stands beside, where the dialog gives one.
 fn layer_editor(
     ui: &mut Ui,
     layers: &mut Vec<LayerRow>,
-    units: Units,
-    (materials, strong): (&[String], Option<&Model>),
-    (out, inward): (&str, &str),
+    model: &Model,
+    (materials, priorities): (&[String], bool),
+    wall: bool,
     (variable, framed): (bool, bool),
-    lock: Option<&str>,
+    (lock, top): (Option<&str>, Option<f32>),
 ) {
-    let insert = ui
-        .horizontal(|ui| {
-            ui.label(RichText::new(t("Layers")).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.button(t("Insert Layer")).clicked()).inner
-        })
-        .inner;
+    let units = model.units;
+    // The total, in millimetres too where the project's units are not metric, and the core: beside the heading, where they
+    // stay in sight however many layers there are.
+    let thick = |row: &LayerRow| row.5.parse(units, &row.2).filter(|x| x.is_finite() && *x > 0.0).unwrap_or(0.0);
+    let structure = |row: &LayerRow| row.0 == Function::Structure;
+    let core = layers.iter().position(structure).zip(layers.iter().rposition(structure));
+    let total: f64 = layers.iter().map(thick).sum();
+    let core_thick: Option<f64> = core.map(|(a, b)| layers.get(a..=b).map_or(0.0, |s| s.iter().map(thick).sum()));
+    let (near, far, near_side, far_side, sooner, later) = if wall {
+        (
+            msg!("Exterior"),
+            msg!("Interior"),
+            msg!("Exterior Side"),
+            msg!("Interior Side"),
+            msg!("Move toward the exterior"),
+            msg!("Move toward the interior"),
+        )
+    } else {
+        (msg!("Top"), msg!("Bottom"), msg!("Top Side"), msg!("Bottom Side"), msg!("Move up"), msg!("Move down"))
+    };
+    // The layer under the pointer last frame, in the table or in the drawing: both mark it.
+    let lit_id = ui.scope_id().with("layer-lit");
+    let lit: Option<usize> = ui.data(|d| d.get_temp::<Option<usize>>(lit_id)).flatten();
+    let mut under: Option<usize> = None;
     let mut action: Option<(usize, i8)> = None;
     let mut varied: Option<usize> = None;
     let mut marked: Option<usize> = None;
-    // Reserve room for the translated actions and let the two pickers share the rest. In a narrow
-    // dialog (or with both Variable and Framed) the actions can go under their own layer.
-    let width = ui.available_width();
-    let height = ui.spacing().interact_size.y;
-    let gap = 6.0;
-    let pad = 7.0;
-    let measure = |s: &str| typeprops::text_width(ui, s);
-    let check = |s: &str| measure(s) + ui.spacing().icon_width + ui.spacing().icon_spacing + gap;
-    let move_width = (measure(t(out)).max(measure(t(inward))) + 2.0 * pad).max(40.0);
-    let mut tools = 2.0 * move_width + measure(t("Delete")) + 2.0 * pad + 3.0 * gap;
-    if variable {
-        tools += check(t("Variable"));
-    }
-    if framed {
-        tools += check(t("Framed"));
-    }
-    let thickness = (measure(t("Thickness")) + 2.0).clamp(72.0, 100.0);
-    let column = if strong.is_some() { typeprops::PRIORITY } else { 0.0 };
-    let separate = width - tools < 216.0 + thickness + column + 2.0 * gap;
-    let pickers = (width - (if separate { 0.0 } else { tools }) - thickness - column - 2.0 * gap).max(0.0);
-    let function = (pickers * 0.46).round().min(160.0);
-    let material = pickers - function;
-    ui.spacing_mut().item_spacing.x = gap;
-    let (function_label, material_label, thickness_label) = ui
-        .horizontal(|ui| {
-            let heading = |ui: &mut Ui, text: &str, width| typeprops::column_label(ui, width, RichText::new(text).color(pal().muted)).id;
-            let (function, material) = (heading(ui, t("Function"), function), heading(ui, t("Material"), material));
-            if strong.is_some() {
-                heading(ui, t("Priority"), column - gap);
-            }
-            (function, material, heading(ui, t("Thickness"), thickness))
-        })
-        .inner;
-    let last = layers.len().saturating_sub(1);
-    for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
-        let mut controls = |ui: &mut Ui, structure: bool, holds: &mut bool| {
-            if variable
-                && ui.checkbox(var, t("Variable")).on_hover_text(t("Takes up a shaped top's falls: one layer at most")).changed()
-                && *var
-            {
-                varied = Some(k);
-            }
-            // Which structure layer the framing members stand in: one at most, and only a structure layer.
-            if framed {
-                if !structure {
-                    *holds = false;
+    let mut insert_at: Option<usize> = None;
+    let mut moved: Option<(usize, usize)> = None;
+    let mut insert = false;
+    // The table to the right of the drawing, which is as tall as the table comes out.
+    let whole = ui.available_rect_before_wrap();
+    let table = Rect::from_min_max(pos2((whole.left() + typeprops::SECTION).min(whole.right()), whole.top()), whole.max);
+    let laid = ui.scope_builder(egui::UiBuilder::new().max_rect(table), |ui| {
+        ui.set_width(table.width());
+        insert = ui
+            .horizontal(|ui| {
+                ui.label(RichText::new(t("Layers")).strong());
+                ui.add_space(8.0);
+                ui.label(tf("Total {}", &[&units.with_unit(total)]));
+                if units.imperial() {
+                    ui.label(RichText::new(Units::Millimetres.with_unit(total)).color(pal().muted));
                 }
-                let r = ui
-                    .add_enabled(structure, Checkbox::new(holds, t("Framed")))
-                    .on_hover_text(t("The framing members stand in this structure layer: one layer at most"));
-                if r.changed() && *holds {
-                    marked = Some(k);
+                if let Some(core) = core_thick {
+                    ui.add_space(8.0);
+                    ui.label(tf("Core {}", &[&units.with_unit(core)]));
                 }
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().button_padding.x = pad;
-                if ui.add_enabled(last > 0, Button::new(t("Delete"))).clicked() {
-                    action = Some((k, 0));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.button(t("Insert Layer")).clicked()).inner
+            })
+            .inner;
+        // Reserve room for the actions and let the two pickers share the rest. In a narrow dialog (or with both Variable and
+        // Framed) the actions can go under their own layer.
+        let width = ui.available_width();
+        let height = ui.spacing().interact_size.y;
+        let gap = 6.0;
+        let pad = 7.0;
+        let grip = 12.0;
+        let measure = |s: &str| typeprops::text_width(ui, s);
+        let check = |s: &str| measure(s) + ui.spacing().icon_width + ui.spacing().icon_spacing + gap;
+        let mut tools = 3.0 * height + 3.0 * gap;
+        if variable {
+            tools += check(t("Variable"));
+        }
+        let framed_width = check(t("Framed"));
+        if framed {
+            tools += framed_width;
+        }
+        // As wide as the longest thickness typed, so that feet and inches are read whole.
+        let typed = layers.iter().map(|row| measure(&row.2)).fold(0.0, f32::max) + 2.0 * pad + 2.0;
+        let thickness = (measure(t("Thickness")) + 2.0).max(typed).clamp(72.0, 120.0);
+        let column = if priorities { typeprops::PRIORITY } else { 0.0 };
+        let fixed = grip + thickness + column + 3.0 * gap;
+        let separate = width - tools < 190.0 + fixed;
+        let pickers = (width - (if separate { 0.0 } else { tools }) - fixed).max(0.0);
+        let function = (pickers * 0.46).round().min(160.0);
+        let material = pickers - function;
+        ui.spacing_mut().item_spacing.x = gap;
+        let (function_label, material_label, thickness_label) = ui
+            .horizontal(|ui| {
+                ui.add_space(grip);
+                let heading =
+                    |ui: &mut Ui, text: &str, width| typeprops::column_label(ui, width, RichText::new(text).color(pal().muted)).id;
+                let (function, material) = (heading(ui, t("Function"), function), heading(ui, t("Material"), material));
+                if priorities {
+                    heading(ui, t("Priority"), column - gap);
                 }
-                if ui.add_enabled(k < last, Button::new(t(inward)).min_size(vec2(move_width, height))).clicked() {
-                    action = Some((k, 1));
-                }
-                if ui.add_enabled(k > 0, Button::new(t(out)).min_size(vec2(move_width, height))).clicked() {
-                    action = Some((k, -1));
-                }
+                (function, material, heading(ui, t("Thickness"), thickness))
+            })
+            .inner;
+        // Which side the first layer faces, and under the last the other: a warm strip and a cool one.
+        let dark = ui.visuals().dark_mode;
+        let strip = |ui: &mut Ui, text: &str, colour: egui::Color32| {
+            Frame::new().fill(pal().bar).corner_radius(2.0).inner_margin(Margin::symmetric(6, 1)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(text).small().strong().color(colour));
             });
         };
-        // A stripe follows the entire layer, including its actions when they need a second line.
-        let top = ui.cursor().top();
-        let stripe = (k % 2 == 0).then(|| ui.painter().add(Shape::Noop));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().button_padding.x = pad;
-            ui.allocate_ui(vec2(function, height), |ui| {
-                let shown = t(function_name(*f));
-                let c = ComboBox::from_id_salt(("layer-function", k)).selected_text(shown).width(function).truncate().show_ui(ui, |ui| {
-                    for (g, n) in FUNCTIONS {
-                        if ui.selectable_label(*f == g, t(n)).clicked() {
-                            *f = g;
-                        }
-                    }
-                });
-                c.response.labelled_by(function_label).on_hover_text(shown);
-            });
-            ui.allocate_ui(vec2(material, height), |ui| {
-                let none = t("(none)");
-                let shown = if mat.is_empty() { none } else { mat.as_str() };
-                let c = ComboBox::from_id_salt(("layer-material", k)).selected_text(shown).width(material).truncate().show_ui(ui, |ui| {
-                    if ui.selectable_label(mat.is_empty(), none).clicked() {
-                        mat.clear();
-                    }
-                    for n in materials {
-                        if ui.selectable_label(mat == n, n).clicked() {
-                            mat.clone_from(n);
-                        }
-                    }
-                });
-                c.response.labelled_by(material_label).on_hover_text(if mat.is_empty() { none } else { mat.as_str() });
-            });
-            if let Some(m) = strong {
-                ui.allocate_ui(vec2(column - gap, height), |ui| {
-                    ui.set_width(column - gap);
-                    typeprops::priority_label(ui, m, mat, bimcraft_core::priority::UNSET);
-                });
-            }
-            // The layer a framing type's members stand in is as thick as its depth: shown, not typed.
-            let size = vec2(thickness, height);
-            match lock.filter(|_| *holds && *f == Function::Structure) {
-                Some(depth) => {
-                    *typed = depth.to_string();
-                    ui.add_enabled_ui(false, |ui| ui.add_sized(size, TextEdit::singleline(typed)).labelled_by(thickness_label))
-                        .response
-                        .on_disabled_hover_text(t("As thick as the framing type's Depth"));
+        let warm = if dark { egui::Color32::from_rgb(0xe0, 0xb2, 0x5a) } else { egui::Color32::from_rgb(0x85, 0x55, 0x00) };
+        let cool = if dark { egui::Color32::from_rgb(0x7f, 0xb7, 0xa4) } else { egui::Color32::from_rgb(0x1c, 0x6a, 0x54) };
+        strip(ui, t(near_side), warm);
+        let last = layers.len().saturating_sub(1);
+        let mut rows: Vec<Rect> = Vec::with_capacity(layers.len());
+        let mut dragged: Option<(usize, bool)> = None;
+        for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
+            let mut controls = |ui: &mut Ui, structure: bool, holds: &mut bool| {
+                if variable
+                    && ui.checkbox(var, t("Variable")).on_hover_text(t("Takes up a shaped top's falls: one layer at most")).changed()
+                    && *var
+                {
+                    varied = Some(k);
                 }
-                None => {
-                    original.edited |=
-                        ui.add_sized(size, TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness_label).changed();
+                // Which structure layer the framing members stand in: one at most, and only a structure layer has the choice.
+                if framed {
+                    if structure {
+                        let r = ui
+                            .checkbox(holds, t("Framed"))
+                            .on_hover_text(t("The framing members stand in this structure layer: one layer at most"));
+                        if r.changed() && *holds {
+                            marked = Some(k);
+                        }
+                    } else {
+                        *holds = false;
+                        ui.allocate_space(vec2(framed_width - gap, height));
+                    }
                 }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if layer_button(ui, last > 0, t("Delete"), t("Take this layer away"), 0) {
+                        action = Some((k, 0));
+                    }
+                    if layer_button(ui, k < last, t("Down"), t(later), 1) {
+                        action = Some((k, 1));
+                    }
+                    if layer_button(ui, k > 0, t("Up"), t(sooner), -1) {
+                        action = Some((k, -1));
+                    }
+                });
+            };
+            // A ground follows the entire layer, including its actions when they need a second line.
+            let top = ui.cursor().top();
+            let ground = ui.painter().add(Shape::Noop);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().button_padding.x = pad;
+                // Its handle: dragged, the layer goes where it is let go.
+                let (handle, r) = ui.allocate_exact_size(vec2(grip, height), Sense::drag());
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Drag to Reorder")));
+                let r = r.on_hover_cursor(egui::CursorIcon::Grab);
+                if r.dragged() || r.drag_stopped() {
+                    dragged = Some((k, r.drag_stopped()));
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                }
+                let dots = if r.hovered() || r.dragged() { pal().text } else { pal().muted };
+                for (dx, dy) in [(-2.0, -4.0), (2.0, -4.0), (-2.0, 0.0), (2.0, 0.0), (-2.0, 4.0), (2.0, 4.0)] {
+                    ui.painter().circle_filled(handle.center() + vec2(dx, dy), 1.0, dots);
+                }
+                ui.allocate_ui(vec2(function, height), |ui| {
+                    let shown = t(function_name(*f));
+                    let c =
+                        ComboBox::from_id_salt(("layer-function", k)).selected_text(shown).width(function).truncate().show_ui(ui, |ui| {
+                            for (g, n) in FUNCTIONS {
+                                if ui.selectable_label(*f == g, t(n)).clicked() {
+                                    *f = g;
+                                }
+                            }
+                        });
+                    c.response.labelled_by(function_label).on_hover_text(shown);
+                });
+                ui.allocate_ui(vec2(material, height), |ui| {
+                    let none = t("(none)");
+                    let shown = if mat.is_empty() { none } else { mat.as_str() };
+                    let c =
+                        ComboBox::from_id_salt(("layer-material", k)).selected_text(shown).width(material).truncate().show_ui(ui, |ui| {
+                            if ui.selectable_label(mat.is_empty(), none).clicked() {
+                                mat.clear();
+                            }
+                            for n in materials {
+                                if ui.selectable_label(mat == n, n).clicked() {
+                                    mat.clone_from(n);
+                                }
+                            }
+                        });
+                    c.response.labelled_by(material_label).on_hover_text(if mat.is_empty() { none } else { mat.as_str() });
+                });
+                if priorities {
+                    ui.allocate_ui(vec2(column - gap, height), |ui| {
+                        ui.set_width(column - gap);
+                        typeprops::priority_label(ui, model, mat, bimcraft_core::priority::UNSET);
+                    });
+                }
+                // The layer a framing type's members stand in is as thick as its depth: shown, not typed.
+                let size = vec2(thickness, height);
+                match lock.filter(|_| *holds && *f == Function::Structure) {
+                    Some(depth) => {
+                        *typed = depth.to_string();
+                        ui.add_enabled_ui(false, |ui| ui.add_sized(size, TextEdit::singleline(typed)).labelled_by(thickness_label))
+                            .response
+                            .on_disabled_hover_text(t("As thick as the framing type's Depth"));
+                    }
+                    None => {
+                        original.edited |=
+                            ui.add_sized(size, TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness_label).changed();
+                    }
+                }
+                if !separate {
+                    controls(ui, *f == Function::Structure, holds);
+                }
+            });
+            if separate {
+                ui.horizontal(|ui| {
+                    ui.add_space(grip);
+                    controls(ui, *f == Function::Structure, holds);
+                });
             }
-            if !separate {
-                controls(ui, *f == Function::Structure, holds);
-            }
-        });
-        if separate {
-            ui.horizontal(|ui| controls(ui, *f == Function::Structure, holds));
-        }
-        if let Some(stripe) = stripe {
             let row = Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.min_rect().bottom());
             let band = row.expand2(vec2(0.0, ui.spacing().item_spacing.y / 2.0));
-            ui.painter().set(stripe, egui::epaint::RectShape::filled(band, 2.0, ui.visuals().grid_stripe_fill()));
+            if ui.rect_contains_pointer(band) {
+                under = Some(k);
+            }
+            let in_core = core.is_some_and(|(a, b)| (a..=b).contains(&k));
+            let fill = match (lit == Some(k), in_core) {
+                (true, _) => Some(pal().hover_fill),
+                (false, true) => Some(pal().accent.gamma_multiply(0.14)),
+                (false, false) => None,
+            };
+            let mut shapes = Vec::new();
+            if let Some(fill) = fill {
+                shapes.push(Shape::from(egui::epaint::RectShape::filled(band, 2.0, fill)));
+            }
+            if in_core {
+                let edge = Rect::from_min_max(band.min, pos2(band.left() + 3.0, band.bottom()));
+                shapes.push(Shape::from(egui::epaint::RectShape::filled(edge, 0.0, pal().accent)));
+            }
+            ui.painter().set(ground, Shape::Vec(shapes));
+            rows.push(band);
+        }
+        strip(ui, t(far_side), cool);
+        // The places a layer can go in: before each one and after the last. A line shows where, under the pointer.
+        let between = |i: usize| -> Option<f32> {
+            match (i.checked_sub(1).and_then(|j| rows.get(j)), rows.get(i)) {
+                (Some(a), Some(b)) => Some((a.bottom() + b.top()) / 2.0),
+                (None, Some(b)) => Some(b.top()),
+                (Some(a), None) => Some(a.bottom()),
+                (None, None) => None,
+            }
+        };
+        let line = |ui: &Ui, y: f32| {
+            ui.painter().line_segment([pos2(table.left(), y), pos2(table.right(), y)], Stroke::new(2.0, pal().accent));
+        };
+        if let Some((k, dropped)) = dragged {
+            // Dragged: the line is where it would go, and it goes there when let go.
+            if let Some(at) = ui.input(|i| i.pointer.latest_pos()) {
+                let to = rows.iter().filter(|r| r.center().y < at.y).count();
+                if to != k && to != k + 1 {
+                    if let Some(y) = between(to) {
+                        line(ui, y);
+                    }
+                    if dropped {
+                        moved = Some((k, to));
+                    }
+                }
+            }
+        } else {
+            for i in 0..=rows.len() {
+                let Some(y) = between(i) else { continue };
+                let place = Rect::from_min_max(pos2(table.left(), y - 3.0), pos2(table.right(), y + 3.0));
+                // The line lights wherever the pointer is between the two, and only its plus takes the click: the boxes and
+                // buttons of the rows stand closer together than a place across them could be missed.
+                let plus = pos2(table.left() + 6.0, y);
+                let disc = Rect::from_center_size(plus, egui::Vec2::splat(16.0));
+                let r = ui.interact(disc, ui.scope_id().with(("layer-insert", i)), Sense::click());
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Insert Layer Here")));
+                if r.hovered() || ui.rect_contains_pointer(place) {
+                    line(ui, y);
+                    ui.painter().circle_filled(plus, 6.0, pal().accent);
+                    let ink = Stroke::new(1.5, pal().on_context);
+                    ui.painter().line_segment([plus - vec2(3.0, 0.0), plus + vec2(3.0, 0.0)], ink);
+                    ui.painter().line_segment([plus - vec2(0.0, 3.0), plus + vec2(0.0, 3.0)], ink);
+                }
+                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    insert_at = Some(i);
+                }
+            }
+        }
+    });
+    // The layers drawn to scale, as tall as the table.
+    let drawing = Rect::from_min_max(
+        pos2(whole.left(), top.map_or(whole.top(), |y| y.min(whole.top()))),
+        pos2(table.left() - 8.0, laid.response.rect.bottom()),
+    );
+    // The whole drawing stays in sight: where the table runs past what the dialog shows, the drawing keeps to the part shown
+    // and the rows scroll beside it.
+    let seen = ui.clip_rect();
+    let drawing = Rect::from_x_y_ranges(drawing.x_range(), drawing.top().max(seen.top())..=drawing.bottom().min(seen.bottom() - 2.0));
+    if drawing.width() > 40.0 && drawing.height() > 60.0 {
+        let shown: Vec<(Function, &str, f64)> =
+            layers.iter().map(|row| (row.0, row.1.as_str(), row.5.parse(units, &row.2).unwrap_or(0.0))).collect();
+        if let Some(k) = crate::layer_section::paint(ui, drawing, model, &shown, (t(near), t(far)), lit) {
+            under = Some(k);
         }
     }
+    if under != lit {
+        // What is lit is last frame's: draw again, so that a row and its layer light when the pointer reaches them.
+        ui.ctx().request_repaint();
+    }
+    ui.data_mut(|d| d.insert_temp(lit_id, under));
     match action {
         Some((k, 0)) if k < layers.len() => {
             layers.remove(k);
@@ -7625,6 +7798,12 @@ fn layer_editor(
         Some((k, -1)) if k > 0 => layers.swap(k, k - 1),
         Some((k, _)) if k + 1 < layers.len() => layers.swap(k, k + 1),
         _ => {}
+    }
+    if let Some((k, to)) = moved
+        && k < layers.len()
+    {
+        let row = layers.remove(k);
+        layers.insert((if to > k { to - 1 } else { to }).min(layers.len()), row);
     }
     // One variable layer at most, and one framed: the one just ticked.
     if let Some(k) = varied {
@@ -7637,11 +7816,35 @@ fn layer_editor(
             row.4 = j == k;
         }
     }
-    // A finish 10 mm thick, on the exterior side.
-    if insert {
-        let original = OriginalLength { text: units.length(10.0), value: 10.0, edited: false };
-        layers.insert(0, (Function::Finish, String::new(), original.text.clone(), false, false, original, Guid::default()));
+    // A finish 10 mm thick, or half an inch where the project counts in inches, so that what it shows is what it is: on the
+    // exterior side, or on top, from the button; from a place between two, there.
+    if let Some(at) = insert_at.or(insert.then_some(0)) {
+        let new = if units.imperial() { 12.7 } else { 10.0 };
+        let original = OriginalLength { text: units.length(new), value: new, edited: false };
+        let new = (Function::Finish, String::new(), original.text.clone(), false, false, original, Guid::default());
+        layers.insert(at.min(layers.len()), new);
     }
+}
+
+/// A square button of a layer's row, drawn in code: an arrow up (`way` -1) or down (1), or a cross (0). `name` is what it is
+/// called by, `tip` what it says under the pointer.
+fn layer_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str, way: i8) -> bool {
+    let side = ui.spacing().interact_size.y;
+    ui.spacing_mut().button_padding.x = 0.0;
+    let r = ui.add_enabled(enabled, Button::new("").min_size(vec2(side, side)));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
+    let ink = if enabled { pal().text } else { pal().muted.gamma_multiply(0.45) };
+    let c = r.rect.center();
+    if way == 0 {
+        let stroke = Stroke::new(1.5, ink);
+        ui.painter().line_segment([c + vec2(-3.5, -3.5), c + vec2(3.5, 3.5)], stroke);
+        ui.painter().line_segment([c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5)], stroke);
+    } else {
+        let tip_y = f32::from(way) * 3.5;
+        let points = vec![c + vec2(0.0, tip_y), c + vec2(-4.5, -tip_y), c + vec2(4.5, -tip_y)];
+        ui.painter().add(Shape::convex_polygon(points, ink, Stroke::NONE));
+    }
+    r.on_hover_text(tip).on_disabled_hover_text(tip).clicked()
 }
 
 /// Type Properties for a family's type: its type parameters as typed (a length in the project's
