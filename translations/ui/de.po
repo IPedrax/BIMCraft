@@ -3346,11 +3346,11 @@ msgstr "Als Gast meinen AI-Schlüssel an Personen ohne Schlüssel verleihen:"
 msgid "As in the Pattern"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1662
+#: crates/ui-egui/src/railingtype.rs:1666
 msgid "As in the Type"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1592
+#: crates/ui-egui/src/railingtype.rs:1596
 msgid "As in the type"
 msgstr ""
 
@@ -4989,11 +4989,11 @@ msgid "By the view's scale"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:1514
-#: crates/ui-egui/src/railingtype.rs:1636
+#: crates/ui-egui/src/railingtype.rs:1640
 msgid "By type"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1632
+#: crates/ui-egui/src/railingtype.rs:1636
 msgid "By type ({})"
 msgstr ""
 
@@ -5647,7 +5647,7 @@ msgstr "Kategoriename suchen:"
 msgid "Category:"
 msgstr "Kategorie:"
 
-#: crates/ui-egui/src/railingtype.rs:1577
+#: crates/ui-egui/src/railingtype.rs:1581
 msgid "Category: Railings > {}, in IFC {}"
 msgstr ""
 
@@ -10402,7 +10402,7 @@ msgstr "Scheitelpunkt löschen: eine Ecke einer Polylinie oder einen Punkt eines
 msgid "Delete Wire Type"
 msgstr "Leitungstyp löschen"
 
-#: crates/ui-egui/src/railingtype.rs:1659
+#: crates/ui-egui/src/railingtype.rs:1663
 msgid "Delete from Pattern"
 msgstr ""
 
@@ -10566,7 +10566,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:29782
+#: crates/core/src/commands.rs:29801
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -10698,7 +10698,7 @@ msgstr "Oberkante/Unterkante lösen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:29374
+#: crates/core/src/commands.rs:29393
 #: crates/ui-egui/src/draw.rs:897
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11423,7 +11423,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:29445
+#: crates/core/src/commands.rs:29464
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Zeichnen"
@@ -13446,12 +13446,12 @@ msgid "Extend Into Wall: the line runs on the wall's core face, not its finish f
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:646
-#: crates/ui-egui/src/railingtype.rs:1613
+#: crates/ui-egui/src/railingtype.rs:1617
 msgid "Extend at the end"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:645
-#: crates/ui-egui/src/railingtype.rs:1612
+#: crates/ui-egui/src/railingtype.rs:1616
 msgid "Extend at the start"
 msgstr ""
 
@@ -16447,7 +16447,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1122
 #: crates/ui-egui/src/properties.rs:1129
 #: crates/ui-egui/src/properties.rs:7114
-#: crates/ui-egui/src/railingtype.rs:1589
+#: crates/ui-egui/src/railingtype.rs:1593
 #: crates/ui-egui/src/site/limits.rs:504
 #: crates/ui-rune/src/options.rs:411
 msgid "Height"
@@ -20828,7 +20828,7 @@ msgstr "Eigenschaften übertragen: Typ '{}' auf {} Element(e) angewendet"
 #: crates/ui-egui/src/railingtype.rs:532
 #: crates/ui-egui/src/railingtype.rs:842
 #: crates/ui-egui/src/railingtype.rs:878
-#: crates/ui-egui/src/railingtype.rs:1626
+#: crates/ui-egui/src/railingtype.rs:1630
 #: crates/ui-rune/src/discipline/framing_members.rs:248
 #: crates/ui-rune/src/discipline/framing_system.rs:263
 #: crates/ui-rune/src/ui/types.rs:130
@@ -22074,7 +22074,7 @@ msgstr ""
 msgid "Move: what is selected, from a point clicked to another"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1602
+#: crates/ui-egui/src/railingtype.rs:1606
 msgid "Moved along the railing"
 msgstr ""
 
@@ -23229,7 +23229,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:908
 #: crates/ui-egui/src/railingtype.rs:416
 #: crates/ui-egui/src/railingtype.rs:450
-#: crates/ui-egui/src/railingtype.rs:1628
+#: crates/ui-egui/src/railingtype.rs:1632
 #: crates/ui-egui/src/reinforce.rs:550
 #: crates/ui-egui/src/reinforce.rs:552
 #: crates/ui-egui/src/revisions.rs:137
@@ -39736,7 +39736,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Ausrichtung entsperren"
 
-#: crates/core/src/commands.rs:30399
+#: crates/core/src/commands.rs:30418
 msgid "Unnamed"
 msgstr "Unbenannt"
 

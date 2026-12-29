@@ -27720,6 +27720,20 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
     // Each part to change, by its change if it has one.
     let mut changes: Vec<usize> = Vec::new();
     for t in targets {
+        // One it has from a post of another kind that stood there: that it is taken out and moved is its own from here on.
+        let another = of.get(&t).copied().filter(|k| rl.parts.get(*k).is_some_and(|e| !e.added && e.at.name != t.name));
+        if let Some(e) = another.and_then(|k| rl.parts.get_mut(k)) {
+            let own = crate::model::RailingPartEdit {
+                id: Default::default(),
+                guid: Default::default(),
+                place: places.get(&t).copied(),
+                ..crate::railings::hand::carried(e, &t)
+            };
+            (e.excluded, e.moved) = (false, 0.0);
+            rl.parts.push(own);
+            changes.push(rl.parts.len() - 1);
+            continue;
+        }
         changes.push(match of.get(&t) {
             Some(k) => *k,
             None => {
@@ -27817,7 +27831,11 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
     let made = crate::railings::made(&s.model, &rl);
     let listed = railing_parts_listed(&made, &rl);
     // The changes to parts there are none of now, each kept for when its part is back.
-    let on: std::collections::BTreeSet<usize> = crate::railings::hand::edits_of(&rl.parts, &made).into_values().collect();
+    let on: std::collections::BTreeSet<usize> = crate::railings::hand::edits_of(&rl.parts, &made)
+        .into_iter()
+        .filter(|(at, k)| rl.parts.get(*k).is_some_and(|e| !crate::railings::hand::waits(e, at)))
+        .map(|(_, k)| k)
+        .collect();
     let waiting: Vec<_> = rl.parts.iter().enumerate().filter(|(k, _)| !on.contains(k)).map(|(_, e)| json!(e)).collect();
     s.model_mut().elements.insert(id, Element::Railing(rl));
     let mut reply = json!({"parts": listed});
@@ -27839,7 +27857,8 @@ fn railing_parts_listed(made: &[crate::railings::Part], rl: &crate::model::Raili
     made.iter()
         .filter(|x| seen.insert(x.at.clone()))
         .map(|x| {
-            let e = of.get(&x.at).and_then(|i| rl.parts.get(*i));
+            let e = of.get(&x.at).and_then(|i| rl.parts.get(*i)).map(|e| crate::railings::hand::carried(e, &x.at));
+            let e = e.as_ref();
             let (class, kind, user) = crate::railings::ifc_class(x.at.kind);
             let mut v = json!({
                 "kind": x.at.kind, "name": x.at.name, "index": x.at.index, "category": x.at.kind.category(),

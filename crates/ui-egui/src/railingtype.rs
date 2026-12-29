@@ -1568,7 +1568,11 @@ impl BimApp {
         };
         let Some(Element::Railing(rl)) = m.elements.get(id) else { return };
         let made = railings::made(m, rl);
-        let edit = railings::hand::edits_of(&rl.parts, &made).get(&at).and_then(|i| rl.parts.get(*i)).cloned().unwrap_or_default();
+        let edit = railings::hand::edits_of(&rl.parts, &made)
+            .get(&at)
+            .and_then(|i| rl.parts.get(*i))
+            .map(|e| railings::hand::carried(e, &at))
+            .unwrap_or_default();
         let Some(piece) = railings::parts(m, rl).into_iter().find(|p| p.at == at) else { return };
         ui.label(RichText::new(part_title(&at)).strong());
         let sub = bimcraft_core::graphics::sub(at.kind.category()).map_or(at.kind.category(), |x| x.name);
