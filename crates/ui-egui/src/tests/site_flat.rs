@@ -60,7 +60,10 @@ fn a_drawing_with_its_heights_written_makes_ground_at_one_click() {
 fn with_no_heights_written_the_lowest_or_two_contours_are_told() {
     let folder = std::env::temp_dir().join(format!("bimcraft-flat-ui-{}.dxf", std::process::id()));
     // The same drawing with its heights' lettering left out.
-    std::fs::write(&folder, std::fs::read_to_string(SAMPLE).unwrap().replace("\nTEXT\n", "\nPOINT\n")).unwrap();
+    // Windows checks the file out with its own line ends.
+    let written = std::fs::read_to_string(SAMPLE).unwrap().replace("\r\n", "\n");
+    assert!(written.contains("\nTEXT\n"), "the drawing has lettering to leave out");
+    std::fs::write(&folder, written.replace("\nTEXT\n", "\nPOINT\n")).unwrap();
     let mut h = app(&format!("import_cad {}", json!({"path": folder, "position": "origin"})));
     std::fs::remove_file(&folder).unwrap();
     press(&mut h, "Site");
