@@ -109,7 +109,8 @@ the lines as one inert layer (`plan-dims`) and a `rune_kit::TextInput` at each l
 `wall_length`, a clearance moves the element toward the line by the difference (`move`), an opening slides (`modify offset`); a number that
 is no length, or past the wall, is the status bar's message. The pure part is **a duplicate of egui's `temporary_dimension`,
 `wall_dimensions`, `opening_dimensions` and `standing_dimensions` to fold into the core when egui adopts it**. Not here from there: a
-curved wall's arc length, Make Dimension Permanent, the side of a wall the line is drawn on (the wall's left here, away from the middle
+curved wall's arc length, Make Dimension Permanent, a wall's clear distances, its length broken by the walls that meet it, and their witness grips
+(`core::placing`; here centre line to centre line, and end to end), the side of a wall the line is drawn on (the wall's left here, away from the middle
 of the view there), and a dimension's locks and equality.
 
 ## Not here yet

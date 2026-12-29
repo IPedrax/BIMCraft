@@ -47774,6 +47774,44 @@ msgstr ""
 msgid "This view is turned on its sheet, so it opened in a tab of its own."
 msgstr ""
 
+#: crates/ui-egui/src/canvas/witness.rs:303
+msgid "Core Face"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:292
+msgid "Grid {}"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:302
+msgid "Layer Face"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:791
+msgid "Length witness line {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:756
+msgid "Make All Its Dimensions Permanent"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:633
+#: crates/ui-egui/src/canvas/witness.rs:714
+#: crates/ui-egui/src/canvas/witness.rs:753
+msgid "Make Dimension Permanent: {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11028
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension or a wall selected, it is what a witness line's grip dragged over a wall takes."
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:304
+msgid "Wall Face"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:594
+msgid "Witness line {}: {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
