@@ -172,6 +172,7 @@ impl BimApp {
 
     fn autosave_error(&mut self, e: &str) {
         self.status = Status { text: tf("Recovery copy: {}", &[e]), error: true, folders: Vec::new() };
+        self.status_stays();
     }
 
     fn remove_autosave(&mut self, path: PathBuf) {

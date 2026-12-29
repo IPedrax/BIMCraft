@@ -245,6 +245,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let (old, new) = (before.lookup(), after.lookup());
     // The walls' and runs' index kept with the model, brought up to date from the one before by what changed.
     let index = after.wall_index();
+    let index_before = after.material_priorities.then(|| before.wall_index());
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
     let of_fascias = fascias_near(before, after, &changed, thickest);
@@ -287,6 +288,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         let mut cut_targets = Vec::new();
         moved = Vec::new();
         for id in wanted.iter().filter(|id| !made.contains_key(id)) {
+            // What it cuts by its material may be hidden in it, cut out by another.
+            regions.extend(super::weave::moved((before, index_before.as_deref()), (after, Some(&index)), *id));
             let now = own.get(id);
             if changed.contains(id) || kept.differs(*id, now) {
                 regions.extend(kept.bounds(*id));
@@ -1166,6 +1169,24 @@ mod tests {
             let mut dice = Dice(0x3d3d_7a11_c0de_0188 ^ seed);
             for _ in 0..30 {
                 let (cmd, p) = crate::oracle_tests::edit_more(&mut s, &mut dice);
+                scene = held(&mut s, scene, &cmd, &p);
+            }
+        }
+    }
+
+    /// The same edits where materials' priorities cut what overlaps: what an edit bares or hides of a neighbour is made again.
+    #[test]
+    fn random_edits_bring_a_scene_cut_by_priority_up_to_date_as_made_whole() {
+        type Edit = fn(&mut Session, &mut Dice) -> (String, Value);
+        let model = crate::sample::tower::tower_on(crate::sample::tower::Plate::SMALL, 1).unwrap();
+        for (seed, edit) in [(1u64, edit as Edit), (2, crate::oracle_tests::edit_more as Edit)] {
+            let mut s = Session::new();
+            s.reset(model.clone(), None);
+            s.execute("material_priorities", &json!({"on": true})).unwrap();
+            let mut scene = Scene::new(&s.model);
+            let mut dice = Dice(0x7e57_c0de_9e37_79b9 ^ seed);
+            for _ in 0..20 {
+                let (cmd, p) = edit(&mut s, &mut dice);
                 scene = held(&mut s, scene, &cmd, &p);
             }
         }

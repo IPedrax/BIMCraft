@@ -181,8 +181,9 @@ impl BimApp {
                     ui.radio_value(&mut b.solid, false, t("Toposurface: kept as it came")).on_hover_text(t(
                         "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later",
                     ));
-                    ui.radio_value(&mut b.solid, true, t("Toposolid: ground to edit"))
-                        .on_hover_text(t("A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"));
+                    ui.radio_value(&mut b.solid, true, t("Toposolid: ground to edit")).on_hover_text(t(
+                        "A toposolid of the current type with the surface's points; more than 250,000 are thinned to fit",
+                    ));
                     if let Some(e) = &b.error {
                         ui.add_space(6.0);
                         ui.label(RichText::new(e).color(pal().error));
