@@ -7205,7 +7205,7 @@ impl BimApp {
                                     .chain(missing.map(String::from))
                                     .collect();
                                 let shown = if now.is_empty() { none.clone() } else { now.clone() };
-                                if typeprops::picker_with_edit(ui, t("Edit Framing Type"), |ui| {
+                                if typeprops::picker_with_button(ui, t("Edit Framing Type"), |ui| {
                                     ui.add_enabled_ui(can_pick, |ui| {
                                         if let Some(n) = combo(ui, (0, "wall-type-framing"), l, &shown, &options) {
                                             *now = if n == none { String::new() } else { n };
@@ -7475,7 +7475,7 @@ impl BimApp {
 /// or a roof's), which structure layer the framing members stand in; in a project that goes by priorities, how strong each one's
 /// material is, to read. A strip over the first says which side it faces (a `wall`'s exterior, another's top) and one under the
 /// last the other; the core's layers (the first structure layer to the last) are tinted; beside the heading, the total and the core.
-/// Each is moved by its arrows or dragged by its handle, or taken away; a new one goes on the outside, or on top, or between
+/// Each is dragged by the handle down its left edge, or taken away by its cross; a new one goes on the outside, or on top, or between
 /// two where the pointer rests. Beside the table the layers are drawn to scale in the rows' order ([`layer_section`]), a row
 /// and its layer lit together; the drawing starts at `top`, the top of the rows it stands beside, where the dialog gives one.
 fn layer_editor(
@@ -7495,23 +7495,16 @@ fn layer_editor(
     let core = layers.iter().position(structure).zip(layers.iter().rposition(structure));
     let total: f64 = layers.iter().map(thick).sum();
     let core_thick: Option<f64> = core.map(|(a, b)| layers.get(a..=b).map_or(0.0, |s| s.iter().map(thick).sum()));
-    let (near, far, near_side, far_side, sooner, later) = if wall {
-        (
-            msg!("Exterior"),
-            msg!("Interior"),
-            msg!("Exterior Side"),
-            msg!("Interior Side"),
-            msg!("Move toward the exterior"),
-            msg!("Move toward the interior"),
-        )
+    let (near, far, near_side, far_side) = if wall {
+        (msg!("Exterior"), msg!("Interior"), msg!("Exterior Side"), msg!("Interior Side"))
     } else {
-        (msg!("Top"), msg!("Bottom"), msg!("Top Side"), msg!("Bottom Side"), msg!("Move up"), msg!("Move down"))
+        (msg!("Top"), msg!("Bottom"), msg!("Top Side"), msg!("Bottom Side"))
     };
     // The layer under the pointer last frame, in the table or in the drawing: both mark it.
     let lit_id = ui.scope_id().with("layer-lit");
     let lit: Option<usize> = ui.data(|d| d.get_temp::<Option<usize>>(lit_id)).flatten();
     let mut under: Option<usize> = None;
-    let mut action: Option<(usize, i8)> = None;
+    let mut gone: Option<usize> = None;
     let mut varied: Option<usize> = None;
     let mut marked: Option<usize> = None;
     let mut insert_at: Option<usize> = None;
@@ -7543,10 +7536,10 @@ fn layer_editor(
         let height = ui.spacing().interact_size.y;
         let gap = 6.0;
         let pad = 7.0;
-        let grip = 12.0;
+        let grip = 14.0;
         let measure = |s: &str| typeprops::text_width(ui, s);
         let check = |s: &str| measure(s) + ui.spacing().icon_width + ui.spacing().icon_spacing + gap;
-        let mut tools = 3.0 * height + 3.0 * gap;
+        let mut tools = height + gap;
         if variable {
             tools += check(t("Variable"));
         }
@@ -7590,6 +7583,7 @@ fn layer_editor(
         let last = layers.len().saturating_sub(1);
         let mut rows: Vec<Rect> = Vec::with_capacity(layers.len());
         let mut dragged: Option<(usize, bool)> = None;
+        let mut grips: Vec<(Rect, bool)> = Vec::with_capacity(layers.len());
         for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
             let mut controls = |ui: &mut Ui, structure: bool, holds: &mut bool| {
                 if variable
@@ -7613,14 +7607,8 @@ fn layer_editor(
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if layer_button(ui, last > 0, t("Delete"), t("Take this layer away"), 0) {
-                        action = Some((k, 0));
-                    }
-                    if layer_button(ui, k < last, t("Down"), t(later), 1) {
-                        action = Some((k, 1));
-                    }
-                    if layer_button(ui, k > 0, t("Up"), t(sooner), -1) {
-                        action = Some((k, -1));
+                    if layer_delete(ui, last > 0) {
+                        gone = Some(k);
                     }
                 });
             };
@@ -7629,18 +7617,16 @@ fn layer_editor(
             let ground = ui.painter().add(Shape::Noop);
             ui.horizontal(|ui| {
                 ui.spacing_mut().button_padding.x = pad;
-                // Its handle: dragged, the layer goes where it is let go.
+                // Its handle, a strip down its left edge with six dots: dragged, the layer goes where it is let go. A core
+                // layer's is the accent's, the mark of the core.
                 let (handle, r) = ui.allocate_exact_size(vec2(grip, height), Sense::drag());
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Drag to Reorder")));
-                let r = r.on_hover_cursor(egui::CursorIcon::Grab);
+                let r = r.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(t("Drag to move this layer"));
                 if r.dragged() || r.drag_stopped() {
                     dragged = Some((k, r.drag_stopped()));
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                 }
-                let dots = if r.hovered() || r.dragged() { pal().text } else { pal().muted };
-                for (dx, dy) in [(-2.0, -4.0), (2.0, -4.0), (-2.0, 0.0), (2.0, 0.0), (-2.0, 4.0), (2.0, 4.0)] {
-                    ui.painter().circle_filled(handle.center() + vec2(dx, dy), 1.0, dots);
-                }
+                grips.push((Rect::from_center_size(handle.center(), vec2(12.0, height + 2.0)), r.hovered() || r.dragged()));
                 ui.allocate_ui(vec2(function, height), |ui| {
                     let shown = t(function_name(*f));
                     let c =
@@ -7714,9 +7700,16 @@ fn layer_editor(
             if let Some(fill) = fill {
                 shapes.push(Shape::from(egui::epaint::RectShape::filled(band, 2.0, fill)));
             }
-            if in_core {
-                let edge = Rect::from_min_max(band.min, pos2(band.left() + 3.0, band.bottom()));
-                shapes.push(Shape::from(egui::epaint::RectShape::filled(edge, 0.0, pal().accent)));
+            if let Some((strip, hot)) = grips.last().copied() {
+                let (fill, dots) = match (in_core, hot) {
+                    (true, _) => (pal().accent, pal().on_context),
+                    (false, true) => (pal().accent.gamma_multiply(0.3), pal().text),
+                    (false, false) => (pal().bar, pal().text),
+                };
+                shapes.push(Shape::from(egui::epaint::RectShape::filled(strip, 3.5, fill)));
+                for (dx, dy) in [(-2.4, -5.0), (2.4, -5.0), (-2.4, 0.0), (2.4, 0.0), (-2.4, 5.0), (2.4, 5.0)] {
+                    shapes.push(Shape::circle_filled(strip.center() + vec2(dx, dy), 1.4, dots));
+                }
             }
             ui.painter().set(ground, Shape::Vec(shapes));
             rows.push(band);
@@ -7791,13 +7784,8 @@ fn layer_editor(
         ui.ctx().request_repaint();
     }
     ui.data_mut(|d| d.insert_temp(lit_id, under));
-    match action {
-        Some((k, 0)) if k < layers.len() => {
-            layers.remove(k);
-        }
-        Some((k, -1)) if k > 0 => layers.swap(k, k - 1),
-        Some((k, _)) if k + 1 < layers.len() => layers.swap(k, k + 1),
-        _ => {}
+    if let Some(k) = gone.filter(|k| *k < layers.len()) {
+        layers.remove(k);
     }
     if let Some((k, to)) = moved
         && k < layers.len()
@@ -7826,24 +7814,17 @@ fn layer_editor(
     }
 }
 
-/// A square button of a layer's row, drawn in code: an arrow up (`way` -1) or down (1), or a cross (0). `name` is what it is
-/// called by, `tip` what it says under the pointer.
-fn layer_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str, way: i8) -> bool {
+/// The square button that takes a layer away, a cross drawn in code.
+fn layer_delete(ui: &mut Ui, enabled: bool) -> bool {
     let side = ui.spacing().interact_size.y;
     ui.spacing_mut().button_padding.x = 0.0;
     let r = ui.add_enabled(enabled, Button::new("").min_size(vec2(side, side)));
-    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
-    let ink = if enabled { pal().text } else { pal().muted.gamma_multiply(0.45) };
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, t("Delete")));
+    let stroke = Stroke::new(1.5, if enabled { pal().text } else { pal().muted.gamma_multiply(0.45) });
     let c = r.rect.center();
-    if way == 0 {
-        let stroke = Stroke::new(1.5, ink);
-        ui.painter().line_segment([c + vec2(-3.5, -3.5), c + vec2(3.5, 3.5)], stroke);
-        ui.painter().line_segment([c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5)], stroke);
-    } else {
-        let tip_y = f32::from(way) * 3.5;
-        let points = vec![c + vec2(0.0, tip_y), c + vec2(-4.5, -tip_y), c + vec2(4.5, -tip_y)];
-        ui.painter().add(Shape::convex_polygon(points, ink, Stroke::NONE));
-    }
+    ui.painter().line_segment([c + vec2(-3.5, -3.5), c + vec2(3.5, 3.5)], stroke);
+    ui.painter().line_segment([c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5)], stroke);
+    let tip = t("Take this layer away");
     r.on_hover_text(tip).on_disabled_hover_text(tip).clicked()
 }
 

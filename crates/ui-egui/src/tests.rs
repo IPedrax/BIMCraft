@@ -5334,7 +5334,7 @@ fn a_floor_types_layers_go_from_its_top_down() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.get_by(|n| n.id() == thick).type_text("10");
     h.run();
-    assert!(h.get_all_by_label("Down").count() > 0 && h.query_by_label("In").is_none(), "a floor's layers move up and down");
+    assert!(h.get_all_by_label("Top Side").count() > 0 && h.query_by_label("In").is_none(), "a floor's layers run from its top");
     // A floor's layer may be variable, to take up a shaped top's falls: one at most, so ticking another unticks it.
     let boxes = |h: &Harness<BimApp>| {
         h.query_all(By::new().role(Role::CheckBox).label("Variable")).map(|n| n.accesskit_node().id()).collect::<Vec<_>>()
