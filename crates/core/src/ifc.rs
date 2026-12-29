@@ -869,6 +869,8 @@ type TypeKey = (String, String, String, String, Option<Member>, Option<(String, 
 /// material profile set by each cardinal point.
 struct TypeBuild {
     family_props: Option<Vec<family_metadata::Property>>,
+    /// Whether those are every value the family's type declares, not only its words.
+    family_whole: bool,
     predefined: String,
     occurrences: Vec<u64>,
     usages: BTreeMap<u8, Vec<u64>>,
@@ -1172,6 +1174,7 @@ impl Step {
             usages: BTreeMap::new(),
             omniclass: None,
             family_props: None,
+            family_whole: false,
         });
         if build.predefined != predefined {
             build.predefined = ".NOTDEFINED.".into();
@@ -1184,7 +1187,7 @@ impl Step {
     /// its occurrences use, one for each cardinal point. All the GlobalIds come from the class, the name and the member, so they
     /// are the same on every export.
     fn write_types(&mut self, m: &Model) {
-        for ((class, before, after, name, member, family), TypeBuild { predefined, occurrences, usages, omniclass, family_props }) in
+        for ((class, before, after, name, member, family), TypeBuild { predefined, occurrences, usages, omniclass, family_props, .. }) in
             std::mem::take(&mut self.typed)
         {
             let member_text = member.as_ref().map(|x| format!("{x:?}")).unwrap_or_default();

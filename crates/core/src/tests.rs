@@ -3212,6 +3212,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     let (detailing, mut targeted) = crate::detail_tests::sweep_payloads(&mut base);
     // A shared parameters file's actions, on files of the sweep's own (`shared_parameter_tests::sweep_payloads`).
     targeted.extend(crate::shared_parameter_tests::sweep_payloads());
+    targeted.extend(crate::type_catalog_tests::sweep_payloads());
     targeted.extend([
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),

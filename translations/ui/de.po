@@ -47722,6 +47722,479 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:1061
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:783
+msgid "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1950
+#: crates/ui-rune/src/family/sketch/finish.rs:121
+msgid "A swept blend's path is one line or one arc."
+msgstr "Der Pfad einer Sweep-Verschmelzung ist eine Linie oder ein Bogen."
+
+#: crates/ui-egui/src/editor/document.rs:789
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:169
+msgid "A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9332
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4182
+msgid "Add/Remove Segments works in a 3D view."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:791
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7501
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:906
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:1161
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7537
+msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:440
+msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:94
+msgid "By Points"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:183
+msgid "Check it to export or delete it"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9136
+msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9166
+msgid "Click a wall to place the door. Space flips the hinge; the pointer's side of the wall sets the swing."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:222
+msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9410
+msgid "Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."
+msgstr "Eine Kante der Dachgrundfläche anklicken: sie steht senkrecht, ein Giebelende; erneut anklicken, um sie zu neigen."
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:821
+msgid "Continuous (joined on a slope)"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4158
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4154
+msgid "Custom…"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1840
+msgid "Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:308
+msgid "Each preset keeps its own palettes, panels, tools, scale and profile: save one, then Edit it"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5393
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1667
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:927
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1986
+msgid "Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:49
+msgid "From LandXML…"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8166
+msgid "Gable Edge"
+msgstr "Giebelkante"
+
+#: crates/ui-egui/src/lib.rs:8165
+msgid "Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it"
+msgstr "Giebelkante: eine Kante des Dachgrundrisses anklicken, um sie als Giebelende aufzurichten; erneut klicken, um sie zu neigen"
+
+#: crates/ui-egui/src/railingtype.rs:822
+msgid "Gooseneck (level, then up)"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:990
+msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:316
+msgid "How thick each side stringer is."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:463
+msgid "Identity"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7421
+msgid "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
+msgstr ""
+
+#: crates/ui-egui/src/mesh.rs:51
+msgid "Images (PNG, JPEG)"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:47
+msgid "Import Toposurface"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9174
+msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:902
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/core/src/commands.rs:3465
+msgid "Load Type Catalog"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:936
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4179
+msgid "Modify Returns and Add/Remove Walls work in a 3D view."
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:199
+msgid "No preset is selected: choose one in Project scale to keep the layout"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:381
+msgid "Only one in each bay"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5346
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9300
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Eine Wandfläche, Mittellinie oder ein Wandende, eine Tür, ein Fenster, ein Raster oder einen Endpunkt als Messbezug wählen."
+
+#: crates/ui-egui/src/lib.rs:9061
+msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2637
+msgid "Pick the fascia's Profile"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9092
+msgid "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/adaptive_editor.rs:14
+#: crates/ui-egui/src/adaptive_editor.rs:22
+msgid "Position (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2046
+msgid "Profile 1: sketch the profile at the path's start, square to it"
+msgstr "Profil 1: das Profil am Anfang des Pfads skizzieren, rechtwinklig dazu"
+
+#: crates/ui-egui/src/editor/sketch.rs:2048
+msgid "Profile 2: sketch the profile at the path's end, square to it"
+msgstr "Profil 2: das Profil am Ende des Pfads skizzieren, rechtwinklig dazu"
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:262
+#: crates/ui-egui/src/presets.rs:400
+msgid "Project scale"
+msgstr "Projektgröße"
+
+#: crates/ui-egui/src/presets.rs:302
+msgid "Project scale:"
+msgstr "Projektgröße:"
+
+#: crates/ui-egui/src/lib.rs:7299
+msgid "Put a view on this sheet: one not on a sheet yet"
+msgstr "Eine Ansicht auf diesen Plan legen: eine, die noch auf keinem Plan liegt"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4172
+msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9095
+msgid "Roof: Fascia works in 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2360
+msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5534
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+msgid "Select a beam, a column, a footing or a floor to reinforce first."
+msgstr "Zuerst einen Träger, eine Stütze, ein Fundament oder einen Boden zum Bewehren auswählen."
+
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+msgstr "Elemente einer Art auswählen: alle Träger, alle Stützen, alle Fundamente oder alle Böden."
+
+#: crates/ui-egui/src/properties.rs:5538
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:823
+msgid "Separate (each rail ends)"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:473
+msgid "Shading"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:872
+msgid "Show the view's name in the corner of plans"
+msgstr "Namen der Ansicht in der Ecke von Grundrissen anzeigen"
+
+#: crates/ui-egui/src/properties.rs:4180
+#: crates/ui-egui/src/properties.rs:4198
+msgid "Size is {} to {} mm"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1810
+msgid "Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1808
+msgid "Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2025
+msgid "Sketch Path: draw the path on the work plane, lines and arcs end to end"
+msgstr "Pfad skizzieren: den Pfad auf der Arbeitsebene zeichnen, Linien und Bögen aneinander"
+
+#: crates/ui-egui/src/lib.rs:9153
+msgid "Space flips the hand or facing; the flip controls on the plan do the same."
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:44
+msgid "Studio"
+msgstr "Studio"
+
+#: crates/ui-egui/src/editor/document.rs:813
+msgid "Swept Blend: a path of one line or arc, and a profile at each end, blended along it"
+msgstr "Sweep-Verschmelzung: ein Pfad aus einer Linie oder einem Bogen und ein Profil an jedem Ende, entlang des Pfads verschmolzen"
+
+#: crates/ui-egui/src/editor.rs:1671
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1803
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:946
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Symbolische Linie: eine Linie oder ein Bogen, den die Grundrisse der Familie zeichnen, nicht Teil ihrer Körper (der Aufschlag einer Tür)"
+
+#: crates/ui-egui/src/lib.rs:7076
+msgid "Tag every door and window in this view that has no tag"
+msgstr "Alle Türen und Fenster in dieser Ansicht beschriften, die noch keine Beschriftung haben"
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:873
+msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr "Der Name des Grundrisses oder Deckengrundrisses in seiner linken unteren Ecke. Er wird nur auf dem Bildschirm gezeichnet, und die Registerkarte der Ansicht nennt ihn ebenfalls"
+
+#: crates/ui-egui/src/presets.rs:352
+msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
+msgstr ""
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/ui-egui/src/ribbon.rs:247
+msgid "The project scale leaves this panel out"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8823
+msgid "There's no floor or roof here to place it on."
+msgstr "Hier ist kein Boden und kein Dach, auf dem es platziert werden kann."
+
+#: crates/ui-egui/src/editor.rs:777
+msgid "This changes the project's materials now, not on Load into Project; the project's Undo takes it back."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9155
+msgid "This door has no swing to flip."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9164
+msgid "This door has no swing to flip. Click a wall to place it."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5373
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1124
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1802
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1537
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1509
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4151
+msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4142
+msgid "a segment is picked in a section, an elevation or the 3D view"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3508
+msgid "open a sheet to drop a schedule on it"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:3824
+#: crates/ui-egui/src/paper.rs:327
+#: crates/ui-egui/src/section.rs:862
+msgid "this tool works in plan views: open one from the Project Browser"
+msgstr "dieses Werkzeug arbeitet in Grundrissen: einen im Projektbrowser öffnen"
+
+#: crates/ui-egui/src/editor/modify.rs:611
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2391
+msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
+msgstr "{}: in der 3D-Ansicht steht das Element auf einer waagerechten Fläche (der Oberseite eines Bodens, eines Flachdachs oder eines Geschosses): auf eine zeigen"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"

@@ -5822,9 +5822,12 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:579
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
 msgid "Center"
-msgstr ""
+msgstr "Orta"
 
 #: crates/ui-egui/src/adaptive_editor.rs:273
 #: crates/ui-rune/src/messages.rs:59
@@ -47722,6 +47725,479 @@ msgstr ""
 msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1061
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr "Dolgulu bölge en çok {} kontur alır, her biri en çok {} noktalı: daha az kontur çizin ya da daha az yay kullanın."
+
+#: crates/ui-egui/src/editor/document.rs:783
+msgid "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1950
+#: crates/ui-rune/src/family/sketch/finish.rs:121
+msgid "A swept blend's path is one line or one arc."
+msgstr "Süpürmeli karışımın yolu bir çizgi veya bir yaydır."
+
+#: crates/ui-egui/src/editor/document.rs:789
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:169
+msgid "A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9332
+msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4182
+msgid "Add/Remove Segments works in a 3D view."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Adres"
+
+#: crates/ui-egui/src/editor/document.rs:791
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr "Not ailesi iki boyutludur: Simgesel Çizgi, Metin ve Dolgulu Bölge ile çizin."
+
+#: crates/ui-egui/src/lib.rs:7501
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Onaylayan"
+
+#: crates/ui-egui/src/editor/document.rs:906
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr "Yay: başlangıcına ve sonuna, sonra yayın geçtiği bir noktaya tıklayın"
+
+#: crates/ui-egui/src/editor/views.rs:1161
+msgid "Arc: click the third point off the line through the first two"
+msgstr "Yay: üçüncü noktayı ilk ikisinden geçen çizginin dışına tıklayın"
+
+#: crates/ui-egui/src/lib.rs:7537
+msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
+msgstr "Varlık Yöneticisi: projenin malzemeleri, dolgu tipleri ve desenleri, çizgi desenleri ve stilleri, resimleri; her birinin kullanıldığı yer ve .bima dosyası olarak içe ve dışa aktarılması"
+
+#: crates/ui-egui/src/railingtype.rs:440
+msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
+msgstr "Korkuluk dikmeleri dikmelerin arasını doldurur. Eşit dağıt, aralarını bundan fazla olmayacak şekilde tutar. Diğer seçenekler, her bölmenin başından, ortasından veya sonundan başlayarak ve desen ötelemesi kadar kaydırılarak aralarını tam bu kadar tutar. Her bölmede yalnızca bir, her bölmeye tek bir korkuluk dikmesi yerleştirir; böylece birkaçından kendi deseninizi kurabilirsiniz."
+
+#: crates/ui-egui/src/site/toposolid.rs:94
+msgid "By Points"
+msgstr ""
+
+#: crates/ui-egui/src/asset_manager.rs:183
+msgid "Check it to export or delete it"
+msgstr "Dışa aktarmak veya silmek için işaretleyin"
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Kontrol eden"
+
+#: crates/ui-egui/src/lib.rs:9136
+msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
+msgstr "Eklemek için bir yüze, bir eksene veya köşeye tıklayın; aynısına yeniden tıklamak çıkarır. Tab, imlecin altındaki elemanın referanslarını sırayla gezer. Enter veya düğme onaylar, Esc iptal eder."
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9166
+msgid "Click a wall to place the door. Space flips the hinge; the pointer's side of the wall sets the swing."
+msgstr "Kapıyı yerleştirmek için bir duvara tıklayın. Boşluk tuşu menteşeyi çevirir; imlecin duvardaki tarafı açılış yönünü belirler."
+
+#: crates/ui-egui/src/orbit/fascias.rs:222
+msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9410
+msgid "Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."
+msgstr "Çatı ayak izinin bir kenarına tıklayın: dik durur, yani bir alın duvarı olur; eğimlendirmek için yeniden tıklayın."
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "İşveren"
+
+#: crates/ui-egui/src/railingtype.rs:821
+msgid "Continuous (joined on a slope)"
+msgstr "Sürekli (eğimde birleştirilmiş)"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Hazırlayan"
+
+#: crates/ui-egui/src/properties.rs:4158
+msgid "Custom ({} × {} mm)"
+msgstr "Özel ({} × {} mm)"
+
+#: crates/ui-egui/src/properties.rs:4154
+msgid "Custom…"
+msgstr "Özel…"
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1840
+msgid "Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode."
+msgstr "Yolu çizin: uç uca çizgiler ve yaylar, açık veya kapalı; sonra Düzenleme Kipini Bitir."
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Çizen"
+
+#: crates/ui-egui/src/presets.rs:308
+msgid "Each preset keeps its own palettes, panels, tools, scale and profile: save one, then Edit it"
+msgstr "Her ön ayar kendi paletlerini, panellerini, araçlarını, ölçeğini ve profilini saklar: birini kaydedin, sonra Düzenle ile değiştirin"
+
+#: crates/ui-egui/src/properties.rs:5393
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1667
+msgid "Fill Type"
+msgstr "Dolgu Tipi"
+
+#: crates/ui-egui/src/editor/document.rs:927
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr "Dolgulu Bölge: konturunun köşelerine, sonra yeniden ilk köşesine tıklayın ya da Enter'a basın"
+
+#: crates/ui-egui/src/editor/sketch.rs:1986
+msgid "Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
+msgstr "Düzenleme Kipini Bitir: uç uca çizgiler ve yaylardan oluşan yol, süpürmeye geri dönülür"
+
+#: crates/ui-egui/src/site/toposurface.rs:49
+msgid "From LandXML…"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8166
+msgid "Gable Edge"
+msgstr "Alın Kenarı"
+
+#: crates/ui-egui/src/lib.rs:8165
+msgid "Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it"
+msgstr "Alın Kenarı: bir çatının ayak izi kenarına tıklayın, dik dursun, alın duvarı olsun; yeniden tıklayın, eğimlensin"
+
+#: crates/ui-egui/src/railingtype.rs:822
+msgid "Gooseneck (level, then up)"
+msgstr "Kaz Boynu (yatay, sonra yukarı)"
+
+#: crates/ui-egui/src/editor.rs:990
+msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
+msgstr "Koordinat ızgarasının noktalarının ailenin milimetresiyle aralığı (varsayılan 1 mm)"
+
+#: crates/ui-egui/src/stairtype.rs:316
+msgid "How thick each side stringer is."
+msgstr "Her yan merdiven kirişinin kalınlığı."
+
+#: crates/ui-egui/src/materials.rs:463
+msgid "Identity"
+msgstr "Kimlik"
+
+#: crates/ui-egui/src/lib.rs:7421
+msgid "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
+msgstr "Resim: bu planın katının planlarında modelin altına yerleştirilen, eleman gibi taşınıp boyutlandırılan bir PNG veya JPEG resmi"
+
+#: crates/ui-egui/src/mesh.rs:51
+msgid "Images (PNG, JPEG)"
+msgstr "Resimler (PNG, JPEG)"
+
+#: crates/ui-egui/src/site/toposurface.rs:47
+msgid "Import Toposurface"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9174
+msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:902
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr "Çizgi: planda noktalarına tıklayın; Enter veya çift tıklama kapatır"
+
+#: crates/core/src/commands.rs:3465
+msgid "Load Type Catalog"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:936
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr "Maskeleme Bölgesi: altındaki modeli gizleyen bir dolgulu bölge"
+
+#: crates/ui-egui/src/canvas.rs:4179
+msgid "Modify Returns and Add/Remove Walls work in a 3D view."
+msgstr ""
+
+#: crates/ui-egui/src/presets.rs:199
+msgid "No preset is selected: choose one in Project scale to keep the layout"
+msgstr "Seçili ön ayar yok: düzeni korumak için Proje büyüklüğü menüsünde birini seçin"
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr "Açık: 1:100'de 1 × 1, modelde 100 × 100 olur. Kapalı: modelde 1 × 1 kalır."
+
+#: crates/ui-egui/src/railingtype.rs:381
+msgid "Only one in each bay"
+msgstr "Her bölmede yalnızca bir"
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Kuruluş"
+
+#: crates/ui-egui/src/properties.rs:5346
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9300
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr "Ölçüme başlanacak bir duvar yüzünü, orta çizgisini veya ucunu, bir kapıyı, pencereyi, aksı veya uç noktayı seçin."
+
+#: crates/ui-egui/src/lib.rs:9061
+msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
+msgstr "Bu görünümde katları, dik aksları veya detay çizgilerini seçin, sonra ölçüyü yerleştirmek için tıklayın."
+
+#: crates/ui-egui/src/properties.rs:2637
+msgid "Pick the fascia's Profile"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9092
+msgid "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/adaptive_editor.rs:14
+#: crates/ui-egui/src/adaptive_editor.rs:22
+msgid "Position (mm)"
+msgstr "Konum (mm)"
+
+#: crates/ui-egui/src/editor/sketch.rs:2046
+msgid "Profile 1: sketch the profile at the path's start, square to it"
+msgstr "Profil 1: profili yolun başında, ona dik olarak çizin"
+
+#: crates/ui-egui/src/editor/sketch.rs:2048
+msgid "Profile 2: sketch the profile at the path's end, square to it"
+msgstr "Profil 2: profili yolun sonunda, ona dik olarak çizin"
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Proje no."
+
+#: crates/ui-egui/src/presets.rs:262
+#: crates/ui-egui/src/presets.rs:400
+msgid "Project scale"
+msgstr "Proje büyüklüğü"
+
+#: crates/ui-egui/src/presets.rs:302
+msgid "Project scale:"
+msgstr "Proje büyüklüğü:"
+
+#: crates/ui-egui/src/lib.rs:7299
+msgid "Put a view on this sheet: one not on a sheet yet"
+msgstr "Bu pafta üzerine bir görünüm koyun: henüz bir paftada olmayan"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Rev."
+
+#: crates/ui-egui/src/canvas.rs:4172
+msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9095
+msgid "Roof: Fascia works in 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2360
+msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5534
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+msgid "Select a beam, a column, a footing or a floor to reinforce first."
+msgstr "Önce donatı yerleştirilecek bir kiriş, kolon, temel veya döşeme seçin."
+
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+msgstr "Tek türden elemanlar seçin: yalnızca kirişler, kolonlar, temeller veya döşemeler."
+
+#: crates/ui-egui/src/properties.rs:5538
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:823
+msgid "Separate (each rail ends)"
+msgstr "Ayrı (her küpeşte biter)"
+
+#: crates/ui-egui/src/materials.rs:473
+msgid "Shading"
+msgstr "Gölgelendirme"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Pafta no."
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Pafta başlığı"
+
+#: crates/ui-egui/src/settings.rs:872
+msgid "Show the view's name in the corner of plans"
+msgstr "Planlarda görünümün adını köşede göster"
+
+#: crates/ui-egui/src/properties.rs:4180
+#: crates/ui-egui/src/properties.rs:4198
+msgid "Size is {} to {} mm"
+msgstr "Boyut {} ile {} mm arasında"
+
+#: crates/ui-egui/src/editor/sketch.rs:1810
+msgid "Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
+msgstr "Yol için Yolu Çiz veya Yolu Seç, profil için Profili Düzenle; Düzenleme Kipini Bitir süpürmeyi oluşturur."
+
+#: crates/ui-egui/src/editor/sketch.rs:1808
+msgid "Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+msgstr "Yol için Yolu Çiz veya Yolu Seç, uçları için Profil 1 ve Profil 2; Düzenleme Kipini Bitir süpürmeli karışımı oluşturur."
+
+#: crates/ui-egui/src/editor/sketch.rs:2025
+msgid "Sketch Path: draw the path on the work plane, lines and arcs end to end"
+msgstr "Yolu Çiz: yolu çalışma düzleminde, uç uca çizgiler ve yaylar olarak çizin"
+
+#: crates/ui-egui/src/lib.rs:9153
+msgid "Space flips the hand or facing; the flip controls on the plan do the same."
+msgstr "Boşluk tuşu yönü veya bakışı çevirir; plandaki çevirme denetimleri aynısını yapar."
+
+#: crates/ui-egui/src/presets.rs:44
+msgid "Studio"
+msgstr "Stüdyo"
+
+#: crates/ui-egui/src/editor/document.rs:813
+msgid "Swept Blend: a path of one line or arc, and a profile at each end, blended along it"
+msgstr "Süpürmeli Karışım: tek bir çizgi veya yaydan oluşan bir yol ve her ucunda bir profil; yol boyunca karıştırılır"
+
+#: crates/ui-egui/src/editor.rs:1671
+msgid "Symbol Fill Type"
+msgstr "Simge Dolgu Tipi"
+
+#: crates/ui-egui/src/editor.rs:1803
+msgid "Symbol Wrap Width"
+msgstr "Simge Metin Kaydırma Genişliği"
+
+#: crates/ui-egui/src/editor/document.rs:946
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr "Simgesel Çizgi: ailenin planlarının çizdiği, formlarının parçası olmayan bir çizgi veya yay (bir kapının açılışı)"
+
+#: crates/ui-egui/src/lib.rs:7076
+msgid "Tag every door and window in this view that has no tag"
+msgstr "Bu görünümde etiketi olmayan her kapı ve pencereyi etiketleyin"
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr "Yerleşik antet kutusu"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "Akış yöntemi, en yüksek hız, bir armatürdeki en düşük basınç ve boruların ve bağlantı parçalarının eşdeğer uzunlukları."
+
+#: crates/ui-egui/src/settings.rs:873
+msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr "Kat planının veya tavan planının sol alt köşesindeki adı. Yalnızca ekranda çizilir; görünümün sekmesi de onu adlandırır"
+
+#: crates/ui-egui/src/presets.rs:352
+msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
+msgstr "Bu ad altında saklanan paletler, paneller, gösterilen araçlar, profil, proje büyüklüğü ve yerleşim"
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/ui-egui/src/ribbon.rs:247
+msgid "The project scale leaves this panel out"
+msgstr "Proje büyüklüğü bu paneli dışarıda bırakır"
+
+#: crates/ui-egui/src/lib.rs:8823
+msgid "There's no floor or roof here to place it on."
+msgstr "Burada üzerine yerleştirilecek bir döşeme veya çatı yok."
+
+#: crates/ui-egui/src/editor.rs:777
+msgid "This changes the project's materials now, not on Load into Project; the project's Undo takes it back."
+msgstr "Bu, projenin malzemelerini Projeye Yükle'de değil, hemen değiştirir; projenin Geri Al komutu bunu geri alır."
+
+#: crates/ui-egui/src/lib.rs:9155
+msgid "This door has no swing to flip."
+msgstr "Bu kapının çevrilecek bir açılışı yok."
+
+#: crates/ui-egui/src/lib.rs:9164
+msgid "This door has no swing to flip. Click a wall to place it."
+msgstr "Bu kapının çevrilecek bir açılışı yok. Yerleştirmek için bir duvara tıklayın."
+
+#: crates/ui-egui/src/properties.rs:5373
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1124
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "Köşeye Kırp/Uzat bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+
+#: crates/ui-egui/src/editor.rs:1802
+msgid "Wrap Width"
+msgstr "Metin Kaydırma Genişliği"
+
+#: crates/ui-egui/src/properties.rs:1537
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1509
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4151
+msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
+msgstr "yatay ızgara bir kesitte, görünüşte veya 3B görünümde yerleştirilir"
+
+#: crates/ui-egui/src/canvas.rs:4142
+msgid "a segment is picked in a section, an elevation or the 3D view"
+msgstr "parça bir kesitte, görünüşte veya 3B görünümde seçilir"
+
+#: crates/ui-egui/src/lib.rs:3508
+msgid "open a sheet to drop a schedule on it"
+msgstr "bir metraj tablosunu bırakmak için bir pafta açın"
+
+#: crates/ui-egui/src/orbit.rs:3824
+#: crates/ui-egui/src/paper.rs:327
+#: crates/ui-egui/src/section.rs:862
+msgid "this tool works in plan views: open one from the Project Browser"
+msgstr "bu araç plan görünümlerinde çalışır: Proje Ağacı'ndan birini açın"
+
+#: crates/ui-egui/src/editor/modify.rs:611
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr "{} bir taslağın çizgileri üzerinde çalışır: önce bir formun taslağını düzenleyin (forma çift tıklayın)."
+
+#: crates/ui-egui/src/orbit.rs:2391
+msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
+msgstr "{}: 3B görünümde yatay bir yüzün üzerinde durur (bir döşemenin üstü, düz bir çatı veya bir kat): birini gösterin"
 
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
