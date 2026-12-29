@@ -2726,6 +2726,20 @@ pub(crate) fn takes_from_target(m: &Model, id: Id, voids: &[Vec<[P3; 3]>]) -> Re
     Ok(removed > 1000.0)
 }
 
+/// The closed meshes of a wall before subtracting openings, with the same opening and profile stations as its solid.
+pub(crate) fn wall_envelope(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Vec<[P3; 3]>> {
+    if walls::slant::lofted(m, id, index) {
+        return walls::slant::envelope(m, id, index);
+    }
+    walls::envelope_prisms(m, id, index)
+        .into_iter()
+        .map(|p| {
+            Solid::Prism { owner: id, color: WALL, tex: 0, ring: p.ring, bottom: p.bottom, top: p.top, curve: p.curve, part: 0, vis: 0 }
+                .triangles()
+        })
+        .collect()
+}
+
 /// The closed meshes used for cutting and joining, before other elements cut them. Use the same wall lofts
 /// as the view, including the ends of upright walls that follow a slanted neighbour.
 pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Vec<[P3; 3]>> {

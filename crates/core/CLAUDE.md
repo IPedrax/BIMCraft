@@ -191,6 +191,8 @@ The core caches what it works out from the model and keeps the whole computation
 - `column_schedule.rs`: the graphical column schedule: columns by place, their locations by the grid lines, its choices; `sheet/columns.rs` draws it ([schedules](../../docs/areas/schedules.md#graphical-column-schedules)).
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `rooms/unplaced.rs`: rooms not placed yet, added, placed and taken off their plans ([schedules](../../docs/areas/schedules.md#rooms-not-placed-yet)). `rooms/finishes.rs`: how much of each finish a room takes ([schedules](../../docs/areas/schedules.md#room-finish-quantities)). `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
+- `opening_areas.rs`: the minimum clear cross section of a hosted opening for room daylight checks.
+  `opening_areas/wall_depth.rs` measures depth between the wall faces and `opening_areas/passages.rs` finds connected cutters.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
 - `view3d/sight.rs`: how a view sees a line of the model (`Sight`), for the tools that pick an edge: a section's cut to what it shows.

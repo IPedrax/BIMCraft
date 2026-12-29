@@ -822,7 +822,7 @@ msgstr "Šoupátko"
 #: crates/core/src/family.rs:5571
 #: crates/core/src/model.rs:7652
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4270
+#: crates/core/src/view3d.rs:4284
 msgid "Glass"
 msgstr "Sklo"
 
@@ -2598,11 +2598,11 @@ msgstr "žádné"
 msgid "spatial"
 msgstr ""
 
-#: crates/core/src/model.rs:16328
+#: crates/core/src/model.rs:16333
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:16330
+#: crates/core/src/model.rs:16335
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

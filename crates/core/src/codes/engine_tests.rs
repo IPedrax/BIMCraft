@@ -499,6 +499,108 @@ fn ramps_doors_and_rooms_are_held_to_the_project_s_code() {
     assert!(outside(&mut s, small).is_empty());
 }
 
+fn check_room_daylight(mut s: Session, expected: f64) {
+    run(&mut s, "building_code", json!({"set":"ibc"}));
+    run(&mut s, "wall", json!({"points":[[5000,0],[5000,6000],[0,6000],[0,0]], "type":"Test 300", "height":3000}));
+    let room = run(&mut s, "room", json!({"point":[2500,3000],"name":"Bedroom"}))["id"].as_u64().unwrap();
+    let Some(crate::model::Element::Room(r)) = s.model.elements.get(room) else { panic!("missing room") };
+    let (ring, closed) = s.model.room_outline(r);
+    assert!(closed);
+    let floor = crate::geom::area(&ring).abs() / 1e6;
+    let findings = super::checks::room_findings(&s.model, r);
+    let light = findings.iter().find(|f| f.rule == "light_min").expect("less than 8% of the room floor");
+    // The production finding reports the fraction to four decimal places.
+    assert!((light.value * floor - expected).abs() <= floor * 0.00005 + 1e-9, "{light:?} for {floor} m², expected {expected} m²");
+}
+
+#[test]
+fn width_splay_room_daylight_uses_the_smallest_clear_area_through_the_wall() {
+    check_room_daylight(crate::host_void_tests::daylight_fixtures::width_splay("window").0, 2.10);
+}
+
+#[test]
+fn width_splay_room_daylight_follows_an_interior_throat_and_a_blind_recess() {
+    use crate::host_void_tests::daylight_fixtures::width_splay_with;
+    // The 800 × 2100 throat lies inside the wall, between two 1200 × 2100 mouths.
+    let (throat, ..) = width_splay_with("window", &[("-150", 600, "0", 400), ("0", 400, "150", 600)]);
+    check_room_daylight(throat, 1.68);
+    let (blind, ..) = width_splay_with("window", &[("-150", 600, "100", 500)]);
+    check_room_daylight(blind, 0.0);
+}
+
+#[test]
+fn width_splay_room_daylight_counts_overlapping_cutters_once() {
+    let (s, ..) =
+        crate::host_void_tests::daylight_fixtures::width_splay_with("window", &[("-150", 600, "150", 500), ("-150", 450, "150", 450)]);
+    check_room_daylight(s, 2.10);
+}
+
+fn daylight_area_of_wall_opening(forms: Vec<serde_json::Value>, offset: i32) -> f64 {
+    let mut s = Session::new();
+    run(&mut s, "type", json!({"category":"wall","name":"Test 300","thickness":300}));
+    let wall = run(&mut s, "wall", json!({"points":[[0,0],[5000,0]],"type":"Test 300","location":"centre","height":3000}))["ids"][0]
+        .as_u64()
+        .unwrap();
+    // Build the real end junction used by the room, including the wall's miter.
+    run(&mut s, "wall", json!({"points":[[5000,0],[5000,6000]],"type":"Test 300","location":"centre","height":3000}));
+    run(
+        &mut s,
+        "family",
+        json!({"name":"Clear Section","category":"window","types":{"A":{}},
+        "parameters":[{"name":"Width","value":1000},{"name":"Height","value":1000}],"forms":forms}),
+    );
+    let id = run(&mut s, "window", json!({"family":"Clear Section","wall":wall,"offset":offset,"sill":1000}))["id"].as_u64().unwrap();
+    let element = s.model.elements.get(id).expect("window");
+    let crate::model::Element::Window(opening) = element else { panic!("expected opening") };
+    crate::opening_areas::clear_area(&s.model, element, opening).expect("measured cutter")
+}
+
+fn daylight_cutter(profile: &[[i32; 2]], from: i32, to: i32) -> serde_json::Value {
+    json!({"void":true,"cuts":"host","profile":profile,"from":from,"to":to})
+}
+
+#[test]
+fn room_daylight_uses_the_shared_width_between_opposite_recesses() {
+    let front = [[-500, -200], [500, -200], [500, 0], [-500, 0]];
+    for (width, expected) in [(100, 100_000.0), (1, 1_000.0), (0, 0.0), (1000, 1_000_000.0)] {
+        let start = 500 - width;
+        let back = [[start, 0], [start + 1000, 0], [start + 1000, 200], [start, 200]];
+        let area = daylight_area_of_wall_opening(vec![daylight_cutter(&front, 0, 1000), daylight_cutter(&back, 0, 1000)], 2500);
+        assert!((area - expected).abs() < 0.01, "junction {width} mm: {area} mm², expected {expected}");
+    }
+}
+
+#[test]
+fn room_daylight_measures_a_cutter_only_within_the_wall_height() {
+    let profile = [[-250, -200], [250, -200], [250, 200], [-250, 200]];
+    for (bottom, expected) in [(500, 500_000.0), (1500, 250_000.0), (2200, 0.0)] {
+        let area = daylight_area_of_wall_opening(vec![daylight_cutter(&profile, bottom, bottom + 1000)], 2500);
+        assert!((area - expected).abs() < 0.01, "cutter bottom {bottom} mm above sill: {area} mm², expected {expected}");
+    }
+}
+
+#[test]
+fn room_daylight_does_not_use_a_bridge_past_the_host_wall_end() {
+    let profile = [
+        [-200, -180],
+        [900, -180],
+        [900, 180],
+        [100, 180],
+        [100, -40],
+        [300, -40],
+        [300, 100],
+        [800, 100],
+        [800, -100],
+        [0, -100],
+        [0, 40],
+        [-200, 40],
+    ];
+    for (offset, expected) in [(4500, 0.0), (3400, 300_000.0)] {
+        let area = daylight_area_of_wall_opening(vec![daylight_cutter(&profile, 0, 1000)], offset);
+        assert!((area - expected).abs() < 0.01, "offset {offset} mm: {area} mm², expected {expected}");
+    }
+}
+
 /// A room of a kind with `light_min` has windows of that share of its floor at least: the windows in the walls round it,
 /// and only those.
 #[test]
@@ -2222,4 +2324,73 @@ fn a_format_29_file_that_changed_cold_water_s_pipes_opens_without_them() {
     file["codes"]["plumbing"]["changes"] = json!({"cold_water": {"pipes": []}});
     let (m, _) = Model::read(&file.to_string()).unwrap();
     assert!(!m.codes.plumbing.changes.contains_key("cold_water"), "nothing left of it");
+}
+
+/// A 300 mm wall and a window with one or more rectangular cutters specified as (centre X, from Y, to Y).
+fn daylight_recesses(curved: bool, cutters: &[(i32, i32, i32)]) -> (Session, crate::model::Id) {
+    let mut s = Session::new();
+    let forms: Vec<_> = cutters
+        .iter()
+        .map(|&(x, from, to)| {
+            let ring = [[x - 200, 0], [x + 200, 0], [x + 200, 1000], [x - 200, 1000]];
+            let sketch: Vec<_> = ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| json!({"start":a,"end":b})).collect();
+            // The datum's normal is -Y. The fixture arguments describe the cutter in +Y.
+            json!({"host":{"plane":crate::family::CENTER_FRONT_BACK},"void":true,"cuts":"host","sketch":sketch,"from":-to,"to":-from})
+        })
+        .collect();
+    run(
+        &mut s,
+        "family",
+        json!({"name":"Wall recesses","category":"window","types":{"T":{}},"forms":forms,
+        "parameters":[{"name":"Width","value":1000},{"name":"Height","value":1000},{"name":"Sill Height","value":900}]}),
+    );
+    run(&mut s, "type", json!({"category":"wall","name":"Test 300","thickness":300}));
+    let (wall, at) = if curved {
+        (json!({"points":[[1000,2000],[5000,2000]],"arc":180}), [3000, 0])
+    } else {
+        (json!({"points":[[0,0],[5000,0]]}), [2500, 0])
+    };
+    let mut wall = wall;
+    wall["type"] = json!("Test 300");
+    wall["height"] = json!(3000);
+    run(&mut s, "wall", wall);
+    let window = run(&mut s, "window", json!({"at":at,"family":"Wall recesses"}))["id"].as_u64().unwrap();
+    (s, window)
+}
+
+#[test]
+fn daylight_recesses_must_communicate_across_the_straight_wall() {
+    for (back_x, expected) in [(-300, 0.4), (300, 0.0), (100, 0.0)] {
+        // At X=100 the two recesses share only a side wall over a 50 mm depth: their interiors
+        // meet across that face, so use a depth gap for this control.
+        let back_start = if back_x == 100 { 26 } else { -25 };
+        let (s, _) = daylight_recesses(false, &[(-300, -150, 25), (back_x, back_start, 150)]);
+        check_room_daylight(s, expected);
+    }
+    // A separate through opening keeps its 0.40 m² beside the two unrelated blind recesses.
+    let (s, _) = daylight_recesses(false, &[(-650, -150, 25), (650, -25, 150), (0, -150, 150)]);
+    check_room_daylight(s, 0.4);
+}
+
+#[test]
+fn daylight_recesses_must_reach_the_actual_faces_of_the_curved_wall() {
+    let area = |from, to| {
+        let (s, id) = daylight_recesses(true, &[(500, from, to)]);
+        let e @ crate::model::Element::Window(o) = &s.model.elements[&id] else { panic!("expected a window") };
+        let cutters = s.model.opening_voids_local(e);
+        assert_eq!(cutters.len(), 1);
+        let (lo, hi) = crate::csg::bounds(&cutters[0]);
+        assert_eq!((lo[1], hi[1]), (f64::from(from), f64::from(to)));
+        crate::opening_areas::clear_area(&s.model, e, o).unwrap()
+    };
+    // From X=300 to X=700 the concave face of this 2 m radius wall is deeper than the tangent plane at Y=150.
+    let through = area(-200, 350);
+    let recess = area(-200, 150);
+    // The original positive fixture physically reached +200 mm. At that depth only
+    // the near part of the 400 mm wide opening reaches the concave wall face.
+    let partial = area(-350, 200);
+    println!("400 × 1000 curved-wall opening: through {through:.6}, blind {recess:.6}, partial {partial:.6} mm²");
+    assert!(through > 399_999.0, "a 400 × 1000 opening reaching both faces transmits light: {through} mm²");
+    assert_eq!(recess, 0.0, "the concave face is still solid over the whole recess");
+    assert!((120_000.0..130_000.0).contains(&partial), "only part of the opening transmits light: {partial} mm²");
 }

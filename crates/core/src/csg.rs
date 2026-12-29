@@ -46,6 +46,12 @@ impl Meter {
         self.splits = self.splits.checked_sub(1).ok_or(TOO_MUCH)?;
         Ok(())
     }
+
+    /// Count work outside the cutter against the same budget as the cuts it prepares.
+    pub(crate) fn spend(&mut self, steps: usize) -> Result<(), String> {
+        self.work = self.work.checked_sub(steps as u64).ok_or(TOO_MUCH)?;
+        Ok(())
+    }
 }
 
 /// A convex polygon, its corners counter-clockwise seen from where its normal `n` points, in the

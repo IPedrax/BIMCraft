@@ -12906,10 +12906,15 @@ impl Model {
             .collect()
     }
 
+    /// The placement of a hosted cutter, which leans with the wall regardless of how its opening is set.
+    pub(crate) fn opening_cut_placement(&self, o: &Opening) -> Option<crate::hosting::Placement> {
+        self.opening_placement_as(o, true)
+    }
+
     /// [`Model::opening_voids_local`] where the opening stands, in the model's own axes.
     pub fn opening_voids(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let Some(placed) = self.opening_placement_as(o, true) else { return Vec::new() };
+        let Some(placed) = self.opening_cut_placement(o) else { return Vec::new() };
         self.opening_voids_local(e).into_iter().map(|v| v.iter().map(|t| t.map(|p| placed.place(p))).collect()).collect()
     }
 

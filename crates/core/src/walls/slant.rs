@@ -8,9 +8,11 @@
 //! An upright wall joined at an end to a slanted one is lofted the same way ([`lofted`]): its end follows the slanted wall's face
 //! up the wall, as Revit's does; an edited profile's too, each stretch between its edges' planes.
 
-use super::{Axis, Bound, Hole, Index, Plane, arms, boundaries, bounds, cap_heights, cap_with, faces_at, hole, lean, openings_of, profile};
+use super::{
+    Axis, Bound, Index, OpeningCuts, Plane, arms, boundaries, bounds, cap_heights, cap_with, faces_at, lean, prism_stations, profile,
+};
 use crate::geom::{self, P2};
-use crate::model::{Element, Id, Model};
+use crate::model::{Id, Model};
 
 /// A point in space, mm.
 type P3 = [f64; 3];
@@ -38,54 +40,43 @@ pub(crate) fn lofted(m: &Model, id: Id, index: Option<&Index>) -> bool {
 /// voids of their own, which the voids cut (as [`super::prisms`] leaves them). Nothing for a wall that isn't ([`lofted`]): its
 /// prisms are its solid.
 pub(crate) fn pieces(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Piece> {
-    pieces_holed(m, id, openings, true, index, &[])
+    let cuts = if openings { OpeningCuts::ExceptVoids } else { OpeningCuts::None };
+    pieces_holed(m, id, cuts, index, &[])
 }
 
 /// [`pieces`] with its openings, cut across at `between` too ([`super::between_voids`]).
 pub(crate) fn pieces_apart(m: &Model, id: Id, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
-    pieces_holed(m, id, true, true, index, between)
+    pieces_holed(m, id, OpeningCuts::ExceptVoids, index, between)
 }
 
 /// [`pieces`] with every opening its rectangle, voids or none: what stands where cutting by the voids fails.
 pub(crate) fn pieces_rect(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
-    pieces_holed(m, id, true, false, index, &[])
+    pieces_holed(m, id, OpeningCuts::Rectangles, index, &[])
 }
 
-fn pieces_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
+/// The uncut solid, with the same lofts as the displayed slanted wall.
+pub(crate) fn envelope(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
+    pieces_holed(m, id, OpeningCuts::Envelope, index, &[])
+}
+
+fn pieces_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if !lofted(m, id, index) {
         return Vec::new();
     }
-    let guid = m.guid(id);
     let axis = Axis::of(w);
     let len = axis.length();
-    let holes: Vec<Hole> = if openings {
-        openings_of(m, id, index)
-            .filter_map(|e| match e {
-                Element::Door(o) | Element::Window(o) if o.host == guid => {
-                    if voided && !m.opening_voids_local(e).is_empty() {
-                        return None;
-                    }
-                    hole(m, w, e, o)
-                }
-                _ => None,
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
     let (base, top) = bounds(m, w);
     let attached = w.attach_base.is_some() || w.attach_top.is_some();
-    let mut cuts = axis.stations(0.0, len);
+    let mut additional = between.to_vec();
     if attached {
         let n = (len / STEP).ceil().clamp(1.0, 400.0) as usize;
-        cuts.extend((1..n).map(|i| len * i as f64 / n as f64));
+        additional.extend((1..n).map(|i| len * i as f64 / n as f64));
     }
-    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).chain(between.iter().copied()).filter(|s| *s > 0.0 && *s < len));
-    // An edited profile turns at its corners.
-    cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
-    cuts.sort_by(f64::total_cmp);
-    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    let (mut holes, cuts) = prism_stations(m, id, w, openings, index, &additional);
+    if openings == OpeningCuts::Envelope {
+        holes.clear();
+    }
     let bands = cap_heights(m, id, index);
     let mut out = Vec::new();
     for pair in cuts.windows(2) {
