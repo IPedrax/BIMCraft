@@ -47900,6 +47900,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/sweep_edit.rs:424
+msgid "The sweep runs on the other side of this wall: click the wall in a view of that side, in a plan or in a 3D view."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

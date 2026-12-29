@@ -284,11 +284,84 @@ fn add_remove_walls_runs_a_sweep_onto_the_wall_an_elevation_shows() {
     open(&mut h, east);
     assert_eq!(h.state().tool, Tool::SweepWalls { wall: walls[0], sweep: 0 });
     let q = [8100.0, 3000.0, 2000.0];
+    hover(&mut h, east, q);
+    assert_eq!(h.state().sweep_walls_lit(), Some((walls[1], false)), "lit before the click");
     click_on(&mut h, east, q);
     let height = |h: &Harness<BimApp>| h.state().session.model.wall(walls[1]).unwrap().sweeps.iter().map(|s| s.height).collect::<Vec<_>>();
     assert_eq!(height(&h), [1000.0], "at the first one's height: {}", h.state().status.text);
+    hover(&mut h, east, q);
+    assert_eq!(h.state().sweep_walls_lit(), Some((walls[1], true)), "lit as what comes off");
     click_on(&mut h, east, q);
     assert!(height(&h).is_empty(), "off again");
+}
+
+#[test]
+fn add_remove_walls_leaves_a_side_of_a_wall_a_section_doesnt_show() {
+    let (mut h, _, walls) = banded();
+    let inside = h.state_mut().run("section", json!({"start": [-2000, 3000], "end": [10000, 3000]})).unwrap()["id"].as_u64().unwrap();
+    press(&mut h, "Add/Remove Walls");
+    open(&mut h, inside);
+    // The north wall from inside: the sweep goes round the outside.
+    let q = [4000.0, 5900.0, 1500.0];
+    let undo = h.state().session.history().len();
+    click_on(&mut h, inside, q);
+    assert_eq!(h.state().sweep_walls_lit(), None);
+    assert!(h.state().status.error && h.state().status.text.contains("other side of this wall"), "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), undo);
+    // One it has there isn't taken off either, unseen.
+    let face = face_of(&h, walls[0]);
+    let band = json!({"walls": [walls[2]], "profile": "Band", "type": "Small", "height": 1000, "face": face});
+    h.state_mut().run("wall_sweep", band).unwrap();
+    h.run();
+    click_on(&mut h, inside, q);
+    assert_eq!(h.state().session.model.wall(walls[2]).unwrap().sweeps.len(), 1);
+}
+
+/// The name of the face the first sweep of `wall` is on.
+fn face_of(h: &Harness<BimApp>, wall: Id) -> &'static str {
+    match h.state().session.model.wall(wall).unwrap().sweeps[0].face {
+        bimcraft_core::walls::sweeps::SweepFace::Exterior => "exterior",
+        bimcraft_core::walls::sweeps::SweepFace::Interior => "interior",
+    }
+}
+
+#[test]
+fn esc_gives_up_the_drag_of_a_sweeps_end_and_keeps_it_picked() {
+    let (mut h, view, walls) = banded();
+    let west = |h: &Harness<BimApp>| {
+        let ends = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]);
+        ends.iter().min_by(|a, b| a.at[0].total_cmp(&b.at[0])).unwrap().at
+    };
+    for in_3d in [false, true] {
+        if in_3d {
+            h.state_mut().open_sheet(Sheet::View3D);
+            h.run();
+            h.state_mut().select_sweep(walls[0], 0);
+            h.run();
+        }
+        let at = west(&h);
+        let on = |h: &Harness<BimApp>, q: [f64; 3]| if in_3d { h.state().screen3(q) } else { px(h, view, q) };
+        let (from, to) = (on(&h, at), on(&h, [at[0] + 600.0, at[1], at[2]]));
+        let undo = h.state().session.history().len();
+        let press = |h: &mut Harness<BimApp>, pos: Pos2, pressed: bool| {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.run();
+        };
+        h.hover_at(from);
+        h.run();
+        press(&mut h, from, true);
+        for t in [0.5, 1.0] {
+            h.hover_at(from + (to - from) * t);
+            h.run();
+        }
+        assert!(h.state().sweep_grip_state().1.is_some(), "held, in 3D: {in_3d}");
+        h.key_press(Key::Escape);
+        h.run();
+        assert_eq!(h.state().sweep_grip_state().1, None);
+        press(&mut h, to, false);
+        assert_eq!(h.state().session.history().len(), undo, "nothing done, in 3D: {in_3d}");
+        assert_eq!(h.state().sweep_selected(), Some((walls[0], 0)), "still picked, in 3D: {in_3d}");
+    }
 }
 
 #[test]

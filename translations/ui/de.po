@@ -47896,6 +47896,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/sweep_edit.rs:424
+msgid "The sweep runs on the other side of this wall: click the wall in a view of that side, in a plan or in a 3D view."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"

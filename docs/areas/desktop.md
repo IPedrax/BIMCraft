@@ -1700,7 +1700,9 @@ hide. Of eaves on one line the nearer is taken. One that looks away from the vie
 says to use a view it faces. An eave hidden behind another roof or a wall is still offered, as in the 3D view.
 
 The end grips of a sweep picked are dragged there too, on a wall whose face looks at the view: the end goes to where the pointer's
-line of sight meets that face (`EndPath::on_line`), on a curved wall as well.
+line of sight meets that face (`EndPath::on_line`), on a curved wall as well. `Esc` during the drag leaves the end where it was, the
+sweep still picked. Add/Remove Walls lights the sweep where a click would run it, in the error colour where it would be taken off;
+where that is the side of the wall a section or an elevation doesn't see, the click changes nothing and says so.
 
 In a plan the tools of a sweep or a fascia already picked work the same way: Add/Remove Walls, Modify Returns and Add/Remove
 Segments (`camera_hover_plan`, which looks straight down through `render::plan_camera`). What is picked stays picked from view to
