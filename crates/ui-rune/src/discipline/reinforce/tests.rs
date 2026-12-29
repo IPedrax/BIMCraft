@@ -215,11 +215,11 @@ fn what_a_check_could_not_check_is_said_after_the_bars_and_holds_no_dialog_open(
         put(&mut d, key, text);
     }
     d.choose(1, 1, &mut app);
-    // NBR 6118's code has no `spacing` rules: nothing is off, so the dialog closes, and the message names what wasn't checked.
+    // The aggregate's size isn't given: nothing is off, so the dialog closes, and the message names what wasn't checked.
     assert_eq!(d.press("ok", 0, &mut app), Outcome::Close, "{:?} {:?}", d.notes(), d.error());
     let said = app.message.clone().unwrap_or_default();
     assert!(
-        said.starts_with("Reinforced: 3 bars") && said.contains("; not checked: ") && said.contains("spacing (no `spacing` rules)"),
+        said.starts_with("Reinforced: 3 bars") && said.contains("; not checked: ") && said.contains("spacing's dg term (no aggregate)"),
         "{said}"
     );
     // A note keeps it open, and it lists what wasn't checked under the notes.
@@ -228,7 +228,7 @@ fn what_a_check_could_not_check_is_said_after_the_bars_and_holds_no_dialog_open(
     let notes = d.notes();
     assert!(notes.iter().any(|n| n.contains("7.4.7.2")), "{notes:?}");
     let last = notes.last().cloned().unwrap_or_default();
-    assert!(last.starts_with("Not checked: ") && last.contains("spacing (no `spacing` rules)"), "{notes:?}");
+    assert!(last.starts_with("Not checked: ") && last.contains("spacing's dg term (no aggregate)"), "{notes:?}");
 }
 
 #[test]

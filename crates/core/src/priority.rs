@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::language::Language;
-use crate::model::{ColumnType, Model};
+use crate::model::{ColumnType, Element, Model};
 
 /// The strongest a material may be.
 pub const MAX: u16 = 999;
@@ -66,6 +66,11 @@ pub fn ranked(m: &Model) -> Vec<(&str, u16, bool)> {
 /// `v` as a priority; none for what isn't one.
 pub(crate) fn read(v: &Value) -> Option<u16> {
     v.as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p <= MAX)
+}
+
+/// What element `e`'s type is made of, where it is of one material: a column's, a footing's or a run's; none for any other.
+pub(crate) fn whole<'a>(m: &'a Model, e: &Element) -> Option<&'a str> {
+    m.column_type(e).map(|t| t.material.as_str()).or_else(|| m.run_type(e).map(|t| t.material.as_str()))
 }
 
 /// The library's own materials given to the structural columns' and footings' types that name none, so that they join what is
