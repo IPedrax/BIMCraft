@@ -15,7 +15,7 @@ msgstr "Коротка назва типу, яку показують марки
 msgid "A short name for this one, which tags and schedules show"
 msgstr "Коротка назва цього елемента, яку показують марки й специфікації"
 
-#: crates/core/src/sheet.rs:2498
+#: crates/core/src/sheet.rs:2499
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
 
@@ -283,7 +283,7 @@ msgstr "Підсумки оздоблення стелі"
 msgid "Ceiling Luminaire"
 msgstr "Стельовий світильник"
 
-#: crates/core/src/render.rs:8997
+#: crates/core/src/render.rs:9002
 msgid "Ceiling Plan"
 msgstr "План стелі"
 
@@ -478,8 +478,8 @@ msgstr "Виїмка й насип"
 msgid "Cut to Clipboard"
 msgstr "Вирізати в буфер обміну"
 
-#: crates/core/src/render.rs:11272
-#: crates/core/src/render.rs:11869
+#: crates/core/src/render.rs:11277
+#: crates/core/src/render.rs:11874
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -822,7 +822,7 @@ msgstr "Засувка"
 #: crates/core/src/family.rs:5571
 #: crates/core/src/model.rs:7652
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4270
+#: crates/core/src/view3d.rs:4278
 msgid "Glass"
 msgstr "Скло"
 
@@ -1124,8 +1124,8 @@ msgstr "Відомість рівнів"
 msgid "Light"
 msgstr "Освітлення"
 
-#: crates/core/src/sheet.rs:648
-#: crates/core/src/sheet.rs:662
+#: crates/core/src/sheet.rs:649
+#: crates/core/src/sheet.rs:663
 msgid "Line"
 msgstr "Лінія"
 
@@ -1279,7 +1279,7 @@ msgid "Multi-Category Tag"
 msgstr "Багатокатегорійна марка"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8515
+#: crates/core/src/render.rs:8520
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -1309,8 +1309,8 @@ msgstr "Нове будівництво"
 msgid "No"
 msgstr "Ні"
 
-#: crates/core/src/sheet.rs:649
-#: crates/core/src/sheet.rs:663
+#: crates/core/src/sheet.rs:650
+#: crates/core/src/sheet.rs:664
 msgid "No Clip"
 msgstr "Без відсікання"
 
@@ -1628,8 +1628,8 @@ msgstr "Швидкорозʼємний водорозбір"
 msgid "RAFTERS"
 msgstr "КРОКВИ"
 
-#: crates/core/src/render.rs:8515
-#: crates/core/src/render.rs:8866
+#: crates/core/src/render.rs:8520
+#: crates/core/src/render.rs:8871
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -2322,8 +2322,8 @@ msgstr "Тип"
 msgid "Type Mark"
 msgstr "Марка типу"
 
-#: crates/core/src/render.rs:11272
-#: crates/core/src/render.rs:11869
+#: crates/core/src/render.rs:11277
+#: crates/core/src/render.rs:11874
 msgid "UP"
 msgstr "ВГОРУ"
 
