@@ -2742,12 +2742,14 @@ mod tests {
             run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
         }
         run(&mut s, "flip", json!({"ids": [ids[0]]}));
-        // The flipped wall's ceramic is on its south face now; its band runs
-        // to the neighbour's west face (x 7900) and stops there, no gap at the
-        // corner: covered just west of that face, on the band.
+        // The flip trades exterior for interior around a structure that stands:
+        // the ceramic stays on the north face it was drawn on (y 100..115), now
+        // the interior one, and its band still runs to the neighbour's west
+        // ceramic face (x 7885) and meets it at the corner, no gap: covered
+        // just west of that face, on the band — a point no other band reaches.
         let covered = ids.iter().any(|id| {
             let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
-            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7880.0, -107.0)))
+            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7880.0, 107.0)))
         });
         assert!(covered, "no gap at the corner after the flip");
     }
