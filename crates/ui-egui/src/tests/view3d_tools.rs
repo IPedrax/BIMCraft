@@ -433,6 +433,16 @@ fn wall_sweep_shows_the_sweep_halftone_at_the_cursor_and_a_click_runs_it_along_t
     assert_eq!(w.sweeps.len(), 1);
     assert_eq!((w.sweeps[0].profile.as_str(), w.sweeps[0].type_name.as_str()), ("Band", "Small"));
     assert!((w.sweeps[0].height - 1500.0).abs() < 50.0, "where the cursor was: {}", w.sweeps[0].height);
+    // The tool stays on; clicking there again stacks nothing on it, and says so.
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    click_at(&mut h, at);
+    assert_eq!(h.state().session.model.wall(front).expect("the wall").sweeps.len(), 1, "once");
+    assert_eq!(h.state().session.history().len(), undo + 1, "so one Undo takes it off");
+    let status = &h.state().status;
+    assert!(!status.error && status.text.starts_with("This wall already has this sweep at this height"), "{}", status.text);
     // Vertical: up the wall from its base to its top where the cursor is along it.
     h.state_mut().sweep_vertical = true;
     let at = h.state().screen3([6000.0, -100.0, 1500.0]);
@@ -449,6 +459,14 @@ fn wall_sweep_shows_the_sweep_halftone_at_the_cursor_and_a_click_runs_it_along_t
     let w = h.state().session.model.wall(front).expect("the wall").sweeps.clone();
     assert_eq!(w.len(), 2);
     assert!(w[1].vertical && (w[1].along - 6000.0).abs() < 300.0, "{:?}", w[1]);
+    // Again there: the cursor is on the front of the first one now, not quite where it was on the wall.
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    click_at(&mut h, at);
+    assert_eq!(h.state().session.model.wall(front).expect("the wall").sweeps.len(), 2, "once");
+    assert!(h.state().status.text.starts_with("This wall already has this sweep there"), "{}", h.state().status.text);
 }
 
 #[test]

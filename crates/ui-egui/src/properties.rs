@@ -64,6 +64,8 @@ enum Kind {
     PaperPoint,
     /// A length on paper, held in mm: in inches in a project of feet and inches.
     Paper,
+    /// The same, or nothing, which its hint names when blank: typed, or cleared.
+    PaperOr(&'static str),
     /// A mass's top outline: corners as `x, y`, parted by `;`, or blank for none.
     Outline,
     Flag,
@@ -203,6 +205,15 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // A railing's newel at the foot, its drop below landings and what it closes at the top are of one along a stair.
+        (_, "newel_seat" | "landing_drop") => !e["landing_drop"].is_null(),
+        (_, "close_top") => !e["close_top"].is_null(),
+        // A note's columns have a gap and a height once there are two.
+        (_, "column_gap") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0),
+        // Nor has one that doesn't carry on in another a height.
+        (_, "column_height") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0) || e["shows"].is_string(),
+        // One that carries another's text on has none of its own to type.
+        (_, "text") if e["category"] == "text" => e["continues"].is_null(),
         // An annotation crop is of a cropped view.
         (_, k) if k.starts_with("annotation_crop.") => crops(e),
         // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
@@ -523,6 +534,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Text", "replace", msg!("Replace With Text"), Text),
             ("Other", "equality", msg!("Equality Display"), Flag),
             ("Other", "auto_text_outside", msg!("Move Narrow Text Outside"), Flag),
+            ("Other", "steps", msg!("Show Steps"), Flag),
             ("Other", "kind", "Kind", Shown),
             ("Other", "orient", msg!("Orientation"), Shown),
             ("Other", "at", msg!("Line Through"), Point),
@@ -530,6 +542,12 @@ fn rows(category: &str) -> &'static [Row] {
         "text" => &[
             ("Text", "text", "Text", Text),
             ("Text", "override_format", msg!("Override Formatting"), Flag),
+            ("Text", "line_spacing", msg!("Line Spacing"), NumberOr(msg!("By Type"))),
+            ("Text", "paragraph_spacing", msg!("Paragraph Spacing"), PaperOr(msg!("By Type"))),
+            ("Dimensions", "width", msg!("Column Width"), PaperOr(msg!("As written"))),
+            ("Dimensions", "columns", msg!("Columns"), NumberOr("1")),
+            ("Dimensions", "column_gap", msg!("Column Gap"), PaperOr(msg!("Automatic"))),
+            ("Dimensions", "column_height", msg!("Column Height"), PaperOr(msg!("Even columns"))),
             ("Other", "angle", "Rotation", Angle),
             ("Other", "at", "Location", Point),
         ],
@@ -834,6 +852,14 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "base_offset", "Base Offset", Length),
             ("Constraints", "host", "Host", Link),
             ("Constraints", "side", msg!("Side"), Shown),
+            (
+                "Constraints",
+                "newel_seat",
+                msg!("Starting Newel Stands On"),
+                Choice(&[("floor", msg!("Floor")), ("tread", msg!("First Tread"))]),
+            ),
+            ("Constraints", "landing_drop", msg!("Newel Drop Below Landings"), Length),
+            ("Constraints", "close_top", msg!("Closes the Top Floor's Opening"), Flag),
             ("Constraints", "flip", msg!("Flipped"), Flag),
             ("Dimensions", "height", "Height", LengthShown),
         ],
@@ -1124,6 +1150,11 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
             (C, "nosing", msg!("Nosing Length")),
             (C, "stringer_width", msg!("Stringer Width")),
             (C, "stringer_depth", msg!("Stringer Depth")),
+            (C, "stringer_web", msg!("Channel Web Thickness")),
+            (C, "stringer_flange", msg!("Channel Flange Thickness")),
+            (C, "pan", msg!("Pan Thickness")),
+            (F, "strip_width", msg!("Strip Width")),
+            (F, "strip_setback", msg!("Strip Setback from Front Edge")),
             (C, "nosing_return", msg!("Tread Return")),
             (C, "nosing_cove", msg!("Cove Under Nosing")),
             (C, "carriage_width", msg!("Middle Stringer Width")),
@@ -1178,6 +1209,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "viewport" => Icon::PlaceView,
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
+        "soffit" => Icon::Soffit,
         "fascia" => Icon::Fascia,
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,
@@ -1602,7 +1634,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             _ => String::new(),
         },
         Length | LengthIf | Height | Limit(_) | CloudArc | Point => each(&length),
-        Paper => each(&|x| paper_text(f.units, x)),
+        Paper | PaperOr(_) => each(&|x| paper_text(f.units, x)),
         LengthShown => each(&read_length),
         MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
@@ -1666,7 +1698,8 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Paper => paper_parsed(s, units).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a length", &[s.trim()])),
-        Limit(_) if s.trim().is_empty() => Ok(Value::Null),
+        Limit(_) | PaperOr(_) if s.trim().is_empty() => Ok(Value::Null),
+        PaperOr(_) => parse(Paper, s, units),
         CloudArc if s.trim().is_empty() => Ok(json!(bimcraft_core::revisions::PAPER)),
         CloudArc => length(s).map(|x| json!(x)),
         Limit(_) => length(s).map(|x| json!(x)),
@@ -1815,9 +1848,13 @@ fn named_together(m: &Model, ids: &[Id], category: &'static str) -> &'static str
     }
 }
 
-/// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
+/// Element `id` as a link, by its category and its id, a stair, a ramp or a railing by its mark or its type: whether it was
+/// clicked, to select it.
 pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
-    let text = format!("{} {id}", lang::element_category(model, id, false));
+    let text = match model.elements.get(id) {
+        Some(Element::Stair(_) | Element::Ramp(_) | Element::Railing(_)) => crate::guardcheck::named(model, id),
+        _ => format!("{} {id}", lang::element_category(model, id, false)),
+    };
     let r = ui.link(&text);
     // egui's selectable text gives the link's node a label's role: a link's again, for screen readers.
     r.widget_info(|| WidgetInfo::labeled(Role::Link, true, &text));
@@ -4671,6 +4708,7 @@ impl BimApp {
         }
         let mut picked = None;
         let mut picked_legend: Option<(String, String)> = None;
+        let mut more = false;
         // A component's list holds every family's types, more than a window has room for (issue 64): it scrolls, as tall as
         // the room on the selector's roomier side.
         let window = ui.ctx().content_rect();
@@ -4733,7 +4771,17 @@ impl BimApp {
                     }
                 }
             });
+            // The library has more railings than a project starts with.
+            if category == "railing" {
+                ui.separator();
+                let row = egui::Button::selectable(false, (t("More Types…"), egui::Atom::grow()));
+                let tip = t("Bring in ready-made railings from BIMCraft's library: guards with handrails, wall handrails, pipe rails");
+                more = ui.add_sized(vec2(ui.available_width(), 22.0), row).on_hover_text(tip).clicked();
+            }
         });
+        if more {
+            self.open_library(ui.ctx(), Some("railing"), crate::asset_manager::Back::Stay);
+        }
         if let Some((cat, chosen)) = picked_legend {
             for id in self.palette_ids() {
                 let same = match model.elements.get(id) {
@@ -4973,6 +5021,11 @@ impl BimApp {
                         continue;
                     }
                     if ids.len() == 1 && !relevant(&first, key) {
+                        continue;
+                    }
+                    // Show Steps is for a dimension along a stair's steps, which the core tells: no other has steps to count.
+                    let counts = |id: &Id| matches!(model.elements.get(id), Some(Element::Dimension(d)) if bimcraft_core::stairs::measure::countable(model, d));
+                    if key == "steps" && first["category"] == "dimension" && !ids.iter().all(counts) {
                         continue;
                     }
                     // On a sheet and in a drafting view there is no model to be in front of.
@@ -5393,12 +5446,12 @@ impl BimApp {
                                 change = Some((key, Ok(json!(font))));
                             }
                         }
-                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | Outline | Height | Limit(_)
-                        | NumberOr(_) | CloudArc => {
+                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | PaperOr(_) | Outline | Height
+                        | Limit(_) | NumberOr(_) | CloudArc => {
                             // Blank across a selection may be values that differ, not nothing.
                             let paper_arc = crate::revisions::paper_arc(model);
                             let hint = match kind {
-                                Limit(hint) | NumberOr(hint) if ids.len() == 1 => t(hint),
+                                Limit(hint) | NumberOr(hint) | PaperOr(hint) if ids.len() == 1 => t(hint),
                                 CloudArc if ids.len() == 1 => paper_arc.as_str(),
                                 _ => "",
                             };

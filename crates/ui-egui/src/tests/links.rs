@@ -167,6 +167,7 @@ fn the_aligned_dimension_measures_from_a_linked_wall_to_the_projects_own() {
     h.run();
     press(&mut h, "Annotate");
     press(&mut h, "Aligned");
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     // The linked box's west wall, by its centre line at x = 0, then the column's line across it at x = 3000.
     click(&mut h, P2(0.0, 3000.0));
     click(&mut h, P2(3000.0, 3100.0));
