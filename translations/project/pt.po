@@ -1165,6 +1165,10 @@ msgstr ""
 msgid "MEMBERS"
 msgstr ""
 
+#: crates/core/src/revisions/systems.rs:18
+msgid "Main"
+msgstr ""
+
 #: crates/core/src/routing/starters.rs:747
 msgid "Main Diameter"
 msgstr "Diâmetro Principal"
@@ -1761,6 +1765,10 @@ msgstr ""
 
 #: crates/core/src/tag_types.rs:938
 msgid "Revision Cloud"
+msgstr ""
+
+#: crates/core/src/schedule/register.rs:18
+msgid "Revision Register"
 msgstr ""
 
 #: crates/core/src/schedule.rs:919

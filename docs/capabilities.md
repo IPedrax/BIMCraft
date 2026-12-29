@@ -246,7 +246,7 @@ How do I make sections, elevations, callouts and 3D views, and set what they sho
 
 How do I lay out sheets with their title blocks, views and revisions?
 
-- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_settings`, `print_set`
+- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_system`, `revision_settings`, `print_set`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/revisions.md`
 
 ## browser

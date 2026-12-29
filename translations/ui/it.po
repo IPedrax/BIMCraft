@@ -225,6 +225,10 @@ msgstr ""
 msgid "1 up for every {} along ({}°)"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:125
+msgid "1, 2, 3"
+msgstr ""
+
 #: crates/ui-egui/src/classification.rs:387
 msgid "1. Load the tables you hold, from their .csv or .xlsx. BIMCraft ships none."
 msgstr "1. Carica le tabelle che possiedi, dai loro .csv o .xlsx. BIMCraft non ne fornisce."
@@ -838,6 +842,10 @@ msgstr ""
 msgid "A line-based detail item is drawn at the model's size, its Length the distance between its points."
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:127
+msgid "A list of values of your own"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:351
 msgid "A location needs a name."
 msgstr "Una posizione ha bisogno di un nome."
@@ -1069,6 +1077,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:438
 msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:93
+msgid "A project has one revision system at the least"
 msgstr ""
 
 #: crates/ui-rune/src/family/sketch/dims.rs:89
@@ -1341,6 +1353,10 @@ msgstr "Un aiuto per lavorare: una vista sottostante non si stampa né si esport
 #: crates/ui-rune/src/discipline/electrical.rs:242
 msgid "A {} needs a name."
 msgstr "Serve un nome: {}."
+
+#: crates/ui-egui/src/revisions/numbering.rs:126
+msgid "A, B, C, then AA, AB"
+msgstr ""
 
 #: crates/ui-egui/src/classification.rs:326
 msgid "AI Agent"
@@ -8339,6 +8355,10 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:9657
+msgid "Columns Headed by"
+msgstr ""
+
 #: crates/ui-egui/src/table_edit.rs:555
 msgid "Columns after the elevation:"
 msgstr ""
@@ -10547,6 +10567,10 @@ msgstr "Elimina preimpostazione"
 msgid "Delete Revision"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/systems.rs:167
+msgid "Delete Revision System"
+msgstr ""
+
 #: crates/ui-egui/src/revisions.rs:399
 msgid "Delete Revisions"
 msgstr ""
@@ -10582,6 +10606,14 @@ msgstr "Elimina gruppo di opzioni: si eliminano il gruppo e tutti gli elementi d
 
 #: crates/ui-egui/src/schedgrid/checks.rs:355
 msgid "Delete Snapshot"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:84
+msgid "Delete System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:177
+msgid "Delete System and Revisions"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:1125
@@ -12065,8 +12097,16 @@ msgstr "Duplica"
 msgid "Duplicate Checked"
 msgstr "Duplica gli spuntati"
 
+#: crates/ui-egui/src/revisions/numbering.rs:107
+msgid "Duplicate Numbering"
+msgstr ""
+
 #: crates/ui-egui/src/plants.rs:813
 msgid "Duplicate Plant"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:36
+msgid "Duplicate Revision System"
 msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:253
@@ -12076,6 +12116,10 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:380
 #: crates/ui-egui/src/texttypes.rs:435
 msgid "Duplicate Standard…"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:74
+msgid "Duplicate System…"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:683
@@ -12241,6 +12285,10 @@ msgstr "Larghezza di ogni penna sulla carta, in mm, nelle viste a ciascuna scala
 
 #: crates/core/src/codes.rs:833
 msgid "Each pipe material and class, with its nominal sizes and their inside and outside diameters, and how rough or flexible it is."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9658
+msgid "Each revision has a column, headed by its description or its date. The heading above stands over them all."
 msgstr ""
 
 #: crates/core/src/ready_made.rs:217
@@ -12589,6 +12637,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1544
 msgid "Edit Lines: sketch them again, with every shape, their handles and Trim/Extend"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:106
+msgid "Edit Numbering"
 msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:544
@@ -16634,6 +16686,14 @@ msgstr ""
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr "Hai un rilievo o un modello collegato già nella posizione giusta? Acquisisci ne prende le coordinate per questo progetto, così i due coincidono. Sceglilo qui sotto, o sceglilo nella vista. Avviene subito e si può annullare; ciò che hai scritto in questa finestra e non hai ancora applicato viene cancellato."
 
+#: crates/ui-egui/src/schedgrid.rs:459
+msgid "Head Columns by Date"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:458
+msgid "Head Columns by Description"
+msgstr ""
+
 #: crates/core/src/schedule.rs:2087
 #: crates/ui-egui/src/properties.rs:319
 #: crates/ui-egui/src/properties.rs:334
@@ -18662,6 +18722,10 @@ msgstr ""
 msgid "It goes with its host: move the host, or change the instance in its family."
 msgstr ""
 
+#: crates/ui-egui/src/revisions/systems.rs:95
+msgid "It has issued revisions: clear Issued first"
+msgstr ""
+
 #: crates/ui-rune/src/family/props/browser.rs:58
 #: crates/ui-rune/src/family/props.rs:380
 msgid "It has no id yet: apply what is open first"
@@ -18842,6 +18906,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/toposurface.rs:182
 msgid "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:79
+msgid "Its revisions, none issued. Clouds stay with the system copied."
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:483
@@ -20878,6 +20946,10 @@ msgstr ""
 msgid "Made the Steel List and the Steel Summary."
 msgstr "Creati la distinta delle armature e il riepilogo dell'acciaio."
 
+#: crates/core/src/revisions/systems.rs:18
+msgid "Main"
+msgstr ""
+
 #: crates/core/src/routing/starters.rs:747
 msgid "Main Diameter"
 msgstr ""
@@ -21778,6 +21850,11 @@ msgstr "Minima"
 #: crates/ui-egui/src/editor/pivot.rs:354
 msgid "Minimum Angle"
 msgstr "Angolo minimo"
+
+#: crates/ui-egui/src/revisions/numbering.rs:72
+#: crates/ui-egui/src/revisions/numbering.rs:146
+msgid "Minimum Digits"
+msgstr ""
 
 #: crates/core/src/codes.rs:825
 msgid "Minimum Fixtures by Use"
@@ -23015,6 +23092,10 @@ msgstr ""
 msgid "New Model by Code"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:105
+msgid "New Numbering"
+msgstr ""
+
 #: crates/ui-egui/src/adaptive_editor.rs:775
 #: crates/ui-egui/src/editor/types_dialog.rs:840
 #: crates/ui-egui/src/parameters.rs:989
@@ -23059,6 +23140,10 @@ msgstr "Nuovo progetto"
 msgid "New Revision"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/systems.rs:34
+msgid "New Revision System"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:9016
 msgid "New Schedule"
 msgstr "Nuovo abaco"
@@ -23087,6 +23172,10 @@ msgstr ""
 #: crates/ui-egui/src/linestyles.rs:292
 msgid "New Style"
 msgstr "Nuovo stile"
+
+#: crates/ui-egui/src/revisions/systems.rs:68
+msgid "New System…"
+msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:682
 msgid "New Table"
@@ -29955,6 +30044,10 @@ msgstr "Rinomina opzione"
 msgid "Rename Preset…"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/systems.rs:35
+msgid "Rename Revision System"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:510
 msgid "Rename Set"
 msgstr "Rinomina gruppo di opzioni"
@@ -29965,6 +30058,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:344
 msgid "Rename Snapshot…"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:71
+msgid "Rename System…"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:684
@@ -30493,12 +30590,21 @@ msgstr ""
 msgid "Revision Numbering"
 msgstr ""
 
+#: crates/core/src/schedule/register.rs:18
+msgid "Revision Register"
+msgstr ""
+
 #: crates/core/src/schedule.rs:919
 msgid "Revision Schedule"
 msgstr ""
 
 #: crates/core/src/commands.rs:5896
 msgid "Revision Settings"
+msgstr ""
+
+#: crates/core/src/commands.rs:5898
+#: crates/ui-egui/src/revisions/systems.rs:55
+msgid "Revision System"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1749
@@ -30550,6 +30656,10 @@ msgstr ""
 
 #: crates/ui-egui/src/revisions.rs:287
 msgid "Revisions are numbered by it: give them another numbering first"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:170
+msgid "Revisions deleted with it: {}"
 msgstr ""
 
 #: crates/core/src/commands.rs:5852
@@ -31552,6 +31662,10 @@ msgstr ""
 
 #: crates/ui-rune/src/ui/start.rs:128
 msgid "Sample house"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:252
+msgid "Sample: {}"
 msgstr ""
 
 #: crates/core/src/fills.rs:428
@@ -35702,6 +35816,10 @@ msgstr "Sistema"
 msgid "System Family: {}"
 msgstr "Famiglia di sistema: {}"
 
+#: crates/ui-egui/src/revisions/systems.rs:125
+msgid "System Name"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7047
 msgid "System Type"
 msgstr ""
@@ -38613,6 +38731,10 @@ msgstr ""
 msgid "There's a numbering `{}` already"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/systems.rs:145
+msgid "There's a revision system `{}` already"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:9142
 msgid "There's a view named {} already"
 msgstr ""
@@ -41400,6 +41522,10 @@ msgstr "Viste"
 #: crates/ui-egui/src/editor/document.rs:2080
 msgid "Views (all)"
 msgstr "Viste (tutte)"
+
+#: crates/ui-egui/src/revisions/systems.rs:65
+msgid "Views and sheets show the revisions, clouds and tags of this system. The others are hidden, not changed."
+msgstr ""
 
 #: crates/ui-egui/src/templates.rs:582
 msgid "Views following it: {}"
@@ -44263,6 +44389,10 @@ msgstr "prescrizione"
 msgid "revision numbering"
 msgstr ""
 
+#: crates/core/src/library.rs:165
+msgid "revision system"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/gutters.rs:161
 msgid "roof"
 msgstr ""
@@ -45278,6 +45408,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:646
 #: crates/ui-rune/src/family/tools/edit.rs:230
 msgid "{} is a sweep: its profile would face the wrong way, so it isn't mirrored or turned over."
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:64
+msgid "{} is a whole number, {} to {}"
 msgstr ""
 
 #: crates/ui-egui/src/areas.rs:374

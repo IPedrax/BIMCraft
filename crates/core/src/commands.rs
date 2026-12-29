@@ -5870,20 +5870,22 @@ pub static ALL: &[Command] = &[
     other(
         "revisions",
         ui_msg!("Revisions"),
-        "{sheet?: id, GUID or number} the project's revisions in order, as `revisions`, or those of one sheet: each its `sequence` \
-         (its place in the project's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
+        "{sheet?: id, GUID or number, system?: name} the revisions of the project's current revision system (`revision_system`) in \
+         order, as `revisions`, those of it on one sheet, or another `system`'s: each its `sequence` \
+         (its place in its system's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
          `issued_to`, `issued_by`, `show`, how many `clouds` it has and the `sheets` it is on (`{id, number, by}`, `by` why: \
          `cloud`, one it shows; `added`, by `add_to`; `issued`, issued with it). A sheet's are those of the clouds on it and in \
-         its views, those added to it and those it was issued with. Also `numberings` and `cloud_arc`",
+         its views, those added to it and those it was issued with. Also the `system` listed, `systems`, `numberings` and `cloud_arc`",
         revisions::revisions,
     ),
     edit(
         "revision",
         ui_msg!("Revision"),
         &[],
-        "{id?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
-         [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list; with it (an id, a GUID or a \
-         number), that one's row changed by what is given. Its `number` is worked out by its `numbering` (`revision_numbering`; \
+        "{id?, system?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
+         [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list of the current revision system \
+         or of `system`; with it (an id, a GUID or a number of the current system), that one's row changed by what is given, `system` \
+         moving it to another. Its `number` is worked out by its `numbering` (`revision_numbering`; \
          null, none) from its place unless one is typed (null goes back; one another revision has is refused). `date` is kept as typed. `show` says what of it views \
          draw. `issued: true` keeps the sheets it is on, and from then on its row, number and clouds can't change until `issued: \
          false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back and, once `issued` is \
@@ -5903,7 +5905,7 @@ pub static ALL: &[Command] = &[
         "revision_move",
         ui_msg!("Move Revision"),
         &[],
-        "{id, to: place from 1} a revision moved to another place in the list, the rest closing up; their numbers follow",
+        "{id, to: place from 1} a revision moved to another place in its system's list, the rest closing up; their numbers follow",
         revisions::revision_move,
     ),
     edit(
@@ -5911,7 +5913,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Merge Revisions"),
         &[],
         "{id, into} revision `id` merged into `into` (ids, GUIDs or numbers): its clouds and sheets become `into`'s, what `into` \
-         leaves blank (date, description, issued to and by) is taken from it, and its row goes. Neither may be issued",
+         leaves blank (date, description, issued to and by) is taken from it, and its row goes. Neither may be issued, and both are of one system",
         revisions::revision_merge,
     ),
     edit(
@@ -5933,6 +5935,19 @@ pub static ALL: &[Command] = &[
          keeps what isn't given, and its `count`, which can't change once it is made; `duplicate` makes a copy of that name, with \
          what else is given changed. Without `name`, lists them. One in use isn't deleted",
         revisions::revision_numbering,
+    ),
+    edit(
+        "revision_system",
+        ui_msg!("Revision System"),
+        &[],
+        "{name?, current?: true, rename?, duplicate?, delete?: true, clouds?: true} the project's revision systems (Design, Tender, \
+         Construction), each a list of revisions of its own that counts from its first. One is current: views, sheets, title blocks \
+         and schedules show its revisions, clouds and tags alone, new ones are of it, and the other systems' are hidden, not \
+         changed. `name` makes one, or changes one there is; `current: true` switches to it. `duplicate` makes a copy of that name \
+         with the same rows, none issued or on a sheet (clouds stay with the one copied). `delete` takes one away with its \
+         revisions: not one with a revision issued, nor with clouds unless `clouds` is true, nor the only one; another becomes \
+         current. Without `name`, lists them",
+        revisions::revision_system,
     ),
     edit(
         "revision_settings",
@@ -6565,7 +6580,9 @@ pub static ALL: &[Command] = &[
          it still filters, sorts and supplies formulas (a schedule shows at least one field); `format` gives a number, length, \
          area or volume its own decimals, whether cells show their unit, a thousands separator and a prefix and suffix around each \
          value, and `feet_inches` reads a length as tags letter sizes, 3⁰ for 3'-0\", in a project in feet or inches; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
-         several values shows (the word `<varies>`, custom text, or nothing without it). \
+         several values shows (the word `<varies>`, custom text, or nothing without it). A sheet list's field `Revision Register` is a \
+         column for each revision of the current revision system, a sheet's cell its number there, empty where the sheet hasn't it; \
+         `register`: description|date says what heads them (its description without one), and its own `heading` stands over them all. \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value, group?: 1 to 64}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no), or any of them with `match: \"any\"`. \
@@ -9098,6 +9115,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert(key.into(), json!(v));
             }
             extra.insert("revision".into(), json!(m.sheet_revision(id)));
+            // Every one it has, which a sheet list's Revision Register has a column of each of.
+            let numbers = m.revision_numbers_on(id);
+            let of = |i: usize| Some(json!({"revision": m.revisions.get(i)?.guid, "number": numbers.get(i)}));
+            extra.insert("revision_register".into(), m.revisions_on(id).into_iter().filter_map(of).collect());
         }
         Element::Viewport(v) => {
             let ty = m.viewport_types.get(&v.type_name).cloned().unwrap_or_default();

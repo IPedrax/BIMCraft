@@ -1165,6 +1165,10 @@ msgstr "МДФ"
 msgid "MEMBERS"
 msgstr "ЕЛЕМЕНТИ"
 
+#: crates/core/src/revisions/systems.rs:18
+msgid "Main"
+msgstr "Основна"
+
 #: crates/core/src/routing/starters.rs:747
 msgid "Main Diameter"
 msgstr "Діаметр магістралі"
@@ -1762,6 +1766,10 @@ msgstr "Зміна"
 #: crates/core/src/tag_types.rs:938
 msgid "Revision Cloud"
 msgstr "Хмара змін"
+
+#: crates/core/src/schedule/register.rs:18
+msgid "Revision Register"
+msgstr "Реєстр змін"
 
 #: crates/core/src/schedule.rs:919
 msgid "Revision Schedule"

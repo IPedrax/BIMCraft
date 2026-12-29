@@ -125,7 +125,7 @@ settings!(
         region_types, area_sets, area_types, text_types, viewport_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
         title_values, reinforcement, key_tables, print_sets, publish_sets, browser, browser_schemes, starting_view, spelling_words, plant_databases, voltages, distribution_systems, wire_types, georeference,
         spatial_guids, pinned, demand_factors, routing_settings, coordinates, library, signs, rounding, display, standards, adopt_dimension_types,
-        spot_elevation_types, level_types, tag_types, tag_defaults, section_types, elevation_types, revisions, revision_numberings, cloud_arc, revisions_by_sheet,
+        spot_elevation_types, level_types, tag_types, tag_defaults, section_types, elevation_types, revisions, revision_numberings, revision_systems, revision_system, cloud_arc, revisions_by_sheet,
         material_priorities,
     ],
     heavy [images, pdfs, clouds, cads, families, schedule_snapshots],

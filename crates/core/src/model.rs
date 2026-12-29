@@ -690,7 +690,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 58 would leave the
 /// type's out and move the numbers it keeps inside, so it refuses a file of 59 as newer. An older file's types say yes, as every
 /// dimension did that didn't say no, so it needs no step.
-pub const FORMAT: u32 = 59;
+///
+/// 60: the project's revisions are of systems (`Model::revision_systems`, `Revision::system`), of which one is current
+/// (`Model::revision_system`), and a sheet list may have a `Revision Register` field (`Field::register`); a build that reads up
+/// to 59 would draw every system's clouds and count their revisions as one list. An older file has its revisions in one system.
+pub const FORMAT: u32 = 60;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -9120,6 +9124,11 @@ pub struct Model {
     pub revisions: Vec<crate::revisions::Revision>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub revision_numberings: BTreeMap<String, crate::revisions::Numbering>,
+    /// The systems its revisions are of, and the current one, whose revisions, clouds and tags alone are shown. FORMAT 60's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revision_systems: BTreeMap<String, crate::revisions::System>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub revision_system: String,
     /// How long a revision cloud's arcs are on paper, mm, where the cloud doesn't say.
     #[serde(default = "crate::revisions::arc")]
     pub cloud_arc: f64,
@@ -9925,6 +9934,8 @@ impl Model {
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
             revisions: Vec::new(),
             revision_numberings: crate::revisions::numberings(language),
+            revision_systems: crate::revisions::systems(language),
+            revision_system: crate::revisions::main(language),
             cloud_arc: crate::revisions::ARC,
             revisions_by_sheet: false,
             elements: Elements::new(),
@@ -11222,6 +11233,8 @@ impl Model {
         // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
+        // 58 to 59 (dimension types' narrow numbers) has no step. 59 to 60: a file from before revision systems has all its revisions in the one a project starts with.
+        self.revisions_in_one_system();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
         // missing weight may have been cleared, so leave it unknown.
@@ -21254,6 +21267,8 @@ impl Model {
             coordinates,
             revisions,
             revision_numberings,
+            revision_systems,
+            revision_system,
             cloud_arc,
             revisions_by_sheet,
             classification,
@@ -21344,6 +21359,8 @@ impl Model {
             && *coordinates == o.coordinates
             && *revisions == o.revisions
             && *revision_numberings == o.revision_numberings
+            && *revision_systems == o.revision_systems
+            && *revision_system == o.revision_system
             && *cloud_arc == o.cloud_arc
             && *revisions_by_sheet == o.revisions_by_sheet
             && *classification == o.classification

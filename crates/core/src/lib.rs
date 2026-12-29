@@ -492,6 +492,8 @@ pub mod render;
 mod renovation_tests;
 pub mod reservoir;
 #[cfg(test)]
+mod revision_system_tests;
+#[cfg(test)]
 mod revision_table_tests;
 #[cfg(test)]
 mod revision_tag_tests;
