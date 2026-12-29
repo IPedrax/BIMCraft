@@ -21,6 +21,8 @@ const END_REACH: f64 = 1500.0;
 #[derive(Default)]
 pub(crate) struct Hover {
     pub(super) under: Option<(Id, P3)>,
+    /// Add/Remove Walls' sweep would run on the side of that wall the section or the elevation doesn't see.
+    away: bool,
     end: Option<SweepEnd>,
     cutter: bool,
     /// The end grip being dragged, and the offset it would leave; the grip under the pointer.
@@ -173,6 +175,14 @@ impl Hover {
     }
 }
 
+impl Orbit {
+    /// Esc while a sweep's end is dragged: the end stays where it was. Whether one was.
+    pub(crate) fn drop_sweep_grip(&mut self) -> bool {
+        self.sweep_edit.held = None;
+        self.sweep_edit.grip.take().is_some()
+    }
+}
+
 /// Return Options: Return (else Straight Cut) and the angle, in degrees, a return turns by.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ReturnOptions {
@@ -200,6 +210,12 @@ impl BimApp {
     #[cfg(test)]
     pub(crate) fn sweep_selected(&self) -> Option<(Id, usize)> {
         self.sweep_sel
+    }
+
+    /// The wall Add/Remove Walls lights, and whether a click takes the sweep off it.
+    #[cfg(test)]
+    pub(crate) fn sweep_walls_lit(&self) -> Option<(Id, bool)> {
+        self.sweep_walls_aim().map(|(wall, _, off)| (wall, off))
     }
 
     /// Whether an end grip is lit, and the offset the end being dragged is held at.
@@ -266,9 +282,30 @@ impl BimApp {
             (Tool::SweepReturns { wall, sweep }, Some((_, q))) => nearest_end(base, wall, sweep, q),
             _ => None,
         };
+        self.orbit.sweep_edit.away = match (self.sweep_in_hand(), self.orbit.sweep_edit.under) {
+            (Some((wall, sweep)), Some((other, q))) if matches!(self.tool, Tool::SweepWalls { .. }) => {
+                let face = base.wall(wall).and_then(|w| w.sweeps.get(sweep)).map(|s| s.face);
+                face.is_some_and(|face| faces_away(base, other, face, q, &aim.sight))
+            }
+            _ => false,
+        };
         if self.tool != Tool::WallSweep {
             self.sweep_lock = None;
         }
+    }
+
+    /// Where a click of Add/Remove Walls would run the sweep in hand: the wall under the pointer, the sweep along it, and whether
+    /// it has it already, so that the click takes it off. None where the view doesn't see that side of the wall.
+    fn sweep_walls_aim(&self) -> Option<(Id, WallSweep, bool)> {
+        let Tool::SweepWalls { wall, sweep } = self.tool else { return None };
+        let m = &self.session.model;
+        let s = m.wall(wall)?.sweeps.get(sweep)?;
+        let (other, _) = self.orbit.sweep_edit.under.filter(|_| !self.orbit.sweep_edit.away)?;
+        let (height, has) = on_wall(m, (wall, s), other)?;
+        Some(match has.and_then(|i| m.wall(other)?.sweeps.get(i)) {
+            Some(own) => (other, own.clone(), true),
+            None => (other, WallSweep { height, start_offset: 0.0, end_offset: 0.0, ..s.clone() }, false),
+        })
     }
 
     /// The grips of the sweep picked that Modify shows in the view of `sight`.
@@ -309,9 +346,9 @@ impl BimApp {
         let strip = |line: &[P3], ink: Color32, halo: bool| {
             let line: Vec<Pos2> = line.iter().map(|q| screen(*q)).filter(|q| q.is_finite()).collect();
             if halo {
-                p.add(egui::Shape::line(line.clone(), Stroke::new(12.0, ink.gamma_multiply(0.3))));
+                p.add(egui::Shape::line(line.clone(), Stroke::new(14.0, ink.gamma_multiply(0.3))));
             }
-            p.add(egui::Shape::line(line, Stroke::new(if halo { 6.0 } else { 4.0 }, ink)));
+            p.add(egui::Shape::line(line, Stroke::new(if halo { 8.0 } else { 6.0 }, ink)));
         };
         let along = |wall: Id, s: &WallSweep, ink: Color32, halo: bool| {
             for line in sweep_ends::plan_lines(m, wall, s) {
@@ -320,15 +357,9 @@ impl BimApp {
         };
         if let Some((wall, s)) = self.sweep_in_hand().and_then(|(wall, i)| Some((wall, m.wall(wall)?.sweeps.get(i)?))) {
             along(wall, s, pal().accent, false);
-            if matches!(self.tool, Tool::SweepWalls { .. })
-                && !self.passive
-                && let Some((other, _)) = self.orbit.sweep_edit.under
-                && let Some((height, has)) = on_wall(m, (wall, s), other)
-            {
-                let there = WallSweep { height, start_offset: 0.0, end_offset: 0.0, ..s.clone() };
-                let own = has.and_then(|i| m.wall(other)?.sweeps.get(i));
+            if let Some((other, there, off)) = self.sweep_walls_aim().filter(|_| !self.passive) {
                 let colors = crate::style::canvas_pal();
-                along(other, own.unwrap_or(&there), if own.is_some() { colors.error } else { colors.hover }, true);
+                along(other, &there, if off { colors.error } else { colors.hover }, true);
             }
         }
         for line in self.fascia_lines_picked() {
@@ -388,6 +419,12 @@ impl BimApp {
             };
             return;
         };
+        if self.orbit.sweep_edit.away {
+            let text =
+                t("The sweep runs on the other side of this wall: click the wall in a view of that side, in a plan or in a 3D view.");
+            self.status = Status { text: text.into(), error: true, folders: Vec::new() };
+            return;
+        }
         let Some((height, has)) = on_wall(m, (wall, &s), other) else { return };
         match has {
             Some(i) => {
@@ -495,6 +532,13 @@ impl BimApp {
             }
         }
         paint_tris(p, &sweeps::preview(m, wall, &shown), screen, tint);
+        // Where a click of Add/Remove Walls would run it, or in the error colour what it would take off; a plan has its own.
+        if let Some((other, there, off)) = self.sweep_walls_aim().filter(|_| sight.is_some() && !self.passive) {
+            let colors = crate::style::canvas_pal();
+            let ink = if off { colors.error } else { colors.hover };
+            let tint = Color32::from_rgba_unmultiplied(ink.r(), ink.g(), ink.b(), 190);
+            paint_tris(p, &sweeps::preview(m, other, &there), screen, tint);
+        }
         // The end grips, and while one is dragged the end where it would stand, with its offset from the wall's end.
         let o = &self.orbit.sweep_edit;
         for g in sight.map_or_else(Vec::new, |sight| self.sweep_grips(m, sight)) {
@@ -552,6 +596,15 @@ fn on_wall(m: &Model, (wall, s): (Id, &WallSweep), other: Id) -> Option<(f64, Op
     let ow = m.wall(other)?;
     let height = m.base_z(m.wall(wall)?) + s.height - m.base_z(ow);
     Some((height, ow.sweeps.iter().position(|o| same_sweep(o, s) && (o.height - height).abs() <= TOL)))
+}
+
+/// Whether a section or an elevation, by its `sight`, looks at the other side of wall `wall` at `q` than its face `face`.
+fn faces_away(m: &Model, wall: Id, face: SweepFace, q: P3, sight: &Sight) -> bool {
+    let Some(w) = m.wall(wall).filter(|_| sight.is_cut()) else { return false };
+    let axis = bimcraft_core::walls::Axis::of(w);
+    let left = axis.tangent(axis.project(P2(q[0], q[1])).0).perp();
+    // The exterior is on the wall's left.
+    sight.faces(if face == SweepFace::Exterior { left * -1.0 } else { left })
 }
 
 /// The model height a Wall: Sweep aim's params put the sweep at.
