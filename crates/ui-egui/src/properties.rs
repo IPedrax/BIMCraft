@@ -82,6 +82,8 @@ enum Kind {
     PaperPoint,
     /// A length on paper, held in mm: in inches in a project of feet and inches.
     Paper,
+    /// The same, or nothing, which its hint names when blank: typed, or cleared.
+    PaperOr(&'static str),
     /// A mass's top outline: corners as `x, y`, parted by `;`, or blank for none.
     Outline,
     Flag,
@@ -221,6 +223,15 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // A railing's newel at the foot, its drop below landings and what it closes at the top are of one along a stair.
+        (_, "newel_seat" | "landing_drop") => !e["landing_drop"].is_null(),
+        (_, "close_top") => !e["close_top"].is_null(),
+        // A note's columns have a gap and a height once there are two.
+        (_, "column_gap") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0),
+        // Nor has one that doesn't carry on in another a height.
+        (_, "column_height") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0) || e["shows"].is_string(),
+        // One that carries another's text on has none of its own to type.
+        (_, "text") if e["category"] == "text" => e["continues"].is_null(),
         // An annotation crop is of a cropped view.
         (_, k) if k.starts_with("annotation_crop.") => crops(e),
         // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
@@ -541,6 +552,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Text", "replace", msg!("Replace With Text"), Text),
             ("Other", "equality", msg!("Equality Display"), Flag),
             ("Other", "auto_text_outside", msg!("Move Narrow Text Outside"), Flag),
+            ("Other", "steps", msg!("Show Steps"), Flag),
             ("Other", "kind", "Kind", Shown),
             ("Other", "orient", msg!("Orientation"), Shown),
             ("Other", "at", msg!("Line Through"), Point),
@@ -548,6 +560,12 @@ fn rows(category: &str) -> &'static [Row] {
         "text" => &[
             ("Text", "text", "Text", Text),
             ("Text", "override_format", msg!("Override Formatting"), Flag),
+            ("Text", "line_spacing", msg!("Line Spacing"), NumberOr(msg!("By Type"))),
+            ("Text", "paragraph_spacing", msg!("Paragraph Spacing"), PaperOr(msg!("By Type"))),
+            ("Dimensions", "width", msg!("Column Width"), PaperOr(msg!("As written"))),
+            ("Dimensions", "columns", msg!("Columns"), NumberOr("1")),
+            ("Dimensions", "column_gap", msg!("Column Gap"), PaperOr(msg!("Automatic"))),
+            ("Dimensions", "column_height", msg!("Column Height"), PaperOr(msg!("Even columns"))),
             ("Other", "angle", "Rotation", Angle),
             ("Other", "at", "Location", Point),
         ],
@@ -852,6 +870,14 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "base_offset", "Base Offset", Length),
             ("Constraints", "host", "Host", Link),
             ("Constraints", "side", msg!("Side"), Shown),
+            (
+                "Constraints",
+                "newel_seat",
+                msg!("Starting Newel Stands On"),
+                Choice(&[("floor", msg!("Floor")), ("tread", msg!("First Tread"))]),
+            ),
+            ("Constraints", "landing_drop", msg!("Newel Drop Below Landings"), Length),
+            ("Constraints", "close_top", msg!("Closes the Top Floor's Opening"), Flag),
             ("Constraints", "flip", msg!("Flipped"), Flag),
             ("Dimensions", "height", "Height", LengthShown),
         ],
@@ -1142,6 +1168,11 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
             (C, "nosing", msg!("Nosing Length")),
             (C, "stringer_width", msg!("Stringer Width")),
             (C, "stringer_depth", msg!("Stringer Depth")),
+            (C, "stringer_web", msg!("Channel Web Thickness")),
+            (C, "stringer_flange", msg!("Channel Flange Thickness")),
+            (C, "pan", msg!("Pan Thickness")),
+            (F, "strip_width", msg!("Strip Width")),
+            (F, "strip_setback", msg!("Strip Setback from Front Edge")),
             (C, "nosing_return", msg!("Tread Return")),
             (C, "nosing_cove", msg!("Cove Under Nosing")),
             (C, "carriage_width", msg!("Middle Stringer Width")),
@@ -1196,6 +1227,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "viewport" => Icon::PlaceView,
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
+        "soffit" => Icon::Soffit,
         "fascia" => Icon::Fascia,
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,
@@ -1620,7 +1652,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             _ => String::new(),
         },
         Length | LengthIf | Height | Limit(_) | CloudArc | Point => each(&length),
-        Paper => each(&|x| paper_text(f.units, x)),
+        Paper | PaperOr(_) => each(&|x| paper_text(f.units, x)),
         LengthShown => each(&read_length),
         MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
@@ -1684,7 +1716,8 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Paper => paper_parsed(s, units).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a length", &[s.trim()])),
-        Limit(_) if s.trim().is_empty() => Ok(Value::Null),
+        Limit(_) | PaperOr(_) if s.trim().is_empty() => Ok(Value::Null),
+        PaperOr(_) => parse(Paper, s, units),
         CloudArc if s.trim().is_empty() => Ok(json!(bimcraft_core::revisions::PAPER)),
         CloudArc => length(s).map(|x| json!(x)),
         Limit(_) => length(s).map(|x| json!(x)),
@@ -1833,9 +1866,13 @@ fn named_together(m: &Model, ids: &[Id], category: &'static str) -> &'static str
     }
 }
 
-/// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
+/// Element `id` as a link, by its category and its id, a stair, a ramp or a railing by its mark or its type: whether it was
+/// clicked, to select it.
 pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
-    let text = format!("{} {id}", lang::element_category(model, id, false));
+    let text = match model.elements.get(id) {
+        Some(Element::Stair(_) | Element::Ramp(_) | Element::Railing(_)) => crate::guardcheck::named(model, id),
+        _ => format!("{} {id}", lang::element_category(model, id, false)),
+    };
     let r = ui.link(&text);
     // egui's selectable text gives the link's node a label's role: a link's again, for screen readers.
     r.widget_info(|| WidgetInfo::labeled(Role::Link, true, &text));
@@ -1918,6 +1955,9 @@ impl OriginalLength {
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
 const LAYERED: [&str; 7] = ["wall", "floor", "hardscape", "roof", "ceiling", "ramp", "toposolid"];
+
+/// The categories whose elements are of one material and cut others by its priority.
+const WHOLE: [&str; 5] = ["column", "structuralcolumn", "footing", "stripfooting", "beam"];
 
 /// What a layer does, as the layer editor names it.
 const FUNCTIONS: [(Function, &str); 5] = [
@@ -2881,6 +2921,14 @@ impl TypeDialog {
                 m.types.downspout.get(&name).or_else(|| m.types.downspout.values().next()).map(|t| (t.round, t.material.clone()))
             }
             "gutter" => Some((false, m.types.gutter.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
+            "column" | "structuralcolumn" | "footing" => {
+                let types = match category {
+                    "column" => &m.types.column,
+                    "footing" => &m.types.footing,
+                    _ => &m.types.structural_column,
+                };
+                Some(types.get(&name).map(|t| (t.round, t.material.clone())).unwrap_or_default())
+            }
             _ => shape,
         };
         let fascia_profile = match category {
@@ -2941,6 +2989,12 @@ impl TypeDialog {
             railing_rows: railing.as_ref().map(|t| crate::railingtype::RailingRows::new(m, t)),
             railing,
         }
+    }
+
+    /// Layer `k` made of `material` (in tests, as its list would set it).
+    #[cfg(test)]
+    pub(crate) fn set_layer_material(&mut self, k: usize, material: &str) {
+        self.layers[k].1 = material.into();
     }
 
     /// What a stair type is built as, as the core names it (in tests, as the drop-down would set it).
@@ -4048,10 +4102,12 @@ impl BimApp {
         let mut cancel = false;
         let mut phase_changed = false;
 
+        // As Type Properties, it says how strong each material is while the project goes by priorities.
+        let strong = model.material_priorities;
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
         let modal = Modal::new(UiId::unique(("floor-instance-composition-window", id)), t("Instance Floor Composition"))
             .icon(Icon::Floor)
-            .width(560.0)
+            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(RichText::new(tf("Floor ID: {}", &[&id.to_string()])).strong());
@@ -4111,11 +4167,16 @@ impl BimApp {
                     // one cell, so every control in a row stands on the same line.
                     let last = layers.len().saturating_sub(1);
                     ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                        egui::Grid::new(("instance-floor-layers", id)).num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(
-                            ui,
-                            |ui| {
+                        egui::Grid::new(("instance-floor-layers", id))
+                            .num_columns(if strong { 6 } else { 5 })
+                            .striped(true)
+                            .spacing(vec2(8.0, 4.0))
+                            .show(ui, |ui| {
                                 let function = ui.label(RichText::new(t("Function")).color(pal().muted));
                                 let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                                if strong {
+                                    ui.label(RichText::new(t("Priority")).color(pal().muted));
+                                }
                                 let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
                                 ui.label(RichText::new(t("Demolish")).color(pal().muted));
                                 ui.label("");
@@ -4158,6 +4219,9 @@ impl BimApp {
                                                 }
                                             });
                                         c.response.labelled_by(material.id);
+                                        if strong {
+                                            typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
+                                        }
                                         ui.add_sized(
                                             [70.0, 20.0],
                                             egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
@@ -4198,8 +4262,7 @@ impl BimApp {
                                     }
                                     ui.end_row();
                                 }
-                            },
-                        );
+                            });
                     });
                     if (remove.is_some() || move_up.is_some() || move_down.is_some())
                         && composition_act_once(ui.ctx(), "floor-composition-acted", id)
@@ -4958,6 +5021,7 @@ impl BimApp {
         }
         let mut picked = None;
         let mut picked_legend: Option<(String, String)> = None;
+        let mut more = false;
         // A component's list holds every family's types, more than a window has room for (issue 64): it scrolls, as tall as
         // the room on the selector's roomier side.
         let window = ui.ctx().content_rect();
@@ -5020,7 +5084,17 @@ impl BimApp {
                     }
                 }
             });
+            // The library has more railings than a project starts with.
+            if category == "railing" {
+                ui.separator();
+                let row = egui::Button::selectable(false, (t("More Types…"), egui::Atom::grow()));
+                let tip = t("Bring in ready-made railings from BIMCraft's library: guards with handrails, wall handrails, pipe rails");
+                more = ui.add_sized(vec2(ui.available_width(), 22.0), row).on_hover_text(tip).clicked();
+            }
         });
+        if more {
+            self.open_library(ui.ctx(), Some("railing"), crate::asset_manager::Back::Stay);
+        }
         if let Some((cat, chosen)) = picked_legend {
             for id in self.palette_ids() {
                 let same = match model.elements.get(id) {
@@ -5260,6 +5334,11 @@ impl BimApp {
                         continue;
                     }
                     if ids.len() == 1 && !relevant(&first, key) {
+                        continue;
+                    }
+                    // Show Steps is for a dimension along a stair's steps, which the core tells: no other has steps to count.
+                    let counts = |id: &Id| matches!(model.elements.get(id), Some(Element::Dimension(d)) if bimcraft_core::stairs::measure::countable(model, d));
+                    if key == "steps" && first["category"] == "dimension" && !ids.iter().all(counts) {
                         continue;
                     }
                     // On a sheet and in a drafting view there is no model to be in front of.
@@ -5680,12 +5759,12 @@ impl BimApp {
                                 change = Some((key, Ok(json!(font))));
                             }
                         }
-                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | Outline | Height | Limit(_)
-                        | NumberOr(_) | CloudArc => {
+                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | PaperOr(_) | Outline | Height
+                        | Limit(_) | NumberOr(_) | CloudArc => {
                             // Blank across a selection may be values that differ, not nothing.
                             let paper_arc = crate::revisions::paper_arc(model);
                             let hint = match kind {
-                                Limit(hint) | NumberOr(hint) if ids.len() == 1 => t(hint),
+                                Limit(hint) | NumberOr(hint) | PaperOr(hint) if ids.len() == 1 => t(hint),
                                 CloudArc if ids.len() == 1 => paper_arc.as_str(),
                                 _ => "",
                             };
@@ -7179,6 +7258,10 @@ impl BimApp {
         let mut edit_framing_type: Option<String> = None;
         // A framing type's dialog is wider: its picture stands beside the list.
         let side = if d.framing.is_some() { FRAMING_PICTURE + 16.0 } else { 0.0 };
+        // With priorities on, a type of layers says how strong each one's material is, in a column of its own.
+        let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
+        let strong = Some(&*model).filter(|m| m.material_priorities);
+        let column = if layered && strong.is_some() { typeprops::PRIORITY } else { 0.0 };
         let title = match d.category {
             "framingsystem" => t("Framing System Type"),
             "framing" if d.back.is_some() => t("Framing Rule"),
@@ -7187,13 +7270,12 @@ impl BimApp {
         let mut edit_railing = false;
         let mut contour_display = false;
         let mut routing_prefs = false;
-        let r = Modal::new(UiId::unique("type-properties"), title).icon(crate::icons::Icon::TypeProperties).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("type-properties"), title).icon(crate::icons::Icon::TypeProperties).width(typeprops::WIDTH + side + column).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
                 asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 let materials: Vec<String> = model.materials.keys().cloned().collect();
-                let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
                 let round = d.shape.as_ref().is_some_and(|(round, _)| *round);
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 // A mullion's Construction (its Profile) comes first, as in Revit.
@@ -7356,7 +7438,13 @@ impl BimApp {
                                 tb.pick(t("Material"), &mut shown, &options);
                                 *material = if shown == roofs { String::new() } else { shown };
                             }
-                            ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
+                            ("Materials and Finishes", Some((_, material))) => {
+                                tb.pick(t("Material"), material, &materials);
+                                if let Some(m) = strong.filter(|_| WHOLE.contains(&d.category)) {
+                                    let none = bimcraft_core::priority::CARRIES;
+                                    tb.row(t("Intersection Priority"), |ui, _| typeprops::priority_label(ui, m, material, none));
+                                }
+                            }
                             _ => {}
                         }
                         if let Some(room) = &mut d.room {
@@ -7459,7 +7547,7 @@ impl BimApp {
                                 .as_ref()
                                 .and_then(|(now, _)| model.types.framing.get(now.as_str()).map(|f| f.depth).or_else(|| bimcraft_core::framing::preset(&model, now).map(|f| f.depth)))
                                 .map(|depth| model.units.length(depth));
-                            tb.full(|ui| layer_editor(ui, &mut d.layers, model.units, &materials, (out, inward), (variable, framed), lock.as_deref()));
+                            tb.full(|ui| layer_editor(ui, &mut d.layers, model.units, (&materials, strong), (out, inward), (variable, framed), lock.as_deref()));
                         }
                     }
                     if let Some(ramp) = &mut d.ramp {
@@ -7691,13 +7779,14 @@ impl BimApp {
 
 /// A type's layers, exterior or top first: what each does, what it's made of (from the library),
 /// how thick; with `variable` (a floor's or a roof's), which one takes up a shaped top's falls; with `framed` (a wall's, a floor's
-/// or a roof's), which structure layer the framing members stand in; a new one on the outside, or on top, and each moved, or
+/// or a roof's), which structure layer the framing members stand in; in a project that goes by priorities, how strong each one's
+/// material is, to read; a new one on the outside, or on top, and each moved, or
 /// taken away.
 fn layer_editor(
     ui: &mut Ui,
     layers: &mut Vec<LayerRow>,
     units: Units,
-    materials: &[String],
+    (materials, strong): (&[String], Option<&Model>),
     (out, inward): (&str, &str),
     (variable, framed): (bool, bool),
     lock: Option<&str>,
@@ -7728,15 +7817,20 @@ fn layer_editor(
         tools += check(t("Framed"));
     }
     let thickness = (measure(t("Thickness")) + 2.0).clamp(72.0, 100.0);
-    let separate = width - tools < 216.0 + thickness + 2.0 * gap;
-    let pickers = (width - (if separate { 0.0 } else { tools }) - thickness - 2.0 * gap).max(0.0);
+    let column = if strong.is_some() { typeprops::PRIORITY } else { 0.0 };
+    let separate = width - tools < 216.0 + thickness + column + 2.0 * gap;
+    let pickers = (width - (if separate { 0.0 } else { tools }) - thickness - column - 2.0 * gap).max(0.0);
     let function = (pickers * 0.46).round().min(160.0);
     let material = pickers - function;
     ui.spacing_mut().item_spacing.x = gap;
     let (function_label, material_label, thickness_label) = ui
         .horizontal(|ui| {
             let heading = |ui: &mut Ui, text: &str, width| typeprops::column_label(ui, width, RichText::new(text).color(pal().muted)).id;
-            (heading(ui, t("Function"), function), heading(ui, t("Material"), material), heading(ui, t("Thickness"), thickness))
+            let (function, material) = (heading(ui, t("Function"), function), heading(ui, t("Material"), material));
+            if strong.is_some() {
+                heading(ui, t("Priority"), column - gap);
+            }
+            (function, material, heading(ui, t("Thickness"), thickness))
         })
         .inner;
     let last = layers.len().saturating_sub(1);
@@ -7804,6 +7898,12 @@ fn layer_editor(
                 });
                 c.response.labelled_by(material_label).on_hover_text(if mat.is_empty() { none } else { mat.as_str() });
             });
+            if let Some(m) = strong {
+                ui.allocate_ui(vec2(column - gap, height), |ui| {
+                    ui.set_width(column - gap);
+                    typeprops::priority_label(ui, m, mat, bimcraft_core::priority::UNSET);
+                });
+            }
             // The layer a framing type's members stand in is as thick as its depth: shown, not typed.
             let size = vec2(thickness, height);
             match lock.filter(|_| *holds && *f == Function::Structure) {

@@ -401,7 +401,7 @@ pub fn check(m: &Model, t: &Takeoff) -> Result<(), String> {
 }
 
 /// The layers of a wall, a floor, a roof or a ceiling, and its type's name.
-fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, std::borrow::Cow<'a, [Layer]>)> {
+pub(crate) fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, std::borrow::Cow<'a, [Layer]>)> {
     match e {
         Element::Wall(w) => m.types.wall.get(&w.type_name).map(|_| ("wall", w.type_name.as_str(), m.wall_layers_at(w, None))), // no view: the last phase
         Element::Floor(f) => m.types.floor.get(&f.type_name).map(|_| ("floor", f.type_name.as_str(), m.floor_layers_at(f, None))), // no view: the last phase's composition
@@ -412,6 +412,15 @@ fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str,
             m.types.ceiling.get(&c.type_name).map(|t| ("ceiling", c.type_name.as_str(), std::borrow::Cow::Borrowed(&t.layers[..])))
         }
         _ => None,
+    }
+}
+
+/// The area `layer` has through its thickness, mm², of its element's net area and what priority changes its volume by, mm³: the
+/// area that times its thickness is what stands of it. A layer of no thickness keeps the element's.
+pub(crate) fn layer_area(net: f64, layer: &Layer, change: Option<f64>) -> f64 {
+    match change.filter(|_| layer.thickness > 0.0) {
+        Some(change) => (net + change / layer.thickness).max(0.0),
+        None => net,
     }
 }
 
@@ -547,8 +556,9 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
             sum.note = Some("no layers");
             sum.ids.insert(*id);
         }
-        let area_m2 = area.net / 1e6;
-        for layer in layers.iter() {
+        // What each layer holds of the places the element shares, where elements cut each other by material.
+        let changes = crate::view3d::weave::changes(m, *id);
+        for (k, layer) in layers.iter().enumerate() {
             // A floor layer marked demolished in the last phase's composition is work coming
             // down, not material standing: it is not counted here, and its recorded state is
             // what distinguishes demolition from a modelling correction.
@@ -559,6 +569,7 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                 warnings.insert(format!("{id}: a layer of {cat} type `{type_name}` has no material (`layer_without_material`)"));
                 continue;
             }
+            let area_m2 = layer_area(area.net, layer, changes.get(&Some(k)).copied()) / 1e6;
             let mass = m.materials.get(&layer.material).map(|mat| Mass { density: mat.density, per_area: mat.mass_per_m2 });
             let volume_m3 = area_m2 * (layer.thickness / 1000.0);
             let kg = match mass.filter(Mass::known) {

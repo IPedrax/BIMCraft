@@ -48,7 +48,10 @@ fn a_new_project_has_all_of_it_and_listing_changes_nothing() {
         let library = r["library"].as_object().unwrap();
         for (category, items) in library {
             for i in items.as_array().unwrap() {
-                assert_eq!(i["have"], "same", "{language:?} {category}: {i}");
+                let name = i["name"].as_str().unwrap();
+                // Offered, and not in every new project.
+                let more = crate::railings::starters::TYPES.contains(&name) || name == crate::railings::starters::PERFORATED_METAL;
+                assert_eq!(i["have"], if more { "no" } else { "same" }, "{language:?} {category}: {i}");
             }
         }
         assert!(!library.contains_key("title_block"), "title blocks have a library of their own");

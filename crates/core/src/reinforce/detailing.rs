@@ -472,7 +472,10 @@ impl Norm {
     pub(super) fn lb_rqd(&self, d: f64, grade: &str, good: bool) -> Result<f64, String> {
         let b = self.rules.bond.as_ref().ok_or("bond")?;
         let (fck, fyk) = self.fck.zip(self.fyk).ok_or("fck")?;
-        let surface = b.grades.get(grade).map_or("ribbed", String::as_str);
+        // A grade as the code writes it, else as a user may, as a `check` names its standard: `ca-60` and `CA 60` are `CA-60`.
+        let key = crate::reinforce::plain(grade);
+        let loose = || b.grades.iter().find(|(g, _)| crate::reinforce::plain(g) == key).map(|(_, s)| s);
+        let surface = b.grades.get(grade).or_else(loose).map_or("ribbed", String::as_str);
         let eta1 = *b.surface.get(surface).ok_or("surface")?;
         let l = &b.large;
         let eta2 = if d > l.over + EPS || (l.inclusive && d >= l.over - EPS) { (l.of - d) / l.per } else { 1.0 };
