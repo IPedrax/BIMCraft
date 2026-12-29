@@ -3915,6 +3915,26 @@ fn hostile_params_never_panic_or_break_the_model() {
     assert_eq!(s.model.check(), Ok(()));
 }
 
+// On a 4 m chord a 359° wall has 720 pieces. Resolving their layer priorities dominates the command
+// sweep even without parts. Exercise the full bend here and the same lean with priorities in the sweep.
+#[test]
+fn a_wall_leaning_at_sixty_degrees_keeps_its_parts_around_a_nearly_full_circle() {
+    let mut s = Session::new();
+    assert!(!s.model.material_priorities);
+    let wall =
+        run(&mut s, "wall", json!({"points": [[20000, 20000], [24000, 20000]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "create_parts", json!({"id": wall}));
+    let parts = s.model.parts_of(wall);
+    assert_eq!(parts.len(), 4);
+    run(&mut s, "part", json!({"id": parts[0], "excluded": true}));
+    run(&mut s, "modify", json!({"id": wall, "slant": 60, "arc": 359}));
+    let w = s.model.wall(wall).unwrap();
+    assert_eq!((w.slant, w.arc), (60.0, 359.0));
+    assert_eq!(s.model.parts_of(wall), parts);
+    assert_eq!(s.model.check(), Ok(()));
+    draw_plans(&s.model);
+}
+
 /// Draws every level's plan and ceiling plan, and every section and elevation, at the smallest size, which builds all that
 /// they hold; and works out every part from its host as the command left it.
 fn draw_plans(m: &Model) {

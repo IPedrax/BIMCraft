@@ -929,7 +929,8 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> Vec<(&'static str, Value)> {
         ("modify", json!({"id": wall, "type": "Generic - 200mm"})),
         ("modify", json!({"id": wall, "type": "Curtain Wall"})),
         ("modify", json!({"id": wall, "height": 1e-300, "slant": 60})),
-        ("modify", json!({"id": wall, "slant": 60, "arc": 359})),
+        // A quarter turn with material priorities on. The nearly full circle has its own test in tests.rs.
+        ("modify", json!({"id": wall, "slant": 60, "arc": 90})),
         ("modify", json!({"id": wall, "arc": 1e-12, "height": 1e8})),
         (
             "type",
