@@ -114,14 +114,22 @@ fn two_fingers_zoom_where_the_user_says_and_a_wheel_always_does() {
 #[test]
 fn a_smoothed_wheel_on_a_mac_zooms() {
     let mut h = plan();
-    window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(0.0, 20.0)));
-    lifted(&mut h);
-    let at = h.state().screen(P);
-    window(&mut h, vec![Event::PointerMoved(at)]);
-    let before = stand(&h);
-    let (unit, delta, source) = (MouseWheelUnit::Point, vec2(0.0, 20.0), MouseWheelSource::Trackpad);
-    window(&mut h, vec![Event::MouseWheel { unit, delta, phase: TouchPhase::Move, modifiers: Modifiers::NONE, source }]);
-    zoomed(before, stand(&h));
+    for left in [false, true] {
+        window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(0.0, 20.0)));
+        if left {
+            // The window lost the gesture before it ended.
+            window(&mut h, vec![Event::WindowFocused(false)]);
+            window(&mut h, vec![Event::WindowFocused(true)]);
+        } else {
+            lifted(&mut h);
+        }
+        let at = h.state().screen(P);
+        window(&mut h, vec![Event::PointerMoved(at)]);
+        let before = stand(&h);
+        let (unit, delta, source) = (MouseWheelUnit::Point, vec2(0.0, 20.0), MouseWheelSource::Trackpad);
+        window(&mut h, vec![Event::MouseWheel { unit, delta, phase: TouchPhase::Move, modifiers: Modifiers::NONE, source }]);
+        zoomed(before, stand(&h));
+    }
 }
 
 #[test]
