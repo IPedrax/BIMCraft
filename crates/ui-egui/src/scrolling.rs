@@ -4,11 +4,10 @@
 //! (#459). The user may have two fingers zoom instead ([`TwoFingers`], Settings > Mouse and Trackpad).
 //!
 //! A scroll is fingers' only where the system says so, never by the size of its step, which a free-spinning wheel's shares: macOS
-//! names what scrolled (a Magic Mouse is fingers too), Wayland counts a wheel's notches and gives fingers in points, and Windows is
-//! asked for its precision touchpads' own reports ([`watch`]). X11, and a Windows trackpad that isn't a precision one, give both as
-//! a wheel's: there two fingers zoom.
+//! names what scrolled (a Magic Mouse is fingers too), and Wayland counts a wheel's notches and gives fingers in points. X11 and
+//! Windows give both as a wheel's: there two fingers zoom.
 use bimcraft_i18n::msg;
-use egui::{Context, Event, Id, MouseWheelSource, MouseWheelUnit, PointerButton, Ui, Vec2};
+use egui::{Context, Event, Id, MouseWheelSource, MouseWheelUnit, PointerButton, TouchPhase, Ui, Vec2};
 
 /// What two fingers on a trackpad do over a view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,92 +41,14 @@ impl TwoFingers {
     }
 }
 
-/// What a scroll that came as a wheel's was, as far as Windows' other messages tell.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Scroll {
-    #[default]
-    Wheel,
-    Fingers,
-    /// Fingers' too, with Ctrl: how Windows gives a pinch, though no key is down.
-    Pinch,
-}
-
-/// Tells a trackpad's scrolls from a wheel's by the messages round them, their times in milliseconds, which wrap. In doubt it is a
-/// wheel's.
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Sorter {
-    touchpad: Option<u32>,
-    mouse: Option<u32>,
-    /// The last scroll of fingers, which runs on for a while once they are lifted.
-    fingers: Option<u32>,
-}
-
-/// How long after a message another still belongs with it.
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-const TOGETHER: u32 = 100;
-
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-impl Sorter {
-    /// Fingers are on the trackpad.
-    pub(crate) fn touchpad(&mut self, time: u32) {
-        self.touchpad = Some(time);
-    }
-
-    /// A mouse turned its wheel.
-    pub(crate) fn mouse(&mut self, time: u32) {
-        self.mouse = Some(time);
-    }
-
-    /// A scroll: what it was. A mouse that says it turned its wheel did, though a palm rests on the trackpad.
-    pub(crate) fn scroll(&mut self, time: u32, ctrl: bool) -> Scroll {
-        let near = |at: Option<u32>| at.is_some_and(|at| time.wrapping_sub(at) <= TOGETHER);
-        if near(self.mouse) || !(near(self.touchpad) || near(self.fingers)) {
-            self.fingers = None;
-            return Scroll::Wheel;
-        }
-        self.fingers = Some(time);
-        if ctrl { Scroll::Pinch } else { Scroll::Fingers }
-    }
-}
-
-/// What the last scroll was, as [`watch`] sorted it.
-#[cfg(windows)]
-static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-
-/// Has a window's event loop, about to be made, say which scrolls are a trackpad's. Only Windows needs asking.
-pub fn watch<T: 'static>(builder: &mut egui_winit::winit::event_loop::EventLoopBuilder<T>) {
-    #[cfg(windows)]
-    {
-        use egui_winit::windows_scroll::{Seen, watch};
-        let mut sorter = Sorter::default();
-        watch(builder, move |seen| match seen {
-            Seen::Touchpad(time) => sorter.touchpad(time),
-            Seen::Mouse(time) => sorter.mouse(time),
-            Seen::Scroll { time, ctrl } => LAST.store(sorter.scroll(time, ctrl) as u8, std::sync::atomic::Ordering::Relaxed),
-        });
-    }
-    #[cfg(not(windows))]
-    let _ = builder;
-}
-
-/// What the system said the last scroll was, where it comes as a wheel's.
-pub(crate) fn last() -> Scroll {
-    #[cfg(windows)]
-    match LAST.load(std::sync::atomic::Ordering::Relaxed) {
-        1 => return Scroll::Fingers,
-        2 => return Scroll::Pinch,
-        _ => {}
-    }
-    Scroll::Wheel
-}
-
 /// What the window and its views tell each other between frames, kept by egui: a view is drawn far from the window's input.
 #[derive(Clone, Copy, Debug, Default)]
 struct Hand {
     two: TwoFingers,
     /// The last scroll came from fingers on a trackpad.
     fingers: bool,
+    /// Fingers are on the trackpad, scrolling (macOS).
+    touching: bool,
     /// The pointer was over a flat view last frame.
     over: bool,
     /// The pointer was over a 3D view last frame.
@@ -151,29 +72,34 @@ pub(crate) fn give(ctx: &Context, two: TwoFingers) {
     hand(ctx, |h| h.two = two);
 }
 
-/// Whether a scroll is fingers': macOS names what scrolled; elsewhere only Wayland gives points, for fingers, and notches for a
-/// wheel; and notches are as the system `said`.
-fn by_fingers(source: MouseWheelSource, unit: MouseWheelUnit, said: Scroll) -> bool {
+/// Whether this system tells a trackpad from a mouse's wheel, as far as is known before either scrolls.
+pub(crate) fn told() -> bool {
+    cfg!(not(windows)) && (cfg!(target_os = "macos") || std::env::var_os("WAYLAND_DISPLAY").is_some())
+}
+
+/// Whether a scroll is fingers'. macOS names what scrolled, but calls a wheel with a driver that smooths it a trackpad too: only
+/// fingers' has a beginning, so it is theirs when it is part of a gesture that began (`touching`). Elsewhere only Wayland gives
+/// points, for fingers, and notches for a wheel.
+fn by_fingers(source: MouseWheelSource, unit: MouseWheelUnit, touching: bool) -> bool {
     match source {
-        MouseWheelSource::Trackpad | MouseWheelSource::Momentum => true,
+        MouseWheelSource::Trackpad => touching,
+        MouseWheelSource::Momentum => true,
         MouseWheelSource::Wheel => false,
-        MouseWheelSource::Unknown => unit == MouseWheelUnit::Point || said != Scroll::Wheel,
+        MouseWheelSource::Unknown => unit == MouseWheelUnit::Point,
     }
 }
 
-/// A frame's `events` from the window, before egui has them, their scrolls what the system `said`: notes what scrolled, and makes
+/// A frame's `events` from the window, before egui has them: notes what scrolled, and makes
 /// Alt and the primary button over a flat view the middle button until it comes up, so every tool there takes it as that one.
 /// Shift is still held for a 3D view, which asks the keyboard and not the scroll.
-pub(crate) fn take(ctx: &Context, events: &mut [Event], said: Scroll) {
+pub(crate) fn take(ctx: &Context, events: &mut [Event]) {
     hand(ctx, |h| {
         for event in events {
             match event {
-                Event::MouseWheel { source, unit, modifiers, .. } => {
-                    h.fingers = by_fingers(*source, *unit, said);
-                    // egui zooms by a scroll with Ctrl held.
-                    if h.fingers && said == Scroll::Pinch {
-                        (modifiers.ctrl, modifiers.command) = (true, true);
-                    }
+                Event::MouseWheel { source, unit, phase, modifiers, .. } => {
+                    h.touching |= *phase == TouchPhase::Start;
+                    h.fingers = by_fingers(*source, *unit, h.touching);
+                    h.touching &= !matches!(phase, TouchPhase::End | TouchPhase::Cancel);
                     // egui makes Shift and a scroll sideways, both ways in one: fingers that orbit need the two.
                     if h.over_3d && h.pans() {
                         modifiers.shift = false;

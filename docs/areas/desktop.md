@@ -526,11 +526,10 @@ section, an elevation, a sheet, a drafting view, a family's plan and elevations)
 button as the window's events come in (`scrolling::take`), so every tool there takes it as that one. Settings > Mouse and
 Trackpad says whether two fingers pan or zoom (`TwoFingers`); a wheel zooms whatever it says. A scroll is fingers' only where
 the system says so, never by the size of its step, which a free-spinning wheel's shares: macOS names what scrolled; Wayland
-gives fingers in points and a wheel in notches (a compositor may give a free-spinning wheel's part notches as points); and
-Windows gives both as a wheel's messages, so `scrolling::watch` has the event loop read raw input too
-(`vendor/egui-winit/src/windows_scroll.rs`, which changes no message): a precision touchpad's reports, and a mouse's wheel,
-which `Sorter` sets against each scroll, a wheel's in doubt. X11 and other Windows trackpads can't be told, so there two fingers
-zoom.
+gives fingers in points and a wheel in notches (a compositor may give a free-spinning wheel's part notches as points); and X11 and
+Windows give both as a wheel's, so there two fingers zoom and Settings says so. A Mac's wheel with a driver that smooths it comes
+as a trackpad's, but in no gesture that began, and zooms. Some Linux desktops move the window by Alt and a drag, which the app then
+never sees.
 A primary drag alone never moves the camera: in Modify an uncaptured drag is a
 selection box, as in a plan, adding to the selection with Ctrl held and taking from it with Shift (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly

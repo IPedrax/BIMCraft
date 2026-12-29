@@ -984,6 +984,10 @@ msgstr ""
 msgid "A photo needs a column of its own: Insert Photo Column in a heading's menu adds one."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1141
+msgid "A pinch zooms in every view, and so does a mouse wheel."
+msgstr ""
+
 #: crates/ui-egui/src/plants.rs:935
 msgid "A plant of your own that begins with this one's values, as a cultivar does"
 msgstr ""
@@ -17387,10 +17391,6 @@ msgstr ""
 msgid "In each square"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1141
-msgid "In every view. A pinch always zooms, and so does a mouse wheel."
-msgstr ""
-
 #: crates/ui-egui/src/site/landscape.rs:605
 #: crates/ui-egui/src/site/landscape.rs:631
 msgid "In from the edge"
@@ -24795,7 +24795,7 @@ msgstr "Dipingi (PT): applica un materiale, con la sua texture, alla faccia che 
 msgid "Palettes"
 msgstr "Palette"
 
-#: crates/ui-egui/src/scrolling.rs:27
+#: crates/ui-egui/src/scrolling.rs:26
 msgid "Pan"
 msgstr ""
 
@@ -27437,7 +27437,7 @@ msgstr ""
 msgid "Profiles"
 msgstr ""
 
-#: apps/bimcraft/src/main.rs:494
+#: apps/bimcraft/src/main.rs:493
 #: crates/ui-egui/src/central.rs:392
 #: crates/ui-egui/src/leveltypes.rs:29
 #: crates/ui-egui/src/leveltypes.rs:40
@@ -37720,6 +37720,10 @@ msgstr ""
 msgid "This stair meets every rule of the project's building code."
 msgstr "Questa scala rispetta tutte le regole della normativa del progetto."
 
+#: crates/ui-egui/src/settings.rs:1149
+msgid "This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."
+msgstr ""
+
 #: crates/ui-egui/src/drafting.rs:224
 msgid "This tool needs a plan, a section or the 3D view: open one to use it."
 msgstr ""
@@ -38668,10 +38672,6 @@ msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1134
 msgid "Two fingers on a trackpad"
-msgstr ""
-
-#: crates/ui-egui/src/settings.rs:1149
-msgid "Two fingers zoom where the system doesn't tell a trackpad from a mouse wheel."
 msgstr ""
 
 #: crates/ui-egui/src/welcome.rs:399
@@ -41668,7 +41668,7 @@ msgid "Zoning"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles/creator.rs:126
-#: crates/ui-egui/src/scrolling.rs:28
+#: crates/ui-egui/src/scrolling.rs:27
 msgid "Zoom"
 msgstr "Zoom"
 
@@ -56872,4 +56872,10 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/scrolling.rs:28
 #~ msgid "Zooms (mouse wheel)"
+#~ msgstr ""
+#: crates/ui-egui/src/settings.rs:1141
+#~ msgid "In every view. A pinch always zooms, and so does a mouse wheel."
+#~ msgstr ""
+#: crates/ui-egui/src/settings.rs:1149
+#~ msgid "Two fingers zoom where the system doesn't tell a trackpad from a mouse wheel."
 #~ msgstr ""

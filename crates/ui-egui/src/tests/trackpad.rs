@@ -2,7 +2,7 @@
 //! primary button is the middle button; what two fingers do is the user's (Settings > Mouse and Trackpad).
 
 use super::*;
-use crate::scrolling::{Scroll, Sorter, TwoFingers};
+use crate::scrolling::TwoFingers;
 use crate::style::Profile;
 use egui::{MouseWheelSource, Vec2};
 
@@ -18,8 +18,19 @@ pub(super) fn window(h: &mut Harness<BimApp>, events: Vec<Event>) {
     h.run();
 }
 
-fn scroll(source: MouseWheelSource, unit: MouseWheelUnit, delta: Vec2) -> Event {
-    Event::MouseWheel { unit, delta, phase: TouchPhase::Move, modifiers: Modifiers::NONE, source }
+/// A scroll by `delta`, a trackpad's as a Mac gives it, in a gesture that has begun ([`lifted`] ends it).
+pub(super) fn scroll(source: MouseWheelSource, unit: MouseWheelUnit, delta: Vec2) -> Vec<Event> {
+    let step = |phase, delta| Event::MouseWheel { unit, delta, phase, modifiers: Modifiers::NONE, source };
+    if source != MouseWheelSource::Trackpad {
+        return vec![step(TouchPhase::Move, delta)];
+    }
+    vec![step(TouchPhase::Start, Vec2::ZERO), step(TouchPhase::Move, delta)]
+}
+
+/// The fingers leave the trackpad.
+fn lifted(h: &mut Harness<BimApp>) {
+    let (unit, source) = (MouseWheelUnit::Point, MouseWheelSource::Trackpad);
+    window(h, vec![Event::MouseWheel { unit, delta: Vec2::ZERO, phase: TouchPhase::End, modifiers: Modifiers::NONE, source }]);
 }
 
 /// Where two points of the plan stand on screen.
@@ -55,16 +66,16 @@ fn two_fingers_pan_a_plan_where_the_system_tells_them_from_a_wheel() {
     // A Mac's fingers, their momentum, and Wayland's fingers, which come in points.
     for source in [Trackpad, Momentum, Unknown] {
         let before = stand(&h);
-        window(&mut h, vec![scroll(source, MouseWheelUnit::Point, vec2(30.0, -20.0))]);
+        window(&mut h, scroll(source, MouseWheelUnit::Point, vec2(30.0, -20.0)));
         panned(before, stand(&h), vec2(30.0, -20.0));
-        window(&mut h, vec![scroll(source, MouseWheelUnit::Point, vec2(-30.0, 20.0))]);
+        window(&mut h, scroll(source, MouseWheelUnit::Point, vec2(-30.0, 20.0)));
     }
     // A wheel, on a Mac and everywhere else: it zooms, after fingers too.
     for source in [Wheel, Unknown] {
         let at = h.state().screen(P);
         window(&mut h, vec![Event::PointerMoved(at)]);
         let before = stand(&h);
-        window(&mut h, vec![scroll(source, MouseWheelUnit::Line, vec2(0.0, 1.0))]);
+        window(&mut h, scroll(source, MouseWheelUnit::Line, vec2(0.0, 1.0)));
         zoomed(before, stand(&h));
     }
 }
@@ -83,7 +94,7 @@ fn two_fingers_zoom_where_the_user_says_and_a_wheel_always_does() {
     h.state_mut().two_fingers = TwoFingers::Zoom;
     h.run();
     let before = stand(&h);
-    window(&mut h, vec![scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(0.0, 40.0))]);
+    window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(0.0, 40.0)));
     zoomed(before, stand(&h));
     for two in TwoFingers::ALL {
         h.state_mut().two_fingers = two;
@@ -91,7 +102,7 @@ fn two_fingers_zoom_where_the_user_says_and_a_wheel_always_does() {
         // A whole notch, and a free-spinning wheel's part of one.
         for notch in [1.0, 0.25] {
             let before = stand(&h);
-            window(&mut h, vec![scroll(MouseWheelSource::Unknown, MouseWheelUnit::Line, vec2(0.0, notch))]);
+            window(&mut h, scroll(MouseWheelSource::Unknown, MouseWheelUnit::Line, vec2(0.0, notch)));
             let after = stand(&h);
             assert!((after[0] - before[0]).length() < 0.5, "{two:?}: about the pointer");
             assert!(after[1].x - after[0].x > (before[1].x - before[0].x) * 1.02, "{two:?}: a wheel zooms");
@@ -99,51 +110,18 @@ fn two_fingers_zoom_where_the_user_says_and_a_wheel_always_does() {
     }
 }
 
-/// The frame's events as Windows gives them: every scroll in a wheel's notches, and what it says of them.
-fn windows(h: &mut Harness<BimApp>, mut events: Vec<Event>, said: Scroll) {
-    crate::scrolling::take(&h.ctx, &mut events, said);
-    h.input_mut().events.append(&mut events);
-    h.run();
-}
-
+/// A driver that smooths a wheel gives a Mac precise steps, which come as a trackpad's but belong to no gesture.
 #[test]
-fn fingers_windows_tells_of_pan_and_its_pinch_zooms() {
+fn a_smoothed_wheel_on_a_mac_zooms() {
     let mut h = plan();
-    let notch = |by| vec![scroll(MouseWheelSource::Unknown, MouseWheelUnit::Line, vec2(0.0, by))];
-    let before = stand(&h);
-    windows(&mut h, notch(0.5), Scroll::Fingers);
-    let after = stand(&h);
-    let by = after[0] - before[0];
-    assert!(by.y > 5.0 && by.x.abs() < 0.5, "down: {by:?}");
-    panned(before, after, by);
+    window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(0.0, 20.0)));
+    lifted(&mut h);
     let at = h.state().screen(P);
-    windows(&mut h, vec![Event::PointerMoved(at)], Scroll::Wheel);
-    for said in [Scroll::Pinch, Scroll::Wheel] {
-        let before = stand(&h);
-        windows(&mut h, notch(1.0), said);
-        zoomed(before, stand(&h));
-    }
-}
-
-#[test]
-fn a_scroll_is_fingers_only_with_the_touchpads_word() {
-    let mut s = Sorter::default();
-    assert_eq!(s.scroll(1000, false), Scroll::Wheel, "nothing said of a touchpad");
-    s.touchpad(2000);
-    assert_eq!(s.scroll(2008, false), Scroll::Fingers);
-    assert_eq!(s.scroll(2016, true), Scroll::Pinch);
-    // Lifted: the scroll runs on, each step soon after the last.
-    for time in (2050..3000).step_by(50) {
-        assert_eq!(s.scroll(time, false), Scroll::Fingers, "running on at {time}");
-    }
-    assert_eq!(s.scroll(3200, false), Scroll::Wheel, "a wheel, later");
-    // A palm rests on the touchpad while the mouse's wheel turns.
-    s.touchpad(4000);
-    s.mouse(4001);
-    assert_eq!(s.scroll(4002, false), Scroll::Wheel);
-    // The clock wraps.
-    s.touchpad(u32::MAX - 5);
-    assert_eq!(s.scroll(10, false), Scroll::Fingers);
+    window(&mut h, vec![Event::PointerMoved(at)]);
+    let before = stand(&h);
+    let (unit, delta, source) = (MouseWheelUnit::Point, vec2(0.0, 20.0), MouseWheelSource::Trackpad);
+    window(&mut h, vec![Event::MouseWheel { unit, delta, phase: TouchPhase::Move, modifiers: Modifiers::NONE, source }]);
+    zoomed(before, stand(&h));
 }
 
 #[test]
@@ -232,14 +210,14 @@ fn two_fingers_pan_the_3d_view_and_a_wheel_and_a_pinch_zoom_it() {
     let at = h.state().screen3(face);
     window(&mut h, vec![Event::PointerMoved(at)]);
     let before = h.state().orbit.camera.unwrap();
-    window(&mut h, vec![scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(30.0, -20.0))]);
+    window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(30.0, -20.0)));
     let after = h.state().orbit.camera.unwrap();
     assert_eq!((after.azimuth, after.elevation, after.scale), (before.azimuth, before.elevation, before.scale), "only moved");
     let moved = h.state().screen3(face) - at;
     assert!((moved - vec2(30.0, -20.0)).length() < 1.0, "follows the fingers: {moved:?}");
-    for event in [scroll(MouseWheelSource::Unknown, MouseWheelUnit::Line, vec2(0.0, 1.0)), Event::Zoom(1.2)] {
+    for events in [scroll(MouseWheelSource::Unknown, MouseWheelUnit::Line, vec2(0.0, 1.0)), vec![Event::Zoom(1.2)]] {
         let before = h.state().orbit.camera.unwrap();
-        window(&mut h, vec![event]);
+        window(&mut h, events);
         assert!(h.state().orbit.camera.unwrap().scale > before.scale * 1.05, "closer");
     }
 }
@@ -257,7 +235,7 @@ fn two_fingers_and_alt_with_a_drag_pan_the_other_flat_views() {
         window(&mut h, vec![Event::PointerMoved(c)]);
         let middle = |h: &Harness<BimApp>| h.state().canvas.current_view(id).map(|v| (v.cx * v.scale, v.cy * v.scale)).unwrap();
         let (x, y) = middle(&h);
-        window(&mut h, vec![scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(30.0, -20.0))]);
+        window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(30.0, -20.0)));
         let (x1, y1) = middle(&h);
         assert!((x1 - x + 30.0).abs() < 0.5 && (y1 - y + 20.0).abs() < 0.5, "{sheet:?}: {:?}", (x1 - x, y1 - y));
         let press = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::ALT };
@@ -278,14 +256,13 @@ fn shift_and_two_fingers_orbit_the_3d_view_both_ways() {
     h.event(Event::ModifiersChanged(Modifiers::SHIFT));
     window(&mut h, vec![Event::PointerMoved(at)]);
     let before = h.state().orbit.camera.unwrap();
-    let fingers = |modifiers| Event::MouseWheel {
-        unit: MouseWheelUnit::Point,
-        delta: vec2(40.0, 20.0),
-        phase: TouchPhase::Move,
-        modifiers,
-        source: MouseWheelSource::Trackpad,
-    };
-    window(&mut h, vec![fingers(Modifiers::SHIFT)]);
+    let mut fingers = scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(40.0, 20.0));
+    for event in &mut fingers {
+        if let Event::MouseWheel { modifiers, .. } = event {
+            *modifiers = Modifiers::SHIFT;
+        }
+    }
+    window(&mut h, fingers);
     let turned = h.state().orbit.camera.unwrap();
     assert!((turned.azimuth - before.azimuth).abs() > 10.0, "round: {turned:?} from {before:?}");
     assert!((turned.elevation - before.elevation).abs() > 5.0, "and up: {turned:?} from {before:?}");
