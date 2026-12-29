@@ -13,28 +13,28 @@ msgstr " 已移動 {}（{} 毫米），使其靠近原點。"
 
 #: crates/ui-egui/src/shortcuts.rs:2234
 msgid "\"{}\" is already assigned to \"{}\""
-msgstr ""
+msgstr "\"{}\" 已指定給 \"{}\""
 
 #: crates/ui-egui/src/shortcuts.rs:1581
 #: crates/ui-egui/src/shortcuts.rs:1584
 msgid "\"{}\" is reserved by the application"
-msgstr ""
+msgstr "\"{}\" 已由應用程式保留"
 
 #: crates/ui-egui/src/shortcuts.rs:1547
 msgid "\"{}\" needs a modifier or a second key"
-msgstr ""
+msgstr "\"{}\" 需要搭配輔助鍵或第二個按鍵"
 
 #: crates/ui-egui/src/key_tables.rs:794
 msgid "(1 row not in the file will go)"
-msgstr ""
+msgstr "(檔案中未包含的 1 列將被移除)"
 
 #: crates/ui-egui/src/railingtype.rs:1235
 msgid "(Default)"
-msgstr ""
+msgstr "(預設)"
 
 #: crates/core/src/sheet/split.rs:161
 msgid "(continued)"
-msgstr ""
+msgstr "(續)"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:628
 #: crates/ui-rune/src/family/dialogs/types.rs:221
@@ -43,7 +43,7 @@ msgstr "（預設）"
 
 #: crates/ui-egui/src/railingtype.rs:346
 msgid "(no name)"
-msgstr ""
+msgstr "(未命名)"
 
 #: crates/ui-egui/src/editor/connectors.rs:309
 #: crates/ui-egui/src/editor/connectors.rs:312
@@ -79,52 +79,52 @@ msgstr "（無）"
 
 #: crates/ui-egui/src/codes.rs:1198
 msgid "(ref.)"
-msgstr ""
+msgstr "(參考)"
 
 #: crates/ui-egui/src/codes.rs:1208
 msgid "(ref.) for reference only: no check uses these yet"
-msgstr ""
+msgstr "(參考) 僅供參考: 尚無檢查使用這些項目"
 
 #: crates/ui-egui/src/texttypes.rs:385
 #: crates/ui-egui/src/texttypes.rs:417
 msgid "(standard)"
-msgstr ""
+msgstr "(標準)"
 
 #: crates/ui-egui/src/keynote_list.rs:131
 msgid "(top)"
-msgstr ""
+msgstr "(頂端)"
 
 #: crates/ui-egui/src/key_tables.rs:795
 msgid "({} rows not in the file will go)"
-msgstr ""
+msgstr "(檔案中未包含的 {} 列將被移除)"
 
 #: crates/ui-egui/src/properties.rs:8245
 msgid "+ And"
-msgstr ""
+msgstr "+ 且 (AND)"
 
 #: crates/ui-egui/src/railingtype.rs:308
 msgid "+ Baluster"
-msgstr ""
+msgstr "+ 欄杆"
 
 #: crates/ui-egui/src/properties.rs:8243
 msgid "+ Or"
-msgstr ""
+msgstr "+ 或 (OR)"
 
 #: crates/ui-egui/src/railingtype.rs:311
 msgid "+ Panel"
-msgstr ""
+msgstr "+ 嵌板"
 
 #: crates/ui-egui/src/railingtype.rs:302
 msgid "+ Post"
-msgstr ""
+msgstr "+ 支柱"
 
 #: crates/ui-egui/src/railingtype.rs:298
 msgid "+ Rail"
-msgstr ""
+msgstr "+ 扶手"
 
 #: crates/ui-egui/src/key_tables.rs:1010
 msgid ", {} deleted"
-msgstr ""
+msgstr ", 已刪除 {} 個"
 
 #: crates/ui-egui/src/settings.rs:1318
 msgid "0 for any port that is free; an open port moves to a new one"
@@ -132,7 +132,7 @@ msgstr "0 表示任何空閒的連接埠；已開啟的連接埠會移到新的�
 
 #: crates/ui-egui/src/browser_org.rs:248
 msgid "0 groups by the whole value."
-msgstr ""
+msgstr "0 表示依完整值分組."
 
 #: crates/ui-egui/src/cowork.rs:846
 msgid "0.0.0.0 listens on every address of this machine's. From outside this network, guests need the port forwarded to it, which is for you to set up."
@@ -140,7 +140,7 @@ msgstr "0.0.0.0 會監聽本機的所有位址。要從本網路之外連線，�
 
 #: crates/ui-egui/src/table_edit.rs:499
 msgid "0: 32 mm"
-msgstr ""
+msgstr "0: 32 mm"
 
 #: crates/ui-egui/src/settings.rs:1322
 #: crates/ui-rune/src/ui/control.rs:60
@@ -149,35 +149,35 @@ msgstr "0：任何空閒連接埠"
 
 #: crates/ui-egui/src/table_edit.rs:586
 msgid "0: as wide as its cells need"
-msgstr ""
+msgstr "0: 依儲存格內容自動調整欄寬"
 
 #: crates/ui-egui/src/table_edit.rs:452
 msgid "0: as wide as the cells need"
-msgstr ""
+msgstr "0: 依儲存格內容自動調整欄寬"
 
 #: crates/ui-egui/src/export/mod.rs:848
 msgid "1 :"
-msgstr ""
+msgstr "1 :"
 
 #: crates/ui-egui/src/areas.rs:537
 msgid "1 area shows the square footage from before."
-msgstr ""
+msgstr "1 個面積仍顯示先前的平方英尺數."
 
 #: crates/ui-egui/src/codes.rs:1555
 msgid "1 change"
-msgstr ""
+msgstr "1 項變更"
 
 #: crates/ui-egui/src/coordination.rs:232
 msgid "1 clash"
-msgstr ""
+msgstr "1 項衝突"
 
 #: crates/ui-egui/src/dimensions_lost.rs:50
 msgid "1 dimension lost a line it measured to."
-msgstr ""
+msgstr "1 個標註失去了一個參考線."
 
 #: crates/ui-egui/src/dimensions_lost.rs:49
 msgid "1 dimension was deleted: the line it measured to is gone."
-msgstr ""
+msgstr "已刪除 1 個標註: 其參考線已不存在."
 
 #: crates/ui-egui/src/revit.rs:206
 #: crates/ui-rune/src/app/revit.rs:111
@@ -186,104 +186,104 @@ msgstr "1 個圖元"
 
 #: crates/ui-egui/src/tagcheck.rs:203
 msgid "1 finding in 1 plan"
-msgstr ""
+msgstr "1 張平面圖中發現 1 個問題"
 
 #: crates/ui-egui/src/plugins.rs:876
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "1 function"
-msgstr ""
+msgstr "1 個函式"
 
 #: crates/ui-egui/src/areas.rs:308
 msgid "1 line brought back to its wall."
-msgstr ""
+msgstr "已將 1 條線還原至其牆面."
 
 #: crates/ui-egui/src/dimensions_lost.rs:56
 msgid "1 of them was deleted: it had fewer than two lines left."
-msgstr ""
+msgstr "其中 1 個已刪除: 剩餘的參考線少於兩條."
 
 #: crates/ui-egui/src/export/mod.rs:678
 msgid "1 page"
-msgstr ""
+msgstr "1 頁"
 
 #: crates/ui-egui/src/key_tables.rs:219
 msgid "1 row"
-msgstr ""
+msgstr "1 列"
 
 #: crates/ui-egui/src/codes/catalog.rs:90
 msgid "1 size"
-msgstr ""
+msgstr "1 個尺寸"
 
 #: crates/ui-egui/src/codes/catalog.rs:88
 msgid "1 size, {}"
-msgstr ""
+msgstr "1 個尺寸, {}"
 
 #: crates/ui-egui/src/family_browser.rs:326
 msgid "1 type"
-msgstr ""
+msgstr "1 個類型"
 
 #: crates/ui-egui/src/site/excavate.rs:184
 msgid "1 up for every {} along ({}°)"
-msgstr ""
+msgstr "水平每 {} 垂直上升 1 ({}°)"
 
 #: crates/ui-egui/src/classification.rs:387
 msgid "1. Load the tables you hold, from their .csv or .xlsx. BIMCraft ships none."
-msgstr ""
+msgstr "1. 從 .csv 或 .xlsx 載入您持有的表格. BIMCraft 未內建任何表格."
 
 #: crates/ui-egui/src/site/toposolid.rs:626
 msgid "1. The ground you selected stays as it is. It becomes the existing ground, and is marked as demolished in the phase below."
-msgstr ""
+msgstr "1. 您選取的地形維持不變. 它會成為既有地形, 並在下方的階段中標記為拆除."
 
 #: crates/ui-egui/src/site/excavate.rs:145
 msgid "1. What to do"
-msgstr ""
+msgstr "1. 執行動作"
 
 #: crates/ui-egui/src/site/excavate.rs:186
 msgid "100 is 1 up for 1 along (45°); a smaller number is a gentler slope"
-msgstr ""
+msgstr "100 表示水平 1 垂直上升 1 (45°); 數值越小坡度越緩"
 
 #: crates/ui-egui/src/editor/revision_table.rs:253
 msgid "180°"
-msgstr ""
+msgstr "180°"
 
 #: crates/ui-egui/src/site/toposolid.rs:627
 msgid "2. A copy of it is made in that phase. The copy is the new ground. It is selected, ready for you to move its points."
-msgstr ""
+msgstr "2. 已在該階段建立其複本. 此複本為新地形, 目前已選取, 供您移動其地形點."
 
 #: crates/ui-egui/src/classification.rs:463
 msgid "2. Make its parameters in the project."
-msgstr ""
+msgstr "2. 在專案中建立其參數."
 
 #: crates/ui-egui/src/site/excavate.rs:151
 msgid "2. Over what digs"
-msgstr ""
+msgstr "2. 開挖範圍"
 
 #: crates/ui-egui/src/display.rs:319
 msgid "20 March"
-msgstr ""
+msgstr "3 月 20 日"
 
 #: crates/ui-egui/src/display.rs:319
 msgid "21 December"
-msgstr ""
+msgstr "12 月 21 日"
 
 #: crates/ui-egui/src/display.rs:319
 msgid "21 June"
-msgstr ""
+msgstr "6 月 21 日"
 
 #: crates/ui-egui/src/array.rs:1048
 msgid "2nd"
-msgstr ""
+msgstr "第 2 個"
 
 #: crates/ui-egui/src/classification.rs:479
 msgid "3. Classify: by hand, or with your AI agent."
-msgstr ""
+msgstr "3. 分類: 手動進行, 或透過您的 AI 代理程式."
 
 #: crates/ui-egui/src/site/excavate.rs:159
 msgid "3. The sides of the hole"
-msgstr ""
+msgstr "3. 開挖邊坡"
 
 #: crates/ui-egui/src/site/toposolid.rs:628
 msgid "3. You reshape the copy only: move its points up or down, add points, add split lines."
-msgstr ""
+msgstr "3. 您僅會重新塑形複本: 上下移動其地形點、新增點或新增分割線."
 
 #: crates/ui-egui/src/family_browser.rs:34
 #: crates/ui-egui/src/templates.rs:47
@@ -292,12 +292,12 @@ msgstr "3D"
 
 #: crates/ui-egui/src/shortcuts.rs:557
 msgid "3D Axonometry"
-msgstr ""
+msgstr "3D 軸測圖"
 
 #: crates/ui-egui/src/plant_pick.rs:181
 #: crates/ui-egui/src/properties.rs:7848
 msgid "3D Model"
-msgstr ""
+msgstr "3D 模型"
 
 #: crates/ui-egui/src/manage_links.rs:22
 #: crates/ui-rune/src/messages.rs:12
