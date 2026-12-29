@@ -345,7 +345,7 @@ Core Face, Layer Face, Wall Centreline) without changing the dimension, and a cl
 A drag takes the wall's own end to another of its lines, and the far end to a parallel line of anything on the plan that has one: a wall, a
 grid, a door, a window, a column, a detail line, a component by its family's references. The ring follows the pointer, the walls and grids
 it may go to are faintly marked (`Model::placing_marks`), and what is near the pointer catches it, marked and named (Grid A) before it is
-let go; let go in the open it stays where it was. A wall or a grid within reach is taken before what stands against it
+let go; let go in the open it stays where it was. Over a wall it takes the line Prefer names, as the Dimension tool does. A wall or a grid within reach is taken before what stands against it
 (`Model::placings_under`). Tab meanwhile goes on through the lines under the pointer in their order, and Esc drops the drag. Nothing else
 under the pointer lights. Two references picked so may lie on each other: that dimension reads 0, and a length typed there takes the wall
 off, away from the side the dimension is on.
@@ -1554,7 +1554,9 @@ those the dimension has among them, highlighting the reference a click would bin
 (`canvas/dimension_drag.rs`), and Prefer in the Options Bar. The filled one, on the dimension line, is what it measures to: dragged
 (`retargets`), it goes to an element's end, midpoint or compatible edge, or over a wall to the line Prefer names, Tab stepping on to the
 others while the button is down; clicked, it goes on to the next line of the same element (`Model::next_reference`), again and again while
-the pointer stays; right-clicked, its menu has Delete Witness Line, where two others are left. The open one, where the witness line
+the pointer stays: a wall's in the order they stand, its layers' too, as a temporary dimension's do (`Model::faces_after`). With the
+pointer on it, the line it is on lights and is named, and Tab lights and names the next, which a click then takes; the pointer gone, or
+Esc, forgets it (`placed_witness_tab`). Right-clicked, its menu has Delete Witness Line, where two others are left. The open one, where the witness line
 starts, sets how far from what it measures that is (`Dimension::gaps`). A
 locked, equal or pinned dimension and a group's (outside Edit Group) have no grips. The highlighted reference and the preview show the new measurement before release. While it is dragged the old dimension
 isn't drawn (`Place::hide`). A grip under the pointer lights, and nothing under it; the equality button moves aside where it would

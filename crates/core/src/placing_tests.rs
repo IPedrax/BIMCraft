@@ -2,6 +2,7 @@
 
 use serde_json::json;
 
+use crate::dims::Prefer;
 use crate::engine::Session;
 use crate::geom::P2;
 use crate::model::{Face, Id, Reference};
@@ -109,14 +110,18 @@ fn under_the_pointer_are_the_lines_of_a_parallel_wall_and_a_grid_from_the_wall_o
     let m = &s.model;
     // The grid is asked for first, and lies on the wall's centre line: it comes after it.
     let under = [g, w, across, to];
-    let (all, nearest) = m.placings_under(w, &under, P2(3000.0, 3010.0), 50.0);
+    let (all, nearest) = m.placings_under(w, &under, P2(3000.0, 3010.0), 50.0, Prefer::WallCentrelines);
     let of = |r: &Reference| (m.elements.id(r.id).unwrap(), m.reference_line(r).unwrap().0.1.round());
     assert_eq!(all.iter().map(of).collect::<Vec<_>>(), [(to, 2900.0), (to, 3000.0), (g, 3000.0), (to, 3100.0)]);
     assert_eq!(nearest.as_ref().map(of), Some((to, 3000.0)));
     // Off the grid, though over the wall.
-    let (all, nearest) = m.placings_under(w, &under, P2(3000.0, 3090.0), 50.0);
+    let (all, nearest) = m.placings_under(w, &under, P2(3000.0, 3090.0), 50.0, Prefer::WallFaces);
     assert_eq!((all.len(), nearest.as_ref().map(of)), (3, Some((to, 3100.0))));
-    assert_eq!(m.placings_under(w, &[w, across], P2(1000.0, 0.0), 50.0), (vec![], None), "neither itself nor one square to it");
+    assert_eq!(
+        m.placings_under(w, &[w, across], P2(1000.0, 0.0), 50.0, Prefer::WallCentrelines),
+        (vec![], None),
+        "neither itself nor one square to it"
+    );
 }
 
 #[test]
@@ -130,11 +135,15 @@ fn a_wall_or_a_grid_within_reach_is_taken_before_what_stands_against_it() {
     let (by_wall, by_grid, open, inside) = (line(2870.0), line(1470.0), line(2200.0), line(20.0));
     let m = &s.model;
     let all = [by_wall, by_grid, open, inside, to, g];
-    let nearest = |y: f64| m.placings_under(w, &all, P2(3000.0, y), 50.0).1.map(|r| m.elements.id(r.id).unwrap());
+    let nearest = |y: f64| m.placings_under(w, &all, P2(3000.0, y), 50.0, Prefer::WallCentrelines).1.map(|r| m.elements.id(r.id).unwrap());
     assert_eq!(nearest(2865.0), Some(to), "the wall, though the line is nearer");
     assert_eq!(nearest(1465.0), Some(g));
     assert_eq!(nearest(2210.0), Some(open), "in the open the line is taken");
-    assert_eq!(m.placings_under(w, &[inside], P2(3000.0, 20.0), 50.0), (vec![], None), "nothing to measure to in the wall itself");
+    assert_eq!(
+        m.placings_under(w, &[inside], P2(3000.0, 20.0), 50.0, Prefer::WallCentrelines),
+        (vec![], None),
+        "nothing to measure to in the wall itself"
+    );
 }
 
 #[test]
@@ -235,7 +244,7 @@ fn references_that_lie_on_each_other_are_zero_apart_and_keep_their_side() {
     // One that is square to it, or gone, is no reference.
     let across = grid(&mut s, 0.0, P2(1000.0, -500.0), P2(1000.0, 500.0));
     let m = &s.model;
-    assert_eq!(m.placings_under(w, &[across], P2(1000.0, 0.0), 50.0), (vec![], None));
+    assert_eq!(m.placings_under(w, &[across], P2(1000.0, 0.0), 50.0, Prefer::WallCentrelines), (vec![], None));
     let p = Placing { own: Face::Centre, to: Reference::line(m.guid(across), Face::Centre), left: true };
     assert_eq!(m.placed(w, &p), None);
     let gone = Placing { to: Reference::line(m.guid(g), Face::Centre), ..p };

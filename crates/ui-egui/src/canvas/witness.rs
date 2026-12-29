@@ -110,6 +110,11 @@ impl Witnesses {
         self.step.take().is_some() | self.held.take().is_some()
     }
 
+    /// Whether the pointer at `q` is on a grip: what is under it isn't lit then, only the line the grip is of.
+    pub(super) fn on_grip(&self, q: Pos2) -> bool {
+        self.of.is_some() && self.grip_at(q).is_some()
+    }
+
     /// The grip the pointer at `q` is on: the one clicked there last, else the nearest within reach.
     fn grip_at(&self, q: Pos2) -> Option<Grip> {
         if let Some(stay) = self.stay.filter(|s| s.at.distance(q) <= REST) {
@@ -157,11 +162,13 @@ struct Board<'a> {
     length: f32,
     /// Where the pointer is.
     pointer: Option<Pos2>,
+    /// The plan as it is drawn, to light its lines.
+    shown: (&'a Drawing, Place),
 }
 
 impl<'a> Board<'a> {
     /// None for a wall too short on screen to dimension.
-    fn new(ui: &Ui, m: &'a Model, v: &'a View, rect: Rect, id: Id) -> Option<Board<'a>> {
+    fn new(ui: &Ui, m: &'a Model, v: &'a View, rect: Rect, id: Id, shown: (&'a Drawing, Place)) -> Option<Board<'a>> {
         let wall = m.wall(id)?;
         let screen = |q: P2| pos(rect.min, v.px(q));
         let (along, left) =
@@ -178,6 +185,7 @@ impl<'a> Board<'a> {
             left: left.normalized(),
             length: along.length(),
             pointer,
+            shown,
         })
     }
 
@@ -270,18 +278,27 @@ fn closing(chains: &[Chain], end: End) -> Option<&Closing> {
 
 /// What an end is called where it is: two lines that lie on each other are told apart by it.
 fn name(m: &Model, on: On) -> String {
-    let face = match on {
-        On::Line(r) => match m.elements.id(r.id).and_then(|id| m.elements.get(id)) {
-            Some(Element::Grid(g)) => return tf("Grid {}", &[&g.name]),
-            Some(e) if !matches!(e, Element::Wall(_)) => return crate::lang::category(e.category(), false),
-            _ => r.face,
-        },
-        On::Both(Stop::Near | Stop::Far) => Face::Left,
-        On::Both(Stop::CoreNear | Stop::CoreFar) => Face::CoreLeft,
-        On::Both(Stop::Centre) => Face::Centre,
-    };
+    match on {
+        On::Line(r) => reference_name(m, &r),
+        On::Both(Stop::Near | Stop::Far) => face_name(Face::Left),
+        On::Both(Stop::CoreNear | Stop::CoreFar) => face_name(Face::CoreLeft),
+        On::Both(Stop::Centre) => face_name(Face::Centre),
+    }
+}
+
+/// What a line a witness line stands on is called by the pointer, a temporary dimension's and a placed one's alike.
+pub(super) fn reference_name(m: &Model, r: &Reference) -> String {
+    match m.elements.id(r.id).and_then(|id| m.elements.get(id)) {
+        Some(Element::Grid(g)) => tf("Grid {}", &[&g.name]),
+        Some(e) if !matches!(e, Element::Wall(_)) => crate::lang::category(e.category(), false),
+        _ => face_name(r.face),
+    }
+}
+
+fn face_name(face: Face) -> String {
     let name = match face {
         Face::Centre => t("Wall Centreline"),
+        Face::CoreCentre => t("Center of core"),
         Face::Layer(_) => t("Layer Face"),
         face if face.of_layers() => t("Core Face"),
         _ => t("Wall Face"),
@@ -303,6 +320,12 @@ fn permanent_icon(p: &Painter, icon: Rect, ticks: &[f32], ink: Color32) {
 
 /// What is picked, and by which end.
 impl BimApp {
+    /// Whether a plan shows a selected wall's temporary dimensions.
+    pub(crate) fn wall_grips_shown(&self) -> bool {
+        let &[id] = self.selection.as_slice() else { return false };
+        matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) && self.session.model.wall(id).is_some_and(|w| w.arc == 0.0)
+    }
+
     /// Forgets what was picked for a wall that is no longer the selection.
     pub(super) fn witnesses_track(&mut self) {
         if self.canvas.witnesses.of.is_some_and(|id| self.selection != [id]) {
@@ -376,17 +399,16 @@ impl BimApp {
         all.iter().position(|x| *x == on).and_then(|i| all.get(i + 1)).or(all.first()).copied()
     }
 
-    /// The lines `end` measures to where it is on `on`.
-    fn lines(&self, m: &Model, id: Id, end: End, on: On) -> Vec<Line> {
-        let refs = match on {
+    /// What `end` measures to where it is on `on`.
+    fn measured(&self, m: &Model, id: Id, end: End, on: On) -> Vec<Reference> {
+        match on {
             On::Line(r) => vec![r],
             On::Both(stop) => {
                 let Some(mut x) = between(&self.chains(m, id), end).copied() else { return Vec::new() };
                 x.stop = stop;
                 m.between_references(&x).to_vec()
             }
-        };
-        refs.iter().filter_map(|r| m.reference_line(r).ok()).collect()
+        }
     }
 
     /// Puts `end` of the wall's dimensions on `on`. The next wall's open there too, but where only this one has such a line.
@@ -490,7 +512,7 @@ impl BimApp {
         let (px, p) = ((at.x, at.y), v.mm((at.x, at.y)));
         if let End::Far(n) = end {
             // What is right under the pointer, else what is near it.
-            let found = |reach: f32| m.placings_under(id, &d.pick_all_kept(px, reach), p, f64::from(reach) / v.scale);
+            let found = |reach: f32| m.placings_under(id, &d.pick_all_kept(px, reach), p, f64::from(reach) / v.scale, self.dim_prefer);
             let (mut order, nearest) = Some(found(2.0 * PICK)).filter(|x| x.1.is_some()).unwrap_or_else(|| found(CATCH));
             // By where it stands now, Tab goes on as a click does.
             let now = self.placings(m, id).get(n).copied().flatten();
@@ -507,8 +529,8 @@ impl BimApp {
         }
         let order = self.stands(m, id, &self.chains(m, id), end);
         let off = |on: &On| {
-            let lines = self.lines(m, id, end, *on);
-            lines.into_iter().map(|(a, b)| (p - a).cross((b - a).unit()).abs()).fold(f64::MAX, f64::min)
+            let lines = self.measured(m, id, end, *on).into_iter().filter_map(|r| m.reference_line(&r).ok());
+            lines.map(|(a, b)| (p - a).cross((b - a).unit()).abs()).fold(f64::MAX, f64::min)
         };
         let nearest = order.iter().map(|on| (off(on), *on)).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, on)| on);
         (order, nearest)
@@ -518,10 +540,10 @@ impl BimApp {
 /// What is drawn.
 impl BimApp {
     /// Selected straight wall `id`'s temporary dimensions.
-    pub(super) fn wall_witnesses(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, id: Id) {
+    pub(super) fn wall_witnesses(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, id: Id, shown: (&Drawing, Place)) {
         self.witnesses_of(m, id);
         self.canvas.witnesses.grips.retain(|g| !rect.contains(g.at));
-        let Some(b) = Board::new(ui, m, v, rect, id) else { return };
+        let Some(b) = Board::new(ui, m, v, rect, id, shown) else { return };
         self.wall_lengths(ui, &b);
         self.wall_dimensions(ui, &b);
     }

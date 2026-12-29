@@ -2428,6 +2428,26 @@ fn a_witness_grip_dragged_to_another_reference_keeps_it_through_a_typed_length_u
 }
 
 #[test]
+fn a_witness_grip_dragged_onto_a_wall_takes_the_line_prefer_names_and_tab_the_others() {
+    use bimcraft_core::dims::Prefer;
+    for (prefer, at, says) in [(Prefer::WallCentrelines, "Wall Centreline", "5050"), (Prefer::WallFaces, "Wall Face", "5100")] {
+        let (mut h, _) = three();
+        h.state_mut().dim_prefer = prefer;
+        h.run();
+        assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has it with a wall selected");
+        // Over the east wall's far face, whichever it takes.
+        take_witness(&mut h, 2, "Wall Face", P2(8045.0, 1500.0));
+        assert!(h.query_by_label(&format!("Witness line 2: {at}")).is_some() && reads(&h, says), "{prefer:?}");
+        key(&mut h, Key::Tab);
+        assert!(!reads(&h, says), "{prefer:?}: Tab goes on to another of its lines");
+        let_go(&mut h, P2(8045.0, 1500.0));
+        assert!(!reads(&h, says));
+        // What is picked last is where the next wall opens, whatever Prefer names: that is for a drag alone.
+        assert_eq!(h.state().dim_prefer, prefer);
+    }
+}
+
+#[test]
 fn a_wall_moved_off_its_grid_is_measured_on_both_sides_to_what_it_was_till_it_is_selected_again() {
     let (mut h, mid) = three();
     assert!(reads(&h, "2900") && reads(&h, "4900"));
@@ -2472,6 +2492,7 @@ fn a_witness_line_put_on_a_grid_leaves_it_by_a_drag_near_a_wall_and_by_a_click()
 #[test]
 fn tab_takes_a_dragged_witness_line_from_a_wall_to_the_grid_that_lies_on_it() {
     let mut h = app(THREE);
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     let west = ids(&h, "wall")[2];
     h.state_mut().selection = vec![west];
     h.run();
@@ -10676,6 +10697,121 @@ fn a_door_taken_down_with_demolish_is_replaced_by_one_placed_where_it_was() {
     assert!(status.error && status.text.contains("overlap"), "{status:?}");
 }
 
+/// Edit Slopes: an edge clicked slopes as the Options Bar says, one that slopes is picked, and clicked again stops.
+#[test]
+fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
+    let ceiling = r#"ceiling {"boundary": [[500, 500], [7500, 500], [7500, 5500], [500, 5500]], "offset": 2400}"#;
+    let mut h = app(&format!("{BOX}\n{ceiling}"));
+    let c = ids(&h, "ceiling")[0];
+    h.state_mut().open_sheet(Sheet::Ceiling(100000));
+    h.run();
+    click(&mut h, P2(500.0, 3000.0));
+    assert_eq!(h.state().selection, vec![c]);
+    // From the ribbon, or from its right-click menu.
+    press(&mut h, "Edit Slopes");
+    assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
+    assert!(!h.state().context_items().iter().flatten().any(|i| i.action == Action::EditSlopes), "it is on already");
+    press(&mut h, "Finish");
+    assert_eq!((&h.state().tool, h.state().selection.as_slice()), (&Tool::Modify, &[c][..]), "Finish leaves it, the ceiling selected");
+    assert!(h.state().context_items().iter().flatten().any(|i| i.action == Action::EditSlopes && i.enabled));
+    h.state_mut().act(Action::EditSlopes);
+    h.run();
+    assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
+    // The first click works: the slope is there to begin with.
+    click(&mut h, P2(3000.0, 500.0));
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 0.0, 0.0]), "{}", h.state().status.text);
+    click(&mut h, P2(3000.0, 5500.0));
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 30.0, 0.0]));
+    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[c][..], &Tool::CeilingSlopes(Some(2))), "it stays selected");
+    assert!(painted(&h).iter().filter(|s| *s == "30°").count() >= 2, "each slope is written by its edge");
+    // The picked edge's slope, typed as a pitch.
+    type_into(&mut h, "Slope:", "12/12");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 0.0, 45.0, 0.0]), "{}", h.state().status.text);
+    type_into(&mut h, "Flat Top At:", "3000");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!((field(&h, c, "flat_at"), field(&h, c, "peak")), (json!(3000.0), json!(3000.0)), "{}", h.state().status.text);
+    assert_eq!(h.state().ceiling_slopes.flat, "3000 mm", "with its unit, as Peak Height beside it");
+    // Picked, the other edge shows its slope; clicked again, it stops sloping.
+    click(&mut h, P2(3000.0, 500.0));
+    assert_eq!((&h.state().tool, h.state().ceiling_slopes.slope.as_str()), (&Tool::CeilingSlopes(Some(0)), "30°"));
+    click(&mut h, P2(3000.0, 500.0));
+    assert_eq!(field(&h, c, "slopes"), json!([0.0, 0.0, 45.0, 0.0]));
+    press(&mut h, "Slope All Edges");
+    assert_eq!(field(&h, c, "slopes"), json!([30.0, 30.0, 30.0, 30.0]));
+    press(&mut h, "Make Level");
+    assert_eq!((field(&h, c, "slopes"), field(&h, c, "flat_at")), (Value::Null, Value::Null));
+}
+
+#[test]
+fn a_sloped_ceiling_of_tiles_says_its_grid_is_not_drawn() {
+    let mut h = app(BOX);
+    let s = &mut h.state_mut().session;
+    let square = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    s.execute("type", &json!({"category": "ceiling", "name": "Tiles", "thickness": 20, "grid": 600})).unwrap();
+    let c = s.execute("ceiling", &json!({"boundary": square, "type": "Tiles"})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![c];
+    h.run();
+    assert!(h.query_by_label("Tile Grid Drawn").is_none());
+    h.state_mut().session.execute("modify", &json!({"id": c, "slopes": [30, 0, 30, 0]})).unwrap();
+    h.run();
+    h.get_by_label("Tile Grid Drawn");
+}
+
+/// The slopes' labels of a tray whose slopes are too narrow for them stand on its flat top, off the line round it.
+#[test]
+fn edit_slopes_letters_a_narrow_slope_on_the_flat_top() {
+    let tray =
+        r#"ceiling {"boundary": [[500, 500], [7500, 500], [7500, 5500], [500, 5500]], "offset": 2400, "slopes": 45, "flat_at": 2700}"#;
+    let mut h = app(&format!("{BOX}\n{tray}"));
+    let c = ids(&h, "ceiling")[0];
+    h.state_mut().open_sheet(Sheet::Ceiling(100000));
+    h.run();
+    click(&mut h, P2(500.0, 3000.0));
+    assert_eq!(h.state().selection, vec![c]);
+    press(&mut h, "Edit Slopes");
+    h.run();
+    // Its flat top, 300 mm in from each edge, on the screen.
+    let (a, b) = (h.state().screen(P2(800.0, 5200.0)), h.state().screen(P2(7200.0, 800.0)));
+    let flat = egui::Rect::from_two_pos(a, b);
+    let labels: Vec<egui::Rect> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "45°" => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels.len(), 4);
+    assert!(labels.iter().all(|l| flat.contains_rect(*l)), "{labels:?} in {flat:?}");
+}
+
+/// Edit Slopes on a vault and on a tray in the three looks, and a sloped ceiling's Properties, to look at: run with
+/// `BIMCRAFT_CEILING_SLOPES_UI_DUMP` a folder.
+#[test]
+fn edit_slopes_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_CEILING_SLOPES_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let tray = r#"ceiling {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "offset": 2400, "slopes": 30, "flat_at": 3000}"#;
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(&format!("{BOX}\n{tray}"));
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        h.state_mut().open_sheet(Sheet::Ceiling(100000));
+        h.run();
+        // The edge of its flat top is a line of its own to click.
+        click(&mut h, P2(600.0 / 30f64.to_radians().tan(), 3000.0));
+        assert_eq!(h.state().selection, ids(&h, "ceiling"));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("ceiling-{name}.png"))).unwrap();
+        press(&mut h, "Edit Slopes");
+        click(&mut h, P2(3000.0, 0.0));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("edit-slopes-{name}.png"))).unwrap();
+    }
+}
 #[test]
 fn tab_on_a_witness_grip_shows_the_next_line_and_a_click_takes_it() {
     let (mut h, _) = three();

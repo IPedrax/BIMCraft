@@ -1048,7 +1048,7 @@ fn each_click_on_a_witness_lines_grip_goes_on_to_the_next_line_of_its_wall() {
     // Clicked again and again in one place, though the grip goes with its line.
     let at = h.state().screen(witness_tick(&h, id, 1));
     let mut got = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..12 {
         click_at(&mut h, at);
         let d = dimension(&h, id);
         assert_eq!((d.refs[0], d.gap(&d.refs[1])), (line, Some(700.0)), "{}", h.state().status.text);

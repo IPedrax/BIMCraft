@@ -3,6 +3,7 @@
 //! would. Here are the two across the wall, to what stands parallel to it on either side; `chains` has its length, and
 //! `permanent` where one made permanent stands.
 
+use crate::dims::Prefer;
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::{Element, Face, Id, Line, Model, Reference, TOL, Wall, nearest};
@@ -282,8 +283,9 @@ impl Model {
     /// lines parallel to the wall, a grid's only within `reach` of it, from the wall outward; and of those the nearest to the
     /// pointer, square to the wall. A grid that lies on a wall's line comes after it. With a wall or a grid within `reach` it is
     /// among those alone, so what stands against a wall doesn't come between its lines, nor is what stands against wall `id`
-    /// itself, its line on that wall, anything to measure to.
-    pub fn placings_under(&self, id: Id, near: &[Id], at: P2, reach: f64) -> (Vec<Reference>, Option<Reference>) {
+    /// itself, its line on that wall, anything to measure to. Of the wall the nearest is on, the nearest of the lines `prefer`
+    /// names stands for it, as the Dimension tool has it.
+    pub fn placings_under(&self, id: Id, near: &[Id], at: P2, reach: f64, prefer: Prefer) -> (Vec<Reference>, Option<Reference>) {
         let Some((w, stand)) = self.wall(id).and_then(|w| Some((w, Stand::of(self, w)?))) else { return (Vec::new(), None) };
         let half = self.thickness(w) / 2.0;
         let building = |of: Id| matches!(self.elements.get(of), Some(Element::Wall(_) | Element::Grid(_)));
@@ -306,6 +308,20 @@ impl Model {
             found.retain(|x| x.3);
         }
         let nearest = first(&found).map(|x| x.2);
+        let preferred = nearest.filter(|r| self.elements.id(r.id).is_some_and(|of| self.wall(of).is_some())).and_then(|r| {
+            let lines = prefer.faces().iter().map(|face| Reference { face: *face, ..r });
+            let lines = lines.filter_map(|r| Some((self.reference_off(&stand, &r)?, r)));
+            lines.min_by(|a, b| (a.0 - pointer).abs().total_cmp(&(b.0 - pointer).abs()))
+        });
+        let nearest = preferred.map_or(nearest, |(out, r)| {
+            // The one line it goes by there, else one more among them (a core's centre).
+            let same = found.iter().find(|x| x.2.id == r.id && (x.0 - out.abs()).abs() <= TOL).map(|x| x.2);
+            if same.is_none() {
+                let i = found.iter().position(|x| x.0 > out.abs()).unwrap_or(found.len());
+                found.insert(i, (out.abs(), (out - pointer).abs(), r, true));
+            }
+            same.or(Some(r))
+        });
         (found.into_iter().map(|x| x.2).collect(), nearest)
     }
 

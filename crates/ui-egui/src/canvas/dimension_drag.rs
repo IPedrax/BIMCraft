@@ -300,15 +300,16 @@ impl BimApp {
     }
 
     /// A click at pixel `q` on a grip of the selected dimension, which is the grip's: on the dimension line, the witness line
-    /// goes on to the next line of what it measures ([`Model::next_reference`]). Whether there was one.
+    /// goes to what Tab shows, else on to the next line of what it measures ([`Model::next_reference`]). Whether there was one.
     pub(super) fn witness_grip_click(&mut self, m: &Model, view: &View, key: Id, q: (f32, f32)) -> bool {
-        let again = self.canvas.witness_click.take().filter(|(_, _, at)| (at.0 - q.0).hypot(at.1 - q.1) <= PICK);
-        let Some((id, dim)) = self.witness_dimension(m, key) else { return false };
-        let again = again.filter(|(of, r, _)| *of == id && dim.refs.contains(r)).map(|(_, r, _)| (r, Grip::Target));
-        let Some((old, grip)) = again.or_else(|| witness_grip_at(m, view, dim, q)) else { return false };
+        let on = self.placed_witness_at(m, view, key, q);
+        self.canvas.witness_click = None;
+        let Some((id, dim, old, grip)) = on else { return false };
         if matches!(grip, Grip::Gap) {
             return true;
         }
+        let step = self.placed_step(id, old);
+        self.canvas.witness_step = None;
         let Some(at) = dim.refs.iter().position(|r| *r == old) else { return true };
         let Some(next) = step.or_else(|| m.next_reference(dim, at)).map(|to| m.as_preferred(to, self.dim_prefer)) else {
             let text = t("There is no other line here for this witness line to measure to").to_string();

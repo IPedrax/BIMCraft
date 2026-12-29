@@ -669,6 +669,7 @@ impl BimApp {
         (self.library_files, self.library_shown) = (kept.library_files.clone(), kept.library_shown.clone());
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         self.select_pinned = kept.select_pinned;
+        self.dim_prefer = kept.dim_prefer;
         self.wall_witnesses = kept.wall_witnesses;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
         self.orbit_modifier = kept.orbit_modifier;
@@ -757,6 +758,7 @@ impl BimApp {
             select_by_face: self.select_by_face,
             drag_on_selection: self.drag_on_selection,
             select_pinned: self.select_pinned,
+            dim_prefer: self.dim_prefer,
             wall_witnesses: self.wall_witnesses,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
