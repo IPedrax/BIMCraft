@@ -3088,7 +3088,8 @@ msgstr ""
 msgid "Arabic"
 msgstr "Арабские цифры"
 
-#: crates/core/src/schedule.rs:1588
+#: crates/ui-egui/src/editor/document.rs:907
+#: crates/ui-egui/src/editor/document.rs:949
 msgid "Arc"
 msgstr "Дуга"
 
@@ -48090,6 +48091,14 @@ msgstr "Снять окраску с выбранной в 3D грани"
 #: crates/ui-egui/src/lib.rs:11016
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7228
+msgid "In"
+msgstr "Внутрь"
+
+#: crates/ui-egui/src/properties.rs:7228
+msgid "Out"
+msgstr "Наружу"
 
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"

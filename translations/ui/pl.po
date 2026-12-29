@@ -5851,7 +5851,10 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:579
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
 msgid "Center"
 msgstr "Środek"
 
@@ -48089,6 +48092,14 @@ msgstr "Usuń malowanie: usuń farbę z powierzchni wskazanej w widoku 3D"
 #: crates/ui-egui/src/lib.rs:11016
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7228
+msgid "In"
+msgstr "W"
+
+#: crates/ui-egui/src/properties.rs:7228
+msgid "Out"
+msgstr "Wyjście"
 
 #~ msgid ""
 #~ "Configure national and international technical drawing standards (NBR, ISO, "

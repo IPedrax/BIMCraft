@@ -48090,6 +48090,14 @@ msgstr "Odebrat pomalování: odstraní materiál z plochy, na kterou kliknete v
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7228
+msgid "In"
+msgstr "Dovnitř"
+
+#: crates/ui-egui/src/properties.rs:7228
+msgid "Out"
+msgstr "Výstup"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"
