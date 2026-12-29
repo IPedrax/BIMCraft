@@ -682,7 +682,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-pub const FORMAT: u32 = 58;
+///
+/// 59: a nested family's voids may cut its direct host (`nested[].cut_host`). A reader through 58 would leave out the
+/// switch and draw the host whole. Older files have no switch and keep their hosts whole.
+pub const FORMAT: u32 = 59;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -11530,6 +11533,7 @@ impl Model {
                 t.posts.iter_mut().filter(|p| p.kind == PostKind::Baluster && p.family.is_some()).for_each(|p| p.grows = Grows::Top);
             }
         }
+        // To 59: a nested entry without `cut_host` defaults to false. No geometry needs converting.
         self.format = FORMAT;
     }
 

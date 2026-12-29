@@ -4640,7 +4640,7 @@ pub static ALL: &[Command] = &[
          always_vertical (on); cut_with_voids_when_loaded (off) lets `cut_geometry` use its components' voids on a selected target; shared (off) makes it a \
          shared nested family (below); \
          a reply's `options` has them all), rename?, delete?: true, dry_run?, path?, definition?, save?, overwrite?: no|version|version_and_values, \
-         shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?}, nested?: [{name, family}], \
+         shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?, cut_host?} or {name, cut_host}, nested?: [{name, family, cut_host?}], \
          delete_nested?: [names], nested_instances?: [...], nested_instance?: {id | guid?, family, type, host?, at?: [x, y], offset?, \
          angle?, visible?, visibility?, params?: {name: number | formula}, label?: parameter | null}, delete_nested_instance?: [ids or GUIDs]} a family of \
          the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .bimf file (or the .json of earlier versions) at `path` (a \
@@ -32589,35 +32589,60 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
     }
     if let Some(v) = p.get("nest").filter(|v| !v.is_null()) {
         if !v.is_object() {
-            return Err(bad(c, "`nest` is {path | definition, name?, overwrite?, shared_nested?}: a family loaded into this one"));
+            return Err(bad(c, "`nest` is {path | definition, name?, overwrite?, shared_nested?, cut_host?} or {name, cut_host}"));
         }
-        let (incoming, given, materials) = family_source(c, v)?;
-        patches.materials.extend(materials);
-        let nested_name = given.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
-        let nested_name = nested_name.ok_or_else(|| bad(c, "`nest` needs the nested family's `name`"))?;
-        if nested_name == name || incoming.nests(name) {
-            return Err(bad(c, format!("`{nested_name}`: a family can't be loaded into itself, nor into a family it nests")));
-        }
-        let overwrite = match v.get("overwrite").and_then(Value::as_str) {
-            None => None,
-            Some("version") => Some(true),
-            Some("version_and_values") => Some(false),
-            Some("no") => {
-                if f.nested_family(&nested_name).is_some() {
-                    return Ok(());
-                }
-                None
+        let cut_host = v
+            .get("cut_host")
+            .map(|value| value.as_bool().ok_or_else(|| bad(c, format!("`cut_host` must be true or false, got {value}"))))
+            .transpose()?;
+        if let Some(enabled) = cut_host
+            && v.get("path").is_none()
+            && v.get("definition").is_none()
+        {
+            let name =
+                v.get("name").and_then(Value::as_str).map(str::trim).ok_or_else(|| bad(c, "`nest` needs the nested family's `name`"))?;
+            let entry = f.nested.iter_mut().find(|n| n.name == name).ok_or_else(|| bad(c, format!("it doesn't nest a family `{name}`")))?;
+            entry.cut_host = enabled;
+        } else {
+            let (incoming, given, materials) = family_source(c, v)?;
+            patches.materials.extend(materials);
+            let nested_name = given.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+            let nested_name = nested_name.ok_or_else(|| bad(c, "`nest` needs the nested family's `name`"))?;
+            if nested_name == name || incoming.nests(name) {
+                return Err(bad(c, format!("`{nested_name}`: a family can't be loaded into itself, nor into a family it nests")));
             }
-            Some(o) => return Err(bad(c, format!("`nest`'s `overwrite` is no, version or version_and_values, not `{o}`"))),
-        };
-        let answers = shared_answers(c, v.get("shared_nested"))?;
-        let done =
-            crate::family::nested::nest_with_instances(&mut f.nested, &mut f.nested_instances, &nested_name, incoming, overwrite, &answers)
-                .map_err(|e| bad(c, e))?;
-        patches.shared_asked.extend(done.shared_asked);
-        patches.nested_loaded.extend(done.shared_added);
-        if !done.unchanged {
-            patches.nested_loaded.push(nested_name);
+            let overwrite = match v.get("overwrite").and_then(Value::as_str) {
+                None => None,
+                Some("version") => Some(true),
+                Some("version_and_values") => Some(false),
+                Some("no") => {
+                    if f.nested_family(&nested_name).is_some() {
+                        return Ok(());
+                    }
+                    None
+                }
+                Some(o) => return Err(bad(c, format!("`nest`'s `overwrite` is no, version or version_and_values, not `{o}`"))),
+            };
+            let answers = shared_answers(c, v.get("shared_nested"))?;
+            let done = crate::family::nested::nest_with_instances(
+                &mut f.nested,
+                &mut f.nested_instances,
+                &nested_name,
+                incoming,
+                overwrite,
+                &answers,
+            )
+            .map_err(|e| bad(c, e))?;
+            if let Some(enabled) = cut_host
+                && let Some(entry) = f.nested.iter_mut().find(|n| n.name == nested_name)
+            {
+                entry.cut_host = enabled;
+            }
+            patches.shared_asked.extend(done.shared_asked);
+            patches.nested_loaded.extend(done.shared_added);
+            if !done.unchanged {
+                patches.nested_loaded.push(nested_name);
+            }
         }
     }
     // A host given by its name, as the Work Plane dialog names it, is that plane.
@@ -33753,6 +33778,15 @@ fn family_changes(was: Option<&crate::family::Family>, now: &crate::family::Fami
         "changed": now.types.iter().filter(|(k, v)| was.is_some_and(|w| w.types.get(*k).is_some_and(|o| o != *v))).map(|(k, _)| k.clone())
             .collect::<Vec<_>>(),
     });
+    let previous_cut_host: BTreeMap<_, _> = was.into_iter().flat_map(|f| &f.nested).map(|n| (n.name.as_str(), n.cut_host)).collect();
+    let cut_host: Vec<_> = now
+        .nested
+        .iter()
+        .filter_map(|entry| {
+            let before = *previous_cut_host.get(entry.name.as_str())?;
+            (before != entry.cut_host).then(|| json!({"name": entry.name, "from": before, "to": entry.cut_host}))
+        })
+        .collect();
     json!({
         "parameters": parameters,
         "types": types,
@@ -33766,7 +33800,7 @@ fn family_changes(was: Option<&crate::family::Family>, now: &crate::family::Fami
         "parameters_renamed": patches.params_renamed.iter().map(|(a, b)| json!({"from": a, "to": b})).collect::<Vec<_>>(),
         "component_values_changed": patches.component_ops.len(),
         "options": now.options_changed(was),
-        "nested": {"loaded": patches.nested_loaded, "deleted": patches.nested_deleted},
+        "nested": {"loaded": patches.nested_loaded, "deleted": patches.nested_deleted, "cut_host": cut_host},
         "nested_instances": {"replaced": patches.instances_replaced, "patched": patches.instances_patched,
             "added": patches.instances_added, "deleted": patches.instances_deleted},
         "deleted": false,

@@ -334,9 +334,12 @@ fn alone(f: &Family, p: Part, salt: u64) -> Family {
             form.visible = Some(Expr::Number(0.0));
         }
     }
-    for (k, n) in g.nested_instances.iter_mut().enumerate() {
-        if p != Part::Nested(k) {
-            n.visible = Some(Expr::Number(0.0));
+    let keeps_cutters = matches!(p, Part::Form(i) if !f.forms[i].void) && g.keep_nested_cutters();
+    if !keeps_cutters {
+        for (k, n) in g.nested_instances.iter_mut().enumerate() {
+            if p != Part::Nested(k) {
+                n.visible = Some(Expr::Number(0.0));
+            }
         }
     }
     g
