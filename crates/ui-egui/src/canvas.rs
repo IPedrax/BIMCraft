@@ -5983,7 +5983,8 @@ impl BimApp {
         } else {
             self.selection = found;
         }
-        if !self.selection.is_empty() {
+        // Rows picked in a schedule leave the ribbon as it is: its tab came up with it.
+        if !self.selection.is_empty() && !self.table_on_screen() {
             self.raise_context();
         }
     }

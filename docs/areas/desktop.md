@@ -1298,6 +1298,9 @@ the line along a straight line, wall or grid, beside it by the Offset on the sid
 and Tag on Placement, the plan's Tag as You Draw tick for that kind (`tool_tab.rs`); the dimension tools the Annotate tab's
 Dimension panel, so another kind is one click.
 
+**A schedule's contextual tab.** A view may have one too: a schedule on screen brings up Modify Schedule/Quantities, by its own rules
+([schedules](schedules.md#its-tab-on-the-ribbon)).
+
 When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
 never kept in settings or the project. A tab taken out by its box in Edit Tools (`tabs_hidden`) is none of the row's: the `•••`
 button, **More tabs**, lists only tabs scrolled out of view, and "hidden" is said only of a tab taken out. In Edit Tools the row

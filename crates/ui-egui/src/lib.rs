@@ -1683,6 +1683,8 @@ pub struct BimApp {
     schedule_text: Option<schedgrid::exchange::TextFile>,
     schedule_review: Option<schedgrid::exchange::Review>,
     schedule_dialogs: schedgrid::checks::Dialogs,
+    /// When a schedule's contextual tab came up, and whether the user left it.
+    schedule_tab: schedgrid::ribbon::TabState,
     /// The unplaced room the Room tool's next click places; none, a new one.
     room_to_place: Option<Id>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
@@ -3298,6 +3300,7 @@ impl BimApp {
             schedule_text: None,
             schedule_review: None,
             schedule_dialogs: Default::default(),
+            schedule_tab: Default::default(),
             room_to_place: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
@@ -3796,6 +3799,10 @@ impl BimApp {
         let place = self.place_title(&self.tool);
         if let Some(what) = place {
             return Some(format!("{} | {}", t("Modify"), t(what)));
+        }
+        // Over a schedule it is the schedule's, whatever its rows pick.
+        if self.schedule_context() {
+            return Some(t(schedgrid::ribbon::TAB).to_string());
         }
         if self.sweep_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Wall Sweeps")));
@@ -4492,6 +4499,7 @@ impl BimApp {
         }
         // A split without a window on an edge, or fewer than two views, is the tabbed view again.
         self.settle_arrange();
+        self.follow_schedule_tab();
         if self.tab == Tab::Context && self.context_tab().is_none() {
             self.tab = self.back;
         }
@@ -8021,7 +8029,7 @@ impl BimApp {
     /// The panels of `tab`: on the ribbon side by side, in the Tools palette as rows.
     fn tab_content(&mut self, ui: &mut Ui, tab: Tab) {
         // The panels' keys: `tab:<tab>/<panel>`, a plugin's `tab:plugin:<name>/<panel>`, a contextual tab's `tab:Modify/…`.
-        let name = self.tab_name(tab);
+        let name = self.panels_name(tab);
         ribbon::set_tab(&name);
         ribbon::begin_tab();
         // A drafting view shows no model: the tabs that build one have nothing to draw in, and are greyed as North Arrow is
@@ -8056,6 +8064,14 @@ impl BimApp {
         }
     }
 
+    /// The name `tab`'s panels' keys carry now: its own ([`Self::tab_name`]), or a schedule's tab's, whose panels are others.
+    fn panels_name(&self, tab: Tab) -> String {
+        if matches!(tab, Tab::Modify | Tab::Context) && self.schedule_context() {
+            return schedgrid::ribbon::KEY.to_string();
+        }
+        self.tab_name(tab)
+    }
+
     /// The name a tab's panels' keys carry: its English name, `plugin:<name>` for a plugin's tab, `Modify` for the contextual
     /// tab, which the same panels draw.
     fn tab_name(&self, tab: Tab) -> String {
@@ -8081,6 +8097,9 @@ impl BimApp {
             for panel in panels {
                 add_panel(&mut groups, &mut seen, &name, panel);
             }
+        }
+        for panel in schedgrid::ribbon::panel_titles() {
+            add_panel(&mut groups, &mut seen, schedgrid::ribbon::KEY, panel);
         }
         for tab in &self.plugin_tabs {
             // The manifest's name, never translated: a key reads the same in every language.
@@ -8112,7 +8131,7 @@ impl BimApp {
     pub(crate) fn tool_column(&mut self, ui: &mut Ui) {
         let open = if self.tab == Tab::Context { self.back } else { self.tab };
         // The Select panel belongs to the open tab: its key, and the tab's panels' keys, follow it.
-        ribbon::set_tab(&self.tab_name(open));
+        ribbon::set_tab(&self.panels_name(open));
         // The rail and the rows side by side, each in a rect of its own: what is wider than the rows' is cut, never widens the column.
         let all = ui.available_rect_before_wrap();
         // In Edit Tools each tab has its box beside it.
@@ -8152,7 +8171,7 @@ impl BimApp {
                 if let Some(name) = &context {
                     ui.add_space(8.0);
                     ui.label(RichText::new(name).color(pal().context).strong());
-                    ribbon::set_tab("Modify");
+                    ribbon::set_tab(&self.panels_name(Tab::Context));
                     ribbon::rows(ui, |ui| self.modify_tab(ui));
                 }
                 // The Modify tab is what the contextual rows already are.
@@ -9659,6 +9678,28 @@ impl BimApp {
         !self.selection.is_empty() && self.selection.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Image(_))))
     }
 
+    /// Properties and Type Properties, of what is selected or on screen.
+    fn properties_panel(&mut self, ui: &mut Ui) {
+        panel(ui, "Properties", |ui| {
+            let shown = self.docking.shown(dock::Palette::Properties);
+            if big_button(ui, Icon::Properties, "Properties", shown, "Properties (PP): show or hide the palette").clicked() {
+                self.toggle_properties();
+            }
+            // Over a table the palette's Edit Type says it of the row picked; here it would nearly always be grey.
+            if self.table_on_screen() && self.tool == Tool::Modify {
+                return;
+            }
+            let typed = self.can_edit_type();
+            if ui
+                .add_enabled_ui(typed, |ui| big_button(ui, Icon::TypeProperties, "Type Properties", false, "Edit the type"))
+                .inner
+                .clicked()
+            {
+                self.edit_type();
+            }
+        });
+    }
+
     fn modify_tab(&mut self, ui: &mut Ui) {
         self.select_panel(ui);
         if self.sketch.is_some() {
@@ -9676,6 +9717,11 @@ impl BimApp {
             if ribbon::listing() {
                 self.mode_panel(ui);
             }
+            return;
+        }
+        // Over a table nothing is drawn, moved or trimmed: a schedule's tab has what is done to schedules.
+        if self.tool == Tool::Modify && self.table_on_screen() {
+            self.schedule_tab_panels(ui);
             return;
         }
         self.sketch_starters(ui);
@@ -9699,21 +9745,7 @@ impl BimApp {
                 }
             });
         }
-        panel(ui, "Properties", |ui| {
-            let shown = self.docking.shown(dock::Palette::Properties);
-            if big_button(ui, Icon::Properties, "Properties", shown, "Properties (PP): show or hide the palette").clicked() {
-                self.toggle_properties();
-            }
-            let typed = self.can_edit_type();
-            if ui
-                .add_enabled_ui(typed, |ui| big_button(ui, Icon::TypeProperties, "Type Properties", false, "Edit the type"))
-                .inner
-                .clicked()
-            {
-                self.edit_type();
-            }
-        });
-        self.schedule_panel(ui);
+        self.properties_panel(ui);
         self.clipboard_panel(ui);
         // Create Group, and with a group or a member selected, Revit's Group panel.
         self.group_panels(ui);

@@ -165,7 +165,7 @@ pub(super) fn headings(ui: &mut Ui, lay: &Lay, shown: &Shown, view: &mut View, a
 }
 
 /// The fields with `typed` as the heading over the columns `from` to before `to`; none, where it is empty.
-fn written(shown: &Shown, from: usize, to: usize, typed: &str) -> Option<Value> {
+pub(super) fn written(shown: &Shown, from: usize, to: usize, typed: &str) -> Option<Value> {
     let mut fields = shown.fields.to_vec();
     for c in from..to {
         let (i, _) = shown.field(c)?;

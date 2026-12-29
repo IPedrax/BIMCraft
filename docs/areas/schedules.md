@@ -127,15 +127,40 @@ every change to the schedule itself goes through the `schedule` command (`BimApp
 |---|---|
 | A cell | A click picks it and its row's elements; a drag, or Shift with the arrows, a range, whose count, sum and average are said below. A right click filters by its value or leaves it out |
 | A row's number | Picks the whole row |
-| A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
+| A heading | A click picks the column's cells, with Shift every column from the one picked before; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
 | A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
 | The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Escape lets go |
 | Ctrl with the wheel, or a pinch | Anywhere over the grid, headings and empty ground too: zooms from 50 to 300 % about the pointer, the cell under it staying there. Zoom to Fit (Ctrl+0) puts it back |
 
-**As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
-schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of
-what is selected; a selection made in another view brings its first row into sight. **Highlight in Model** opens the plan the
-selected elements are in. The Modify tab's Schedule panel opens Schedule Properties at each of its tabs.
+Over the grid stand the schedule's name, what its checks and its snapshot say, Find with Replace, and the zoom. A selection made in
+another view brings its first row into sight.
+
+### Its tab on the ribbon
+
+A schedule opened, or made the active view, brings up its contextual tab, **Modify Schedule/Quantities**, once: another tab picked
+over it stays until a schedule is opened again, and leaving the schedule goes back to the tab that was open before
+(`BimApp::follow_schedule_tab`). The rows picked don't change it to Modify | Doors, and a tool's or a sketch's own tab goes before it.
+
+| Panel | What it does |
+|---|---|
+| Fields | Schedule Properties at its fields, with a calculated value to write, or at the picked column's format; Calculate Total |
+| Columns | A field put in after the column picked, columns taken out, renamed, moved, frozen, made as wide as typed (nothing typed: as their cells need), hidden and shown again; Show Hidden Columns shows them dimmed (`schedule::table_with_hidden`), which a sheet and an export never do |
+| Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows |
+| Headings | One heading written over those of the columns picked, or taken away |
+| Appearance | As on Sheet: the fills, stripes, conditional looks and letter case the sheet has. The columns' alignment, text type, borders and conditional formats, the Formatting and Appearance tabs, and their first look put back |
+| Element | Highlight in Model opens the plan the selected elements are in; Selected Only leaves their rows |
+| Data | [Spreadsheet](#to-a-spreadsheet-and-back), and [Check and Compare](#checks-and-what-changed-since-an-issue) |
+
+What acts on columns acts on all those picked, as one undo step, and is grey, its tip saying why, until some are. **Delete Rows** names
+the elements and asks, since they go from the project; it is grey over rows of a part of something else (a curtain panel, a gutter, a
+storey of a stair), whose element would go whole. A material takeoff's tab has only what works on one (As on Sheet, Element,
+Spreadsheet, Compare), a graphic schedule's its Edit. A panel schedule, a column schedule and a reinforcement detail have bars of
+their own and bring no tab up; over any table the Modify tab has none of a drawing's tools.
+
+The tab is a table, `PANELS` in `schedgrid/ribbon.rs`: a button more is one entry, `button(icon, label, tip, Do(act))` or `List(list)`,
+with `.needs` (what must be picked, or why not), `.lit` and `.shows` (which schedules have it). Its act gets the schedule as the grid
+reads it (`Shown`) and asks for a change (`Asked`), so it is one `schedule` command. Edit Tools and the preset editor know its panels
+under `Modify Schedule`.
 
 ## Typing in the grid
 
@@ -220,7 +245,7 @@ own is that. A row without a key makes no element, a copied row is refused, a ro
 **A text file** (`.csv`, `.txt`) holds one schedule, its separator, quotes, title, headings, totals and decimal comma as asked. With its
 GUID column it comes back too, held to what the project says now, since it can't say what it was written with.
 
-In the window the grid's **Spreadsheet** menu (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
+In the window the **Spreadsheet** list on the schedule's tab (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
 tried first (`dry_run`) and its changes, conflicts and refusals listed, and only the ticked cells are written.
 
 ## Checks, and what changed since an issue
@@ -242,8 +267,8 @@ not changed. A snapshot has a GUID, which a schedule compared with it holds (`Sc
 library entry, since an older version refuses a whole file for a kind of entry it doesn't know.
 
 The grid marks what fails in red with a corner, what changed in amber, saying what it was, and new rows in green at their number
-(`schedgrid/checks.rs`, which keeps them with the table they were found in). Its **Check** menu has the checks, **Compare** the
-snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
+(`schedgrid/checks.rs`, which keeps them with the table they were found in). On its tab **Check** has the checks, **Compare** the
+snapshots; over the grid **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
 when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
 
 ## Rooms not placed yet
@@ -256,7 +281,7 @@ building code's checks and IFC match `Element::Room`.
 
 `room {point, place}` puts one between walls: the same element, so its id, GUID, name and values stay. `room_unplace` takes a room
 off its plan again: its tags go, and the floor and ceiling made for it unless `keep_finishes`. In the window, a room schedule's
-bar has a Rooms menu (Add Room, Place Room, Unplace Room), and the Room tool's Options Bar picks which room a click places,
+tab has a Rooms list (Add Room, Place Room, Unplace Room), and the Room tool's Options Bar picks which room a click places,
 going on to the next one not placed.
 
 ## Keynote legends

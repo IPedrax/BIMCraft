@@ -5,6 +5,7 @@
 //! when it breaks a rule, and undone like any other change.
 
 use crate::popup::Modal;
+use crate::schedgrid::Opens;
 
 use bimcraft_i18n::msg;
 
@@ -6922,15 +6923,23 @@ impl BimApp {
             self.views.iter_mut().filter(|v| **v == was).for_each(|v| *v = Sheet::Table(id));
             self.floating.iter_mut().filter(|f| f.sheet == was).for_each(|f| f.sheet = Sheet::Table(id));
             self.sheet = Sheet::Table(id);
+            self.schedule_tab_follows(was);
         }
         if let Some(tab) = open {
             self.schedule_dialog = Some(ScheduleDialog { tab, ..ScheduleDialog::default() });
         }
     }
 
-    /// Schedule Properties of the schedule on screen, at its `tab`, with its field `field` picked.
-    pub(crate) fn open_schedule_properties(&mut self, tab: usize, field: Option<usize>) {
-        self.schedule_dialog = Some(ScheduleDialog { tab, scheduled: field, ..ScheduleDialog::default() });
+    /// Schedule Properties of the schedule on screen, at its `tab`, with its field `field` picked and `opens` of it open.
+    pub(crate) fn open_schedule_properties(&mut self, tab: usize, field: Option<usize>, opens: Opens) {
+        self.schedule_dialog = Some(ScheduleDialog {
+            tab,
+            scheduled: field,
+            calculated: (opens == Opens::Calculated).then(|| (String::new(), schedule::Kind::Number, String::new())),
+            format_open: opens == Opens::Format,
+            conditional_open: opens == Opens::Conditional,
+            ..ScheduleDialog::default()
+        });
     }
 
     /// The Type Properties dialog, while it's open: the type's parameters, Duplicate, and OK,

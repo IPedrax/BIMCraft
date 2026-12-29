@@ -8566,6 +8566,7 @@ mod run_script_shortcut;
 mod scale;
 mod schedgrid;
 mod schedgroups;
+mod schedule_tab;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
