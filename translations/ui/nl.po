@@ -20473,6 +20473,10 @@ msgstr "Symbolenset laden"
 msgid "Load Table…"
 msgstr "Tabel laden…"
 
+#: crates/core/src/commands.rs:4807
+msgid "Load Type Catalog"
+msgstr "Typecatalogus laden"
+
 #: crates/ui-egui/src/codes.rs:1124
 msgid "Load a building code from an XML file into this project"
 msgstr "Een bouwvoorschrift uit een XML-bestand in dit project laden"

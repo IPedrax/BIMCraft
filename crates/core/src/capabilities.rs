@@ -337,6 +337,7 @@ pub static ALL: &[Capability] = &[
         commands: &[
             "family",
             "family_library",
+            "type_catalog",
             "starters",
             "component",
             "symbol_set",

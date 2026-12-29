@@ -20473,6 +20473,10 @@ msgstr "Завантажити набір символів"
 msgid "Load Table…"
 msgstr "Завантажити таблицю…"
 
+#: crates/core/src/commands.rs:4807
+msgid "Load Type Catalog"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:1124
 msgid "Load a building code from an XML file into this project"
 msgstr "Завантажте будівельний код із файлу XML у цей проєкт"
