@@ -74,14 +74,9 @@ pub(crate) fn views(app: &BimApp) -> Views {
     match &app.tool {
         // Level's elevation is typed in the Options Bar, whatever the view.
         Tool::Modify | Tool::Level | Tool::Paste => ALL,
-        Tool::WallSweep
-        | Tool::WallReveal
-        | Tool::Fascia
-        | Tool::Gutter
-        | Tool::Downspout
-        | Tool::SweepReturns { .. }
-        | Tool::SweepWalls { .. }
-        | Tool::FasciaSegments { .. } => BY_CAMERA,
+        Tool::WallSweep | Tool::WallReveal | Tool::Fascia | Tool::Gutter | Tool::Downspout => BY_CAMERA,
+        // Of a sweep or a fascia picked already, which a plan lights whether or not it draws it.
+        Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. } => MODEL,
         Tool::CurtainGrid { way: bimcraft_core::curtain::GridWay::Horizontal, .. } | Tool::CurtainSegment { .. } => BY_CAMERA,
         Tool::CurtainGrid { .. } => MODEL,
         // Pipes, ducts, cable trays and conduits are drawn in every view of the model.

@@ -47775,6 +47775,128 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/site/toposurface.rs:185
+msgid "A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:94
+msgid "By Points"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11170
+msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1050
+msgid "Continuous (joined on a slope)"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:300
+msgid "Drag a line across the contours first"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:283
+msgid "Drag a line across the contours. The wheel zooms, the middle button pans."
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:449
+msgid "Flat Contours: a line across the contours gives each its height"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:168
+msgid "Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1051
+msgid "Gooseneck (level, then up)"
+msgstr ""
+
+#: crates/core/src/commands.rs:3252
+msgid "Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:198
+msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8559
+msgid "Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:341
+msgid "How thick each side stringer is."
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:476
+msgid "Lines across"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:529
+msgid "Move Every Start by {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:480
+msgid "None yet: drag one in the picture, from a contour whose height you know."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11372
+msgid "Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11079
+msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3622
+msgid "Place Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1052
+msgid "Separate (each rail ends)"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:984
+msgid "Show the view's name in the corner of plans"
+msgstr "Afficher le nom de la vue dans le coin des plans"
+
+#: crates/ui-egui/src/site/flat.rs:493
+msgid "The height of the first contour it crosses"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10601
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'."
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:985
+msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr "Le nom du plan d'étage ou du plan de plafond dans son coin inférieur gauche. Il n'est dessiné qu'à l'écran, et l'onglet de la vue le porte aussi"
+
+#: crates/ui-egui/src/editor.rs:943
+msgid "This changes the project's materials now, not on Load into Project; the project's Undo takes it back."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:15
+msgid "Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall."
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:494
+msgid "falls"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:494
+msgid "rises"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:452
+msgctxt "category"
+msgid "Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:452
+msgctxt "category-plural"
+msgid "Graphic Legends"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"
