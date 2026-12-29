@@ -153,6 +153,9 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
                 return Err(format!("material `{n}`: `grade` is longer than {MAX_TEXT} characters"));
             }
         }
+        if let Some(p) = x.priority.filter(|p| *p > crate::priority::MAX) {
+            return Err(format!("material `{n}`: `priority` is a whole number from 0 to {}, not {p}", crate::priority::MAX));
+        }
         if x.parameters.len() > MAX_VALUES {
             return Err(format!("material `{n}`: it holds {} parameter values; it holds up to {MAX_VALUES}", x.parameters.len()));
         }

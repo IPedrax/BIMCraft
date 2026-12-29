@@ -485,10 +485,10 @@ fn a_floor_too_big_for_one_command_is_refused_not_cut_short() {
 #[test]
 fn hostile_parameters_for_every_kind_of_host_are_refused_or_made_never_a_crash() {
     let mut s = Session::new();
-    s.model_mut()
-        .types
-        .footing
-        .insert("Round 1000".into(), crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, profile: None });
+    s.model_mut().types.footing.insert(
+        "Round 1000".into(),
+        crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, profile: None, material: String::new() },
+    );
     let round_column =
         run(&mut s, "structural_column", json!({"at": [9000, 0], "type": "Concrete Round 400", "height": 3000}))["id"].as_u64().unwrap();
     let round_footing = run(&mut s, "footing", json!({"at": [9000, 5000], "type": "Round 1000"}))["id"].as_u64().unwrap();
@@ -900,10 +900,10 @@ fn a_round_column_takes_a_count_and_a_rectangular_one_takes_x_and_y() {
 #[test]
 fn a_round_footing_gets_a_mesh_whose_bars_stop_at_its_circle() {
     let mut s = Session::new();
-    s.model_mut()
-        .types
-        .footing
-        .insert("Round 1000".into(), crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, profile: None });
+    s.model_mut().types.footing.insert(
+        "Round 1000".into(),
+        crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, profile: None, material: String::new() },
+    );
     let host = run(&mut s, "footing", json!({"at": [3000, 3000], "type": "Round 1000"}))["id"].as_u64().unwrap();
     run(
         &mut s,
@@ -1209,7 +1209,7 @@ fn a_check_names_what_the_bars_made_do_not_meet_and_changes_nothing_else() {
     // Thin stirrups too far apart for a 500 mm beam: 0.6 d is 277 mm.
     let r = run(&mut s, "reinforce", with(json!({"check": "NBR 6118", "stirrup": {"diameter": 4, "spacing": 400}})));
     let text = r["notes"].to_string();
-    assert!(text.contains("17.4.1.1") && text.contains("under the 5 mm") && text.contains("apart"), "{text}");
+    assert!(text.contains("18.3.3.2") && text.contains("under the 5 mm") && text.contains("apart"), "{text}");
     // A beam over 600 mm deep wants skin bars; with them the note goes.
     let deep_type = crate::model::RunType { width: 200.0, depth: 800.0, ..Default::default() };
     s.model_mut().types.runs.entry("beam".into()).or_default().insert("Deep".into(), deep_type);
@@ -1894,29 +1894,6 @@ fn a_columns_bars_past_its_top_are_checked_as_a_lap_and_past_its_base_as_an_anch
     assert!(text.contains("EN 1992-1-1 8.8") && text.contains("over the 32 mm"), "{text}");
 }
 
-/// A code without a section of the detailing rules skips its check and says so in `not_checked`, not in the notes, which
-/// hold a dialog open: NBR 6118's has none yet.
-#[test]
-fn a_code_without_detailing_rules_skips_their_checks_with_a_note() {
-    let mut s = Session::new();
-    let host = beam(&mut s);
-    let arm = json!({
-        "host": host, "cover": 30, "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500,
-        "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": {"start": 300, "end": 300}
-    });
-    let r = run(&mut s, "reinforce", arm.clone());
-    assert_eq!(r["notes"], json!([]), "{r}");
-    assert_eq!(r["not_checked"], json!(["spacing (no `spacing` rules)", "anchorage (no `bond` and `anchorage` rules)"]), "{r}");
-    assert_eq!(findings(&r), json!([]), "{r}");
-    // Two hosts alike name what they skip once.
-    let other = beam(&mut s);
-    let mut both = arm;
-    both.as_object_mut().unwrap().remove("host");
-    both["hosts"] = json!([host, other]);
-    let r = run(&mut s, "reinforce", both);
-    assert_eq!(r["not_checked"].as_array().map(Vec::len), Some(2), "{r}");
-}
-
 /// The library pins EN 1992-1-1:2004, and Romania's National Annex is an amendment over it that holds only what it changes:
 /// a slab's Δc_dev, a column's least bar and steel and its stirrups' spacing, and a slab's bar spacing.
 #[test]
@@ -1985,4 +1962,303 @@ fn the_cover_for_xd3_and_xs3_is_5_mm_over_xd2_and_xs2() {
     let text = run(&mut s, "reinforce", floor(45.0))["notes"].to_string();
     assert!(text.contains("50 mm") && text.contains("XD3"), "{text}");
     assert!(!run(&mut s, "reinforce", floor(50.0))["notes"].to_string().contains("4.4.1.2"));
+}
+
+/// NBR 6118:2023's detailing numbers, worked out by hand from the standard, never from the code's data: fbd = η1 η2 η3 fctd,
+/// fctd = 0.7 fct,m / 1.4 (8.2.5, 9.3.2.1, Table 12.1), η1 by the steel (Table 8.2: CA-50 2.25, CA-25 and CA-60 1.0), η2 = 0.7
+/// in poor bond (9.3.1), lb = φ / 4 · fyd / fbd ≥ 25 φ (9.4.2.4), lb,nec = α lb ≥ max(0.3 lb, 10 φ, 100 mm) (9.4.2.5).
+/// C25: fct,m = 0.3 · 25^(2/3) = 2.565 MPa, fctd = 1.282 MPa.
+#[test]
+fn nbr_6118_2023_anchors_a_bar_by_its_steel_its_bond_and_the_concrete() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let arm = |bottom: Value, top: Option<Value>, anchor: Value, extra: Value| {
+        let mut p = json!({
+            "host": host, "cover": 25, "bottom": bottom, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": anchor,
+            "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500
+        });
+        if let Some(t) = top {
+            p["top"] = t;
+        }
+        p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        p
+    };
+    let notes = |s: &mut Session, p: Value| run(s, "reinforce", p)["notes"].to_string();
+    let sixteen = json!({"count": 3, "diameter": 16});
+    // CA-50, 16 mm, in good bond at the bottom of a 500 mm beam: fbd = 2.25 x 1.282 = 2.886 MPa, lb = 4 x 434.8 / 2.886 = 603 mm.
+    let text = notes(&mut s, arm(sixteen.clone(), None, json!({"start": 602, "end": 604}), json!({})));
+    assert!(text.contains("NBR 6118 9.4.2.5") && text.contains("602 mm past the beam's start") && text.contains("603 mm"), "{text}");
+    assert!(!text.contains("beam's end"), "604 mm is over 603: {text}");
+    // At the top of a beam under 60 cm deep, over 30 cm from its bottom, bond is poor: 602.7 / 0.7 = 861 mm.
+    let text = notes(&mut s, arm(sixteen.clone(), Some(json!({"count": 2, "diameter": 16})), json!({"start": 700, "end": 700}), json!({})));
+    assert!(text.contains("the top bars") && text.contains("861 mm") && text.contains("poor bond"), "{text}");
+    assert!(!text.contains("the bottom bars"), "{text}");
+    // A hook with 3 φ of cover and more is α = 0.7: 8 mm bars, lb = 301 mm, 0.7 x 301.3 = 211 mm, over 0.3 lb, 10 φ and 100 mm.
+    let hooked = json!({"count": 2, "diameter": 8, "hook": 100});
+    let text = notes(&mut s, arm(hooked, None, json!({"start": 200, "end": 212}), json!({})));
+    assert!(text.contains("211 mm") && text.contains("α1 0.7") && !text.contains("beam's end"), "{text}");
+    // C90: fct,m = 2.12 ln(1 + 0.1 (90 + 8)) = 5.045 MPa, and 4 x 434.8 / 5.675 = 306 mm is under 25 φ: lb = 400 mm.
+    let text = notes(&mut s, arm(sixteen.clone(), None, json!({"start": 399, "end": 401}), json!({"fck": 90})));
+    assert!(text.contains("399 mm past") && text.contains("400 mm") && !text.contains("beam's end"), "{text}");
+    // 5 mm bars hooked in C90: lb = 25 φ = 125 mm, 0.7 x 125 = 87.5 mm, under the 100 mm least.
+    let fine = json!({"count": 2, "diameter": 5, "hook": 60});
+    let text = notes(&mut s, arm(fine, None, json!({"start": 99, "end": 101}), json!({"fck": 90})));
+    assert!(text.contains("99 mm past") && text.contains("lbd of 100 mm") && !text.contains("beam's end"), "{text}");
+    // CA-25 bonds as a plain bar, η1 = 1.0: 10 mm at fyk 250, 2.5 x 217.4 / 1.282 = 424 mm.
+    let plain = json!({"count": 3, "diameter": 10});
+    let text = notes(&mut s, arm(plain.clone(), None, json!({"start": 400}), json!({"fyk": 250, "grade": "CA-25"})));
+    assert!(text.contains("424 mm"), "{text}");
+    // CA-60's η1 is 1.0 in the 2023 edition: 8 mm at fyk 600, 2 x 521.7 / 1.282 = 814 mm.
+    let text = notes(&mut s, arm(json!({"count": 3, "diameter": 8}), None, json!({"start": 400}), json!({"fyk": 600, "grade": "CA-60"})));
+    assert!(text.contains("814 mm"), "{text}");
+    // The grade as a user may write it is the same steel.
+    for grade in ["ca-60", "CA 60", "ca60"] {
+        let text = notes(&mut s, arm(json!({"count": 3, "diameter": 8}), None, json!({"start": 400}), json!({"fyk": 600, "grade": grade})));
+        assert!(text.contains("814 mm"), "{grade}: {text}");
+    }
+    // In a beam 330 mm deep the top bars are 292 mm over its bottom, within 30 cm of it: good bond, 603 mm.
+    let t = crate::model::RunType { width: 200.0, depth: 330.0, ..Default::default() };
+    s.model_mut().types.runs.entry("beam".into()).or_default().insert("Low".into(), t);
+    let low = ids(&run(&mut s, "beam", json!({"points": [[0, 9000], [6000, 9000]], "type": "Low"})))[0];
+    let mut p = arm(sixteen.clone(), Some(json!({"count": 2, "diameter": 16})), json!({"start": 602, "end": 700}), json!({}));
+    p["host"] = json!(low);
+    let text = notes(&mut s, p);
+    assert!(text.contains("the top bars") && text.contains("603 mm") && text.contains("good bond") && !text.contains("poor"), "{text}");
+}
+
+/// NBR 6118:2023's laps: l0t = α0t lb ≥ max(0.3 α0t lb, 15 φ, 200 mm), α0t = 2.0 with all the bars lapped at one section (Table
+/// 9.4), and no lap of a bar over 32 mm (9.5.2).
+#[test]
+fn nbr_6118_2023_laps_a_columns_bars_at_two_lb_and_none_over_32_mm() {
+    let mut s = Session::new();
+    let host = column(&mut s, 0.0);
+    let arm = |d: f64, anchor: Value| {
+        json!({
+            "host": host, "cover": 25, "bars": {"diameter": d, "x": 3, "y": 3}, "stirrup": {"diameter": 8, "spacing": 150}, "anchor": anchor,
+            "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500
+        })
+    };
+    // 16 mm, standing, in good bond: 2.0 x 602.7 = 1205 mm.
+    let text = run(&mut s, "reinforce", arm(16.0, json!({"below": 700, "above": 1204})))["notes"].to_string();
+    assert!(text.contains("NBR 6118 9.5.2.2") && text.contains("1204 mm past the column's top") && text.contains("1205 mm"), "{text}");
+    assert!(text.contains("α6 2"), "{text}");
+    assert_eq!(findings(&run(&mut s, "reinforce", arm(16.0, json!({"below": 700, "above": 1206})))), json!([]));
+    // 32 mm laps; over it, no: the note cites 9.5.2.
+    let text = run(&mut s, "reinforce", arm(32.0, json!({"above": 3000})))["notes"].to_string();
+    assert!(!text.contains("over the 32 mm"), "{text}");
+    // 36 mm: η3 = (132 − 36) / 100 = 0.96, lb = 9 x 434.8 / (2.886 x 0.96) = 1413 mm, l0 = 2825 mm.
+    let text = run(&mut s, "reinforce", arm(36.0, json!({"above": 2800})))["notes"].to_string();
+    assert!(text.contains("NBR 6118 9.5.2:") && text.contains("over the 32 mm"), "{text}");
+    assert!(text.contains("2825 mm"), "{text}");
+}
+
+/// NBR 6118:2023's least clear distance between bars side by side: max(20 mm, φ, 1.2 dmax) (18.3.2.2).
+#[test]
+fn nbr_6118_2023_spaces_bars_by_the_bar_and_1_2_times_the_aggregate() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    // Four bars of 16 mm across 140 mm inside the stirrups: 25.3 mm clear.
+    let arm = |g: f64| {
+        json!({
+            "host": host, "cover": 25, "bottom": {"count": 4, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150},
+            "check": "NBR 6118", "aggressiveness": 1, "aggregate": g
+        })
+    };
+    // 1.2 x 21 = 25.2 mm, under 25.3; 1.2 x 22 = 26.4 mm, over it.
+    assert_eq!(findings(&run(&mut s, "reinforce", arm(21.0))), json!([]));
+    let text = run(&mut s, "reinforce", arm(22.0))["notes"].to_string();
+    assert!(text.contains("NBR 6118 18.3.2.2") && text.contains("25.3 mm clear") && text.contains("26.4 mm least"), "{text}");
+}
+
+/// NBR 6118:2023 limits a skin bar's spacing to 20 cm, with no d/3 (17.3.5.2.3), and a beam stirrup's limits are 18.3.3.2's.
+#[test]
+fn nbr_6118_2023_skin_bars_are_200_mm_apart_at_most_with_no_d_over_3() {
+    let mut s = Session::new();
+    let t = crate::model::RunType { width: 200.0, depth: 750.0, ..Default::default() };
+    s.model_mut().types.runs.entry("beam".into()).or_default().insert("Skin".into(), t);
+    let host = ids(&run(&mut s, "beam", json!({"points": [[0, 8000], [6000, 8000]], "type": "Skin"})))[0];
+    let arm = |spacing: f64| {
+        json!({
+            "host": host, "cover": 25, "bottom": {"count": 3, "diameter": 16}, "top": {"count": 2, "diameter": 12.5},
+            "stirrup": {"diameter": 5, "spacing": 150}, "skin": {"diameter": 16, "spacing": spacing}, "check": "NBR 6118"
+        })
+    };
+    // The web between the bars' centres, 750 − 74.25 = 675.75 mm, in three gaps of 225 mm: over 200.
+    let text = run(&mut s, "reinforce", arm(300.0))["notes"].to_string();
+    assert!(text.contains("NBR 6118 17.3.5.2.3") && text.contains("225 mm apart") && text.contains("over the 200 mm most"), "{text}");
+    assert!(!text.contains("d/"), "{text}");
+    assert_eq!(findings(&run(&mut s, "reinforce", arm(200.0))), json!([]));
+}
+
+/// A project pinned to NBR 6118:2014 keeps its rules: skin bars at most d/3 apart, and no bond, anchorage or lap.
+#[test]
+fn a_project_pinned_to_nbr_6118_2014_keeps_that_editions_rules() {
+    use crate::codes::Discipline;
+    let mut s = Session::new();
+    let r = run(&mut s, "building_code", json!({"discipline": "structural", "set": "nbr-6118"}));
+    assert_eq!(r["editions"], json!({"nbr-6118": "2023"}), "{r}");
+    s.model_mut().codes.structural.editions.insert("nbr-6118".into(), "2014".into());
+    assert_eq!(s.model.codes.editions_gone(Discipline::Structural), []);
+    assert_eq!(s.model.codes.find(Discipline::Structural, "nbr-6118").map(|c| c.edition.as_str()), Some("2014"));
+    let t = crate::model::RunType { width: 200.0, depth: 750.0, ..Default::default() };
+    s.model_mut().types.runs.entry("beam".into()).or_default().insert("Skin".into(), t);
+    let host = ids(&run(&mut s, "beam", json!({"points": [[0, 8000], [6000, 8000]], "type": "Skin"})))[0];
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({
+            "host": host, "cover": 25, "bottom": {"count": 3, "diameter": 16}, "top": {"count": 2, "diameter": 12.5},
+            "stirrup": {"diameter": 5, "spacing": 150}, "skin": {"diameter": 16, "spacing": 300}, "anchor": {"start": 100},
+            "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500
+        }),
+    );
+    let text = r["notes"].to_string();
+    assert!(text.contains("225 mm apart, over the d/3 or 200 mm limit"), "{r}");
+    assert!(!text.contains("lbd") && r["not_checked"].to_string().contains("anchorage"), "{r}");
+    // Its amendments changed, it keeps 2014; chosen again, it takes the edition in force.
+    let r = run(&mut s, "building_code", json!({"discipline": "structural", "amendments": []}));
+    assert_eq!(r["editions"], json!({"nbr-6118": "2014"}), "{r}");
+    let r = run(&mut s, "building_code", json!({"discipline": "structural", "set": "nbr-6118"}));
+    assert_eq!(r["editions"], json!({"nbr-6118": "2023"}), "{r}");
+}
+
+/// NBR 6118:2023's slab bars (20.1): the main ones at most min(2 h, 20 cm) apart, the secondary ones at most 33 cm and at least
+/// 20 % of the main ones. The lighter layer of a face is taken as secondary, and the reply says so where that matters.
+#[test]
+fn nbr_6118_2023_lets_a_slabs_secondary_bars_go_to_33_cm_and_asks_20_percent_of_the_main_ones() {
+    let mut s = Session::new();
+    let fl = slab(&mut s, json!({}));
+    let arm = |y: Value| json!({"host": fl, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": {"diameter": 10, "spacing": 100}, "y": y}});
+    // 10 mm at 100 across 2950 mm is 30 gaps of 98.3 mm, 799 mm2/m. 8 mm at 300 across 3952 mm is 282 mm, 178 mm2/m, 22 %:
+    // secondary, and 282 is under 330.
+    let r = run(&mut s, "reinforce", arm(json!({"diameter": 8, "spacing": 300})));
+    assert_eq!(findings(&r), json!([]), "{r}");
+    let skipped = r["not_checked"].to_string();
+    assert!(skipped.contains("bottom y bars") && skipped.contains("taken as secondary"), "{r}");
+    // 8 mm at 340 is 12 gaps of 329 mm: under 330, but 153 mm2/m is 19 %, under 20 %.
+    let text = run(&mut s, "reinforce", arm(json!({"diameter": 8, "spacing": 340})))["notes"].to_string();
+    assert!(text.contains("NBR 6118 20.1") && text.contains("under 20 % of the bottom x bars'"), "{text}");
+    assert!(!text.contains("most for secondary"), "{text}");
+    // 10 mm at 330 is 329 mm, 30 %: nothing to say.
+    assert_eq!(findings(&run(&mut s, "reinforce", arm(json!({"diameter": 10, "spacing": 330})))), json!([]));
+    // Over 330 mm, a note: 10 mm at 400 is 3950 mm in 10 gaps, 395 mm apart (and 199 mm2/m, 25 %).
+    let text = run(&mut s, "reinforce", arm(json!({"diameter": 10, "spacing": 400})))["notes"].to_string();
+    assert!(text.contains("NBR 6118 20.1") && text.contains("395 mm apart, over the 330 mm most for secondary bars"), "{text}");
+    assert!(!text.contains("under 20 %"), "{text}");
+    // The heavier layer is the main one: 16 mm at 282 against 10 mm at 148 (713 and 532 mm2/m) is over the 200 mm most.
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": fl, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": {"diameter": 10, "spacing": 150}, "y": {"diameter": 16, "spacing": 300}}}),
+    );
+    let text = r["notes"].to_string();
+    assert!(text.contains("the bottom y bars are") && text.contains("over the 200 mm most"), "{r}");
+    // Two layers alike are both main ones: a square slab with 8 mm at 250 both ways, 246 mm apart each.
+    let square = run(&mut s, "floor", json!({"boundary": [[0, 10000], [3000, 10000], [3000, 13000], [0, 13000]]}))["id"].as_u64().unwrap();
+    let mesh = json!({"diameter": 8, "spacing": 250});
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": square, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": mesh, "y": mesh}}),
+    );
+    let text = r["notes"].to_string();
+    assert!(text.contains("the bottom x bars are 246 mm apart") && text.contains("the bottom y bars are 246 mm apart"), "{r}");
+    assert!(!r["not_checked"].to_string().contains("secondary"), "{r}");
+    // A narrow hole between two y bars cuts three x bars in two: the layers are still alike, and both still main ones.
+    let holed = slab(
+        &mut s,
+        json!({"boundary": [[0, 20000], [3000, 20000], [3000, 23000], [0, 23000]], "openings": [[[110, 20200], [140, 20200], [140, 20820], [110, 20820]]]}),
+    );
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": holed, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": mesh, "y": mesh}}),
+    );
+    assert_eq!((on(&s, holed, "bottom x").len(), on(&s, holed, "bottom y").len()), (16, 13), "{r}");
+    let text = r["notes"].to_string();
+    assert!(text.contains("the bottom x bars are 246 mm apart") && text.contains("the bottom y bars are 246 mm apart"), "{r}");
+    assert!(!r["not_checked"].to_string().contains("secondary"), "{r}");
+    // One layer alone is a main one.
+    let text = run(
+        &mut s,
+        "reinforce",
+        json!({"host": fl, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": {"diameter": 8, "spacing": 300}}}),
+    )["notes"]
+        .to_string();
+    assert!(text.contains("the bottom x bars are") && text.contains("over the 200 mm most"), "{text}");
+}
+
+/// A code without the detailing rules skips their checks and says so in `not_checked`, not in the notes, which hold a dialog
+/// open: a project's own code with NBR 6118's limits and none of them.
+#[test]
+fn a_code_without_detailing_rules_skips_them_in_not_checked() {
+    use crate::codes::{BuildingCode, Discipline};
+    let mut s = Session::new();
+    let mut concrete = crate::codes::find(Discipline::Structural, "nbr-6118").unwrap().section("concrete").unwrap().clone();
+    for k in ["bond", "anchorage", "lap", "spacing"] {
+        concrete.remove(k);
+    }
+    concrete.insert("standard".into(), json!("Bare 1"));
+    let mut own = BuildingCode { code: "bare".into(), name: "Bare".into(), discipline: Discipline::Structural, ..BuildingCode::default() };
+    own.sections.insert("concrete".into(), Value::Object(concrete));
+    s.model_mut().codes.own.push(own);
+    let host = beam(&mut s);
+    let arm = json!({
+        "host": host, "cover": 30, "check": "Bare 1", "aggressiveness": 1, "fck": 25, "fyk": 500,
+        "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": {"start": 300, "end": 300}
+    });
+    let r = run(&mut s, "reinforce", arm);
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["spacing (no `spacing` rules)", "anchorage (no `bond` and `anchorage` rules)"]), "{r}");
+}
+
+/// A grade written as the code writes it is that grade, even where another spelled alike says otherwise: a project's own code
+/// with NBR 6118's numbers and `CA60` bonding as ribbed steel next to `CA-60`, indented.
+#[test]
+fn a_grade_spelled_as_the_code_has_it_wins_over_one_alike() {
+    use crate::codes::{BuildingCode, Discipline};
+    let mut s = Session::new();
+    let mut concrete = crate::codes::find(Discipline::Structural, "nbr-6118").unwrap().section("concrete").unwrap().clone();
+    concrete["bond"]["grades"]["CA60"] = json!("ribbed");
+    concrete.insert("standard".into(), json!("Twin 1"));
+    let mut own = BuildingCode { code: "twin".into(), name: "Twin".into(), discipline: Discipline::Structural, ..BuildingCode::default() };
+    own.sections.insert("concrete".into(), Value::Object(concrete));
+    s.model_mut().codes.own.push(own);
+    let host = beam(&mut s);
+    let arm = |grade: &str| {
+        json!({
+            "host": host, "cover": 25, "check": "Twin 1", "aggressiveness": 1, "fck": 25, "fyk": 600, "grade": grade,
+            "bottom": {"count": 3, "diameter": 8}, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": {"start": 300}
+        })
+    };
+    // Indented, η1 1.0: 2 x 521.7 / 1.282 = 814 mm. Ribbed, η1 2.25: 362 mm.
+    let text = run(&mut s, "reinforce", arm("CA-60"))["notes"].to_string();
+    assert!(text.contains("814 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm("CA60"))["notes"].to_string();
+    assert!(text.contains("362 mm"), "{text}");
+}
+
+/// A slab's secondary limits go together, the share a fraction; a beam's d / `skin_spacing_d` only with the other skin rules.
+#[test]
+fn a_concrete_section_with_half_a_rule_is_refused() {
+    use crate::codes::Section;
+    use crate::reinforce::norm::ConcreteRules;
+    let base = crate::codes::find(crate::codes::Discipline::Structural, "nbr-6118").unwrap().section("concrete").unwrap().clone();
+    let read = |change: &dyn Fn(&mut Value)| {
+        let mut v = Value::Object(base.clone());
+        change(&mut v);
+        serde_json::from_value::<ConcreteRules>(v).unwrap().check()
+    };
+    assert!(read(&|_| {}).is_ok());
+    assert!(read(&|v| _ = v["floor"].as_object_mut().unwrap().remove("secondary_share")).unwrap_err().contains("go together"));
+    assert!(read(&|v| v["floor"]["secondary_share"] = json!(1.5)).unwrap_err().contains("fraction"));
+    assert!(read(&|v| v["beam"]["skin_spacing_d"] = json!(3.0)).is_ok(), "the 2014 edition's d/3 still reads");
+    let lone = |v: &mut Value| {
+        let b = v["beam"].as_object_mut().unwrap();
+        for k in ["skin_from_depth", "skin_ratio", "skin_spacing_max"] {
+            b.remove(k);
+        }
+        b.insert("skin_spacing_d".into(), json!(3.0));
+    };
+    assert!(read(&lone).unwrap_err().contains("skin"));
 }
