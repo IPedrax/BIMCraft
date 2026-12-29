@@ -7001,8 +7001,13 @@ impl BimApp {
                             tb.pick(t(msg!("Insulation Material")), material, &choices);
                         }
                     }
+                    // A layered type's layers are drawn beside its Construction rows, from the group's top.
+                    let mut section_top: Option<f32> = None;
                     for g in groups {
                         tb.group(g);
+                        if g == "Construction" && layered {
+                            section_top = Some(tb.beside(typeprops::SECTION));
+                        }
                         for (_, key, label, typed, original) in d.fields.iter_mut().filter(|f| f.0 == g) {
                             // A round section has a diameter and no depth; a curb, the sizes of its shape.
                             if (round && *key == "depth") || !curb_has(d.curb_shape, key) {
@@ -7182,7 +7187,7 @@ impl BimApp {
                                 .as_ref()
                                 .and_then(|(now, _)| model.types.framing.get(now.as_str()).map(|f| f.depth).or_else(|| bimcraft_core::framing::preset(&model, now).map(|f| f.depth)))
                                 .map(|depth| model.units.length(depth));
-                            tb.full(|ui| layer_editor(ui, &mut d.layers, &model, (&materials, strong.is_some()), d.category == "wall", (variable, framed), lock.as_deref()));
+                            tb.full(|ui| layer_editor(ui, &mut d.layers, &model, (&materials, strong.is_some()), d.category == "wall", (variable, framed), (lock.as_deref(), section_top)));
                         }
                     }
                     if let Some(ramp) = &mut d.ramp {
@@ -7416,10 +7421,10 @@ impl BimApp {
 /// how thick; with `variable` (a floor's or a roof's), which one takes up a shaped top's falls; with `framed` (a wall's, a floor's
 /// or a roof's), which structure layer the framing members stand in; in a project that goes by priorities, how strong each one's
 /// material is, to read. A strip over the first says which side it faces (a `wall`'s exterior, another's top) and one under the
-/// last the other; the core's layers (the first structure layer to the last) are tinted; under them, the total and the core.
+/// last the other; the core's layers (the first structure layer to the last) are tinted; beside the heading, the total and the core.
 /// Each is moved by its arrows or dragged by its handle, or taken away; a new one goes on the outside, or on top, or between
 /// two where the pointer rests. Beside the table the layers are drawn to scale in the rows' order ([`layer_section`]), a row
-/// and its layer lit together.
+/// and its layer lit together; the drawing starts at `top`, the top of the rows it stands beside, where the dialog gives one.
 fn layer_editor(
     ui: &mut Ui,
     layers: &mut Vec<LayerRow>,
@@ -7427,15 +7432,16 @@ fn layer_editor(
     (materials, priorities): (&[String], bool),
     wall: bool,
     (variable, framed): (bool, bool),
-    lock: Option<&str>,
+    (lock, top): (Option<&str>, Option<f32>),
 ) {
     let units = model.units;
-    let insert = ui
-        .horizontal(|ui| {
-            ui.label(RichText::new(t("Layers")).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.button(t("Insert Layer")).clicked()).inner
-        })
-        .inner;
+    // The total, in millimetres too where the project's units are not metric, and the core: beside the heading, where they
+    // stay in sight however many layers there are.
+    let thick = |row: &LayerRow| row.5.parse(units, &row.2).filter(|x| x.is_finite() && *x > 0.0).unwrap_or(0.0);
+    let structure = |row: &LayerRow| row.0 == Function::Structure;
+    let core = layers.iter().position(structure).zip(layers.iter().rposition(structure));
+    let total: f64 = layers.iter().map(thick).sum();
+    let core_thick: Option<f64> = core.map(|(a, b)| layers.get(a..=b).map_or(0.0, |s| s.iter().map(thick).sum()));
     let (near, far, near_side, far_side, sooner, later) = if wall {
         (
             msg!("Exterior"),
@@ -7457,11 +7463,27 @@ fn layer_editor(
     let mut marked: Option<usize> = None;
     let mut insert_at: Option<usize> = None;
     let mut moved: Option<(usize, usize)> = None;
+    let mut insert = false;
     // The table to the right of the drawing, which is as tall as the table comes out.
     let whole = ui.available_rect_before_wrap();
     let table = Rect::from_min_max(pos2((whole.left() + typeprops::SECTION).min(whole.right()), whole.top()), whole.max);
     let laid = ui.scope_builder(egui::UiBuilder::new().max_rect(table), |ui| {
         ui.set_width(table.width());
+        insert = ui
+            .horizontal(|ui| {
+                ui.label(RichText::new(t("Layers")).strong());
+                ui.add_space(8.0);
+                ui.label(tf("Total {}", &[&units.with_unit(total)]));
+                if units.imperial() {
+                    ui.label(RichText::new(Units::Millimetres.with_unit(total)).color(pal().muted));
+                }
+                if let Some(core) = core_thick {
+                    ui.add_space(8.0);
+                    ui.label(tf("Core {}", &[&units.with_unit(core)]));
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.button(t("Insert Layer")).clicked()).inner
+            })
+            .inner;
         // Reserve room for the actions and let the two pickers share the rest. In a narrow dialog (or with both Variable and
         // Framed) the actions can go under their own layer.
         let width = ui.available_width();
@@ -7512,8 +7534,6 @@ fn layer_editor(
         let warm = if dark { egui::Color32::from_rgb(0xe0, 0xb2, 0x5a) } else { egui::Color32::from_rgb(0x85, 0x55, 0x00) };
         let cool = if dark { egui::Color32::from_rgb(0x7f, 0xb7, 0xa4) } else { egui::Color32::from_rgb(0x1c, 0x6a, 0x54) };
         strip(ui, t(near_side), warm);
-        let structure = |row: &LayerRow| row.0 == Function::Structure;
-        let core = layers.iter().position(structure).zip(layers.iter().rposition(structure));
         let last = layers.len().saturating_sub(1);
         let mut rows: Vec<Rect> = Vec::with_capacity(layers.len());
         let mut dragged: Option<(usize, bool)> = None;
@@ -7649,22 +7669,6 @@ fn layer_editor(
             rows.push(band);
         }
         strip(ui, t(far_side), cool);
-        // The total, in millimetres too where the project's units are not metric, and the core.
-        let thick = |row: &LayerRow| row.5.parse(units, &row.2).filter(|x| x.is_finite() && *x > 0.0).unwrap_or(0.0);
-        let total: f64 = layers.iter().map(thick).sum();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.add_space(grip);
-            ui.label(tf("Total {}", &[&units.with_unit(total)]));
-            if units.imperial() {
-                ui.label(RichText::new(Units::Millimetres.with_unit(total)).color(pal().muted));
-            }
-            if let Some((a, b)) = core {
-                ui.add_space(12.0);
-                let core: f64 = layers.get(a..=b).map_or(0.0, |s| s.iter().map(thick).sum());
-                ui.label(tf("Core {}", &[&units.with_unit(core)]));
-            }
-        });
         // The places a layer can go in: before each one and after the last. A line shows where, under the pointer.
         let between = |i: usize| -> Option<f32> {
             match (i.checked_sub(1).and_then(|j| rows.get(j)), rows.get(i)) {
@@ -7694,11 +7698,14 @@ fn layer_editor(
             for i in 0..=rows.len() {
                 let Some(y) = between(i) else { continue };
                 let place = Rect::from_min_max(pos2(table.left(), y - 3.0), pos2(table.right(), y + 3.0));
-                let r = ui.interact(place, ui.scope_id().with(("layer-insert", i)), Sense::click());
+                // The line lights wherever the pointer is between the two, and only its plus takes the click: the boxes and
+                // buttons of the rows stand closer together than a place across them could be missed.
+                let plus = pos2(table.left() + 6.0, y);
+                let disc = Rect::from_center_size(plus, egui::Vec2::splat(16.0));
+                let r = ui.interact(disc, ui.scope_id().with(("layer-insert", i)), Sense::click());
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Insert Layer Here")));
-                if r.hovered() {
+                if r.hovered() || ui.rect_contains_pointer(place) {
                     line(ui, y);
-                    let plus = pos2(table.left() + 6.0, y);
                     ui.painter().circle_filled(plus, 6.0, pal().accent);
                     let ink = Stroke::new(1.5, pal().on_context);
                     ui.painter().line_segment([plus - vec2(3.0, 0.0), plus + vec2(3.0, 0.0)], ink);
@@ -7711,13 +7718,24 @@ fn layer_editor(
         }
     });
     // The layers drawn to scale, as tall as the table.
-    let drawing = Rect::from_min_max(whole.min, pos2(table.left() - 8.0, laid.response.rect.bottom()));
-    if drawing.width() > 40.0 {
+    let drawing = Rect::from_min_max(
+        pos2(whole.left(), top.map_or(whole.top(), |y| y.min(whole.top()))),
+        pos2(table.left() - 8.0, laid.response.rect.bottom()),
+    );
+    // The whole drawing stays in sight: where the table runs past what the dialog shows, the drawing keeps to the part shown
+    // and the rows scroll beside it.
+    let seen = ui.clip_rect();
+    let drawing = Rect::from_x_y_ranges(drawing.x_range(), drawing.top().max(seen.top())..=drawing.bottom().min(seen.bottom() - 2.0));
+    if drawing.width() > 40.0 && drawing.height() > 60.0 {
         let shown: Vec<(Function, &str, f64)> =
             layers.iter().map(|row| (row.0, row.1.as_str(), row.5.parse(units, &row.2).unwrap_or(0.0))).collect();
         if let Some(k) = crate::layer_section::paint(ui, drawing, model, &shown, (t(near), t(far)), lit) {
             under = Some(k);
         }
+    }
+    if under != lit {
+        // What is lit is last frame's: draw again, so that a row and its layer light when the pointer reaches them.
+        ui.ctx().request_repaint();
     }
     ui.data_mut(|d| d.insert_temp(lit_id, under));
     match action {
@@ -7745,9 +7763,11 @@ fn layer_editor(
             row.4 = j == k;
         }
     }
-    // A finish 10 mm thick: on the exterior side, or on top, from the button; from a place between two, there.
+    // A finish 10 mm thick, or half an inch where the project counts in inches, so that what it shows is what it is: on the
+    // exterior side, or on top, from the button; from a place between two, there.
     if let Some(at) = insert_at.or(insert.then_some(0)) {
-        let original = OriginalLength { text: units.length(10.0), value: 10.0, edited: false };
+        let new = if units.imperial() { 12.7 } else { 10.0 };
+        let original = OriginalLength { text: units.length(new), value: new, edited: false };
         let new = (Function::Finish, String::new(), original.text.clone(), false, false, original, Guid::default());
         layers.insert(at.min(layers.len()), new);
     }

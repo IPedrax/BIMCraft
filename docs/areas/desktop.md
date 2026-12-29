@@ -896,11 +896,13 @@ toposolid's). The rows run from a wall's exterior in, and from another's top dow
 Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, Function, Material, Priority
 where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's), Framed on a structure layer alone,
 and square buttons drawn in code: an arrow up, an arrow down and a cross (called Up, Down and Delete). Insert Layer puts a finish on
-the outside or on top; resting the pointer between two rows, before the first or after the last shows a line there, and a click puts
-the layer in at that place (Insert Layer Here). The core's rows, the first structure layer to the last, are tinted with the accent and
-edged in it, since walls are placed and dimensioned by their core. Under the rows the table says the Total and the Core in the
-project's units, and the total in millimetres too where those are inches or feet. Beside the table the layers are drawn to scale in the
-rows' order (`layer_section.rs`): each in its material's colour and cut pattern, one too thin to see still a line, the core bracketed
+the outside or on top (10 mm, or half an inch where the project counts in inches); resting the pointer between two rows, before the
+first or after the last shows a line there with a plus at its start, and a click on the plus puts the layer in at that place (Insert
+Layer Here): the line itself takes no click, since the rows' boxes stand closer than it could be missed. The core's rows, the first structure layer to the last, are tinted with the accent and
+edged in it, since walls are placed and dimensioned by their core. Beside the Layers heading, where they stay in sight however many
+layers there are, stand the Total and the Core in the project's units, and the total in millimetres too where those are inches or feet. Beside the table the layers are drawn to scale in the
+rows' order (`layer_section.rs`), from the top of the Construction group, whose rows (Width, Framing) stand to its right
+(`typeprops::Table::beside`), so that the drawing is as tall as the group, and where the rows run past what the dialog shows it keeps to the part shown, the whole of it in sight while the rows scroll beside it: each in its material's colour and cut pattern, one too thin to see still a line, the core bracketed
 with its thickness and the whole with its own; a row under the pointer lights its layer in the drawing and a layer its row. A layered
 type's dialog is wider than the others by the drawing (`typeprops::SECTION`). Everything is the dialog's draft until OK or Apply, as
 before: one `type` command.
