@@ -23,6 +23,7 @@ pub(crate) struct PlansBox {
     /// The box round them, which is fetched.
     bbox: Bbox,
     doors: bool,
+    windows: bool,
     rooms: bool,
     /// The outer walls, floors and roof of a building that has none.
     shell: bool,
@@ -39,7 +40,8 @@ impl BimApp {
             if masses.is_empty() { Err(t("Select the buildings (masses) first.").to_string()) } else { geo::floor_plans_bbox(m, &masses) };
         match bbox {
             Ok(bbox) => {
-                self.site.plans = Some(PlansBox { masses, bbox, doors: true, rooms: true, shell: true, replace: false, error: None });
+                self.site.plans =
+                    Some(PlansBox { masses, bbox, doors: true, windows: true, rooms: true, shell: true, replace: false, error: None });
             }
             Err(text) => self.status = crate::Status { text, error: true, folders: Vec::new() },
         }
@@ -76,6 +78,7 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.checkbox(&mut b.shell, t("Build the shell of a building that has none"));
                 ui.checkbox(&mut b.doors, t("Doors and passages"));
+                ui.checkbox(&mut b.windows, t("Windows"));
                 ui.checkbox(&mut b.rooms, t("Rooms, with their names and numbers"));
                 ui.checkbox(&mut b.replace, t("Make again the plans a building has already"));
                 ui.add_space(6.0);
@@ -108,7 +111,8 @@ impl BimApp {
         let Some(b) = self.site.plans.as_mut() else { return };
         b.error = None;
         let bbox = b.bbox;
-        let params = json!({"ids": b.masses, "doors": b.doors, "rooms": b.rooms, "shell": b.shell, "replace": b.replace});
+        let params =
+            json!({"ids": b.masses, "doors": b.doors, "windows": b.windows, "rooms": b.rooms, "shell": b.shell, "replace": b.replace});
         let query = geo::indoor_query(&bbox);
         let asks = query.clone();
         match fetch_apart(ctx, move || geo.overpass(&bbox, &asks).map(|reply| Fetched::Osm { query: asks, reply })) {
@@ -139,6 +143,9 @@ impl BimApp {
             tf("{} rooms on {} storeys", &[&n("rooms"), &storeys.to_string()]),
             tf("{} partitions, {} doors, {} passages and {} columns", &[&n("walls"), &n("doors"), &n("passages"), &n("columns")]),
         ];
+        if sum("windows") > 0 {
+            lines.push(tf("{} windows", &[&n("windows")]));
+        }
         let notes = v["notes"].as_array().into_iter().flatten().filter_map(Value::as_str);
         lines.extend(notes.clone().take(8).map(str::to_string));
         let more = notes.count().saturating_sub(8);
@@ -158,6 +165,7 @@ impl BimApp {
             credit: v["attribution"].as_str().map(str::to_string),
             query: v["fetched"]["query"].as_str().map(str::to_string),
             masses: Vec::new(),
+            plans: false,
         });
     }
 }

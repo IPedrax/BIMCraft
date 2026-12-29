@@ -33,7 +33,7 @@ member relations' too) and `found` gives the box. The editor's `level` is not re
 `fetch_osm` writes the query (`geo::overpass_query`: ways and multipolygon relations tagged `building`, `building:part`, `man_made=column`,
 `type=building` relations, and entrance and door nodes), asks `GeoSource::overpass`, and runs `import_osm` on the text.
 `osm_floor_plans` ([OSM import](osm-import.md#floor-plans)) asks the same way for what is mapped inside chosen buildings
-(`geo::indoor_query`: `indoor` ways and multipolygons, doors, entrances), in their own box (`geo::floor_plans_bbox`).
+(`geo::indoor_query`: `indoor` ways and multipolygons, doors, entrances, windows), in their own box (`geo::floor_plans_bbox`).
 `geofetch::overpass::Overpass` posts it as a form, asks a busy server (429, 502, 503, 504) again twice after the pause it gives (1 to
 30 s), refuses a reply that is not JSON with an `elements` list or that says the query ran out of time or memory (an error that says to
 use a smaller box, never kept), and keeps a good one a day. The default server is `overpass-api.de`; the user may name another (https,

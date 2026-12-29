@@ -4745,9 +4745,9 @@ msgstr "Bouwen"
 msgid "Build Shell"
 msgstr "Schil bouwen"
 
-#: crates/ui-egui/src/site/mod.rs:741
+#: crates/ui-egui/src/site/mod.rs:796
 msgid "Build Shell for These…"
-msgstr ""
+msgstr "Schil bouwen voor deze…"
 
 #: crates/ui-egui/src/site/mod.rs:742
 msgid "Build Shell for the buildings this import made or updated"
@@ -48234,6 +48234,22 @@ msgstr "{} binnenwanden, {} deuren, {} doorgangen en {} kolommen"
 #: crates/ui-egui/src/site/plans.rs:139
 msgid "{} rooms on {} storeys"
 msgstr "{} ruimten op {} verdiepingen"
+
+#: crates/ui-egui/src/site/mod.rs:723
+msgid "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans"
+msgstr "Voor de ruimten en wanden die in gebouwen zijn ingetekend: selecteer er hoogstens {} en druk op Plattegronden binnen"
+
+#: crates/ui-egui/src/site/mod.rs:802
+msgid "Indoor Plans for These…"
+msgstr "Plattegronden binnen voor deze…"
+
+#: crates/ui-egui/src/site/mod.rs:804
+msgid "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell"
+msgstr "De ruimten, binnenwanden en deuren die OpenStreetMap in deze gebouwen kent, als die er zijn, en hun schil"
+
+#: crates/ui-egui/src/site/plans.rs:147
+msgid "{} windows"
+msgstr "{} ramen"
 
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"

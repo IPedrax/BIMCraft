@@ -1172,7 +1172,7 @@ pub static ALL: &[Command] = &[
          and a door where the mass's `OSM Entrances` says OpenStreetMap maps an entrance, of the project's door type nearest its \
          width. A skillion falls the way the mass's `OSM Roof Direction` says. `colours` paints the outer walls and the roof as the \
          mass's `OSM Colour` and `OSM Roof Colour` say, else with the library's material named by `OSM Material` and `OSM Roof \
-         Material`. `walls`, `floors`, `roof`, `doors`, `colours` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
+         Material`. `walls`, `floors`, `roof`, `doors`, `colours` (all true) leave one out. Up to 1000 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
          skipped (`update_by_face` makes them follow the mass). Ordinary elements from then on, marked as the by-face ones are",
         building_shell,
     ),
@@ -1180,12 +1180,13 @@ pub static ALL: &[Command] = &[
         "osm_floor_plans",
         ui_msg!("Floor Plans from OpenStreetMap"),
         &[],
-        "{ids: [mass, …], path? | data?, storey_height?, type?, shell?, doors?, rooms?, replace?} the floor plans OpenStreetMap maps \
+        "{ids: [mass, …], path? | data?, storey_height?, type?, shell?, doors?, windows?, rooms?, replace?} the floor plans OpenStreetMap maps \
          inside buildings `import_osm` or `fetch_osm` brought in (Simple Indoor Tagging), building by building: a level for each \
          storey (`level`, `repeat_on`; the ground's is 0), the project's where one is at that height; a partition along each edge of an `indoor=room` \
          and each `indoor=wall`, neighbours' shared edge once, and round corridors, with room separation lines where a corridor or an \
-         area opens on another; a column for each `indoor=column`; a door at each door node, a passage at `door=no`; and a room for each, named by its `name`, else its `room`, and numbered by its `ref`. `ids` \
-         are up to 20 masses; any piece or part of a building is the whole of it. With no `path` or `data` (as `import_osm`'s) it is fetched \
+         area opens on another; a column for each `indoor=column`; a door at each door node, a passage at `door=no`; a window at each `window` node, in the outer wall or partition it is on, by its \
+         `window:width`, `window:height` and `window:breast` (the sill); and a room for each, named by its `name`, else its `room`, and numbered by its `ref`. `ids` \
+         are the masses of up to 20 buildings; any piece or part of a building is the whole of it. With no `path` or `data` (as `import_osm`'s) it is fetched \
          from Overpass, which needs a build with network access. Storeys are `storey_height` apart, else as the building's shell has \
          them, else its height over its `OSM Levels`, else 3000 mm. `type` is the partitions' wall type, else the project's thinnest. `shell` \
          (true) runs `building_shell` first for a building with none; partitions stop at the outer walls and never double them. A \
@@ -21303,9 +21304,8 @@ const MAX_SPLIT_CORNERS: usize = 200;
 /// The parameter that says which outline a building part belongs to.
 const OSM_PART_OF: &str = "OSM Part Of";
 
-/// The most masses one `building_shell` makes a shell for: a shell is about eleven elements, and every pitched roof is laid out
-/// again by each check after it.
-pub(crate) const MAX_SHELL: usize = 200;
+/// The most masses one `building_shell` makes a shell for: an old town's worth. A shell is about eleven elements.
+pub(crate) const MAX_SHELL: usize = 1000;
 
 /// The text of the file `path` names (relative to the project's folder), up to [`MAX_FILE`].
 fn read_text_file(s: &Session, c: &str, path: &str) -> Result<String, String> {

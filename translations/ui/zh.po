@@ -48232,6 +48232,22 @@ msgstr ""
 msgid "{} rooms on {} storeys"
 msgstr ""
 
+#: crates/ui-egui/src/site/mod.rs:723
+msgid "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:802
+msgid "Indoor Plans for These…"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:804
+msgid "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell"
+msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:147
+msgid "{} windows"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"

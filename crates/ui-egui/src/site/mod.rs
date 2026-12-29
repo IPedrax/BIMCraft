@@ -102,6 +102,8 @@ pub(crate) struct Said {
     query: Option<String>,
     /// The masses an import made or updated, which Build Shell is offered for.
     masses: Vec<u64>,
+    /// Whether Indoor Plans is offered for them too: they are few enough buildings.
+    plans: bool,
 }
 
 /// The Site tab's state.
@@ -672,7 +674,14 @@ impl BimApp {
         lines.push(t("Create Toposolid, on the Modify tab, makes ground to edit from it.").to_string());
         self.selection = v["id"].as_u64().into_iter().collect();
         let credit = v["attribution"].as_str().map(str::to_string);
-        self.site.said = Some(Said { title: t("Terrain from Elevation Data").to_string(), lines, credit, query: None, masses: Vec::new() });
+        self.site.said = Some(Said {
+            title: t("Terrain from Elevation Data").to_string(),
+            lines,
+            credit,
+            query: None,
+            masses: Vec::new(),
+            plans: false,
+        });
         self.fit();
     }
 
@@ -721,7 +730,14 @@ impl BimApp {
         if !masses.is_empty() {
             self.selection = masses.clone();
         }
-        self.site.said = Some(Said { title, lines, credit, query, masses });
+        let plans = !masses.is_empty() && geo::floor_plans_bbox(&self.session.model, &masses).is_ok();
+        if !masses.is_empty() && !plans {
+            lines.push(tf(
+                "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans",
+                &[&geo::MAX_PLANNED.to_string()],
+            ));
+        }
+        self.site.said = Some(Said { title, lines, credit, query, masses, plans });
     }
 
     /// The box over a fetch that is running.
@@ -768,7 +784,7 @@ impl BimApp {
 
     fn said_window(&mut self, ctx: &Context) {
         let Some(s) = &self.site.said else { return };
-        let (mut close, mut shell) = (false, false);
+        let (mut close, mut shell, mut plans) = (false, false, false);
         let r = Modal::new(UiId::unique("site-said"), s.title.clone()).icon(crate::icons::Icon::FromMap).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
@@ -794,10 +810,21 @@ impl BimApp {
                             .on_hover_text(t("Build Shell for the buildings this import made or updated"))
                             .clicked();
                     }
+                    if s.plans {
+                        plans = ui
+                            .button(t("Indoor Plans for These…"))
+                            .on_hover_text(t(
+                                "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell",
+                            ))
+                            .clicked();
+                    }
                 });
             });
         });
-        if shell {
+        if plans {
+            self.selection = self.site.said.take().map(|s| s.masses).unwrap_or_default();
+            self.open_plans();
+        } else if shell {
             let masses = self.site.said.take().map(|s| s.masses).unwrap_or_default();
             self.selection = masses;
             self.open_shell();
