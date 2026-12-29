@@ -5825,9 +5825,12 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
-#: crates/ui-egui/src/tagtypes.rs:579
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
 msgid "Center"
-msgstr ""
+msgstr "Środek"
 
 #: crates/ui-egui/src/adaptive_editor.rs:273
 #: crates/ui-rune/src/messages.rs:59

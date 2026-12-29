@@ -8,7 +8,7 @@
 //! [`Lend`], which waits on the assistant's thread while the guest's machine makes the request with its own key. No key is ever sent:
 //! a guest says only that it has one, for which provider and model, and whether it lends it ([`AiKey`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::SocketAddr;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -227,14 +227,6 @@ pub struct Other {
 /// A presence another window sent, read strictly: none when it isn't one that can be drawn.
 fn presence(v: &Value) -> Option<Presence> {
     serde_json::from_value::<Presence>(v.clone()).ok().filter(|p| p.check().is_ok())
-}
-
-/// The elements a delta put, to light: none for a whole model.
-fn put(d: &Delta) -> Vec<Id> {
-    match d {
-        Delta::Elements { put, .. } | Delta::Settings { put, .. } => put.iter().map(|p| p.id).collect(),
-        Delta::Whole { .. } => Vec::new(),
-    }
 }
 
 /// The host's side of a session.
@@ -690,16 +682,18 @@ impl Hosting {
                 self.seq += 1;
                 // What someone changed is theirs for the moment; what is gone is nobody's.
                 let edited = Instant::now();
+                let worked = cowork::worked_on(&self.sent, &d);
                 if let Delta::Elements { put, gone, .. } | Delta::Settings { put, gone, .. } = &d {
                     for g in gone.iter().filter_map(|id| self.sent.elements.guid(*id)) {
                         self.leases.remove(&g);
                     }
-                    for p in put {
+                    let theirs: BTreeSet<Id> = worked.iter().copied().collect();
+                    for p in put.iter().filter(|p| theirs.contains(&p.id)) {
                         self.leases.insert(p.guid, Lease { peer: by, edited });
                     }
                 }
                 if by != 0 {
-                    said.push(Happened::Edited(by, put(&d)));
+                    said.push(Happened::Edited(by, worked));
                 }
                 let bytes = wire::packed(&json!({"op": "delta", "seq": self.seq, "by": by, "ref": reference, "delta": d}));
                 self.host.broadcast_packed(&bytes, None);
@@ -1477,6 +1471,7 @@ impl Joined {
                 }
                 match cowork::apply(&self.confirmed, &d) {
                     Ok(model) => {
+                        let worked = cowork::worked_on(&self.confirmed, &d);
                         self.confirmed = Arc::new(model);
                         (self.seq, self.resyncing) = (seq, false);
                         // This window's own edit, now in the host's model: no longer to be made again on it.
@@ -1489,7 +1484,7 @@ impl Joined {
                         if let Some(by) = m["by"].as_u64().and_then(|b| u32::try_from(b).ok()).filter(|b| *b != self.you)
                             && self.others.contains_key(&by)
                         {
-                            self.edited.push((by, put(&d)));
+                            self.edited.push((by, worked));
                         }
                         // The answers that came before it, now that it is in.
                         let now: Vec<Value> = self.early_answers.extract_if(.., |a| a["seq"].as_u64().is_none_or(|n| n <= seq)).collect();

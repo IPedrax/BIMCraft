@@ -3080,9 +3080,10 @@ msgstr ""
 msgid "Arabic"
 msgstr "Арабские цифры"
 
-#: crates/core/src/schedule.rs:1588
+#: crates/ui-egui/src/editor/document.rs:907
+#: crates/ui-egui/src/editor/document.rs:949
 msgid "Arc"
-msgstr ""
+msgstr "Дуга"
 
 #: crates/ui-egui/src/lib.rs:8742
 #: crates/ui-egui/src/properties.rs:584

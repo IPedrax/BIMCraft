@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cowork::{
     Delta, Look, On, Place, Presence, Put, apply, batch_for_guest, delta, guest_import, import_for_guest, place, run_for_guest,
-    script_for_guest, whole,
+    script_for_guest, whole, worked_on,
 };
 use crate::engine::{MadeIn, Session};
 use crate::model::{Id, Model};
@@ -767,4 +767,79 @@ component {"family": "Cabinet", "type": "Small", "at": [5000, 0]}"#,
     let handle = host.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Nested(_))).map(|(id, _)| *id).unwrap();
     host.held.insert(host.model.guid(handle), "Ana".into());
     by(&mut host, "Bo", "move", json!({"ids": [cabinet], "by": [1000, 0]})).unwrap();
+}
+
+/// The viewports moved for a view to stay still on its sheet are nobody's edit; one moved by hand is.
+#[test]
+fn an_edit_is_of_what_was_worked_on_not_of_the_viewports_kept_still() {
+    let mut s = house();
+    let before = Arc::clone(&s.model);
+    let w = wall(&mut s, 40000);
+    let d = delta(&before, &s.model).unwrap();
+    let Delta::Elements { put, .. } = &d else { panic!("{d:?}") };
+    let viewports: Vec<Id> = put.iter().map(|p| p.id).filter(|id| *id != w).collect();
+    assert!(!viewports.is_empty(), "the plan's frame grew, so its viewport moved");
+    assert_eq!(worked_on(&before, &d), [w]);
+    let before = Arc::clone(&s.model);
+    s.execute("move", &json!({"ids": [viewports[0]], "by": [10, 0]})).unwrap();
+    assert_eq!(worked_on(&before, &delta(&before, &s.model).unwrap()), [viewports[0]]);
+}
+
+/// Someone's undo of an edit past a plan's edge, after someone else's edit moved the same viewport to keep the plan still: theirs
+/// alone is taken back, and what is left stands where it was on the paper.
+#[test]
+fn an_undo_after_another_edit_keeps_the_views_still() {
+    let mut s = house();
+    let placed = |s: &Session| -> Vec<(Id, crate::geom::P2)> {
+        let on_paper = |(id, e): (&Id, &crate::model::Element)| {
+            let crate::model::Element::Viewport(vp) = e else { return None };
+            let (view, _) = crate::sheet::frame(&s.model, *id)?;
+            (s.model.section_geometry(vp.view).is_none()).then(|| (*id, vp.at + crate::geom::P2(-view.cx, -view.cy) * (1.0 / vp.scale)))
+        };
+        s.model.elements.iter().filter_map(on_paper).collect()
+    };
+    let start = placed(&s);
+    assert!(!start.is_empty(), "the house has plans on sheets");
+    let still = |s: &Session, when: &str| {
+        for ((id, was), (_, is)) in start.iter().zip(placed(s)) {
+            assert!(was.dist(is) < 0.01, "viewport {id} slid {when}: {was:?} to {is:?}");
+        }
+    };
+    for later in [35000, 55000] {
+        let bo = s.model.next_id;
+        by(&mut s, "Bo", "wall", json!({"points": [[0, 40000], [6000, 40000]]})).unwrap();
+        by(&mut s, "Ana", "wall", json!({"points": [[0, later], [6000, later]]})).unwrap();
+        still(&s, "as they drew");
+        by(&mut s, "Bo", "undo", json!({})).unwrap();
+        assert!(!s.model.elements.contains_key(bo));
+        still(&s, "as Bo undid");
+        by(&mut s, "Bo", "redo", json!({})).unwrap();
+        still(&s, "as Bo redid");
+        by(&mut s, "Bo", "undo", json!({})).unwrap();
+        by(&mut s, "Ana", "undo", json!({})).unwrap();
+        still(&s, "as all is undone");
+    }
+}
+
+/// Someone's undo of a viewport moved by hand together with a wall puts both back, though others drew since.
+#[test]
+fn an_undo_after_another_edit_puts_back_a_viewport_moved_by_hand() {
+    let mut s = house();
+    let at = |s: &Session, id: Id| match s.model.elements.get(id) {
+        Some(crate::model::Element::Viewport(vp)) => vp.at,
+        other => panic!("{other:?}"),
+    };
+    let id = *s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Viewport(_))).unwrap().0;
+    let was = at(&s, id);
+    s.author = Some("Bo".into());
+    s.transaction("Move", |s| {
+        s.execute("move", &json!({"ids": [id], "by": [10, 0]}))?;
+        s.execute("wall", &json!({"points": [[1000, 1000], [2000, 1000]]}))
+    })
+    .unwrap();
+    assert!(at(&s, id).dist(was) > 9.0);
+    by(&mut s, "Ana", "level", json!({"name": "Attic", "elevation": 30000})).unwrap();
+    let theirs = at(&s, id);
+    by(&mut s, "Bo", "undo", json!({})).unwrap();
+    assert!((theirs.dist(at(&s, id)) - 10.0).abs() < 1e-6, "back by what Bo moved it");
 }
