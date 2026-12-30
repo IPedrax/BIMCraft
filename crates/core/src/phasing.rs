@@ -3867,12 +3867,12 @@ mod tests {
         marked[0]["new"] = json!(true);
         run(&mut s, "floor_composition", json!({"id": id, "phase": "New Construction", "layers": marked, "top_offset": 15}));
         let Some(Element::Floor(f)) = s.model.elements.get(id) else { panic!("floor") };
-        let ty = &s.model.types.floor[&f.type_name];
-        assert!(f.seeded_layers(&s.model.phases, "New Construction", ty)[0].new, "the mark stands on reopening");
-        assert!(!f.seeded_layers(&s.model.phases, "Furniture", ty)[0].new, "seeded unmarked into the later phase");
+        let ty = s.model.types.floor[&f.type_name].clone();
+        assert!(f.seeded_layers(&s.model.phases, "New Construction", &ty)[0].new, "the mark stands on reopening");
+        assert!(!f.seeded_layers(&s.model.phases, "Furniture", &ty)[0].new, "seeded unmarked into the later phase");
         run(&mut s, "floor_composition", json!({"id": id, "phase": "New Construction", "layers": build_up, "top_offset": 15}));
         let Some(Element::Floor(f)) = s.model.elements.get(id) else { panic!("floor") };
-        assert!(!f.seeded_layers(&s.model.phases, "New Construction", ty)[0].new, "unmarking alone writes");
+        assert!(!f.seeded_layers(&s.model.phases, "New Construction", &ty)[0].new, "unmarking alone writes");
 
         let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
             .as_u64()
@@ -3886,12 +3886,12 @@ mod tests {
         marked[1]["new"] = json!(true);
         run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": marked}));
         let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
-        let ty = &s.model.types.ceiling[&c.type_name];
-        assert!(c.seeded_layers(&s.model.phases, "New Construction", ty)[1].new, "the ceiling mark stands on reopening");
-        assert!(!c.seeded_layers(&s.model.phases, "Furniture", ty)[1].new, "seeded unmarked into the later phase");
+        let ty = s.model.types.ceiling[&c.type_name].clone();
+        assert!(c.seeded_layers(&s.model.phases, "New Construction", &ty)[1].new, "the ceiling mark stands on reopening");
+        assert!(!c.seeded_layers(&s.model.phases, "Furniture", &ty)[1].new, "seeded unmarked into the later phase");
         run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": lining}));
         let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
-        assert!(!c.seeded_layers(&s.model.phases, "New Construction", ty)[1].new, "unmarking alone writes");
+        assert!(!c.seeded_layers(&s.model.phases, "New Construction", &ty)[1].new, "unmarking alone writes");
     }
 
     /// Ceramic laid over a floor in New Construction is washed in the new-work
