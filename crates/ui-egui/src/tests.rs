@@ -10360,6 +10360,7 @@ mod sheet_borders;
 mod sheet_fit;
 
 mod mode_sign;
+mod panes;
 mod tool_tabs;
 mod topo_perf;
 mod view3d_tools;
