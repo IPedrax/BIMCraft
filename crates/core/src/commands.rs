@@ -33477,6 +33477,30 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("parameters").filter(|v| !v.is_null()) {
         f.parameters = serde_json::from_value(v.clone()).map_err(|e| field("parameters", e))?;
+        // The editor and a file reload replace the whole list, bypassing delete_parameter. A sheet's
+        // title block can also carry project values, and a renamed shared parameter follows its GUID.
+        if f.is_title_block()
+            && let Some(old) = was.as_ref().filter(|old| old.is_title_block())
+        {
+            let removed: Vec<_> = old
+                .parameters
+                .iter()
+                .filter(|p| {
+                    p.instance
+                        && !f.parameters.iter().any(|q| q.name == p.name || (p.shared.is_some() && q.shared == p.shared))
+                        && !s.model.parameters.get(&p.name).is_some_and(|q| q.categories.iter().any(|cat| cat == "titleblock"))
+                })
+                .collect();
+            if !removed.is_empty() {
+                for (id, _, own) in family_users(&s.model, &name) {
+                    for p in &removed {
+                        if own.is_some_and(|values| values.contains_key(&p.name)) {
+                            patches.component_ops.push(ComponentOp::Remove(id, p.name.clone()));
+                        }
+                    }
+                }
+            }
+        }
     }
     // One parameter edited, renamed or switched between type and instance, and parameters taken away.
     if let Some(v) = p.get("parameter").filter(|v| !v.is_null()) {
@@ -33917,6 +33941,9 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
             preview.images.extend(imported.clone());
+            for op in &patches.component_ops {
+                op.apply(&mut preview);
+            }
             install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
