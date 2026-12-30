@@ -12283,6 +12283,7 @@ impl BimApp {
             // A column of a family is the Column tool's.
             _ => {
                 !f.is_profile()
+                    && !f.is_truss()
                     && !matches!(f.category, bimcraft_core::family::Category::Baluster | bimcraft_core::family::Category::Column)
             }
         };

@@ -2381,6 +2381,7 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::Annotation => "annotation",
         Category::TitleBlock => "titleblock",
         Category::Profile => "profile",
+        Category::Truss => "truss",
         Category::Baluster => "baluster",
     };
     let label = match c {

@@ -9,7 +9,7 @@ use crate::framing::Role;
 use crate::geom::{self, P2};
 use crate::ids::Id;
 use crate::model::{Element, Model};
-use crate::truss::{Layout, Shape, Truss};
+use crate::truss::{Shape, Truss};
 use crate::view3d::P3;
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -133,7 +133,6 @@ fn a_fink_takes_its_shape_from_the_gable_roof_over_it() {
     let id = id_of(&r);
     let x = worked(&s, id);
     sound(&x);
-    assert_eq!(x.layout, Layout::Fink);
     assert_eq!([Role::TopChord, Role::BottomChord, Role::Web, Role::EndPost].map(|r| count(&x, r)), [2, 1, 4, 0]);
     // Its top is the roof's underside: at the eave, at the wall's face 400 in from it, and at the ridge.
     let tan = 30f64.to_radians().tan();
@@ -191,7 +190,7 @@ fn through_a_hip_roofs_peak_or_a_hair_off_it_a_truss_has_its_two_slopes() {
             assert_eq!(r["notes"], json!([]), "{long} at {x} and {off}: {r}");
             let shape = worked(&s, id_of(&r));
             sound(&shape);
-            assert_eq!((shape.layout, shape.outline.top.len()), (Layout::Fink, 3), "{long} at {x} and {off}: {:?}", shape.outline.top);
+            assert_eq!((count(&shape, Role::Web), shape.outline.top.len()), (4, 3), "{long} at {x} and {off}: {:?}", shape.outline.top);
             let height = shape.outline.height();
             assert!(height <= peak + 0.02 && height > peak - f64::abs(off) - 0.02, "{long} at {x} and {off}: {height} of {peak}");
             assert_eq!(shape.outline.overhangs().map(f64::round), [500.0, 500.0]);
@@ -206,7 +205,8 @@ fn along_a_ridge_a_truss_goes_up_one_hip_end_level_and_down_the_other() {
     let x = worked(&s, id_of(&r));
     sound(&x);
     let slopes: Vec<f64> = x.outline.slopes().into_iter().map(f64::round).collect();
-    assert_eq!((slopes, x.layout), (vec![30.0, 0.0, -30.0], Layout::Howe), "{:?}", x.outline.top);
+    assert_eq!(slopes, [30.0, 0.0, -30.0], "{:?}", x.outline.top);
+    assert!(x.notes.iter().any(|n| n.contains("no peak")), "{:?}", x.notes);
 }
 
 #[test]
@@ -275,34 +275,222 @@ fn a_roof_too_low_for_it_is_never_refused_and_the_reply_says_which_truss() {
     assert!(r["trusses"][0]["note"].as_str().unwrap().contains("doesn't cover it"), "{r}");
 }
 
+/// The family a new project has for `layout`, as a file of format 76 called it.
+fn family(layout: &str) -> &'static str {
+    crate::truss::starters::LAYOUTS.iter().find(|(l, _)| *l == layout).unwrap().1
+}
+
+/// Where the webs of `layout` went, foot and head along the truss, by the rules the program had before truss families drew them.
+fn before_families(layout: &str, panel: f64, o: &crate::truss::Outline, posts: [Option<f64>; 2]) -> Vec<[f64; 2]> {
+    let span = o.span;
+    let breaks: Vec<f64> = o.top.iter().map(|q| q.0).filter(|s| *s > 1.0 && *s < span - 1.0).collect();
+    match (layout, breaks.as_slice()) {
+        ("king_post", [p]) => return vec![[*p; 2]],
+        ("fink", [p]) => {
+            let (b0, b1) = (p * 2.0 / 3.0, p + (span - p) / 3.0);
+            return vec![[b0, p / 2.0], [b0, *p], [b1, *p], [b1, (p + span) / 2.0]];
+        }
+        _ => {}
+    }
+    let mut at = vec![posts[0].unwrap_or(0.0)];
+    for to in breaks.iter().copied().chain([posts[1].unwrap_or(span)]) {
+        let from = *at.last().unwrap();
+        let n = ((to - from) / panel - 1e-6).ceil().max(1.0);
+        at.extend((1..=n as usize).map(|k| from + (to - from) / n * k as f64));
+    }
+    let n = at.len();
+    let meets = |i: usize| (i > 0 || posts[0].is_some()) && (i + 1 < n || posts[1].is_some());
+    let mut webs = Vec::new();
+    for i in 0..n - 1 {
+        let (a, b) = (at[i], at[i + 1]);
+        if i > 0 {
+            webs.push([a, a]);
+        }
+        let rise = o.top_at(b) - o.top_at(a);
+        let level = rise.abs() <= 1.0;
+        let onward = if level { (a + b) / 2.0 <= span / 2.0 } else { rise > 0.0 };
+        let (outer, inner) = if onward { ((i, a), (i + 1, b)) } else { ((i + 1, b), (i, a)) };
+        let (foot, head) = if (layout == "howe") != level { (inner, outer) } else { (outer, inner) };
+        if meets(foot.0) && meets(head.0) {
+            webs.push([foot.1, head.1]);
+        }
+    }
+    webs
+}
+
 #[test]
-fn every_layout_goes_under_every_outline_a_roof_gives() {
-    let types = ["king_post", "fink", "howe", "pratt"];
+fn the_ready_made_families_draw_what_the_layouts_before_them_did_under_every_outline_a_roof_gives() {
+    // Each roof's underside, whether it has a peak, and how many webs a Fink and a king post have under it.
     let shapes = [
-        ("a gable", json!([[0, 0], [3500, 2000], [7000, 0]]), 1, true),
-        ("two slopes, the ridge off the middle", json!([[0, 0], [2000, 1600], [7000, 0]]), 1, true),
-        ("one slope", json!([[0, 0], [7000, 1500]]), 0, true),
-        ("flat", json!([[0, 900], [7000, 900]]), 0, true),
-        ("two slopes with a flat top", json!([[0, 0], [2500, 1400], [4500, 1400], [7000, 0]]), 0, true),
-        ("a gambrel", json!([[0, 0], [1200, 1500], [3500, 2300], [5800, 1500], [7000, 0]]), 1, true),
-        ("a butterfly", json!([[0, 1500], [3500, 700], [7000, 1500]]), 0, false),
+        ("a gable", json!([[0, 0], [3500, 2000], [7000, 0]]), true, [4, 1]),
+        ("two slopes, the ridge off the middle", json!([[0, 0], [2000, 1600], [7000, 0]]), true, [4, 1]),
+        // Half a Fink, its V to the high end; a king post is the post there.
+        ("one slope", json!([[0, 0], [7000, 1500]]), false, [2, 0]),
+        ("flat", json!([[0, 900], [7000, 900]]), false, [4, 1]),
+        ("two slopes with a flat top", json!([[0, 0], [2500, 1400], [4500, 1400], [7000, 0]]), false, [4, 1]),
+        ("a gambrel", json!([[0, 0], [1200, 1500], [3500, 2300], [5800, 1500], [7000, 0]]), true, [4, 1]),
+        ("a butterfly", json!([[0, 1500], [3500, 700], [7000, 1500]]), true, [0, 0]),
     ];
-    for (what, profile, peaks, webs) in shapes {
+    for (what, profile, peaked, [fink, king]) in shapes {
         let mut s = Session::new();
+        let bends = profile.as_array().unwrap().len() - 2;
         let roof = extruded(&mut s, profile);
-        for layout in types {
-            run(&mut s, "type", json!({"category": "truss", "name": layout, "layout": layout, "panel": 1500}));
+        for layout in ["king_post", "fink", "howe", "pratt"] {
+            run(&mut s, "type", json!({"category": "truss", "name": layout, "family": family(layout), "panel": 1500}));
             let r = run(&mut s, "truss", json!({"start": [4000, 0], "end": [4000, 6000], "type": layout, "offset": 0}));
-            let x = worked(&s, id_of(&r));
+            let id = id_of(&r);
+            let x = worked(&s, id);
             assert_eq!(r["attach_top"].as_u64(), Some(roof));
             sound(&x);
-            assert_eq!(count(&x, Role::Web) > 0, webs, "{layout} under {what}: {:?}", x.notes);
-            let own = matches!(layout, "howe" | "pratt") || (peaks == 1 && what != "a gambrel");
-            if webs {
-                assert_eq!(x.layout.name(), if own { layout } else { "howe" }, "{what}");
+            let repeats = matches!(layout, "howe" | "pratt");
+            let webs = count(&x, Role::Web);
+            match (what, layout) {
+                ("a butterfly", _) => assert_eq!(webs, 0),
+                (_, "fink") => assert_eq!(webs, fink, "a Fink under {what}: {:?}", x.notes),
+                (_, "king_post") => assert_eq!(webs, king, "a king post under {what}: {:?}", x.notes),
+                _ => assert!(webs > 2, "{layout} under {what}"),
             }
-            assert_eq!(x.notes.is_empty(), own && webs, "{layout} under {what} says when it isn't as asked: {:?}", x.notes);
+            let quiet = what != "a butterfly" && (repeats || peaked);
+            assert_eq!(x.notes.is_empty(), quiet, "{layout} under {what} says when it isn't as asked: {:?}", x.notes);
+            if what == "a butterfly" || !repeats && bends != 1 {
+                continue;
+            }
+            let ty = &s.model.types.truss[layout];
+            let laid = crate::truss::layout::lay(ty, &s.model.families[&ty.family], &x.outline);
+            let post = |key: &str| laid.bars.iter().find(|b| b.key == key).map(|b| b.from.0);
+            let posts = [post("end_post/s"), post("end_post/e")].map(|p| p.or(None));
+            let mut was = before_families(layout, ty.panel, &x.outline, posts);
+            let mut now: Vec<[f64; 2]> = laid.bars.iter().filter(|b| b.role == Role::Web).map(|b| [b.from.0, b.to.0]).collect();
+            for webs in [&mut was, &mut now] {
+                webs.sort_by(|a, b| (a[0] + a[1], a[0]).partial_cmp(&(b[0] + b[1], b[0])).unwrap());
+            }
+            assert_eq!(was.len(), now.len(), "{layout} under {what}: {was:?} then {now:?}");
+            assert!(
+                was.iter().zip(&now).all(|(a, b)| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01),
+                "{layout} under {what}: {was:?} then {now:?}"
+            );
         }
+    }
+}
+
+#[test]
+fn a_family_of_ones_own_draws_a_trusss_webs_and_its_edits_reach_its_trusses_alone() {
+    let (mut s, _) = house();
+    // A Warren: each panel a V, no verticals.
+    let warren = json!({"name": "Warren", "category": "truss", "webs": [
+        {"bottom": 0, "top": "Panel / 2", "repeat": true},
+        {"bottom": "Panel", "top": "Panel / 2", "repeat": true}
+    ]});
+    run(&mut s, "family", warren);
+    let f = &s.model.families["Warren"];
+    assert_eq!(f.parameters.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Span", "Peak", "Height", "Panel"], "given to it");
+    assert!(f.webs.iter().all(|w| w.id != 0 && !w.guid.is_nil()));
+    let first = f.webs[0].guid;
+    run(&mut s, "type", json!({"category": "truss", "name": "Warren 2x4", "family": "Warren", "panel": 1700}));
+    assert_eq!(s.model.types.truss["Warren 2x4"].family_type, "Standard", "its own type, not the Fink's");
+    let own = across(&mut s, json!({"on_walls": true, "type": "Warren 2x4"}));
+    let fink = id_of(&run(&mut s, "truss", json!({"start": [6000, 0], "end": [6000, 6000], "on_walls": true})));
+    let x = worked(&s, own);
+    sound(&x);
+    // Two panels a side, a V in each but for the web into each heel.
+    assert_eq!(count(&x, Role::Web), 6, "{:?}", x.pieces.iter().map(|p| &p.key).collect::<Vec<_>>());
+    assert_eq!(element(&mut s, own)["family"], "Warren");
+    // A web more keeps every other's key.
+    let keys = |x: &Shape| x.pieces.iter().map(|p| p.key.clone()).collect::<std::collections::BTreeSet<_>>();
+    let was = crate::truss::worked(&s.model, fink).unwrap();
+    let mut webs = serde_json::to_value(&s.model.families["Warren"].webs).unwrap();
+    webs.as_array_mut().unwrap().insert(0, json!({"bottom": "Panel / 2", "top": "Panel / 2", "repeat": true}));
+    run(&mut s, "family", json!({"name": "Warren", "webs": webs}));
+    let y = worked(&s, own);
+    assert_eq!(count(&y, Role::Web), 10);
+    assert!(keys(&x).is_subset(&keys(&y)), "{:?} in {:?}", keys(&x), keys(&y));
+    assert!(std::sync::Arc::ptr_eq(&was, &crate::truss::worked(&s.model, fink).unwrap()), "the Fink isn't worked out again");
+    // One web moved by its GUID.
+    run(&mut s, "family", json!({"name": "Warren", "web": {"guid": first, "bottom": "Panel / 4"}}));
+    assert_ne!(worked(&s, own), y);
+    // Renamed, its type follows; in use, it can't go.
+    run(&mut s, "family", json!({"name": "Warren", "rename": "Zigzag"}));
+    assert_eq!(s.model.types.truss["Warren 2x4"].family, "Zigzag");
+    let e = err(&mut s, "family", json!({"name": "Zigzag", "delete": true}));
+    assert!(e.contains("Warren 2x4"), "{e}");
+    let back = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!((back.0.families["Zigzag"].webs.len(), back.1), (3, vec![]));
+    alike(&crate::truss::worked(&back.0, own).unwrap().as_ref().clone().unwrap(), &worked(&s, own));
+}
+
+#[test]
+fn a_web_that_has_no_place_in_a_truss_is_left_out_with_a_note_and_a_family_that_makes_no_sense_is_refused() {
+    let (mut s, _) = house();
+    // 5 m along is on the 7.2 m truss it is drawn against, and off a 3 m one.
+    let webs = json!([{"bottom": "Peak", "top": "Peak"}, {"bottom": 5000, "top": "Peak"}]);
+    run(&mut s, "family", json!({"name": "Mine", "category": "truss", "webs": webs}));
+    run(&mut s, "type", json!({"category": "truss", "name": "Mine", "family": "Mine"}));
+    let long = across(&mut s, json!({"on_walls": true, "type": "Mine"}));
+    assert_eq!((count(&worked(&s, long), Role::Web), worked(&s, long).notes.len()), (2, 0));
+    let short =
+        id_of(&run(&mut s, "truss", json!({"start": [20000, 0], "end": [20000, 3000], "type": "Mine", "height": 900, "level": "Level 1"})));
+    let x = worked(&s, short);
+    assert_eq!(count(&x, Role::Web), 1);
+    assert!(x.notes.iter().any(|n| n.contains("web 2's foot") && n.contains("5000 mm")), "{:?}", x.notes);
+    let family = |more: Value| {
+        let mut p = json!({"name": "Bad", "category": "truss", "webs": []});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        p
+    };
+    let span = |formula: &str| json!([{"name": "Span", "kind": "length", "value": 6000, "formula": formula}]);
+    let form = json!([{"profile": [[0, 0], [100, 0], [100, 100]], "from": 0, "to": 100, "material": ""}]);
+    for (p, says) in [
+        (family(json!({"webs": [{"bottom": 9000, "top": 0}]})), "web 1's foot"),
+        (family(json!({"webs": [{"bottom": 0, "top": "Peak / 0"}]})), "web 1's head"),
+        (family(json!({"webs": [{"bottom": 0, "top": "Middle"}]})), "Middle"),
+        (family(json!({"webs": [{"bottom": 0}]})), "top"),
+        (family(json!({"webs": vec![json!({"bottom": 0, "top": 0}); 201]})), "200"),
+        (family(json!({"parameters": span("Peak * 2")})), "the truss sets it"),
+        (family(json!({"forms": form})), "forms"),
+        (json!({"name": "Bad", "category": "generic", "types": {"T": {}}, "webs": [{"bottom": 0, "top": 0}]}), "only a truss family"),
+        (json!({"name": "Mine", "delete_parameter": ["Panel"]}), "Panel"),
+    ] {
+        let e = err(&mut s, "family", p.clone());
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    for (p, says) in [
+        (json!({"category": "truss", "name": "Mine", "family": "Warren"}), "Warren"),
+        (json!({"category": "truss", "name": "Mine", "family": "Table"}), "isn't a truss family"),
+        (json!({"category": "truss", "name": "Mine", "family_type": "Tall"}), "Tall"),
+    ] {
+        let e = err(&mut s, "type", p.clone());
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    let e = err(&mut s, "component", json!({"family": "Mine", "at": [0, 0]}));
+    assert!(e.contains("truss"), "{e}");
+}
+
+#[test]
+fn a_file_from_before_truss_families_has_its_layouts_as_families() {
+    let (mut s, _) = house();
+    run(&mut s, "type", json!({"category": "truss", "name": "H", "family": "Howe Truss", "panel": 1500}));
+    let ids = [across(&mut s, json!({"on_walls": true})), across(&mut s, json!({"on_walls": true, "type": "H"}))];
+    let mut v = serde_json::to_value(&*s.model).unwrap();
+    v["format"] = json!(76);
+    for (ty, layout) in [("Fink 2x4", "fink"), ("H", "howe")] {
+        let t = v["types"]["truss"][ty].as_object_mut().unwrap();
+        assert!(t.remove("family").is_some() && t.remove("family_type").is_some() && !t.contains_key("layout"));
+        t.insert("layout".into(), json!(layout));
+    }
+    // Its project had another family of the name.
+    let table = v["families"]["Table"].clone();
+    for (_, name) in crate::truss::starters::LAYOUTS {
+        v["families"].as_object_mut().unwrap().remove(name);
+    }
+    v["families"]["Howe Truss"] = table;
+    let (m, left_out) = Model::read(&v.to_string()).unwrap();
+    assert_eq!(left_out, Vec::<String>::new());
+    assert_eq!((m.types.truss["Fink 2x4"].family.as_str(), m.types.truss["H"].family.as_str()), ("Fink Truss", "Howe Truss 2"));
+    m.check().unwrap();
+    for id in ids {
+        let (was, now) = (worked(&s, id), crate::truss::worked(&m, id).unwrap().as_ref().clone().unwrap());
+        let rings = |x: &Shape| x.pieces.iter().map(|p| p.ring.clone()).collect::<Vec<_>>();
+        assert_eq!(rings(&was), rings(&now));
     }
 }
 
@@ -311,7 +499,7 @@ fn howe_diagonals_push_and_pratt_diagonals_pull() {
     let mut s = Session::new();
     extruded(&mut s, json!([[0, 0], [3500, 2000], [7000, 0]]));
     for (layout, down_to_the_middle) in [("howe", true), ("pratt", false)] {
-        run(&mut s, "type", json!({"category": "truss", "name": layout, "layout": layout, "panel": 1000}));
+        run(&mut s, "type", json!({"category": "truss", "name": layout, "family": family(layout), "panel": 1000}));
         let id = across(&mut s, json!({"type": layout, "offset": 0}));
         let x = worked(&s, id);
         // A web is given from its foot to its head.
@@ -329,11 +517,13 @@ fn howe_diagonals_push_and_pratt_diagonals_pull() {
 fn a_piece_by_a_bearing_keeps_its_key_when_the_truss_grows() {
     let mut s = Session::new();
     extruded(&mut s, json!([[0, 1200], [7000, 1200]]));
-    run(&mut s, "type", json!({"category": "truss", "name": "P", "layout": "pratt", "panel": 1000}));
+    run(&mut s, "type", json!({"category": "truss", "name": "P", "family": "Pratt Truss", "panel": 1000}));
     let id = across(&mut s, json!({"type": "P", "offset": 0}));
+    // The diagonal's, the panel by each bearing.
+    let guid = s.model.families["Pratt Truss"].webs[2].guid;
     let ends = |x: &Shape| {
-        let at = |key: &str| x.pieces.iter().find(|p| p.key == key).map(|p| p.axis).unwrap_or_else(|| panic!("no {key}"));
-        [at("web/s0")[0].0, x.outline.span - at("web/e0")[0].0]
+        let at = |key: String| x.pieces.iter().find(|p| p.key == key).map(|p| p.axis).unwrap_or_else(|| panic!("no {key}"));
+        [at(format!("web/{guid}/s0"))[0].0, x.outline.span - at(format!("web/{guid}/e0"))[0].0]
     };
     let x = worked(&s, id);
     let (was, n) = (ends(&x), count(&x, Role::Web));
@@ -511,7 +701,7 @@ fn what_cannot_be_a_truss_is_refused_with_what_to_fix() {
         assert!(e.contains(says), "{p}: {e}");
     }
     for (p, says) in [
-        (json!({"layout": "warren"}), "king_post, fink, howe, pratt"),
+        (json!({"layout": "fink"}), "layout"),
         (json!({"panel": 5}), "300 to 20000"),
         (json!({"web": {"width": 0}}), "10 to 1000"),
         (json!({"web": {"wide": 5}}), "wide"),

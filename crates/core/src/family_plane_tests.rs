@@ -107,6 +107,7 @@ fn fingerprints() -> Vec<(String, String, u64, f64)> {
     let before = |name: &str, f: &Family| {
         !matches!(f.category, Planting | IrrigationSprinkler | IrrigationValve)
             && !f.is_profile()
+            && !f.is_truss()
             && f.routing.is_none()
             && !["Swing Joint Riser", "Irrigation Pump", "Mains Tap"].contains(&name)
     };

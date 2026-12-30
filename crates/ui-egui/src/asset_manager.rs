@@ -640,7 +640,7 @@ impl BimApp {
         match d.back {
             Back::Stay => false,
             Back::Component => {
-                let placed = first(&|f| !f.category.hosted() && !f.is_paper() && !f.is_profile());
+                let placed = first(&|f| !f.category.hosted() && !f.is_paper() && !f.is_profile() && !f.is_truss());
                 let got = placed.is_some();
                 if let Some((family, ty)) = placed {
                     self.reveal_family(&family);

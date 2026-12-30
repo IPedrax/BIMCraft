@@ -258,7 +258,14 @@ pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
 /// A profile's room, as its views frame it: its outline, its symbolic lines, the planes of its own and its origin, with a
 /// quarter of their size round them (an inch at least), so a 3/4" board fills the view where a component's two metres round
 /// its origin would leave it a speck. None for a family that isn't a profile, or a profile with nothing drawn yet.
-fn profile_room(family: &Family, values: &BTreeMap<String, Val>) -> Option<(P3, P3)> {
+///
+/// A truss family's, the sample truss its webs are drawn in.
+fn flat_room(family: &Family, values: &BTreeMap<String, Val>) -> Option<(P3, P3)> {
+    if family.is_truss() {
+        let s = super::truss::sketch::Sample::of(values)?;
+        let pad = s.span.max(s.height) / 10.0;
+        return Some(([-pad, -pad, -pad], [s.span + pad, s.height + pad, 1.0 + pad]));
+    }
     if !family.is_profile() {
         return None;
     }
@@ -351,7 +358,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         // not metres.
         let past = ((hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.2).clamp(2.0, 20.0);
         ([lo[0] - past, lo[1] - past, lo[2] - past], [hi[0] + past, hi[1] + past, hi[2] + past])
-    } else if let Some(room) = profile_room(family, values) {
+    } else if let Some(room) = flat_room(family, values) {
         room
     } else {
         (
@@ -386,7 +393,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     // A drawing on paper (an annotation family, a title block) has no sides to look at: no elevations, and no marks of them
     // to frame its plan round. Nor has a profile, a flat cross-section drawn in its plan alone, as Revit's Profile template is
     // (the plan framed round it, and its planes' names one size on screen, however small it is).
-    for side in Side::ALL.into_iter().filter(|_| !family.is_paper() && !family.is_profile()) {
+    for side in Side::ALL.into_iter().filter(|_| !family.is_paper() && !family.is_profile() && !family.is_truss()) {
         let (l, r) = (side.looking(), side.right());
         let corners = [P2(room.0[0], room.0[1]), P2(room.1[0], room.0[1]), P2(room.1[0], room.1[1]), P2(room.0[0], room.1[1])];
         let back = corners.iter().map(|c| c.dot(l)).fold(f64::INFINITY, f64::min) - OUTSIDE;
