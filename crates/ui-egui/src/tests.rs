@@ -2297,6 +2297,33 @@ fn a_walls_witness_lines_open_where_they_were_last_put_in_the_next_session_too()
 }
 
 #[test]
+fn a_setting_opens_a_selected_walls_dimensions_on_location_lines_and_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let mut h = app(r#"wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,3000],[6000,3000]], "type": "Interior - 100mm", "location": "exterior-finish"}"#);
+    h.state_mut().use_settings(settings.clone());
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    assert!(reads(&h, "2850"), "between the faces");
+    h.state_mut().settings_page = Some(crate::settings::Page::Interface);
+    h.run();
+    let label = "Measure a selected wall from its location line";
+    h.get_by_role_and_label(Role::CheckBox, label).scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, label).click();
+    h.run();
+    press(&mut h, "Close");
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    assert!(reads(&h, "3000") && !reads(&h, "2850"), "from the one's centre line to the other's exterior face");
+    // The setting is the user's, for any project and the next session.
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(kept["witness_lines"]["wall"]["location_lines"], json!(true), "{kept}");
+}
+
+#[test]
 fn a_witness_line_goes_on_to_a_walls_core_and_a_permanent_dimension_from_it_measures_to_the_core() {
     // The second wall's south face is 2850 from the first's, its core 10 farther; the third is all core.
     let mut h = app(
