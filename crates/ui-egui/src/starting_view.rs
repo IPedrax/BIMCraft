@@ -102,6 +102,7 @@ impl BimApp {
             }
         };
         self.views = vec![sheet];
+        self.through = None;
         self.sheet = sheet;
         self.front = sheet;
         if let (Some(f), Some(id)) = (at, view_id) {

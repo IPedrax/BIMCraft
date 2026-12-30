@@ -596,3 +596,25 @@ component {"family": "Cabinet", "type": "Small", "at": [5000, 0]}"#,
     let n = n.expect("the handle's element");
     assert!((n.origin[0] - 6200.0).abs() < 1e-6, "both: moved with its host, and by its family: {:?}", n.origin);
 }
+
+/// A view moved along its sheet for its drawing to stay still is nobody's edit; one moved by hand conflicts, whatever came with it.
+#[test]
+fn a_viewport_conflicts_only_when_it_is_moved_by_hand() {
+    let (mut c, _, _) = central();
+    let head = c.head();
+    c.submit("Ana", 0, cmd("wall", json!({"points": [[0, 60000], [6000, 60000]]}))).unwrap();
+    let moved = c.head().diff(&head).0.into_iter().find(|id| matches!(head.elements.get(*id), Some(Element::Viewport(_)))).unwrap();
+    let batch = |by: i64, y: i64| {
+        Batch::Commands(vec![
+            ("wall".into(), json!({"points": [[0, y], [6000, y]]})),
+            ("move".into(), json!({"ids": [moved], "by": [by, 0]})),
+            ("wall".into(), json!({"points": [[0, y + 1000], [6000, y + 1000]]})),
+        ])
+    };
+    let a = c.submit("Bo", 0, batch(5, 70000)).unwrap();
+    assert!(a.touched.contains(&guid(&c, moved)), "moved by hand between two walls");
+    match c.submit("Cy", 1, batch(7, 80000)) {
+        Err(Rejected::Conflict { guids, .. }) => assert_eq!(guids.into_iter().collect::<Vec<_>>(), [guid(&c, moved)]),
+        other => panic!("{other:?}"),
+    }
+}

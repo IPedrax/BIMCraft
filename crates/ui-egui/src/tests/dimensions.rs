@@ -4,7 +4,7 @@
 
 use super::*;
 
-fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
+pub(super) fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
     match h.state().session.model.elements.get(id) {
         Some(Element::Dimension(d)) => d.clone(),
         e => panic!("{id} is {e:?}"),
@@ -117,6 +117,41 @@ fn edit_type_on_a_dimension_opens_dimension_type_properties_where_a_duplicate_is
 }
 
 #[test]
+fn a_dimension_type_s_move_narrow_text_outside_holds_for_its_dimensions_but_one_that_differs() {
+    let narrow = |x: i32| {
+        format!(
+            r#"
+@a{x} = detail_line {{"start": [{x}, 1000], "end": [{x}, 2000]}}
+@b{x} = detail_line {{"start": [{}, 1000], "end": [{}, 2000]}}
+dimension {{"refs": [{{"id": "@a{x}.id"}}, {{"id": "@b{x}.id"}}], "at": [{x}, 2500]}}"#,
+            x + 100,
+            x + 100
+        )
+    };
+    let mut h = app(&format!("{BOX}{}{}", narrow(1000), narrow(3000)));
+    let all = ids(&h, "dimension");
+    let outside = |h: &Harness<BimApp>| [all[0], all[1]].map(|id| h.state().session.model.text_outside(&dimension(h, id)));
+    assert_eq!(outside(&h), [true, true]);
+    h.state_mut().selection = vec![all[0]];
+    h.run();
+    press(&mut h, "Edit Type");
+    // The type's own row, drawn after the dimension's in Properties behind it.
+    let row = |h: &Harness<BimApp>, click: bool| {
+        let rows: Vec<_> = h.get_all_by_role_and_label(Role::CheckBox, "Move Narrow Text Outside").collect();
+        assert_eq!(rows.len(), 2);
+        if click { rows[1].click() } else { rows[1].scroll_to_me() }
+    };
+    row(&h, false);
+    h.run();
+    row(&h, true);
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(outside(&h), [false, false], "{}", h.state().status.text);
+    pick(&mut h, Role::CheckBox, "Move Narrow Text Outside");
+    assert_eq!(outside(&h), [true, false], "ticked in Properties, this one differs");
+}
+
+#[test]
 fn arc_length_picks_an_arc_then_two_points_on_it_to_measure_between() {
     let on = |deg: f64| P2(3000.0 * deg.to_radians().cos(), 3000.0 * deg.to_radians().sin());
     let (a, b) = (on(30.0), on(60.0));
@@ -182,6 +217,132 @@ fn dragging_a_dimension_number_moves_it_and_a_far_one_draws_a_leader() {
     drag(&mut h, at, at + P2(500.0, 0.0));
     let off = dimension(&h, id).text_offset(0).expect("moved again");
     assert!((off[0] - 500.0).abs() < 20.0 && (off[1] - 1500.0).abs() < 20.0, "{off:?}");
+}
+
+/// The model point shown at `p` on the screen.
+fn under(h: &Harness<BimApp>, p: egui::Pos2) -> P2 {
+    let (o, unit) = (h.state().screen(P2(0.0, 0.0)), h.state().screen(P2(1000.0, 0.0)));
+    let px = 1000.0 / f64::from(unit.x - o.x);
+    P2(f64::from(p.x - o.x) * px, f64::from(o.y - p.y) * px)
+}
+
+#[test]
+fn a_dragged_number_snaps_level_with_its_place_and_goes_back_to_it() {
+    let script = format!("{BOX}\ndimension {{\"refs\": [[100, 3000], [7900, 3000]], \"at\": [4000, -1000]}}");
+    let mut h = app_at(&script, 0.05);
+    let id = ids(&h, "dimension")[0];
+    let at = |h: &Harness<BimApp>| bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(h, id))[0].at;
+    let own = at(&h);
+    // 100 mm is 5 px here: it stays in its row. The guide is there while it is held, not after.
+    let (from, to) = (h.state().screen(own), h.state().screen(own + P2(1500.0, 100.0)));
+    h.hover_at(from);
+    h.run();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.hover_at(to);
+    h.run();
+    h.run();
+    assert_eq!(h.state().canvas.dimension_text_drag.map(|d| d.guides()), Some(1));
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+    let off = dimension(&h, id).text_offset(0).expect("moved");
+    assert!((off[0] - 1500.0).abs() < 20.0 && off[1].abs() < 1e-6, "{off:?}");
+    // By its grip, back to within reach of where it was: the dimension lays it again.
+    let grip = h.get_by_label_contains("Move number").rect().center();
+    let now = at(&h);
+    let grip = under(&h, grip);
+    drag(&mut h, grip, grip + (own - now) + P2(80.0, -60.0));
+    assert_eq!(dimension(&h, id).text_offset(0), None);
+    assert_eq!(at(&h), own);
+    // Zoomed in, it still stands off the end of the number, which is drawn larger.
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().canvas.zoom(level, 4.0);
+    h.state_mut().canvas.centre(level, own);
+    h.run();
+    h.run();
+    let place = bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(&h, id))[0];
+    let off = under(&h, h.get_by_label_contains("Move number").rect().center()) - place.at;
+    assert!(off.length() > place.size[0] / 2.0 && off.length() < place.size[0], "{off:?} off a number {} wide", place.size[0]);
+    // A press on the grip alone moves nothing.
+    let grip = h.get_by_label_contains("Move number").rect().center();
+    let grip = under(&h, grip);
+    click(&mut h, grip);
+    assert_eq!((dimension(&h, id).text_offset(0), h.state().selection.clone()), (None, vec![id]));
+}
+
+#[test]
+fn escape_lets_go_of_a_dragged_number_where_it_was() {
+    let script = format!("{BOX}\ndimension {{\"refs\": [[100, 3000], [7900, 3000]], \"at\": [4000, -1000]}}");
+    for by_grip in [false, true] {
+        let mut h = app_at(&script, 0.05);
+        let id = ids(&h, "dimension")[0];
+        h.state_mut().selection = vec![id];
+        h.run();
+        let own = bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(&h, id))[0].at;
+        let from = if by_grip { h.get_by_label_contains("Move number").rect().center() } else { h.state().screen(own) };
+        let to = from + vec2(60.0, -60.0);
+        h.hover_at(from);
+        h.run();
+        h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.run();
+        h.hover_at(to);
+        h.run();
+        assert!(h.state().canvas.dimension_text_drag.is_some());
+        key(&mut h, Key::Escape);
+        assert!(h.state().canvas.dimension_text_drag.is_none());
+        h.hover_at(to + vec2(20.0, 0.0));
+        h.run();
+        h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.run();
+        assert_eq!((dimension(&h, id).text_offset(0), h.state().selection.clone()), (None, vec![id]), "by its grip: {by_grip}");
+    }
+}
+
+#[test]
+fn a_number_s_grip_keeps_off_the_equality_control() {
+    let script = format!(
+        "{BOX}\ngrid {{\"start\": [2000, -2000], \"end\": [2000, 8000]}}\ndimension {{\"refs\": [[0, 3000], [2000, 3000], [8000, 3000]], \"at\": [4000, -1000]}}"
+    );
+    let mut h = app(&script);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let eq = h.get_by_role_and_label(Role::CheckBox, "Equal").rect();
+    // The long segment's number put so the end nearer its start comes over EQ.
+    let place = bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(&h, id))[1];
+    let half = h.get_by_label_contains("Dimension 6000").rect().width() / 2.0;
+    let want = under(&h, eq.center() + vec2(half + 8.0, 0.0)) - place.base;
+    h.state_mut().run("dimension_text", json!({"id": id, "segment": 1, "offset": [want.0, want.1]}));
+    h.run();
+    h.run();
+    let grip = h.get_by_label("Move number 6000").rect();
+    assert!(!grip.intersects(eq), "{grip:?} over {eq:?}");
+}
+
+#[test]
+fn a_number_has_its_grip_and_snaps_in_a_section_too() {
+    let mut h = app(&format!("{BOX}\nsection {{\"name\": \"Across\", \"start\": [4000, -2000], \"end\": [4000, 8000]}}"));
+    let view = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    // Up from Level 1 to Level 2, so the number reads up the page.
+    h.state_mut().tool = Tool::Dimension(DimMode::Aligned, Vec::new());
+    h.run();
+    let top = h.state().session.model.levels()[1].1.elevation;
+    for q in [P2(5000.0, 0.0), P2(5000.0, top), P2(9000.0, top / 2.0)] {
+        click(&mut h, q);
+    }
+    key(&mut h, Key::Escape);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.run();
+    let grip = h.get_by_label_contains("Move number").rect().center();
+    let grip = under(&h, grip);
+    let px = 1.0 / h.state().screen(P2(1.0, 0.0)).distance(h.state().screen(P2(0.0, 0.0)));
+    drag(&mut h, grip, grip + P2(5.0 * f64::from(px), 60.0 * f64::from(px)));
+    let off = dimension(&h, id).text_offset(0).expect("moved");
+    assert!(off[1] > 40.0 * f64::from(px) && off[0].abs() < 1e-6, "{off:?}");
 }
 
 #[test]
@@ -544,10 +705,10 @@ wall {"points": [[4000, 0], [4000, 3000]]}"#;
     let mut h = app(script);
     let walls = ids(&h, "wall");
     click(&mut h, P2(2000.0, 0.0));
-    h.get_by_label("Temporary dimension 4000").click();
+    h.get_by_label("Temporary dimension 3800").click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.event(Event::Text("6000".into()));
+    h.event(Event::Text("5800".into()));
     h.run();
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, walls[0], "start"), json!([-1000.0, 0.0]), "{}", h.state().status.text);
@@ -627,13 +788,14 @@ fn a_permanent_dimension_at_a_joined_end_measures_to_the_perpendicular_wall() {
     let mut sides = vec![walls[1], walls[3]];
     sides.sort();
     assert_eq!(refs, sides, "the dimension measures to the perpendicular walls");
+    assert_eq!(field(&h, d, "values"), json!([7800.0]), "between their faces, 200 thick");
     // Changing it moves the whole east wall, which stays square, and the west wall stays put.
-    h.state_mut().run("dimension_value", json!({"id": d, "value": 9000}));
+    h.state_mut().run("dimension_value", json!({"id": d, "value": 8800}));
     h.run();
     assert_eq!(field(&h, walls[1], "start"), json!([9000.0, 0.0]), "{}", h.state().status.text);
     assert_eq!(field(&h, walls[1], "end"), json!([9000.0, 6000.0]), "the whole wall moved and stays square");
     assert_eq!(field(&h, walls[3], "start"), json!([0.0, 6000.0]), "the west wall stayed");
-    assert_eq!(field(&h, d, "values"), json!([9000.0]));
+    assert_eq!(field(&h, d, "values"), json!([8800.0]));
 }
 
 #[test]
@@ -1047,15 +1209,21 @@ fn each_click_on_a_witness_lines_grip_goes_on_to_the_next_line_of_its_wall() {
     // Clicked again and again in one place, though the grip goes with its line.
     let at = h.state().screen(witness_tick(&h, id, 1));
     let mut got = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..12 {
         click_at(&mut h, at);
         let d = dimension(&h, id);
         assert_eq!((d.refs[0], d.gap(&d.refs[1])), (line, Some(700.0)), "{}", h.state().status.text);
         assert_eq!(h.state().selection, vec![id]);
         got.push(d.refs[1].face);
+        // The core's outer face lies on the centre line, and Prefer names the core's faces.
+        if d.refs[1].face == Face::CoreLeft {
+            break;
+        }
     }
-    // This wall's core begins on its centre line: two lines in one place are one.
-    assert_eq!(got, [Face::Left, Face::Right, Face::CoreRight, Face::Centre, Face::Left]);
+    // On to the far face, round to the near one and through its layers back, each line once.
+    let place = |f: Face| got.iter().position(|x| *x == f);
+    assert!(place(Face::CoreRight) < place(Face::Right) && place(Face::Right).map(|i| i + 1) == place(Face::Left), "{got:?}");
+    assert!(got.last() == Some(&Face::CoreLeft) && got.iter().any(|f| matches!(f, Face::Layer(_))), "{got:?}");
     assert!(h.state().dimension_text_dialog.is_none(), "two quick clicks are two steps");
     // A click on the other grip changes nothing; one a line has nowhere to go from says so.
     let before = dimension(&h, id);
@@ -1703,4 +1871,98 @@ fn a_dimension_string_stays_in_sight_all_the_way_to_the_next_wall() {
     click(&mut h, P2(-900.0, 1000.0));
     let id = *ids(&h, "dimension").last().unwrap();
     assert_eq!(dimension(&h, id).refs.len(), 3);
+}
+
+#[test]
+fn tab_on_a_placed_dimensions_grip_names_the_next_line_and_a_click_takes_it() {
+    use bimcraft_core::model::Face;
+    let mut h = app(TWO_LINES);
+    let (id, wall) = (ids(&h, "dimension")[0], ids(&h, "wall")[0]);
+    let guid = h.state().session.model.guid(wall);
+    let line = dimension(&h, id).refs[0];
+    h.state_mut().run("dimension", json!({"id": id, "refs": [line, bimcraft_core::model::Reference::line(guid, Face::Right)]}));
+    h.state_mut().selection = vec![id];
+    h.run();
+    let before = dimension(&h, id);
+    let steps = h.state().session.history().len();
+    let at = h.state().screen(witness_tick(&h, id, 1));
+    h.hover_at(at);
+    h.run();
+    assert!(painted(&h).iter().any(|s| s == "Wall Face"), "the line it is on is named");
+    // Round to the near face, then the one after it: shown, not taken.
+    let mut shown = Vec::new();
+    for _ in 0..2 {
+        key(&mut h, Key::Tab);
+        let (of, from, to) = h.state().canvas.witness_step.unwrap();
+        assert_eq!((of, from), (id, before.refs[1]));
+        shown.push(to.face);
+    }
+    assert!(shown[0] == Face::Left && shown[1] != Face::Left, "{shown:?}");
+    assert!(painted(&h).iter().any(|s| s == "Layer Face" || s == "Core Face" || s == "Wall Centreline"));
+    assert_eq!((dimension(&h, id), h.state().session.history().len()), (before.clone(), steps));
+    // Esc forgets it, the dimension staying selected; so does the pointer going.
+    key(&mut h, Key::Escape);
+    assert!(h.state().canvas.witness_step.is_none() && h.state().selection == [id]);
+    key(&mut h, Key::Tab);
+    h.hover_at(at + vec2(60.0, 60.0));
+    h.run();
+    assert!(h.state().canvas.witness_step.is_none());
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    key(&mut h, Key::Tab);
+    click_at(&mut h, at);
+    assert_eq!(dimension(&h, id).refs[1].face, shown[1], "the click takes what was shown");
+    assert_eq!(h.state().session.history().len(), steps + 1);
+    // Tab all the way round is back on the line it has, which a click doesn't take again: it goes on from there.
+    let now = dimension(&h, id).refs[1];
+    h.hover_at(at);
+    h.run();
+    let tabs = (1..12).find(|_| {
+        key(&mut h, Key::Tab);
+        h.state().canvas.witness_step.is_none()
+    });
+    assert!(tabs.is_some_and(|n| n > 2), "{tabs:?}");
+    click_at(&mut h, at);
+    assert_ne!(dimension(&h, id).refs[1], now);
+}
+
+#[test]
+fn a_drag_from_where_a_grip_was_clicked_is_still_the_grips_though_it_went_on() {
+    use bimcraft_core::model::Face;
+    let mut h = app(TWO_LINES);
+    let (id, wall) = (ids(&h, "dimension")[0], ids(&h, "wall")[0]);
+    let guid = h.state().session.model.guid(wall);
+    let line = dimension(&h, id).refs[0];
+    h.state_mut().run("dimension", json!({"id": id, "refs": [line, bimcraft_core::model::Reference::line(guid, Face::Right)]}));
+    let level = h.state().session.model.levels()[0].0;
+    // Near enough that the wall's lines lie farther apart than a pick reaches.
+    h.state_mut().canvas.centre(level, P2(6000.0, 0.0));
+    wall_across(&mut h, 240.0);
+    h.state_mut().selection = vec![id];
+    // On the wall, where a drag that isn't the grip's would move it.
+    h.state_mut().run("dimension", json!({"id": id, "at": [5000, 200]}));
+    h.run();
+    let (at, before) = (h.state().screen(witness_tick(&h, id, 1)), walls(&h));
+    let press = |h: &mut Harness<BimApp>, at: Pos2, pressed: bool| {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run();
+    };
+    h.hover_at(at);
+    h.run();
+    press(&mut h, at, true);
+    press(&mut h, at, false);
+    let on = h.state().screen(witness_tick(&h, id, 1));
+    assert!(on.distance(at) > 12.0, "it went on from under the pointer: {on:?} {at:?}");
+    for _ in 0..60 {
+        h.step();
+    }
+    press(&mut h, at, true);
+    for t in [10.0, 20.0, 30.0] {
+        h.hover_at(at + vec2(0.0, t));
+        h.run();
+    }
+    assert!(h.state_mut().canvas.cancel_dimension_drag(), "the drag is its witness line's");
+    press(&mut h, at + vec2(0.0, 30.0), false);
+    assert_eq!((h.state().selection.clone(), walls(&h)), (vec![id], before));
 }
