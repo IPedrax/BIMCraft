@@ -2041,6 +2041,12 @@ fn truss_heights(m: &Model, id: Id) -> Option<(f64, f64)> {
     crate::truss::worked(m, id)?.as_ref().as_ref().ok().map(crate::truss::Shape::heights)
 }
 
+/// Whether a plan of `level`, range `r`, shows truss `id`: its own level's at any height, as a framing plan has it; another's
+/// where it bears under the top of its range. One that sits right on that, only its tails reaching below, is the plan's over it.
+fn truss_shows(m: &Model, id: Id, t: &crate::truss::Truss, level: Guid, r: &PlanRange) -> bool {
+    t.level == level || crate::truss::bearing(m, t) < r.top - TOL && truss_heights(m, id).is_some_and(|(_, top)| top > r.depth - TOL)
+}
+
 /// Truss `id` in a plan of range `range`. One that can't be worked out is its line alone, so it is still there to pick.
 fn truss(d: &mut Drawing, m: &Model, id: Id, t: &crate::truss::Truss, range: &PlanRange, covers: impl Fn(Id) -> bool) {
     d.drawing(Some(id));
@@ -2064,7 +2070,11 @@ fn truss(d: &mut Drawing, m: &Model, id: Id, t: &crate::truss::Truss, range: &Pl
     for stick in &sticks {
         line(d, stick, false);
     }
-    // The ticks are the drawing's, as big whatever its scale.
+    truss_ticks(d, t, BY_CATEGORY);
+}
+
+/// A tick across `t` at each bearing: the drawing's own, as big whatever its scale.
+fn truss_ticks(d: &mut Drawing, t: &crate::truss::Truss, pen: Pen) {
     let n = d.view.px(t.at(0.0, 1.0));
     let o = d.view.px(t.start);
     let across = P2(f64::from(n.0 - o.0), f64::from(n.1 - o.1)).unit();
@@ -2076,7 +2086,7 @@ fn truss(d: &mut Drawing, m: &Model, id: Id, t: &crate::truss::Truss, range: &Pl
         let (x, y) = d.view.px(end);
         let from = d.prims.len();
         let (dx, dy) = (arm.0 as f32, arm.1 as f32);
-        d.stroke(vec![(x - dx, y - dy), (x + dx, y + dy)], BY_CATEGORY, INK, None, false);
+        d.stroke(vec![(x - dx, y - dy), (x + dx, y + dy)], pen, INK, None, false);
         d.grow(from, (x, y));
     }
 }
@@ -2124,8 +2134,7 @@ fn plan_filter<'a>(
             | Element::RepeatingDetail(_) => m.annotation_in(e, key, false),
             // A model group draws nothing of its own: its members are drawn as themselves.
             Element::ModelGroup(_) => false,
-            // On its own level's plan at any height, as a framing plan has it; on another's, where the range reaches it.
-            Element::Truss(t) => t.level == level || truss_heights(m, *id).is_none_or(|(bottom, top)| reaches(bottom, top)),
+            Element::Truss(t) => truss_shows(m, *id, t, level, r),
             Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
             // A curb shows with the ground: on its own level's plan at any height, on another's where its range reaches it.
@@ -3128,7 +3137,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
 }
 
 /// An element that isn't in the model yet, drawn as a plan would draw it, its primitives owned
-/// by `id`: what a tool previews. Annotation, doors, windows, columns, components, stairs, ramps, railings, roofs and masses only.
+/// by `id`: what a tool previews. Annotation, doors, windows, columns, components, stairs, ramps, railings, roofs, masses and trusses only.
 pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
     let mut d = Drawing::new(view);
     d.owner = Some(id);
@@ -3207,6 +3216,17 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::ScopeBox(b) => scope_box(&mut d, b, None),
         Element::Roof(r) => roof(&mut d, m, id, r, false, (None, None), &[]),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
+        // As wide as it is, with a tick where it bears: what it will be is overhead, and is shown for where it goes.
+        Element::Truss(t) => {
+            if let (Some(ty), Ok(shape)) = (m.types.truss.get(&t.type_name), crate::truss::shape(m, t)) {
+                for ring in crate::truss::plan(ty, t, &shape) {
+                    d.line(&ring, Pen::MEDIUM, INK, true);
+                }
+            } else {
+                d.dashed(&[t.start, t.end], Pen::MEDIUM, INK, false);
+            }
+            truss_ticks(&mut d, t, Pen::HEAVY);
+        }
         _ => {}
     }
     let annotation = on.is_some() || matches!(e, Element::Section(_) | Element::Elevation(_));
@@ -8029,6 +8049,9 @@ fn plan_raw_with_shapes(
         // A truss: a line for each ply, tails and all, with a tick where it bears; at fine detail, as wide as it is. Dashed where
         // it is overhead or under a roof the plan sees from above, as what is hidden is.
         if let Element::Truss(t) = e {
+            if !truss_shows(m, id, t, level, &range) {
+                continue;
+            }
             truss(&mut d, m, id, t, &range, |roof| shown(roof) && roof_from_above(&range, m.roof_heights(roof)));
             continue;
         }

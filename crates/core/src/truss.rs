@@ -130,6 +130,16 @@ fn is_wood(c: &Construction) -> bool {
     *c == Construction::Wood
 }
 
+/// A whole number, `2` or `2.0`: a window's field and a script's sum write the second.
+fn whole<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let n = f64::deserialize(d)?;
+    if n.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&n) {
+        Ok(n as u32)
+    } else {
+        Err(serde::de::Error::custom(format!("{n} isn't a whole number")))
+    }
+}
+
 fn one() -> u32 {
     1
 }
@@ -164,7 +174,7 @@ pub struct Truss {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overhang: Option<[f64; 2]>,
     /// How many alike stand side by side, as a girder's.
-    #[serde(default = "one", skip_serializing_if = "is_one")]
+    #[serde(default = "one", deserialize_with = "whole", skip_serializing_if = "is_one")]
     pub plies: u32,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mark: String,
