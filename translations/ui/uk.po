@@ -27163,7 +27163,7 @@ msgstr "Фаза Знесена"
 msgid "Phase Filter"
 msgstr "Фазовий фільтр"
 
-#: crates/core/src/ifc.rs:4441
+#: crates/core/src/ifc.rs:4449
 msgid "Phase Filters"
 msgstr "Фазові фільтри"
 

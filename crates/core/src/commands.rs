@@ -34459,7 +34459,12 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     // A truss family's webs, the whole list replaced, or one patched by its id or GUID.
     if let Some(v) = p.get("webs").filter(|v| !v.is_null()) {
         let mut webs: Vec<crate::family::truss::Web> = serde_json::from_value(v.clone()).map_err(|e| field("webs", e))?;
-        crate::library::keep_parts(&mut f.webs, &mut webs);
+        // By what each says, so one taken out hands its GUID to no other.
+        let says =
+            |a: &crate::family::truss::Web, b: &crate::family::truss::Web| (&a.bottom, &a.top, a.repeat) == (&b.bottom, &b.top, b.repeat);
+        let like =
+            |a: &crate::family::truss::Web, b: &crate::family::truss::Web| a.repeat == b.repeat && (a.bottom == b.bottom || a.top == b.top);
+        crate::library::keep_known_parts(&f.webs, &mut webs, says, like);
         f.webs = webs;
     }
     if let Some(v) = p.get("web").filter(|v| !v.is_null()) {

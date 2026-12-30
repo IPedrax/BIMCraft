@@ -720,7 +720,7 @@ msgstr "Силовое электрооборудование"
 
 #: crates/core/src/commands.rs:30525
 #: crates/core/src/commands.rs:30557
-#: crates/core/src/commands.rs:39592
+#: crates/core/src/commands.rs:39597
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -1370,7 +1370,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:9061
-#: crates/core/src/commands.rs:36713
+#: crates/core/src/commands.rs:36718
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5749
 #: crates/core/src/model.rs:13699
@@ -2131,7 +2131,7 @@ msgstr "Высота сиденья"
 
 #: crates/core/src/commands.rs:30359
 #: crates/core/src/commands.rs:30403
-#: crates/core/src/commands.rs:39591
+#: crates/core/src/commands.rs:39596
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2065
 #: crates/core/src/schedule.rs:2093

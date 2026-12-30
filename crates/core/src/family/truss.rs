@@ -144,17 +144,26 @@ impl Family {
                         "a truss sets its family's lengths `{SPAN}`, `{PEAK}`, `{HEIGHT}` and `{PANEL}`; it has no parameter `{name}`"
                     ));
                 }
-                Some(p) if p.kind != Kind::Length || p.formula.is_some() => {
+                Some(p) if p.kind != Kind::Length || p.formula.is_some() || p.reporting => {
                     return Err(format!("`{name}` is a length with no formula: the truss sets it"));
                 }
                 Some(_) => {}
             }
+        }
+        // What a truss keeps of its family ([`crate::truss`]) holds no dimension.
+        if let Some(p) = self.parameters.iter().find(|p| p.reporting) {
+            return Err(format!("`{}` reads a dimension: a truss family's webs go by its lengths, not by what is drawn", p.name));
         }
         if self.webs.len() > MAX_WEBS {
             return Err(format!("it has {} webs, more than {MAX_WEBS}", self.webs.len()));
         }
         for t in self.types.keys() {
             let values = self.values(t, &BTreeMap::new()).map_err(|e| format!("type `{t}`: {e}"))?;
+            if sketch::Sample::of(&values).is_none() {
+                return Err(format!(
+                    "type `{t}`: the truss it is drawn on needs `{SPAN}`, `{HEIGHT}` and `{PANEL}` over 0, and `{PEAK}` from 0 to `{SPAN}`"
+                ));
+            }
             for repeat in [false, true] {
                 if let Some(why) = self.webs_for(&values, repeat).1.first() {
                     return Err(format!("type `{t}`: {why}"));

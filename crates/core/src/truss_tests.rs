@@ -319,7 +319,7 @@ fn before_families(layout: &str, panel: f64, o: &crate::truss::Outline, posts: [
 }
 
 #[test]
-fn the_ready_made_families_draw_what_the_layouts_before_them_did_under_every_outline_a_roof_gives() {
+fn the_ready_made_families_draw_what_the_layouts_before_them_did_under_every_roof_with_a_peak() {
     // Each roof's underside, whether it has a peak, and how many webs a Fink and a king post have under it.
     let shapes = [
         ("a gable", json!([[0, 0], [3500, 2000], [7000, 0]]), true, [4, 1]),
@@ -408,6 +408,20 @@ fn a_family_of_ones_own_draws_a_trusss_webs_and_its_edits_reach_its_trusses_alon
     // One web moved by its GUID.
     run(&mut s, "family", json!({"name": "Warren", "web": {"guid": first, "bottom": "Panel / 4"}}));
     assert_ne!(worked(&s, own), y);
+    // The first taken out, given as the command's words alone: each other keeps the GUID it had.
+    let kept: Vec<crate::ids::Guid> = s.model.families["Warren"].webs[1..].iter().map(|w| w.guid).collect();
+    let mut webs = serde_json::to_value(&s.model.families["Warren"].webs).unwrap();
+    let first_out = webs.as_array_mut().unwrap();
+    let out = first_out.remove(0);
+    for w in &mut *first_out {
+        w.as_object_mut().unwrap().retain(|k, _| k != "id" && k != "guid");
+    }
+    run(&mut s, "family", json!({"name": "Warren", "webs": webs}));
+    assert_eq!(s.model.families["Warren"].webs.iter().map(|w| w.guid).collect::<Vec<_>>(), kept);
+    let mut back = webs;
+    back.as_array_mut().unwrap().insert(0, json!({"bottom": out["bottom"], "top": out["top"], "repeat": true}));
+    run(&mut s, "family", json!({"name": "Warren", "webs": back}));
+    assert_eq!(s.model.families["Warren"].webs[1..].iter().map(|w| w.guid).collect::<Vec<_>>(), kept);
     // Renamed, its type follows; in use, it can't go.
     run(&mut s, "family", json!({"name": "Warren", "rename": "Zigzag"}));
     assert_eq!(s.model.types.truss["Warren 2x4"].family, "Zigzag");
@@ -446,6 +460,8 @@ fn a_web_that_has_no_place_in_a_truss_is_left_out_with_a_note_and_a_family_that_
         (family(json!({"webs": [{"bottom": 0}]})), "top"),
         (family(json!({"webs": vec![json!({"bottom": 0, "top": 0}); 201]})), "200"),
         (family(json!({"parameters": span("Peak * 2")})), "the truss sets it"),
+        (family(json!({"parameters": [{"name": "Height", "kind": "length", "value": 0}]})), "`Height`"),
+        (family(json!({"parameters": [{"name": "Peak", "kind": "length", "value": 9000}]})), "`Peak` from 0"),
         (family(json!({"forms": form})), "forms"),
         (json!({"name": "Bad", "category": "generic", "types": {"T": {}}, "webs": [{"bottom": 0, "top": 0}]}), "only a truss family"),
         (json!({"name": "Mine", "delete_parameter": ["Panel"]}), "Panel"),
@@ -486,6 +502,8 @@ fn a_file_from_before_truss_families_has_its_layouts_as_families() {
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
     assert_eq!(left_out, Vec::<String>::new());
     assert_eq!((m.types.truss["Fink 2x4"].family.as_str(), m.types.truss["H"].family.as_str()), ("Fink Truss", "Howe Truss 2"));
+    // All four are there to choose from, as in a new project, though its types named two layouts.
+    assert_eq!(m.families.values().filter(|f| f.is_truss()).count(), 4);
     m.check().unwrap();
     for id in ids {
         let (was, now) = (worked(&s, id), crate::truss::worked(&m, id).unwrap().as_ref().clone().unwrap());
@@ -661,6 +679,7 @@ fn a_truss_is_drawn_in_plan_and_in_3d_is_written_to_ifc_scheduled_and_read_again
     assert!(whole[0].contains(".TRUSS.") && whole[0].contains(&format!("'{id}'")), "{whole:?}");
     let pieces = of("IFCMEMBER");
     assert_eq!((pieces.len(), pieces.iter().filter(|l| l.contains(".CHORD.")).count()), (14, 6));
+    assert!(pieces.iter().any(|l| l.contains("'web 1'")) && !ifc.contains("'web/"), "a web's tag is its number: {pieces:?}");
     let ent = whole[0].split('=').next().unwrap().trim();
     let parts = of("IFCRELAGGREGATES").into_iter().find(|l| l.contains(&format!(",{ent},("))).expect("its pieces are its parts");
     assert_eq!(parts.matches('#').count(), 1 + 1 + 14, "{parts}");

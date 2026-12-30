@@ -57,11 +57,16 @@ pub(crate) fn library(language: Language) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// The name in `m` of the family of `layout` (one of [`LAYOUTS`]; a Fink's for any other), given to it where it has no truss family
-/// of that name.
+/// The four given to `m`, each where it has no truss family of that name; the name there of the one of `layout` (one of
+/// [`LAYOUTS`]; a Fink's for any other).
 pub(crate) fn give(m: &mut Model, layout: &str) -> String {
-    let i = LAYOUTS.iter().position(|(l, _)| *l == layout).unwrap_or(1);
-    let Some((name, value)) = library(m.language).into_iter().nth(i) else { return String::new() };
+    let wanted = LAYOUTS.iter().position(|(l, _)| *l == layout).unwrap_or(1);
+    let names: Vec<String> = library(m.language).into_iter().map(|(name, family)| give_one(m, name, family)).collect();
+    names.into_iter().nth(wanted).unwrap_or_default()
+}
+
+/// Family `value` given to `m` as `name`, or as `name` and a number where another family has it; the name it has there.
+fn give_one(m: &mut Model, name: String, value: Value) -> String {
     let ours = |f: &Family| f.is_truss() && f.types.contains_key(TYPE);
     let free = (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} {n}") });
     let name = free.into_iter().find(|n| m.families.get(n).is_none_or(ours)).unwrap_or(name);
