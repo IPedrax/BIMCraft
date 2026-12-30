@@ -4214,6 +4214,10 @@ pub struct Stair {
     pub base_offset: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub top_offset: f64,
+    /// How far what carries it goes on down below its foot, to stand on what is under a floor's finish: its steps stay where
+    /// they are.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub extend_below: f64,
     /// Drawn along a path: every tread `tread` deep, the whole stair through (on, as it starts); off, each flight's
     /// treads stretch or shrink inside the rules' range so it ends where it was drawn.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
@@ -4384,6 +4388,9 @@ impl StairLine {
         *self == StairLine::Centre
     }
 }
+
+/// How far below its foot a stair may go on (`Stair::extend_below`), mm.
+pub const MAX_EXTEND_BELOW: f64 = 5000.0;
 
 impl Stair {
     /// The middle of its first riser: `start` is on its location line, and the stair `offset` to the left of where
@@ -20551,6 +20558,10 @@ impl Model {
                 }
                 for (what, v) in [("base_offset", st.base_offset), ("top_offset", st.top_offset)] {
                     coord(&format!("{who} {what}"), v)?;
+                }
+                if !(0.0..=MAX_EXTEND_BELOW).contains(&st.extend_below) {
+                    let said = "how far what carries it goes on below its foot, is 0 to";
+                    return Err(format!("{who} extend_below, {said} {MAX_EXTEND_BELOW} mm, got {}", st.extend_below));
                 }
                 let (bottom, top) = self.stair_span(st);
                 if top <= bottom + TOL {
