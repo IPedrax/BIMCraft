@@ -5,6 +5,20 @@ use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
 use std::sync::{Arc, Mutex};
 
+/// MAX_SIDE limits each tile, not the viewport. Keep the same total pixel
+/// budget as large sheets, including on extreme zoom/DPI configurations.
+pub(super) fn section_pixels(view: View, ppp: f64) -> View {
+    let side = |v: u32| (f64::from(v) * ppp).round().max(1.0) as u32;
+    let (width, height) = (side(view.width), side(view.height));
+    if u64::from(width) * u64::from(height) <= render::MAX_PARTED {
+        return View { scale: view.scale * ppp, width, height, ..view };
+    }
+    let area = f64::from(view.width.max(1)) * f64::from(view.height.max(1));
+    let density = (render::MAX_PARTED as f64 / area).sqrt().min(render::MAX_PARTED as f64 / f64::from(view.width.max(view.height)));
+    let fit = |v: u32| (f64::from(v) * density).floor().max(1.0) as u32;
+    View { scale: view.scale * density, width: fit(view.width), height: fit(view.height), ..view }
+}
+
 #[derive(Clone)]
 pub(super) struct Request {
     pub model: Arc<Model>,
@@ -225,8 +239,7 @@ impl Renderer {
         if cancelled() {
             return None;
         }
-        let side = |v: u32| ((f64::from(v) * request.ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let pixels = View { scale: view.scale * request.ppp, width: side(view.width), height: side(view.height), ..view };
+        let pixels = section_pixels(view, request.ppp);
         let rebuilt = !self.base.as_ref().is_some_and(|(id, old, p, ..)| *id == request.id && *old == view && *p == pixels);
         if rebuilt {
             self.base = None;
@@ -244,18 +257,29 @@ impl Renderer {
                 let overlay = scope.spawn(|| render::SectionOverlay::new_cancellable(m, work, request.id, view, cancelled));
                 // On the card where it holds this state, else (or where it fails) on the processor, from the picture before.
                 let drawn = match (device, &card) {
-                    (Some(device), Some(card)) => match on_card((gpu, device), card, m, (request.id, pixels), cancelled) {
-                        // What the processor's picture before was made of stays, for an edit's.
-                        Some(picture) => Some(picture.map(|image| (image, kept.take()))),
-                        None => {
-                            (*card_failed, *gpu) = (true, None);
-                            None
+                    (Some(device), Some(card)) => {
+                        match render::tiled_section(pixels, |tile| on_card((gpu, device), card, m, (request.id, tile), cancelled).flatten())
+                        {
+                            Some(image) => Some(Some((image, kept.take()))),
+                            None if cancelled() => Some(None),
+                            None => {
+                                (*card_failed, *gpu) = (true, None);
+                                None
+                            }
                         }
-                    },
+                    }
                     _ => None,
                 };
                 let picture = match drawn {
                     Some(picture) => picture,
+                    None if pixels.width.max(pixels.height) > MAX_SIDE => {
+                        // A kept scene is tied to one camera. Share SectionWork across
+                        // tiles instead, and never publish a partially rendered frame.
+                        render::tiled_section(pixels, |tile| {
+                            render::section_picture_of_cancellable(m, work, request.id, view, tile, &[], cancelled)
+                        })
+                        .map(|image| (image, None))
+                    }
                     None => render::section_picture_kept_of_cancellable(m, work, (request.id, view, pixels), &[], kept, cancelled)
                         .map(|(image, kept)| (image, Some(kept))),
                 };
@@ -304,6 +328,100 @@ mod tests {
     use super::*;
     use bimcraft_core::engine::Session;
     use serde_json::json;
+
+    #[test]
+    fn section_picture_matches_overlay_on_wide_and_tall_displays() {
+        for (width, height, ppp) in [(5120, 2160, 1.0), (3101, 1237, 1.5), (1440, 3413, 1.5), (1920, 1080, 1.5)] {
+            let view = View { width, height, scale: 0.25, cx: 1300.0, cy: -40.0, angle: 0.0 };
+            let pixels = section_pixels(view, ppp);
+            assert_eq!((pixels.cx, pixels.cy), (view.cx, view.cy));
+            assert_eq!(pixels.width.max(pixels.height), (f64::from(width.max(height)) * ppp).round() as u32);
+            assert_eq!(pixels.scale, view.scale * ppp);
+            for (logical, physical) in [(width, pixels.width), (height, pixels.height)] {
+                let projected = f64::from(logical) * pixels.scale / view.scale;
+                assert!((projected - f64::from(physical)).abs() <= 0.5);
+            }
+        }
+    }
+
+    #[test]
+    fn tiled_section_matches_a_single_camera_across_the_join() {
+        let mut renderer = Renderer::default();
+        let mut req = request();
+        let view = View { width: 4608, height: 480, scale: 0.1, cx: 5000.0 - 17760.0, cy: 1500.0, angle: 0.0 };
+        req.view = Some(view);
+        let frame = renderer.render(req.clone(), &Cancel::default()).unwrap();
+        let image = frame.image.unwrap();
+        assert_eq!((image.width, image.height), (4608, 480));
+        // The reference straddles the 4080 render seam and 4096 texture boundary.
+        let crop = View { width: 320, cx: 5000.0, ..view };
+        let reference = render::section_picture(&req.model, req.id, crop, &[]).unwrap();
+        let mut owner = None;
+        for y in 0..crop.height {
+            let (a, b) = ((y * view.width + 3920) as usize * 4, (y * crop.width) as usize * 4);
+            let len = crop.width as usize * 4;
+            assert!(image.rgba[a..a + len] == reference.rgba[b..b + len], "row {y}");
+            for x in 0..crop.width {
+                let (x, y) = (f64::from(x), f64::from(y));
+                let pick = image.pick(x + 3920.0, y);
+                assert_eq!(pick, reference.pick(x, y));
+                assert_eq!(image.face(x + 3920.0, y), reference.face(x, y));
+                owner = owner.or(pick);
+            }
+        }
+        req.tints = vec![(owner.expect("wall at seam"), Rgb(37, 99, 235))];
+        let repainted = renderer.render(req.clone(), &Cancel::default()).unwrap();
+        assert!(!repainted.rebuilt);
+        let tinted = repainted.image.unwrap();
+        assert!(tinted.rgba != image.rgba);
+        let expected = render::section_picture(&req.model, req.id, view, &req.tints).unwrap();
+        assert!(tinted.rgba == expected.rgba);
+    }
+
+    #[test]
+    fn tiled_section_cancels_without_publishing_a_partial_image() {
+        let req = request();
+        let view = View { width: 300, height: 4300, scale: 0.1, cx: 5000.0, cy: 1500.0, angle: 0.0 };
+        let mut calls = 0;
+        let frame = render::tiled_section(view, |tile| {
+            calls += 1;
+            assert!(tile.width.max(tile.height) <= MAX_SIDE);
+            if calls == 2 {
+                return None;
+            }
+            render::section_picture(&req.model, req.id, tile, &[])
+        });
+        assert_eq!(calls, 2);
+        assert!(frame.is_none());
+    }
+
+    #[test]
+    fn tiled_pan_on_card_agrees_with_cpu() {
+        let Some(device) = crate::gpu::headless_device() else {
+            eprintln!("no graphics adapter here: skipping tiled GPU comparison");
+            return;
+        };
+        let mut renderer = Renderer::default();
+        let first = Request { card: Some(device), ..request() };
+        renderer.render(first.clone(), &Cancel::default()).unwrap();
+        let view = View { width: 4608, height: 480, scale: 0.1, cx: -12760.0, cy: 1500.0, angle: 0.0 };
+        let next = Request { view: Some(view), ..first };
+        let frame = renderer.render(next, &Cancel::default()).unwrap();
+        assert!(renderer.card.as_ref().is_some_and(|c| c.made.is_some()) && !renderer.card_failed);
+        let image = frame.image.unwrap();
+        let reference = render::section_picture(&frame.request.model, frame.request.id, view, &[]).unwrap();
+        assert_eq!((image.width, image.height), (view.width, view.height));
+        let mut different = 0;
+        for y in 0..480 {
+            for x in 4000..4160 {
+                let i = (y * 4608 + x) * 4;
+                if (0..3).any(|ch| image.rgba[i + ch].abs_diff(reference.rgba[i + ch]) > 6) {
+                    different += 1;
+                }
+            }
+        }
+        assert!(different * 200 <= 160 * 480, "{different} pixels differ across the seam");
+    }
 
     fn request() -> Request {
         let mut s = Session::new();
