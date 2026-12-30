@@ -399,10 +399,11 @@ is a target in view coordinates or a target and an explicit elbow. For example, 
 text {"text":"SEAL","at":[244,190],"leaders":[[100,0],{"end":[500,0],"elbow":[385,177.5]}]}
 ```
 
-Moving the note alone keeps the listed targets and explicit elbows fixed. Automatic shoulders follow the text.
-Moving a selection together, copying, rotating or mirroring transforms the whole annotation. A single `leader`
-still travels with its note. `modify` replaces the list, and `"leaders":[]` clears it. Format 76 keeps readers
-that only understand one leader from silently discarding targets. Existing single-leader notes load unchanged.
+Moving the note alone keeps its targets and explicit elbows fixed, a single `leader`'s target too. Automatic shoulders follow
+the text. Moving a selection together, copying, rotating or mirroring transforms the whole annotation. A straight leader
+with an elbow runs straight to it and on to its target, a curved one as an arc through it; a note whose `leader_kind` is made `straight` loses the elbows it
+had. `modify` replaces the list, and `"leaders":[]` clears it. Format 76 keeps readers that only understand one leader from
+silently discarding targets. Existing single-leader notes load unchanged.
 
 A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:

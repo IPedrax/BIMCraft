@@ -13453,7 +13453,8 @@ impl NoteFrame {
         (f64::from((dx * cos + dy * sin) / k), f64::from((-dx * sin + dy * cos) / k))
     }
 
-    /// Attachment, shoulder and target in drawing pixels, shared by the stroke and its edit grips.
+    /// Attachment, elbow and target in drawing pixels, shared by the stroke and its edit grips. The elbow is on the line drawn:
+    /// a leader given none has it in the middle of a straight line or an arc, where a drag bends it, or at its shoulder's corner.
     pub fn leader(
         &self,
         view: View,
@@ -13463,18 +13464,27 @@ impl NoteFrame {
         leader: crate::text::leaders::Leader,
     ) -> [(f32, f32); 3] {
         let to = view.px(leader.end());
-        let corner = leader.elbow().filter(|_| kind != LeaderKind::Straight).map(|p| view.px(p));
+        let corner = leader.elbow().map(|p| view.px(p));
         let off = if t.border { t.border_offset } else { 0.4 * t.size };
         let right = self.mm(corner.unwrap_or(to)).0 > width / 2.0;
         let (fx, fy) = (if right { width + off } else { -off }, t.size / 2.0);
+        let from = self.px((fx, fy));
         // An automatic shoulder goes away from the note, at most one letter high and never past the target.
         let elbow = corner.unwrap_or_else(|| {
+            if kind == LeaderKind::Straight {
+                return ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+            }
             let side = if right { 1.0 } else { -1.0 };
             let along = (self.mm(to).0 - fx) * side;
             let reach = side * if along > 0.0 { t.size.min(along) } else { t.size };
-            self.px((fx + reach, fy))
+            let (x, y) = self.px((fx + reach, fy));
+            match kind {
+                // The middle of the arc that bows from the shoulder's corner.
+                LeaderKind::Curved => ((from.0 + 2.0 * x + to.0) / 4.0, (from.1 + 2.0 * y + to.1) / 4.0),
+                _ => (x, y),
+            }
         });
-        [self.px((fx, fy)), elbow, to]
+        [from, elbow, to]
     }
 }
 
@@ -13512,25 +13522,26 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     for leader in n.leaders() {
         let [from, elbow, to] = frame.leader(d.view, layout.width, &t, n.leader_kind, leader);
         match n.leader_kind {
-            LeaderKind::Straight => {
+            LeaderKind::Straight if leader.elbow().is_none() => {
                 d.stroke(vec![from, to], Pen::PROJECTION, INK, None, false);
                 note_head(d, &t, from, to);
             }
-            LeaderKind::TwoSegment => {
+            LeaderKind::Straight | LeaderKind::TwoSegment => {
                 d.stroke(vec![from, elbow, to], Pen::PROJECTION, INK, None, false);
                 note_head(d, &t, elbow, to);
             }
             LeaderKind::Curved => {
-                // A quadratic curve from the note's side, level out of it and turned toward the point by the shoulder's
-                // corner: the same corner a two-segment leader bends at.
+                // A quadratic curve from the note's side to the point, its middle at the elbow. With none given it leaves the
+                // note level, bowing from the corner a two-segment leader bends at.
+                let bow = (2.0 * elbow.0 - (from.0 + to.0) / 2.0, 2.0 * elbow.1 - (from.1 + to.1) / 2.0);
                 let mut arc = Vec::with_capacity(17);
                 for step in 0..=16 {
                     let u = step as f32 / 16.0;
                     let (a, b, c) = ((1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u), u * u);
-                    arc.push((a * from.0 + b * elbow.0 + c * to.0, a * from.1 + b * elbow.1 + c * to.1));
+                    arc.push((a * from.0 + b * bow.0 + c * to.0, a * from.1 + b * bow.1 + c * to.1));
                 }
                 d.stroke(arc, Pen::PROJECTION, INK, None, false);
-                note_head(d, &t, elbow, to);
+                note_head(d, &t, bow, to);
             }
         }
     }

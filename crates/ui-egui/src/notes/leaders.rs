@@ -46,9 +46,7 @@ impl BimApp {
     pub(crate) fn moving_note(&self, m: &Model, by: P2) -> Option<Element> {
         let &[id] = self.selection.as_slice() else { return None };
         let Element::Text(n) = m.elements.get(id)? else { return None };
-        if n.leaders.is_empty() {
-            return None;
-        }
+        n.leaders().next()?;
         Some(Element::Text(Note { at: n.at + by, ..n.clone() }))
     }
 
@@ -128,12 +126,19 @@ impl Handle {
             for (i, leader) in n.leaders().enumerate() {
                 let [_, elbow, end] = frame.leader(d.view, layout.width, t, n.leader_kind, leader);
                 handles.push((Self::End(i), at.pos(end)));
-                if n.leader_kind != LeaderKind::Straight {
-                    handles.push((Self::Elbow(i), at.pos(elbow)));
-                }
+                handles.push((Self::Elbow(i), at.pos(elbow)));
             }
         }
         handles
+    }
+
+    /// Drawn at `at` on the screen: an elbow round, as a tag's is, the others square.
+    pub(super) fn paint(self, p: &egui::Painter, pal: &Palette, at: Pos2, held: bool) {
+        if !matches!(self, Self::Elbow(_)) {
+            grip_square(p, pal, at, held);
+            return;
+        }
+        p.circle(at, 4.5, if held { pal.accent } else { pal.surface }, Stroke::new(1.5, pal.accent));
     }
 
     pub(super) fn tip(self) -> &'static str {
@@ -144,26 +149,40 @@ impl Handle {
         }
     }
 
-    pub(super) fn pull(self, n: &mut Note, layout: &Layout, d: &Drawing, to: (f32, f32), units: Units) {
+    /// Whether `to` is on the straight line from the note to the target `end`, near enough to straighten its leader. Only a
+    /// straight one goes by a line of its own there; another has its shoulder or its arc.
+    fn straightens(m: &Model, n: &Note, layout: &Layout, d: &Drawing, end: P2, to: P2) -> bool {
+        let Some(t) = m.text_types.get(&n.type_name).filter(|_| n.leader_kind == LeaderKind::Straight) else { return false };
+        let [from, _, _] = d.note_frame(n).leader(d.view, layout.width, t, n.leader_kind, Leader::Point(end));
+        crate::tagleader::off_line(to, d.view.mm(from), end) <= crate::canvas::SNAP / d.view.scale
+    }
+
+    pub(super) fn pull(self, n: &mut Note, layout: &Layout, d: &Drawing, to: (f32, f32), m: &Model) {
         match self {
-            Self::Frame(g) => g.pull(n, layout, d.note_frame(n).mm(to), units),
+            Self::Frame(g) => g.pull(n, layout, d.note_frame(n).mm(to), m.units),
             Self::End(i) | Self::Elbow(i) => {
                 let q = d.view.mm(to);
-                if let Some(end) = n.leader.take() {
-                    if matches!(self, Self::End(_)) {
+                let elbow = matches!(self, Self::Elbow(_));
+                if let Some(end) = n.leader {
+                    if !elbow {
                         n.leader = Some(q);
                         return;
                     }
+                    if Self::straightens(m, n, layout, d, end, q) {
+                        return;
+                    }
+                    n.leader = None;
                     n.leaders.push(Leader::Point(end));
                 }
+                let Some(was) = n.leaders.get(i).copied() else { return };
+                let next = match was.elbow() {
+                    _ if elbow && Self::straightens(m, n, layout, d, was.end(), q) => Leader::Point(was.end()),
+                    _ if elbow => Leader::Bent { end: was.end(), elbow: q },
+                    Some(elbow) => Leader::Bent { end: q, elbow },
+                    None => Leader::Point(q),
+                };
                 if let Some(leader) = n.leaders.get_mut(i) {
-                    *leader = if matches!(self, Self::Elbow(_)) {
-                        Leader::Bent { end: leader.end(), elbow: q }
-                    } else if let Some(elbow) = leader.elbow() {
-                        Leader::Bent { end: q, elbow }
-                    } else {
-                        Leader::Point(q)
-                    };
+                    *leader = next;
                 }
             }
         }

@@ -3254,9 +3254,9 @@ pub static ALL: &[Command] = &[
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
          up), or a sheet by number (`at` in paper mm). Lettered as its text `type` says (2.5mm unless told; `text_type` \
          lists and makes them: its font, size and border), turned `angle` degrees counter-clockwise. Give `leader` for one \
-         point or `leaders` for a list of [x,y] or {end:[x,y], elbow:[x,y]} that stay put when the note alone moves. \
-         `leader_kind` is straight (default for `leader`), two_segment (default for `leaders`, a level shoulder unless set) \
-         or curved (bent toward the elbow). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
+         point or `leaders` for a list of [x,y] or {end:[x,y], elbow:[x,y]}; they stay put when the note alone moves. \
+         `leader_kind` is straight (default for `leader`; by the elbow if set), two_segment (default for `leaders`, a level \
+         shoulder unless set) or curved (an arc, through the elbow if set). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
          (counted in characters, a line break one) bold, italic or underlined (true), or not (false), whatever the type \
          says; they stay when the type changes, and `modify` with a new `text` alone keeps them on what didn't change. Font \
          and size are the type's. `width` (mm on paper) breaks its lines to fit; with `columns` (2 to 12) it is each column's, \
@@ -37353,11 +37353,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         // Either spelling replaces the note's entire set of leaders. A list can be cleared with [].
-        if matches!(e, Element::Text(_)) {
+        if let Element::Text(n) = e {
             if fields.contains_key("leaders") {
                 obj.remove("leader");
             } else if fields.contains_key("leader") {
                 obj.remove("leaders");
+            } else if !n.leaders.is_empty() && fields.get("leader_kind").and_then(Value::as_str) == Some(LeaderKind::Straight.name()) {
+                // Made straight, they lose the elbows they had.
+                let mut n = n.clone();
+                n.set_leader_kind(LeaderKind::Straight);
+                obj.insert("leaders".into(), serde_json::to_value(n.leaders).map_err(|e| bad(c, e))?);
             }
         }
         // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
@@ -38235,9 +38240,9 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             let (at, angle) = turned(f, n.at, n.angle);
             // A mirrored note still reads the right way round.
             (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            // Moving a note on its own leaves its list of targets and explicit elbows in place. The original single
-            // leader moves as before. A copy, a turn, a mirror or a move with other elements takes the whole annotation.
-            if n.leaders.is_empty() || c != "move" || with.len() != 1 || !with.contains(&id) || mo.slide.is_none() {
+            // Moving a note on its own leaves its leaders' targets and explicit elbows in place. A copy, a turn, a mirror
+            // or a move with other elements takes the whole annotation.
+            if c != "move" || with.len() != 1 || !with.contains(&id) || mo.slide.is_none() {
                 n.map_leaders(f);
             }
         }

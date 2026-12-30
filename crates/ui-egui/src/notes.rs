@@ -787,7 +787,9 @@ impl BimApp {
         ui.checkbox(&mut e.note.override_format, t("Override Formatting"));
         // A note that has a leader may have it run a different way, as Revit's Properties does.
         if e.note.leaders().next().is_some() {
-            leader_type(ui, &mut e.note.leader_kind);
+            let mut kind = e.note.leader_kind;
+            leader_type(ui, &mut kind);
+            e.note.set_leader_kind(kind);
         }
         let fmt = e.note.override_format;
         for (which, label, tip) in [
@@ -1097,7 +1099,7 @@ impl BimApp {
         let (Some(g), Some(to)) = (self.note_grip, pointer) else {
             let hover = ui.input(|i| i.pointer.hover_pos()).filter(|_| response.hovered());
             for (g, at) in &self.note_grips_at {
-                grip_square(p, pal, *at, false);
+                g.paint(p, pal, *at, false);
                 if hover.is_some_and(|q| q.distance(*at) <= REACH) {
                     response.clone().on_hover_text_at_pointer(g.tip());
                 }
@@ -1105,7 +1107,7 @@ impl BimApp {
             return;
         };
         let mut pulled = n.clone();
-        g.pull(&mut pulled, &layout, d, to, model.units);
+        g.pull(&mut pulled, &layout, d, to, &model);
         if response.drag_stopped() {
             self.note_grip = None;
             if pulled != *n {
@@ -1125,7 +1127,7 @@ impl BimApp {
         let corners: Vec<Pos2> = [(l, top), (r, top), (r, b), (l, b), (l, top)].into_iter().map(screen).collect();
         p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, pal.accent), 4.0, 3.0));
         for (g2, pos) in Handle::positions(&model, &pulled, &now, d, at) {
-            grip_square(p, pal, pos, g2 == g);
+            g2.paint(p, pal, pos, g2 == g);
         }
     }
 }

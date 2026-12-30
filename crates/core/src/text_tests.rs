@@ -391,6 +391,67 @@ fn one_note_keeps_its_leaders_and_their_elbows_as_the_text_moves() {
     assert_eq!(note(&s, id).at, P2(50.0, 100.0));
 }
 
+/// A note's text moved on its own leaves the tip of its leader on what it points to, whichever way the leader runs. What is
+/// copied, turned or moved with others goes whole.
+#[test]
+fn a_notes_single_leader_stays_on_its_target_as_the_text_moves() {
+    for kind in ["straight", "two_segment", "curved"] {
+        let (mut s, id) = with_note("Seal", "2.5mm", json!({"at": [80, 100], "leader": [400, 0], "leader_kind": kind}));
+        run(&mut s, "move", json!({"ids": [id], "by": [20, 10]}));
+        assert_eq!((note(&s, id).at, note(&s, id).leader), (P2(100.0, 110.0), Some(P2(400.0, 0.0))), "{kind}");
+        run(&mut s, "undo", json!({}));
+        assert_eq!((note(&s, id).at, note(&s, id).leader), (P2(80.0, 100.0), Some(P2(400.0, 0.0))), "{kind}");
+        let copy = run(&mut s, "copy", json!({"ids": [id], "by": [5, 15]}))["ids"][0].as_u64().unwrap();
+        assert_eq!(note(&s, copy).leader, Some(P2(405.0, 15.0)), "{kind}");
+        run(&mut s, "move", json!({"ids": [id, copy], "by": [1, 2]}));
+        assert_eq!(note(&s, id).leader, Some(P2(401.0, 2.0)), "{kind}");
+        run(&mut s, "rotate", json!({"ids": [id], "about": [0, 0], "angle": 180}));
+        assert!(note(&s, id).leader.unwrap().dist(P2(-401.0, -2.0)) < 0.01, "{kind}");
+    }
+}
+
+/// A straight leader given an elbow runs straight to it and straight on to its target, the note's others staying as they are.
+/// A note whose leaders are made straight loses the elbows they had.
+#[test]
+fn a_straight_leader_bends_at_its_elbow() {
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"leader": [3000, 1500]}));
+    let (_, straight) = leader_line(&s, id);
+    assert_eq!(straight.len(), 2);
+    run(&mut s, "modify", json!({"id": id, "leaders": [{"end": [3000, 1500], "elbow": [1000, 200]}]}));
+    assert_eq!(note(&s, id).leader_kind, LeaderKind::Straight);
+    let (d, bent) = leader_line(&s, id);
+    assert_eq!(bent[1..], [d.view.px(P2(1000.0, 200.0)), d.view.px(P2(3000.0, 1500.0))]);
+    run(&mut s, "modify", json!({"id": id, "leaders": [{"end": [3000, 1500], "elbow": [1000, 200]}, [3000, -1500]]}));
+    let (d, other) = leader_line(&s, id);
+    assert_eq!((other.len(), other[1]), (2, d.view.px(P2(3000.0, -1500.0))));
+    // Saying it is straight again changes nothing, nor does another way to run.
+    run(&mut s, "modify", json!({"id": id, "leader_kind": "straight", "text": "Seals"}));
+    assert_eq!(note(&s, id).leaders[0].elbow(), Some(P2(1000.0, 200.0)));
+    run(&mut s, "modify", json!({"id": id, "leader_kind": "curved"}));
+    assert_eq!(note(&s, id).leaders[0].elbow(), Some(P2(1000.0, 200.0)));
+    run(&mut s, "modify", json!({"id": id, "leader_kind": "straight"}));
+    let n = note(&s, id);
+    assert_eq!(
+        n.leaders.iter().map(|l| (l.end(), l.elbow())).collect::<Vec<_>>(),
+        [(P2(3000.0, 1500.0), None), (P2(3000.0, -1500.0), None)]
+    );
+}
+
+/// A curved leader given an elbow is an arc through it, which stays there as the text moves.
+#[test]
+fn a_curved_leader_passes_through_its_elbow() {
+    let leaders = json!([{"end": [3000, 1500], "elbow": [1500, -800]}]);
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"leaders": leaders, "leader_kind": "curved"}));
+    for _ in 0..2 {
+        let (d, arc) = leader_line(&s, id);
+        let at = d.view.px(P2(1500.0, -800.0));
+        let middle = arc[arc.len() / 2];
+        assert!((middle.0 - at.0).hypot(middle.1 - at.1) < 0.01, "{middle:?}, not {at:?}");
+        assert_eq!(arc.last(), Some(&d.view.px(P2(3000.0, 1500.0))));
+        run(&mut s, "move", json!({"ids": [id], "by": [-400, 900]}));
+    }
+}
+
 #[test]
 fn note_leaders_accept_old_files_and_reject_ambiguous_or_bad_geometry() {
     let (mut s, id) = with_note("Seal", "2.5mm", json!({"leader": [5, 20]}));

@@ -3611,7 +3611,8 @@ pub fn is_zero_order(order: &i32) -> bool {
 }
 
 /// How a note's leader reaches the point it names: straight from the note's side, in two segments (a shoulder level
-/// with the note, its lettering's height long, then to the point), or as an arc bowing from that shoulder's corner.
+/// with the note, its lettering's height long, then to the point), or as an arc bowing from that shoulder's corner. One
+/// given an elbow goes by it: straight to it and on to the point, or as an arc through it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LeaderKind {
