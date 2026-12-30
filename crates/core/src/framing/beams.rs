@@ -32,7 +32,7 @@ pub const SPACING: f64 = 1200.0;
 const SAME: f64 = 0.1;
 
 /// What a system of beams lays: its beam type, how far apart its beams stand and what that is measured from, the way they
-/// run, in degrees from east, 0 up to 180, and how far in from the edges of its contour the first and the last stand
+/// run, in degrees from east, 0 up to 180, and the two limits of the layout measured from the contour
 /// ([`Grid`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {

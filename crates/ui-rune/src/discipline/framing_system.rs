@@ -40,7 +40,7 @@ pub struct SystemDialog {
     /// What the system says itself of the beams it lays, kept as it is.
     beam_type: Option<String>,
     layout: Option<bimcraft_core::framing::Layout>,
-    /// How far in from its edges the first and the last of them lie.
+    /// Distances from the contour to the two limits of the layout.
     ends: [Option<f64>; 2],
     rule: String,
     material: String,

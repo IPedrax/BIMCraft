@@ -445,7 +445,7 @@ pub(crate) fn layout_contour(t: &FramingType) -> Vec<(Part, [f64; 4])> {
     let ring = |[x0, y0, x1, y1]: [f64; 4]| vec![P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)];
     // Up the picture, as a floor's: no closer than two members, so it never runs solid.
     let spacing = t.spacing.max(2.0 * th).max(100.0);
-    let grid = beams::Grid { width: th, spacing, layout: t.layout, direction: 90.0, start: None, end: None };
+    let grid = beams::Grid { include_edges: true, width: th, spacing, layout: t.layout, direction: 90.0, start: None, end: None };
     let across = |holes: &[Vec<P2>]| beams::lines(&ring([0.0, 0.0, SCALE.long, FLOOR]), holes, &grid).unwrap_or_default();
     let ([w, l], [x, y]) = (STAIR, STAIR_AT);
     // Its opening is over one of them, so what it cuts is the same on both its sides.
