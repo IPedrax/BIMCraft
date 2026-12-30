@@ -100,6 +100,10 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
     // A level's place in elevation order; what has none (or no level) comes last.
     let place = |g: Option<Guid>| order.iter().position(|(guid, ..)| Some(*guid) == g).unwrap_or(order.len());
     let mut rows: BTreeMap<(usize, String, String), Sum> = BTreeMap::new();
+    // Finish layers, their own items by level, category, face, material, function and thickness:
+    // (count of members, area m², volume m³). Demolished in the last phase is told apart.
+    type FinishKey = (usize, String, String, String, String, i64, bool);
+    let mut finish_rows: BTreeMap<FinishKey, (usize, f64, f64)> = BTreeMap::new();
     let (mut left_out, mut finishes, mut values) = (0usize, 0usize, BTreeSet::new());
     for (id, e) in m.elements.iter() {
         let category = e.category();
@@ -120,6 +124,21 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
         values.insert(value.clone());
         if values.len() > MAX_GROUPS {
             return Err(bad(c, format!("`by` has more than {MAX_GROUPS} values, the most a call splits by; name a parameter with fewer")));
+        }
+        for f in &t.finishes {
+            let key = (
+                place(at),
+                category.to_string(),
+                f.side.word().to_string(),
+                f.material.clone(),
+                format!("{:?}", f.function).to_lowercase(),
+                (f.thickness * 1000.0).round() as i64,
+                f.demolished,
+            );
+            let row = finish_rows.entry(key).or_default();
+            row.0 += 1;
+            row.1 += f.area_m2;
+            row.2 += f.volume_m3;
         }
         rows.entry((place(at), category.to_string(), value)).or_default().add(&t);
     }
@@ -186,7 +205,23 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
             level
         })
         .collect();
-    let mut reply = json!({"rows": list, "levels": levels, "total": total.json(), "notes": notes});
+    let finishes: Vec<Value> = finish_rows
+        .iter()
+        .map(|((at, category, side, material, function, thickness, demolished), (count, area, volume))| {
+            json!({
+                "level": name(*at), "category": category, "side": side, "material": material,
+                "function": function, "thickness": *thickness as f64 / 1000.0, "demolished": demolished,
+                "count": count, "area_m2": round(*area, 2), "volume_m3": round(*volume, 3),
+            })
+        })
+        .collect();
+    if !finishes.is_empty() {
+        notes.push(
+            "Finish layers on structural columns and beams are their own items in `finishes`, face by face, in the last phase;              the concrete in `rows` is the core's alone"
+                .to_string(),
+        );
+    }
+    let mut reply = json!({"rows": list, "levels": levels, "total": total.json(), "finishes": finishes, "notes": notes});
     if let Some(path) = string(c, p, "path")? {
         use schedule::Kind as K;
         let mut columns = vec![("Level", K::Text), ("Category", K::Text)];
@@ -220,6 +255,7 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
             .collect();
         let table = schedule::Table {
             bands: Vec::new(),
+            groups: Vec::new(),
             columns: columns.iter().map(|(h, k)| column(h, *k)).collect(),
             ids: vec![Vec::new(); table_rows.len()],
             rows: table_rows,

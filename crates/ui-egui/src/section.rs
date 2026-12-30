@@ -849,6 +849,16 @@ impl BimApp {
                     face_mark(&p, part_of, part, true);
                 }
             }
+            // The column or beam side whose finish is being set in its dialog: that face lit
+            // and named in the section, as on the plan.
+            if let Some((member, side, phase)) = &self.member_face_lit
+                && let Some(e) = model.elements.get(*member)
+                && let Some(face) = model.member_side_face(e, Some(phase), *side)
+            {
+                let ring: Vec<egui::Pos2> = face.quad.iter().map(|q| screen(*q)).collect();
+                let mid = ring.iter().fold(egui::Vec2::ZERO, |a, q| a + q.to_vec2()) / ring.len() as f32;
+                crate::properties::mark_member_face(&p, ring, *side, egui::pos2(mid.x, mid.y));
+            }
             // Add/Remove Segments: the stretch of line a click would take off or put back.
             if let Tool::CurtainSegment { wall } = self.tool {
                 let aim = local.zip(model.wall(wall)).and_then(|(q, w)| {

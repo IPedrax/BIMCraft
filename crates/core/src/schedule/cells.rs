@@ -44,6 +44,7 @@ enum Kept {
 
 const WORKED_OUT: &str = ui_msg!("Worked out from the model: it changes with what it is worked out from");
 const FORMULA: &str = ui_msg!("Worked out by a formula");
+const LINKED: &str = ui_msg!("It is of a linked model: change it in that project");
 const ON_TYPE: &str = ui_msg!("Set by the layers or the section of its type: edit the type");
 const DICTIONARY: &str = ui_msg!("A read-only parameter: only its source sets it");
 const NONE_HERE: &str = ui_msg!("This element has no such field");
@@ -55,6 +56,13 @@ fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
     let cat = m.filed_category(e);
     if cat == "sheet" && super::register::revision_of(name).is_some() {
         return Err(WORKED_OUT);
+    }
+    // A view of the View List: its name is typed, what it is and where it stands is read.
+    if own(cat).1.iter().all(|(n, _, _)| *n != name)
+        && own("view").1.iter().any(|(n, _, _)| *n == name)
+        && m.views().iter().any(|id| m.elements.get(*id).is_some_and(|x| std::ptr::eq(x, e)))
+    {
+        return if name == "View Name" { Ok(Kept::Name) } else { Err(WORKED_OUT) };
     }
     let from = |cat: &str| own(cat).1.iter().find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     if let Some(from) = from(cat) {
@@ -219,10 +227,13 @@ pub fn editable(m: &Model, sc: &Schedule, id: Id, name: &str) -> Result<(), &'st
     if sc.takeoff.is_some() {
         return Err(WORKED_OUT);
     }
+    if crate::link::is_linked(id) {
+        return Err(LINKED);
+    }
     let e = m.elements.get(id).ok_or(NONE_HERE)?;
     // A curtain wall's parts, a wall's sweeps, a mass's floors and a roof's boards are rows of their host's.
     let listed = category(&sc.of);
-    if listed != MULTI && !m.filed_under(e, &listed) {
+    if listed != MULTI && listed != "view" && !m.filed_under(e, &listed) {
         return Err(WORKED_OUT);
     }
     // In a schedule of several categories a size is what each has of its own; a family's parameter that happens to be called so
@@ -328,6 +339,12 @@ pub fn one_of_its_choices(m: &Model, id: Id, name: &str) -> bool {
 /// What is typed in a cell holding `kind`, as the model keeps it: a length in mm, an area in m², a yes or no. A text typed as a
 /// length is read in the project's units; null and an empty text are no value.
 pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
+    typed_as(m, kind, None, v)
+}
+
+/// [`typed`], in a column of `format`, whose own unit it is in where it has one.
+fn typed_as(m: &Model, kind: Kind, format: Option<&super::FieldFormat>, v: &Value) -> Result<Value, String> {
+    let (units, display) = super::in_unit(m.units, &m.display, kind, format);
     let text = match v {
         Value::Null => return Ok(Value::Null),
         _ if kind == Kind::Image && crate::photos::id_of(v).is_some() => return Ok(v.clone()),
@@ -353,13 +370,13 @@ pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
         // `write_cells` makes a picture of what is given for one before it gets here.
         Kind::Image => Err(format!("`{text}` is no picture")),
         Kind::Length => {
-            let text = if m.units.decimals().is_some() && !text.contains('.') { text.replace(',', ".") } else { text.to_string() };
-            m.units.parse(&text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no length"))
+            let text = if units.decimals().is_some() && !text.contains('.') { text.replace(',', ".") } else { text.to_string() };
+            units.parse(&text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no length"))
         }
         Kind::Number => number(text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no number")),
         // One of the unit shown, in m² or m³.
         Kind::Area | Kind::Volume => {
-            let one = if kind == Kind::Area { m.display.area(m.units, 1e6).0 } else { m.display.volume(m.units, 1e9).0 };
+            let one = if kind == Kind::Area { display.area(units, 1e6).0 } else { display.volume(units, 1e9).0 };
             number(&bare(text)).filter(|_| one > 0.0).map(|x| json!(x / one)).ok_or_else(|| format!("`{text}` is no number"))
         }
         Kind::YesNo => {
@@ -598,7 +615,12 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
         for id in ids {
             let Some(e) = m.elements.get(id) else { continue };
             let known = kinds.entry((m.filed_category(e).to_string(), field.to_string())).or_insert_with(|| {
-                super::fields(m, m.filed_category(e)).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k)
+                super::fields(m, m.filed_category(e))
+                    .into_iter()
+                    .chain(super::fields(m, MULTI))
+                    .chain(super::fields(m, "view"))
+                    .find(|(n, _)| n == field)
+                    .map(|(_, k)| k)
             });
             let ready = || -> Result<Option<Cell>, String> {
                 editable(m, sc, id, field).map_err(String::from)?;
@@ -608,7 +630,8 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                     Some(given) if kind == Kind::Image => given.as_ref().map_err(String::clone)?,
                     _ => value,
                 };
-                let mut value = typed(m, kind, value)?;
+                let format = sc.fields.iter().find(|f| f.name == field).and_then(|f| f.format.as_ref());
+                let mut value = typed_as(m, kind, format, value)?;
                 // A phase is one of the project's, a level one of its levels: said here, for the reason to be plain.
                 if at == Kept::Own("type") && value.is_null() {
                     return Err("it needs a type".into());

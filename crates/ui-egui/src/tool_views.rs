@@ -127,6 +127,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         }
         Tool::Table | Tool::Legend | Tool::NoteBlock => DRAFTING.and(SHEETS),
         Tool::GraphicLegend => DRAFTING,
+        Tool::PickNewHost if app.rehosting_component() => PLANS.and(SPACE),
         // A sketch is held in the view it was begun in ([`BimApp::sketch_plan`]).
         Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof | Tool::Vertex { .. } => PLANS.and(SPACE).and(DRAFTING),
         Tool::PatternCorner(_)

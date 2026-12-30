@@ -512,6 +512,33 @@ fn the_delete_key_takes_a_selected_form_or_plane_away() {
     assert_eq!(editor(&h).planes.len(), 3, "the datums stay");
 }
 
+#[test]
+fn deleting_a_form_with_the_exterior_guid_preserves_the_wall_face_lock() {
+    use super::family_views::{editor, open, select_form};
+    use bimcraft_core::family::{CENTER_FRONT_BACK, HOST_EXTERIOR};
+
+    let lining = "22222222-2222-4222-8222-000000000001";
+    let form = |guid, x, from, to| {
+        json!({"guid":guid,"host":{"plane":CENTER_FRONT_BACK},"from":from,"to":to,
+        "profile":[[x,0],[x+50,0],[x+50,2100],[x,2100]]})
+    };
+    let door = json!({"name":"Lined Door","category":"door","types":{"A":{}},
+        "parameters":[{"name":"Width","value":900},{"name":"Height","value":2100}],
+        "forms":[form(lining, -450, -100, -60), form(&HOST_EXTERIOR.to_string(), 500, 10, 40)],
+        "dimensions":[{"refs":[{"plane":HOST_EXTERIOR},{"form":lining,"end":"start"}],"view":"plan","at":[0,0,0],
+                       "alignment":true,"locked":[{"segment":0,"length":0}]},
+                      {"refs":[{"form":HOST_EXTERIOR,"end":"start"},{"form":HOST_EXTERIOR,"end":"end"}],"view":"plan","at":[500,0,0]}]});
+    let (mut h, _) = open(&format!("family {door}"), "Lined Door");
+    let alignment = editor(&h).dimensions[0].clone();
+    assert_eq!(editor(&h).dimensions.len(), 2);
+    select_form(&mut h, 2);
+    assert_eq!(editor(&h).selected_form(), Some(1));
+    key(&mut h, Key::Delete);
+    let family = editor(&h).draft_family().unwrap();
+    assert_eq!(family.forms.len(), 1);
+    assert_eq!(family.dimensions, [alignment], "only the deleted form's dimension should be removed");
+}
+
 /// F10: the Project Browser's Delete (a form's right-click menu) takes the dimensions measuring to the form along, as the
 /// ribbon's does; a dimension left measuring to nothing refused Load into Project.
 #[test]

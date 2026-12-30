@@ -110,6 +110,8 @@ pub struct Settings {
     pub light_canvas: bool,
     /// Sheets drawn dark where the canvas is dark, on screen only; white when off, as they print.
     pub dark_sheets: bool,
+    /// Edit Railing's cut across with its plain stretch left out (Detail), not the whole height (Full).
+    pub railing_section_detail: bool,
     /// The Compact layout: the bars and palettes flush to the window's edges, not floating cards.
     pub compact: bool,
     pub profile: Profile,
@@ -229,6 +231,7 @@ impl Settings {
             "theme": theme,
             "light_canvas": self.light_canvas,
             "dark_sheets": self.dark_sheets,
+            "railing_section_detail": self.railing_section_detail,
             "layout": if self.compact { "compact" } else { "floating" },
             "profile": self.profile.code(),
             "scheme": self.scheme.code(),
@@ -299,6 +302,7 @@ impl Settings {
             theme,
             light_canvas: theme == ThemePreference::Dark && v["light_canvas"].as_bool().unwrap_or(base.light_canvas),
             dark_sheets: v["dark_sheets"].as_bool().unwrap_or(base.dark_sheets),
+            railing_section_detail: v["railing_section_detail"].as_bool().unwrap_or(base.railing_section_detail),
             compact: match v["layout"].as_str() {
                 Some("compact") => true,
                 Some("floating") => false,
@@ -660,6 +664,7 @@ impl BimApp {
         self.theme_wanted = Some(kept.theme);
         self.light_canvas = kept.light_canvas;
         self.dark_sheets = kept.dark_sheets;
+        self.railing_section_detail = kept.railing_section_detail;
         self.autosave.interval_minutes = kept.autosave_minutes;
         self.card.wanted = kept.gpu_3d;
         self.frame_limit = kept.frame_limit;
@@ -733,6 +738,7 @@ impl BimApp {
             theme,
             light_canvas: self.light_canvas,
             dark_sheets: self.dark_sheets,
+            railing_section_detail: self.railing_section_detail,
             compact: self.compact,
             profile: self.profile,
             scheme: self.scheme,
