@@ -31,6 +31,9 @@ fn two_clicks_on_the_walls_place_a_truss_that_takes_its_shape_from_the_roof() {
     let m = Arc::clone(&h.state().session.model);
     let level = h.state().plan_level().unwrap();
     let Some(Element::Truss(shown)) = h.state().truss_sketch(&m, level, P2(4000.0, 0.0), P2(4000.0, 6000.0)) else { panic!("a preview") };
+    let v = bimcraft_core::render::View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1200, height: 900 };
+    let sketch = bimcraft_core::render::sketch(&m, v, m.next_id, &Element::Truss(shown.clone()));
+    assert_eq!(sketch.prims.len(), 3, "it, and a tick at each bearing");
     click(&mut h, P2(4000.0, 6000.0));
     let made = ids(&h, "truss");
     assert_eq!(made.len(), 1, "{}", h.state().status.text);
@@ -73,6 +76,7 @@ fn a_trusses_properties_and_type_properties_change_it() {
     for shown in ["Span", "Overall Height", "Heel at Start", "Overhang at End"] {
         assert!(h.query_all_by_label(shown).next().is_some(), "Properties shows its {shown}");
     }
+    assert_eq!(text_field(&h, "Plies").value().as_deref(), Some("1"));
     type_into(&mut h, "Plies", "2");
     key(&mut h, Key::Enter);
     assert_eq!(truss(&h, id).plies, 2, "{}", h.state().status.text);

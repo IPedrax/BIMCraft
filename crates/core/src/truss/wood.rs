@@ -79,20 +79,9 @@ fn web(ty: &TrussType, o: &Outline, floor: f64, bar: &Bar, bars: &[Bar]) -> Vec<
     let (a, b) = (bar.from - past, bar.to + past);
     let mut ring = vec![a - n, b - n, b + n, a + n];
     ring = geom::clip(&ring, |q| q.1 - floor);
-    // The stretches of top chord at its head: under both at a peak, and in a fold under the one on its own side.
-    let head = bar.to.0;
-    let near: Vec<[P2; 2]> = o
-        .under()
-        .windows(2)
-        .filter_map(|w| if let [a, b] = w { Some([*a, *b]) } else { None })
-        .filter(|[a, b]| a.0 <= head + 1.0 && head - 1.0 <= b.0)
-        .collect();
-    let slope = |[a, b]: &[P2; 2]| (b.1 - a.1) / (b.0 - a.0).max(1e-9);
-    let own = match near.as_slice() {
-        [l, r] if slope(l) < slope(r) => vec![if u.0 > 0.0 { *l } else { *r }],
-        all => all.to_vec(),
-    };
-    for [a, b] in own {
+    // Webs are laid under no valley, so what is under every stretch of the top chords is under all of them.
+    for w in o.under().windows(2) {
+        let &[a, b] = w else { continue };
         ring = geom::clip(&ring, |q| (b - a).cross(a - q));
     }
     // The posts at the ends run through: a web stops at their inner faces.
