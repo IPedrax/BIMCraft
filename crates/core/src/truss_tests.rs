@@ -448,7 +448,10 @@ fn what_cannot_be_a_truss_is_refused_with_what_to_fix() {
     }
     let id = id_of(&run(&mut s, "truss", line));
     err(&mut s, "modify", json!({"id": id, "attach_top": id}));
-    assert!(err(&mut s, "group", json!({"ids": [id, roof], "name": "G"})).contains("truss"));
+    assert!(err(&mut s, "modify", json!({"id": id, "plies": 1.5})).contains("whole number"));
+    run(&mut s, "modify", json!({"id": id, "plies": 2.0}));
+    assert_eq!(truss(&s.model, id).plies, 2);
+    assert!(err(&mut s, "create_group", json!({"ids": [id, roof], "name": "G"})).contains("truss"));
 }
 
 #[test]

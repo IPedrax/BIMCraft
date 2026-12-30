@@ -9585,6 +9585,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         // As it is worked out now, and why it can't be, where it can't.
         Element::Truss(t) => {
             extra.insert("length".into(), json!(hundredth(t.span())));
+            extra.insert("plies".into(), json!(t.plies));
             extra.insert("bearing".into(), json!(hundredth(crate::truss::bearing(m, t))));
             let ty = m.types.truss.get(&t.type_name);
             if let (Some(ty), Some(worked)) = (ty, crate::truss::worked(m, id))
