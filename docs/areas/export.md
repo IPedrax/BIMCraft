@@ -47,12 +47,16 @@ changes (`Session::dirty`). Only saving a project file (`.bimc`, `.bimcraft`, `.
 | Family | Formats |
 |---|---|
 | Document | PDF through krilla (MIT/Apache): sheets in one file, pages laid out, PDF/A-1b, 2b, 2u, 3b or 4, version 1.4 to 2.0, vector or raster pages, cut marks, title, author, subject, creator and producer |
-| Vector | SVG |
+| Vector | SVG, its shapes in groups by element: `<g data-category="wall" data-id="100401">` |
 | Raster | PNG, JPEG (jpeg-encoder), JPEG XL (zune-jpegxl, lossless only: the only lossy encoder in Rust is AGPL) |
 | Line | DXF (AC1018, written here), DWG (experimental: the DXF through acadrust, [CAD import](cad-import.md#dwg)) |
 | Model | IFC4, IFC4.3 (IFC4X3_ADD2), IFC2x3 (TC1), glTF, OBJ (metres, y up, vertex colours), STL (binary, mm); U3D planned |
 | Schedule | CSV, XLSX, ODS |
 | Coordination | BCF 2.1 and 3.0 (a 3D view's camera, a snapshot, the selected elements and the hidden ones) |
+
+An SVG's groups keep the order things are painted in, so an element drawn in several goes has several of them. `data-category`
+is the name the DXF puts on the layer, `data-id` the element's id; on a sheet they are of the element a viewport shows. What is of
+no element is in no group.
 
 A 3D view is a picture, which a line drawing doesn't hold: DXF and DWG refuse it and say what to export it as; on a sheet
 it is left out of the sheet's lines.
