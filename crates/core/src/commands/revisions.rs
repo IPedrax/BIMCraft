@@ -187,9 +187,15 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     r.issued = issued;
     let g = r.guid;
     let m = s.model_mut();
-    match m.revisions.iter_mut().find(|o| o.guid == g) {
-        Some(o) => *o = r,
-        None => m.revisions.push(r),
+    // Moved to another system it goes last in that one, after those issued, whose numbers stay as they are.
+    let at = m.revisions.iter().position(|o| o.guid == g);
+    if let Some(i) = at.filter(|i| m.revisions.get(*i).is_some_and(|o| o.system != r.system)) {
+        m.revisions.remove(i);
+        m.revisions.push(r);
+    } else if let Some(o) = at.and_then(|i| m.revisions.get_mut(i)) {
+        *o = r;
+    } else {
+        m.revisions.push(r);
     }
     add.iter().for_each(|sheet| m.tick_revision(g, *sheet, true));
     remove.iter().for_each(|sheet| m.tick_revision(g, *sheet, false));
