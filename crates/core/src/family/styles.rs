@@ -42,11 +42,16 @@ impl Family {
         u
     }
 
-    /// The names [`Family::used_styles`] gives, its nested families' too, each given to `f`, which may put another in its place.
+    /// The names [`Family::used_styles`] gives and project text types, including nested families' references.
     pub(crate) fn style_refs_mut(&mut self, f: &mut dyn FnMut(&crate::library::Kind, &mut String)) {
         use crate::library::Kind;
         for s in &mut self.symbols {
             s.style.iter_mut().for_each(|n| f(&Kind::LineStyle, n));
+            if let Some(name) = s.text.as_mut().and_then(|label| label.text_type.as_mut())
+                && !self.text_types.contains_key(name.as_str())
+            {
+                f(&Kind::TextType, name);
+            }
             if let Some(fill) = &mut s.fill {
                 fill.type_name.iter_mut().for_each(|n| f(&Kind::FilledRegionType, n));
                 fill.pattern.iter_mut().for_each(|n| f(&Kind::FillPattern, n));
