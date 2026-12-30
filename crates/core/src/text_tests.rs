@@ -307,6 +307,80 @@ fn leader_line(s: &Session, id: Id) -> (render::Drawing, Vec<(f32, f32)>) {
     (d, pts)
 }
 
+#[test]
+fn one_note_keeps_its_leaders_and_their_elbows_as_the_text_moves() {
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"at": [50, 100], "leaders": [[0, 0], [400, 0]], "leader_kind": "two_segment"}));
+    let ends = |s: &Session| crate::commands::element_json(&s.model, id)["leaders"].clone();
+    assert_eq!(ends(&s), json!([[0.0, 0.0], [400.0, 0.0]]));
+    let leaders = json!([{"end": [0.0, 0.0], "elbow": [20.0, 90.0]}, {"end": [400.0, 0.0], "elbow": [350.0, 80.0]}]);
+    run(&mut s, "modify", json!({"id": id, "leaders": leaders}));
+    run(&mut s, "modify", json!({"id": id, "text": "Seal both ends"}));
+    run(&mut s, "move", json!({"ids": [id], "by": [20, 10]}));
+    assert_eq!(note(&s, id).at, P2(70.0, 110.0));
+    assert_eq!(ends(&s), leaders);
+    let model = Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(crate::commands::element_json(&model, id)["leaders"], leaders);
+    // Both paths are owned by the same editable note, each with its own shoulder and arrowhead.
+    let view = View { scale: 1.0, cx: 200.0, cy: 50.0, width: 800, height: 600, angle: 0.0 };
+    let d = render::draw(&model, 100000, view);
+    let paths: Vec<_> = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .filter_map(|(prim, who)| match prim {
+            Prim::Line { pts, closed: false, .. } if *who == Some(id) && pts.len() == 3 => Some((pts[1], pts[2])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(paths, [(view.px(P2(20.0, 90.0)), view.px(P2(0.0, 0.0))), (view.px(P2(350.0, 80.0)), view.px(P2(400.0, 0.0)))]);
+    let (fills, _) = heads(&s, id);
+    let (drawn, _) = leader_line(&s, id);
+    let tips: Vec<_> = fills.iter().rev().take(2).map(|ring| (ring.len(), ring[0])).collect();
+    assert_eq!(tips, [(3, drawn.view.px(P2(400.0, 0.0))), (3, drawn.view.px(P2(0.0, 0.0)))]);
+    let copy = run(&mut s, "copy", json!({"ids": [id], "by": [5, 15]}))["ids"][0].as_u64().unwrap();
+    let moved = crate::commands::element_json(&s.model, copy);
+    assert_eq!(moved["leaders"], json!([{"end": [5.0, 15.0], "elbow": [25.0, 105.0]}, {"end": [405.0, 15.0], "elbow": [355.0, 95.0]}]));
+    assert_eq!(ends(&s), leaders);
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.get(copy).is_none());
+    run(&mut s, "undo", json!({}));
+    assert_eq!(note(&s, id).at, P2(50.0, 100.0));
+}
+
+#[test]
+fn note_leaders_accept_old_files_and_reject_ambiguous_or_bad_geometry() {
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"leader": [5, 20]}));
+    let mut old = serde_json::to_value(&*s.model).unwrap();
+    old["format"] = json!(61);
+    let (reopened, skipped) = Model::read(&old.to_string()).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(crate::commands::element_json(&reopened, id)["leader"], json!([5.0, 20.0]));
+    assert!(!reopened.to_json().unwrap().contains("\"leaders\""));
+    let before = s.model.clone();
+    for bad in [
+        json!({"leader": [5, 20], "leaders": [[10, 0]]}),
+        json!({"leaders": [[1, 2], [3]]}),
+        json!({"leaders": [{"end": [1, 2], "elbow": [0, 1e30]}]}),
+        json!({"leaders": [[0, 1e30]]}),
+        json!({"leaders": [{"end": [1, 2], "elbow": [2, 3], "extra": 4}]}),
+        json!({"leaders": vec![[0, 1]; crate::model::MAX_POINTS + 1]}),
+    ] {
+        let mut p = bad.clone();
+        p["id"] = json!(id);
+        err(&mut s, "modify", p);
+        let mut p = bad;
+        p["text"] = json!("Test");
+        p["at"] = json!([0, 0]);
+        err(&mut s, "text", p);
+        assert_eq!(*s.model, *before);
+    }
+    run(&mut s, "modify", json!({"id": id, "leaders": [[0, 0], [1, 1]]}));
+    assert!(note(&s, id).leader.is_none());
+    run(&mut s, "modify", json!({"id": id, "leader": [20, 30]}));
+    assert_eq!(note(&s, id).leader, Some(P2(20.0, 30.0)));
+    assert!(note(&s, id).leaders.is_empty());
+}
+
 /// #381: a note's leader is straight, in two segments (level out of the note for its lettering's height, then to the
 /// point), or an arc bowing from that shoulder's corner.
 #[test]

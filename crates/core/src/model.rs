@@ -699,7 +699,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Manufacturer, Fire Rating, a room's Department, …) before any has a value. A build that reads up to 60 knows only Type
 /// Mark, Mark and Comments, and would refuse the whole model for a schedule of another. A file of 60 needs no step: a parameter of
 /// one of the names is the project's own, and stays as it is.
-pub const FORMAT: u32 = 61;
+///
+/// 62: a text note can point to several places, with an elbow of its own for each. A reader of 61 would silently lose
+/// these references. Its single `leader` still works as written, so older files need no conversion.
+pub const FORMAT: u32 = 62;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -2807,6 +2810,9 @@ pub struct Note {
     pub angle: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leader: Option<P2>,
+    /// In place of `leader`, targets that stay put when the note alone moves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaders: Vec<crate::text::leaders::Leader>,
     #[serde(default, skip_serializing_if = "LeaderKind::is_straight")]
     pub leader_kind: LeaderKind,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2873,6 +2879,7 @@ impl Note {
             size: None,
             angle: 0.0,
             leader: None,
+            leaders: Vec::new(),
             leader_kind: LeaderKind::Straight,
             override_format: false,
             runs: Vec::new(),
@@ -17155,9 +17162,7 @@ impl Model {
                 crate::text::check_runs(who, &n.runs, len)?;
                 n.check_block(who)?;
                 coord(&format!("{who} angle"), n.angle)?;
-                if let Some(l) = n.leader {
-                    point(&format!("{who} leader"), l)?;
-                }
+                n.check_leaders(who)?;
             }
             Element::Annotation(a) => {
                 point(who, a.at)?;

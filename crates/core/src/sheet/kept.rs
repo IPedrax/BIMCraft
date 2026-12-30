@@ -132,7 +132,7 @@ fn reach(m: &Model, id: Id) -> Option<Reach> {
         | Element::DraftingView(_)
         | Element::Circuit(_)
         | Element::ProjectInfo(_) => Some(Reach::default()),
-        Element::Text(n) => flat([Some(n.at), n.leader].into_iter().flatten().collect()),
+        Element::Text(n) => flat(std::iter::once(n.at).chain(n.leader_points()).collect()),
         Element::Dimension(d) => flat(vec![d.at]),
         Element::Tag(t) => flat(m.tag_points(t)),
         Element::DetailLine(l) => flat(l.curve.points()),

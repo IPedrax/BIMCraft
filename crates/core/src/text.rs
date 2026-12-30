@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub mod find;
 pub mod flow;
+pub mod leaders;
 pub mod paragraphs;
 pub mod paste;
 pub mod spell;
