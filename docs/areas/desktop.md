@@ -1576,7 +1576,7 @@ equal or not — its ends staying, the inner references spreading evenly; a valu
 A lock and a segment's own text belong to the segment between the two references they were put between: `Lock::segment` and
 `SegmentText::segment` count along the string, and `dims::renumber` counts them again after each command, before the locks are kept, when
 a reference is deleted, added or moved past, or the string mirrored or turned about. With one of its two references gone, a lock or a text
-goes; a command that would bring another reference between a locked two is refused. A
+goes, and the reply's `warning` names the dimension and `dimensions_lost` lists it, for the note over the views' corner (`dims::unlocked`); a command that would bring another reference between a locked two is refused. A
 placed dimension's references are changed from the right-click menu's Edit Dimension References or the Modify tab's button (`dimension
 {id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. Each of a selected
 straight wall's temporary dimensions has a dimension-line button under its number, seen with the pointer by it, that makes it a permanent

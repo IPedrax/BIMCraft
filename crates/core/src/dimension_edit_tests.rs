@@ -462,7 +462,8 @@ fn a_wall_deleted_before_a_locked_segment_leaves_its_lock_and_its_text_on_it() {
     for command in ["delete", "cut_to_clipboard"] {
         let mut s = Session::new();
         let (w, d) = five(&mut s);
-        run(&mut s, command, json!({"ids": [w[0]]}));
+        let r = run(&mut s, command, json!({"ids": [w[0]]}));
+        assert!(r["warning"].is_null() && r["dimensions_lost"].is_null(), "nothing of it went: {r}");
         assert_eq!(starts(&s, &w[1..]), [3000.0, 4200.0, 9000.0, 14000.0], "{command}: nothing moved");
         assert_eq!(own(&s, d), on(0), "{command}");
         // It still holds the two it was put between.
@@ -472,8 +473,13 @@ fn a_wall_deleted_before_a_locked_segment_leaves_its_lock_and_its_text_on_it() {
         run(&mut s, "undo", json!({}));
         assert_eq!(own(&s, d), on(1), "{command} undone");
         // One of its own two deleted, both go.
-        run(&mut s, command, json!({"ids": [w[2]]}));
+        let r = run(&mut s, command, json!({"ids": [w[2]]}));
         assert_eq!((starts(&s, &[w[1], w[3]]), own(&s, d)), (vec![3000.0, 9000.0], (vec![], vec![])));
+        // And the reply says it, the dimension maybe being in a view nobody looks at.
+        let says = r["warning"].as_str().unwrap_or_default();
+        assert!(says.contains(&format!("dimension {d}")) && says.contains("lost a lock") && says.contains("typed text"), "{command}: {r}");
+        // The window's note goes to it by this.
+        assert_eq!(r["dimensions_lost"], json!([{"id": d, "view": 100000, "on": [w[0], w[1], w[3], w[4]], "deleted": false}]), "{command}");
     }
 }
 
