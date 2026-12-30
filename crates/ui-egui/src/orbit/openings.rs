@@ -80,6 +80,18 @@ pub(super) fn paint_ghost(p: &egui::Painter, corners: &[P3; 8], screen: &dyn Fn(
     }
 }
 
+/// The shadow of the component a click of Pick New Host would leave: its box, and a mark at its insertion point.
+pub(super) fn paint_component(p: &egui::Painter, ghost: &crate::rehost::Ghost, screen: &dyn Fn(P3) -> Pos2) {
+    if let Some(corners) = &ghost.corners {
+        paint_ghost(p, corners, screen);
+    }
+    let at = screen(ghost.at);
+    if at.is_finite() {
+        let diamond = [vec2(0.0, -6.0), vec2(6.0, 0.0), vec2(0.0, 6.0), vec2(-6.0, 0.0)].map(|d| at + d).to_vec();
+        p.add(egui::Shape::closed_line(diamond, Stroke::new(2.0, pal().accent)));
+    }
+}
+
 impl BimApp {
     /// The Door or Window tool's opening where `aim` has the pointer; none while another tool is on. Off every wall the last one
     /// in this view stays while the pointer is by it, so a click just off it still places it.

@@ -1353,7 +1353,7 @@ pub(crate) fn graphic_schedule_text(m: &Model, g: &GraphicSchedule) -> schedule:
         sh.headings.iter().skip(1).map(|h| schedule::Column { field: h.clone(), heading: h.clone(), ..Default::default() }).collect();
     let rows: Vec<Vec<serde_json::Value>> =
         sh.rows.into_iter().map(|r| r.into_iter().skip(1).map(serde_json::Value::String).collect()).collect();
-    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, bands: Vec::new() }
+    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, bands: Vec::new(), groups: Vec::new() }
 }
 
 /// The front elevation of a door or window type, or none when its sizes are degenerate. A family's elevation comes
