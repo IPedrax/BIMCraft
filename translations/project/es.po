@@ -1423,10 +1423,6 @@ msgstr "Sin escala"
 msgid "Note"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1286
-msgid "Notes"
-msgstr ""
-
 #: crates/core/src/schedule.rs:1172
 #: crates/core/src/schedule.rs:1254
 msgid "Number"
@@ -2428,6 +2424,10 @@ msgstr ""
 msgid "Truss Height"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1286
+msgid "Truss Notes"
+msgstr ""
+
 #: crates/core/src/model.rs:3968
 #: crates/core/src/table.rs:1288
 #: crates/core/src/takeoff.rs:318
@@ -2825,4 +2825,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/core/src/type_mark.rs:175
 #~ msgid "Finish"
+#~ msgstr ""
+#: crates/core/src/schedule.rs:1286
+#~ msgid "Notes"
 #~ msgstr ""

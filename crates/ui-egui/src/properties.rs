@@ -413,7 +413,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "level", msg!("Reference Level"), Level),
             ("Constraints", "offset", "Height Offset From Level", Length),
             ("Constraints", "attach_top", "Top is Attached", Attached),
-            ("Constraints", "note", msg!("Notes"), ShownIf),
+            ("Constraints", "note", msg!("Truss Notes"), ShownIf),
             ("Structural", "plies", msg!("Plies"), Number),
             ("Dimensions", "length", msg!("Span"), LengthShown),
             ("Dimensions", "overall_height", msg!("Truss Height"), LengthShown),

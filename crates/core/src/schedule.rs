@@ -1283,7 +1283,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (msg!("Heel at Start"), Kind::Length, From::Key("heel_start")),
             (msg!("Heel at End"), Kind::Length, From::Key("heel_end")),
             (msg!("Bearing Height"), Kind::Length, From::Key("bearing")),
-            (msg!("Notes"), Kind::Text, From::Key("note")),
+            (msg!("Truss Notes"), Kind::Text, From::Key("note")),
             ID,
             LEVEL,
             OFFSET,
