@@ -136,6 +136,7 @@ pub(super) fn steel_list(s: &mut Session, p: &Value) -> R {
         ];
         let table = schedule::Table {
             bands: Vec::new(),
+            groups: Vec::new(),
             columns: columns.iter().map(|(h, k)| column(h, *k)).collect(),
             rows: rows
                 .iter()
@@ -259,6 +260,7 @@ pub(super) fn cut_plan(s: &mut Session, p: &Value) -> R {
         let table =
             schedule::Table {
                 bands: Vec::new(),
+                groups: Vec::new(),
                 columns: vec![
                     column("Grade", K::Text),
                     column("Diameter", K::Length),

@@ -7,6 +7,7 @@
 //! Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL).
 
 pub mod indoor;
+pub(crate) mod place;
 
 use std::collections::{BTreeMap, HashMap};
 

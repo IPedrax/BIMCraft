@@ -41,6 +41,10 @@ rest that BIMCraft builds:
   an `IfcMappedItem`, or a circle extruded straight, each piece starting where the last ended, is one line. Disks of several
   radii, disks that do not meet end to end, and a body of several separate bars make no one line: the bar is left out, and
   the import's `skipped` messages say so.
+- **Bent pipes, ducts and cables**: one swept round a bent line, read as a bar's is (`Reader::sweep`), comes in as a run for
+  each of its straights (`straights`), since a run is one straight. The first keeps the product's GlobalId, and a fitting
+  joined to the product joins the straight with an end nearest its port. A floor heating loop so comes in as as many runs as
+  it has straights, where it was one box round the whole loop before.
 
 An item builds at most `shapes::MAX_FACES` (a family mesh's `MAX_TRIANGLES`) faces; past them it builds none. A curved face
 takes at most `MAX_ROUND` points round it and `MAX_INSIDE` inside. Why an item built nothing, or less than it holds, is
