@@ -183,6 +183,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Element::DetailLine(l) = &mut e {
             out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
         }
+        if let Element::Sheet(sh) = &mut e {
+            out.library.extend(crate::revisions::bring_ticked(to, from, &mut sh.revisions).into_iter().map(|r| format!("revision: {r}")));
+        }
         let mut left = phasing_here(to, &mut e);
         left.extend(values_here(to, from, id, &mut e));
         let taken = to.elements.contains_key(id) || to.library.get(id).is_some();
@@ -343,6 +346,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
         if !copy_definition(to, from, &e.kind, &e.name, &name) {
             continue;
         }
+        bring_group_revisions(to, from, &e.kind, &name, out);
         if name != e.name {
             renames.insert((e.kind.clone(), e.name.clone()), name.clone());
         }
@@ -650,6 +654,29 @@ fn values_here(to: &Model, from: &Model, id: Id, e: &mut Element) -> Vec<String>
         }
     }
     why
+}
+
+/// The revisions of the clouds in group type `name`, just brought into `to`, come along as a cloud's own do.
+fn bring_group_revisions(to: &mut Model, from: &Model, kind: &Kind, name: &str, out: &mut Inserted) {
+    let of = |m: &Model| match kind {
+        Kind::DetailGroup => m.detail_groups.get(name).cloned(),
+        Kind::ModelGroup => m.model_groups.get(name).cloned(),
+        _ => None,
+    };
+    let Some(mut group) = of(to) else { return };
+    let mut clouds = false;
+    for member in &mut group.members {
+        if let Element::DetailLine(l) = &mut member.element
+            && l.revision.is_some()
+        {
+            clouds = true;
+            out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
+        }
+    }
+    if clouds {
+        let groups = if *kind == Kind::DetailGroup { &mut to.detail_groups } else { &mut to.model_groups };
+        groups.insert(name.to_string(), group);
+    }
 }
 
 /// Entry `kind` `name` of `from`, put in `to` as it is there, as `as_name`: whether it was one to put.

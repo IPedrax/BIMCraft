@@ -63,7 +63,9 @@ arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scal
 one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
 revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
 revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
-one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows.
+one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows. The
+revisions ticked for a sheet, and those of the clouds in a detail group's type, come the same way (`revisions::bring_ticked`,
+`insert::bring_group_revisions`), and a sheet's are held to the list after each command (`Model::check_ticked`).
 
 A cloud has a Mark and Comments (`DetailLine::mark`, `comments`), and its Properties show its revision's number, date and whom it
 was issued to and by. A schedule of the category `revisioncloud` lists the project's own clouds, never a linked model's, with

@@ -38879,6 +38879,11 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         }
         match &mut e {
             Element::Dimension(d) => {
+                let was = d.refs.clone();
+                let run = m.elements.get(from).and_then(|e| match e {
+                    Element::Dimension(d) if !(d.locked.is_empty() && d.texts.is_empty()) => Some(crate::dims::order(&m.stations(d).1)),
+                    _ => None,
+                });
                 d.map_refs(|r| {
                     if let Some(&to) = hosts.get(&r.id) {
                         let opening = matches!(m.elements.get(r.id), Some(Element::Door(_) | Element::Window(_)));
@@ -38889,6 +38894,15 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
                         }
                     }
                 });
+                // A copy turned about or mirrored runs the other way: its locks and texts are on the same segments of it.
+                if let Some(mut run) = run {
+                    for r in &mut run {
+                        *r = was.iter().position(|x| x == r).and_then(|i| d.refs.get(i)).copied().unwrap_or(*r);
+                    }
+                    if let Ok(Some(other)) = crate::dims::renumbered(m, d, &run, &m.stations(d).1, true) {
+                        *d = other;
+                    }
+                }
             }
             Element::Tag(t) => {
                 t.host = hosts.get(&t.host).copied().unwrap_or(t.host);
@@ -42499,6 +42513,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         let mut d = d.clone();
         let left = d.refs.iter().filter(|r| !gone.contains(&r.target())).copied().collect();
         d.measure(left);
+        // One segment has nothing to be equal to.
+        d.equal &= d.refs.len() > 2;
         if d.refs.len() < 2 {
             gone.insert(guid);
             // The oracle visits dimensions once in id order; preserve that ordering even
@@ -42784,6 +42800,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             let mut d = d.clone();
             let left = d.refs.iter().filter(|r| !gone.contains(&r.target())).copied().collect();
             d.measure(left);
+            d.equal &= d.refs.len() > 2;
             if d.refs.len() < 2 {
                 gone.insert(guid);
             } else {
