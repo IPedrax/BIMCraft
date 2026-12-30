@@ -1,5 +1,5 @@
 //! Framing systems that lay beams: the project's own beams, of one of its beam types (steel, concrete or timber alike), side by
-//! side across a contour: one at its start, one at its end, and one every spacing between them. The type
+//! side across a contour: at regular intervals strictly between its start and end. Edge beams are drawn separately. The type
 //! (`FramingSystemType::beam_type`, with its `start`, `spacing`, `end`, `layout` and `direction`) says what every system of it
 //! lays, and a system's `rule` what it lays otherwise. Its beams are elements like any other beam, so schedules, tags,
 //! quantities and IFC have them as they have the others. A system of studs, plates and headers follows a Framing Rule instead
@@ -103,11 +103,11 @@ fn axes(degrees: f64) -> (P2, P2) {
     }
 }
 
-/// Members side by side: how wide each is, how far apart their axes, measured from where, the way they run in degrees from
-/// east, and how far in from the contour's edges the axes of the first (`start`) and the last (`end`) lie: none, half a
-/// member, which puts it just inside the edge.
+/// The start and end offsets set the limits of the layout. Only a Framing Rule places members at those limits
+/// (by default half a section in). A beam system leaves both limits free for independent beams.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Grid {
+    pub include_edges: bool,
     pub width: f64,
     pub spacing: f64,
     pub layout: Layout,
@@ -126,8 +126,7 @@ pub struct Line {
     pub end: P2,
 }
 
-/// The members `grid` lays across `ring`, less `holes`: the first and the last at its start and its end, and one every
-/// spacing between them.
+/// The members across the contour, clipped to its outline and any holes drawn in it.
 pub fn lines(ring: &[P2], holes: &[Vec<P2>], grid: &Grid) -> Result<Vec<Line>, String> {
     if ring.len() < 3 {
         return Err("its contour has fewer than three points".into());
@@ -140,24 +139,25 @@ pub fn lines(ring: &[P2], holes: &[Vec<P2>], grid: &Grid) -> Result<Vec<Line>, S
     let local = |ring: &[P2]| ring.iter().map(|p| P2(p.dot(along), p.dot(across))).collect::<Vec<P2>>();
     let (ring, holes) = (local(ring), holes.iter().map(|h| local(h)).collect::<Vec<_>>());
     let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
-    let edge = |given: Option<f64>| given.unwrap_or(grid.width.max(0.0) / 2.0);
+    let edge = |given: Option<f64>| given.unwrap_or(if grid.include_edges { grid.width.max(0.0) / 2.0 } else { 0.0 });
     let (mut first, mut last) = (lo + edge(grid.start), hi - edge(grid.end));
     if ![lo, hi, first, last].iter().all(|x| x.is_finite()) {
         return Err("its contour has no finite extent".into());
     }
-    // With no room for two, one lies in the middle.
-    if last < first {
+    // A Framing Rule still lays a single member if the two edge members would cross.
+    if grid.include_edges && last < first {
         first = (first + last) / 2.0;
         last = first;
     }
     let over = || format!("its contour needs more than {MAX_MEMBERS} members: use a wider spacing");
-    let mut stations = vec![first];
+    let mut stations = if grid.include_edges { vec![first] } else { Vec::new() };
     if last - first > 0.01 {
         let fit = (last - first) / grid.spacing;
-        if fit >= MAX_MEMBERS as f64 {
+        if fit > (MAX_MEMBERS + 1) as f64 {
             return Err(over());
         }
-        let between = fit.floor();
+        // Treat an integral number of spaces as such even after a rotation or a unit conversion.
+        let between = if (fit.round() - fit).abs() < 1e-9 { fit.round() } else { fit.floor() };
         let rest = (last - first) - between * grid.spacing;
         let lead = match grid.layout {
             Layout::Start => 0.0,
@@ -166,7 +166,9 @@ pub fn lines(ring: &[P2], holes: &[Vec<P2>], grid: &Grid) -> Result<Vec<Line>, S
         };
         let inner = (0..=between as usize).map(|k| first + lead + k as f64 * grid.spacing);
         stations.extend(inner.filter(|s| *s > first + 0.01 && *s < last - 0.01));
-        stations.push(last);
+        if grid.include_edges {
+            stations.push(last);
+        }
     }
     let mut out = Vec::new();
     for station in stations.into_iter().filter(|s| (lo - 0.01..=hi + 0.01).contains(s)) {
@@ -307,7 +309,7 @@ pub fn laid(m: &Model, sys: &FramingSystem) -> Option<Result<Laid, String>> {
         let (level, offset) = stands_on(m, sys).ok_or("the project has no level to lay its beams on")?;
         let bay = across(m, sys).map(|(ring, holes)| {
             let Settings { spacing, layout, direction, start, end, .. } = set;
-            Bay { ring, holes, grid: Grid { width: t.width, spacing, layout, direction, start, end } }
+            Bay { ring, holes, grid: Grid { include_edges: false, width: t.width, spacing, layout, direction, start, end } }
         });
         let lines = bay.as_ref().map_or_else(|| Ok(Vec::new()), |b| lines(&b.ring, &b.holes, &b.grid))?;
         let note = match &bay {
@@ -389,19 +391,17 @@ fn carried(was: &Laid, now: &Laid) -> Option<(Similarity, Vec<(P2, P2)>)> {
         _ => return None,
     };
     let n = old.ring.len();
-    // Even if only the two edge beams fit at either spacing, a new spacing restores deleted and moved beams.
+    // A new spacing restores deleted and moved beams even when it gives the same number of positions.
     if old.grid.spacing != new.grid.spacing || n != new.ring.len() || was.lines.len() != now.lines.len() {
         return None;
     }
-    // Beams of another width are the same beams, though the edge ones, and those counted from them, stand a little elsewhere.
-    let as_wide = lines(&new.ring, &new.holes, &Grid { width: old.grid.width, ..new.grid.clone() }).ok()?;
-    if as_wide.len() != now.lines.len() {
-        return None;
+    if old.ring == new.ring && was.lines == now.lines {
+        return Some((Similarity::STILL, Vec::new()));
     }
     let places = |to: &Similarity| -> Option<Vec<(P2, P2)>> {
         let place = |(a, b): &(P2, P2)| {
             let line = (to.at(*a), to.at(*b));
-            now.lines.get(as_wide.iter().position(|l| same_line(line, (l.start, l.end)))?).copied()
+            now.lines.iter().find(|&&l| same_line(line, l)).copied()
         };
         was.lines.iter().map(place).collect()
     };
@@ -422,34 +422,6 @@ fn carried(was: &Laid, now: &Laid) -> Option<(Similarity, Vec<(P2, P2)>)> {
     None
 }
 
-/// With automatic edge offsets a wider section can change the number of slots. There is then no one-to-one map for
-/// edits. Keep the existing axes in an edited bay until the layout changes. An untouched bay can fit the new section.
-fn keep_edited_axes(m: &Model, sys: &FramingSystem, was: &Laid, now: &Laid) -> bool {
-    let (Some(old), Some(new)) = (&was.bay, &now.bay) else { return false };
-    if old.grid.width == new.grid.width || old.ring != new.ring || old.holes != new.holes {
-        return false;
-    }
-    let old_width = Grid { width: old.grid.width, ..new.grid.clone() };
-    if old.grid != old_width {
-        return false;
-    }
-    let ids = beams(m, sys);
-    ids.len() != was.lines.len()
-        || ids.iter().zip(&was.lines).any(|(id, line)| {
-            m.elements.get(*id).and_then(Element::run).is_some_and(|r| {
-                !same_line((r.start, r.end), *line)
-                    || r.type_name != was.beam_type
-                    || r.level != was.level
-                    || r.offset != was.offset
-                    || r.end_offset.is_some()
-                    || r.start_extension != 0.0
-                    || r.end_extension != 0.0
-                    || r.roll != 0.0
-                    || r.justify != Justify::Top
-            })
-        })
-}
-
 /// System `id` brought to what it lays now, `was` what it had laid. Where it lays the same beams, those it has go with it: to
 /// where its contour was taken, to its level and to its beam type, each as it was changed by hand, and none it no longer has is
 /// made. Else it lays them all again ([`lay`]). `before`, the model as the command found it, tells the beams the command took
@@ -459,11 +431,7 @@ pub(crate) fn follow(s: &mut Session, id: Id, was: Option<&Laid>, before: Option
     let Some(Element::FramingSystem(sys)) = m.elements.get(id) else { return Err(format!("{id} is not a framing system")) };
     let now = laid(m, sys).transpose().map_err(|e| format!("framing system {id}: {e}"))?;
     let (Some(was), Some(now)) = (was, now) else { return lay(s, id) };
-    let (to, places) = match carried(was, &now) {
-        Some(mapping) => mapping,
-        None if keep_edited_axes(m, sys, was, &now) => (Similarity::STILL, Vec::new()),
-        None => return lay(s, id),
-    };
+    let Some((to, places)) = carried(was, &now) else { return lay(s, id) };
     let by = now.offset - was.offset;
     let up = |z: f64| ((z + by) * 1e6).round() / 1e6 + 0.0;
     let go = |p: P2, q: P2| if p.dist(q) < 1e-3 { p } else { q };
@@ -472,7 +440,7 @@ pub(crate) fn follow(s: &mut Session, id: Id, was: Option<&Laid>, before: Option
         let Some(old) = m.elements.get(beam).and_then(Element::run) else { continue };
         let stood = before.and_then(|b| b.elements.get(m.guid(beam))).and_then(Element::run);
         let mut r = old.clone();
-        if stood.is_none_or(|b| (b.start, b.end) == (old.start, old.end)) {
+        if !places.is_empty() && stood.is_none_or(|b| (b.start, b.end) == (old.start, old.end)) {
             let (a, b) = (to.at(old.start), to.at(old.end));
             let place = was.lines.iter().position(|l| same_line(*l, (old.start, old.end))).and_then(|i| places.get(i));
             let (a, b) = match place {
@@ -669,8 +637,7 @@ pub(crate) fn turned(m: &Model, sys: &mut FramingSystem, turn: impl Fn(P2) -> P2
             Layout::Centre => sys.rule.layout,
         };
         if set.start != set.end {
-            let half = m.types.runs.get("beam").and_then(|t| t.get(&set.beam_type)).map_or(0.0, |t| t.width / 2.0);
-            (sys.rule.start, sys.rule.end) = (Some(set.end.unwrap_or(half)), Some(set.start.unwrap_or(half)));
+            (sys.rule.start, sys.rule.end) = (Some(set.end.unwrap_or(0.0)), Some(set.start.unwrap_or(0.0)));
         }
     }
 }
@@ -700,7 +667,7 @@ fn check_settings(
     }
     for (what, x) in ["start", "end"].into_iter().zip(ends) {
         if let Some(x) = x.filter(|x| !(0.0..=MAX_COORD).contains(x)) {
-            return Err(format!("`{what}`, how far in from its edge that beam lies, must be 0 to {MAX_COORD} mm, not {x}"));
+            return Err(format!("`{what}`, the distance from the edge to the layout limit, must be 0 to {MAX_COORD} mm, not {x}"));
         }
     }
     bearing(direction).map(|_| ())
@@ -732,9 +699,7 @@ pub(crate) fn check(m: &Model, id: Id, sys: &FramingSystem, of: &mut BTreeMap<Gu
         ));
     }
     if sys.rule.offset.is_some() {
-        return Err(
-            "its first and last beams lie `start` and `end` mm in from its edges: a system of beams takes no `offset` in its rule".into()
-        );
+        return Err("use `start` and `end` to set the layout limits: a system of beams takes no `offset` in its rule".into());
     }
     let given = sys.rule.direction.as_deref();
     check_settings(m, &set.beam_type, sys.rule.framing_type.as_deref(), Some(set.spacing), given, [set.start, set.end])?;

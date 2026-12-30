@@ -74,10 +74,10 @@ fn a_system_lays_beams_of_its_types_beam_type() {
         "framing_system",
         json!({"type": "Joists", "level": "Level 2", "offset": -50, "outline": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]]}),
     );
-    assert_eq!(made["generated"]["created"], 5, "{made}");
+    assert_eq!(made["generated"]["created"], 3, "{made}");
     let sys = id(&made);
     // The first and the last lie half their width inside the contour, and one every metre from the first.
-    assert_eq!(rows(&s, sys), [20.0, 1020.0, 2020.0, 3020.0, 3980.0]);
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
     let level = s.model.guid(s.model.levels()[1].0);
     for (beam, r) in laid(&s, sys) {
         assert_eq!((r.start.0, r.end.0), (0.0, 6000.0));
@@ -87,7 +87,7 @@ fn a_system_lays_beams_of_its_types_beam_type() {
     // They are beams like any other: listed, counted and taken off as beams, and each says what laid it.
     let listed = run(&mut s, "elements", json!({"category": "beam"}));
     let list = listed["elements"].as_array().unwrap();
-    assert_eq!(list.len(), 5, "{listed}");
+    assert_eq!(list.len(), 3, "{listed}");
     assert!(list.iter().all(|e| e["type"] == "Joist" && e["framing_system"] == json!(sys)), "{listed}");
     let said = run(&mut s, "elements", json!({"category": "framingsystem"}))["elements"][0].clone();
     let lays = json!({"beam_type": "Joist", "start": null, "spacing": 1000.0, "end": null, "layout": "start", "direction": "x"});
@@ -108,7 +108,7 @@ fn a_system_lays_steel_concrete_or_timber_alike() {
             "framing_system",
             json!({"type": beam_type, "level": "Level 2", "outline": bay, "rule": {"start": 0, "end": 0}}),
         ));
-        assert_eq!(rows(&s, sys), [0.0, 1500.0, 3000.0, 4500.0], "{beam_type}");
+        assert_eq!(rows(&s, sys), [1500.0, 3000.0], "{beam_type}");
         assert!(laid(&s, sys).iter().all(|(_, r)| r.type_name == beam_type));
     }
 }
@@ -119,7 +119,7 @@ fn a_project_s_first_system_type_can_lay_its_own_beam_type_at_the_usual_spacing(
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Beams", "beam_type": "Beam 200 x 500"}));
     let made = run(&mut s, "framing_system", json!({"type": "Beams", "outline": [[0, 0], [3000, 0], [3000, 3000], [0, 3000]]}));
     // 200 wide, every 1200 mm, on the lowest level where none is given.
-    assert_eq!(rows(&s, id(&made)), [100.0, 1300.0, 2500.0, 2900.0]);
+    assert_eq!(rows(&s, id(&made)), [1200.0, 2400.0]);
     assert_eq!(made["level"], json!(s.model.guid(s.model.levels()[0].0)), "{made}");
 }
 
@@ -127,29 +127,28 @@ fn a_project_s_first_system_type_can_lay_its_own_beam_type_at_the_usual_spacing(
 fn spacing_is_measured_from_the_start_the_end_or_the_middle() {
     let mut s = project();
     let sys = system(&mut s);
+    run(&mut s, "framing_system", json!({"id": sys, "rule": {"start": 200}}));
     let was = ids(&s, sys);
-    for (layout, want) in [
-        ("end", vec![20.0, 980.0, 1980.0, 2980.0, 3980.0]),
-        ("centre", vec![20.0, 500.0, 1500.0, 2500.0, 3500.0, 3980.0]),
-        ("start", vec![20.0, 1020.0, 2020.0, 3020.0, 3980.0]),
-    ] {
+    for (layout, want) in
+        [("end", vec![1000.0, 2000.0, 3000.0]), ("centre", vec![600.0, 1600.0, 2600.0, 3600.0]), ("start", vec![1200.0, 2200.0, 3200.0])]
+    {
         run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "layout": layout}));
         assert_eq!(rows(&s, sys), want, "{layout}");
     }
-    assert_eq!(ids(&s, sys)[..4], was[..4]);
+    assert_eq!(ids(&s, sys), was);
 }
 
 #[test]
-fn the_first_and_the_last_beam_lie_where_start_and_end_say() {
+fn start_and_end_limit_the_series_without_adding_edge_beams() {
     let mut s = project();
     let sys = system(&mut s);
-    // Their axes, from the edges of the contour; on the edges themselves too, as where it is drawn along girders.
+    // Neither limit receives a beam, even when the spacing divides the span exactly.
     for (given, want) in [
-        (json!({"start": 500, "end": 300}), vec![500.0, 1500.0, 2500.0, 3500.0, 3700.0]),
-        (json!({"start": 0, "end": 0}), vec![0.0, 1000.0, 2000.0, 3000.0, 4000.0]),
-        (json!({"end": 500, "layout": "end"}), vec![0.0, 500.0, 1500.0, 2500.0, 3500.0]),
-        (json!({"start": 3000, "end": 3000}), vec![2000.0]),
-        (json!({"start": null, "end": null, "layout": "start"}), vec![20.0, 1020.0, 2020.0, 3020.0, 3980.0]),
+        (json!({"start": 500, "end": 300}), vec![1500.0, 2500.0, 3500.0]),
+        (json!({"start": 0, "end": 0}), vec![1000.0, 2000.0, 3000.0]),
+        (json!({"end": 500, "layout": "end"}), vec![500.0, 1500.0, 2500.0]),
+        (json!({"start": 3000, "end": 3000}), vec![]),
+        (json!({"start": null, "end": null, "layout": "start"}), vec![1000.0, 2000.0, 3000.0]),
     ] {
         let mut p = given.clone();
         (p["category"], p["name"]) = (json!("framingsystem"), json!("Joists"));
@@ -159,7 +158,7 @@ fn the_first_and_the_last_beam_lie_where_start_and_end_say() {
     }
     // One system's own, over its type's; and one that leaves no room says so.
     run(&mut s, "framing_system", json!({"id": sys, "rule": {"start": 800}}));
-    assert_eq!(rows(&s, sys), [800.0, 1800.0, 2800.0, 3800.0, 3980.0]);
+    assert_eq!(rows(&s, sys), [1800.0, 2800.0, 3800.0]);
     let made = run(&mut s, "framing_system", json!({"id": sys, "rule": {"start": 9000}}));
     assert!(laid(&s, sys).is_empty() && made["generated"]["warnings"][0].as_str().unwrap().contains("no room"), "{made}");
 }
@@ -171,24 +170,24 @@ fn a_type_changed_lays_every_system_of_it_again_and_keeps_its_beams() {
     let other =
         id(&run(&mut s, "framing_system", json!({"type": "Joists", "outline": [[9000, 0], [12000, 0], [12000, 2000], [9000, 2000]]})));
     let was = ids(&s, sys);
-    let tag = run(&mut s, "tag", json!({"ids": [was[1]]}))["ids"][0].as_u64().unwrap();
+    let tag = run(&mut s, "tag", json!({"ids": [was[0]]}))["ids"][0].as_u64().unwrap();
 
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 2000}));
-    assert_eq!(rows(&s, sys), [20.0, 2020.0, 3980.0]);
-    assert_eq!(rows(&s, other), [20.0, 1980.0]);
+    assert_eq!(rows(&s, sys), [2000.0]);
+    assert!(rows(&s, other).is_empty());
     // The beam still in its place stays, and so do the others there is a place for, with their tags.
     let now = ids(&s, sys);
-    assert_eq!((now[0], now[1], now[2]), (was[0], was[2], was[4]));
-    assert!(s.model.elements.get(was[1]).is_none() && s.model.elements.get(tag).is_none(), "a tag goes with its beam");
+    assert_eq!(now, [was[1]]);
+    assert!(s.model.elements.get(was[0]).is_none() && s.model.elements.get(tag).is_none(), "a tag goes with its beam");
 
     run(&mut s, "undo", json!({}));
-    assert_eq!((ids(&s, sys), rows(&s, sys)), (was, vec![20.0, 1020.0, 2020.0, 3020.0, 3980.0]));
+    assert_eq!((ids(&s, sys), rows(&s, sys)), (was, vec![1000.0, 2000.0, 3000.0]));
 
-    // Another beam type, for all of them at once: twice as wide, so the edge ones stand farther in.
+    // Changing the section keeps the axes fixed.
     run(&mut s, "type", json!({"category": "beam", "name": "Wide", "width": 80, "depth": 200}));
     let was = ids(&s, sys);
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "beam_type": "Wide"}));
-    assert_eq!(rows(&s, sys), [40.0, 1040.0, 2040.0, 3040.0, 3960.0]);
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
     assert!(laid(&s, sys).iter().all(|(_, r)| r.type_name == "Wide"));
     assert_eq!(ids(&s, sys), was);
 }
@@ -199,7 +198,7 @@ fn a_beam_type_made_wider_or_renamed_is_followed() {
     let sys = system(&mut s);
     let was = ids(&s, sys);
     run(&mut s, "type", json!({"category": "beam", "name": "Joist", "width": 100}));
-    assert_eq!(rows(&s, sys), [50.0, 1050.0, 2050.0, 3050.0, 3950.0]);
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
     run(&mut s, "rename_type", json!({"category": "beam", "type": "Joist", "name": "LVL"}));
     assert!(laid(&s, sys).iter().all(|(_, r)| r.type_name == "LVL"));
     assert_eq!(s.model.types.framing_system["Joists"].beam_type.as_deref(), Some("LVL"));
@@ -219,13 +218,13 @@ fn a_system_s_own_settings_go_over_its_types() {
         json!({"id": sys, "rule": {"beam_type": "Wide", "start": 500, "spacing": 2000, "end": 500, "direction": "y"}}),
     );
     let own = laid(&s, sys);
-    assert_eq!(own.iter().map(|(_, r)| r.start.0).collect::<Vec<_>>(), [500.0, 2500.0, 4500.0, 5500.0]);
+    assert_eq!(own.iter().map(|(_, r)| r.start.0).collect::<Vec<_>>(), [2500.0, 4500.0]);
     assert!(own.iter().all(|(_, r)| r.type_name == "Wide" && r.start.0 == r.end.0 && (r.start.1, r.end.1) == (0.0, 4000.0)));
-    assert_eq!(rows(&s, other).len(), 5, "the other system is as its type says");
+    assert_eq!(rows(&s, other).len(), 3, "the other system is as its type says");
     // The type's spacing no longer says anything for it, and its own cleared does again.
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 500}));
-    assert_eq!(laid(&s, sys).len(), 4);
-    assert_eq!(rows(&s, other).len(), 9);
+    assert_eq!(laid(&s, sys).len(), 2);
+    assert_eq!(rows(&s, other).len(), 7);
     run(&mut s, "framing_system", json!({"id": sys, "rule": {}}));
     assert_eq!(rows(&s, sys), rows(&s, other));
 }
@@ -240,9 +239,9 @@ fn beams_run_at_any_angle_and_stop_at_the_contour_and_the_holes_drawn_in_it() {
                "holes": [[[2000, 500], [3000, 500], [3000, 1500], [2000, 1500]]]}),
     ));
     // The one across the hole is in two pieces.
-    assert_eq!(rows(&s, sys), [20.0, 1020.0, 1020.0, 2020.0, 3020.0, 3980.0]);
+    assert_eq!(rows(&s, sys), [1000.0, 1000.0, 2000.0, 3000.0]);
     let ends: Vec<(f64, f64)> = laid(&s, sys).iter().map(|(_, r)| (r.start.0, r.end.0)).collect();
-    assert_eq!(ends[1..3], [(0.0, 2000.0), (3000.0, 6000.0)]);
+    assert_eq!(ends[0..2], [(0.0, 2000.0), (3000.0, 6000.0)]);
 
     run(&mut s, "framing_system", json!({"id": sys, "rule": {"direction": "45"}}));
     let askew = laid(&s, sys);
@@ -274,7 +273,7 @@ fn its_beams_lie_at_its_level_and_offset_or_under_its_floor() {
         ["id"]
         .clone();
     let under = id(&run(&mut s, "framing_system", json!({"host": floor, "type": "Joists"})));
-    assert_eq!(rows(&s, under), [20.0, 1020.0, 2020.0, 2980.0]);
+    assert_eq!(rows(&s, under), [1000.0, 2000.0]);
     assert!(laid(&s, under).iter().all(|(_, r)| (r.level, r.offset, r.end.0) == (second, -180.0, 5000.0)));
     let was = ids(&s, under);
     run(&mut s, "move", json!({"ids": [floor], "by": [1000, 0]}));
@@ -292,14 +291,14 @@ fn a_floors_openings_cut_none_of_the_beams_under_it() {
     let floor = run(&mut s, "floor", json!({"level": "Level 2", "boundary": slab, "openings": well}))["id"].clone();
     let sys = id(&run(&mut s, "framing_system", json!({"host": floor, "type": "Joists"})));
     let whole = |s: &Session| laid(s, sys).iter().filter(|(_, r)| (r.start.0, r.end.0) == (0.0, 6000.0)).count();
-    assert_eq!((rows(&s, sys).len(), whole(&s)), (5, 5));
+    assert_eq!((rows(&s, sys).len(), whole(&s)), (3, 3));
     // The opening is made by hand: one beam out, one cut short, and the floor lifted takes them as they are.
     let was = ids(&s, sys);
-    run(&mut s, "delete", json!({"ids": [was[2]]}));
-    run(&mut s, "modify", json!({"id": was[1], "end": [2000, 1020]}));
+    run(&mut s, "delete", json!({"ids": [was[1]]}));
+    run(&mut s, "modify", json!({"id": was[0], "end": [2000, 1000]}));
     let top = laid(&s, sys)[0].1.offset;
     run(&mut s, "modify", json!({"id": floor, "offset": 100}));
-    assert_eq!((rows(&s, sys), whole(&s)), (vec![20.0, 1020.0, 3020.0, 3980.0], 3));
+    assert_eq!((rows(&s, sys), whole(&s)), (vec![1000.0, 3000.0], 1));
     assert!(laid(&s, sys).iter().all(|(_, r)| r.offset == top + 100.0));
 }
 
@@ -316,15 +315,19 @@ fn states(of: &[(f64, f64, &str)]) -> Vec<(f64, f64, String)> {
 #[test]
 fn what_was_changed_by_hand_stays_until_the_beams_are_laid_otherwise() {
     let mut s = project();
-    let sys = system(&mut s);
+    let sys = id(&run(
+        &mut s,
+        "framing_system",
+        json!({"type": "Joists", "level": "Level 2", "outline": [[0, 0], [6000, 0], [6000, 6000], [0, 6000]]}),
+    ));
     let was = ids(&s, sys);
     run(&mut s, "type", json!({"category": "beam", "name": "Double", "width": 80, "depth": 300}));
     run(&mut s, "type", json!({"category": "beam", "name": "Deep", "width": 60, "depth": 400}));
     // One deleted, one cut short, one of another type.
     run(&mut s, "delete", json!({"ids": [was[3]]}));
-    run(&mut s, "modify", json!({"id": was[1], "end": [2500, 1020]}));
+    run(&mut s, "modify", json!({"id": was[1], "end": [2500, 2000]}));
     run(&mut s, "modify", json!({"id": was[2], "type": "Double"}));
-    let by_hand = states(&[(20.0, 6000.0, "Joist"), (1020.0, 2500.0, "Joist"), (2020.0, 6000.0, "Double"), (3980.0, 6000.0, "Joist")]);
+    let by_hand = states(&[(1000.0, 6000.0, "Joist"), (2000.0, 2500.0, "Joist"), (3000.0, 6000.0, "Double"), (5000.0, 6000.0, "Joist")]);
     assert_eq!(state(&s, sys), by_hand);
     // Something else in the model changed, or the system's name.
     run(&mut s, "wall", json!({"points": [[0, -3000], [4000, -3000]]}));
@@ -340,7 +343,7 @@ fn what_was_changed_by_hand_stays_until_the_beams_are_laid_otherwise() {
     assert!(laid(&s, sys).iter().all(|(_, r)| (r.level, r.offset) == (first, -20.0)));
     run(&mut s, "move", json!({"ids": [sys], "by": [1000, 500]}));
     let north: Vec<f64> = state(&s, sys).iter().map(|x| x.0).collect();
-    assert_eq!(north, [520.0, 1520.0, 2520.0, 4480.0]);
+    assert_eq!(north, [1500.0, 2500.0, 3500.0, 5500.0]);
     run(&mut s, "undo", json!({}));
     for (command, p) in [
         ("rotate", json!({"ids": [sys], "about": [0, 0], "angle": 30})),
@@ -355,34 +358,62 @@ fn what_was_changed_by_hand_stays_until_the_beams_are_laid_otherwise() {
         run(&mut s, "undo", json!({}));
         assert_eq!(state(&s, sys), by_hand);
     }
-    // Another beam type, for those of the system's: 60 wide, so the edge ones stand 10 farther in, and the ones counted from it.
+    // Changing the system section keeps manual edits and the axes of all remaining beams.
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "beam_type": "Deep"}));
-    let deep = [(30.0, 6000.0, "Deep"), (1020.0, 2500.0, "Deep"), (2030.0, 6000.0, "Double"), (3970.0, 6000.0, "Deep")];
+    let deep = [(1000.0, 6000.0, "Deep"), (2000.0, 2500.0, "Deep"), (3000.0, 6000.0, "Double"), (5000.0, 6000.0, "Deep")];
     assert_eq!(state(&s, sys), states(&deep));
     // Another spacing lays them all again, as the system says.
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 2000}));
-    assert_eq!(state(&s, sys), states(&[(30.0, 6000.0, "Deep"), (2030.0, 6000.0, "Deep"), (3970.0, 6000.0, "Deep")]));
+    assert_eq!(state(&s, sys), states(&[(2000.0, 6000.0, "Deep"), (4000.0, 6000.0, "Deep")]));
 }
 
 #[test]
-fn a_new_spacing_restores_the_edges_even_if_no_inner_beam_fits() {
+fn a_narrow_bay_can_be_empty_and_a_new_spacing_restores_only_inner_beams() {
     let mut s = project();
     let sys = id(&run(&mut s, "framing_system", json!({"type": "Joists", "outline": [[0, 0], [6000, 0], [6000, 800], [0, 800]]})));
-    let was = ids(&s, sys);
-    run(&mut s, "delete", json!({"ids": [was[0]]}));
-    run(&mut s, "move", json!({"ids": [was[1]], "by": [0, -100]}));
-    run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 1000}));
-    assert_eq!(rows(&s, sys), [680.0]);
-    run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 1500}));
-    assert_eq!(rows(&s, sys), [20.0, 780.0]);
+    assert!(rows(&s, sys).is_empty());
+    let spacing = |mm: i32| json!({"category": "framingsystem", "name": "Joists", "spacing": mm});
+    run(&mut s, "type", spacing(800));
+    assert!(rows(&s, sys).is_empty());
+    run(&mut s, "type", spacing(400));
+    assert_eq!(rows(&s, sys), [400.0]);
+    let beam = ids(&s, sys)[0];
+    run(&mut s, "delete", json!({"ids": [beam]}));
+    run(&mut s, "type", spacing(400));
+    assert!(rows(&s, sys).is_empty());
+    run(&mut s, "type", spacing(500));
+    assert_eq!(rows(&s, sys), [500.0]);
     run(&mut s, "undo", json!({}));
-    assert_eq!(rows(&s, sys), [680.0]);
-    run(&mut s, "framing_system", json!({"id": sys, "rule": {"spacing": 1200}}));
-    assert_eq!(rows(&s, sys), [20.0, 780.0]);
+    assert!(rows(&s, sys).is_empty());
+    run(&mut s, "framing_system", json!({"id": sys, "rule": {"spacing": 200}}));
+    assert_eq!(rows(&s, sys), [200.0, 400.0, 600.0]);
 }
 
 #[test]
-fn a_section_that_changes_the_number_of_slots_preserves_manual_edits() {
+fn beams_drawn_at_both_limits_are_independent_of_the_system() {
+    let mut s = project();
+    let edges = [0, 4000].map(|y| {
+        let made = run(&mut s, "beam", json!({"type": "Joist", "points": [[0, y], [6000, y]], "level": "Level 2"}));
+        let beam = made["ids"][0].as_u64().unwrap();
+        (beam, s.model.elements.get(beam).unwrap().clone())
+    });
+    let sys = system(&mut s);
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
+    assert_eq!(count(&s.model), 5);
+    run(&mut s, "framing_system", json!({"id": sys, "rule": {"spacing": 500}}));
+    assert_eq!(rows(&s, sys), [500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0]);
+    for (beam, _) in &edges {
+        assert_eq!(beams::system_of(&s.model, *beam), None);
+    }
+    run(&mut s, "delete", json!({"ids": [sys]}));
+    assert_eq!(count(&s.model), 2);
+    for (beam, original) in edges {
+        assert_eq!(s.model.elements.get(beam), Some(&original));
+    }
+}
+
+#[test]
+fn a_wider_section_preserves_manual_edits_and_the_original_grid() {
     let mut s = project();
     // Keep the bays apart: coincident beam ends would join and move together.
     let bay = |x: i32| json!({"type": "Joists", "outline": [[x, 0], [x + 6000, 0], [x + 6000, 4200], [x, 4200]]});
@@ -396,12 +427,12 @@ fn a_section_that_changes_the_number_of_slots_preserves_manual_edits() {
     let kept = ids(&s, edited);
     run(&mut s, "type", json!({"category": "beam", "name": "Wide", "width": 300, "depth": 400}));
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "beam_type": "Wide"}));
-    assert_eq!(rows(&s, plain), [150.0, 1150.0, 2150.0, 3150.0, 4050.0]);
+    assert_eq!(rows(&s, plain), [1000.0, 2000.0, 3000.0, 4000.0]);
     assert_eq!(ids(&s, edited), kept);
-    assert_eq!(rows(&s, edited), [20.0, 1020.0, 3220.0, 4020.0, 4180.0]);
+    assert_eq!(rows(&s, edited), [1000.0, 2000.0, 4200.0]);
     assert!(laid(&s, edited).iter().all(|(_, r)| r.type_name == "Wide"));
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 1300}));
-    assert_eq!(rows(&s, edited), [150.0, 1450.0, 2750.0, 4050.0]);
+    assert_eq!(rows(&s, edited), [1300.0, 2600.0, 3900.0]);
 }
 
 #[test]
@@ -409,22 +440,22 @@ fn a_system_is_laid_afresh_when_asked_or_when_its_contour_is_drawn_again() {
     let mut s = project();
     let sys = system(&mut s);
     let was = ids(&s, sys);
-    run(&mut s, "delete", json!({"ids": [was[3]]}));
+    run(&mut s, "delete", json!({"ids": [was[1]]}));
     let made = run(&mut s, "framing_system", json!({"id": sys, "generate": true}));
-    assert_eq!((made["generated"]["created"].clone(), rows(&s, sys).len()), (json!(1), 5), "{made}");
+    assert_eq!((made["generated"]["created"].clone(), rows(&s, sys).len()), (json!(1), 3), "{made}");
     run(&mut s, "delete", json!({"ids": [was[2]]}));
-    run(&mut s, "framing_system", json!({"id": sys, "outline": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]]}));
-    assert_eq!(rows(&s, sys), [20.0, 1020.0, 2020.0, 3020.0, 3980.0]);
+    run(&mut s, "framing_system", json!({"id": sys, "outline": [[0, 0], [5000, 0], [5000, 4300], [0, 4300]]}));
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0, 4000.0]);
     assert!(laid(&s, sys).iter().all(|(_, r)| r.end.0 == 5000.0));
     // Turned the other way on the same contour, or measured from its other end, too.
     let third = ids(&s, sys)[2];
     run(&mut s, "delete", json!({"ids": [third]}));
     run(&mut s, "framing_system", json!({"id": sys, "rule": {"layout": "end"}}));
-    assert_eq!(rows(&s, sys), [20.0, 980.0, 1980.0, 2980.0, 3980.0]);
+    assert_eq!(rows(&s, sys), [300.0, 1300.0, 2300.0, 3300.0]);
     let third = ids(&s, sys)[2];
     run(&mut s, "delete", json!({"ids": [third]}));
     run(&mut s, "framing_system", json!({"id": sys, "rule": {"direction": "y"}}));
-    assert_eq!(laid(&s, sys).len(), 6);
+    assert_eq!(laid(&s, sys).len(), 4);
 }
 
 #[test]
@@ -433,7 +464,7 @@ fn a_system_moved_turned_or_mirrored_takes_its_beams_along() {
     let sys = system(&mut s);
     let was = ids(&s, sys);
     run(&mut s, "move", json!({"ids": [sys], "by": [1000, 500, 100]}));
-    assert_eq!(rows(&s, sys), [520.0, 1520.0, 2520.0, 3520.0, 4480.0]);
+    assert_eq!(rows(&s, sys), [1500.0, 2500.0, 3500.0]);
     assert!(laid(&s, sys).iter().all(|(_, r)| (r.start.0, r.end.0, r.offset) == (1000.0, 7000.0, 100.0)));
     run(&mut s, "undo", json!({}));
 
@@ -441,20 +472,20 @@ fn a_system_moved_turned_or_mirrored_takes_its_beams_along() {
     run(&mut s, "mirror", json!({"ids": [sys], "axis": [[0, 0], [1000, 0]]}));
     let mut mirrored = rows(&s, sys);
     mirrored.sort_by(f64::total_cmp);
-    assert_eq!(mirrored, [-3980.0, -3020.0, -2020.0, -1020.0, -20.0]);
+    assert_eq!(mirrored, [-3000.0, -2000.0, -1000.0]);
     run(&mut s, "undo", json!({}));
     // Its start is its end there.
     run(&mut s, "framing_system", json!({"id": sys, "rule": {"start": 500}}));
     run(&mut s, "mirror", json!({"ids": [sys], "axis": [[0, 0], [1000, 0]]}));
     let Some(Element::FramingSystem(mirrored)) = s.model.elements.get(sys) else { panic!("{sys} is gone") };
     let lays: Vec<f64> = beams::laid(&s.model, mirrored).unwrap().unwrap().lines.iter().map(|(a, _)| a.1).collect();
-    assert_eq!(lays, [-3980.0, -3500.0, -2500.0, -1500.0, -500.0]);
+    assert_eq!(lays, [-3500.0, -2500.0, -1500.0]);
     run(&mut s, "undo", json!({}));
     run(&mut s, "undo", json!({}));
 
     run(&mut s, "rotate", json!({"ids": [sys], "about": [0, 0], "angle": 30}));
     let turned = laid(&s, sys);
-    assert_eq!(turned.len(), 5);
+    assert_eq!(turned.len(), 3);
     for (_, r) in &turned {
         let v = r.end - r.start;
         assert!((v.1.atan2(v.0).to_degrees() - 30.0).abs() < 1e-3 && (v.0.hypot(v.1) - 6000.0).abs() < 0.1, "{r:?}");
@@ -464,7 +495,7 @@ fn a_system_moved_turned_or_mirrored_takes_its_beams_along() {
     assert_eq!(now, was, "the same beams");
     // Turned back, they are where they were.
     run(&mut s, "rotate", json!({"ids": [sys], "about": [0, 0], "angle": -30}));
-    assert_eq!(rows(&s, sys), [20.0, 1020.0, 2020.0, 3020.0, 3980.0]);
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
 }
 
 #[test]
@@ -474,7 +505,7 @@ fn a_copy_has_beams_of_its_own() {
     let was = ids(&s, sys);
     run(&mut s, "copy", json!({"ids": [sys], "by": [0, 10000]}));
     let copy = *s.model.lookup().rare("framingsystem").collect::<Vec<Id>>().iter().find(|id| **id != sys).unwrap();
-    assert_eq!(rows(&s, copy), [10020.0, 11020.0, 12020.0, 13020.0, 13980.0]);
+    assert_eq!(rows(&s, copy), [11000.0, 12000.0, 13000.0]);
     assert!(ids(&s, copy).iter().all(|id| !was.contains(id)));
     let name = |id: Id| match s.model.elements.get(id) {
         Some(Element::FramingSystem(sys)) => sys.name.clone(),
@@ -484,18 +515,18 @@ fn a_copy_has_beams_of_its_own() {
     assert_eq!(ids(&s, sys), was);
     // Each goes with its own.
     run(&mut s, "delete", json!({"ids": [sys]}));
-    assert_eq!((count(&s.model), rows(&s, copy).len()), (5, 5));
+    assert_eq!((count(&s.model), rows(&s, copy).len()), (3, 3));
 
     // Pasted on another level, and into another project, with its types.
     let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [copy]}))["clipboard"].clone();
     run(&mut s, "paste", json!({"clipboard": clip, "mode": "levels", "levels": ["Level 1"]}));
-    assert_eq!(count(&s.model), 10);
+    assert_eq!(count(&s.model), 6);
     let mut to = Session::new();
     run(&mut to, "paste", json!({"clipboard": clip, "by": [0, 0], "view": "Level 1"}));
     let pasted: Vec<Id> = to.model.lookup().rare("framingsystem").collect();
-    assert_eq!((pasted.len(), rows(&to, pasted[0]).len(), count(&to.model)), (1, 5, 5));
+    assert_eq!((pasted.len(), rows(&to, pasted[0]).len(), count(&to.model)), (1, 3, 3));
     run(&mut to, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 2000}));
-    assert_eq!(rows(&to, pasted[0]).len(), 3);
+    assert_eq!(rows(&to, pasted[0]).len(), 1);
 }
 
 #[test]
@@ -507,7 +538,7 @@ fn a_system_on_a_floor_copied_alone_stands_by_itself() {
     let drop = laid(&s, sys)[0].1.offset;
     run(&mut s, "copy", json!({"ids": [sys], "by": [0, 8000]}));
     let copy = *s.model.lookup().rare("framingsystem").collect::<Vec<Id>>().iter().find(|id| **id != sys).unwrap();
-    assert_eq!(rows(&s, copy), [8020.0, 9020.0, 10020.0, 10980.0]);
+    assert_eq!(rows(&s, copy), [9000.0, 10000.0]);
     assert!(laid(&s, copy).iter().all(|(_, r)| r.offset == drop));
     // With its floor it is on the floor's copy.
     run(&mut s, "copy", json!({"ids": [floor, sys], "by": [20000, 0]}));
@@ -536,14 +567,14 @@ fn a_type_goes_from_a_framing_rule_to_beams_and_back() {
 
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Ruled", "beam_type": "Joist"}));
     assert_eq!(s.model.types.framing_system["Ruled"].framing_type, None, "one or the other");
-    assert_eq!((framed(&s), rows(&s, sys)), (0, vec![20.0, 1220.0, 2420.0, 3620.0, 3980.0]), "every 1200 mm until it says");
+    assert_eq!((framed(&s), rows(&s, sys)), (0, vec![1200.0, 2400.0, 3600.0]), "every 1200 mm until it says");
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Ruled", "framing_type": "Studs"}));
     assert_eq!(s.model.types.framing_system["Ruled"].beam_type, None);
     assert_eq!((framed(&s), count(&s.model)), (5, 0));
 
     // One system taken from the one type to the other.
     run(&mut s, "modify", json!({"id": sys, "type": "Joists"}));
-    assert_eq!((framed(&s), rows(&s, sys).len()), (0, 5));
+    assert_eq!((framed(&s), rows(&s, sys).len()), (0, 3));
     run(&mut s, "framing_system", json!({"id": sys, "type": "Ruled"}));
     assert_eq!((framed(&s), count(&s.model)), (5, 0));
 }
@@ -623,7 +654,7 @@ fn a_system_without_a_contour_says_so_and_lays_none() {
     assert!(made["generated"]["warnings"][0].as_str().unwrap().contains("no contour"), "{made}");
     // Given one by its grips, it lays them across it.
     run(&mut s, "framing_system", json!({"id": id(&made), "envelope": [[0, 0, 0], [3000, 2000, 300]]}));
-    assert_eq!(rows(&s, id(&made)), [20.0, 1020.0, 1980.0]);
+    assert_eq!(rows(&s, id(&made)), [1000.0]);
     // One made as a box, with no level of its own, lays them at the top of it.
     let (level, up) = (s.model.guid(s.model.levels()[1].0), s.model.elevation(s.model.levels()[1].0));
     let made = run(&mut s, "framing_system", json!({"type": "Joists", "envelope": [[0, 0, 0], [3000, 2000, up + 150.0]]}));
@@ -675,6 +706,6 @@ fn its_beams_are_made_in_the_systems_phase() {
         run(&mut s, "framing_system", json!({"id": sys, "rule": {"spacing": 500}}));
         // What was made in the first phase says none.
         let of = |r: Run| r.params.get("Phase Created").and_then(Value::as_str).unwrap_or("Existing").to_string();
-        assert_eq!(laid(&s, sys).into_iter().map(|(_, r)| of(r)).collect::<Vec<_>>(), vec![made; 9]);
+        assert_eq!(laid(&s, sys).into_iter().map(|(_, r)| of(r)).collect::<Vec<_>>(), vec![made; 7]);
     }
 }

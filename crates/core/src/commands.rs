@@ -4077,7 +4077,7 @@ pub static ALL: &[Command] = &[
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | beam_type?, \
          framing_type?, start?, spacing?, end?, layout?, direction?} creates the type, or changes it everywhere it's used. \
          A Framing System type (`framingsystem`) has a `beam_type` (one of the project's beam types, or of the steel catalogue), which \
-         its systems lay `start` mm in from one edge, `end` mm in from the other (axes; null, just inside) and every `spacing` mm \
+         its systems lay only inside the limits `start` and `end` mm from the edges (null means zero), every `spacing` mm \
          between them (1200), measured from their `layout` (start | end | centre), along `direction` (x | y | degrees from east), its \
          systems laid again as it changes; or a `framing_type`, a Framing Rule its systems follow. Giving one takes the other away. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
@@ -6467,7 +6467,7 @@ pub static ALL: &[Command] = &[
          beams: a host's openings cut none. They stay so while the system moves or takes another level or beam type; another spacing, \
          start, end, layout, direction or contour, or `generate: true`, lays them all again, a beam keeping its id while there is a \
          place for it. In its `rule`, `beam_type` (one of the project's, or of the steel catalogue), `start` and `end` (how far in from \
-         its edges the axes of the first and the last lie), `spacing`, `layout` (start | end | centre: where the spacing is measured \
+         its edges the two limits lie, both left free), `spacing`, `layout` (start | end | centre: where the spacing is measured \
          from) and `direction` (x | y | degrees from east) are its own over its type's. For the others `rule` is what the framing is \
          made to (`framing_type`, `spacing`, `thickness`, \
          `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
@@ -27835,7 +27835,7 @@ fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMem
     let inset = Some(width / 2.0 + sys.rule.offset.unwrap_or(0.0).max(0.0));
     // Its Framing Rule says where the spacing is measured from, as it does in a wall, a floor or a roof.
     let layout = sys.rule.framing_type.as_deref().and_then(|n| m.types.framing.get(n)).map(|t| t.layout).unwrap_or_default();
-    let grid = crate::framing::beams::Grid { width, spacing, layout, direction, start: inset, end: inset };
+    let grid = crate::framing::beams::Grid { include_edges: true, width, spacing, layout, direction, start: inset, end: inset };
     let lines = match crate::framing::beams::lines(&poly, &holes, &grid) {
         Ok(lines) => lines,
         Err(e) => {
@@ -35777,7 +35777,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 (None, Some(rule)) => (t.framing_type, t.beam_type, t.start, t.end) = (Some(rule), None, None, None),
                 (None, None) => {}
             }
-            // Null puts them just inside the edges again.
+            // Null returns the layout limits to the contour.
             for (key, slot) in [("start", &mut t.start), ("end", &mut t.end)] {
                 if p.get(key).is_some() {
                     *slot = num(c, p, key)?;

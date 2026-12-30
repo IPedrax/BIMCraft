@@ -73,7 +73,7 @@ pub(crate) struct SystemRows {
     /// Whether its systems lay beams; else they follow its Framing Rule.
     beams: bool,
     beam_type: String,
-    /// How far in from the edges of a contour the first and the last beam lie; blank, just inside.
+    /// Distances from the contour to the layout limits. A blank field means zero.
     start: Length,
     end: Length,
     spacing: Length,
@@ -250,6 +250,7 @@ impl SystemRows {
                 depth,
                 section,
                 grid: beams::Grid {
+                    include_edges: false,
                     width: ty.width,
                     spacing: self.spacing(m.units).ok().filter(sound).or(self.spacing.was.filter(sound)).unwrap_or(beams::SPACING),
                     layout: self.layout,
@@ -264,7 +265,15 @@ impl SystemRows {
             name: self.framing_type.clone(),
             depth: rule.depth,
             section: vec![block(rule.thickness, rule.depth)],
-            grid: beams::Grid { width: rule.thickness, spacing: rule.spacing, layout: rule.layout, direction: 0.0, start: None, end: None },
+            grid: beams::Grid {
+                include_edges: true,
+                width: rule.thickness,
+                spacing: rule.spacing,
+                layout: rule.layout,
+                direction: 0.0,
+                start: None,
+                end: None,
+            },
         })
     }
 
@@ -276,10 +285,10 @@ impl SystemRows {
             return;
         };
         ui.label(RichText::new(t("Plan")).small().color(pal().muted));
-        bay.plan(ui, width, m);
+        let stations = bay.plan(ui, width, m);
         ui.add_space(4.0);
         ui.label(RichText::new(t("Section")).small().color(pal().muted));
-        bay.cut(ui, width, m);
+        bay.cut(ui, width, m, &stations);
     }
 }
 
@@ -324,7 +333,7 @@ impl Bay {
         (6000.0 * k, 4000.0 * k)
     }
 
-    fn plan(&self, ui: &mut Ui, width: f32, m: &Model) {
+    fn plan(&self, ui: &mut Ui, width: f32, m: &Model) -> Vec<f64> {
         let (long, deep) = self.contour();
         let ring = [P2(0.0, 0.0), P2(long, 0.0), P2(long, deep), P2(0.0, deep)];
         let pad = 8.0;
@@ -343,16 +352,14 @@ impl Bay {
         let mut edge = ring.map(at).to_vec();
         edge.push(at(ring[0]));
         p.extend(Shape::dashed_line(&edge, Stroke::new(1.0, pal().muted), 5.0, 3.0));
-        // How far in the first and the last lie, where it says and an edge runs along them.
-        if let [first, .., last] = laid.as_slice()
-            && self.grid.direction.rem_euclid(90.0) == 0.0
-        {
-            for (line, given, other) in [(first, self.grid.start, last), (last, self.grid.end, first)] {
-                if let Some(given) = given.filter(|x| *x > half) {
-                    let from = line.start + (line.end - line.start) * 0.25;
-                    let across = (line.end - line.start).unit().perp();
-                    let out = if (line.start - other.start).dot(across) < 0.0 { -given } else { given };
-                    dimension(&p, at(from), at(from + across * out), given, m);
+        // Dimension each limit from the contour, independently of the first or last beam that fits.
+        if self.grid.direction.rem_euclid(90.0) == 0.0 {
+            let vertical = self.grid.direction.rem_euclid(180.0) == 90.0;
+            let extent = if vertical { long } else { deep };
+            let point = |x| at(if vertical { P2(x, deep * 0.25) } else { P2(long * 0.25, x) });
+            for (edge, sign, offset) in [(0.0, 1.0, self.grid.start), (extent, -1.0, self.grid.end)] {
+                if let Some(d) = offset.filter(|x| *x > 0.0 && *x <= extent) {
+                    dimension(&p, point(edge), point(edge + sign * d), d, m);
                 }
             }
         }
@@ -365,20 +372,25 @@ impl Bay {
             let to = from + across * (w[1].start - w[0].start).dot(across);
             dimension(&p, at(from), at(to), self.grid.spacing, m);
         }
+        laid.iter().map(|l| l.station).collect()
     }
 
-    fn cut(&self, ui: &mut Ui, width: f32, m: &Model) {
+    fn cut(&self, ui: &mut Ui, width: f32, m: &Model, stations: &[f64]) {
         let (pad, tall) = (8.0, 92.0);
         let (rect, _) = ui.allocate_exact_size(vec2(width, tall), Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 4.0, pal().surface);
         let (spacing, wide, depth) = (self.grid.spacing, self.grid.width.max(1.0), self.depth.max(1.0));
-        let k = (f64::from(width - 2.0 * pad) / (2.0 * spacing + wide)).min(44.0 / depth);
+        let (long, deep) = self.contour();
+        let (sin, cos) = self.grid.direction.to_radians().sin_cos();
+        let span = long * sin.abs() + deep * cos.abs();
+        let origin = if self.grid.direction > 0.0 && self.grid.direction < 90.0 { -long * sin } else { 0.0 };
+        let k = (f64::from(width - 2.0 * pad) / span).min(44.0 / depth);
         let top = rect.top() + 20.0;
         // The level they hang from: their tops.
         p.line_segment([pos2(rect.left() + pad, top), pos2(rect.right() - pad, top)], Stroke::new(1.0, pal().muted));
-        let middle = |i: f64| rect.center().x + (i * spacing * k) as f32;
-        for i in [-1.0, 0.0, 1.0] {
+        let middle = |i: f64| rect.center().x + ((i - origin - span / 2.0) * k) as f32;
+        for &i in stations {
             let at = |q: &P2| pos2(middle(i) + (q.0 * k) as f32, top + ((depth / 2.0 - q.1) * k) as f32);
             for piece in &self.section {
                 p.add(Shape::convex_polygon(piece.iter().map(at).collect(), FILL, Stroke::NONE));
@@ -390,8 +402,10 @@ impl Bay {
         }
         let foot = top + (depth * k) as f32 / 2.0;
         let gap = (wide / 2.0 * k) as f32 + 2.0;
-        if middle(1.0) - middle(0.0) > 2.0 * gap + 24.0 {
-            dimension(&p, pos2(middle(0.0), foot), pos2(middle(1.0), foot), spacing, m);
+        if let Some(w) = stations.windows(2).find(|w| (w[1] - w[0] - spacing).abs() < 1.0)
+            && middle(w[1]) - middle(w[0]) > 2.0 * gap + 24.0
+        {
+            dimension(&p, pos2(middle(w[0]), foot), pos2(middle(w[1]), foot), spacing, m);
         }
         let size = tf("{} x {}", &[&m.length(self.grid.width), &m.length(self.depth)]);
         // A name that says its size already (`Beam 200 x 500`) says it once.

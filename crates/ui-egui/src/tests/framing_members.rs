@@ -238,7 +238,7 @@ fn a_new_manual_system_takes_its_type_and_contour_at_finish() {
     let beam = m.types.framing_system.get(&sys.type_name).and_then(|t| t.beam_type.as_deref());
     assert!(beam.is_some_and(|b| m.type_names("beam").contains(&b)), "the type lays beams of one of the project's beam types");
     let laid = bimcraft_core::framing::beams::beams(m, sys);
-    assert!(laid.len() > 4 && laid.len() == sys.members.len(), "Finish lays them");
+    assert!(laid.len() == 3 && laid.len() == sys.members.len(), "Finish lays them");
     assert_eq!(sys.outline.as_ref().map(Vec::len), Some(4), "the contour is its outline");
     assert!(h.state().framing_dialog.is_none(), "creation opens no dialog: its type is edited in Properties");
 }
