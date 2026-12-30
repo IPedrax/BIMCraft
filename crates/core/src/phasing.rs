@@ -157,9 +157,27 @@ pub fn default_filters() -> BTreeMap<String, PhaseFilter> {
     filters(Language::English)
 }
 
-/// What each status is drawn as when a phase filter says so: what stood before in halftone, what
-/// comes down dashed and red.
+/// What each status is drawn as when a phase filter says so, in a new project: what stood
+/// before in halftone, what comes down dashed and red, and what is built solid red, as a
+/// renovation's comparative drawing has them.
 pub fn overrides() -> BTreeMap<Status, Override> {
+    let red = Some([200, 40, 30]);
+    let dashed = Style { color: red, dash: Some(Dash::Dashed), ..Style::default() };
+    let solid = Style { color: red, ..Style::default() };
+    [
+        (Status::New, Override { projection: solid.clone(), cut: solid, ..Override::default() }),
+        (Status::Existing, Override { halftone: true, ..Override::default() }),
+        (Status::Demolished, Override { projection: dashed.clone(), cut: dashed, ..Override::default() }),
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// The overrides a file that leaves them out has: existing halftone and demolished dashed
+/// red, as a project started with before new work had an override of its own. Only the
+/// file format's default, never a new project's seed, so an existing project opens drawn
+/// as it was saved until its designer gives new work an override.
+pub fn default_overrides() -> BTreeMap<Status, Override> {
     let red = Some([200, 40, 30]);
     let dashed = Style { color: red, dash: Some(Dash::Dashed), ..Style::default() };
     [
@@ -168,10 +186,6 @@ pub fn overrides() -> BTreeMap<Status, Override> {
     ]
     .into_iter()
     .collect()
-}
-
-pub fn default_overrides() -> BTreeMap<Status, Override> {
-    overrides()
 }
 
 /// Whether a project's phases, phase filters and overrides are the ones a new English project has:
@@ -184,8 +198,10 @@ pub fn is_default_filters(f: &BTreeMap<String, PhaseFilter>) -> bool {
     *f == default_filters()
 }
 
+/// Whether `o` is what a new project starts with: then its file leaves them out. An
+/// existing project's older pair is not this, and is written as it stands.
 pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
-    *o == default_overrides()
+    *o == overrides()
 }
 
 /// Where phase `name` stands in the project's order.
@@ -2893,6 +2909,215 @@ mod tests {
         assert!(
             red_facets.iter().all(|f| f.corners.iter().all(|q| (-150.001..=-139.999).contains(&q[1]))),
             "only the plaster band is red: {:?}",
+            red_facets.iter().flat_map(|f| f.corners.map(|q| q[1])).collect::<Vec<_>>()
+        );
+    }
+
+    /// A layer laid in a phase is new work there and existing after, read from the
+    /// build-up before it where nobody marked it: a lining added in New Construction,
+    /// plaster demolished in Demolition and laid again like it, and a finish replaced
+    /// by one like it with the designer's mark saying so. A wall with no snapshot, and
+    /// a snapshot of the wall as drawn, are existing work in every phase.
+    #[test]
+    fn a_wall_layer_laid_in_a_phase_is_new_there_and_existing_after() {
+        use crate::model::LayerStatus::{Demolished, Existing, New};
+        let statuses = |s: &Session, id: u64, phase: &str| s.model.wall_layer_statuses_at(&wall_of(s, id), Some(phase));
+
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        for phase in ["Existing", "Demolition", "New Construction", "Furniture"] {
+            assert_eq!(statuses(&s, wall, phase), [Existing; 4], "no snapshot, as today ({phase})");
+        }
+        // A snapshot of the wall as drawn, in the first phase: existing throughout.
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Existing", "layers": exterior_layers()}));
+        assert_eq!(statuses(&s, wall, "Existing"), [Existing; 4], "the wall as drawn is existing work");
+        // A lining laid in New Construction is new there, existing in Furniture, and
+        // nothing before it changes.
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": lined}));
+        assert_eq!(statuses(&s, wall, "Demolition"), [Existing; 4], "before the lining");
+        assert_eq!(statuses(&s, wall, "New Construction"), [Existing, Existing, Existing, Existing, New], "the lining is new work");
+        assert_eq!(statuses(&s, wall, "Furniture"), [Existing; 5], "inherited, it stands as existing work");
+
+        // Plaster demolished in Demolition and laid again like it in New Construction:
+        // new there, though no mark says so — the demolished plaster no longer stands
+        // in the phase before to answer for it.
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut marked = exterior_layers();
+        marked[3]["demolished"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Demolition", "layers": marked}));
+        assert_eq!(statuses(&s, wall, "Demolition"), [Existing, Existing, Existing, Demolished]);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": exterior_layers()}));
+        assert_eq!(statuses(&s, wall, "New Construction"), [Existing, Existing, Existing, New], "the plaster laid again is new");
+
+        // Replaced by one like it with no demolition marked, the build-up cannot tell:
+        // unmarked it is existing, and the designer's mark says it is new.
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut remarked = exterior_layers();
+        remarked[3]["new"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": remarked}));
+        assert_eq!(statuses(&s, wall, "New Construction"), [Existing, Existing, Existing, New], "marked new, it is new");
+        // The mark is saved with the layer, and a file of the format before it reads
+        // with no mark, the layer new by derivation alone where it is laid.
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        assert_eq!(file["format"], json!(63));
+        assert_eq!(file["elements"][wall.to_string()]["compositions"][0]["layers"][3]["new"], json!(true));
+        file["format"] = json!(62);
+        for layer in file["elements"][wall.to_string()]["compositions"][0]["layers"].as_array_mut().unwrap() {
+            layer.as_object_mut().unwrap().remove("new");
+        }
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        let Some(Element::Wall(w)) = back.elements.get(wall) else { panic!("wall") };
+        assert_eq!(
+            back.wall_layer_statuses_at(w, Some("New Construction")),
+            [Existing; 4],
+            "a file before the mark reads, and the plaster stands as existing"
+        );
+        // The structure is never marked new, as it is never demolished.
+        let mut structure = exterior_layers();
+        structure[2]["new"] = json!(true);
+        let e = s.execute("wall_composition", &json!({"id": wall, "phase": "Demolition", "layers": structure})).unwrap_err();
+        assert!(e.contains("never marked new") || e.contains("cannot be marked new"), "{e}");
+
+        // A new project draws new work solid red where a filter overrides it; a file
+        // that leaves the overrides out — an existing project — opens with none for
+        // new work, drawn as it was saved until its designer defines one.
+        assert!(s.model.phase_overrides.contains_key(&super::Status::New), "a new project has the new-work override");
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file.as_object_mut().unwrap().remove("phase_overrides");
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        assert!(!back.phase_overrides.contains_key(&super::Status::New), "an existing project gains no override by opening");
+    }
+
+    /// There is no right sequence for configuring the phases, marking new work
+    /// included: whichever order Existing is adjusted, the plaster demolished and
+    /// the lining laid and marked, Apply writes the same snapshots and the lining is
+    /// new in its phase and existing after. A mark made in one phase is not seeded
+    /// into a later one's list, whichever is visited first.
+    #[test]
+    fn marking_a_wall_layer_new_seeds_no_later_phase_in_any_order() {
+        use crate::model::{Function, Layer, LayerStatus, WallComposition, WallCompositionDraft};
+
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let id = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let wall = wall_of(&s, id);
+        let ty = s.model.types.wall[&wall.type_name].clone();
+        let phases = s.model.phases.clone();
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = WallCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let mut layers = draft.enter(&wall, &phases, phase, &ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers.iter_mut().find(|l| l.material == "Insulation").unwrap().thickness = 60.0,
+                    "demolish" => layers.iter_mut().find(|l| l.material == "Plaster").unwrap().demolished = true,
+                    "clad" => layers.push(Layer {
+                        function: Function::Finish,
+                        material: "Ceramic tile".into(),
+                        thickness: 15.0,
+                        new: true,
+                        ..Default::default()
+                    }),
+                    _ => {}
+                }
+                draft.leave(WallComposition::new((*phase).into(), layers));
+            }
+            (draft, shown)
+        };
+        // The lining marked new in New Construction is not seeded marked into
+        // Furniture, whether Furniture is looked at before or after the marking.
+        for steps in [
+            [("New Construction", "clad"), ("Furniture", "look")].as_slice(),
+            [("Furniture", "look"), ("New Construction", "clad"), ("Furniture", "look")].as_slice(),
+            [("Existing", "edit"), ("New Construction", "clad"), ("Furniture", "look")].as_slice(),
+        ] {
+            let (_, shown) = sitting(steps);
+            let ceramic = shown.iter().find(|l| l.material == "Ceramic tile").expect("the lining stands in Furniture");
+            assert!(!ceramic.new, "the mark belongs to New Construction: {shown:?}");
+        }
+        // Every order of the same sitting applies to the same snapshots, and the
+        // lining is new in New Construction and existing in Furniture in each.
+        for steps in [
+            [("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "clad")].as_slice(),
+            [("New Construction", "clad"), ("Demolition", "demolish"), ("Existing", "edit")].as_slice(),
+            [("Demolition", "demolish"), ("New Construction", "clad"), ("Existing", "edit")].as_slice(),
+            [("Furniture", "look"), ("New Construction", "clad"), ("Existing", "edit"), ("Demolition", "demolish")].as_slice(),
+        ] {
+            let mut t = Session::new();
+            run(&mut t, "phase", json!({"name": "Furniture"}));
+            let wall_id =
+                run(&mut t, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+            let (draft, _) = sitting(steps);
+            for c in draft.edited_in_phase_order(&phases) {
+                run(&mut t, "wall_composition", json!({"id": wall_id, "phase": c.phase, "layers": c.layers}));
+            }
+            let applied = wall_of(&t, wall_id);
+            assert_eq!(
+                applied.compositions.iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+                ["Existing", "Demolition", "New Construction"],
+                "only the phases edited are written, in phase order: {steps:?}"
+            );
+            let at = |phase: &str| t.model.wall_layer_statuses_at(&applied, Some(phase));
+            assert_eq!(at("Demolition").last(), Some(&LayerStatus::Demolished), "{steps:?}");
+            assert_eq!(at("New Construction").last(), Some(&LayerStatus::New), "the lining is new there: {steps:?}");
+            assert_eq!(at("Furniture").last(), Some(&LayerStatus::Existing), "and existing after: {steps:?}");
+        }
+    }
+
+    /// A lining laid in New Construction is washed in the new-work override in plan
+    /// and section and red in 3D, only that layer, and only in its phase: before it
+    /// there is no lining to mark, and after it the lining stands as existing work.
+    #[test]
+    fn a_new_wall_layer_is_shown_red_in_its_phase_only() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": lined}));
+        run(
+            &mut s,
+            "phase_filter",
+            json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"}),
+        );
+        let wash = Rgb(241, 201, 198);
+        let washed = |s: &Session| {
+            owned(&plan(s, 100000), wall).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash))
+        };
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Renovation"}));
+        assert!(!washed(&s), "the existing plan has no lining");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction"}));
+        assert!(washed(&s), "the renovation plan washes the lining's band");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Furniture"}));
+        assert!(!washed(&s), "after its phase the lining is existing work");
+
+        let section = run(&mut s, "section", json!({"start": [4000, -3000], "end": [4000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "New Construction", "phase_filter": "Renovation"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        assert!(
+            d.paint_prims()
+                .any(|(i, p)| d.owners[i] == Some(wall) && matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the renovation section washes the lining"
+        );
+
+        // In 3D only the lining is red: its band, y in [-165, -150].
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Renovation"}));
+        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let red = Rgb(200, 40, 30);
+        let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == wall).collect();
+        let red_facets: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!red_facets.is_empty(), "the lining is red in 3D");
+        assert!(
+            red_facets.iter().all(|f| f.corners.iter().all(|q| (-165.001..=-149.999).contains(&q[1]))),
+            "only the lining band is red: {:?}",
             red_facets.iter().flat_map(|f| f.corners.map(|q| q[1])).collect::<Vec<_>>()
         );
     }

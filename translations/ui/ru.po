@@ -66,10 +66,10 @@ msgstr "(без имени)"
 #: crates/ui-egui/src/keynote_tool.rs:285
 #: crates/ui-egui/src/properties.rs:4230
 #: crates/ui-egui/src/properties.rs:4233
-#: crates/ui-egui/src/properties.rs:4511
-#: crates/ui-egui/src/properties.rs:4514
-#: crates/ui-egui/src/properties.rs:8025
-#: crates/ui-egui/src/properties.rs:10997
+#: crates/ui-egui/src/properties.rs:4513
+#: crates/ui-egui/src/properties.rs:4516
+#: crates/ui-egui/src/properties.rs:8050
+#: crates/ui-egui/src/properties.rs:11022
 #: crates/ui-rune/src/discipline/subset.rs:22
 #: crates/ui-rune/src/family/dialogs/category.rs:326
 #: crates/ui-rune/src/family/dialogs/types.rs:227
@@ -100,7 +100,7 @@ msgstr ""
 msgid "({} rows not in the file will go)"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8816
+#: crates/ui-egui/src/properties.rs:8841
 msgid "+ And"
 msgstr ""
 
@@ -108,7 +108,7 @@ msgstr ""
 msgid "+ Baluster"
 msgstr "+ Балясина"
 
-#: crates/ui-egui/src/properties.rs:8814
+#: crates/ui-egui/src/properties.rs:8839
 msgid "+ Or"
 msgstr ""
 
@@ -301,7 +301,7 @@ msgid "3D Axonometry"
 msgstr "Аксонометрия"
 
 #: crates/ui-egui/src/plant_pick.rs:181
-#: crates/ui-egui/src/properties.rs:8419
+#: crates/ui-egui/src/properties.rs:8444
 msgid "3D Model"
 msgstr ""
 
@@ -317,7 +317,7 @@ msgstr "Перспектива"
 #: crates/core/src/shortcuts.rs:19
 #: crates/ui-egui/src/browser.rs:1865
 #: crates/ui-egui/src/lib.rs:9207
-#: crates/ui-egui/src/properties.rs:5055
+#: crates/ui-egui/src/properties.rs:5080
 #: crates/ui-rune/src/views.rs:536
 msgid "3D View"
 msgstr "3D-вид"
@@ -339,7 +339,7 @@ msgstr "3D-вид: {}"
 msgid "3D Views"
 msgstr "3D-виды"
 
-#: crates/ui-egui/src/properties.rs:8727
+#: crates/ui-egui/src/properties.rs:8752
 msgid "3D Wall End Drag"
 msgstr ""
 
@@ -377,7 +377,7 @@ msgid "; {} can't be read"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:493
-#: crates/ui-egui/src/properties.rs:8407
+#: crates/ui-egui/src/properties.rs:8432
 msgid "<By Category>"
 msgstr "<По категории>"
 
@@ -392,7 +392,7 @@ msgid "<Default>"
 msgstr "<По умолчанию>"
 
 #: crates/ui-egui/src/editor.rs:2124
-#: crates/ui-egui/src/properties.rs:5668
+#: crates/ui-egui/src/properties.rs:5693
 #: crates/ui-egui/src/sketch.rs:2541
 #: crates/ui-rune/src/props/panel.rs:442
 msgid "<Invisible lines>"
@@ -450,8 +450,8 @@ msgid "<none>"
 msgstr "<нет>"
 
 #: crates/ui-egui/src/key_tables.rs:1276
-#: crates/ui-egui/src/properties.rs:6917
-#: crates/ui-egui/src/properties.rs:6936
+#: crates/ui-egui/src/properties.rs:6942
+#: crates/ui-egui/src/properties.rs:6961
 msgid "<varies>"
 msgstr ""
 
@@ -541,7 +541,7 @@ msgstr "Для каждого сохранённого проекта чат х�
 msgid "A chord such as Ctrl+D, or two keys such as WA. Esc cancels; Backspace clears."
 msgstr "Нажмите сочетание клавиш, например Ctrl+D, или две клавиши подряд, например WA. Esc — отменить, Backspace — очистить."
 
-#: crates/ui-egui/src/properties.rs:8674
+#: crates/ui-egui/src/properties.rs:8699
 msgid "A circle's, an ellipse's or an arc's points along its axes: east, north, west and south"
 msgstr "Точки пересечения окружности, эллипса или дуги с осями справа, сверху, слева и снизу"
 
@@ -646,7 +646,7 @@ msgstr "Значение задано размером. Для изменени�
 msgid "A dimension's value is more than 0."
 msgstr "Значение размера должно быть больше нуля."
 
-#: crates/ui-egui/src/properties.rs:8694
+#: crates/ui-egui/src/properties.rs:8719
 msgid "A direction from the last point sticks to multiples of this angle, from east and from the line before; a dashed guide shows it"
 msgstr "Направление от последней точки привязывается к углам, кратным заданному, с отсчётом от направления на восток и от предыдущего отрезка. Направляющая показана пунктиром."
 
@@ -753,7 +753,7 @@ msgstr "Группа содержит либо элементы модели, л
 msgid "A hairline in the margin where pages meet, to show where to cut them to put them together"
 msgstr "Тонкие метки на полях в местах стыка страниц для обрезки перед сборкой"
 
-#: crates/ui-egui/src/properties.rs:10252
+#: crates/ui-egui/src/properties.rs:10277
 msgid "A heading over this one. Columns side by side with the same one share it."
 msgstr ""
 
@@ -824,15 +824,15 @@ msgstr "Линия слишком короткая. Расстояние меж�
 msgid "A line isn't one that can be drawn: two of its points lie on each other."
 msgstr "Невозможно начертить линию. Две её точки совпадают."
 
-#: crates/ui-egui/src/properties.rs:10058
+#: crates/ui-egui/src/properties.rs:10083
 msgid "A line over the rows that share this value, which says it."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11506
+#: crates/ui-egui/src/properties.rs:11531
 msgid "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10060
+#: crates/ui-egui/src/properties.rs:10085
 msgid "A line under them with their totals, of the fields that are totalled."
 msgstr ""
 
@@ -1152,7 +1152,7 @@ msgstr "Сохранённый ключ заблокирован. Введите
 msgid "A scan's points darkened where they lie behind their neighbours, so its edges read"
 msgstr "Затемнять точки скана за соседними точками для подчёркивания контуров"
 
-#: crates/ui-egui/src/properties.rs:8678
+#: crates/ui-egui/src/properties.rs:8703
 msgid "A scan's points where the plan's cut plane cuts it, to trace what was measured"
 msgstr "Точки облака сканирования в секущей плоскости плана для обводки обмеров"
 
@@ -1230,7 +1230,7 @@ msgstr "Положение сечения"
 msgid "A strip of another colour across each step near its front edge, so the edge is seen."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8720
+#: crates/ui-egui/src/properties.rs:8745
 msgid "A structural grid near the cursor lends its own line and direction; off, grids cast nothing"
 msgstr "Рядом с курсором появляется направляющая вдоль координационной оси. Если выключить параметр, оси не будут создавать направляющие"
 
@@ -1300,7 +1300,7 @@ msgstr ""
 msgid "A toposurface of {} points from the {} read; Create Toposolid makes ground to edit from it"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7727
+#: crates/ui-egui/src/properties.rs:7752
 msgid "A type needs a name"
 msgstr "Укажите имя типа"
 
@@ -1338,7 +1338,7 @@ msgstr "У стены нет сердцевины. Контур проходит
 msgid "A wall stands here: select it, or delete it to have the panel back."
 msgstr "Здесь установлена стена. Выберите её или удалите для восстановления панели."
 
-#: crates/ui-egui/src/properties.rs:8676
+#: crates/ui-egui/src/properties.rs:8701
 msgid "A wall's centre line, so a wall drawn on it meets it"
 msgstr "Ось стены для привязки примыкающей стены"
 
@@ -1533,7 +1533,7 @@ msgstr "Адаптивная точка {} размещена. Укажите т
 
 #: crates/ui-egui/src/groups.rs:337
 #: crates/ui-egui/src/materials.rs:1311
-#: crates/ui-egui/src/properties.rs:9858
+#: crates/ui-egui/src/properties.rs:9883
 #: crates/ui-egui/src/railingtype.rs:1129
 #: crates/ui-egui/src/site/surface.rs:334
 msgid "Add"
@@ -1560,7 +1560,7 @@ msgid "Add Color"
 msgstr "Добавить цвет"
 
 #: crates/ui-egui/src/curtain.rs:397
-#: crates/ui-egui/src/properties.rs:9767
+#: crates/ui-egui/src/properties.rs:9792
 #: crates/ui-rune/src/discipline/curtain.rs:379
 msgid "Add Column"
 msgstr "Добавить столбец"
@@ -1582,7 +1582,7 @@ msgstr "Добавить систему распределения"
 msgid "Add Family Parameters"
 msgstr "Добавить параметры семейства"
 
-#: crates/ui-egui/src/properties.rs:8844
+#: crates/ui-egui/src/properties.rs:8869
 msgid "Add Filter"
 msgstr "Добавить фильтр"
 
@@ -1614,16 +1614,16 @@ msgstr ""
 msgid "Add Keynote"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6375
+#: crates/ui-egui/src/properties.rs:6400
 msgid "Add Landing"
 msgstr "Добавить площадку"
 
-#: crates/ui-egui/src/properties.rs:6392
+#: crates/ui-egui/src/properties.rs:6417
 msgid "Add Landings Due"
 msgstr "Добавить требуемые площадки"
 
 #: crates/ui-egui/src/properties.rs:4298
-#: crates/ui-egui/src/properties.rs:4585
+#: crates/ui-egui/src/properties.rs:4610
 msgid "Add Layer"
 msgstr ""
 
@@ -1689,7 +1689,7 @@ msgstr ""
 msgid "Add Row"
 msgstr "Добавить строку"
 
-#: crates/ui-egui/src/properties.rs:10924
+#: crates/ui-egui/src/properties.rs:10949
 msgid "Add Rule"
 msgstr ""
 
@@ -1711,7 +1711,7 @@ msgstr "Добавить выбранные"
 msgid "Add Size"
 msgstr "Добавить типоразмер"
 
-#: crates/ui-egui/src/properties.rs:10075
+#: crates/ui-egui/src/properties.rs:10100
 msgid "Add Sort"
 msgstr "Добавить сортировку"
 
@@ -1814,11 +1814,11 @@ msgstr "Добавить ригель"
 msgid "Add amendment"
 msgstr "Добавить поправку"
 
-#: crates/ui-egui/src/properties.rs:8814
+#: crates/ui-egui/src/properties.rs:8839
 msgid "Add another filter this one may match instead"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8816
+#: crates/ui-egui/src/properties.rs:8841
 msgid "Add another filter this one must also match"
 msgstr ""
 
@@ -2012,12 +2012,12 @@ msgstr "Адрес: {}, порт {}"
 msgid "Adds a jog: a step in the line that moves the head clear of the next one. The level stays at its height."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6394
+#: crates/ui-egui/src/properties.rs:6419
 msgid "Adds the landings the building code asks where a flight is too long; the landings it has stay as they are"
 msgstr "Добавить площадки по строительным нормам на слишком длинных маршах. Существующие площадки сохранятся"
 
-#: crates/ui-egui/src/properties.rs:9144
-#: crates/ui-egui/src/properties.rs:9184
+#: crates/ui-egui/src/properties.rs:9169
+#: crates/ui-egui/src/properties.rs:9209
 msgid "Adds these parameters to the project: {}"
 msgstr ""
 
@@ -2048,7 +2048,7 @@ msgstr "Дополнительные настройки"
 msgid "After"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6270
+#: crates/ui-egui/src/properties.rs:6295
 msgid "After Risers"
 msgstr "После подступенков"
 
@@ -2244,7 +2244,7 @@ msgstr "Одинаково для типа группы"
 msgid "Aligned per group type: an element in a group takes its value from the group type. It is the same in every copy of the group, and you change it in Edit Group. Vary by group instance: the element in each group has its own value. Select it with Tab and set it in Properties, without Edit Group."
 msgstr "При общем значении для типа параметр элемента одинаков во всех копиях группы и меняется командой «Изменить группу». При отдельном значении для экземпляра выберите элемент клавишей Tab и задайте параметр в свойствах без редактирования группы."
 
-#: crates/ui-egui/src/properties.rs:6950
+#: crates/ui-egui/src/properties.rs:6975
 msgid "Aligned per group type: change it in Edit Group."
 msgstr "Значение общее для всех групп этого типа. Измените его в режиме «Изменить группу»."
 
@@ -2301,15 +2301,15 @@ msgstr ""
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr "Выровнено. Отпустите кнопку мыши и нажмите на замок для фиксации."
 
-#: crates/ui-egui/src/properties.rs:10466
-#: crates/ui-egui/src/properties.rs:11111
+#: crates/ui-egui/src/properties.rs:10491
+#: crates/ui-egui/src/properties.rs:11136
 msgid "Alignment"
 msgstr ""
 
 #: crates/core/src/shortcuts.rs:37
 #: crates/ui-egui/src/editor.rs:1224
 #: crates/ui-egui/src/lib.rs:747
-#: crates/ui-egui/src/properties.rs:8700
+#: crates/ui-egui/src/properties.rs:8725
 msgid "Alignment Guides"
 msgstr "Направляющие выравнивания"
 
@@ -2366,7 +2366,7 @@ msgstr "Все элементы и пробное размещение"
 msgid "All elements in view"
 msgstr "Все элементы на виде"
 
-#: crates/ui-egui/src/properties.rs:8780
+#: crates/ui-egui/src/properties.rs:8805
 msgid "All of these"
 msgstr ""
 
@@ -2434,7 +2434,7 @@ msgstr "Разрешено"
 msgid "Allowed Extra Height"
 msgstr "Допустимая дополнительная высота"
 
-#: crates/ui-egui/src/properties.rs:5433
+#: crates/ui-egui/src/properties.rs:5458
 msgid "Allows connections at both ends of this wall. Connected walls can move together when dragged."
 msgstr ""
 
@@ -2482,11 +2482,11 @@ msgstr "По глубине"
 msgid "Along the Line"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4717
+#: crates/ui-egui/src/properties.rs:4742
 msgid "Along the reference line; height above the roof base."
 msgstr "Вдоль опорной линии. Высота отсчитывается от основания крыши."
 
-#: crates/ui-egui/src/properties.rs:6357
+#: crates/ui-egui/src/properties.rs:6382
 msgid "Along the run that climbs onto it; empty for as deep as the stair is wide"
 msgstr "Вдоль восходящего марша. Оставьте поле пустым, чтобы глубина площадки равнялась ширине лестницы"
 
@@ -2671,7 +2671,7 @@ msgstr "Запись файла экспорта"
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr "Профиль крыши сдвигом допускает прямые линии и полилинии"
 
-#: crates/ui-egui/src/properties.rs:8950
+#: crates/ui-egui/src/properties.rs:8975
 msgid "An older formula, worked out in mm, m² and m³"
 msgstr ""
 
@@ -2703,7 +2703,7 @@ msgstr "Анкеровка"
 msgid "And {} more like it."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8793
+#: crates/ui-egui/src/properties.rs:8818
 msgid "And:"
 msgstr "И:"
 
@@ -2753,7 +2753,7 @@ msgid "Angle in all:"
 msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1212
-#: crates/ui-egui/src/properties.rs:8685
+#: crates/ui-egui/src/properties.rs:8710
 #: crates/ui-rune/src/discipline/snapset.rs:97
 #: crates/ui-rune/src/discipline/snapset.rs:124
 msgid "Angle steps"
@@ -2923,7 +2923,7 @@ msgstr ""
 msgid "Any name, in any language"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8780
+#: crates/ui-egui/src/properties.rs:8805
 msgid "Any of these"
 msgstr ""
 
@@ -2932,7 +2932,7 @@ msgstr ""
 msgid "Apparent Load (VA)"
 msgstr "Полная мощность (В·А)"
 
-#: crates/ui-egui/src/properties.rs:9201
+#: crates/ui-egui/src/properties.rs:9226
 msgid "Appearance"
 msgstr ""
 
@@ -2957,7 +2957,7 @@ msgid "Applied on top of the code. A rule in an amendment replaces the code's ru
 msgstr "Правило поправки заменяет соответствующее правило базовых норм."
 
 #: crates/ui-egui/src/footer.rs:526
-#: crates/ui-egui/src/properties.rs:8742
+#: crates/ui-egui/src/properties.rs:8767
 #: crates/ui-rune/src/discipline/snapset.rs:107
 msgid "Applies to all views; snaps to the active view's enabled main grid or subgrid, even when hidden"
 msgstr "Действует на всех видах. Привязка к включённой основной или вспомогательной сетке текущего вида работает и при скрытой сетке"
@@ -2978,7 +2978,7 @@ msgstr "Действует на всех видах. Привязка к вкл�
 #: crates/ui-egui/src/parameters.rs:952
 #: crates/ui-egui/src/properties.rs:1925
 #: crates/ui-egui/src/properties.rs:4323
-#: crates/ui-egui/src/properties.rs:4613
+#: crates/ui-egui/src/properties.rs:4638
 #: crates/ui-egui/src/stairdisplay.rs:138
 #: crates/ui-egui/src/standards.rs:938
 #: crates/ui-egui/src/table_edit.rs:639
@@ -3063,11 +3063,11 @@ msgstr "Применить уклоны"
 msgid "Apply removes the values of {}. Elements that have one: {}."
 msgstr "При применении значения «{}» будут удалены. Элементов со значением: {}."
 
-#: crates/ui-egui/src/properties.rs:5994
+#: crates/ui-egui/src/properties.rs:6019
 msgid "Apply slope"
 msgstr "Применить уклон"
 
-#: crates/ui-egui/src/properties.rs:11006
+#: crates/ui-egui/src/properties.rs:11031
 msgid "Apply style"
 msgstr ""
 
@@ -3080,7 +3080,7 @@ msgstr "Применить к экземпляру"
 msgid "Apply to Instance: the instance the family was opened on takes the test placement"
 msgstr "Применить пробное размещение к экземпляру, из которого открыто семейство"
 
-#: crates/ui-egui/src/properties.rs:5957
+#: crates/ui-egui/src/properties.rs:5982
 msgid "Apply to all defining edges"
 msgstr "Применить ко всем рёбрам, задающим уклон"
 
@@ -3094,7 +3094,7 @@ msgid "Apply {}"
 msgstr "Применить ({})"
 
 #: crates/core/src/family/title_block.rs:175
-#: crates/core/src/model.rs:5487
+#: crates/core/src/model.rs:5569
 #: crates/core/src/schedule.rs:1986
 #: crates/ui-egui/src/properties.rs:692
 #: crates/ui-rune/src/props/table.rs:245
@@ -3206,7 +3206,7 @@ msgstr "Уровень измерения площади"
 #: crates/ui-egui/src/areas.rs:203
 #: crates/ui-egui/src/areas.rs:745
 #: crates/ui-egui/src/lib.rs:3980
-#: crates/ui-egui/src/properties.rs:5052
+#: crates/ui-egui/src/properties.rs:5077
 msgid "Area Plan"
 msgstr ""
 
@@ -3415,7 +3415,7 @@ msgstr "Как в типе"
 msgid "As in the type"
 msgstr "Как в типе"
 
-#: crates/ui-egui/src/properties.rs:7497
+#: crates/ui-egui/src/properties.rs:7522
 msgid "As its roof"
 msgstr "Как у крыши"
 
@@ -3453,7 +3453,7 @@ msgstr ""
 msgid "As the units show"
 msgstr "По настройкам единиц"
 
-#: crates/ui-egui/src/properties.rs:8053
+#: crates/ui-egui/src/properties.rs:8078
 msgid "As thick as the framing type's Depth"
 msgstr "Толщина равна высоте сечения элемента каркаса"
 
@@ -3463,7 +3463,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:249
 #: crates/ui-egui/src/editor/types_dialog.rs:913
-#: crates/ui-egui/src/properties.rs:10041
+#: crates/ui-egui/src/properties.rs:10066
 #: crates/ui-rune/src/family/dialogs/types.rs:315
 msgid "Ascending"
 msgstr "По возрастанию"
@@ -3633,14 +3633,14 @@ msgid "At the wall centre line"
 msgstr "По оси стены"
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:9048
-#: crates/core/src/model.rs:9085
+#: crates/core/src/model.rs:9130
+#: crates/core/src/model.rs:9167
 msgid "At wall centre line"
 msgstr "По оси стены"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:9049
-#: crates/core/src/model.rs:9086
+#: crates/core/src/model.rs:9131
+#: crates/core/src/model.rs:9168
 msgid "At wall finish"
 msgstr "По отделке стены"
 
@@ -3666,7 +3666,7 @@ msgstr "Присоединить стену:"
 msgid "Attach files"
 msgstr "Прикрепить файлы"
 
-#: crates/ui-egui/src/properties.rs:6021
+#: crates/ui-egui/src/properties.rs:6046
 msgid "Attached Walls"
 msgstr "Присоединённые стены"
 
@@ -3721,7 +3721,7 @@ msgstr "Авто — совмещение начал координат"
 msgid "Auto - Project Base Point to Project Base Point"
 msgstr "Авто — совмещение базовых точек проектов"
 
-#: crates/ui-egui/src/properties.rs:7483
+#: crates/ui-egui/src/properties.rs:7508
 msgid "Auto Rotation"
 msgstr "Автоповорот"
 
@@ -3768,7 +3768,7 @@ msgstr "Автосохранение"
 msgid "Autosave in the background"
 msgstr "Фоновое автосохранение"
 
-#: crates/ui-egui/src/properties.rs:9842
+#: crates/ui-egui/src/properties.rs:9867
 msgid "Available fields:"
 msgstr "Доступные поля:"
 
@@ -3991,7 +3991,7 @@ msgstr ""
 #: crates/ui-egui/src/background.rs:202
 #: crates/ui-egui/src/background.rs:232
 #: crates/ui-egui/src/materials.rs:469
-#: crates/ui-egui/src/properties.rs:11235
+#: crates/ui-egui/src/properties.rs:11260
 msgid "Background"
 msgstr "Фон"
 
@@ -4037,7 +4037,7 @@ msgstr ""
 msgid "Bake: its plants made single plants in one group, each to be moved or changed by itself; the hedge goes"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6324
+#: crates/ui-egui/src/properties.rs:6349
 msgid "Balanced Treads"
 msgstr "Сбалансированные ступени"
 
@@ -4088,7 +4088,7 @@ msgstr ""
 msgid "Bands made for the ground as it is: six over its range"
 msgstr ""
 
-#: crates/core/src/model.rs:10295
+#: crates/core/src/model.rs:10377
 msgid "Bark"
 msgstr ""
 
@@ -4156,7 +4156,7 @@ msgstr "Базовые нормы"
 msgid "Base is Attached"
 msgstr "Основание присоединено"
 
-#: crates/ui-egui/src/properties.rs:5990
+#: crates/ui-egui/src/properties.rs:6015
 msgid "Base level and offset stay unchanged. Attached walls follow the resulting roof."
 msgstr "Базовый уровень и смещение сохраняются. Присоединённые стены подстраиваются под форму крыши."
 
@@ -4304,7 +4304,7 @@ msgstr "Рядом с каждым проектом"
 msgid "Between"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7092
+#: crates/ui-egui/src/properties.rs:7117
 msgid "Between Blocks"
 msgstr ""
 
@@ -4361,7 +4361,7 @@ msgstr "Переходы"
 msgid "Block"
 msgstr "Блок"
 
-#: crates/ui-egui/src/properties.rs:7078
+#: crates/ui-egui/src/properties.rs:7103
 msgid "Block Height"
 msgstr ""
 
@@ -4376,7 +4376,7 @@ msgstr "Распорки"
 msgid "Blocking Heights"
 msgstr "Высоты распорок"
 
-#: crates/ui-egui/src/properties.rs:7065
+#: crates/ui-egui/src/properties.rs:7090
 msgid "Blocks"
 msgstr ""
 
@@ -4396,7 +4396,7 @@ msgstr "Доски"
 #: crates/ui-egui/src/dimtypes.rs:179
 #: crates/ui-egui/src/gridtypes.rs:146
 #: crates/ui-egui/src/leveltypes.rs:92
-#: crates/ui-egui/src/properties.rs:10912
+#: crates/ui-egui/src/properties.rs:10937
 #: crates/ui-egui/src/sectiontypes.rs:46
 #: crates/ui-egui/src/spots.rs:304
 #: crates/ui-egui/src/standards.rs:310
@@ -4417,7 +4417,7 @@ msgstr "Нижняя граница"
 msgid "Border Left"
 msgstr "Левая граница"
 
-#: crates/ui-egui/src/properties.rs:11406
+#: crates/ui-egui/src/properties.rs:11431
 msgid "Border Line Style"
 msgstr ""
 
@@ -4435,11 +4435,11 @@ msgstr "Правая граница"
 msgid "Border Top"
 msgstr "Верхняя граница"
 
-#: crates/ui-egui/src/properties.rs:11436
+#: crates/ui-egui/src/properties.rs:11461
 msgid "Border Width"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10621
+#: crates/ui-egui/src/properties.rs:10646
 msgid "Border Width (mm)"
 msgstr ""
 
@@ -4475,7 +4475,7 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:1012
 #: crates/ui-egui/src/properties.rs:552
 #: crates/ui-egui/src/properties.rs:676
-#: crates/ui-egui/src/properties.rs:7876
+#: crates/ui-egui/src/properties.rs:7901
 #: crates/ui-egui/src/railingtype.rs:634
 #: crates/ui-egui/src/railingtype.rs:762
 #: crates/ui-egui/src/reinforce.rs:204
@@ -4508,7 +4508,7 @@ msgstr "Нижняя обвязка"
 msgid "Bottom Plates"
 msgstr "Доски нижней обвязки"
 
-#: crates/ui-egui/src/properties.rs:7876
+#: crates/ui-egui/src/properties.rs:7901
 msgid "Bottom Side"
 msgstr ""
 
@@ -4538,8 +4538,8 @@ msgstr "Нижние концы отогнуты вверх"
 msgid "Bottom left"
 msgstr "Слева внизу"
 
-#: crates/ui-egui/src/properties.rs:11554
-#: crates/ui-egui/src/properties.rs:11580
+#: crates/ui-egui/src/properties.rs:11579
+#: crates/ui-egui/src/properties.rs:11605
 msgid "Bottom line"
 msgstr ""
 
@@ -4671,7 +4671,7 @@ msgstr "Перенос строки"
 msgid "Break Long Lines"
 msgstr ""
 
-#: crates/core/src/model.rs:10276
+#: crates/core/src/model.rs:10358
 msgid "Brick"
 msgstr "Кирпич"
 
@@ -4696,7 +4696,7 @@ msgstr ""
 msgid "Bring back what was typed in an exported file; you see every change before it is made"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5145
+#: crates/ui-egui/src/properties.rs:5170
 msgid "Bring in ready-made railings from BIMCraft's library: guards with handrails, wall handrails, pipe rails"
 msgstr ""
 
@@ -4718,7 +4718,7 @@ msgstr "На передний план"
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
 msgstr ""
 
-#: crates/core/src/model.rs:11295
+#: crates/core/src/model.rs:11377
 msgid "Bringing the project up to date"
 msgstr "Обновление формата проекта"
 
@@ -4910,7 +4910,7 @@ msgstr "Встроенный"
 msgid "Built-in heads"
 msgstr "Встроенные маркеры"
 
-#: crates/ui-egui/src/properties.rs:11017
+#: crates/ui-egui/src/properties.rs:11042
 msgid "Built-in lettering"
 msgstr ""
 
@@ -4970,7 +4970,7 @@ msgstr "По категории"
 msgid "By Centerline (on Toposolid)"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4998
+#: crates/ui-egui/src/properties.rs:5023
 msgid "By Default"
 msgstr ""
 
@@ -5005,7 +5005,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10933
 #: crates/ui-egui/src/properties.rs:575
 #: crates/ui-egui/src/properties.rs:576
-#: crates/ui-egui/src/properties.rs:5538
+#: crates/ui-egui/src/properties.rs:5563
 #: crates/ui-egui/src/stairdisplay.rs:102
 #: crates/ui-egui/src/stairdisplay.rs:112
 msgid "By Type"
@@ -5019,7 +5019,7 @@ msgstr ""
 msgid "By View"
 msgstr "По виду"
 
-#: crates/core/src/model.rs:9050
+#: crates/core/src/model.rs:9132
 #: crates/ui-egui/src/orbit/sweep_edit.rs:851
 msgid "By Wall"
 msgstr "По стене"
@@ -5028,7 +5028,7 @@ msgstr "По стене"
 msgid "By Zone"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9632
+#: crates/ui-egui/src/properties.rs:9657
 msgid "By category"
 msgstr ""
 
@@ -5044,7 +5044,7 @@ msgstr "Категория допускает рассечение на разр
 msgid "By its category, sections don't cut it."
 msgstr "Категория не допускает рассечение на разрезах."
 
-#: crates/ui-egui/src/properties.rs:6088
+#: crates/ui-egui/src/properties.rs:6113
 msgid "By its sketch"
 msgstr "По эскизу"
 
@@ -5226,24 +5226,24 @@ msgstr "Рассчитать"
 msgid "Calculate Total"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9931
-#: crates/ui-egui/src/properties.rs:9934
+#: crates/ui-egui/src/properties.rs:9956
+#: crates/ui-egui/src/properties.rs:9959
 msgid "Calculate totals"
 msgstr "Вычислять итоги"
 
-#: crates/ui-egui/src/properties.rs:10095
+#: crates/ui-egui/src/properties.rs:10120
 msgid "Calculate with the numbers shown"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9965
+#: crates/ui-egui/src/properties.rs:9990
 msgid "Calculated Value"
 msgstr "Вычисляемое значение"
 
-#: crates/ui-egui/src/properties.rs:9879
+#: crates/ui-egui/src/properties.rs:9904
 msgid "Calculated Value…"
 msgstr "Вычисляемое значение…"
 
-#: crates/ui-egui/src/properties.rs:10649
+#: crates/ui-egui/src/properties.rs:10674
 msgid "Calculation"
 msgstr ""
 
@@ -5252,9 +5252,9 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:3979
 #: crates/ui-egui/src/lib.rs:3985
 #: crates/ui-egui/src/lib.rs:9242
-#: crates/ui-egui/src/properties.rs:5255
-#: crates/ui-egui/src/properties.rs:5257
-#: crates/ui-egui/src/properties.rs:9268
+#: crates/ui-egui/src/properties.rs:5280
+#: crates/ui-egui/src/properties.rs:5282
+#: crates/ui-egui/src/properties.rs:9293
 #: crates/ui-rune/src/views.rs:533
 msgid "Callout"
 msgstr "Фрагмент"
@@ -5382,10 +5382,10 @@ msgstr ""
 #: crates/ui-egui/src/project_units.rs:471
 #: crates/ui-egui/src/projectinfo.rs:160
 #: crates/ui-egui/src/properties.rs:4322
-#: crates/ui-egui/src/properties.rs:4612
-#: crates/ui-egui/src/properties.rs:5995
-#: crates/ui-egui/src/properties.rs:9662
-#: crates/ui-egui/src/properties.rs:9991
+#: crates/ui-egui/src/properties.rs:4637
+#: crates/ui-egui/src/properties.rs:6020
+#: crates/ui-egui/src/properties.rs:9687
+#: crates/ui-egui/src/properties.rs:10016
 #: crates/ui-egui/src/publisher.rs:640
 #: crates/ui-egui/src/publisher.rs:932
 #: crates/ui-egui/src/publisher.rs:979
@@ -5652,8 +5652,8 @@ msgstr ""
 msgid "Carry the stringers on round the free edges of each landing, so a landing is framed like its flights."
 msgstr "Продолжить косоуры вдоль свободных краёв каждой площадки, чтобы обрамить её так же, как марши."
 
-#: crates/ui-egui/src/properties.rs:10143
-#: crates/ui-egui/src/properties.rs:11203
+#: crates/ui-egui/src/properties.rs:10168
+#: crates/ui-egui/src/properties.rs:11228
 msgid "Case"
 msgstr ""
 
@@ -5720,7 +5720,7 @@ msgstr "Категории:"
 #: crates/ui-egui/src/editor/document.rs:3793
 #: crates/ui-egui/src/editor/selection.rs:243
 #: crates/ui-egui/src/properties.rs:658
-#: crates/ui-egui/src/properties.rs:7268
+#: crates/ui-egui/src/properties.rs:7293
 #: crates/ui-egui/src/shortcuts.rs:3601
 #: crates/ui-egui/src/standards.rs:236
 #: crates/ui-egui/src/steel.rs:331
@@ -5793,7 +5793,7 @@ msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
 #: crates/ui-egui/src/canvas.rs:5081
-#: crates/ui-egui/src/properties.rs:5054
+#: crates/ui-egui/src/properties.rs:5079
 #: crates/ui-rune/src/views.rs:530
 msgid "Ceiling Plan"
 msgstr "План потолка"
@@ -5829,7 +5829,7 @@ msgstr "Щёлкните внутри помещения для построен
 msgid "Cell"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10290
+#: crates/ui-egui/src/properties.rs:10315
 msgid "Cell orientation"
 msgstr ""
 
@@ -5837,11 +5837,11 @@ msgstr ""
 msgid "Cell: {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10364
+#: crates/ui-egui/src/properties.rs:10389
 msgid "Cells Text Type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10436
+#: crates/ui-egui/src/properties.rs:10461
 msgid "Cells case"
 msgstr ""
 
@@ -5873,7 +5873,7 @@ msgstr ""
 msgid "Cells to write: {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10962
+#: crates/ui-egui/src/properties.rs:10987
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
@@ -6014,7 +6014,7 @@ msgstr ""
 msgid "Centreline"
 msgstr "Ось"
 
-#: crates/core/src/model.rs:10284
+#: crates/core/src/model.rs:10366
 msgid "Ceramic tile"
 msgstr "Керамическая плитка"
 
@@ -6526,8 +6526,8 @@ msgstr "Укажите центр и точку окружности. При з�
 msgid "Circuit"
 msgstr "Цепь"
 
-#: crates/ui-egui/src/properties.rs:6765
-#: crates/ui-egui/src/properties.rs:6771
+#: crates/ui-egui/src/properties.rs:6790
+#: crates/ui-egui/src/properties.rs:6796
 msgid "Circuit Number"
 msgstr "Номер цепи"
 
@@ -6568,7 +6568,7 @@ msgstr "Классический"
 #: crates/core/src/panel_schedule.rs:276
 #: crates/core/src/panel_schedule.rs:380
 #: crates/ui-egui/src/editor/connectors.rs:395
-#: crates/ui-egui/src/properties.rs:6818
+#: crates/ui-egui/src/properties.rs:6843
 msgid "Classification"
 msgstr "Классификация"
 
@@ -6614,7 +6614,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:986
 #: crates/ui-egui/src/parameters.rs:929
-#: crates/ui-egui/src/properties.rs:9450
+#: crates/ui-egui/src/properties.rs:9475
 #: crates/ui-egui/src/publisher.rs:899
 #: crates/ui-rune/src/discipline/mapsystem.rs:172
 msgid "Clear"
@@ -7622,7 +7622,7 @@ msgstr "Укажите место несущей колонны. Высота з
 msgid "Click to place an isolated footing: its top at the Options Bar's offset, as thick as it says."
 msgstr "Укажите место отдельно стоящего фундамента. Смещение верха и толщина задаются на панели параметров."
 
-#: crates/ui-egui/src/properties.rs:5470
+#: crates/ui-egui/src/properties.rs:5495
 msgid "Click to see which rules, and what would bring it inside them"
 msgstr "Щёлкните, чтобы увидеть нарушенные требования и способы их выполнить"
 
@@ -7980,8 +7980,8 @@ msgstr "По часовой стрелке"
 #: crates/ui-egui/src/plugins.rs:581
 #: crates/ui-egui/src/plugins.rs:754
 #: crates/ui-egui/src/popup.rs:292
-#: crates/ui-egui/src/properties.rs:8745
-#: crates/ui-egui/src/properties.rs:11690
+#: crates/ui-egui/src/properties.rs:8770
+#: crates/ui-egui/src/properties.rs:11715
 #: crates/ui-egui/src/publisher.rs:482
 #: crates/ui-egui/src/pyaddins.rs:625
 #: crates/ui-egui/src/rebar_detail.rs:174
@@ -8348,7 +8348,7 @@ msgstr ""
 msgid "Column headings, separated by |:"
 msgstr "Заголовки столбцов через |:"
 
-#: crates/ui-egui/src/properties.rs:10589
+#: crates/ui-egui/src/properties.rs:10614
 msgid "Column width (mm)"
 msgstr ""
 
@@ -8363,7 +8363,7 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10228
+#: crates/ui-egui/src/properties.rs:10253
 msgid "Columns Headed by"
 msgstr ""
 
@@ -8471,7 +8471,7 @@ msgstr "Сравните отмеченные параметры с параме
 msgid "Compare with a Project File…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8905
+#: crates/ui-egui/src/properties.rs:8930
 msgid "Comparison"
 msgstr "Сравнение"
 
@@ -8520,7 +8520,7 @@ msgstr "Концептуальная форма"
 msgid "Concrete"
 msgstr "Бетон"
 
-#: crates/core/src/model.rs:10278
+#: crates/core/src/model.rs:10360
 msgid "Concrete block"
 msgstr "Бетонный блок"
 
@@ -8532,11 +8532,11 @@ msgstr "Защитный слой бетона по классу среды, к�
 msgid "Concrete, formwork and reinforcement, by level and category"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10859
+#: crates/ui-egui/src/properties.rs:10884
 msgid "Conditional Formatting…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10867
+#: crates/ui-egui/src/properties.rs:10892
 msgid "Conditional formats for {}"
 msgstr ""
 
@@ -8815,7 +8815,7 @@ msgstr ""
 msgid "Continue in Another Note"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7129
+#: crates/ui-egui/src/properties.rs:7154
 msgid "Continue on Sheet"
 msgstr ""
 
@@ -8823,12 +8823,12 @@ msgstr ""
 msgid "Continue on Sheet places them."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7120
+#: crates/ui-egui/src/properties.rs:7145
 msgid "Continued from sheet {}"
 msgstr ""
 
 #: crates/ui-egui/src/paper.rs:818
-#: crates/ui-egui/src/properties.rs:7124
+#: crates/ui-egui/src/properties.rs:7149
 msgid "Continued on sheet {}"
 msgstr ""
 
@@ -8842,7 +8842,7 @@ msgstr ""
 msgid "Continuous"
 msgstr "Цепочка"
 
-#: crates/ui-egui/src/properties.rs:7537
+#: crates/ui-egui/src/properties.rs:7562
 msgid "Contour Display"
 msgstr ""
 
@@ -9057,7 +9057,7 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr "Создать в этой же папке отдельную копию файла для проекта. Дополнительно потребуется {} на диске."
 
-#: crates/core/src/model.rs:10292
+#: crates/core/src/model.rs:10374
 msgid "Copper"
 msgstr "Медь"
 
@@ -9136,7 +9136,7 @@ msgstr "Копировать комплект документов ODT"
 msgid "Copy Report"
 msgstr "Копировать отчёт"
 
-#: crates/ui-egui/src/properties.rs:10801
+#: crates/ui-egui/src/properties.rs:10826
 msgid "Copy formatting to all fields"
 msgstr ""
 
@@ -9212,7 +9212,7 @@ msgstr "Отпустите кнопку мыши для размещения к�
 msgid "Core"
 msgstr "Сердцевина"
 
-#: crates/core/src/model.rs:1427
+#: crates/core/src/model.rs:1431
 msgid "Core Centreline"
 msgstr "Ось сердцевины"
 
@@ -9220,15 +9220,15 @@ msgstr "Ось сердцевины"
 msgid "Core Face"
 msgstr ""
 
-#: crates/core/src/model.rs:1430
+#: crates/core/src/model.rs:1434
 msgid "Core Face: Exterior"
 msgstr "Наружная грань сердцевины"
 
-#: crates/core/src/model.rs:1431
+#: crates/core/src/model.rs:1435
 msgid "Core Face: Interior"
 msgstr "Внутренняя грань сердцевины"
 
-#: crates/ui-egui/src/properties.rs:7903
+#: crates/ui-egui/src/properties.rs:7928
 msgid "Core {}"
 msgstr ""
 
@@ -9729,7 +9729,7 @@ msgid "Create {}"
 msgstr "Создать {}"
 
 #: crates/core/src/family/title_block.rs:174
-#: crates/core/src/model.rs:5486
+#: crates/core/src/model.rs:5568
 #: crates/core/src/schedule.rs:1985
 #: crates/ui-egui/src/properties.rs:691
 #: crates/ui-rune/src/props/table.rs:244
@@ -9828,7 +9828,7 @@ msgstr ""
 msgid "Currency"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6840
+#: crates/ui-egui/src/properties.rs:6865
 msgid "Current"
 msgstr "Текущий"
 
@@ -9958,7 +9958,7 @@ msgstr "Заданная область"
 msgid "Custom size"
 msgstr "Свой размер"
 
-#: crates/ui-egui/src/properties.rs:10725
+#: crates/ui-egui/src/properties.rs:10750
 msgid "Custom text"
 msgstr ""
 
@@ -10161,8 +10161,8 @@ msgstr "Цилиндр"
 msgid "Cyrillic Upper"
 msgstr "Прописные кириллические буквы"
 
-#: crates/core/src/render.rs:11360
-#: crates/core/src/render.rs:11957
+#: crates/core/src/render.rs:11385
+#: crates/core/src/render.rs:11982
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -10243,7 +10243,7 @@ msgstr ""
 
 #: crates/core/src/family/revision_table.rs:51
 #: crates/core/src/family/title_block.rs:177
-#: crates/core/src/model.rs:5489
+#: crates/core/src/model.rs:5571
 #: crates/core/src/schedule.rs:1255
 #: crates/core/src/schedule.rs:1988
 #: crates/ui-egui/src/display.rs:301
@@ -10276,7 +10276,7 @@ msgstr ""
 msgid "Decimal Places"
 msgstr "Знаков после запятой"
 
-#: crates/ui-egui/src/properties.rs:9485
+#: crates/ui-egui/src/properties.rs:9510
 msgid "Decimal places"
 msgstr ""
 
@@ -10310,7 +10310,7 @@ msgstr ""
 msgid "Default"
 msgstr "По умолчанию"
 
-#: crates/ui-egui/src/properties.rs:7455
+#: crates/ui-egui/src/properties.rs:7480
 msgid "Default (Rectangular)"
 msgstr ""
 
@@ -10348,7 +10348,7 @@ msgstr "Размер листа по умолчанию:"
 msgid "Default Sill Height"
 msgstr "Высота подоконника по умолчанию"
 
-#: crates/ui-egui/src/properties.rs:11020
+#: crates/ui-egui/src/properties.rs:11045
 msgid "Default Text Type"
 msgstr ""
 
@@ -10378,7 +10378,7 @@ msgstr ""
 msgid "Defines Origin"
 msgstr "Задаёт начало координат"
 
-#: crates/ui-egui/src/properties.rs:4784
+#: crates/ui-egui/src/properties.rs:4809
 #: crates/ui-egui/src/roof_edges.rs:285
 #: crates/ui-egui/src/sketch/roof.rs:130
 msgid "Defines Slope"
@@ -10409,17 +10409,17 @@ msgstr ""
 msgid "Degrees clockwise from project north: 90 is east, 180 south"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4816
+#: crates/ui-egui/src/properties.rs:4841
 msgid "Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits."
 msgstr "Угол от 0 до {}° или положительный уклон (6:12, 6/12 или 50%). Оставьте поле пустым для наследования значения."
 
 #: crates/ui-egui/src/properties.rs:1727
-#: crates/ui-egui/src/properties.rs:4799
-#: crates/ui-egui/src/properties.rs:5791
+#: crates/ui-egui/src/properties.rs:4824
+#: crates/ui-egui/src/properties.rs:5816
 msgid "Degrees or pitch (6:12, 6/12 or 50%)"
 msgstr "Угол в градусах или уклон (6:12, 6/12 или 50%)"
 
-#: crates/ui-egui/src/properties.rs:6300
+#: crates/ui-egui/src/properties.rs:6325
 msgid "Degrees, 5 to 135: to the left, or with a minus to the right"
 msgstr "Угол от 5 до 135° влево. Для поворота вправо укажите угол со знаком минус"
 
@@ -10466,7 +10466,7 @@ msgstr "Угол в градусах, 6:12 или 50%. Нажмите Enter, з�
 #: crates/ui-egui/src/presets.rs:420
 #: crates/ui-egui/src/properties.rs:2744
 #: crates/ui-egui/src/properties.rs:2872
-#: crates/ui-egui/src/properties.rs:7984
+#: crates/ui-egui/src/properties.rs:8009
 #: crates/ui-egui/src/revisions.rs:377
 #: crates/ui-egui/src/shortcuts.rs:3470
 #: crates/ui-egui/src/site/contour_display.rs:119
@@ -10751,8 +10751,8 @@ msgstr "Удалено элементов: {}"
 
 #: crates/core/src/panel_schedule.rs:273
 #: crates/core/src/panel_schedule.rs:380
-#: crates/ui-egui/src/properties.rs:6823
-#: crates/ui-egui/src/properties.rs:6829
+#: crates/ui-egui/src/properties.rs:6848
+#: crates/ui-egui/src/properties.rs:6854
 msgid "Demand Factor"
 msgstr "Коэффициент спроса"
 
@@ -10769,10 +10769,10 @@ msgstr "Расчётная нагрузка и категория подключ
 #: crates/ui-egui/src/properties.rs:4198
 #: crates/ui-egui/src/properties.rs:4251
 #: crates/ui-egui/src/properties.rs:4253
-#: crates/ui-egui/src/properties.rs:4465
-#: crates/ui-egui/src/properties.rs:4527
-#: crates/ui-egui/src/properties.rs:4529
-#: crates/ui-egui/src/properties.rs:4534
+#: crates/ui-egui/src/properties.rs:4466
+#: crates/ui-egui/src/properties.rs:4552
+#: crates/ui-egui/src/properties.rs:4554
+#: crates/ui-egui/src/properties.rs:4559
 msgid "Demolish"
 msgstr "Снести"
 
@@ -10785,14 +10785,14 @@ msgid "Demolished"
 msgstr "Снесённые"
 
 #: crates/ui-egui/src/properties.rs:4259
-#: crates/ui-egui/src/properties.rs:4542
+#: crates/ui-egui/src/properties.rs:4567
 msgid "Demolished in this phase: shown in red here, gone from the next phase"
 msgstr ""
 
 #: crates/core/src/phasing.rs:119
-#: crates/core/src/phasing.rs:249
-#: crates/core/src/phasing.rs:256
-#: crates/core/src/phasing.rs:290
+#: crates/core/src/phasing.rs:265
+#: crates/core/src/phasing.rs:272
+#: crates/core/src/phasing.rs:306
 #: crates/core/src/site/graded.rs:83
 #: crates/ui-egui/src/phasing.rs:75
 #: crates/ui-egui/src/site/toposolid.rs:603
@@ -10899,7 +10899,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:249
 #: crates/ui-egui/src/editor/types_dialog.rs:916
-#: crates/ui-egui/src/properties.rs:10041
+#: crates/ui-egui/src/properties.rs:10066
 #: crates/ui-rune/src/family/dialogs/types.rs:316
 msgid "Descending"
 msgstr "По убыванию"
@@ -11064,7 +11064,7 @@ msgstr "Устройство"
 msgid "Device (DV): an outlet or a switch, where you click on the wall; Space turns it"
 msgstr "Устройство (DV). Укажите место розетки или выключателя на стене. Пробел поворачивает устройство"
 
-#: crates/ui-egui/src/properties.rs:6841
+#: crates/ui-egui/src/properties.rs:6866
 msgid "Devices"
 msgstr "Устройства"
 
@@ -11382,7 +11382,7 @@ msgid "Disconnected"
 msgstr "Отсоединено"
 
 #: crates/ui-egui/src/lib.rs:12157
-#: crates/ui-egui/src/properties.rs:9768
+#: crates/ui-egui/src/properties.rs:9793
 #: crates/ui-egui/src/swap.rs:62
 #: crates/ui-rune/src/ui/swap.rs:31
 msgid "Dismiss"
@@ -11457,7 +11457,7 @@ msgid "Distribution Board"
 msgstr "Распределительный щит"
 
 #: crates/core/src/panel_schedule.rs:352
-#: crates/ui-egui/src/properties.rs:6678
+#: crates/ui-egui/src/properties.rs:6703
 msgid "Distribution System"
 msgstr "Система распределения"
 
@@ -11551,7 +11551,7 @@ msgstr "Готово."
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
 #: crates/ui-egui/src/curtain.rs:730
-#: crates/ui-egui/src/properties.rs:4931
+#: crates/ui-egui/src/properties.rs:4956
 #: crates/ui-egui/src/view_house.rs:1114
 msgid "Door"
 msgstr "Дверь"
@@ -11654,11 +11654,11 @@ msgstr "Пунктирная"
 msgid "Double Door"
 msgstr "Двустворчатая дверь"
 
-#: crates/core/src/model.rs:8665
+#: crates/core/src/model.rs:8747
 msgid "Double Sliding"
 msgstr "Двустворчатая раздвижная"
 
-#: crates/core/src/model.rs:8663
+#: crates/core/src/model.rs:8745
 msgid "Double Swing"
 msgstr "Двустворчатая распашная"
 
@@ -11668,7 +11668,7 @@ msgstr "Двойной щелчок по названию вкладки даё�
 
 #: crates/ui-egui/src/graphics.rs:1421
 #: crates/ui-egui/src/linestyles/creator.rs:196
-#: crates/ui-egui/src/properties.rs:7987
+#: crates/ui-egui/src/properties.rs:8012
 msgid "Down"
 msgstr "Вниз"
 
@@ -11717,8 +11717,8 @@ msgstr "Условная"
 #: crates/core/src/commands.rs:3882
 #: crates/ui-egui/src/lib.rs:3987
 #: crates/ui-egui/src/lib.rs:9252
-#: crates/ui-egui/src/properties.rs:5255
-#: crates/ui-egui/src/properties.rs:5261
+#: crates/ui-egui/src/properties.rs:5280
+#: crates/ui-egui/src/properties.rs:5286
 msgid "Drafting View"
 msgstr ""
 
@@ -11726,7 +11726,7 @@ msgstr ""
 msgid "Drafting View `{}` made: draw in it, and place it on a sheet"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5275
+#: crates/ui-egui/src/properties.rs:5300
 msgid "Drafting View:"
 msgstr ""
 
@@ -11783,7 +11783,7 @@ msgstr ""
 msgid "Drag along the line to move where the jog starts."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8002
+#: crates/ui-egui/src/properties.rs:8027
 msgid "Drag to Reorder"
 msgstr ""
 
@@ -11877,7 +11877,7 @@ msgstr ""
 msgid "Draw a property line first: Site > Property Line."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4671
+#: crates/ui-egui/src/properties.rs:4696
 msgid "Draw a slope arrow"
 msgstr "Начертить стрелку уклона"
 
@@ -11905,7 +11905,7 @@ msgstr "Строить лестницу сверху вниз от точки в
 msgid "Draw in"
 msgstr "Создавать в"
 
-#: crates/ui-egui/src/properties.rs:5403
+#: crates/ui-egui/src/properties.rs:5428
 msgid "Draw in Front of Lines"
 msgstr "Рисовать поверх линий"
 
@@ -12308,7 +12308,7 @@ msgstr "Толщина пера на бумаге в миллиметрах дл
 msgid "Each pipe material and class, with its nominal sizes and their inside and outside diameters, and how rough or flexible it is."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10229
+#: crates/ui-egui/src/properties.rs:10254
 msgid "Each revision has a column, headed by its description or its date. The heading above stands over them all."
 msgstr ""
 
@@ -12383,7 +12383,7 @@ msgstr "Заземлитель (EG). Укажите место стержня, �
 msgid "Earthing Electrodes"
 msgstr "Заземлители"
 
-#: crates/core/src/model.rs:5416
+#: crates/core/src/model.rs:5498
 #: crates/ui-egui/src/canvas.rs:3247
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:794
@@ -12410,7 +12410,7 @@ msgstr "Обозначение востока и запада"
 msgid "East, north (mm)"
 msgstr "Восток, север (мм)"
 
-#: crates/ui-egui/src/properties.rs:5984
+#: crates/ui-egui/src/properties.rs:6009
 msgid "Eave height is unchanged."
 msgstr "Высота карниза не изменится."
 
@@ -12418,11 +12418,11 @@ msgstr "Высота карниза не изменится."
 msgid "Eaves"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5986
+#: crates/ui-egui/src/properties.rs:6011
 msgid "Eaves move down {}."
 msgstr "Карниз опустится на {}."
 
-#: crates/ui-egui/src/properties.rs:5986
+#: crates/ui-egui/src/properties.rs:6011
 msgid "Eaves move up {}."
 msgstr "Карнизы поднимаются на {}."
 
@@ -12573,15 +12573,15 @@ msgstr "Открыть вложенное семейство поверх тек
 msgid "Edit Family: this shared nested family isn't loaded in the project on its own; edit it from its host's family"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5745
-#: crates/ui-egui/src/properties.rs:7576
+#: crates/ui-egui/src/properties.rs:5770
+#: crates/ui-egui/src/properties.rs:7601
 msgid "Edit Framing Type"
 msgstr "Изменить тип каркаса"
 
 #: crates/ui-egui/src/graphicsched.rs:66
 #: crates/ui-egui/src/properties.rs:3770
 #: crates/ui-egui/src/properties.rs:3778
-#: crates/ui-egui/src/properties.rs:7229
+#: crates/ui-egui/src/properties.rs:7254
 msgid "Edit Graphic Schedule…"
 msgstr ""
 
@@ -12898,9 +12898,9 @@ msgstr "Изменить тип"
 #: crates/ui-egui/src/graphics.rs:823
 #: crates/ui-egui/src/graphics.rs:838
 #: crates/ui-egui/src/graphics.rs:863
-#: crates/ui-egui/src/properties.rs:5509
-#: crates/ui-egui/src/properties.rs:5514
-#: crates/ui-egui/src/properties.rs:7275
+#: crates/ui-egui/src/properties.rs:5534
+#: crates/ui-egui/src/properties.rs:5539
+#: crates/ui-egui/src/properties.rs:7300
 #: crates/ui-egui/src/pyaddins.rs:633
 #: crates/ui-egui/src/templates.rs:684
 msgid "Edit {}"
@@ -12948,13 +12948,13 @@ msgstr "Редактор"
 #: crates/ui-egui/src/graphics.rs:804
 #: crates/ui-egui/src/graphics.rs:822
 #: crates/ui-egui/src/graphics.rs:862
-#: crates/ui-egui/src/properties.rs:5508
-#: crates/ui-egui/src/properties.rs:5513
-#: crates/ui-egui/src/properties.rs:7273
-#: crates/ui-egui/src/properties.rs:7410
-#: crates/ui-egui/src/properties.rs:7529
-#: crates/ui-egui/src/properties.rs:7538
-#: crates/ui-egui/src/properties.rs:7547
+#: crates/ui-egui/src/properties.rs:5533
+#: crates/ui-egui/src/properties.rs:5538
+#: crates/ui-egui/src/properties.rs:7298
+#: crates/ui-egui/src/properties.rs:7435
+#: crates/ui-egui/src/properties.rs:7554
+#: crates/ui-egui/src/properties.rs:7563
+#: crates/ui-egui/src/properties.rs:7572
 #: crates/ui-egui/src/revisions/numbering.rs:192
 #: crates/ui-egui/src/templates.rs:686
 #: crates/ui-egui/src/underlay.rs:325
@@ -12965,7 +12965,7 @@ msgstr "Редактор"
 msgid "Edit…"
 msgstr "Изменить…"
 
-#: crates/ui-egui/src/properties.rs:5981
+#: crates/ui-egui/src/properties.rs:6006
 msgid "Effective pitches: {} → {}"
 msgstr "Итоговые уклоны: {} → {}"
 
@@ -13057,7 +13057,7 @@ msgstr ""
 #: crates/ui-egui/src/family_browser.rs:34
 #: crates/ui-egui/src/lib.rs:9260
 #: crates/ui-egui/src/lib.rs:11408
-#: crates/ui-egui/src/properties.rs:9270
+#: crates/ui-egui/src/properties.rs:9295
 #: crates/ui-egui/src/site/surface.rs:22
 #: crates/ui-egui/src/underlay.rs:387
 #: crates/ui-rune/src/views.rs:532
@@ -13178,7 +13178,7 @@ msgstr ""
 msgid "End"
 msgstr "Конец"
 
-#: crates/ui-egui/src/properties.rs:4732
+#: crates/ui-egui/src/properties.rs:4757
 msgid "End Along"
 msgstr "Конец по длине"
 
@@ -13205,7 +13205,7 @@ msgstr ""
 msgid "End Cut is for a board up a gable edge"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4733
+#: crates/ui-egui/src/properties.rs:4758
 msgid "End Height"
 msgstr "Высота в конце"
 
@@ -13299,7 +13299,7 @@ msgstr ""
 msgid "Enter a length above 0."
 msgstr "Введите длину больше нуля."
 
-#: crates/ui-egui/src/properties.rs:4751
+#: crates/ui-egui/src/properties.rs:4776
 msgid "Enter a length in the project's units."
 msgstr "Введите длину в единицах проекта."
 
@@ -13464,7 +13464,7 @@ msgstr "Все наборы для печати уже добавлены во �
 msgid "Every shortcut can be changed later, one by one"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5961
+#: crates/ui-egui/src/properties.rs:5986
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Новый уклон применяется ко всем рёбрам, задающим уклон. Настройки вертикальных рёбер сохраняются."
 
@@ -13500,7 +13500,7 @@ msgstr "Все виды уже размещены на листах."
 msgid "Every view of the print set, a page each"
 msgstr "Каждый вид набора для печати на отдельной странице"
 
-#: crates/ui-egui/src/properties.rs:9301
+#: crates/ui-egui/src/properties.rs:9326
 msgid "Everything"
 msgstr ""
 
@@ -13799,7 +13799,7 @@ msgstr "Удлинить в конце"
 msgid "Extend at the start"
 msgstr "Удлинить в начале"
 
-#: crates/ui-egui/src/properties.rs:4844
+#: crates/ui-egui/src/properties.rs:4869
 #: crates/ui-egui/src/sketch.rs:2578
 msgid "Extend into wall (to core)"
 msgstr "Продлить в стену до сердцевины"
@@ -13813,8 +13813,8 @@ msgstr "Границы"
 #: crates/ui-egui/src/orbit/reveals.rs:467
 #: crates/ui-egui/src/orbit/sweep_edit.rs:835
 #: crates/ui-egui/src/properties.rs:414
-#: crates/ui-egui/src/properties.rs:4468
-#: crates/ui-egui/src/properties.rs:7868
+#: crates/ui-egui/src/properties.rs:4469
+#: crates/ui-egui/src/properties.rs:7893
 msgid "Exterior"
 msgstr ""
 
@@ -13823,7 +13823,7 @@ msgstr ""
 msgid "Exterior Face"
 msgstr "Наружная грань"
 
-#: crates/ui-egui/src/properties.rs:7870
+#: crates/ui-egui/src/properties.rs:7895
 msgid "Exterior Side"
 msgstr ""
 
@@ -13951,7 +13951,7 @@ msgstr "Семейства параллельных линий. Условные
 #: crates/ui-egui/src/parameters.rs:1723
 #: crates/ui-egui/src/parameters.rs:1801
 #: crates/ui-egui/src/plants.rs:849
-#: crates/ui-egui/src/properties.rs:11835
+#: crates/ui-egui/src/properties.rs:11860
 #: crates/ui-egui/src/site/landscape.rs:570
 #: crates/ui-rune/src/finder.rs:93
 msgid "Family"
@@ -14138,7 +14138,7 @@ msgstr "Футы"
 msgid "Feet and inches"
 msgstr "Футы и дюймы"
 
-#: crates/ui-egui/src/properties.rs:9546
+#: crates/ui-egui/src/properties.rs:9571
 msgid "Feet and small inches"
 msgstr ""
 
@@ -14179,24 +14179,24 @@ msgstr ""
 msgid "Few buildings are mapped inside: stations, malls, schools and museums are the likeliest."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11311
+#: crates/ui-egui/src/properties.rs:11336
 #: crates/ui-egui/src/schedgrid/exchange.rs:253
 msgid "Field"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10783
+#: crates/ui-egui/src/properties.rs:10808
 msgid "Field Formatting"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10768
+#: crates/ui-egui/src/properties.rs:10793
 msgid "Field formatting…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9201
+#: crates/ui-egui/src/properties.rs:9226
 msgid "Fields"
 msgstr "Поля"
 
-#: crates/ui-egui/src/properties.rs:10183
+#: crates/ui-egui/src/properties.rs:10208
 msgid "Fields:"
 msgstr ""
 
@@ -14241,7 +14241,7 @@ msgstr "Файлы этого типа"
 #: crates/core/src/schedule.rs:1087
 #: crates/ui-egui/src/materials.rs:977
 #: crates/ui-egui/src/properties.rs:506
-#: crates/ui-egui/src/properties.rs:10906
+#: crates/ui-egui/src/properties.rs:10931
 #: crates/ui-egui/src/site/landscape.rs:510
 msgid "Fill"
 msgstr "Заливка"
@@ -14352,7 +14352,7 @@ msgstr "Выберите две линии и задайте размер дуг
 msgid "Fills"
 msgstr "Заливки"
 
-#: crates/ui-egui/src/properties.rs:9141
+#: crates/ui-egui/src/properties.rs:9166
 msgid "Fills the project's {}."
 msgstr ""
 
@@ -14388,7 +14388,7 @@ msgid "Filter by This Value"
 msgstr ""
 
 #: crates/ui-egui/src/filter.rs:107
-#: crates/ui-egui/src/properties.rs:8803
+#: crates/ui-egui/src/properties.rs:8828
 #: crates/ui-rune/src/discipline/subset.rs:72
 #: crates/ui-rune/src/discipline/subset.rs:97
 msgid "Filter by:"
@@ -14462,7 +14462,7 @@ msgstr "Найти инструмент, вид или настройку"
 msgid "Find a tool, a view or a setting (Ctrl+K)"
 msgstr "Найти инструмент, вид или настройку (Ctrl+K)"
 
-#: crates/ui-egui/src/properties.rs:8724
+#: crates/ui-egui/src/properties.rs:8749
 msgid "Find guides from every wall and corner in the model, not only the drawing's own context and marked references"
 msgstr "Строить направляющие от всех стен и углов модели, включая элементы за пределами текущего чертежа и без отметки привязки"
 
@@ -14541,8 +14541,8 @@ msgstr "Высокий"
 #: crates/ui-egui/src/properties.rs:1980
 #: crates/ui-egui/src/properties.rs:4213
 #: crates/ui-egui/src/properties.rs:4223
-#: crates/ui-egui/src/properties.rs:4492
-#: crates/ui-egui/src/properties.rs:4502
+#: crates/ui-egui/src/properties.rs:4494
+#: crates/ui-egui/src/properties.rs:4504
 #: crates/ui-egui/src/railingtype.rs:1137
 #: crates/ui-egui/src/sketch.rs:849
 #: crates/ui-egui/src/sketch.rs:2117
@@ -14643,11 +14643,11 @@ msgstr ""
 msgid "Finish Editing View"
 msgstr ""
 
-#: crates/core/src/model.rs:1428
+#: crates/core/src/model.rs:1432
 msgid "Finish Face: Exterior"
 msgstr "Наружная грань отделки"
 
-#: crates/core/src/model.rs:1429
+#: crates/core/src/model.rs:1433
 msgid "Finish Face: Interior"
 msgstr "Внутренняя грань отделки"
 
@@ -14841,7 +14841,7 @@ msgstr ""
 msgid "Fittings"
 msgstr ""
 
-#: crates/core/src/model.rs:8667
+#: crates/core/src/model.rs:8749
 msgid "Fixed"
 msgstr "Неподвижный"
 
@@ -14876,7 +14876,7 @@ msgstr "Флажок"
 
 #: crates/ui-egui/src/properties.rs:2859
 #: crates/ui-egui/src/properties.rs:2870
-#: crates/ui-egui/src/properties.rs:4699
+#: crates/ui-egui/src/properties.rs:4724
 #: crates/ui-rune/src/props/extras.rs:310
 msgid "Flat"
 msgstr "Горизонтальный"
@@ -14910,7 +14910,7 @@ msgstr ""
 msgid "Flat paving"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4668
+#: crates/ui-egui/src/properties.rs:4693
 #: crates/ui-rune/src/props/extras.rs:304
 msgid "Flat: it has no slope arrow. Draw one from where its top stays toward where it rises."
 msgstr "Уклон не задан. Начертите стрелку от точки с неизменной отметкой верха в сторону подъёма."
@@ -14929,8 +14929,8 @@ msgstr "Разрешить размещение группы на этажах �
 msgid "Flight"
 msgstr "Марш"
 
-#: crates/ui-egui/src/properties.rs:6110
-#: crates/ui-egui/src/properties.rs:6196
+#: crates/ui-egui/src/properties.rs:6135
+#: crates/ui-egui/src/properties.rs:6221
 msgid "Flight {}"
 msgstr "Марш {}"
 
@@ -14938,8 +14938,8 @@ msgstr "Марш {}"
 msgid "Flight: the next stretch you draw slopes, at the Options Bar's slope"
 msgstr "Следующий участок — наклонный марш с уклоном, заданным на панели параметров"
 
-#: crates/ui-egui/src/properties.rs:6057
-#: crates/ui-egui/src/properties.rs:6167
+#: crates/ui-egui/src/properties.rs:6082
+#: crates/ui-egui/src/properties.rs:6192
 msgid "Flights and Landings"
 msgstr "Марши и площадки"
 
@@ -15062,7 +15062,7 @@ msgid "Flip: the profile turned over, to stand out the other side of the path"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:893
-#: crates/ui-egui/src/properties.rs:6077
+#: crates/ui-egui/src/properties.rs:6102
 msgid "Flipped"
 msgstr "Развёрнуто"
 
@@ -15138,8 +15138,8 @@ msgstr ""
 msgid "Floor Offset"
 msgstr "Смещение перекрытия"
 
-#: crates/ui-egui/src/properties.rs:5053
-#: crates/ui-egui/src/properties.rs:9271
+#: crates/ui-egui/src/properties.rs:5078
+#: crates/ui-egui/src/properties.rs:9296
 #: crates/ui-egui/src/underlay.rs:385
 #: crates/ui-rune/src/discipline/underlayset.rs:80
 msgid "Floor Plan"
@@ -15210,7 +15210,7 @@ msgstr ""
 msgid "Floor or stair"
 msgstr "Перекрытие или лестница"
 
-#: crates/ui-egui/src/properties.rs:4681
+#: crates/ui-egui/src/properties.rs:4706
 msgid "Floor slope: {}"
 msgstr "Уклон перекрытия: {}"
 
@@ -15334,7 +15334,7 @@ msgstr "Папка: открыть папку скриптов в файлово
 msgid "Folders you make, nest and drag views, sheets and schedules into, as Archicad does."
 msgstr "Создавайте папки, вкладывайте их друг в друга и перетаскивайте в них виды, листы и спецификации, как в Archicad."
 
-#: crates/core/src/model.rs:8666
+#: crates/core/src/model.rs:8748
 msgid "Folding"
 msgstr "Складная"
 
@@ -15346,7 +15346,7 @@ msgstr ""
 msgid "Folding Marks"
 msgstr "Метки сгиба"
 
-#: crates/core/src/model.rs:10294
+#: crates/core/src/model.rs:10376
 msgid "Foliage"
 msgstr ""
 
@@ -15400,7 +15400,7 @@ msgstr "Заменённые шрифты"
 msgid "Fonts the PDF doesn't hold, drawn in a stand-in: {}"
 msgstr "Шрифты, не встроенные в PDF и отображаемые с заменой: {}"
 
-#: crates/ui-egui/src/properties.rs:10061
+#: crates/ui-egui/src/properties.rs:10086
 msgid "Footer"
 msgstr ""
 
@@ -15489,7 +15489,7 @@ msgstr ""
 msgid "Format"
 msgstr "Формат"
 
-#: crates/ui-egui/src/properties.rs:9201
+#: crates/ui-egui/src/properties.rs:9226
 msgid "Formatting"
 msgstr ""
 
@@ -15516,8 +15516,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:534
 #: crates/ui-egui/src/parameters.rs:1702
 #: crates/ui-egui/src/parameters.rs:1805
-#: crates/ui-egui/src/properties.rs:9942
-#: crates/ui-egui/src/properties.rs:9980
+#: crates/ui-egui/src/properties.rs:9967
+#: crates/ui-egui/src/properties.rs:10005
 #: crates/ui-rune/src/family/dialogs/types.rs:277
 msgid "Formula"
 msgstr "Формула"
@@ -15591,7 +15591,7 @@ msgstr ""
 msgid "Frame Width"
 msgstr "Ширина рамы"
 
-#: crates/ui-egui/src/properties.rs:11550
+#: crates/ui-egui/src/properties.rs:11575
 msgid "Frame border lines"
 msgstr ""
 
@@ -15611,13 +15611,13 @@ msgstr "Исключить элемент из каркаса стены (Delete
 msgid "Frame: the selected walls, floors and roofs framed, a wall's studs, plates and headers, a floor's joists, rims and trimmers and a roof's rafters and ridge boards worked out from each"
 msgstr "Создать каркас: рассчитать стойки, обвязки и перемычки выбранных стен, балки и обрамление проёмов перекрытий, стропила и коньковые доски крыш"
 
-#: crates/ui-egui/src/properties.rs:7921
-#: crates/ui-egui/src/properties.rs:7973
+#: crates/ui-egui/src/properties.rs:7946
+#: crates/ui-egui/src/properties.rs:7998
 #: crates/ui-rune/src/ui/types.rs:132
 msgid "Framed"
 msgstr "С каркасом"
 
-#: crates/ui-egui/src/properties.rs:7593
+#: crates/ui-egui/src/properties.rs:7618
 msgid "Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None"
 msgstr "Для каркаса не задан слой. Установите флажок «С каркасом» у несущего слоя или выберите «Нет» в поле «Каркас»"
 
@@ -15625,7 +15625,7 @@ msgstr "Для каркаса не задан слой. Установите ф�
 #: crates/core/src/graphics.rs:201
 #: crates/core/src/graphics.rs:205
 #: crates/core/src/graphics.rs:215
-#: crates/ui-egui/src/properties.rs:7568
+#: crates/ui-egui/src/properties.rs:7593
 #: crates/ui-egui/src/structure.rs:140
 #: crates/ui-rune/src/props/table.rs:26
 #: crates/ui-rune/src/ui/types.rs:108
@@ -15686,7 +15686,7 @@ msgstr "Элементы каркаса"
 #: crates/ui-egui/src/framing_ui.rs:800
 #: crates/ui-egui/src/framing_ui.rs:855
 #: crates/ui-egui/src/properties.rs:2728
-#: crates/ui-egui/src/properties.rs:7324
+#: crates/ui-egui/src/properties.rs:7349
 #: crates/ui-rune/src/discipline/frame_rule.rs:40
 #: crates/ui-rune/src/discipline/frame_rule.rs:42
 #: crates/ui-rune/src/discipline/frame_rule.rs:60
@@ -15707,7 +15707,7 @@ msgstr "Правило построения каркаса"
 msgid "Framing System"
 msgstr "Каркасная система"
 
-#: crates/ui-egui/src/properties.rs:7323
+#: crates/ui-egui/src/properties.rs:7348
 #: crates/ui-rune/src/props/table.rs:108
 #: crates/ui-rune/src/ui/types.rs:262
 msgid "Framing System Type"
@@ -15829,7 +15829,7 @@ msgstr "Из параметра проекта"
 msgid "From over your shoulder: the light turns with the view"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6928
+#: crates/ui-egui/src/properties.rs:6953
 msgid "From table {}. Change it in Manage > Key Tables."
 msgstr ""
 
@@ -15911,7 +15911,7 @@ msgstr "Во весь экран {}"
 #: crates/core/src/takeoff.rs:321
 #: crates/ui-egui/src/properties.rs:4192
 #: crates/ui-egui/src/properties.rs:4459
-#: crates/ui-egui/src/properties.rs:7940
+#: crates/ui-egui/src/properties.rs:7965
 #: crates/ui-rune/src/ui/types.rs:129
 msgid "Function"
 msgstr "Назначение"
@@ -16179,7 +16179,7 @@ msgstr ""
 msgid "Gradient"
 msgstr "Градиент"
 
-#: crates/ui-egui/src/properties.rs:10090
+#: crates/ui-egui/src/properties.rs:10115
 msgid "Grand totals"
 msgstr ""
 
@@ -16283,13 +16283,13 @@ msgid "Graphics follow parent view {}"
 msgstr "Настройки графики задаёт исходный вид {}"
 
 #: crates/core/src/fills.rs:411
-#: crates/core/src/model.rs:10319
-#: crates/core/src/model.rs:10449
+#: crates/core/src/model.rs:10401
+#: crates/core/src/model.rs:10531
 msgid "Grass"
 msgstr "Трава"
 
-#: crates/core/src/model.rs:10321
-#: crates/core/src/model.rs:10450
+#: crates/core/src/model.rs:10403
+#: crates/core/src/model.rs:10532
 msgid "Gravel"
 msgstr "Гравий"
 
@@ -16372,7 +16372,7 @@ msgid "Grid settings…"
 msgstr "Параметры сетки…"
 
 #: crates/ui-egui/src/footer.rs:525
-#: crates/ui-egui/src/properties.rs:8741
+#: crates/ui-egui/src/properties.rs:8766
 #: crates/ui-rune/src/messages.rs:166
 msgid "Grid snapping"
 msgstr "Привязка к сетке"
@@ -16543,18 +16543,18 @@ msgstr "Гостям разрешено редактирование"
 msgid "Guests without an AI key may use mine"
 msgstr "Разрешить гостям без ключа ИИ использовать мой"
 
-#: crates/ui-egui/src/properties.rs:8709
+#: crates/ui-egui/src/properties.rs:8734
 msgid "Guide style"
 msgstr "Стиль направляющих"
 
 #: crates/ui-egui/src/editor.rs:1230
-#: crates/ui-egui/src/properties.rs:8719
+#: crates/ui-egui/src/properties.rs:8744
 #: crates/ui-rune/src/messages.rs:168
 msgid "Guides from grids"
 msgstr "Направляющие от осей"
 
 #: crates/ui-egui/src/editor.rs:1232
-#: crates/ui-egui/src/properties.rs:8723
+#: crates/ui-egui/src/properties.rs:8748
 #: crates/ui-rune/src/messages.rs:169
 msgid "Guides from the whole model"
 msgstr "Направляющие по всей модели"
@@ -16564,10 +16564,10 @@ msgstr "Направляющие по всей модели"
 msgid "Gutters"
 msgstr ""
 
-#: crates/core/src/model.rs:10283
-#: crates/core/src/model.rs:10412
-#: crates/core/src/model.rs:10414
-#: crates/core/src/model.rs:10425
+#: crates/core/src/model.rs:10365
+#: crates/core/src/model.rs:10494
+#: crates/core/src/model.rs:10496
+#: crates/core/src/model.rs:10507
 msgid "Gypsum board"
 msgstr "Гипсокартон"
 
@@ -16752,7 +16752,7 @@ msgstr "Высота изголовья"
 #: crates/ui-egui/src/framing_diagram.rs:38
 #: crates/ui-egui/src/framing_diagram.rs:210
 #: crates/ui-egui/src/framing_members.rs:94
-#: crates/ui-egui/src/properties.rs:10059
+#: crates/ui-egui/src/properties.rs:10084
 msgid "Header"
 msgstr "Перемычка"
 
@@ -16784,13 +16784,13 @@ msgstr "Заголовок:"
 msgid "Headers"
 msgstr "Перемычки"
 
-#: crates/ui-egui/src/properties.rs:9922
-#: crates/ui-egui/src/properties.rs:10216
+#: crates/ui-egui/src/properties.rs:9947
+#: crates/ui-egui/src/properties.rs:10241
 #: crates/ui-egui/src/schedgrid.rs:1318
 msgid "Heading"
 msgstr "Заголовок"
 
-#: crates/ui-egui/src/properties.rs:10251
+#: crates/ui-egui/src/properties.rs:10276
 #: crates/ui-egui/src/schedgrid/groups.rs:133
 msgid "Heading Above"
 msgstr ""
@@ -16813,15 +16813,15 @@ msgstr "Семейство обозначения (конечный маркер
 msgid "Heading Family (Start Marker)"
 msgstr "Семейство обозначения (начальный маркер)"
 
-#: crates/ui-egui/src/properties.rs:10324
+#: crates/ui-egui/src/properties.rs:10349
 msgid "Heading Text Type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10526
+#: crates/ui-egui/src/properties.rs:10551
 msgid "Heading alignment"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10404
+#: crates/ui-egui/src/properties.rs:10429
 msgid "Heading case"
 msgstr ""
 
@@ -16829,11 +16829,11 @@ msgstr ""
 msgid "Heading of the column that says: {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10262
+#: crates/ui-egui/src/properties.rs:10287
 msgid "Heading orientation"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10554
+#: crates/ui-egui/src/properties.rs:10579
 msgid "Heading vertical alignment"
 msgstr ""
 
@@ -16881,7 +16881,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1161
 #: crates/ui-egui/src/properties.rs:1167
 #: crates/ui-egui/src/properties.rs:1174
-#: crates/ui-egui/src/properties.rs:7551
+#: crates/ui-egui/src/properties.rs:7576
 #: crates/ui-egui/src/railingtype.rs:1487
 #: crates/ui-egui/src/site/flat.rs:131
 #: crates/ui-egui/src/site/flat.rs:525
@@ -16964,7 +16964,7 @@ msgstr ""
 msgid "Height:"
 msgstr "Высота:"
 
-#: crates/ui-egui/src/properties.rs:6021
+#: crates/ui-egui/src/properties.rs:6046
 msgid "Held by Dimensions"
 msgstr "Зафиксировано размерами"
 
@@ -17012,8 +17012,8 @@ msgstr "В режимах скрытых линий и каркаса рёбра
 msgid "Hidden Lines"
 msgstr "Невидимые линии"
 
-#: crates/ui-egui/src/properties.rs:10638
-#: crates/ui-egui/src/properties.rs:10641
+#: crates/ui-egui/src/properties.rs:10663
+#: crates/ui-egui/src/properties.rs:10666
 msgid "Hidden field"
 msgstr ""
 
@@ -17078,7 +17078,7 @@ msgstr "Скрыть аннотации"
 msgid "Hide refused"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9512
+#: crates/ui-egui/src/properties.rs:9537
 msgid "Hide units"
 msgstr ""
 
@@ -17209,7 +17209,7 @@ msgstr ""
 msgid "Horizontal mullions"
 msgstr "Горизонтальные импосты"
 
-#: crates/ui-egui/src/properties.rs:11081
+#: crates/ui-egui/src/properties.rs:11106
 msgid "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."
 msgstr ""
 
@@ -17234,7 +17234,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9770
 #: crates/ui-egui/src/properties.rs:586
 #: crates/ui-egui/src/properties.rs:595
-#: crates/ui-egui/src/properties.rs:11835
+#: crates/ui-egui/src/properties.rs:11860
 #: crates/ui-rune/src/app/cowork.rs:130
 #: crates/ui-rune/src/discipline/framing_system.rs:245
 #: crates/ui-rune/src/family/props/form.rs:145
@@ -17440,11 +17440,11 @@ msgstr ""
 msgid "How many bars, how thick and how far apart is yours to say; a field left empty is not used. A spacing is the most between bars."
 msgstr "Задайте число, диаметр и шаг стержней. Пустые поля не учитываются. Шаг задаёт максимальное расстояние между стержнями."
 
-#: crates/ui-egui/src/properties.rs:7065
+#: crates/ui-egui/src/properties.rs:7090
 msgid "How many blocks of rows stand side by side, each under the headings."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10064
+#: crates/ui-egui/src/properties.rs:10089
 msgid "How many elements the group has, after its name."
 msgstr ""
 
@@ -17465,11 +17465,11 @@ msgstr "Число фаз и проводов (фазных и нейтраль�
 msgid "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million, on the graphics card or the processor"
 msgstr "Число точек индексированных сканов на неподвижном 3D-виде. В автоматическом режиме — 10 миллионов и на видеокарте, и на процессоре"
 
-#: crates/ui-egui/src/properties.rs:6325
+#: crates/ui-egui/src/properties.rs:6350
 msgid "How many treads of the flight on each side the winders run into, so that none comes to a point; 0 fans them round the corner"
 msgstr "На сколько ступеней забежная часть заходит в марш с каждой стороны, чтобы избежать сужения ступеней до точки. При 0 ступени расходятся веером от угла"
 
-#: crates/ui-egui/src/properties.rs:6310
+#: crates/ui-egui/src/properties.rs:6335
 msgid "How many winder treads the turn is made of; 0 turns on a landing"
 msgstr "Число забежных ступеней на повороте. При 0 поворот выполняется на площадке"
 
@@ -17517,7 +17517,7 @@ msgstr "Отображение лестниц на своём, нижнем и �
 msgid "How steep the ground is"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6130
+#: crates/ui-egui/src/properties.rs:6155
 msgid "How steep this flight is. On a ramp drawn along a line, type it in any of the three: the flight grows or shrinks to climb what it did"
 msgstr "Крутизна марша. Для прямого пандуса задайте уклон в любом из трёх форматов. Длина марша изменится с сохранением высоты подъёма"
 
@@ -17569,7 +17569,7 @@ msgstr ""
 msgid "How to contribute"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6341
+#: crates/ui-egui/src/properties.rs:6366
 msgid "How wide the run after this landing is; empty for as wide as the run before"
 msgstr "Ширина марша после площадки. Оставьте поле пустым для сохранения ширины предыдущего марша"
 
@@ -17586,7 +17586,7 @@ msgstr "Ширина центрального косоура. Укажите 0, 
 msgid "How wide the strip across each step is. 0 for none."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6206
+#: crates/ui-egui/src/properties.rs:6231
 msgid "How wide this flight or landing is; empty for as wide as the stair"
 msgstr "Ширина марша или площадки. Оставьте поле пустым, чтобы использовать ширину лестницы"
 
@@ -18076,8 +18076,8 @@ msgid "In plans, elevations and sections"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager/rows.rs:374
-#: crates/ui-egui/src/properties.rs:9171
-#: crates/ui-egui/src/properties.rs:9619
+#: crates/ui-egui/src/properties.rs:9196
+#: crates/ui-egui/src/properties.rs:9644
 msgid "In project"
 msgstr ""
 
@@ -18262,11 +18262,11 @@ msgstr ""
 msgid "Insert Field"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7905
+#: crates/ui-egui/src/properties.rs:7930
 msgid "Insert Layer"
 msgstr "Вставить слой"
 
-#: crates/ui-egui/src/properties.rs:8127
+#: crates/ui-egui/src/properties.rs:8152
 msgid "Insert Layer Here"
 msgstr ""
 
@@ -18430,12 +18430,12 @@ msgstr "Сначала удалите размещённые в семейств
 #: crates/core/src/graphics.rs:291
 #: crates/core/src/import.rs:2272
 #: crates/ui-egui/src/draw.rs:969
-#: crates/ui-egui/src/properties.rs:7419
+#: crates/ui-egui/src/properties.rs:7444
 msgid "Insulation"
 msgstr "Изоляция"
 
 #: crates/core/src/schedule.rs:1036
-#: crates/ui-egui/src/properties.rs:7422
+#: crates/ui-egui/src/properties.rs:7447
 msgid "Insulation Material"
 msgstr ""
 
@@ -18479,8 +18479,8 @@ msgstr "Масштаб интерфейса"
 
 #: crates/ui-egui/src/orbit/reveals.rs:467
 #: crates/ui-egui/src/orbit/sweep_edit.rs:835
-#: crates/ui-egui/src/properties.rs:4583
-#: crates/ui-egui/src/properties.rs:7869
+#: crates/ui-egui/src/properties.rs:4608
+#: crates/ui-egui/src/properties.rs:7894
 msgid "Interior"
 msgstr ""
 
@@ -18489,7 +18489,7 @@ msgstr ""
 msgid "Interior Face"
 msgstr "Внутренняя грань"
 
-#: crates/ui-egui/src/properties.rs:7871
+#: crates/ui-egui/src/properties.rs:7896
 msgid "Interior Side"
 msgstr ""
 
@@ -18540,7 +18540,7 @@ msgid "Intersection"
 msgstr "Пересечение"
 
 #: crates/ui-egui/src/materials.rs:818
-#: crates/ui-egui/src/properties.rs:7507
+#: crates/ui-egui/src/properties.rs:7532
 msgid "Intersection Priority"
 msgstr ""
 
@@ -18752,7 +18752,7 @@ msgstr "Для смещения укажите расстояние и выбе�
 msgid "It changes the project's settings or library too."
 msgstr "Также изменятся настройки или библиотека проекта."
 
-#: crates/ui-egui/src/properties.rs:6077
+#: crates/ui-egui/src/properties.rs:6102
 msgid "It climbs the other way: its top where its foot was drawn"
 msgstr "Изменить направление подъёма. Верх окажется на месте начала марша"
 
@@ -18765,7 +18765,7 @@ msgstr "Элемент удаляется из черновика семейст
 msgid "It goes up by one each time the file is saved, so a project can tell when it is out of date."
 msgstr "При каждом сохранении файла номер увеличивается на единицу. Так проект определяет, устарели ли данные."
 
-#: crates/ui-egui/src/properties.rs:11847
+#: crates/ui-egui/src/properties.rs:11872
 msgid "It goes with its host: move the host, or change the instance in its family."
 msgstr ""
 
@@ -18846,7 +18846,7 @@ msgstr "Курсив"
 msgid "Italic (Ctrl+I)"
 msgstr "Курсив (Ctrl+I)"
 
-#: crates/ui-egui/src/properties.rs:10086
+#: crates/ui-egui/src/properties.rs:10111
 msgid "Itemize every instance"
 msgstr "Для каждого экземпляра"
 
@@ -18859,7 +18859,7 @@ msgstr ""
 msgid "Items, one in a line:"
 msgstr "По одному элементу в строке:"
 
-#: crates/ui-egui/src/properties.rs:8533
+#: crates/ui-egui/src/properties.rs:8558
 msgid "Its 3D model and plan symbol; OK or Apply keeps them"
 msgstr ""
 
@@ -18886,7 +18886,7 @@ msgstr ""
 msgid "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match"
 msgstr "Файл использует геодезические координаты площадки. Положение и поворот определяются активным местоположением."
 
-#: crates/ui-egui/src/properties.rs:5552
+#: crates/ui-egui/src/properties.rs:5577
 msgid "Its family has no flip arrow for this way."
 msgstr ""
 
@@ -19166,7 +19166,7 @@ msgstr "Храните словари на общем диске или в ре�
 msgid "Keep full detail (index beside the project)"
 msgstr "Сохранить все точки (индекс рядом с проектом)"
 
-#: crates/ui-egui/src/properties.rs:5956
+#: crates/ui-egui/src/properties.rs:5981
 msgid "Keep individual edge pitches"
 msgstr "Сохранить уклоны отдельных рёбер"
 
@@ -19291,7 +19291,7 @@ msgstr ""
 msgid "Keynote Group"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9085
+#: crates/ui-egui/src/properties.rs:9110
 msgid "Keynote Legend"
 msgstr ""
 
@@ -19499,13 +19499,13 @@ msgstr ""
 msgid "Landing"
 msgstr "Площадка"
 
-#: crates/ui-egui/src/properties.rs:6356
+#: crates/ui-egui/src/properties.rs:6381
 #: crates/ui-rune/src/messages.rs:194
 msgid "Landing Length"
 msgstr "Длина площадки"
 
-#: crates/ui-egui/src/properties.rs:6107
-#: crates/ui-egui/src/properties.rs:6193
+#: crates/ui-egui/src/properties.rs:6132
+#: crates/ui-egui/src/properties.rs:6218
 msgid "Landing {}"
 msgstr "Площадка {}"
 
@@ -19527,7 +19527,7 @@ msgstr "Следующий участок — площадка заданной 
 msgid "Landings"
 msgstr "Площадки"
 
-#: crates/ui-egui/src/properties.rs:6244
+#: crates/ui-egui/src/properties.rs:6269
 msgid "Landings and Turns"
 msgstr "Площадки и повороты"
 
@@ -19630,7 +19630,7 @@ msgstr ""
 msgid "Layer {}"
 msgstr "Слой {}"
 
-#: crates/ui-egui/src/properties.rs:7895
+#: crates/ui-egui/src/properties.rs:7920
 #: crates/ui-egui/src/site/flat.rs:484
 #: crates/ui-egui/src/site/toposolid.rs:447
 #: crates/ui-rune/src/messages.rs:196
@@ -19663,7 +19663,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/groups.rs:585
 #: crates/ui-egui/src/framing_diagram.rs:50
 #: crates/ui-egui/src/properties.rs:2474
-#: crates/ui-egui/src/properties.rs:7528
+#: crates/ui-egui/src/properties.rs:7553
 #: crates/ui-egui/src/settings.rs:998
 #: crates/ui-egui/src/welcome.rs:56
 msgid "Layout"
@@ -19816,8 +19816,8 @@ msgstr ""
 msgid "Left and right are as you walk up. An open side's stringer is cut under the treads, which run out over it. A stair can have the two the other way round: Swap Stringer Sides in its properties."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11559
-#: crates/ui-egui/src/properties.rs:11585
+#: crates/ui-egui/src/properties.rs:11584
+#: crates/ui-egui/src/properties.rs:11610
 msgid "Left line"
 msgstr ""
 
@@ -19847,7 +19847,7 @@ msgstr "Пропущено: {}."
 msgid "Left view"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10467
+#: crates/ui-egui/src/properties.rs:10492
 msgid "Left, centre or right for this column's cells. Use schedule setting follows the Cells alignment in Appearance."
 msgstr ""
 
@@ -19906,7 +19906,7 @@ msgstr "Разрешить использование ключа ИИ?"
 #: crates/ui-egui/src/orbit/sweep_edit.rs:810
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:49
-#: crates/ui-egui/src/properties.rs:6119
+#: crates/ui-egui/src/properties.rs:6144
 #: crates/ui-egui/src/site/limits.rs:429
 #: crates/ui-egui/src/steel.rs:193
 #: crates/ui-rune/src/discipline/framing_system.rs:148
@@ -19914,7 +19914,7 @@ msgstr "Разрешить использование ключа ИИ?"
 msgid "Length"
 msgstr "Длина"
 
-#: crates/ui-egui/src/properties.rs:8729
+#: crates/ui-egui/src/properties.rs:8754
 msgid "Length step"
 msgstr ""
 
@@ -20000,15 +20000,15 @@ msgstr ""
 msgid "Letters Left Out"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10437
+#: crates/ui-egui/src/properties.rs:10462
 msgid "Letters this column's cells as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Cells > Case in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10405
+#: crates/ui-egui/src/properties.rs:10430
 msgid "Letters this column's heading as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Heading > Case in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11204
+#: crates/ui-egui/src/properties.rs:11229
 msgid "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering."
 msgstr ""
 
@@ -20212,7 +20212,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:2171
 #: crates/ui-egui/src/linestyles.rs:512
 #: crates/ui-egui/src/linestyles.rs:537
-#: crates/ui-egui/src/properties.rs:11505
+#: crates/ui-egui/src/properties.rs:11530
 #: crates/ui-egui/src/sketch.rs:2552
 #: crates/ui-rune/src/messages.rs:202
 msgid "Line Style"
@@ -20413,7 +20413,7 @@ msgstr "Связать модель (LK). Показать файл BIMCraft и�
 msgid "Link PDF…"
 msgstr "Связать PDF…"
 
-#: crates/ui-egui/src/properties.rs:8521
+#: crates/ui-egui/src/properties.rs:8546
 msgid "Link Plant…"
 msgstr ""
 
@@ -20451,7 +20451,7 @@ msgstr "Связывание с «{}»"
 
 #: crates/ui-egui/src/notes.rs:869
 #: crates/ui-egui/src/panelsched.rs:229
-#: crates/ui-egui/src/properties.rs:9300
+#: crates/ui-egui/src/properties.rs:9325
 msgid "List"
 msgstr "Список"
 
@@ -20502,7 +20502,7 @@ msgid "Live session"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:289
-#: crates/ui-egui/src/properties.rs:6839
+#: crates/ui-egui/src/properties.rs:6864
 msgid "Load"
 msgstr "Нагрузка"
 
@@ -20966,7 +20966,7 @@ msgstr ""
 msgid "Lowest contour at"
 msgstr ""
 
-#: crates/core/src/model.rs:10341
+#: crates/core/src/model.rs:10423
 msgid "MDF"
 msgstr "МДФ"
 
@@ -21045,8 +21045,8 @@ msgid "Main spacing Y"
 msgstr "Основной шаг по Y"
 
 #: crates/core/src/panel_schedule.rs:368
-#: crates/ui-egui/src/properties.rs:6684
-#: crates/ui-egui/src/properties.rs:6692
+#: crates/ui-egui/src/properties.rs:6709
+#: crates/ui-egui/src/properties.rs:6717
 msgid "Mains"
 msgstr "Ввод"
 
@@ -21193,7 +21193,7 @@ msgstr "Создать ведомость и сводку расхода ста�
 msgid "Make this family adaptive"
 msgstr "Сделать семейство адаптивным"
 
-#: crates/ui-egui/src/properties.rs:9163
+#: crates/ui-egui/src/properties.rs:9188
 msgid "Makes these schedules:"
 msgstr ""
 
@@ -21270,7 +21270,7 @@ msgstr "Фрагменты карты пока не загружены"
 msgid "Map {}"
 msgstr "Сопоставить «{}»"
 
-#: crates/core/src/model.rs:10352
+#: crates/core/src/model.rs:10434
 msgid "Marble"
 msgstr "Мрамор"
 
@@ -21283,7 +21283,7 @@ msgid "Margin"
 msgstr "Поле"
 
 #: crates/core/src/materials.rs:22
-#: crates/core/src/model.rs:4281
+#: crates/core/src/model.rs:4363
 #: crates/core/src/schedule.rs:1943
 #: crates/core/src/type_mark.rs:22
 #: crates/ui-egui/src/orbit/fascias.rs:611
@@ -21321,7 +21321,7 @@ msgid "Mark as Spare"
 msgstr "Отметить как резерв"
 
 #: crates/ui-egui/src/editor.rs:1231
-#: crates/ui-egui/src/properties.rs:8721
+#: crates/ui-egui/src/properties.rs:8746
 msgid "Mark on hover (0.45 s)"
 msgstr "Отметить при наведении (0,45 с)"
 
@@ -21459,9 +21459,9 @@ msgstr "Свойства скопированы. Тип «{}» применён 
 #: crates/ui-egui/src/properties.rs:2764
 #: crates/ui-egui/src/properties.rs:4193
 #: crates/ui-egui/src/properties.rs:4460
-#: crates/ui-egui/src/properties.rs:7500
-#: crates/ui-egui/src/properties.rs:7504
-#: crates/ui-egui/src/properties.rs:7940
+#: crates/ui-egui/src/properties.rs:7525
+#: crates/ui-egui/src/properties.rs:7529
+#: crates/ui-egui/src/properties.rs:7965
 #: crates/ui-egui/src/railingtype.rs:455
 #: crates/ui-egui/src/railingtype.rs:740
 #: crates/ui-egui/src/railingtype.rs:776
@@ -21552,7 +21552,7 @@ msgstr "Сводка материалов"
 #: crates/ui-egui/src/adaptive_editor.rs:569
 #: crates/ui-egui/src/editor/extrusion.rs:416
 #: crates/ui-egui/src/editor/sketch.rs:2712
-#: crates/ui-egui/src/properties.rs:7351
+#: crates/ui-egui/src/properties.rs:7376
 #: crates/ui-rune/src/props/table.rs:127
 msgid "Materials and Finishes"
 msgstr "Материалы и отделка"
@@ -21589,8 +21589,8 @@ msgstr ""
 msgid "Max"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6700
-#: crates/ui-egui/src/properties.rs:6708
+#: crates/ui-egui/src/properties.rs:6725
+#: crates/ui-egui/src/properties.rs:6733
 msgid "Max #1 Pole Breakers"
 msgstr "Макс. число однополюсных автоматов"
 
@@ -21688,7 +21688,7 @@ msgstr "Определение габаритов скана"
 #: crates/core/src/codes.rs:89
 #: crates/core/src/family.rs:624
 #: crates/ui-egui/src/editor/connectors.rs:288
-#: crates/ui-egui/src/properties.rs:7416
+#: crates/ui-egui/src/properties.rs:7441
 msgid "Mechanical"
 msgstr "Механика"
 
@@ -21736,8 +21736,8 @@ msgstr "Элементов: {}"
 #: crates/ui-egui/src/properties.rs:1979
 #: crates/ui-egui/src/properties.rs:4212
 #: crates/ui-egui/src/properties.rs:4222
-#: crates/ui-egui/src/properties.rs:4491
-#: crates/ui-egui/src/properties.rs:4501
+#: crates/ui-egui/src/properties.rs:4493
+#: crates/ui-egui/src/properties.rs:4503
 msgid "Membrane"
 msgstr "Мембрана"
 
@@ -22521,7 +22521,7 @@ msgstr ""
 msgid "More Tags: tag a layer's material or a framing member, or call out the members a line crosses"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5144
+#: crates/ui-egui/src/properties.rs:5169
 msgid "More Types…"
 msgstr ""
 
@@ -22591,7 +22591,7 @@ msgstr "Переместить адаптивную точку"
 #: crates/ui-egui/src/editor/edit_label.rs:543
 #: crates/ui-egui/src/editor/types_dialog.rs:909
 #: crates/ui-egui/src/project_templates.rs:332
-#: crates/ui-egui/src/properties.rs:9906
+#: crates/ui-egui/src/properties.rs:9931
 #: crates/ui-egui/src/revisions.rs:405
 #: crates/ui-egui/src/routing.rs:638
 #: crates/ui-rune/src/family/dialogs/types.rs:314
@@ -22641,7 +22641,7 @@ msgstr "Переместить подложку: укажите новое по�
 #: crates/ui-egui/src/editor/edit_label.rs:536
 #: crates/ui-egui/src/editor/types_dialog.rs:906
 #: crates/ui-egui/src/project_templates.rs:332
-#: crates/ui-egui/src/properties.rs:9898
+#: crates/ui-egui/src/properties.rs:9923
 #: crates/ui-egui/src/revisions.rs:405
 #: crates/ui-egui/src/routing.rs:634
 #: crates/ui-egui/src/tagtypes.rs:221
@@ -22652,17 +22652,17 @@ msgid "Move Up"
 msgstr "Вверх"
 
 #: crates/ui-egui/src/codes.rs:989
-#: crates/ui-egui/src/properties.rs:7876
+#: crates/ui-egui/src/properties.rs:7901
 msgid "Move down"
 msgstr "Переместить вниз"
 
 #: crates/ui-egui/src/properties.rs:4270
-#: crates/ui-egui/src/properties.rs:4553
+#: crates/ui-egui/src/properties.rs:4578
 msgid "Move layer down"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4263
-#: crates/ui-egui/src/properties.rs:4550
+#: crates/ui-egui/src/properties.rs:4575
 msgid "Move layer up"
 msgstr ""
 
@@ -22678,7 +22678,7 @@ msgstr ""
 msgid "Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5453
+#: crates/ui-egui/src/properties.rs:5478
 msgid "Move the flights apart, or make the stair narrower"
 msgstr ""
 
@@ -22724,16 +22724,16 @@ msgstr "Переместить в папку"
 msgid "Move to Last"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7872
+#: crates/ui-egui/src/properties.rs:7897
 msgid "Move toward the exterior"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7873
+#: crates/ui-egui/src/properties.rs:7898
 msgid "Move toward the interior"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:984
-#: crates/ui-egui/src/properties.rs:7876
+#: crates/ui-egui/src/properties.rs:7901
 msgid "Move up"
 msgstr "Переместить вверх"
 
@@ -22836,7 +22836,7 @@ msgstr ""
 msgid "Multiple"
 msgstr "Несколько"
 
-#: crates/ui-egui/src/properties.rs:5056
+#: crates/ui-egui/src/properties.rs:5081
 msgid "Multiple Categories"
 msgstr "Несколько категорий"
 
@@ -22853,7 +22853,7 @@ msgstr "Несколько категорий ({})"
 msgid "Multiple Values"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10686
+#: crates/ui-egui/src/properties.rs:10711
 msgid "Multiple values indication"
 msgstr ""
 
@@ -22873,12 +22873,12 @@ msgid "N/S"
 msgstr "С/Ю"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8581
+#: crates/core/src/render.rs:8587
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
 #: crates/core/src/browser.rs:139
-#: crates/core/src/model.rs:4283
+#: crates/core/src/model.rs:4365
 #: crates/ui-egui/src/adaptive_editor.rs:682
 #: crates/ui-egui/src/adaptive_editor.rs:827
 #: crates/ui-egui/src/areas.rs:854
@@ -22911,8 +22911,8 @@ msgstr "НЕ ЗАМКНУТО"
 #: crates/ui-egui/src/parameters.rs:2210
 #: crates/ui-egui/src/printsets.rs:125
 #: crates/ui-egui/src/printsets.rs:296
-#: crates/ui-egui/src/properties.rs:6779
-#: crates/ui-egui/src/properties.rs:9967
+#: crates/ui-egui/src/properties.rs:6804
+#: crates/ui-egui/src/properties.rs:9992
 #: crates/ui-egui/src/pyaddins.rs:1123
 #: crates/ui-egui/src/railingtype.rs:411
 #: crates/ui-egui/src/railingtype.rs:580
@@ -22976,7 +22976,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:11000
 #: crates/ui-egui/src/phasing.rs:497
 #: crates/ui-egui/src/phasing.rs:686
-#: crates/ui-egui/src/properties.rs:9651
+#: crates/ui-egui/src/properties.rs:9676
 #: crates/ui-egui/src/takeoff.rs:93
 #: crates/ui-egui/src/templates.rs:532
 #: crates/ui-egui/src/texttypes.rs:330
@@ -23060,7 +23060,7 @@ msgstr "Вложенные семейства"
 msgid "Nested Instances"
 msgstr "Вложенные экземпляры"
 
-#: crates/ui-egui/src/properties.rs:11841
+#: crates/ui-egui/src/properties.rs:11866
 msgid "Nested in"
 msgstr ""
 
@@ -23100,6 +23100,10 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:244
 #: crates/ui-egui/src/parameters.rs:1100
 #: crates/ui-egui/src/properties.rs:2741
+#: crates/ui-egui/src/properties.rs:4465
+#: crates/ui-egui/src/properties.rs:4535
+#: crates/ui-egui/src/properties.rs:4537
+#: crates/ui-egui/src/properties.rs:4540
 #: crates/ui-egui/src/schedgrid/rooms.rs:70
 #: crates/ui-rune/src/ui/library.rs:107
 #: crates/ui-rune/src/ui/start.rs:118
@@ -23209,7 +23213,7 @@ msgstr ""
 msgid "New Revision System"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9587
+#: crates/ui-egui/src/properties.rs:9612
 msgid "New Schedule"
 msgstr "Новая спецификация"
 
@@ -23310,6 +23314,10 @@ msgstr "Новый фильтр:"
 msgid "New from This View…"
 msgstr "Создать на основе этого вида…"
 
+#: crates/ui-egui/src/properties.rs:4548
+msgid "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark"
+msgstr ""
+
 #: crates/ui-egui/src/scale.rs:191
 msgid "New length:"
 msgstr "Новая длина:"
@@ -23344,7 +23352,7 @@ msgstr "Новое имя"
 msgid "New pattern from lines"
 msgstr "Новая штриховка из линий"
 
-#: crates/ui-egui/src/properties.rs:5955
+#: crates/ui-egui/src/properties.rs:5980
 msgid "New pitch: {}°"
 msgstr "Новый уклон: {}°"
 
@@ -23411,11 +23419,11 @@ msgstr ""
 msgid "Next Number"
 msgstr "Следующий номер"
 
-#: crates/ui-egui/src/properties.rs:6279
+#: crates/ui-egui/src/properties.rs:6304
 msgid "Next Run Goes"
 msgstr "Направление следующего марша"
 
-#: crates/ui-egui/src/properties.rs:6340
+#: crates/ui-egui/src/properties.rs:6365
 msgid "Next Run Width"
 msgstr "Ширина следующего марша"
 
@@ -23426,7 +23434,7 @@ msgstr "Следующий без кода"
 #: crates/core/src/schedule.rs:4400
 #: crates/core/src/table.rs:1175
 #: crates/ui-egui/src/properties.rs:2008
-#: crates/ui-egui/src/properties.rs:5538
+#: crates/ui-egui/src/properties.rs:5563
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
 msgstr "Нет"
@@ -23452,11 +23460,11 @@ msgstr ""
 msgid "No Slope: click an edge of a roof's footprint to raise no slope from it, a gable's end or a shed's high edge"
 msgstr ""
 
-#: crates/core/src/model.rs:5534
+#: crates/core/src/model.rs:5616
 msgid "No Title Block"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4993
+#: crates/ui-egui/src/properties.rs:5018
 #: crates/ui-egui/src/tagtypes.rs:440
 msgid "No Type"
 msgstr ""
@@ -23473,7 +23481,7 @@ msgstr "Нельзя вычислить площадь. Точки лежат в
 msgid "No brackets"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10651
+#: crates/ui-egui/src/properties.rs:10676
 msgid "No calculation shows each row's value. Calculate totals sums this numeric field over each group and in the totals row. Calculate middle shows the arithmetic mean (average) there instead."
 msgstr ""
 
@@ -23518,7 +23526,7 @@ msgstr "Словарь ещё не загружен."
 msgid "No door or window types in the project."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5279
+#: crates/ui-egui/src/properties.rs:5304
 msgid "No drafting views yet."
 msgstr ""
 
@@ -23612,7 +23620,7 @@ msgstr ""
 msgid "No kind has a tag type yet. Make one with Edit Type on a tag."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6401
+#: crates/ui-egui/src/properties.rs:6426
 msgid "No landing is due: every flight is within what the building code allows."
 msgstr "Дополнительные площадки не требуются. Все марши соответствуют строительным нормам."
 
@@ -23941,12 +23949,12 @@ msgstr "Ненормированный параметр кривой"
 #: crates/ui-egui/src/properties.rs:2730
 #: crates/ui-egui/src/properties.rs:2782
 #: crates/ui-egui/src/properties.rs:2785
-#: crates/ui-egui/src/properties.rs:5585
-#: crates/ui-egui/src/properties.rs:5725
-#: crates/ui-egui/src/properties.rs:6841
-#: crates/ui-egui/src/properties.rs:7569
-#: crates/ui-egui/src/properties.rs:7621
-#: crates/ui-egui/src/properties.rs:9317
+#: crates/ui-egui/src/properties.rs:5610
+#: crates/ui-egui/src/properties.rs:5750
+#: crates/ui-egui/src/properties.rs:6866
+#: crates/ui-egui/src/properties.rs:7594
+#: crates/ui-egui/src/properties.rs:7646
+#: crates/ui-egui/src/properties.rs:9342
 #: crates/ui-egui/src/pyaddins.rs:909
 #: crates/ui-egui/src/railingtype.rs:339
 #: crates/ui-egui/src/railingtype.rs:373
@@ -24039,7 +24047,7 @@ msgstr "Нормированный параметр кривой"
 msgid "Normalized Segment Length"
 msgstr "Нормированная длина сегмента"
 
-#: crates/core/src/model.rs:5414
+#: crates/core/src/model.rs:5496
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:794
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -24081,7 +24089,7 @@ msgstr "Выступ проступи"
 msgid "Nosing Length"
 msgstr "Длина выступа проступи"
 
-#: crates/ui-egui/src/properties.rs:5568
+#: crates/ui-egui/src/properties.rs:5593
 #: crates/ui-rune/src/props/panel.rs:413
 msgid "Not Bounded"
 msgstr "Без границ"
@@ -24126,7 +24134,7 @@ msgstr "Пока не проверено"
 msgid "Not checked: {}."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5865
+#: crates/ui-egui/src/properties.rs:5890
 #: crates/ui-rune/src/props/panel.rs:252
 msgid "Not enclosed: the walls around it don't close."
 msgstr "Контур не замкнут. Между окружающими стенами есть разрыв."
@@ -24200,7 +24208,7 @@ msgstr "Не указано"
 msgid "Not to scale"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7385
+#: crates/ui-egui/src/properties.rs:7410
 msgid "Not used: a stair with a Monolithic Slab Thickness is one slab, with no treads, risers or stringers of their own"
 msgstr "Не используется. При заданной толщине монолитной плиты лестница строится как единая плита без отдельных проступей, подступенков и косоуров"
 
@@ -24479,8 +24487,8 @@ msgid "Number each tread in plan, from the bottom up."
 msgstr "Нумеровать ступени на плане снизу вверх."
 
 #: crates/ui-egui/src/editor/connectors.rs:378
-#: crates/ui-egui/src/properties.rs:6798
-#: crates/ui-egui/src/properties.rs:6804
+#: crates/ui-egui/src/properties.rs:6823
+#: crates/ui-egui/src/properties.rs:6829
 #: crates/ui-rune/src/messages.rs:263
 msgid "Number of Poles"
 msgstr "Число полюсов"
@@ -24541,7 +24549,7 @@ msgstr "Значения для площадки по картам из норм
 msgid "Numbers of the Ground"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8949
+#: crates/ui-egui/src/properties.rs:8974
 msgid "Numbers without a unit are in {}, {} and {}"
 msgstr ""
 
@@ -24607,8 +24615,8 @@ msgstr "Числом"
 #: crates/ui-egui/src/project_units.rs:323
 #: crates/ui-egui/src/project_units.rs:472
 #: crates/ui-egui/src/projectinfo.rs:161
-#: crates/ui-egui/src/properties.rs:9663
-#: crates/ui-egui/src/properties.rs:9989
+#: crates/ui-egui/src/properties.rs:9688
+#: crates/ui-egui/src/properties.rs:10014
 #: crates/ui-egui/src/publisher.rs:933
 #: crates/ui-egui/src/publisher.rs:980
 #: crates/ui-egui/src/pyaddins.rs:1095
@@ -24676,13 +24684,13 @@ msgstr "ОК"
 msgid "OK makes the copies at once, each the rise above the one before."
 msgstr ""
 
-#: crates/core/src/model.rs:10340
-#: crates/core/src/model.rs:10423
+#: crates/core/src/model.rs:10422
+#: crates/core/src/model.rs:10505
 msgid "OSB"
 msgstr "ОСП"
 
 #: crates/ui-egui/src/editor.rs:1181
-#: crates/ui-egui/src/properties.rs:8666
+#: crates/ui-egui/src/properties.rs:8691
 #: crates/ui-rune/src/discipline/snapset.rs:110
 msgid "Object Snaps"
 msgstr "Объектные привязки"
@@ -24755,8 +24763,8 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1213
 #: crates/ui-egui/src/editor.rs:1216
-#: crates/ui-egui/src/properties.rs:8686
-#: crates/ui-egui/src/properties.rs:8689
+#: crates/ui-egui/src/properties.rs:8711
+#: crates/ui-egui/src/properties.rs:8714
 #: crates/ui-rune/src/discipline/snapset.rs:53
 #: crates/ui-rune/src/ui/topbar.rs:113
 #: crates/ui-rune/src/ui/topbar.rs:119
@@ -24875,7 +24883,7 @@ msgstr "Смещать можно опорные плоскости и лини�
 #: crates/ui-egui/src/editor/modify.rs:583
 #: crates/ui-egui/src/lib.rs:10764
 #: crates/ui-egui/src/lib.rs:11311
-#: crates/ui-egui/src/properties.rs:4846
+#: crates/ui-egui/src/properties.rs:4871
 #: crates/ui-egui/src/sketch.rs:2655
 #: crates/ui-egui/src/structure.rs:302
 #: crates/ui-rune/src/messages.rs:264
@@ -24889,7 +24897,7 @@ msgid "Offset: `{}` isn't a distance above 0."
 msgstr "Задайте положительное расстояние смещения вместо «{}»."
 
 #: crates/ui-egui/src/dormercut.rs:121
-#: crates/ui-egui/src/properties.rs:4862
+#: crates/ui-egui/src/properties.rs:4887
 #: crates/ui-egui/src/sketch.rs:1634
 #: crates/ui-egui/src/sketch.rs:2678
 msgid "Offset: a number in {}"
@@ -24951,11 +24959,11 @@ msgstr "На линии"
 msgid "On a grid"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9282
+#: crates/ui-egui/src/properties.rs:9307
 msgid "On a sheet, only the notes tagged in the views on it. Opened by itself, every note in use."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9288
+#: crates/ui-egui/src/properties.rs:9313
 msgid "On a sheet, only what its floor plans and their details show, inside their crop. Opened by itself, everything."
 msgstr ""
 
@@ -25011,7 +25019,7 @@ msgstr "Включите для печати меток сгиба по стан
 msgid "On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10101
+#: crates/ui-egui/src/properties.rs:10126
 msgid "One Row for Joined Windows"
 msgstr ""
 
@@ -25079,7 +25087,7 @@ msgstr "Зафиксировать можно только параметр, к�
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Вершины можно добавлять только к полилиниям и сплайнам. У линии должны остаться оба конца."
 
-#: crates/ui-egui/src/properties.rs:5963
+#: crates/ui-egui/src/properties.rs:5988
 msgid "Only inherited pitches change. Individual pitches keep their angles but may move vertically."
 msgstr "Изменятся только наследуемые уклоны. Рёбра с индивидуальным уклоном сохранят угол, но могут сместиться по высоте."
 
@@ -25087,7 +25095,7 @@ msgstr "Изменятся только наследуемые уклоны. Р�
 msgid "Only its members can be picked and changed; the rest is greyed"
 msgstr "Выбирать и изменять можно только элементы группы. Остальные показаны серым"
 
-#: crates/ui-egui/src/properties.rs:11363
+#: crates/ui-egui/src/properties.rs:11388
 msgid "Only number, length, area and volume fields calculate totals."
 msgstr ""
 
@@ -25140,7 +25148,7 @@ msgstr ""
 msgid "Opaque"
 msgstr "Непрозрачный"
 
-#: crates/ui-egui/src/properties.rs:10622
+#: crates/ui-egui/src/properties.rs:10647
 msgid "Opaque width on paper overriding the line style's pen (or the table rules without one) for this column's own cell borders only."
 msgstr ""
 
@@ -25352,7 +25360,7 @@ msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:688
 #: crates/ui-egui/src/curtain.rs:705
-#: crates/ui-egui/src/properties.rs:6021
+#: crates/ui-egui/src/properties.rs:6046
 msgid "Openings"
 msgstr "Проёмы"
 
@@ -25422,7 +25430,7 @@ msgstr "Или вставьте ответ:"
 msgid "Or write them here. A number changed here changes on everything that has it."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8793
+#: crates/ui-egui/src/properties.rs:8818
 msgid "Or:"
 msgstr ""
 
@@ -25438,7 +25446,7 @@ msgstr ""
 msgid "Orbit with the primary button and"
 msgstr "Вращение основной кнопкой мыши и клавишей"
 
-#: crates/ui-egui/src/properties.rs:10050
+#: crates/ui-egui/src/properties.rs:10075
 #: crates/ui-egui/src/revisions.rs:272
 msgid "Order"
 msgstr "Порядок"
@@ -25470,7 +25478,7 @@ msgstr "Ориентировать по виду"
 #: crates/ui-egui/src/graphics.rs:758
 #: crates/ui-egui/src/properties.rs:569
 #: crates/ui-egui/src/properties.rs:682
-#: crates/ui-egui/src/properties.rs:11080
+#: crates/ui-egui/src/properties.rs:11105
 #: crates/ui-rune/src/props/table.rs:170
 msgid "Orientation"
 msgstr "Ориентация"
@@ -25607,7 +25615,7 @@ msgid "Outline Offset: a number in {}"
 msgstr "Смещение контура: введите число в {}"
 
 #: crates/ui-egui/src/canvas.rs:9918
-#: crates/ui-egui/src/properties.rs:5462
+#: crates/ui-egui/src/properties.rs:5487
 #: crates/ui-egui/src/stairgrips.rs:155
 msgid "Outside 1 rule"
 msgstr "Нарушено одно правило"
@@ -25629,7 +25637,7 @@ msgid "Outside the property, underground"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:9919
-#: crates/ui-egui/src/properties.rs:5462
+#: crates/ui-egui/src/properties.rs:5487
 #: crates/ui-egui/src/stairgrips.rs:156
 msgid "Outside {} rules"
 msgstr "Нарушено правил: {}"
@@ -25855,7 +25863,7 @@ msgstr ""
 #: crates/core/src/panel_schedule.rs:351
 #: crates/ui-egui/src/curtain.rs:219
 #: crates/ui-egui/src/curtain.rs:655
-#: crates/ui-egui/src/properties.rs:6838
+#: crates/ui-egui/src/properties.rs:6863
 #: crates/ui-egui/src/railingtype.rs:330
 #: crates/ui-egui/src/railingtype.rs:335
 #: crates/ui-egui/src/railingtype.rs:746
@@ -25927,7 +25935,7 @@ msgstr "Параллельно"
 msgid "Parallel lines at an angle and a spacing, crosshatched or not"
 msgstr "Параллельные линии с заданными углом и шагом, с перекрёстной штриховкой или без неё"
 
-#: crates/ui-egui/src/properties.rs:7468
+#: crates/ui-egui/src/properties.rs:7493
 msgid "Parallel to Ground"
 msgstr ""
 
@@ -26038,7 +26046,7 @@ msgstr "Удалено неиспользуемых параметров: {}."
 msgid "Parameters were imported from this file. It is not a dictionary to edit."
 msgstr "Из этого файла импортированы параметры. Он недоступен для редактирования как словарь."
 
-#: crates/ui-egui/src/properties.rs:5829
+#: crates/ui-egui/src/properties.rs:5854
 msgid "Parameters you can insert in braces {}:"
 msgstr ""
 
@@ -26296,8 +26304,8 @@ msgstr "Штриховки видны на планах этажей и пото
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Штриховки из файла PAT для AutoCAD и Revit"
 
-#: crates/core/src/model.rs:10330
-#: crates/core/src/model.rs:10441
+#: crates/core/src/model.rs:10412
+#: crates/core/src/model.rs:10523
 msgid "Paving"
 msgstr "Мощение"
 
@@ -26363,7 +26371,7 @@ msgstr "Перпендикулярно"
 msgid "Perpendicular (square cut): the foot of a board up a gable, square to its length"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7467
+#: crates/ui-egui/src/properties.rs:7492
 msgid "Perpendicular to Face"
 msgstr ""
 
@@ -26722,7 +26730,7 @@ msgstr "Выберите плоскость точки, уровень или о
 msgid "Pick a plant in the Plant Database, then Place Plant there"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8522
+#: crates/ui-egui/src/properties.rs:8547
 msgid "Pick a plant in the Plant Database; its values fill these rows"
 msgstr ""
 
@@ -27173,10 +27181,10 @@ msgstr "Отрезки"
 msgid "Pin"
 msgstr "Закрепить"
 
-#: crates/core/src/model.rs:10339
-#: crates/core/src/model.rs:10406
-#: crates/core/src/model.rs:10413
-#: crates/core/src/model.rs:10424
+#: crates/core/src/model.rs:10421
+#: crates/core/src/model.rs:10488
+#: crates/core/src/model.rs:10495
+#: crates/core/src/model.rs:10506
 msgid "Pine"
 msgstr "Сосна"
 
@@ -27797,7 +27805,7 @@ msgid "Plans"
 msgstr "Планы"
 
 #: crates/ui-egui/src/properties.rs:296
-#: crates/ui-egui/src/properties.rs:8501
+#: crates/ui-egui/src/properties.rs:8526
 msgid "Plant"
 msgstr ""
 
@@ -28206,7 +28214,7 @@ msgstr "Книжная"
 #: crates/ui-egui/src/adaptive_editor.rs:22
 #: crates/ui-egui/src/properties.rs:981
 #: crates/ui-egui/src/properties.rs:1001
-#: crates/ui-egui/src/properties.rs:7472
+#: crates/ui-egui/src/properties.rs:7497
 #: crates/ui-egui/src/railingtype.rs:442
 #: crates/ui-egui/src/tagtypes.rs:586
 #: crates/ui-egui/src/underlay.rs:446
@@ -28292,7 +28300,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1034
 #: crates/ui-egui/src/parameters.rs:1850
 #: crates/ui-egui/src/properties.rs:560
-#: crates/ui-egui/src/properties.rs:10746
+#: crates/ui-egui/src/properties.rs:10771
 #: crates/ui-egui/src/revisions/numbering.rs:148
 #: crates/ui-egui/src/sectiontypes.rs:67
 #: crates/ui-egui/src/site/landscape.rs:704
@@ -28467,7 +28475,7 @@ msgstr "Набор для печати «{}» сохранён."
 #: crates/ui-egui/src/materials.rs:616
 #: crates/ui-egui/src/properties.rs:4195
 #: crates/ui-egui/src/properties.rs:4462
-#: crates/ui-egui/src/properties.rs:7942
+#: crates/ui-egui/src/properties.rs:7967
 msgid "Priority"
 msgstr ""
 
@@ -28503,8 +28511,8 @@ msgstr "Сведения об изделии"
 #: crates/ui-egui/src/orbit/fascias.rs:471
 #: crates/ui-egui/src/orbit/gutters.rs:307
 #: crates/ui-egui/src/presets.rs:485
-#: crates/ui-egui/src/properties.rs:7456
-#: crates/ui-egui/src/properties.rs:7519
+#: crates/ui-egui/src/properties.rs:7481
+#: crates/ui-egui/src/properties.rs:7544
 #: crates/ui-egui/src/settings.rs:930
 #: crates/ui-rune/src/ui/settings.rs:121
 msgid "Profile"
@@ -28667,9 +28675,9 @@ msgstr "Номер проекта"
 #: crates/ui-egui/src/materials.rs:1276
 #: crates/ui-egui/src/parameters.rs:848
 #: crates/ui-egui/src/projectinfo.rs:131
-#: crates/ui-egui/src/properties.rs:9155
-#: crates/ui-egui/src/properties.rs:9197
-#: crates/ui-egui/src/properties.rs:9763
+#: crates/ui-egui/src/properties.rs:9180
+#: crates/ui-egui/src/properties.rs:9222
+#: crates/ui-egui/src/properties.rs:9788
 #: crates/ui-rune/src/props/extras.rs:96
 msgid "Project Parameters"
 msgstr "Параметры проекта"
@@ -28955,8 +28963,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8581
-#: crates/core/src/render.rs:8932
+#: crates/core/src/render.rs:8587
+#: crates/core/src/render.rs:8938
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
@@ -29172,8 +29180,8 @@ msgstr ""
 msgid "Raster"
 msgstr "Растр"
 
-#: crates/ui-egui/src/properties.rs:6784
-#: crates/ui-egui/src/properties.rs:6790
+#: crates/ui-egui/src/properties.rs:6809
+#: crates/ui-egui/src/properties.rs:6815
 msgid "Rating"
 msgstr "Номинал"
 
@@ -29249,7 +29257,7 @@ msgstr "Чтение компонентов"
 msgid "Reading doors and windows"
 msgstr "Чтение дверей и окон"
 
-#: crates/core/src/model.rs:11263
+#: crates/core/src/model.rs:11345
 msgid "Reading elements"
 msgstr "Чтение элементов"
 
@@ -29308,7 +29316,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr "Чтение точек"
 
-#: crates/core/src/model.rs:11307
+#: crates/core/src/model.rs:11389
 msgid "Reading the project"
 msgstr "Чтение проекта"
 
@@ -29336,7 +29344,7 @@ msgstr "Считывает длину или угол без управлени�
 msgid "Ready"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9596
+#: crates/ui-egui/src/properties.rs:9621
 msgid "Ready-made"
 msgstr ""
 
@@ -29677,7 +29685,7 @@ msgstr "Ссылки"
 msgid "Refined"
 msgstr "Уточнённый"
 
-#: crates/ui-egui/src/properties.rs:8717
+#: crates/ui-egui/src/properties.rs:8742
 msgid "Refined draws solid plum guides and a pill badge; Classic the dashed magenta and its squares"
 msgstr "В уточнённом стиле направляющие сплошные, сливового цвета, со скруглёнными метками. В классическом — пунктирные, пурпурные, с квадратными метками"
 
@@ -29861,12 +29869,12 @@ msgstr "Запомнить ключ"
 #: crates/ui-egui/src/materials.rs:1438
 #: crates/ui-egui/src/project_templates.rs:323
 #: crates/ui-egui/src/properties.rs:4275
-#: crates/ui-egui/src/properties.rs:4557
-#: crates/ui-egui/src/properties.rs:6265
-#: crates/ui-egui/src/properties.rs:8809
-#: crates/ui-egui/src/properties.rs:9869
-#: crates/ui-egui/src/properties.rs:10051
-#: crates/ui-egui/src/properties.rs:10915
+#: crates/ui-egui/src/properties.rs:4582
+#: crates/ui-egui/src/properties.rs:6290
+#: crates/ui-egui/src/properties.rs:8834
+#: crates/ui-egui/src/properties.rs:9894
+#: crates/ui-egui/src/properties.rs:10076
+#: crates/ui-egui/src/properties.rs:10940
 #: crates/ui-egui/src/publisher.rs:824
 #: crates/ui-egui/src/railingtype.rs:363
 #: crates/ui-egui/src/railingtype.rs:1133
@@ -30436,7 +30444,7 @@ msgstr "Сбросить временное скрытие и изоляцию (
 msgid "Reset Text"
 msgstr "Сбросить цвет текста"
 
-#: crates/ui-egui/src/properties.rs:10842
+#: crates/ui-egui/src/properties.rs:10867
 msgid "Reset field"
 msgstr ""
 
@@ -30462,7 +30470,7 @@ msgstr "Сбросить координаты проекта?"
 msgid "Reset to Standard View"
 msgstr "Восстановить стандартный вид"
 
-#: crates/ui-egui/src/properties.rs:10844
+#: crates/ui-egui/src/properties.rs:10869
 msgid "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept."
 msgstr ""
 
@@ -30536,7 +30544,7 @@ msgstr "Повторить запуск последнего скрипта с �
 msgid "Restart: run {} again, with the same values"
 msgstr "Повторить запуск «{}» с теми же значениями"
 
-#: crates/ui-egui/src/properties.rs:8722
+#: crates/ui-egui/src/properties.rs:8747
 msgid "Resting the pointer on a point or an edge marks it as a snap reference; Q does it at once"
 msgstr "Задержите указатель над точкой или ребром, чтобы отметить ориентир привязки. Клавиша Q отмечает его сразу"
 
@@ -30567,7 +30575,7 @@ msgstr ""
 msgid "Restore Panel"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4594
+#: crates/ui-egui/src/properties.rs:4619
 msgid "Restore Wall Type composition"
 msgstr ""
 
@@ -30627,8 +30635,8 @@ msgstr "Отменить изменения"
 
 #: crates/core/src/commands.rs:5891
 #: crates/core/src/family/title_block.rs:176
-#: crates/core/src/model.rs:4287
-#: crates/core/src/model.rs:5488
+#: crates/core/src/model.rs:4369
+#: crates/core/src/model.rs:5570
 #: crates/core/src/schedule.rs:1987
 #: crates/core/src/schedule.rs:2007
 #: crates/ui-egui/src/parameters.rs:1918
@@ -30650,12 +30658,12 @@ msgstr "Облако изменения. Обведите изменённую �
 
 #: crates/core/src/schedule.rs:2011
 #: crates/ui-egui/src/properties.rs:608
-#: crates/ui-egui/src/properties.rs:10233
+#: crates/ui-egui/src/properties.rs:10258
 msgid "Revision Date"
 msgstr ""
 
 #: crates/core/src/schedule.rs:2008
-#: crates/ui-egui/src/properties.rs:10232
+#: crates/ui-egui/src/properties.rs:10257
 msgid "Revision Description"
 msgstr ""
 
@@ -30844,8 +30852,8 @@ msgstr ""
 msgid "Right Side"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11564
-#: crates/ui-egui/src/properties.rs:11590
+#: crates/ui-egui/src/properties.rs:11589
+#: crates/ui-egui/src/properties.rs:11615
 msgid "Right line"
 msgstr ""
 
@@ -30862,7 +30870,7 @@ msgid "Rim Joists and Eave Boards"
 msgstr "Обвязочные балки и карнизные доски"
 
 #: crates/core/src/routing/starters.rs:642
-#: crates/ui-egui/src/properties.rs:6125
+#: crates/ui-egui/src/properties.rs:6150
 msgid "Rise"
 msgstr "Подъём"
 
@@ -30915,7 +30923,7 @@ msgid "Riser:"
 msgstr "Подступенок:"
 
 #: crates/core/src/graphics.rs:252
-#: crates/core/src/model.rs:4285
+#: crates/core/src/model.rs:4367
 #: crates/core/src/schedule.rs:1842
 #: crates/core/src/schedule.rs:1905
 msgid "Risers"
@@ -30959,7 +30967,7 @@ msgstr ""
 msgid "Roll back"
 msgstr "Вернуть предыдущую версию"
 
-#: crates/core/src/model.rs:8669
+#: crates/core/src/model.rs:8751
 msgid "Roller"
 msgstr "Рулонная"
 
@@ -31018,15 +31026,15 @@ msgstr "Крыша по контуру. Щёлкните внутри стен, 
 msgid "Roof edges: {} selected"
 msgstr "Рёбра крыши: выбрано {}"
 
-#: crates/ui-egui/src/properties.rs:5951
+#: crates/ui-egui/src/properties.rs:5976
 msgid "Roof slope change"
 msgstr "Изменение уклона крыши"
 
-#: crates/core/src/model.rs:10285
+#: crates/core/src/model.rs:10367
 msgid "Roof tiles"
 msgstr "Черепица"
 
-#: crates/ui-egui/src/properties.rs:5982
+#: crates/ui-egui/src/properties.rs:6007
 msgid "Roof {}: eave elevation {} → {}"
 msgstr "Крыша {}: отметка карниза {} → {}"
 
@@ -31339,7 +31347,7 @@ msgstr "Повернуть выделение вокруг собственно�
 #: crates/ui-egui/src/properties.rs:555
 #: crates/ui-egui/src/properties.rs:710
 #: crates/ui-egui/src/properties.rs:1211
-#: crates/ui-egui/src/properties.rs:7016
+#: crates/ui-egui/src/properties.rs:7041
 #: crates/ui-rune/src/messages.rs:318
 msgid "Rotation"
 msgstr "Поворот"
@@ -31367,7 +31375,7 @@ msgstr ""
 
 #: crates/core/src/lines.rs:167
 #: crates/ui-egui/src/editor/connectors.rs:337
-#: crates/ui-egui/src/properties.rs:7494
+#: crates/ui-egui/src/properties.rs:7519
 msgid "Round"
 msgstr "Круглый"
 
@@ -31443,7 +31451,7 @@ msgstr "Скруглённая линия хода"
 msgid "Rounding"
 msgstr "Округление"
 
-#: crates/ui-egui/src/properties.rs:8732
+#: crates/ui-egui/src/properties.rs:8757
 msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
 msgstr ""
 
@@ -31455,7 +31463,7 @@ msgstr ""
 msgid "Routing"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7409
+#: crates/ui-egui/src/properties.rs:7434
 #: crates/ui-egui/src/routing.rs:479
 msgid "Routing Preferences"
 msgstr ""
@@ -31497,7 +31505,7 @@ msgstr "Выравнивание рядов"
 msgid "Row heights (0: automatic):"
 msgstr "Высота строк (0 — автоматически):"
 
-#: crates/ui-egui/src/properties.rs:11261
+#: crates/ui-egui/src/properties.rs:11286
 msgid "Row stripe"
 msgstr ""
 
@@ -31837,7 +31845,7 @@ msgstr "Команды «Сохранить» и «Сохранить как» �
 msgid "Save and restart"
 msgstr "Сохранить и перезапустить"
 
-#: crates/ui-egui/src/properties.rs:11009
+#: crates/ui-egui/src/properties.rs:11034
 #: crates/ui-egui/src/templates.rs:238
 #: crates/ui-rune/src/discipline/codecheck.rs:506
 #: crates/ui-rune/src/discipline/codecheck.rs:507
@@ -31873,7 +31881,7 @@ msgstr ""
 msgid "Save publishes your changes to the central model. Don't Save discards your unpublished edits."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11011
+#: crates/ui-egui/src/properties.rs:11036
 msgid "Save style"
 msgstr ""
 
@@ -31948,7 +31956,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5433
 #: crates/core/src/family/title_block.rs:173
-#: crates/core/src/model.rs:5485
+#: crates/core/src/model.rs:5567
 #: crates/core/src/schedule.rs:1984
 #: crates/ui-egui/src/columnsched.rs:100
 #: crates/ui-egui/src/coordinates.rs:626
@@ -31985,7 +31993,7 @@ msgid "Scale 1:"
 msgstr "Масштаб 1:"
 
 #: crates/core/src/family/title_block.rs:178
-#: crates/core/src/model.rs:5490
+#: crates/core/src/model.rs:5572
 #: crates/core/src/schedule.rs:1989
 #: crates/ui-egui/src/properties.rs:702
 #: crates/ui-rune/src/props/table.rs:254
@@ -32115,7 +32123,7 @@ msgstr "Уровень для спецификации"
 msgid "Schedule Properties: the fields it shows"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9807
+#: crates/ui-egui/src/properties.rs:9832
 msgid "Schedule Properties: {}"
 msgstr "Свойства спецификации: {}"
 
@@ -32133,7 +32141,7 @@ msgstr "Спецификация/Ведомость…"
 msgid "Schedule: {}"
 msgstr "Спецификация: {}"
 
-#: crates/ui-egui/src/properties.rs:9885
+#: crates/ui-egui/src/properties.rs:9910
 msgid "Scheduled fields (in order):"
 msgstr "Поля спецификации по порядку:"
 
@@ -32174,7 +32182,7 @@ msgstr "Ребро области видимости"
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr "Область видимости. Укажите противоположные углы на плане. В свойствах привяжите к ней оси, уровни и виды"
 
-#: crates/core/src/model.rs:10281
+#: crates/core/src/model.rs:10363
 msgid "Screed"
 msgstr "Стяжка"
 
@@ -32351,7 +32359,7 @@ msgstr "Секунды"
 #: crates/ui-egui/src/framing_ui.rs:902
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/lib.rs:9256
-#: crates/ui-egui/src/properties.rs:9269
+#: crates/ui-egui/src/properties.rs:9294
 #: crates/ui-egui/src/underlay.rs:389
 #: crates/ui-rune/src/views.rs:534
 msgid "Section"
@@ -32392,7 +32400,7 @@ msgstr "Имя типа разреза"
 msgid "Section: {}"
 msgstr "Разрез: {}"
 
-#: crates/core/src/model.rs:8668
+#: crates/core/src/model.rs:8750
 msgid "Sectional"
 msgstr "Секционная"
 
@@ -32484,7 +32492,7 @@ msgstr "Сегмент {} — вверх"
 msgid "Segments"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7408
+#: crates/ui-egui/src/properties.rs:7433
 msgid "Segments and Fittings"
 msgstr ""
 
@@ -32611,7 +32619,7 @@ msgstr "Сначала выберите форму."
 msgid "Select a preset, arrange the window in Edit Tools, then Done keeps it in that preset"
 msgstr "Выберите набор, расположите панели в режиме настройки инструментов и нажмите «Готово», чтобы сохранить раскладку в наборе"
 
-#: crates/ui-egui/src/properties.rs:4721
+#: crates/ui-egui/src/properties.rs:4746
 msgid "Select a profile line to edit its end coordinates."
 msgstr "Выберите линию профиля, чтобы изменить координаты её концов."
 
@@ -32935,7 +32943,7 @@ msgstr "Разделить по этажам"
 msgid "Separate Storeys: make each storey its own stair, so you can change one without the others"
 msgstr "Разделить лестницу по этажам для независимого редактирования каждой части"
 
-#: crates/ui-egui/src/properties.rs:11342
+#: crates/ui-egui/src/properties.rs:11367
 msgid "Separate format for totals"
 msgstr ""
 
@@ -33003,7 +33011,7 @@ msgstr "Задано размерами и фиксациями типа «{}».
 msgid "Set by the layers or the section of its type: edit the type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7375
+#: crates/ui-egui/src/properties.rs:7400
 msgid "Set by the profile: the box round its outline"
 msgstr ""
 
@@ -33092,7 +33100,7 @@ msgstr "Шахта. Укажите два противоположных угл�
 
 #: crates/core/src/schedule.rs:1521
 #: crates/ui-egui/src/editor/connectors.rs:333
-#: crates/ui-egui/src/properties.rs:7488
+#: crates/ui-egui/src/properties.rs:7513
 #: crates/ui-egui/src/railingtype.rs:418
 #: crates/ui-egui/src/railingtype.rs:420
 #: crates/ui-egui/src/railingtype.rs:593
@@ -33147,7 +33155,7 @@ msgstr "Общая высотная отметка"
 msgid "Shared Family Already Loaded"
 msgstr "Общее семейство уже загружено"
 
-#: crates/ui-egui/src/properties.rs:11823
+#: crates/ui-egui/src/properties.rs:11848
 msgid "Shared Nested Instance"
 msgstr ""
 
@@ -33216,7 +33224,7 @@ msgid "Sheet List"
 msgstr "Ведомость листов"
 
 #: crates/core/src/family/title_block.rs:172
-#: crates/core/src/model.rs:5484
+#: crates/core/src/model.rs:5566
 #: crates/core/src/schedule.rs:2015
 #: crates/ui-egui/src/properties.rs:690
 #: crates/ui-rune/src/props/table.rs:243
@@ -33229,7 +33237,7 @@ msgstr ""
 
 #: crates/core/src/browser.rs:138
 #: crates/core/src/family/title_block.rs:171
-#: crates/core/src/model.rs:5483
+#: crates/core/src/model.rs:5565
 #: crates/core/src/schedule.rs:2009
 #: crates/ui-egui/src/properties.rs:689
 #: crates/ui-rune/src/props/table.rs:242
@@ -33474,7 +33482,7 @@ msgstr "Показать как подложку"
 msgid "Show background grids, change their settings, or toggle grid snapping"
 msgstr "Показать фоновые сетки, изменить их параметры или переключить привязку к сетке"
 
-#: crates/ui-egui/src/properties.rs:10065
+#: crates/ui-egui/src/properties.rs:10090
 msgid "Show count"
 msgstr ""
 
@@ -33524,7 +33532,7 @@ msgstr ""
 msgid "Show shortcut keys in tooltips"
 msgstr "Показывать сочетания клавиш в подсказках"
 
-#: crates/ui-egui/src/properties.rs:8701
+#: crates/ui-egui/src/properties.rs:8726
 msgid "Show temporary alignment guides (smart snapping) when drawing"
 msgstr "Показывать временные направляющие выравнивания при черчении (интеллектуальная привязка)"
 
@@ -33540,7 +33548,7 @@ msgstr ""
 msgid "Show the panels"
 msgstr "Показать панели"
 
-#: crates/ui-egui/src/properties.rs:8779
+#: crates/ui-egui/src/properties.rs:8804
 msgid "Show the rows that match"
 msgstr ""
 
@@ -33560,11 +33568,11 @@ msgstr ""
 msgid "Show the {} tab"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11246
+#: crates/ui-egui/src/properties.rs:11271
 msgid "Show title"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9511
+#: crates/ui-egui/src/properties.rs:9536
 msgid "Show units"
 msgstr ""
 
@@ -33572,11 +33580,11 @@ msgstr ""
 msgid "Show units in values"
 msgstr "Показывать единицы измерения"
 
-#: crates/ui-egui/src/properties.rs:9559
+#: crates/ui-egui/src/properties.rs:9584
 msgid "Show units puts the unit in the cell and removes it from the heading; Hide units puts it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9507
+#: crates/ui-egui/src/properties.rs:9532
 msgid "Show units writes the unit in the cell and removes it from the heading; Hide units writes it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
 msgstr ""
 
@@ -33622,11 +33630,11 @@ msgstr ""
 msgid "Shown Spread"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10739
+#: crates/ui-egui/src/properties.rs:10764
 msgid "Shown only in grouped schedules where the group's values differ (turn off Itemize every instance in Sorting/Grouping)."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10952
+#: crates/ui-egui/src/properties.rs:10977
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
 msgstr ""
 
@@ -33638,7 +33646,7 @@ msgstr ""
 msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5254
+#: crates/ui-egui/src/properties.rs:5279
 msgid "Shows:"
 msgstr ""
 
@@ -33683,9 +33691,9 @@ msgstr "Стороны"
 msgid "Sides:"
 msgstr "Сторон:"
 
-#: crates/core/src/model.rs:10344
-#: crates/core/src/model.rs:10411
-#: crates/core/src/model.rs:10421
+#: crates/core/src/model.rs:10426
+#: crates/core/src/model.rs:10493
+#: crates/core/src/model.rs:10503
 msgid "Siding"
 msgstr "Обшивка"
 
@@ -33991,7 +33999,7 @@ msgstr "Толщина плиты"
 msgid "Slanted with Wall"
 msgstr "Наклон вместе со стеной"
 
-#: crates/core/src/model.rs:8664
+#: crates/core/src/model.rs:8746
 msgid "Sliding"
 msgstr "Раздвижная"
 
@@ -34004,11 +34012,11 @@ msgid "Sliding Window"
 msgstr "Раздвижное окно"
 
 #: crates/core/src/commands.rs:7183
-#: crates/core/src/model.rs:4286
+#: crates/core/src/model.rs:4368
 #: crates/core/src/schedule.rs:1383
 #: crates/core/src/site/colours.rs:52
-#: crates/ui-egui/src/properties.rs:4665
-#: crates/ui-egui/src/properties.rs:4798
+#: crates/ui-egui/src/properties.rs:4690
+#: crates/ui-egui/src/properties.rs:4823
 #: crates/ui-egui/src/reinforce.rs:111
 #: crates/ui-egui/src/reinforce.rs:139
 #: crates/ui-egui/src/roof_edges.rs:364
@@ -34184,7 +34192,7 @@ msgid "Snap to coordinates"
 msgstr "Привязка к координатам"
 
 #: crates/ui-egui/src/editor.rs:1227
-#: crates/ui-egui/src/properties.rs:8705
+#: crates/ui-egui/src/properties.rs:8730
 #: crates/ui-rune/src/discipline/snapset.rs:100
 #: crates/ui-rune/src/discipline/snapset.rs:129
 msgid "Snap tolerance"
@@ -34197,7 +34205,7 @@ msgstr "Привязка: {} (следующая точка)"
 
 #: crates/ui-egui/src/editor/document.rs:1179
 #: crates/ui-egui/src/editor.rs:1178
-#: crates/ui-egui/src/properties.rs:8663
+#: crates/ui-egui/src/properties.rs:8688
 #: crates/ui-rune/src/discipline/snapset.rs:74
 msgid "Snaps"
 msgstr "Привязки"
@@ -34358,7 +34366,7 @@ msgstr ""
 msgid "Sort by priority"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10028
+#: crates/ui-egui/src/properties.rs:10053
 msgid "Sort by:"
 msgstr "Сортировать по:"
 
@@ -34374,7 +34382,7 @@ msgstr "Сортировать параметры каждой группы по
 msgid "Sorting the points"
 msgstr "Сортировка точек"
 
-#: crates/ui-egui/src/properties.rs:9201
+#: crates/ui-egui/src/properties.rs:9226
 msgid "Sorting/Grouping"
 msgstr "Сортировка и группирование"
 
@@ -34411,7 +34419,7 @@ msgstr ""
 msgid "Sources and licences…"
 msgstr ""
 
-#: crates/core/src/model.rs:5415
+#: crates/core/src/model.rs:5497
 msgid "South"
 msgstr "Юг"
 
@@ -34611,7 +34619,7 @@ msgstr "Укажите точку разделения линии эскиза �
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr "Укажите точку разделения линии эскиза"
 
-#: crates/ui-egui/src/properties.rs:7033
+#: crates/ui-egui/src/properties.rs:7058
 msgid "Split Schedule"
 msgstr ""
 
@@ -34871,8 +34879,8 @@ msgstr "Набор параметров стандарта:"
 msgid "Standard name"
 msgstr "Имя стандарта"
 
-#: crates/ui-egui/src/properties.rs:11405
-#: crates/ui-egui/src/properties.rs:11414
+#: crates/ui-egui/src/properties.rs:11430
+#: crates/ui-egui/src/properties.rs:11439
 msgid "Standard rule pens"
 msgstr ""
 
@@ -34890,7 +34898,7 @@ msgstr "Опора"
 msgid "Start"
 msgstr "Начало"
 
-#: crates/ui-egui/src/properties.rs:4730
+#: crates/ui-egui/src/properties.rs:4755
 msgid "Start Along"
 msgstr "Начало по длине"
 
@@ -34913,7 +34921,7 @@ msgstr ""
 msgid "Start Co-Work"
 msgstr "Начать сеанс Co-Work"
 
-#: crates/ui-egui/src/properties.rs:4731
+#: crates/ui-egui/src/properties.rs:4756
 msgid "Start Height"
 msgstr "Высота в начале"
 
@@ -35370,9 +35378,9 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1976
 #: crates/ui-egui/src/properties.rs:4209
 #: crates/ui-egui/src/properties.rs:4219
-#: crates/ui-egui/src/properties.rs:4488
-#: crates/ui-egui/src/properties.rs:4498
-#: crates/ui-egui/src/properties.rs:7546
+#: crates/ui-egui/src/properties.rs:4490
+#: crates/ui-egui/src/properties.rs:4500
+#: crates/ui-egui/src/properties.rs:7571
 #: crates/ui-egui/src/stairtype.rs:819
 #: crates/ui-rune/src/discipline/ramptype.rs:158
 msgid "Structure"
@@ -35468,8 +35476,8 @@ msgstr "Тема"
 #: crates/ui-egui/src/properties.rs:1977
 #: crates/ui-egui/src/properties.rs:4210
 #: crates/ui-egui/src/properties.rs:4220
-#: crates/ui-egui/src/properties.rs:4489
-#: crates/ui-egui/src/properties.rs:4499
+#: crates/ui-egui/src/properties.rs:4491
+#: crates/ui-egui/src/properties.rs:4501
 msgid "Substrate"
 msgstr "Подоснова"
 
@@ -35479,7 +35487,7 @@ msgstr "Подоснова"
 #: crates/ui-egui/src/parameters.rs:1035
 #: crates/ui-egui/src/parameters.rs:1852
 #: crates/ui-egui/src/properties.rs:561
-#: crates/ui-egui/src/properties.rs:10756
+#: crates/ui-egui/src/properties.rs:10781
 #: crates/ui-egui/src/revisions/numbering.rs:149
 #: crates/ui-egui/src/sectiontypes.rs:68
 #: crates/ui-egui/src/site/landscape.rs:705
@@ -35509,11 +35517,11 @@ msgstr "Положение солнца"
 msgid "Sun: date and time"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6723
+#: crates/ui-egui/src/properties.rs:6748
 msgid "Supplies"
 msgstr "Питает"
 
-#: crates/ui-egui/src/properties.rs:6716
+#: crates/ui-egui/src/properties.rs:6741
 msgid "Supply From"
 msgstr "Источник питания"
 
@@ -35529,7 +35537,7 @@ msgstr "Убирать пробелы"
 msgid "Suppress trailing 0's"
 msgstr "Скрывать конечные нули"
 
-#: crates/ui-egui/src/properties.rs:10950
+#: crates/ui-egui/src/properties.rs:10975
 msgid "Suppress zero"
 msgstr ""
 
@@ -35673,7 +35681,7 @@ msgstr ""
 msgid "Swept Blends"
 msgstr "Переходы по траектории"
 
-#: crates/core/src/model.rs:8662
+#: crates/core/src/model.rs:8744
 msgid "Swing"
 msgstr "Распашная"
 
@@ -35887,7 +35895,7 @@ msgstr "Система"
 #: crates/ui-egui/src/leveltypes.rs:196
 #: crates/ui-egui/src/leveltypes.rs:340
 #: crates/ui-egui/src/notes.rs:1257
-#: crates/ui-egui/src/properties.rs:7332
+#: crates/ui-egui/src/properties.rs:7357
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:336
 #: crates/ui-egui/src/spots.rs:141
@@ -35900,7 +35908,7 @@ msgstr "Системное семейство: {}"
 msgid "System Name"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7417
+#: crates/ui-egui/src/properties.rs:7442
 msgid "System Type"
 msgstr ""
 
@@ -36167,11 +36175,11 @@ msgstr ""
 msgid "Take the word as right in this project from now on"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:6265
+#: crates/ui-egui/src/properties.rs:6290
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr "Удалить площадку и объединить примыкающие марши"
 
-#: crates/ui-egui/src/properties.rs:7984
+#: crates/ui-egui/src/properties.rs:8009
 msgid "Take this layer away"
 msgstr ""
 
@@ -36208,7 +36216,7 @@ msgstr ""
 msgid "Takes out what nothing in the project uses. Each category keeps a type; Undo brings it back."
 msgstr "Удаляет неиспользуемые элементы проекта. В каждой категории останется хотя бы один тип. Удаление можно отменить."
 
-#: crates/ui-egui/src/properties.rs:7964
+#: crates/ui-egui/src/properties.rs:7989
 msgid "Takes up a shaped top's falls: one layer at most"
 msgstr "Компенсирует перепады высот верхней поверхности. Можно выбрать только один слой"
 
@@ -36402,7 +36410,7 @@ msgstr "Пробное размещение"
 #: crates/ui-egui/src/notes.rs:1257
 #: crates/ui-egui/src/parameters.rs:28
 #: crates/ui-egui/src/parameters.rs:45
-#: crates/ui-egui/src/properties.rs:10900
+#: crates/ui-egui/src/properties.rs:10925
 #: crates/ui-egui/src/schedgrid/exchange.rs:214
 #: crates/ui-rune/src/family/props/symbol.rs:42
 msgid "Text"
@@ -36484,8 +36492,8 @@ msgstr "Поворот текста"
 msgid "Text Size"
 msgstr "Размер текста"
 
-#: crates/ui-egui/src/properties.rs:10111
-#: crates/ui-egui/src/properties.rs:11170
+#: crates/ui-egui/src/properties.rs:10136
+#: crates/ui-egui/src/properties.rs:11195
 #: crates/ui-egui/src/tagtypes.rs:161
 #: crates/ui-egui/src/tagtypes.rs:565
 msgid "Text Type"
@@ -36509,15 +36517,15 @@ msgstr "Текст рядом со знаком"
 msgid "Text colour"
 msgstr "Цвет текста"
 
-#: crates/ui-egui/src/properties.rs:10757
+#: crates/ui-egui/src/properties.rs:10782
 msgid "Text put after each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10747
+#: crates/ui-egui/src/properties.rs:10772
 msgid "Text put before each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10726
+#: crates/ui-egui/src/properties.rs:10751
 msgid "Text shown in grouped cells whose values differ, when Display custom text is chosen."
 msgstr ""
 
@@ -36754,7 +36762,7 @@ msgstr "Базовая точка проекта и точка съёмки ве
 msgid "The Survey Point's shared coordinates, in the active location."
 msgstr "Общие координаты точки съёмки в активном местоположении."
 
-#: crates/ui-egui/src/properties.rs:11056
+#: crates/ui-egui/src/properties.rs:11081
 msgid "The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals."
 msgstr ""
 
@@ -36901,7 +36909,7 @@ msgstr ""
 msgid "The central version has changed. Your work is still in this window."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8672
+#: crates/ui-egui/src/properties.rs:8697
 msgid "The centre of a curved wall, a column or a component"
 msgstr "Центр дуговой стены, колонны или компонента"
 
@@ -37120,7 +37128,7 @@ msgstr ""
 msgid "The ends of symbols and reference lines, and the points picked so far"
 msgstr "Концы обозначений и опорных линий, а также ранее указанные точки"
 
-#: crates/ui-egui/src/properties.rs:8669
+#: crates/ui-egui/src/properties.rs:8694
 msgid "The ends of walls, grids and what else is drawn, and the points picked so far"
 msgstr "Концы стен, осей и других элементов чертежа, а также уже указанные точки"
 
@@ -37244,7 +37252,7 @@ msgstr ""
 msgid "The foot of the perpendicular from the last point"
 msgstr "Основание перпендикуляра из последней точки"
 
-#: crates/ui-egui/src/properties.rs:8673
+#: crates/ui-egui/src/properties.rs:8698
 msgid "The foot of the perpendicular from the last point to a wall or grid"
 msgstr "Основание перпендикуляра, опущенного из последней точки на стену или ось"
 
@@ -37256,7 +37264,7 @@ msgstr ""
 msgid "The frames and arrows round these notes are on the screen only and never print"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7974
+#: crates/ui-egui/src/properties.rs:7999
 msgid "The framing members stand in this structure layer: one layer at most"
 msgstr "В этом несущем слое размещаются элементы каркаса. Можно выбрать только один слой"
 
@@ -37268,7 +37276,7 @@ msgstr "Каркасная система не создана."
 msgid "The gap between the steps and the bottom rail is too wide. Lower that rail."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8738
+#: crates/ui-egui/src/properties.rs:8763
 msgid "The gap to a nearby wall face. Set to zero to turn off clearance guides."
 msgstr ""
 
@@ -37458,7 +37466,7 @@ msgstr ""
 msgid "The line of the stair your clicks follow. It stays put when you change the width."
 msgstr "Линия построения лестницы. При изменении ширины остаётся на месте."
 
-#: crates/ui-egui/src/properties.rs:11407
+#: crates/ui-egui/src/properties.rs:11432
 msgid "The line style (pen, colour and dash pattern) every table line draws in when it has no style of its own. Each line can set its own Line Style below."
 msgstr ""
 
@@ -37551,7 +37559,7 @@ msgstr "Не удалось добавить элемент."
 msgid "The middle of a symbolic line"
 msgstr "Середина условной линии"
 
-#: crates/ui-egui/src/properties.rs:8670
+#: crates/ui-egui/src/properties.rs:8695
 msgid "The middle of a wall, along its arc"
 msgstr "Середина стены по длине дуги"
 
@@ -37610,11 +37618,11 @@ msgstr ""
 msgid "The note is full: the end of what was pasted was left out."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9283
+#: crates/ui-egui/src/properties.rs:9308
 msgid "The notes in these views:"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9281
+#: crates/ui-egui/src/properties.rs:9306
 msgid "The notes on its sheet"
 msgstr ""
 
@@ -37839,7 +37847,7 @@ msgstr "Проект изменился, пока окно было открыт
 msgid "The project changed. Run the check again to locate results."
 msgstr "Проект изменился. Повторите проверку, чтобы найти объекты по результатам."
 
-#: crates/ui-egui/src/properties.rs:5942
+#: crates/ui-egui/src/properties.rs:5967
 msgid "The project changed; enter the roof slope again to review its effect."
 msgstr "Проект изменился. Введите уклон крыши ещё раз, чтобы оценить результат."
 
@@ -37980,11 +37988,11 @@ msgstr "Проект останется в текущем состоянии."
 msgid "The project stops using the active dictionary. The file is not deleted."
 msgstr "Проект перестанет использовать активный словарь. Файл сохранится."
 
-#: crates/ui-egui/src/properties.rs:10112
+#: crates/ui-egui/src/properties.rs:10137
 msgid "The project text type the schedule title is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11171
+#: crates/ui-egui/src/properties.rs:11196
 msgid "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
 msgstr ""
 
@@ -38078,7 +38086,7 @@ msgstr "Увеличьте ширину пандуса."
 msgid "The ramp is too steep for its height. Make the slope gentler, or add landings."
 msgstr "Уклон слишком велик для такой высоты подъёма. Уменьшите уклон или добавьте площадки."
 
-#: crates/ui-egui/src/properties.rs:6085
+#: crates/ui-egui/src/properties.rs:6110
 msgid "The ramp's slope: typed in any of the three, the others follow"
 msgstr "Задайте уклон пандуса в любом из трёх форматов. Остальные значения пересчитаются автоматически"
 
@@ -38108,7 +38116,7 @@ msgstr "Отчёт обрезан, поскольку его размер пре
 msgid "The report's Markdown couldn't be read: {}"
 msgstr "Не удалось прочитать разметку Markdown отчёта: {}"
 
-#: crates/ui-egui/src/properties.rs:7108
+#: crates/ui-egui/src/properties.rs:7133
 msgid "The rest of this schedule is placed elsewhere: keep both Blocks and Block Height, or delete that part first"
 msgstr ""
 
@@ -38136,7 +38144,7 @@ msgstr "Подступенки слишком низкие. Уменьшите �
 msgid "The risers aren't all the same height. Pick a riser height that divides each storey more evenly."
 msgstr "Высоты подступенков различаются. Подберите высоту, на которую равномернее делится высота каждого этажа."
 
-#: crates/ui-egui/src/properties.rs:5959
+#: crates/ui-egui/src/properties.rs:5984
 msgid "The roof becomes flat. Stored edge pitches are retained for when it is pitched again."
 msgstr "Крыша станет плоской. Уклоны рёбер сохранятся на случай возврата к скатной крыше."
 
@@ -38168,7 +38176,7 @@ msgstr ""
 msgid "The rows are a whole number, 1 or more."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8526
+#: crates/ui-egui/src/properties.rs:8551
 msgid "The rows empty, to be typed"
 msgstr ""
 
@@ -38362,12 +38370,16 @@ msgstr "Шаг слишком короткий. Увеличьте глубин�
 msgid "The stronger material keeps the volume where elements overlap."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4537
+#: crates/ui-egui/src/properties.rs:4562
 msgid "The structure cannot be demolished in a phase; demolishing it demolishes the wall whole"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4560
+#: crates/ui-egui/src/properties.rs:4585
 msgid "The structure cannot be removed in a phase; demolishing it demolishes the wall whole"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4542
+msgid "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new"
 msgstr ""
 
 #: crates/ui-egui/src/display.rs:286
@@ -38422,7 +38434,7 @@ msgstr "Системы питания щита, фазы, провода, нап
 msgid "The tag now names {}."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7079
+#: crates/ui-egui/src/properties.rs:7104
 msgid "The tallest a block may be on paper, its title and headings with it."
 msgstr ""
 
@@ -38434,15 +38446,15 @@ msgstr "Шаблон «{}» больше не найден и удалён из 
 msgid "The text goes on in {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11021
+#: crates/ui-egui/src/properties.rs:11046
 msgid "The text type every column is lettered in unless the field sets its own Text Type in Formatting."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10365
+#: crates/ui-egui/src/properties.rs:10390
 msgid "The text type this column's cells and totals alone are lettered in. Use schedule text type follows the Cells zone Text Type in Appearance, then the schedule's Default Text Type."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10325
+#: crates/ui-egui/src/properties.rs:10350
 msgid "The text type this column's heading alone is lettered in. Use schedule text type follows the Heading zone Text Type in Appearance, then the schedule's Default Text Type."
 msgstr ""
 
@@ -38471,11 +38483,11 @@ msgstr "Верхний контур замкнут. Нажмите «Завер�
 msgid "The topic is about the {} elements selected."
 msgstr "Тема относится к выбранным элементам ({} шт.)."
 
-#: crates/ui-egui/src/properties.rs:10091
+#: crates/ui-egui/src/properties.rs:10116
 msgid "The totals of every row, at the end. Fields are totalled in Formatting."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11281
+#: crates/ui-egui/src/properties.rs:11306
 msgid "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting)."
 msgstr ""
 
@@ -38584,7 +38596,7 @@ msgstr "Весь проект: {}"
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr "Недопустимая ширина «{}». Введите число, например 1200."
 
-#: crates/ui-egui/src/properties.rs:11437
+#: crates/ui-egui/src/properties.rs:11462
 msgid "The width on paper every table line draws at when it has no width of its own. Each line can set its own width below."
 msgstr ""
 
@@ -38659,7 +38671,7 @@ msgstr "Тема"
 msgid "Then by"
 msgstr "Затем по"
 
-#: crates/ui-egui/src/properties.rs:10028
+#: crates/ui-egui/src/properties.rs:10053
 msgid "Then by:"
 msgstr "Затем по:"
 
@@ -38696,7 +38708,7 @@ msgstr ""
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr "Запустите окно командой bimcraft --control 0, затем выполните в терминале:"
 
-#: crates/ui-egui/src/properties.rs:5294
+#: crates/ui-egui/src/properties.rs:5319
 msgid "There are no drafting views: make one with View > Create > Drafting View first."
 msgstr ""
 
@@ -38832,7 +38844,7 @@ msgstr ""
 msgid "There's a revision system `{}` already"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9713
+#: crates/ui-egui/src/properties.rs:9738
 msgid "There's a view named {} already"
 msgstr ""
 
@@ -38852,8 +38864,8 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1978
 #: crates/ui-egui/src/properties.rs:4211
 #: crates/ui-egui/src/properties.rs:4221
-#: crates/ui-egui/src/properties.rs:4490
-#: crates/ui-egui/src/properties.rs:4500
+#: crates/ui-egui/src/properties.rs:4492
+#: crates/ui-egui/src/properties.rs:4502
 msgid "Thermal"
 msgstr "Теплоизоляция"
 
@@ -38898,7 +38910,7 @@ msgstr "Экспортировать штриховки в PAT без сплош
 msgid "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
 msgstr "С помещениями связаны перекрытия или потолки. Удалить и их или оставить как независимые элементы?"
 
-#: crates/ui-egui/src/properties.rs:5024
+#: crates/ui-egui/src/properties.rs:5049
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
@@ -38946,9 +38958,9 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1198
 #: crates/ui-egui/src/properties.rs:2439
 #: crates/ui-egui/src/properties.rs:3148
-#: crates/ui-egui/src/properties.rs:7533
-#: crates/ui-egui/src/properties.rs:7927
-#: crates/ui-egui/src/properties.rs:7944
+#: crates/ui-egui/src/properties.rs:7558
+#: crates/ui-egui/src/properties.rs:7952
+#: crates/ui-egui/src/properties.rs:7969
 #: crates/ui-egui/src/railingtype.rs:748
 #: crates/ui-rune/src/app/types.rs:255
 #: crates/ui-rune/src/discipline/framing_system.rs:144
@@ -39148,7 +39160,7 @@ msgstr "Для 3D-вида требуется около {}, а после от�
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr "Этот контур уже есть в эскизе. Повторно он не добавляется."
 
-#: crates/ui-egui/src/properties.rs:8530
+#: crates/ui-egui/src/properties.rs:8555
 msgid "This plant grows as a {}."
 msgstr ""
 
@@ -39231,7 +39243,7 @@ msgstr ""
 msgid "This schedule"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10175
+#: crates/ui-egui/src/properties.rs:10200
 msgid "This schedule has no fields."
 msgstr ""
 
@@ -39350,7 +39362,7 @@ msgstr ""
 msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4853
+#: crates/ui-egui/src/properties.rs:4878
 #: crates/ui-egui/src/sketch.rs:1690
 msgid "This wall has no core: its faces are its finish faces."
 msgstr "У этой стены нет сердцевины. Её грани совпадают с поверхностями отделки."
@@ -39376,7 +39388,7 @@ msgstr "Эти точки не образуют фигуру."
 msgid "Those points make nothing: click them apart."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9536
+#: crates/ui-egui/src/properties.rs:9561
 msgid "Thousands separator"
 msgstr ""
 
@@ -39416,7 +39428,7 @@ msgstr "Засечка"
 msgid "Tick All"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7583
+#: crates/ui-egui/src/properties.rs:7608
 msgid "Tick Framed on a Structure layer below to frame this type"
 msgstr "Чтобы построить каркас для этого типа, отметьте ниже несущий слой флажком «С каркасом»"
 
@@ -39477,7 +39489,7 @@ msgstr ""
 msgid "Tick what to take out of the family. Only what nothing in it uses is listed."
 msgstr "Отметьте элементы для удаления из семейства. В списке показаны только неиспользуемые элементы."
 
-#: crates/ui-egui/src/properties.rs:6025
+#: crates/ui-egui/src/properties.rs:6050
 msgid "Tied To"
 msgstr "Привязка к"
 
@@ -39546,7 +39558,7 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:816
 #: crates/ui-egui/src/export/mod.rs:968
 #: crates/ui-egui/src/properties.rs:656
-#: crates/ui-egui/src/properties.rs:10110
+#: crates/ui-egui/src/properties.rs:10135
 msgid "Title"
 msgstr "Заголовок"
 
@@ -39560,7 +39572,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1810
 #: crates/ui-egui/src/lib.rs:9329
 #: crates/ui-egui/src/properties.rs:704
-#: crates/ui-egui/src/properties.rs:7620
+#: crates/ui-egui/src/properties.rs:7645
 #: crates/ui-egui/src/select_title_block.rs:91
 msgid "Title Block"
 msgstr "Основная надпись"
@@ -39583,11 +39595,11 @@ msgstr ""
 msgid "Title Margin"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7172
+#: crates/ui-egui/src/properties.rs:7197
 msgid "Title Offset X"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7182
+#: crates/ui-egui/src/properties.rs:7207
 msgid "Title Offset Y"
 msgstr ""
 
@@ -39607,7 +39619,7 @@ msgstr ""
 msgid "Title bar"
 msgstr "Строка заголовка"
 
-#: crates/ui-egui/src/properties.rs:11572
+#: crates/ui-egui/src/properties.rs:11597
 msgid "Title border lines"
 msgstr ""
 
@@ -39709,7 +39721,7 @@ msgstr "Инструменты"
 #: crates/ui-egui/src/lib.rs:11045
 #: crates/ui-egui/src/properties.rs:553
 #: crates/ui-egui/src/properties.rs:675
-#: crates/ui-egui/src/properties.rs:7876
+#: crates/ui-egui/src/properties.rs:7901
 #: crates/ui-egui/src/railingtype.rs:645
 #: crates/ui-egui/src/railingtype.rs:765
 #: crates/ui-egui/src/reinforce.rs:204
@@ -39767,7 +39779,7 @@ msgstr "Верхняя обвязка"
 msgid "Top Plates"
 msgstr "Доски верхней обвязки"
 
-#: crates/ui-egui/src/properties.rs:7876
+#: crates/ui-egui/src/properties.rs:7901
 msgid "Top Side"
 msgstr ""
 
@@ -39798,7 +39810,7 @@ msgstr "Верх присоединён"
 msgid "Top left"
 msgstr "Слева вверху"
 
-#: crates/ui-egui/src/properties.rs:11575
+#: crates/ui-egui/src/properties.rs:11600
 msgid "Top line"
 msgstr ""
 
@@ -39838,11 +39850,11 @@ msgstr "Верхние стержни вдоль оси восток — зап�
 msgid "Top, bars along north"
 msgstr "Верхние стержни вдоль оси север — юг"
 
-#: crates/ui-egui/src/properties.rs:10497
+#: crates/ui-egui/src/properties.rs:10522
 msgid "Top, middle or bottom placement of this column's cell text. Use schedule setting follows the Cells vertical alignment in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10555
+#: crates/ui-egui/src/properties.rs:10580
 msgid "Top, middle or bottom placement of this column's heading. Use schedule setting follows Heading, then Cells, vertical alignment in Appearance."
 msgstr ""
 
@@ -39914,7 +39926,7 @@ msgstr ""
 msgid "Total Length"
 msgstr "Общая длина"
 
-#: crates/ui-egui/src/properties.rs:11295
+#: crates/ui-egui/src/properties.rs:11320
 msgid "Total label"
 msgstr ""
 
@@ -39924,7 +39936,7 @@ msgid "Total selected items: {}"
 msgstr "Всего выбрано: {}"
 
 #: crates/ui-egui/src/orbit.rs:1146
-#: crates/ui-egui/src/properties.rs:7897
+#: crates/ui-egui/src/properties.rs:7922
 msgid "Total {}"
 msgstr "Итого: {}"
 
@@ -39932,11 +39944,11 @@ msgstr "Итого: {}"
 msgid "Totals"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10096
+#: crates/ui-egui/src/properties.rs:10121
 msgid "Totals and formulas take each number as its column shows it, so they can be checked by hand."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11271
+#: crates/ui-egui/src/properties.rs:11296
 msgid "Totals formatting"
 msgstr ""
 
@@ -40183,7 +40195,7 @@ msgstr "«Проверить» проверяет пути и команды д�
 msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
 msgstr "«Проверить» показывает результат без внесения изменений. Выполнение можно отменить за один шаг."
 
-#: crates/ui-egui/src/properties.rs:6300
+#: crates/ui-egui/src/properties.rs:6325
 msgid "Turn Angle"
 msgstr "Угол поворота"
 
@@ -40217,7 +40229,7 @@ msgstr "Повернуть стену вокруг {} на {}"
 msgid "Turn the whole model on the plan, say to square the building up with the screen, without changing where it is in the world: true north turns back by the same amount. The window closes and you pick the angle on the plan, as with Rotate; you can also type it."
 msgstr "Повернуть модель на плане, например для выравнивания по экрану. Положение здания на местности сохраняется за счёт обратного поворота истинного севера. После закрытия окна укажите угол на плане, как при повороте, или введите число."
 
-#: crates/ui-egui/src/properties.rs:6264
+#: crates/ui-egui/src/properties.rs:6289
 msgid "Turn {}"
 msgstr "Поворот {}"
 
@@ -40294,7 +40306,7 @@ msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A comb
 msgstr "Последовательности из двух или трёх клавиш вводятся по очереди, например W, затем A для стены. Сочетания вроде Ctrl+D срабатывают только после назначения здесь."
 
 #: crates/core/src/browser.rs:130
-#: crates/core/src/model.rs:4288
+#: crates/core/src/model.rs:4370
 #: crates/core/src/table.rs:1288
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:745
@@ -40311,8 +40323,8 @@ msgstr "Последовательности из двух или трёх кл�
 #: crates/ui-egui/src/orbit/fascias.rs:541
 #: crates/ui-egui/src/parameters.rs:63
 #: crates/ui-egui/src/parameters.rs:1820
-#: crates/ui-egui/src/properties.rs:9970
-#: crates/ui-egui/src/properties.rs:11835
+#: crates/ui-egui/src/properties.rs:9995
+#: crates/ui-egui/src/properties.rs:11860
 #: crates/ui-egui/src/revisions/numbering.rs:166
 #: crates/ui-egui/src/site/landscape.rs:583
 #: crates/ui-rune/src/ui/family/dims.rs:348
@@ -40365,8 +40377,8 @@ msgstr "Параметры типа"
 #: crates/ui-egui/src/leveltypes.rs:328
 #: crates/ui-egui/src/lib.rs:9792
 #: crates/ui-egui/src/notes.rs:1245
-#: crates/ui-egui/src/properties.rs:7325
-#: crates/ui-egui/src/properties.rs:8396
+#: crates/ui-egui/src/properties.rs:7350
+#: crates/ui-egui/src/properties.rs:8421
 #: crates/ui-egui/src/sectiontypes.rs:192
 #: crates/ui-egui/src/sectiontypes.rs:324
 #: crates/ui-egui/src/spots.rs:133
@@ -40379,7 +40391,7 @@ msgstr "Свойства типа"
 
 #: crates/ui-egui/src/editor/text_types.rs:115
 #: crates/ui-egui/src/properties.rs:1581
-#: crates/ui-egui/src/properties.rs:5022
+#: crates/ui-egui/src/properties.rs:5047
 #: crates/ui-rune/src/ui/properties/selector.rs:25
 msgid "Type Selector"
 msgstr "Выбор типа"
@@ -40605,8 +40617,8 @@ msgstr "Типы через запятую (пусто — все):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11360
-#: crates/core/src/render.rs:11957
+#: crates/core/src/render.rs:11385
+#: crates/core/src/render.rs:11982
 msgid "UP"
 msgstr "ВВЕРХ"
 
@@ -40648,7 +40660,7 @@ msgstr "Без классификации"
 
 #: crates/ui-egui/src/lib.rs:2010
 #: crates/ui-egui/src/lib.rs:2018
-#: crates/ui-egui/src/properties.rs:5611
+#: crates/ui-egui/src/properties.rs:5636
 #: crates/ui-rune/src/options.rs:408
 #: crates/ui-rune/src/props/panel.rs:424
 msgid "Unconnected"
@@ -40874,7 +40886,7 @@ msgstr "Единица измерения: {}"
 #: crates/ui-egui/src/project_units.rs:409
 #: crates/ui-egui/src/project_units.rs:412
 #: crates/ui-egui/src/project_units.rs:415
-#: crates/ui-egui/src/properties.rs:9506
+#: crates/ui-egui/src/properties.rs:9531
 #: crates/ui-egui/src/site/toposolid.rs:430
 #: crates/ui-rune/src/ui/settings.rs:93
 msgid "Units"
@@ -40948,7 +40960,7 @@ msgstr "Неизвестная клавиша-модификатор «{}»"
 msgid "Unlimited"
 msgstr "Без ограничений"
 
-#: crates/ui-egui/src/properties.rs:8525
+#: crates/ui-egui/src/properties.rs:8550
 msgid "Unlink"
 msgstr ""
 
@@ -41015,7 +41027,7 @@ msgstr "Исходная верхняя поверхность"
 msgid "Unsupported field: {}"
 msgstr "Неподдерживаемое поле: {}"
 
-#: crates/ui-egui/src/properties.rs:5427
+#: crates/ui-egui/src/properties.rs:5452
 msgid "Unticked: a height that is no floor, such as the top of a footing"
 msgstr ""
 
@@ -41036,7 +41048,7 @@ msgstr "Не используется"
 
 #: crates/ui-egui/src/graphics.rs:1415
 #: crates/ui-egui/src/linestyles/creator.rs:191
-#: crates/ui-egui/src/properties.rs:7990
+#: crates/ui-egui/src/properties.rs:8015
 msgid "Up"
 msgstr "Вверх"
 
@@ -41150,7 +41162,7 @@ msgstr "Использовать вставленные строки"
 msgid "Use Project Settings"
 msgstr "Использовать параметры проекта"
 
-#: crates/ui-egui/src/properties.rs:9952
+#: crates/ui-egui/src/properties.rs:9977
 msgid "Use Project Units"
 msgstr ""
 
@@ -41158,8 +41170,8 @@ msgstr ""
 msgid "Use This Box"
 msgstr "Использовать эту область"
 
-#: crates/ui-egui/src/properties.rs:11511
-#: crates/ui-egui/src/properties.rs:11517
+#: crates/ui-egui/src/properties.rs:11536
+#: crates/ui-egui/src/properties.rs:11542
 msgid "Use all-lines style"
 msgstr ""
 
@@ -41175,25 +41187,25 @@ msgstr "Начертите элементы детализации на этом
 msgid "Use for Type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9486
-#: crates/ui-egui/src/properties.rs:9491
-#: crates/ui-egui/src/properties.rs:9510
+#: crates/ui-egui/src/properties.rs:9511
+#: crates/ui-egui/src/properties.rs:9516
+#: crates/ui-egui/src/properties.rs:9535
 msgid "Use project settings"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10118
-#: crates/ui-egui/src/properties.rs:10124
-#: crates/ui-egui/src/properties.rs:10329
-#: crates/ui-egui/src/properties.rs:10335
-#: crates/ui-egui/src/properties.rs:10369
-#: crates/ui-egui/src/properties.rs:10375
-#: crates/ui-egui/src/properties.rs:11176
-#: crates/ui-egui/src/properties.rs:11182
+#: crates/ui-egui/src/properties.rs:10143
+#: crates/ui-egui/src/properties.rs:10149
+#: crates/ui-egui/src/properties.rs:10354
+#: crates/ui-egui/src/properties.rs:10360
+#: crates/ui-egui/src/properties.rs:10394
+#: crates/ui-egui/src/properties.rs:10400
+#: crates/ui-egui/src/properties.rs:11201
+#: crates/ui-egui/src/properties.rs:11207
 msgid "Use schedule text type"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9398
-#: crates/ui-egui/src/properties.rs:9401
+#: crates/ui-egui/src/properties.rs:9423
+#: crates/ui-egui/src/properties.rs:9426
 msgid "Use table lines"
 msgstr ""
 
@@ -41222,7 +41234,7 @@ msgid "Use this to reshape the ground and see how much earth must be moved."
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1926
-#: crates/ui-egui/src/properties.rs:8532
+#: crates/ui-egui/src/properties.rs:8557
 msgid "Use {}"
 msgstr "Использовать «{}»"
 
@@ -41242,7 +41254,7 @@ msgstr ""
 msgid "Used by"
 msgstr "Где используется"
 
-#: crates/ui-egui/src/properties.rs:7388
+#: crates/ui-egui/src/properties.rs:7413
 msgid "Used by a monolithic stair only with the Slanted Riser profile, as how far the riser leans back"
 msgstr "У монолитной лестницы задаёт величину отступа подступенка назад только для профиля «Наклонный подступенок»"
 
@@ -41272,8 +41284,8 @@ msgstr ""
 msgid "Uses this project's {}, which differs from the library's."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9147
-#: crates/ui-egui/src/properties.rs:9187
+#: crates/ui-egui/src/properties.rs:9172
+#: crates/ui-egui/src/properties.rs:9212
 msgid "Uses what the project has: {}"
 msgstr ""
 
@@ -41308,7 +41320,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch_dims.rs:500
 #: crates/ui-egui/src/editor/types_dialog.rs:534
 #: crates/ui-egui/src/parameters.rs:1701
-#: crates/ui-egui/src/properties.rs:10888
+#: crates/ui-egui/src/properties.rs:10913
 #: crates/ui-egui/src/templates.rs:596
 #: crates/ui-rune/src/family/dialogs/types.rs:276
 msgid "Value"
@@ -41364,8 +41376,8 @@ msgid "Valves:"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:261
-#: crates/ui-egui/src/properties.rs:7919
-#: crates/ui-egui/src/properties.rs:7964
+#: crates/ui-egui/src/properties.rs:7944
+#: crates/ui-egui/src/properties.rs:7989
 msgid "Variable"
 msgstr "Переменная"
 
@@ -41373,10 +41385,10 @@ msgstr "Переменная"
 msgid "Variable, as tall as its rows; user defined, it shows the latest that fit"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4773
-#: crates/ui-egui/src/properties.rs:5644
-#: crates/ui-egui/src/properties.rs:5787
-#: crates/ui-egui/src/properties.rs:5979
+#: crates/ui-egui/src/properties.rs:4798
+#: crates/ui-egui/src/properties.rs:5669
+#: crates/ui-egui/src/properties.rs:5812
+#: crates/ui-egui/src/properties.rs:6004
 #: crates/ui-egui/src/roof_edges.rs:267
 #: crates/ui-egui/src/roof_edges.rs:276
 msgid "Varies"
@@ -41463,8 +41475,8 @@ msgstr ""
 msgid "Vertical Profile Offset"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10496
-#: crates/ui-egui/src/properties.rs:11143
+#: crates/ui-egui/src/properties.rs:10521
+#: crates/ui-egui/src/properties.rs:11168
 msgid "Vertical alignment"
 msgstr ""
 
@@ -41476,11 +41488,11 @@ msgstr ""
 msgid "Vertical mullions"
 msgstr "Вертикальные импосты"
 
-#: crates/ui-egui/src/properties.rs:10291
+#: crates/ui-egui/src/properties.rs:10316
 msgid "Vertical turns this column's cell text on its side. Use schedule setting follows the Cells orientation in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10263
+#: crates/ui-egui/src/properties.rs:10288
 msgid "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance."
 msgstr ""
 
@@ -41524,8 +41536,8 @@ msgstr "Навигационный домик"
 
 #: crates/core/src/schedule.rs:2016
 #: crates/ui-egui/src/camera.rs:89
-#: crates/ui-egui/src/properties.rs:7216
-#: crates/ui-egui/src/properties.rs:7253
+#: crates/ui-egui/src/properties.rs:7241
+#: crates/ui-egui/src/properties.rs:7278
 #: crates/ui-rune/src/messages.rs:384
 msgid "View Name"
 msgstr "Имя вида"
@@ -41709,7 +41721,7 @@ msgstr "Настроить отображение категорий на тек
 #: crates/ui-egui/src/editor.rs:1937
 #: crates/ui-egui/src/editor.rs:2307
 #: crates/ui-egui/src/properties.rs:968
-#: crates/ui-egui/src/properties.rs:11498
+#: crates/ui-egui/src/properties.rs:11523
 #: crates/ui-rune/src/messages.rs:387
 msgid "Visible"
 msgstr "Видимость"
@@ -41844,7 +41856,7 @@ msgstr "Полые переходы по траектории"
 #: crates/core/src/panel_schedule.rs:270
 #: crates/core/src/panel_schedule.rs:354
 #: crates/ui-egui/src/editor/connectors.rs:384
-#: crates/ui-egui/src/properties.rs:6812
+#: crates/ui-egui/src/properties.rs:6837
 msgid "Voltage"
 msgstr "Напряжение"
 
@@ -41931,7 +41943,7 @@ msgstr "Линия хода и стрелка"
 #: crates/ui-egui/src/curtain.rs:686
 #: crates/ui-egui/src/curtain.rs:709
 #: crates/ui-egui/src/curtain.rs:760
-#: crates/ui-egui/src/properties.rs:4840
+#: crates/ui-egui/src/properties.rs:4865
 #: crates/ui-rune/src/discipline/framing_system.rs:116
 msgid "Wall"
 msgstr "Стена"
@@ -41946,7 +41958,7 @@ msgstr "Стена (WA): укажите точки стены. Enter или Esc 
 msgid "Wall Centre Line"
 msgstr "Ось стены"
 
-#: crates/core/src/model.rs:1426
+#: crates/core/src/model.rs:1430
 #: crates/ui-egui/src/canvas/witness.rs:300
 msgid "Wall Centreline"
 msgstr "Ось стены"
@@ -42070,7 +42082,7 @@ msgstr "Стена по грани (WB). Построить стены вдол�
 msgid "Wall centerlines"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8735
+#: crates/ui-egui/src/properties.rs:8760
 msgid "Wall clearance"
 msgstr ""
 
@@ -42204,7 +42216,7 @@ msgstr "Отходы (%)"
 msgid "Waste:"
 msgstr "Отходы:"
 
-#: crates/core/src/model.rs:10337
+#: crates/core/src/model.rs:10419
 #: crates/core/src/site/scanned.rs:44
 #: crates/ui-egui/src/plants.rs:742
 msgid "Water"
@@ -42258,7 +42270,7 @@ msgstr ""
 msgid "Weight"
 msgstr "Масса"
 
-#: crates/ui-egui/src/properties.rs:11541
+#: crates/ui-egui/src/properties.rs:11566
 msgid "Weight (mm)"
 msgstr ""
 
@@ -42275,7 +42287,7 @@ msgstr ""
 msgid "Welded wire mesh"
 msgstr ""
 
-#: crates/core/src/model.rs:5417
+#: crates/core/src/model.rs:5499
 msgid "West"
 msgstr "Запад"
 
@@ -42299,7 +42311,7 @@ msgstr ""
 msgid "What OpenStreetMap maps inside the selected buildings ({}): their storeys, rooms, corridors and columns."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:10687
+#: crates/ui-egui/src/properties.rs:10712
 msgid "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element."
 msgstr ""
 
@@ -42408,7 +42420,7 @@ msgstr "Фон 3D-вида за моделью. Выберите один или
 msgid "What the leaf and the frame are finished with"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9287
+#: crates/ui-egui/src/properties.rs:9312
 msgid "What the plans on its sheet show"
 msgstr ""
 
@@ -42476,7 +42488,7 @@ msgstr ""
 msgid "What there is to say of this one"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9289
+#: crates/ui-egui/src/properties.rs:9314
 msgid "What these plans show:"
 msgstr ""
 
@@ -42503,7 +42515,7 @@ msgstr ""
 msgid "What's new"
 msgstr "Что нового"
 
-#: crates/ui-egui/src/properties.rs:10874
+#: crates/ui-egui/src/properties.rs:10899
 msgid "When"
 msgstr ""
 
@@ -42531,7 +42543,7 @@ msgstr "При импорте дубликатов:"
 msgid "When it moves"
 msgstr "При перемещении"
 
-#: crates/ui-egui/src/properties.rs:11344
+#: crates/ui-egui/src/properties.rs:11369
 msgid "When on, the totals/middle row uses its own format instead of the cells' format. The row is shown when Calculation is Calculate totals or Calculate middle."
 msgstr ""
 
@@ -42547,7 +42559,7 @@ msgstr ""
 msgid "Where a label is placed"
 msgstr "Место размещения метки"
 
-#: crates/ui-egui/src/properties.rs:8675
+#: crates/ui-egui/src/properties.rs:8700
 msgid "Where a line from the last point touches a circle or an arc"
 msgstr "Точка касания окружности или дуги прямой из последней точки"
 
@@ -42555,7 +42567,7 @@ msgstr "Точка касания окружности или дуги прям�
 msgid "Where a line from the last point touches an arc"
 msgstr "Точка касания дуги прямой из последней точки"
 
-#: crates/ui-egui/src/properties.rs:8677
+#: crates/ui-egui/src/properties.rs:8702
 msgid "Where a note, dimension, tag, spot elevation, section or elevation mark, detail group or repeating detail is placed"
 msgstr "Точка размещения примечания, размера, марки, отметки высоты, обозначения разреза или фасада, группы узлов или повторяющегося узла"
 
@@ -42632,7 +42644,7 @@ msgstr "На то же место на исходных уровнях"
 msgid "Where two symbolic lines cross"
 msgstr "Пересечение двух условных линий"
 
-#: crates/ui-egui/src/properties.rs:8671
+#: crates/ui-egui/src/properties.rs:8696
 msgid "Where two walls or grids cross"
 msgstr "Пересечение двух стен или осей"
 
@@ -42757,7 +42769,7 @@ msgstr "Толстые линии"
 #: crates/ui-egui/src/properties.rs:2764
 #: crates/ui-egui/src/properties.rs:2778
 #: crates/ui-egui/src/properties.rs:2817
-#: crates/ui-egui/src/properties.rs:6206
+#: crates/ui-egui/src/properties.rs:6231
 #: crates/ui-egui/src/railingtype.rs:428
 #: crates/ui-rune/src/app/types.rs:283
 #: crates/ui-rune/src/ui/types.rs:170
@@ -42823,7 +42835,7 @@ msgstr "Будет удалено"
 msgid "Will be updated"
 msgstr "Будет обновлено"
 
-#: crates/ui-egui/src/properties.rs:6310
+#: crates/ui-egui/src/properties.rs:6335
 msgid "Winders"
 msgstr "Забежные ступени"
 
@@ -42839,7 +42851,7 @@ msgstr "Забежных ступеней:"
 #: crates/ui-egui/src/curtain.rs:730
 #: crates/ui-egui/src/lib.rs:10910
 #: crates/ui-egui/src/orbit/placement.rs:34
-#: crates/ui-egui/src/properties.rs:4931
+#: crates/ui-egui/src/properties.rs:4956
 #: crates/ui-egui/src/view_house.rs:1115
 msgid "Window"
 msgstr "Окно"
@@ -42889,7 +42901,7 @@ msgstr ""
 msgid "Windows"
 msgstr "Окна"
 
-#: crates/ui-egui/src/properties.rs:10101
+#: crates/ui-egui/src/properties.rs:10126
 msgid "Windows joined into one are one row"
 msgstr ""
 
@@ -43029,7 +43041,7 @@ msgstr "Длина выносной линии"
 msgid "Witness line {}: {}"
 msgstr ""
 
-#: crates/core/src/model.rs:10328
+#: crates/core/src/model.rs:10410
 msgid "Wood"
 msgstr "Дерево"
 
@@ -43037,7 +43049,7 @@ msgstr "Дерево"
 msgid "Words and a shape"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:11293
+#: crates/ui-egui/src/properties.rs:11318
 msgid "Words the first empty cell of the totals row. The row appears because a field's Calculation is set to Calculate totals."
 msgstr ""
 
@@ -43138,7 +43150,7 @@ msgstr "Вместо текущего проекта откроется пуст
 msgid "Would save to {}."
 msgstr "Будет сохранено в {}."
 
-#: crates/ui-egui/src/properties.rs:11255
+#: crates/ui-egui/src/properties.rs:11280
 msgid "Wrap text"
 msgstr ""
 
@@ -43154,7 +43166,7 @@ msgstr ""
 msgid "Write what was changed here to the link's file, and take in what others changed there"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9547
+#: crates/ui-egui/src/properties.rs:9572
 msgid "Writes 3'-0\" as 3⁰, the way window and door sizes are lettered."
 msgstr ""
 
@@ -43248,7 +43260,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:4400
 #: crates/core/src/table.rs:1175
 #: crates/ui-egui/src/properties.rs:2007
-#: crates/ui-egui/src/properties.rs:5538
+#: crates/ui-egui/src/properties.rs:5563
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
 msgstr "Да"
@@ -43527,12 +43539,12 @@ msgstr "Недопустимая высота «{}»"
 #: crates/ui-egui/src/properties.rs:1521
 #: crates/ui-egui/src/properties.rs:1724
 #: crates/ui-egui/src/properties.rs:1730
-#: crates/ui-egui/src/properties.rs:6213
-#: crates/ui-egui/src/properties.rs:6347
-#: crates/ui-egui/src/properties.rs:6364
-#: crates/ui-egui/src/properties.rs:7086
-#: crates/ui-egui/src/properties.rs:7096
-#: crates/ui-egui/src/properties.rs:9347
+#: crates/ui-egui/src/properties.rs:6238
+#: crates/ui-egui/src/properties.rs:6372
+#: crates/ui-egui/src/properties.rs:6389
+#: crates/ui-egui/src/properties.rs:7111
+#: crates/ui-egui/src/properties.rs:7121
+#: crates/ui-egui/src/properties.rs:9372
 #: crates/ui-egui/src/revisions.rs:493
 #: crates/ui-egui/src/roof_edges.rs:317
 #: crates/ui-egui/src/scale.rs:230
@@ -43558,14 +43570,14 @@ msgstr "Недопустимое имя параметра «{}»"
 #: crates/ui-egui/src/clouds.rs:222
 #: crates/ui-egui/src/framing_ui.rs:734
 #: crates/ui-egui/src/properties.rs:1726
-#: crates/ui-egui/src/properties.rs:6274
-#: crates/ui-egui/src/properties.rs:6304
-#: crates/ui-egui/src/properties.rs:6319
-#: crates/ui-egui/src/properties.rs:6330
-#: crates/ui-egui/src/properties.rs:7176
-#: crates/ui-egui/src/properties.rs:7186
-#: crates/ui-egui/src/properties.rs:9350
-#: crates/ui-egui/src/properties.rs:9352
+#: crates/ui-egui/src/properties.rs:6299
+#: crates/ui-egui/src/properties.rs:6329
+#: crates/ui-egui/src/properties.rs:6344
+#: crates/ui-egui/src/properties.rs:6355
+#: crates/ui-egui/src/properties.rs:7201
+#: crates/ui-egui/src/properties.rs:7211
+#: crates/ui-egui/src/properties.rs:9375
+#: crates/ui-egui/src/properties.rs:9377
 #: crates/ui-egui/src/site/landscape.rs:101
 #: crates/ui-rune/src/family/props/num.rs:89
 #: crates/ui-rune/src/props/kind.rs:231
@@ -43610,8 +43622,8 @@ msgstr "Недопустимый размер, угол или смещение 
 msgid "`{}` is not a slope"
 msgstr "Недопустимый уклон «{}»"
 
-#: crates/ui-egui/src/properties.rs:6096
-#: crates/ui-egui/src/properties.rs:6141
+#: crates/ui-egui/src/properties.rs:6121
+#: crates/ui-egui/src/properties.rs:6166
 msgid "`{}` is not a slope from 1 to 50%"
 msgstr "Уклон «{}» вне диапазона от 1 до 50 %"
 
@@ -43640,7 +43652,7 @@ msgid "`{}` is not a volume"
 msgstr "Недопустимое значение объёма «{}»"
 
 #: crates/ui-egui/src/array.rs:1243
-#: crates/ui-egui/src/properties.rs:7072
+#: crates/ui-egui/src/properties.rs:7097
 msgid "`{}` is not a whole number"
 msgstr ""
 
@@ -43884,7 +43896,7 @@ msgstr "дуга"
 msgid "as it lies"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7067
+#: crates/ui-egui/src/properties.rs:7092
 msgid "as many as it takes"
 msgstr ""
 
@@ -43892,7 +43904,7 @@ msgstr ""
 msgid "as sawn"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:7081
+#: crates/ui-egui/src/properties.rs:7106
 msgid "as tall as it takes"
 msgstr ""
 
@@ -43909,7 +43921,7 @@ msgstr "в точке"
 msgid "bedroom, dormitório"
 msgstr "спальня, bedroom, dormitório"
 
-#: crates/ui-egui/src/properties.rs:9246
+#: crates/ui-egui/src/properties.rs:9271
 msgid "begins with"
 msgstr "начинается с"
 
@@ -44015,7 +44027,7 @@ msgstr "колонна: {}"
 msgid "connector {}"
 msgstr "соединитель {}"
 
-#: crates/ui-egui/src/properties.rs:9244
+#: crates/ui-egui/src/properties.rs:9269
 msgid "contains"
 msgstr "содержит"
 
@@ -44062,19 +44074,19 @@ msgstr "система распределения"
 msgid "distribution systems"
 msgstr "системы распределения"
 
-#: crates/ui-egui/src/properties.rs:9247
+#: crates/ui-egui/src/properties.rs:9272
 msgid "does not begin with"
 msgstr "не начинается с"
 
-#: crates/ui-egui/src/properties.rs:9245
+#: crates/ui-egui/src/properties.rs:9270
 msgid "does not contain"
 msgstr "не содержит"
 
-#: crates/ui-egui/src/properties.rs:9249
+#: crates/ui-egui/src/properties.rs:9274
 msgid "does not end with"
 msgstr "не заканчивается на"
 
-#: crates/ui-egui/src/properties.rs:9239
+#: crates/ui-egui/src/properties.rs:9264
 msgid "does not equal"
 msgstr "не равно"
 
@@ -44105,11 +44117,11 @@ msgstr ""
 msgid "end"
 msgstr "конец"
 
-#: crates/ui-egui/src/properties.rs:9248
+#: crates/ui-egui/src/properties.rs:9273
 msgid "ends with"
 msgstr "заканчивается на"
 
-#: crates/ui-egui/src/properties.rs:8888
+#: crates/ui-egui/src/properties.rs:8913
 msgid "equals"
 msgstr "равно"
 
@@ -44176,7 +44188,7 @@ msgstr "для пунктирного контура ручной системы
 msgid "for reference only"
 msgstr "только для справки"
 
-#: crates/ui-egui/src/properties.rs:10784
+#: crates/ui-egui/src/properties.rs:10809
 msgid "for {}"
 msgstr ""
 
@@ -44224,11 +44236,11 @@ msgstr ""
 msgid "gutter"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9250
+#: crates/ui-egui/src/properties.rs:9275
 msgid "has a value"
 msgstr "имеет значение"
 
-#: crates/ui-egui/src/properties.rs:9251
+#: crates/ui-egui/src/properties.rs:9276
 msgid "has no value"
 msgstr "не имеет значения"
 
@@ -44252,19 +44264,19 @@ msgstr "изнутри"
 msgid "irrigation pipe: `{}` is not a depth"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9240
+#: crates/ui-egui/src/properties.rs:9265
 msgid "is greater than"
 msgstr "больше"
 
-#: crates/ui-egui/src/properties.rs:9241
+#: crates/ui-egui/src/properties.rs:9266
 msgid "is greater than or equal to"
 msgstr "больше или равно"
 
-#: crates/ui-egui/src/properties.rs:9242
+#: crates/ui-egui/src/properties.rs:9267
 msgid "is less than"
 msgstr "меньше"
 
-#: crates/ui-egui/src/properties.rs:9243
+#: crates/ui-egui/src/properties.rs:9268
 msgid "is less than or equal to"
 msgstr "меньше или равно"
 
@@ -45135,7 +45147,7 @@ msgstr "Не удалось найти компонентов BCF: {}."
 msgid "{} Heading"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9086
+#: crates/ui-egui/src/properties.rs:9111
 #: crates/ui-egui/src/site/irrigation_check.rs:232
 msgid "{} Schedule"
 msgstr "Спецификация: {}"
@@ -45223,11 +45235,11 @@ msgstr "Зданий с внутренними дворами: {}. Для сох
 msgid "{} came back to the session"
 msgstr "{} вернулся в сеанс"
 
-#: crates/ui-egui/src/properties.rs:9758
+#: crates/ui-egui/src/properties.rs:9783
 msgid "{} can be a column now."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:9759
+#: crates/ui-egui/src/properties.rs:9784
 msgid "{} can be columns now."
 msgstr ""
 
@@ -46548,7 +46560,7 @@ msgstr "{}: недопустимая высота «{}»"
 #: crates/ui-egui/src/properties.rs:2818
 #: crates/ui-egui/src/properties.rs:3148
 #: crates/ui-egui/src/properties.rs:3184
-#: crates/ui-egui/src/properties.rs:8352
+#: crates/ui-egui/src/properties.rs:8377
 #: crates/ui-egui/src/railingtype.rs:1284
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/site/flat.rs:121
@@ -46563,9 +46575,9 @@ msgstr "{}: недопустимая длина «{}»"
 #: crates/ui-egui/src/panelsched.rs:178
 #: crates/ui-egui/src/parameters.rs:504
 #: crates/ui-egui/src/plants.rs:119
-#: crates/ui-egui/src/properties.rs:6829
-#: crates/ui-egui/src/properties.rs:8355
-#: crates/ui-egui/src/properties.rs:8358
+#: crates/ui-egui/src/properties.rs:6854
+#: crates/ui-egui/src/properties.rs:8380
+#: crates/ui-egui/src/properties.rs:8383
 #: crates/ui-egui/src/site/landscape.rs:638
 #: crates/ui-egui/src/site/limits.rs:65
 #: crates/ui-egui/src/site/mod.rs:231
@@ -46575,16 +46587,16 @@ msgid "{}: `{}` is not a number"
 msgstr "{}: «{}» не является числом"
 
 #: crates/ui-egui/src/panelsched.rs:164
-#: crates/ui-egui/src/properties.rs:6692
-#: crates/ui-egui/src/properties.rs:6790
+#: crates/ui-egui/src/properties.rs:6717
+#: crates/ui-egui/src/properties.rs:6815
 msgid "{}: `{}` is not a number of amperes"
 msgstr "{}: вместо «{}» введите ток в амперах"
 
 #: crates/ui-egui/src/properties.rs:2646
 #: crates/ui-egui/src/properties.rs:2677
-#: crates/ui-egui/src/properties.rs:6708
-#: crates/ui-egui/src/properties.rs:6771
-#: crates/ui-egui/src/properties.rs:6804
+#: crates/ui-egui/src/properties.rs:6733
+#: crates/ui-egui/src/properties.rs:6796
+#: crates/ui-egui/src/properties.rs:6829
 #: crates/ui-egui/src/site/flat.rs:134
 #: crates/ui-egui/src/site/landscape.rs:116
 msgid "{}: `{}` is not a whole number"
@@ -46802,11 +46814,11 @@ msgstr "{}: {}, выбрано: {}. Щёлкните для наблюдения
 msgid "{}; and {} more"
 msgstr "{} и ещё {}"
 
-#: crates/ui-egui/src/properties.rs:6282
+#: crates/ui-egui/src/properties.rs:6307
 msgid "{}° to the Left"
 msgstr "{}° влево"
 
-#: crates/ui-egui/src/properties.rs:6284
+#: crates/ui-egui/src/properties.rs:6309
 msgid "{}° to the Right"
 msgstr "{}° вправо"
 

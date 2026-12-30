@@ -709,7 +709,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 62: a wall instance may carry a composition snapshot per project phase (`Wall::compositions`), as a floor
 /// already could; a build that reads up to 61 would leave the snapshots out and lose them on save. A file of 61
 /// holds none and needs no step.
-pub const FORMAT: u32 = 62;
+///
+/// 63: a composition snapshot's layer may be marked new in its phase (`Layer::new`), as it may be marked
+/// demolished; a build that reads up to 62 refuses the field and the whole model with it. A file of 62 holds
+/// no such mark and needs no step: a layer new in its phase is read from the build-up before it.
+pub const FORMAT: u32 = 63;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1487,6 +1491,68 @@ pub struct Layer {
     /// are never demolished. Absent in files written before it, which read as not demolished.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub demolished: bool,
+    /// Marked new in the phase of the composition snapshot holding it, as `demolished` marks
+    /// one coming down there: the layer is drawn with the new-work override in that phase
+    /// and stands as existing work in the ones after. The mark is the designer's word for
+    /// the case the build-up alone cannot tell — a layer taken down and one like it laid
+    /// again without the demolition marked, or a layer adjusted in place that is in truth
+    /// replaced. Unmarked, a layer that was not standing in the phase before its snapshot
+    /// is new there all the same ([`classify_layers`]). Only meaningful in an instance
+    /// composition; a type's layers are never new. Absent in files written before it,
+    /// which read as not marked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new: bool,
+}
+
+/// What a composition snapshot's layer is in a phase, for the drawing and the counting:
+/// standing from before, laid in that phase, or marked to come down in it. The wall is
+/// where it is read first; the classification itself is of any build-up, so the other
+/// compositions take it as they come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerStatus {
+    Existing,
+    New,
+    Demolished,
+}
+
+/// Each layer of `current` classified against the build-up standing at the end of the
+/// phase before its snapshot (`previous`, demolished layers already gone from it): one
+/// marked demolished is [`LayerStatus::Demolished`], one marked new is
+/// [`LayerStatus::New`], and an unmarked one is new exactly where no like layer stood
+/// before — same function, material and thickness, each standing layer answering for
+/// one. So a finish added in a phase is new there and existing after, a finish demolished
+/// in one phase and laid again like it in the next is new there (the demolished one no
+/// longer stands to answer for it), and a build-up carried over unchanged is existing
+/// throughout, snapshot or none. What the build-up cannot tell — a layer replaced by one
+/// like it with no demolition marked — the designer's `new` mark says.
+pub fn classify_layers(current: &[Layer], previous: &[Layer]) -> Vec<LayerStatus> {
+    let mut standing: Vec<&Layer> = previous.iter().filter(|l| !l.demolished).collect();
+    current
+        .iter()
+        .map(|layer| {
+            if layer.demolished {
+                return LayerStatus::Demolished;
+            }
+            // A marked layer does not spend a standing one: the layer it replaces may
+            // still be answered for by the rest of the build-up as it stands.
+            if layer.new {
+                return LayerStatus::New;
+            }
+            match standing.iter().position(|before| {
+                before.function == layer.function
+                    && before.material == layer.material
+                    && (before.thickness - layer.thickness).abs() <= TOL
+                    && before.framed == layer.framed
+                    && before.variable == layer.variable
+            }) {
+                Some(at) => {
+                    standing.remove(at);
+                    LayerStatus::Existing
+                }
+                None => LayerStatus::New,
+            }
+        })
+        .collect()
 }
 
 /// Where a layer of a type is variable: its index, and how thick the layers above it and below it are, mm.
@@ -1842,7 +1908,18 @@ impl Wall {
                 .map(|(_, c)| c)
         });
         match effective {
-            Some(c) => layers_standing(&c.phase, phase, &c.layers).into_owned(),
+            // A `new` mark belongs to its snapshot's phase, as a demolished layer does:
+            // seeded into a later phase, the layer stands as existing work there, and
+            // writing that phase does not carry the mark forward to say it is new again.
+            Some(c) => {
+                let mut layers = layers_standing(&c.phase, phase, &c.layers).into_owned();
+                if c.phase != phase {
+                    for layer in &mut layers {
+                        layer.new = false;
+                    }
+                }
+                layers
+            }
             None if wall_type.layers.is_empty() => {
                 vec![Layer { function: Function::Structure, material: String::new(), thickness: wall_type.thickness, ..Default::default() }]
             }
@@ -1863,6 +1940,11 @@ impl Wall {
         if composition.layers.iter().any(|l| l.function == Function::Structure && l.demolished) {
             return Some(
                 "a structure layer cannot be demolished in a snapshot; demolishing the structure demolishes the wall whole".into(),
+            );
+        }
+        if composition.layers.iter().any(|l| l.function == Function::Structure && l.new) {
+            return Some(
+                "a structure layer cannot be marked new in a snapshot; the structure stands, adjusted as a retrofit adjusts it".into(),
             );
         }
         let kept = if wall_type.layers.is_empty() { vec![(false, false)] } else { structure_of(&wall_type.layers) };
@@ -14914,6 +14996,40 @@ impl Model {
             inside += layer.thickness.max(0.0);
         }
         out
+    }
+
+    /// What each of a wall's layers in `phase` (none: last phase) is there, in the order
+    /// [`Model::wall_layers_at`] gives them: existing, new or demolished
+    /// ([`classify_layers`]). The classification is read in the snapshot's own phase,
+    /// against the build-up standing at the end of the phase before it — the type's,
+    /// where the snapshot is in the first phase, so a snapshot of the wall as drawn is
+    /// existing work throughout. Inherited into a later phase, a layer laid in the
+    /// snapshot's phase stands as existing there, mark and all; a wall with no snapshot
+    /// in force is its type's, existing in every phase, as it is today.
+    pub fn wall_layer_statuses_at(&self, w: &Wall, phase: Option<&str>) -> Vec<LayerStatus> {
+        let layers = self.wall_layers_at(w, phase);
+        let Some(phase) = self.floor_phase(phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let Some(snapshot) = w.snapshot_at(&self.phases, phase).filter(|c| c.phase == phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
+            Some(before) => self.wall_layers_at(w, Some(before)),
+            None => match self.types.wall.get(&w.type_name) {
+                Some(ty) if !ty.layers.is_empty() => Cow::Borrowed(&ty.layers),
+                Some(ty) => Cow::Owned(vec![Layer {
+                    function: Function::Structure,
+                    material: String::new(),
+                    thickness: ty.thickness,
+                    ..Default::default()
+                }]),
+                None => Cow::Borrowed(&[]),
+            },
+        };
+        debug_assert_eq!(snapshot.layers.len(), layers.len());
+        classify_layers(&layers, &previous)
     }
 
     /// The layers a floor has marked demolished in `phase` (none: last phase): those the

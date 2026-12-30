@@ -4395,7 +4395,7 @@ impl BimApp {
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
         let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Composition"))
             .icon(Icon::Wall)
-            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(RichText::new(tf("Wall ID: {}", &[&id.to_string()])).strong());
@@ -4452,7 +4452,7 @@ impl BimApp {
                     let last = layers.len().saturating_sub(1);
                     ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                         egui::Grid::new(("instance-wall-layers", id))
-                            .num_columns(if strong { 6 } else { 5 })
+                            .num_columns(if strong { 7 } else { 6 })
                             .striped(true)
                             .spacing(vec2(8.0, 4.0))
                             .show(ui, |ui| {
@@ -4462,6 +4462,7 @@ impl BimApp {
                                     ui.label(RichText::new(t("Priority")).color(pal().muted));
                                 }
                                 let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("New")).color(pal().muted));
                                 ui.label(RichText::new(t("Demolish")).color(pal().muted));
                                 ui.label("");
                                 ui.end_row();
@@ -4470,6 +4471,7 @@ impl BimApp {
                                 if strong {
                                     ui.label("");
                                 }
+                                ui.label("");
                                 ui.label("");
                                 ui.label("");
                                 ui.label("");
@@ -4523,6 +4525,29 @@ impl BimApp {
                                 }
                                 ui.add_sized([70.0, ui.spacing().interact_size.y], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
                                     .labelled_by(thickness.id);
+                                // New work beside work coming down: a finish laid in
+                                // this phase is new here without the mark where none
+                                // like it stood before; the mark is the designer's
+                                // word where the build-up cannot tell. The structure
+                                // stands, so it is never marked new, as it is never
+                                // demolished.
+                                let new = if layer.new {
+                                    RichText::new(t("New")).color(ui.visuals().error_fg_color).strong()
+                                } else {
+                                    RichText::new(t("New")).color(pal().muted)
+                                };
+                                if structure {
+                                    ui.add_enabled(false, egui::Checkbox::new(&mut layer.new, RichText::new(t("New")).color(pal().muted)))
+                                        .on_disabled_hover_text(t(
+                                            "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new",
+                                        ));
+                                } else {
+                                    ui.push_id(("instance-wall-new", id, index), |ui| ui.checkbox(&mut layer.new, new))
+                                        .inner
+                                        .on_hover_text(t(
+                                            "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark",
+                                        ));
+                                }
                                 let demolish = if layer.demolished {
                                     RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
                                 } else {
