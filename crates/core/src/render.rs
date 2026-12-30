@@ -50,7 +50,7 @@ mod joins;
 pub mod lit;
 mod pick;
 use dimensions::dimension;
-pub use dimensions::{DimensionLabel, WitnessLine, witness_lines};
+pub use dimensions::{DimensionLabel, TextSnap, TextSnaps, WitnessLine, witness_lines};
 
 /// Where dimension `d`'s numbers stand in its view's plane, model mm: where each is drawn, its segment's centre for a
 /// leader, the centre its manual offset is measured from, its size and whether it draws a leader line.
@@ -2410,6 +2410,12 @@ fn style_of(m: &Model, owner: Option<Id>, sub: Option<&'static str>) -> ObjectSt
     owner.and_then(|id| m.elements.get(id)).map_or_else(|| m.object_style(""), |e| m.object_style_of(e))
 }
 
+/// The pen of an edge of `owner`'s solids seen past a cut or in a 3D view, `sub` its part's row of Visibility/Graphics.
+pub(crate) fn projection_pen(m: &Model, owner: Id, sub: Option<&'static str>) -> Pen {
+    let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
+    style_of(m, Some(owner), styled).projection
+}
+
 /// Whether what `owner` is draws in the annotation's pens: a dimension, a tag, text, a spot elevation, a grid, a level, a
 /// room's tag, the mark of a section or an elevation. The rest is the model's.
 fn annotates(m: &Model, owner: Option<Id>) -> bool {
@@ -2930,6 +2936,7 @@ pub(crate) fn plan_shows(m: &Model, plan: impl Key) -> Vec<P2> {
     shows
 }
 
+/// `sheet::kept`'s `reach` takes of each element what this does: a kind that shows something more here shows it there too.
 fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
     // The plan's own guid says what it is: its graphics, range and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
@@ -3723,6 +3730,11 @@ impl SectionWork {
         Some(out)
     }
 
+    /// What the levels of `m`, the model it was made of, stretch over in plan.
+    pub(crate) fn level_extent(&self, m: &Model) -> Option<[P2; 2]> {
+        self.extent(m, &|| false)
+    }
+
     /// [`Model::model_extent`] of `m`, the model it was made of.
     /// Kept only when it is whole: a query cancelled part of the way sets nothing.
     fn extent(&self, m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<[P2; 2]> {
@@ -3933,16 +3945,22 @@ pub fn section_fit_cancellable(
 /// laid out at: from its start to its end, past its lowest and highest heights, with room at each side for the widest level
 /// head there.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
-    let bare = section_bare(m, w, id, &|| false)?;
+    let id = m.guid(id);
+    let bare = section_extent_bare(m, w, id)?;
     Some(HeadRoom::of(m, id).round(bare, f64::from(k) / scale))
 }
 
-/// What section or elevation `id` takes on paper at `scale` px per mm, along its line and up. Cropped, its crop is its middle:
-/// as much room either side for the heads of the levels in it, and over and under it for the grids that run past it
-/// ([`grids_past`]). Not cropped, [`section_extent`].
-pub(crate) fn section_on_paper(m: &Model, w: &SectionWork, id: impl Key, scale: f64) -> Option<[P2; 2]> {
+/// [`section_extent`] without the room of its level heads: the same at every scale.
+pub(crate) fn section_extent_bare(m: &Model, w: &SectionWork, id: impl Key) -> Option<[P2; 2]> {
+    section_bare(m, w, id, &|| false)
+}
+
+/// What cropped section or elevation `id` takes on paper at `scale` px per mm, along its line and up: its crop is its middle,
+/// with as much room either side for the heads of the levels in it, and over and under it for the grids that run past it
+/// ([`grids_past`]). None for one not cropped.
+pub(crate) fn section_crop_on_paper(m: &Model, id: impl Key, scale: f64) -> Option<[P2; 2]> {
     let v = m.section_geometry(id)?;
-    let Some([bottom, top]) = v.crop else { return section_extent(m, w, id, scale, 1.0) };
+    let [bottom, top] = v.crop?;
     let past = grids_past(m, id);
     let bare = [P2(0.0, bottom - past), P2(v.start.dist(v.end), top + past)];
     let more = HeadRoom::in_crop(m, id).evened(1.0 / scale, bare);
@@ -4106,6 +4124,21 @@ fn head_width(m: &Model, l: &crate::model::Level, t: &crate::elevation_types::Le
     text + marker + t.heading.text_offset[0].abs() as f32
 }
 
+/// The camera that looks straight down on a plan drawn through `view`: what the tools that pick by a view's camera are given in
+/// one. It keeps everything, whatever the plan cuts away.
+pub fn plan_camera(view: &View) -> Camera {
+    Camera {
+        azimuth: -90.0 - view.angle,
+        elevation: 90.0,
+        scale: view.scale,
+        target: [view.cx, view.cy, 0.0],
+        width: view.width,
+        height: view.height,
+        lens: None,
+        oblique: None,
+    }
+}
+
 /// The camera, and what it keeps, that show what section or elevation `id` sees through `view`.
 pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Clip)> {
     let v = m.section_geometry(id)?;
@@ -4211,9 +4244,10 @@ pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pi
     Scene::section_pick_all(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), at)
 }
 
-/// The point of element `owner` that section or elevation `id`, drawn through `view`, shows at pixel `at` of its picture
-/// `pixels`: on the nearest of its surfaces the view keeps, a wall's sweeps and a roof's fascias and gutters with it. What
-/// tells which of those is under the pointer.
+/// The surface of element `owner` that section or elevation `id`, drawn through `view`, shows at pixel `at` of its picture
+/// `pixels`: the nearest of its surfaces the view keeps, a wall's sweeps and a roof's fascias and gutters with it. What
+/// tells which of those is under the pointer, and which of its faces: that one's name, as paint has it, empty where paint has no
+/// name for it; none where the section cuts the element, which shows no face of it there.
 pub fn section_surface(
     m: &Model,
     work: &SectionWork,
@@ -4221,14 +4255,30 @@ pub fn section_surface(
     (view, pixels): (View, View),
     owner: Id,
     at: (f64, f64),
-) -> Option<view3d::P3> {
+) -> Option<(view3d::Surface, Option<&'static str>)> {
     let (cam, clip) = section_camera(m, id, pixels)?;
     if !work.serves(m, id) {
         return None;
     }
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-    let point = Scene::section_point(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), owner, at)?;
-    Some(point).filter(|p| p.iter().all(|v| v.is_finite()))
+    let on = Scene::section_face(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), owner, at)?;
+    Some(on).filter(|(s, _)| s.at.iter().chain(&s.normal).all(|v| v.is_finite()))
+}
+
+/// Whether section `id` cuts something at pixel `at` of `pixels`: what shows there is the cut, whatever has a face just beyond it (the
+/// mitred end of a wall that meets the one cut lies on that one's).
+pub fn section_cuts_at(m: &Model, work: &SectionWork, id: Id, (view, pixels): (View, View), at: (f64, f64)) -> bool {
+    let cut = |owner| section_surface(m, work, id, (view, pixels), owner, at).is_some_and(|(_, face)| face.is_none());
+    let mut owners: Vec<Id> = section_pick_all_of(m, work, id, view, pixels, at).iter().map(|c| c.id).collect();
+    owners.sort_unstable();
+    owners.dedup();
+    owners.into_iter().any(cut)
+}
+
+/// Whether a face painted with material `name` looks painted in a section or an elevation, which draws a surface's pattern and not its
+/// colour or its picture.
+pub fn paint_shows_in_section(m: &Model, name: &str) -> bool {
+    m.materials.get(name).is_some_and(|x| surfaces::patterned(m, x))
 }
 
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
@@ -4636,8 +4686,7 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
             let Some((owner, sub)) = path.key else { continue };
             projection.own(Some(owner));
             projection.sub(sub);
-            let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
-            let pen = style_of(m, Some(owner), styled).projection;
+            let pen = projection_pen(m, owner, sub);
             // The window starts at the part's own pixels.
             let pts = path.points.into_iter().map(|P2(x, y)| ((x + f64::from(at.0)) as f32, (y + f64::from(at.1)) as f32)).collect();
             projection.stroke(pts, pen, view3d::EDGE, None, path.closed);
@@ -15520,6 +15569,18 @@ mod sweep_tests;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_plans_camera_sees_a_point_where_the_plan_draws_it() {
+        for angle in [0.0, 30.0, -110.0] {
+            let view = super::View { scale: 0.07, cx: 1200.0, cy: -800.0, width: 900, height: 700, angle };
+            let cam = super::plan_camera(&view);
+            for q in [super::P2(0.0, 0.0), super::P2(5000.0, 300.0), super::P2(-2500.0, 4100.0)] {
+                let ((x, y), (u, v, _)) = (view.px(q), cam.project([q.0, q.1, 2400.0]));
+                assert!((f64::from(x) - u).abs() < 1e-3 && (f64::from(y) - v).abs() < 1e-3, "{angle}: {x} {y}, {u} {v}");
+            }
+        }
+    }
+
     use super::*;
     use crate::engine::Session;
     use crate::units::Units;

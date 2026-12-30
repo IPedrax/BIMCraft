@@ -8,11 +8,11 @@
 //! corner.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::geo::parse_coordinates;
+use bimcraft_core::geo::places::{self, EXAMPLES, Found, Object, parse_place};
 use bimcraft_core::geo::{Bbox, Fetcher, MAX_FETCH_AREA_KM2, Tile};
 use bimcraft_core::map::{MapView, TileKey, box_note};
 use egui::{
@@ -109,6 +109,10 @@ pub(crate) struct MapBox {
     goto: String,
     /// Something to say under the map: why a tile did not come, why a place is not one.
     note: Option<String>,
+    /// What a link named, being looked up.
+    finding: Option<(Object, Receiver<Result<Found, String>>)>,
+    /// The building a link named, whose box `area` is: its id and name.
+    building: Option<(String, String)>,
     /// Where the map is on the screen, last frame.
     canvas: Option<Rect>,
     /// How many tiles were asked for in all.
@@ -128,6 +132,8 @@ impl MapBox {
             loader: None,
             goto: String::new(),
             note: None,
+            finding: None,
+            building: None,
             canvas: None,
             asked: 0,
         }
@@ -171,6 +177,64 @@ impl MapBox {
     #[cfg(test)]
     pub(crate) fn ready(&self) -> usize {
         self.tiles.values().filter(|s| matches!(s, Slot::Ready(_))).count()
+    }
+}
+
+impl MapBox {
+    /// Goes to what was typed: a place at once; an object of OpenStreetMap once it is looked up, on a thread.
+    fn go(&mut self, geo: Option<&Fetcher>, ctx: &Context) {
+        let place = match parse_place(&self.goto) {
+            Ok(place) => place,
+            Err(e) => return self.note = Some(e),
+        };
+        (self.note, self.finding) = (None, None);
+        if let Some((lat, lon)) = place.at {
+            self.view = MapView::new(lon, lat, place.zoom.unwrap_or(self.view.zoom.max(14.0)));
+        }
+        let Some(object) = place.object else { return };
+        let Some(geo) = geo.cloned() else {
+            return self.note = Some(t("This BIMCraft has no network access.").to_string());
+        };
+        let (send, answer) = channel();
+        let (wanted, wake) = (object.clone(), ctx.clone());
+        let spawned = std::thread::Builder::new().name("map-find".into()).spawn(move || {
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // The box is what is asked for: the query names the object, not a place.
+                let anywhere = Bbox::new(-1.0, -1.0, 1.0, 1.0)?;
+                geo.overpass(&anywhere, &places::object_query(&wanted)).and_then(|r| places::found(&wanted, &r.text))
+            }))
+            .unwrap_or_else(|_| Err("the fetcher stopped on this request".to_string()));
+            let _ = send.send(got);
+            wake.request_repaint();
+        });
+        match spawned {
+            Ok(_) => {
+                self.note = Some(tf("Looking up {}…", &[&object.to_string()]));
+                self.finding = Some((object, answer));
+            }
+            Err(e) => self.note = Some(e.to_string()),
+        }
+    }
+
+    /// Takes what was looked up, when it has come: its box is the one drawn.
+    fn take_found(&mut self) {
+        let Some((object, answer)) = &self.finding else { return };
+        let got = match answer.try_recv() {
+            Ok(got) => got,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("the fetcher stopped on this request".to_string()),
+        };
+        let id = object.to_string();
+        self.finding = None;
+        match got {
+            Ok(f) => {
+                self.view = MapView::fit(&f.bbox, (720.0, f64::from(HEIGHT)));
+                self.area = Some(f.bbox);
+                self.note = (!f.building).then(|| tf("{} is not a building: the box is round where it is", &[&id]));
+                self.building = f.building.then_some((id, f.name));
+            }
+            Err(e) => self.note = Some(e),
+        }
     }
 }
 
@@ -222,6 +286,7 @@ impl BimApp {
             && let Some(a) = self.site.area.as_mut()
         {
             a.around = false;
+            (a.only, a.building) = (b.building.is_some(), b.building);
             (a.south, a.west, a.north, a.east, a.error) = (degrees(x.south), degrees(x.west), degrees(x.north), degrees(x.east), None);
         }
     }
@@ -261,6 +326,7 @@ impl BimApp {
                 }
             }
         }
+        b.take_found();
         let title = match b.pick {
             Pick::Area => t("Pick an Area on the Map"),
         };
@@ -268,7 +334,7 @@ impl BimApp {
         let r = Modal::new(UiId::unique("site-map"), title).icon(crate::icons::Icon::FromMap).width(760.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
-                controls(ui, b);
+                controls(ui, b, geo.as_ref());
                 ui.add_space(4.0);
                 canvas(ui, b, online);
                 readout(ui, b, online);
@@ -291,8 +357,8 @@ impl BimApp {
     }
 }
 
-/// The row above the map: zoom, how a drag acts, and a pair of coordinates to go to.
-fn controls(ui: &mut Ui, b: &mut MapBox) {
+/// The row above the map: zoom, how a drag acts, a pair of coordinates or a link to go to, and the example places.
+fn controls(ui: &mut Ui, b: &mut MapBox, geo: Option<&Fetcher>) {
     ui.horizontal(|ui| {
         if ui.button("+").on_hover_text(t("Zoom in")).clicked() {
             b.view.zoom_at((360.0, f64::from(HEIGHT) / 2.0), (720.0, f64::from(HEIGHT)), 1.0);
@@ -309,16 +375,24 @@ fn controls(ui: &mut Ui, b: &mut MapBox) {
         ui.separator();
         let l = ui.label(t("Go to"));
         let field = ui.add_sized([180.0, 20.0], TextEdit::singleline(&mut b.goto).hint_text("51.2254809, 6.7700762")).labelled_by(l.id);
+        let field = field.on_hover_text(t(
+            "A latitude and longitude, or a link of openstreetmap.org or of the OSM Simple 3D Editor: a building's own link picks that building",
+        ));
         let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (ui.button(t("Go")).clicked() || enter) && !b.goto.trim().is_empty() {
-            match parse_coordinates(&b.goto) {
-                Ok((lat, lon)) => {
-                    b.view = MapView::new(lon, lat, b.view.zoom.max(14.0));
-                    b.note = None;
-                }
-                Err(e) => b.note = Some(e),
-            }
+            b.go(geo, ui.ctx());
         }
+        ui.menu_button(t("Examples"), |ui| {
+            for (name, link) in EXAMPLES {
+                if ui.button(t(name)).on_hover_text(*link).clicked() {
+                    b.goto = link.to_string();
+                    b.go(geo, ui.ctx());
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_hover_text(t("Places to try an import on"));
     });
 }
 
@@ -353,7 +427,7 @@ fn canvas(ui: &mut Ui, b: &mut MapBox, online: bool) {
     if drawing {
         if response.drag_started_by(PointerButton::Primary) {
             b.corner = ui.input(|i| i.pointer.press_origin()).map(|p| b.view.from_screen(local(p), size));
-            b.area = None;
+            (b.area, b.building, b.finding) = (None, None, None);
         }
         if response.dragged_by(PointerButton::Primary)
             && let (Some((lon, lat)), Some(now)) = (b.corner, response.interact_pointer_pos().map(local))

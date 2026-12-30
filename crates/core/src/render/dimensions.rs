@@ -182,6 +182,97 @@ pub struct DimensionLabel {
     pub base: P2,
     pub size: [f64; 2],
     pub leader: bool,
+    /// The direction it reads in, a unit vector.
+    pub along: P2,
+}
+
+/// What a dimension's number being dragged is drawn to, found once as the drag begins, so moving the pointer walks no model.
+/// Its rows and columns are places along [`up`](Self::up) and [`along`](Self::along) from its natural place, each with the
+/// point its guide starts at: its own first, then those of the numbers that were moved in the same view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextSnaps {
+    /// The place its offset is measured from, and where the dimension lays the number itself, as an offset from there.
+    base: P2,
+    normal: P2,
+    along: P2,
+    up: P2,
+    rows: Vec<(f64, P2)>,
+    columns: Vec<(f64, P2)>,
+    /// How far off a moved number may be and still lend its row or column, model mm.
+    near: f64,
+}
+
+/// Where a dragged number lands: its offset, whether that is where the dimension lays it itself, and the guides that hold it, each
+/// from its source in a direction.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextSnap {
+    pub offset: P2,
+    pub normal: bool,
+    pub guides: [Option<(P2, P2)>; 2],
+}
+
+/// How far off a moved number still lends its row or column, millimetres on paper.
+const TEXT_SNAP_NEAR: f64 = 100.0;
+
+impl TextSnaps {
+    /// What number `segment` of dimension `id` is drawn to in the view `key` that shows it.
+    pub fn of(m: &Model, id: Id, segment: usize, key: Id, ceiling: bool) -> Option<Self> {
+        let Some(Element::Dimension(d)) = m.elements.get(id) else { return None };
+        let spots = |d: &Dimension| label_spots(m, d, &m.dimension_type(d), crate::graphics::scale_of(m, d.view.unwrap_or(d.level)));
+        let own = *spots(d).get(segment)?;
+        let mut snaps = Self {
+            base: own.base,
+            normal: own.auto - own.base,
+            along: own.along,
+            up: own.up,
+            rows: vec![(0.0, own.base)],
+            columns: vec![(0.0, own.anchor)],
+            near: TEXT_SNAP_NEAR * crate::graphics::scale_of(m, d.view.unwrap_or(d.level)),
+        };
+        for other in m.lookup().dimensions() {
+            let Some(e @ Element::Dimension(o)) = m.elements.get(other) else { continue };
+            if o.alignment || !o.texts.iter().any(|t| t.offset.is_some()) || !m.annotation_in(e, key, ceiling) {
+                continue;
+            }
+            for (i, s) in spots(o).into_iter().enumerate() {
+                if (other, i) == (id, segment) || o.text_offset(i).is_none() || s.along.dot(own.up).abs() > 1e-3 {
+                    continue;
+                }
+                snaps.rows.push(((s.at - own.base).dot(own.up), s.at));
+                snaps.columns.push(((s.at - own.base).dot(own.along), s.at));
+            }
+        }
+        Some(snaps)
+    }
+
+    /// Where the number goes when it is dragged to `offset`, held by what is within `reach` of it, model mm.
+    pub fn at(&self, offset: P2, reach: f64) -> TextSnap {
+        let at = self.base + offset;
+        let nearest = |lines: &[(f64, P2)], to: f64| {
+            let mut best: Option<(f64, f64, P2)> = None;
+            for &(s, from) in lines {
+                let off = (s - to).abs();
+                if off <= reach && at.dist(from) <= self.near && best.is_none_or(|b| off < b.0 - 1e-6) {
+                    best = Some((off, s, from));
+                }
+            }
+            best
+        };
+        let normal = offset.dist(self.normal) <= reach;
+        let offset = if normal { self.normal } else { offset };
+        let (x, y) = (offset.dot(self.along), offset.dot(self.up));
+        let (column, row) = if normal {
+            let own = |lines: &[(f64, P2)], to: f64| lines.first().filter(|l| (l.0 - to).abs() < 1e-6).map(|l| (0.0, l.0, l.1));
+            (own(&self.columns, x), own(&self.rows, y))
+        } else {
+            (nearest(&self.columns, x), nearest(&self.rows, y))
+        };
+        TextSnap {
+            offset: self.along * column.map_or(x, |c| c.1) + self.up * row.map_or(y, |r| r.1),
+            normal,
+            guides: [column.map(|c| (c.2, self.up)), row.map(|r| (r.2, self.along))],
+        }
+    }
 }
 
 /// One number's place, with its lettering's places above and below and the directions it runs along and stands up.
@@ -192,6 +283,8 @@ struct Spot {
     below: P2,
     anchor: P2,
     base: P2,
+    /// Where the dimension lays it itself.
+    auto: P2,
     along: P2,
     up: P2,
     width: f64,
@@ -252,6 +345,7 @@ fn spot(
         below: at - up * (off + size),
         anchor,
         base: natural,
+        auto: auto_center,
         along: reading_along(t, along),
         up,
         width,
@@ -329,6 +423,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
     let labels = m.dimension_labels(d);
     let size = t.text_size * mm;
     let off = t.text_offset * mm;
+    let outside = d.auto_text_outside.unwrap_or(t.auto_text_outside);
     let mut out = Vec::new();
     match d.kind {
         DimKind::Aligned | DimKind::Linear => {
@@ -367,7 +462,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                             out.push(placed);
                             continue;
                         }
-                        let s = if d.auto_text_outside && width > span {
+                        let s = if outside && width > span {
                             // The outer witness line nearest the segment: the right one on a tie, so a lone narrow number goes
                             // east (or north) of its witness line.
                             if (last - mid) <= (mid - first) {
@@ -398,7 +493,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let width = widest(t, label, &above, &below, mm);
                         let span = s1 - prev;
                         let mid = (prev + s1) / 2.0;
-                        let s = if d.auto_text_outside && width > span { s1 + gap + width / 2.0 } else { mid };
+                        let s = if outside && width > span { s1 + gap + width / 2.0 } else { mid };
                         let anchor = on(mid, w);
                         let natural = anchor + u * (off + size / 2.0);
                         let auto_center = on(s, w) + u * (off + size / 2.0);
@@ -472,7 +567,7 @@ pub(crate) fn label_places(m: &Model, d: &Dimension) -> Vec<DimensionLabel> {
     let mm = crate::graphics::scale_of(m, d.view.unwrap_or(d.level));
     label_spots(m, d, &t, mm)
         .into_iter()
-        .map(|s| DimensionLabel { at: s.at, anchor: s.anchor, base: s.base, size: [s.width, s.height], leader: s.leader })
+        .map(|s| DimensionLabel { at: s.at, anchor: s.anchor, base: s.base, size: [s.width, s.height], leader: s.leader, along: s.along })
         .collect()
 }
 

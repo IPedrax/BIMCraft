@@ -95,6 +95,11 @@ pub(crate) enum Action {
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
     OpenView,
+    /// The view selected on a sheet: edited there, or opened in a tab of its own; and the one being edited there finished.
+    EditOnSheet,
+    OpenPlaced,
+    FinishView,
+    FinishSchedule,
     /// The 3D view's Work Plane dialog.
     WorkPlane,
     /// The selected walls' and runs' joins refused (Revit's Disallow Join), or taken up again.
@@ -179,6 +184,10 @@ impl Action {
             Action::ResetCrop => msg!("Reset Crop"),
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
+            Action::EditOnSheet => msg!("Edit View on Sheet"),
+            Action::OpenPlaced => msg!("Open View in Its Own Tab"),
+            Action::FinishView => msg!("Finish Editing View"),
+            Action::FinishSchedule => msg!("Finish Editing Schedule"),
             Action::WorkPlane => msg!("Set Work Plane…"),
             Action::DisallowJoin => msg!("Disallow Join"),
             Action::AllowJoin => msg!("Allow Join"),
@@ -223,9 +232,9 @@ impl Action {
             Action::Delete => Some("Del"),
             Action::Pin => Some("PN"),
             Action::Unpin => Some("UP"),
-            Action::Cut => Some("Ctrl+X"),
-            Action::CopyToClipboard => Some("Ctrl+C"),
-            Action::Paste => Some("Ctrl+V"),
+            Action::Cut => Some(crate::keys::kept("Ctrl+X")),
+            Action::CopyToClipboard => Some(crate::keys::kept("Ctrl+C")),
+            Action::Paste => Some(crate::keys::kept("Ctrl+V")),
             Action::Repeat => Some("Enter"),
             _ => None,
         }
@@ -353,6 +362,16 @@ impl BimApp {
             first.extend([Item::new(Action::Repeat, true), Item::new(Action::Recent(None), true)]);
         }
         let mut groups = vec![first];
+        // A view edited on its sheet: back to the sheet.
+        if self.through.is_some() {
+            let finish = if matches!(self.sheet, Sheet::Table(_)) { Action::FinishSchedule } else { Action::FinishView };
+            groups.push(vec![Item::new(finish, self.can_finish_view())]);
+        }
+        if let (Sheet::Paper(_), [viewport]) = (self.sheet, self.selection.as_slice())
+            && self.placed_view(*viewport).is_some()
+        {
+            groups.push(vec![Item::new(Action::EditOnSheet, self.edits_on_sheet(*viewport)), Item::new(Action::OpenPlaced, true)]);
+        }
         if some {
             let m = &self.session.model;
             // A camera picked in a plan: open its 3D view, or delete it.
@@ -626,6 +645,18 @@ impl BimApp {
                     self.open_3d(Some(id));
                 }
             }
+            Action::EditOnSheet => {
+                if let Some(&id) = self.selection.first() {
+                    self.enter_view(id);
+                }
+            }
+            Action::OpenPlaced => {
+                if let Some(&id) = self.selection.first() {
+                    self.open_placed(id);
+                }
+            }
+            Action::FinishView | Action::FinishSchedule if self.can_finish_view() => self.leave_view(),
+            Action::FinishView | Action::FinishSchedule => {}
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),

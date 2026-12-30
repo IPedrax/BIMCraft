@@ -4,7 +4,7 @@ use super::*;
 use bimcraft_core::model::Roof;
 
 /// A house 8 x 6 m under a hipped roof with a 500 overhang, its eaves clear of Level 2's line, seen from the south, with a band to run along its walls.
-const HOUSE: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true, "height": 3000}
+pub(super) const HOUSE: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true, "height": 3000}
 family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 200]}, {"start": [100, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}
 roof {"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "slope": 30, "offset": 1000}
 elevation {"at": [4000, -4000], "facing": "south"}"#;
@@ -21,27 +21,27 @@ fn norths(r: &Roof, edges: &[usize]) -> Vec<(f64, f64)> {
 }
 
 /// The view of `script`'s elevation, open.
-fn elevation(script: &str) -> (Harness<'static, BimApp>, Id) {
+pub(super) fn elevation(script: &str) -> (Harness<'static, BimApp>, Id) {
     let mut h = wide(script);
     let view = ids(&h, "elevation")[0];
     open(&mut h, view);
     (h, view)
 }
 
-fn open(h: &mut Harness<BimApp>, view: Id) {
+pub(super) fn open(h: &mut Harness<BimApp>, view: Id) {
     h.state_mut().open_sheet(Sheet::Section(view));
     h.run();
 }
 
 /// Where the model's point `q` is on screen in section or elevation `view`.
-fn px(h: &Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
+pub(super) fn px(h: &Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     let shown = h.state().canvas.view(view).unwrap();
     let (cam, _) = bimcraft_core::render::section_camera(&h.state().session.model, view, shown).unwrap();
     let (x, y, _) = cam.project(q);
     h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
 }
 
-fn hover(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
+pub(super) fn hover(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     let at = px(h, view, q);
     for _ in 0..3 {
         h.hover_at(at);
@@ -50,7 +50,7 @@ fn hover(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     at
 }
 
-fn click_on(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) {
+pub(super) fn click_on(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) {
     let at = hover(h, view, q);
     click_at(h, at);
 }
@@ -63,7 +63,7 @@ fn the_roof(h: &Harness<BimApp>) -> (Id, Roof, f64) {
     (id, r.clone(), m.roof_eave_height(r))
 }
 
-fn tool(h: &mut Harness<BimApp>, tool: Tool) {
+pub(super) fn tool(h: &mut Harness<BimApp>, tool: Tool) {
     h.state_mut().set_tool(tool);
     h.run();
 }
@@ -177,7 +177,7 @@ fn a_gutter_is_picked_in_an_elevation_and_tab_goes_on_to_its_roof() {
 }
 
 /// [`HOUSE`]'s south wall with the band at 1 m on its outside, seen in the elevation, the band picked by a click.
-fn banded() -> (Harness<'static, BimApp>, Id, Vec<Id>) {
+pub(super) fn banded() -> (Harness<'static, BimApp>, Id, Vec<Id>) {
     let (mut h, view) = elevation(HOUSE);
     let walls = ids(&h, "wall");
     let face = |h: &mut Harness<BimApp>, face: &str| {
@@ -210,6 +210,73 @@ fn a_sweep_is_picked_in_an_elevation_and_modify_returns_turns_its_end_there() {
 }
 
 #[test]
+fn a_picked_sweeps_end_is_dragged_along_its_wall_in_an_elevation() {
+    let (mut h, view, walls) = banded();
+    let ends = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]);
+    let west = ends.iter().min_by(|a, b| a.at[0].total_cmp(&b.at[0])).unwrap().at;
+    let (from, to) = (px(&h, view, west), px(&h, view, [west[0] + 600.0, west[1], west[2]]));
+    let undo = h.state().session.history().len();
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(h.state().session.history().len(), undo + 1, "one command, when the drag ends: {}", h.state().status.text);
+    let s = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].clone();
+    assert!((s.start_offset + s.end_offset - 600.0).abs() < 40.0, "cut back about 600: {} {}", s.start_offset, s.end_offset);
+    assert_eq!(h.state().sweep_selected(), Some((walls[0], 0)), "still selected, no box drawn");
+    // Seen from behind, or end on, there is no grip: the drag draws a box and moves nothing.
+    let make = |h: &mut Harness<BimApp>, p: Value| h.state_mut().run("elevation", p).unwrap()["id"].as_u64().unwrap();
+    for at in [json!({"at": [4000, 10000], "facing": "north"}), json!({"at": [12000, 3000], "facing": "east"})] {
+        let other = make(&mut h, at);
+        open(&mut h, other);
+        h.state_mut().select_sweep(walls[0], 0);
+        h.run();
+        let undo = h.state().session.history().len();
+        for end in bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]) {
+            let from = px(&h, other, end.at);
+            drag_screen(&mut h, from, from + egui::vec2(-40.0, 3.0), PointerButton::Primary);
+            h.state_mut().select_sweep(walls[0], 0);
+            h.run();
+        }
+        assert_eq!(h.state().session.history().len(), undo);
+    }
+}
+
+#[test]
+fn a_3d_view_beside_an_elevation_leaves_a_sweeps_end_drag_alone() {
+    for first_3d in [false, true] {
+        let (mut h, view, walls) = banded();
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        open(&mut h, view);
+        let elevation = Sheet::Section(view);
+        h.state_mut().views = if first_3d { vec![Sheet::View3D, elevation] } else { vec![elevation, Sheet::View3D] };
+        h.state_mut().tile_views();
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().select_sweep(walls[0], 0);
+        h.run();
+        assert_eq!(h.state().sheet, elevation);
+        let ends = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]);
+        let west = ends.iter().min_by(|a, b| a.at[0].total_cmp(&b.at[0])).unwrap().at;
+        let (from, to) = (hover(&mut h, view, west), px(&h, view, [west[0] + 600.0, west[1], west[2]]));
+        assert!(h.state().sweep_grip_state().0, "the grip lights, the 3D view first: {first_3d}");
+        let button = |h: &mut Harness<BimApp>, pos: Pos2, pressed: bool| {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.run();
+        };
+        button(&mut h, from, true);
+        for t in [0.5, 1.0, 1.0] {
+            h.hover_at(from + (to - from) * t);
+            h.run();
+        }
+        let held = h.state().sweep_grip_state().1;
+        assert!(held.is_some_and(|d| (d - 600.0).abs() < 60.0), "held where the elevation says: {held:?}, the 3D view first: {first_3d}");
+        button(&mut h, to, false);
+        let s = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].clone();
+        assert!((s.start_offset + s.end_offset - 600.0).abs() < 60.0, "cut back about 600: {} {}", s.start_offset, s.end_offset);
+    }
+}
+
+#[test]
 fn add_remove_walls_runs_a_sweep_onto_the_wall_an_elevation_shows() {
     let (mut h, _, walls) = banded();
     let east = h.state_mut().run("elevation", json!({"at": [12000, 3000], "facing": "east"})).unwrap()["id"].as_u64().unwrap();
@@ -217,11 +284,84 @@ fn add_remove_walls_runs_a_sweep_onto_the_wall_an_elevation_shows() {
     open(&mut h, east);
     assert_eq!(h.state().tool, Tool::SweepWalls { wall: walls[0], sweep: 0 });
     let q = [8100.0, 3000.0, 2000.0];
+    hover(&mut h, east, q);
+    assert_eq!(h.state().sweep_walls_lit(), Some((walls[1], false)), "lit before the click");
     click_on(&mut h, east, q);
     let height = |h: &Harness<BimApp>| h.state().session.model.wall(walls[1]).unwrap().sweeps.iter().map(|s| s.height).collect::<Vec<_>>();
     assert_eq!(height(&h), [1000.0], "at the first one's height: {}", h.state().status.text);
+    hover(&mut h, east, q);
+    assert_eq!(h.state().sweep_walls_lit(), Some((walls[1], true)), "lit as what comes off");
     click_on(&mut h, east, q);
     assert!(height(&h).is_empty(), "off again");
+}
+
+#[test]
+fn add_remove_walls_leaves_a_side_of_a_wall_a_section_doesnt_show() {
+    let (mut h, _, walls) = banded();
+    let inside = h.state_mut().run("section", json!({"start": [-2000, 3000], "end": [10000, 3000]})).unwrap()["id"].as_u64().unwrap();
+    press(&mut h, "Add/Remove Walls");
+    open(&mut h, inside);
+    // The north wall from inside: the sweep goes round the outside.
+    let q = [4000.0, 5900.0, 1500.0];
+    let undo = h.state().session.history().len();
+    click_on(&mut h, inside, q);
+    assert_eq!(h.state().sweep_walls_lit(), None);
+    assert!(h.state().status.error && h.state().status.text.contains("other side of this wall"), "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), undo);
+    // One it has there isn't taken off either, unseen.
+    let face = face_of(&h, walls[0]);
+    let band = json!({"walls": [walls[2]], "profile": "Band", "type": "Small", "height": 1000, "face": face});
+    h.state_mut().run("wall_sweep", band).unwrap();
+    h.run();
+    click_on(&mut h, inside, q);
+    assert_eq!(h.state().session.model.wall(walls[2]).unwrap().sweeps.len(), 1);
+}
+
+/// The name of the face the first sweep of `wall` is on.
+fn face_of(h: &Harness<BimApp>, wall: Id) -> &'static str {
+    match h.state().session.model.wall(wall).unwrap().sweeps[0].face {
+        bimcraft_core::walls::sweeps::SweepFace::Exterior => "exterior",
+        bimcraft_core::walls::sweeps::SweepFace::Interior => "interior",
+    }
+}
+
+#[test]
+fn esc_gives_up_the_drag_of_a_sweeps_end_and_keeps_it_picked() {
+    let (mut h, view, walls) = banded();
+    let west = |h: &Harness<BimApp>| {
+        let ends = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]);
+        ends.iter().min_by(|a, b| a.at[0].total_cmp(&b.at[0])).unwrap().at
+    };
+    for in_3d in [false, true] {
+        if in_3d {
+            h.state_mut().open_sheet(Sheet::View3D);
+            h.run();
+            h.state_mut().select_sweep(walls[0], 0);
+            h.run();
+        }
+        let at = west(&h);
+        let on = |h: &Harness<BimApp>, q: [f64; 3]| if in_3d { h.state().screen3(q) } else { px(h, view, q) };
+        let (from, to) = (on(&h, at), on(&h, [at[0] + 600.0, at[1], at[2]]));
+        let undo = h.state().session.history().len();
+        let press = |h: &mut Harness<BimApp>, pos: Pos2, pressed: bool| {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.run();
+        };
+        h.hover_at(from);
+        h.run();
+        press(&mut h, from, true);
+        for t in [0.5, 1.0] {
+            h.hover_at(from + (to - from) * t);
+            h.run();
+        }
+        assert!(h.state().sweep_grip_state().1.is_some(), "held, in 3D: {in_3d}");
+        h.key_press(Key::Escape);
+        h.run();
+        assert_eq!(h.state().sweep_grip_state().1, None);
+        press(&mut h, to, false);
+        assert_eq!(h.state().session.history().len(), undo, "nothing done, in 3D: {in_3d}");
+        assert_eq!(h.state().sweep_selected(), Some((walls[0], 0)), "still picked, in 3D: {in_3d}");
+    }
 }
 
 #[test]
@@ -310,5 +450,22 @@ fn by_camera_shots() {
         shot(&mut h, "gutter-picked");
         tool(&mut h, Tool::Door);
         shot(&mut h, "door-elsewhere");
+        // A sweep picked, its end dragged.
+        let south = ids(&h, "wall")[0];
+        let band = json!({"walls": [south], "profile": "Band", "type": "Small", "height": 1000, "face": "interior"});
+        h.state_mut().run("wall_sweep", band).unwrap();
+        tool(&mut h, Tool::Modify);
+        h.state_mut().select_sweep(south, 0);
+        h.run();
+        let end = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, south)[0].at;
+        let (from, to) = (px(&h, view, end), px(&h, view, [end[0] + 1200.0, end[1], end[2]]));
+        h.hover_at(from);
+        h.run();
+        h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        for at in [from.lerp(to, 0.5), to] {
+            h.hover_at(at);
+            h.run();
+        }
+        shot(&mut h, "sweep-end-dragged");
     }
 }
