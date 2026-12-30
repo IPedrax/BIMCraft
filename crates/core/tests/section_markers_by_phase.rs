@@ -4,6 +4,8 @@
 //! changing its phase moves the marker. With no phase declared anywhere, every cut marks
 //! the plan, as today. No mandatory order: cuts first and views duplicated after, or views
 //! duplicated first and cuts after, behave the same.
+#![allow(clippy::unwrap_used, clippy::panic)] // A test: a fixture that fails is the test failing.
+
 use bimcraft_core::engine::Session;
 use bimcraft_core::model::Element;
 use bimcraft_core::render::{self, Drawing, View};
@@ -21,7 +23,7 @@ fn phase(s: &Session, id: u64) -> Option<String> {
 }
 
 fn marks(d: &Drawing, id: u64) -> bool {
-    d.owners.iter().any(|o| *o == Some(id))
+    d.owners.contains(&Some(id))
 }
 
 fn plan(s: &Session, view: u64) -> Drawing {
