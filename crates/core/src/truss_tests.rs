@@ -221,6 +221,10 @@ fn an_end_past_a_wall_is_not_on_it_and_one_on_an_inside_wall_has_no_tail() {
     sound(&x);
     assert_eq!(x.outline.overhangs().map(f64::round), [400.0, 0.0], "to the eave, and none past the inside wall");
     assert_eq!((truss(&s.model, id).overhang_start, truss(&s.model, id).overhang_end), (None, Some(0.0)));
+    // What it has is told apart from what was asked of it.
+    let e = element(&mut s, id);
+    assert!(e["overhang_start"].is_null() && e["overhang_end"].as_f64() == Some(0.0), "{e}");
+    assert_eq!((e["tail_start"].as_f64().map(f64::round), e["tail_end"].as_f64()), (Some(400.0), Some(0.0)), "{e}");
     // Asked for, it has one; asked for none in particular, it goes on to the edge.
     run(&mut s, "modify", json!({"id": id, "overhang_end": 250}));
     assert_eq!(worked(&s, id).outline.overhangs().map(f64::round), [400.0, 250.0]);
@@ -451,9 +455,14 @@ fn a_truss_is_drawn_in_plan_and_in_3d_is_written_to_ifc_scheduled_and_read_again
     assert_eq!(plan(&s, 1), [true, true, false, false], "hidden under its roof, seen from over it: dashed, but for the ticks");
     run(&mut s, "graphics", json!({"view": "Level 2", "hide": ["roof"]}));
     assert_eq!(plan(&s, 1), [false; 4], "solid with the roof hidden");
-    let cut = id_of(&run(&mut s, "section", json!({"start": [5000, -1000], "end": [5000, 7000]})));
+    // Cut across, each ply's chords are shapes of its own; seen along, it is in the section's picture, picked from there.
+    let cut = id_of(&run(&mut s, "section", json!({"start": [9000, 1000], "end": [-1000, 1000]})));
     let seen = crate::render::section(&s.model, cut, crate::render::section_fit(&s.model, cut, 1200, 900));
-    assert!(seen.owners.iter().filter(|o| **o == Some(id)).count() >= 7, "a section sees each of its pieces, and they are its own to pick");
+    assert!(seen.owners.iter().filter(|o| **o == Some(id)).count() >= 4, "two chords a ply are cut");
+    let along = id_of(&run(&mut s, "section", json!({"start": [5000, -1000], "end": [5000, 7000]})));
+    let (work, view) = (crate::render::SectionWork::new_for_view(&s.model, along), crate::render::section_fit(&s.model, along, 1200, 900));
+    let mut at = (0..1200).step_by(8).flat_map(|x| (0..900).step_by(8).map(move |y| (f64::from(x), f64::from(y))));
+    assert!(at.any(|p| crate::render::section_pick_all(&s.model, &work, along, view, p).iter().any(|c| c.id == id)), "picked");
     let ifc = crate::ifc::export(&s.model);
     let of =
         |class: &str| ifc.lines().filter(|l| l.contains(&format!("={class}(")) || l.contains(&format!("= {class}("))).collect::<Vec<_>>();
