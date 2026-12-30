@@ -138,7 +138,8 @@ fn a_fink_takes_its_shape_from_the_gable_roof_over_it() {
     // Its top is the roof's underside: at the eave, at the wall's face 400 in from it, and at the ridge.
     let tan = 30f64.to_radians().tan();
     let [a, b] = x.outline.overhangs();
-    (near(a, 400.0), near(b, 400.0));
+    near(a, 400.0);
+    near(b, 400.0);
     near(x.outline.top_at(-400.0), 3000.0);
     near(x.outline.heels()[0], 400.0 * tan);
     near(x.outline.height(), 3500.0 * tan);
@@ -350,7 +351,8 @@ fn a_truss_on_no_roof_is_a_gable_as_high_as_it_is_told() {
     near(x.outline.under_at(0.0), 2700.0);
     near(x.outline.under_at(6000.0), 2700.0);
     let [a, b] = x.outline.overhangs();
-    (near(a, 300.0), near(b, 600.0));
+    near(a, 300.0);
+    near(b, 600.0);
     // Left out, a quarter of its span: 6 in 12.
     let id = across(&mut s, json!({}));
     assert_eq!(truss(&s.model, id).height, 1500.0);
@@ -398,7 +400,8 @@ fn plies_stand_side_by_side_about_the_line_as_closed_solids() {
     assert!((whole / drawn - 1.0).abs() < 1e-6, "closed, facing out: {whole} of {drawn} mm³");
     let xs: Vec<f64> = solids.iter().flat_map(|(_, tris)| tris.iter().flatten().map(|p| p[0])).collect();
     let (lo, hi) = xs.iter().fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
-    (near(lo, 4000.0 - 57.0), near(hi, 4000.0 + 57.0));
+    near(lo, 4000.0 - 57.0);
+    near(hi, 4000.0 + 57.0);
     let e = element(&mut s, id);
     assert!(e["weight_kg"].as_f64().unwrap() > 0.0, "the project's timber has a density: {e}");
 }
