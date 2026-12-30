@@ -1,0 +1,166 @@
+{
+ "category": "specialty",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n\n// ---- the family ----\nlet o = [];\nlet l = p.Rail_Length / 2;\nlet z = p.Rail_Height;\no.push(rod([[-l, 0, z], [-l, -70, z], [l, -70, z], [l, 0, z]], 8).material(p.Metal_Material));\no.push(bx(-l * 0.65, -88, z - 420, l * 0.35, -78, z + 12).material(p.Towel_Material));\no.push(bx(-l * 0.65, -62, z - 360, l * 0.35, -52, z + 12).material(p.Towel_Material));\no.push(bx(-l * 0.65, -88, z + 10, l * 0.35, -52, z + 16).material(p.Towel_Material));\no.push(rod([[l + 250, 0, z - 350], [l + 250, -60, z - 350], [l + 390, -60, z - 350]], 7).material(p.Metal_Material));\no.push(extrude(ngon(55, 20).hole(ngon(20, 20)), 100).rotate_y(90).move(l + 270, -60, z - 350).material(\"White Lacquer\"));\no\n",
+   "from": 0.0,
+   "guid": "fea071c0-8eaa-4d40-8440-af1fec97f34c",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997760,
+   "to": 0.0
+  }
+ ],
+ "name": "Towel and Paper Set",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Rail Length",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Rail Height",
+   "value": 1100
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Towel Material",
+   "value": "Oat Fabric"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Black": {},
+  "Brass and Rust": {
+   "Metal Material": "Brass",
+   "Towel Material": "Rust Fabric"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Oat Fabric": {
+   "color": [
+    217,
+    206,
+    186
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Rust Fabric": {
+   "color": [
+    176,
+    96,
+    62
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

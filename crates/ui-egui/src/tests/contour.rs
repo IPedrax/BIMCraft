@@ -25,13 +25,14 @@ fn the_roof_tool_draws_its_own_contour_and_finish_makes_one_roof_in_one_step() {
     press(&mut h, "Roof");
     assert!(matches!(contour(&h), Some(crate::contour::ContourTarget::Roof { .. })), "Boundary Line at once");
     assert!(h.query_by_label("Modify | Create Roof Footprint").is_some());
+    assert!(h.query_by_label("Overhang:").is_none(), "a sketched line is the roof's edge: no overhang is added to it");
     rectangle(&mut h, P2(1000.0, 1000.0), P2(7000.0, 5000.0));
     let steps = h.state().session.history().len();
     press(&mut h, "Finish Edit Mode");
     assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
     let roofs = ids(&h, "roof");
     assert_eq!(roofs.len(), 1, "{}", h.state().status.text);
-    assert_eq!(field(&h, roofs[0], "overhang"), json!(500.0), "the Options Bar's overhang at Finish");
+    assert_eq!(field(&h, roofs[0], "overhang"), json!(0.0), "the roof ends where its sketch does");
     assert_eq!(h.state().selection, roofs, "selected, as Revit leaves it");
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
 }

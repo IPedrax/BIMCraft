@@ -557,7 +557,7 @@ impl Discipline for Quantities {
         let mut out = vec![Foot::new("calculate", t("Calculate"), false)];
         out.push(Foot {
             on: self.reply(self.page).is_some(),
-            file: Some(self.page.file()),
+            file: Some(self.page.file().to_string()),
             filters: &[("CSV", &["csv"]), ("Excel", &["xlsx"])],
             ..Foot::new("export", t("Export…"), false)
         });

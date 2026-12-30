@@ -131,6 +131,33 @@ fn a_components_family_parameters_are_rows_under_the_headings_and_an_edit_reache
 }
 
 #[test]
+fn properties_edit_currency_exactly_and_keep_multiline_text_read_only() {
+    let mut app = App::sample();
+    let family = json!({
+        "name": "Details",
+        "parameters": [
+            {"name":"Instructions","kind":"multilinetext","instance":true,"value":"  First\nLast  "},
+            {"name":"Price","kind":"currency","instance":true,"value":"0.0000"}
+        ],
+        "types": {"A": {}},
+        "forms": [{"profile": [[0, 0], [1000, 0], [1000, 500], [0, 500]], "to": 500}]
+    });
+    app.session.execute("family", &family).expect("the family with instance parameters");
+    let placed = app.session.execute("component", &json!({"family":"Details","type":"A","at":[-40000,-40000]})).expect("the component");
+    let id = placed["id"].as_u64().expect("its id");
+    app.select(vec![id]);
+    let instructions = app.palette.panel.row("params.Instructions").expect("the multiline row");
+    assert_eq!(instructions.editor, Editor::Read);
+    assert_eq!(instructions.shown, "  First\nLast  ");
+
+    let price = field(&app, "params.Price");
+    app.palette.fields[price].edit = TextEdit::new("922337203685477.5807");
+    assert!(app.commit_field(price), "{:?}", app.message);
+    assert_eq!(param(&app, id, "Price"), Some(json!("922337203685477.5807")));
+    assert_eq!(bimcraft_core::element_json(&app.session.model, id)["values"]["Instructions"], "  First\nLast  ");
+}
+
+#[test]
 fn a_key_is_made_once_and_the_same_name_gives_the_same_key() {
     let (a, b) = (interned("params.Once".to_string()), interned("params.Once".to_string()));
     assert!(a.is_some() && a.map(str::as_ptr) == b.map(str::as_ptr), "one allocation for one name");

@@ -12,7 +12,9 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 - The root `Cargo.toml` patches `egui-winit` to `vendor/egui-winit`, which is 0.38.1 with one line changed: the window's
   X11 `WM_CLASS` instance is the app id, not an empty string (GNOME Shell matched the empty one to any launcher with an empty
   `StartupWMClass`, Remmina's Flatpak one). Check at each release whether `egui-winit` upstream sets a non-empty instance; when
-  it does, bump `egui`/`eframe`, delete `vendor/` and the `[patch.crates-io]` section, and rebuild.
+  it does, bump `egui`/`eframe`, delete `vendor/` and the `[patch.crates-io]` section, and rebuild. A second change there,
+  `round_borderless`, has a window with no system frame ask Windows 11 for round corners; it stays until egui's
+  `ViewportBuilder` can say so itself ([the desktop](desktop.md)).
 - File types are registered by every package, and a new extension goes in all of them (`bimcraft_core::files` names them): a
   project is `application/x-bimcraft` (the globs `*.bimc`, `*.bimt`, `*.bimb` and the old `*.bimcraft` in the MIME XML, the
   `BIMCraft.Project` ProgId's extensions in `bimcraft.wxs`, the `io.github.ipedrax.bimcraft.project` type's in `Info.plist.in`) and a
@@ -33,6 +35,8 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   key is scrambled under it, built in when BIMCraft is compiled. `release.yml` hands it to every job that compiles and sets
   `BIMCRAFT_REQUIRE_KEY_SECRET`, so a release whose secret is missing or empty fails its tests ([the assistant](assistant.md)). Change it and
   every key a user saved with the old builds is forgotten (they type it again).
+- Every package ships the family library, `library/families`, through `copy_library` in `packaging/env.sh` (Windows: `bimcraft.wxs`
+  and `portable.ps1`), where the app looks for it ([the family library](family-library.md)).
 - Every package ships the licences, `NOTICE` and the interface fonts' two `OFL.txt` (the OFL asks for its text with each copy of
   the fonts, which the desktop's executable holds): `copy_docs` in `packaging/env.sh` puts them in the Linux packages (the AppImage
   too), the macOS app's `Contents/Resources` and the command line's zip, and `bimcraft.wxs` and `portable.ps1` do the same on

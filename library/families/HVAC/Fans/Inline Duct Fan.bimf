@@ -1,0 +1,310 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Length / 2 - 40",
+    0.0,
+    "Bottom Height + Diameter * 0.65"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "in",
+   "guid": "486a5d6f-0a3e-4e1a-95be-4cf2afda1067",
+   "id": 998506,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Air in",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Diameter",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length / 2 + 40",
+    0.0,
+    "Bottom Height + Diameter * 0.65"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "out",
+   "guid": "a50ded8a-0488-4314-99fd-ffe3e94086c1",
+   "id": 998505,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Air out",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Diameter",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    0.0,
+    "-Diameter * 0.64 - 45",
+    "Bottom Height + Diameter * 0.65"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "guid": "8d05b88c-4546-4153-acfb-7b86d3203861",
+   "id": 998504,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet o = [];\nlet r = p.Diameter / 2.0;\nlet l = p.Length / 2.0;\nlet z = p.Bottom_Height + r * 1.3;\no.push(lathe([[r, -l], [r, -l * 0.62], [r * 1.28, -l * 0.42], [r * 1.28, l * 0.42], [r, l * 0.62], [r, l]]).rotate_y(90).move(0, 0, z).material(p.Metal_Material));\nfor x in [-l * 0.42, l * 0.42] { o.push(cyl(0, 0, r * 1.33, -8, 8).rotate_y(90).move(x, 0, z).material(p.Metal_Material)); }\no.push(bx(-55, -r * 1.28 - 45, z - 45, 55, -r * 1.2, z + 45).material(\"Black Steel\"));\nfor x in [-l * 0.25, l * 0.25] { o.push(bx(x - 15, -r * 0.7, z + r * 1.05, x + 15, r * 0.7, z + r * 1.32).material(\"Galvanized Steel\")); for y in [-1, 1] { o.push(cyl(x, y * r * 0.6, 4, z + r * 1.2, z + r * 1.3 + 200).material(\"Black Steel\")); } }\no\n",
+   "from": 0.0,
+   "guid": "a423d4f1-9f59-4b5a-9b23-55348fd801d0",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998503,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Air in\no.push(mt(port([-p.Length / 2.0 - 40, 0, p.Bottom_Height + p.Diameter * 0.65], [-1, 0, 0], 45, ngon(p.Diameter / 2.0, 24), ngon(p.Diameter / 2.0 + 12, 24)), \"Galvanized Steel\"));\n// Air out\no.push(mt(port([p.Length / 2.0 + 40, 0, p.Bottom_Height + p.Diameter * 0.65], [1, 0, 0], 45, ngon(p.Diameter / 2.0, 24), ngon(p.Diameter / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "843efa1a-502f-4dee-96e0-e6af6b380f0b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998502,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCFAN",
+  "predefined": "NOTDEFINED"
+ },
+ "name": "Inline Duct Fan",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 315
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 430
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 2700
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 320
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "41e87e3a-96ec-401d-af0e-4f42e3fac46a",
+   "id": 998509,
+   "line": [
+    [
+     "-(Length / 2)",
+     "-(Diameter * 0.64)"
+    ],
+    [
+     "Length / 2",
+     "-(Diameter * 0.64)"
+    ],
+    [
+     "Length / 2",
+     "Diameter * 0.64"
+    ],
+    [
+     "-(Length / 2)",
+     "Diameter * 0.64"
+    ],
+    [
+     "-(Length / 2)",
+     "-(Diameter * 0.64)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": 0.0,
+    "radius": "Diameter * 0.35",
+    "to": 360.0
+   },
+   "guid": "256fb73c-8635-4510-98a8-d45330b50c59",
+   "id": 998508,
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "680303c3-dd09-4530-a7fb-284db74618c4",
+   "id": 998507,
+   "line": [
+    [
+     "-Diameter * 0.2",
+     "-Diameter * 0.25"
+    ],
+    [
+     "Diameter * 0.35",
+     "0"
+    ],
+    [
+     "-Diameter * 0.2",
+     "Diameter * 0.25"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "160": {
+   "Diameter": 160,
+   "Length": 260,
+   "Load": 60
+  },
+  "200": {
+   "Diameter": 200,
+   "Length": 300,
+   "Load": 110
+  },
+  "315": {},
+  "500": {
+   "Diameter": 500,
+   "Length": 600,
+   "Load": 900
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  }
+ }
+}

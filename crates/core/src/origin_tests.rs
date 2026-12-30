@@ -121,8 +121,8 @@ fn placed(m: &Model, id: Id) -> Value {
     let marks: Vec<Vec<[i64; 2]>> = m
         .component_marks(c)
         .iter()
-        .map(|(k, _)| match k {
-            crate::family::Mark::Line(points) => points.iter().map(|q| [rounded(q.0), rounded(q.1)]).collect(),
+        .map(|(k, ..)| match k {
+            crate::family::Mark::Line { pts: points, .. } => points.iter().map(|q| [rounded(q.0), rounded(q.1)]).collect(),
             other => panic!("a line: {other:?}"),
         })
         .collect();

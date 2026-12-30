@@ -10,6 +10,13 @@ use serde_json::json;
 
 fn session(script: &str) -> Session {
     let mut s = Session::new();
+    // Runs that join with no fittings between them: what these tests are of.
+    for c in crate::routing::Carrier::ALL.map(crate::routing::Carrier::category).into_iter().chain([crate::irrigation::PIPE]) {
+        let names: Vec<String> = s.model.types.runs[c].keys().cloned().collect();
+        for name in names {
+            s.execute("type", &json!({"category": c, "name": name, "routing": null})).unwrap();
+        }
+    }
     s.script(script).unwrap();
     s
 }
@@ -274,7 +281,8 @@ fn moving_a_wall_whole_takes_the_footing_ending_on_it_with_it() {
 
 #[test]
 fn moving_a_run_whole_lets_an_angled_neighbour_extend_along_its_own_axis() {
-    for category in crate::model::RUN_CATEGORIES {
+    // But a curb: drawn on from its end it is one curb, bent there, and moves whole.
+    for category in crate::model::RUN_CATEGORIES.into_iter().filter(|c| *c != "curb") {
         let command = crate::commands::command_of(category);
         let mut s = session(&format!(
             r#"{command} {{"points": [[0, 0], [4000, 0]]}}
@@ -406,14 +414,20 @@ fn a_round_runs_body_is_cut_by_the_same_planes_as_its_outline() {
     let [through, ending] = runs(&s, "pipe")[..] else { panic!() };
     let solids = crate::view3d::solids(&s.model);
     let of = |id: u64| solids.iter().filter(|x| x.owner() == id).collect::<Vec<_>>();
+    // Its hollow tube, seen at Fine, and its solid one, at the other levels: each cut at the same plane.
     let whole = 4 * crate::runs::SIDES;
+    if let Some(crate::view3d::Solid::Mesh { tris, .. }) = of(ending).first() {
+        let hollow = tris.iter().flatten().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+        let outline_min = outline(&s, ending).iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        assert!((hollow - outline_min).abs() < 1e-3, "hollow tube {hollow}, outline {outline_min}");
+    }
     let cut = match of(ending).as_slice() {
-        [crate::view3d::Solid::Mesh { tris, round, .. }] => {
+        [_, crate::view3d::Solid::Mesh { tris, round, .. }] => {
             assert!(*round, "a pipe's body is a tube");
             assert_ne!(tris.len(), whole, "cut away from the shared tube's {whole} triangles");
             (*tris).clone()
         }
-        other => panic!("the cut pipe is one mesh, not {} solids", other.len()),
+        other => panic!("the cut pipe is two meshes, not {} solids", other.len()),
     };
     // The tube ends in plan where the outline does: the through pipe's face.
     let plan_min = cut.iter().flatten().map(|p| p[1]).fold(f64::INFINITY, f64::min);
@@ -422,10 +436,10 @@ fn a_round_runs_body_is_cut_by_the_same_planes_as_its_outline() {
     // The pipe nothing ends on stays the shared tube to the last triangle: a view still draws one shape
     // for every round run of a material.
     match of(through).as_slice() {
-        [crate::view3d::Solid::Mesh { tris, round, .. }] => {
+        [_, crate::view3d::Solid::Mesh { tris, round, .. }] => {
             assert!(*round && tris.len() == whole, "{} triangles", tris.len());
         }
-        other => panic!("the through pipe is one mesh, not {} solids", other.len()),
+        other => panic!("the through pipe is two meshes, not {} solids", other.len()),
     }
 }
 
@@ -548,4 +562,152 @@ fn ifc(s: &mut Session) -> String {
 fn entities<'a>(file: &'a str, name: &str) -> Vec<&'a str> {
     let head = format!("={name}(");
     file.lines().filter(|l| l.contains(&head)).collect()
+}
+
+#[test]
+fn beam_start_and_end_extensions_shift_physical_ends_without_moving_analytical_line() {
+    let mut s = session(r#"beam {"points": [[0, 0], [4000, 0]], "start_extension": 150, "end_extension": -250}"#);
+    let id = runs(&s, "beam")[0];
+    let r = run(&s, id);
+    // Analytical line stays unchanged.
+    assert_eq!((r.start, r.end), (P2(0.0, 0.0), P2(4000.0, 0.0)));
+    assert_eq!((r.start_extension, r.end_extension), (150.0, -250.0));
+    let out = crate::runs::outline(&s.model, id);
+    let min_x = out.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    let max_x = out.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!((min_x - (-150.0)).abs() < 1e-6, "start extended by 150 mm: {out:?}");
+    assert!((max_x - 3750.0).abs() < 1e-6, "end cut back by 250 mm: {out:?}");
+
+    // Modify updates extensions cleanly while preserving analytical start/end.
+    s.execute("modify", &json!({"id": id, "start_extension": -50, "end_extension": 100})).unwrap();
+    let r2 = run(&s, id);
+    assert_eq!((r2.start, r2.end), (P2(0.0, 0.0), P2(4000.0, 0.0)));
+    let out2 = crate::runs::outline(&s.model, id);
+    let min_x2 = out2.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    let max_x2 = out2.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!((min_x2 - 50.0).abs() < 1e-6, "start cut back by 50 mm: {out2:?}");
+    assert!((max_x2 - 4100.0).abs() < 1e-6, "end extended by 100 mm: {out2:?}");
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn beam_extension_at_framing_junction_is_measured_from_the_trimmed_flange_face() {
+    // Primary girder along y = 0 (default beam width = 200 mm -> flange faces at y = +/- 100 mm).
+    // Secondary beam frames into the girder at (3000, 0) from (3000, 4000).
+    let mut s = session(
+        r#"beam {"points": [[0, 0], [6000, 0]]}
+           beam {"points": [[3000, 4000], [3000, 0]], "end_extension": -12.7}"#,
+    );
+    let bs = runs(&s, "beam");
+    let secondary = bs[1];
+    let r = run(&s, secondary);
+    // Analytical end still sits on the girder centreline (3000, 0).
+    assert_eq!(r.end, P2(3000.0, 0.0));
+    // Trimmed face is at y = 100 mm; -12.7 mm cutback pulls it back to y = 112.7 mm.
+    let out = crate::runs::outline(&s.model, secondary);
+    let min_y = out.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    assert!((min_y - 112.7).abs() < 1e-6, "expected 112.7 mm from girder centreline, got {min_y}: {out:?}");
+
+    // Positive extension pushes past the trimmed face toward the web.
+    s.execute("modify", &json!({"id": secondary, "end_extension": 25.0})).unwrap();
+    let out_pos = crate::runs::outline(&s.model, secondary);
+    let min_y_pos = out_pos.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    assert!((min_y_pos - 75.0).abs() < 1e-6, "expected 75.0 mm from girder centreline, got {min_y_pos}: {out_pos:?}");
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn beam_extensions_validate_non_beams_short_cutbacks_and_pinned_beams() {
+    let mut s = session(r#"beam {"points": [[0, 0], [2000, 0]]}"#);
+    let b = runs(&s, "beam")[0];
+    // Non-beam categories reject start_extension / end_extension on creation.
+    assert!(s.execute("pipe", &json!({"points": [[0, 1000], [2000, 1000]], "start_extension": 50})).is_err());
+    assert!(s.execute("strip_footing", &json!({"points": [[0, 2000], [2000, 2000]], "end_extension": 50})).is_err());
+    // Multi-segment beam chain rejects start_extension / end_extension.
+    assert!(s.execute("beam", &json!({"points": [[0, 3000], [2000, 3000], [4000, 3000]], "start_extension": 50})).is_err());
+    // Cutbacks that collapse the physical beam below 1 mm are refused by Model::check.
+    assert!(s.execute("modify", &json!({"id": b, "start_extension": -1500, "end_extension": -600})).is_err());
+    // Pinned beams refuse start_extension / end_extension changes.
+    s.execute("pin", &json!({"ids": [b]})).unwrap();
+    assert!(s.execute("modify", &json!({"id": b, "start_extension": 50})).is_err());
+}
+
+#[test]
+fn sloped_and_steel_profile_beams_extend_in_3d() {
+    let s = session(
+        r#"beam {"points": [[0, 0], [4000, 0]], "type": "IPE 300", "start_extension": 100, "end_extension": -50}
+           beam {"points": [[0, 2000], [4000, 2000]], "offset": 0, "end_offset": 1000, "start_extension": 100, "end_extension": -100}"#,
+    );
+    let bs = runs(&s, "beam");
+    assert_eq!(bs.len(), 2);
+    assert_eq!(s.model.check(), Ok(()));
+    // Sloped beam outline extends along its plan projection.
+    let sloped_out = crate::runs::outline(&s.model, bs[1]);
+    let min_x = sloped_out.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    assert!(min_x < -90.0, "sloped beam start extended: {sloped_out:?}");
+    // 3D scene builds cleanly for both steel swept profile and sloped beam, and swept steel reaches -100..3950 mm.
+    let solids = crate::view3d::solids(&s.model);
+    let mut steel_min_x = f64::INFINITY;
+    let mut steel_max_x = f64::NEG_INFINITY;
+    for sol in solids.iter().filter(|sol| sol.owner() == bs[0]) {
+        match sol {
+            crate::view3d::Solid::Prism { ring, .. } => {
+                for p in ring {
+                    steel_min_x = steel_min_x.min(p.0);
+                    steel_max_x = steel_max_x.max(p.0);
+                }
+            }
+            crate::view3d::Solid::Mesh { tris, .. } => {
+                for tri in tris {
+                    for p in tri {
+                        steel_min_x = steel_min_x.min(p[0]);
+                        steel_max_x = steel_max_x.max(p[0]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!((steel_min_x - (-100.0)).abs() < 1e-6, "swept steel start_extension must reach -100 mm, got {steel_min_x}");
+    assert!((steel_max_x - 3950.0).abs() < 1e-6, "swept steel end_extension must cut back to 3950 mm, got {steel_max_x}");
+    assert!(solids.iter().any(|sol| sol.owner() == bs[1]));
+    // Primitive bounds enclose the extended start of the steel beam (-100 mm).
+    let crate::bounds::Bounds::Box([lo, _hi]) = crate::bounds::primitive(&s.model, bs[0]) else {
+        panic!("expected Box bounds for extended beam");
+    };
+    assert!(lo[0] <= -100.0 + 1e-6, "bounds must enclose start_extension: lo={lo:?}");
+}
+
+#[test]
+fn round_beam_extensions_undo_and_serde_defaults_work() {
+    let mut s = session(
+        r#"type {"category": "beam", "name": "Round 200", "width": 200, "depth": 200, "round": true}
+           beam {"points": [[0, 0], [3000, 0]], "type": "Round 200", "start_extension": 120, "end_extension": -80}"#,
+    );
+    let b = runs(&s, "beam")[0];
+    assert_eq!(s.model.check(), Ok(()));
+    let solids = crate::view3d::solids(&s.model);
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    for sol in solids.iter().filter(|sol| sol.owner() == b) {
+        if let crate::view3d::Solid::Mesh { tris, .. } = sol {
+            for tri in tris {
+                for p in tri {
+                    min_x = min_x.min(p[0]);
+                    max_x = max_x.max(p[0]);
+                }
+            }
+        }
+    }
+    assert!((min_x - (-120.0)).abs() < 1e-3, "round beam start_extension must reach -120 mm, got {min_x}");
+    assert!((max_x - 2920.0).abs() < 1e-3, "round beam end_extension must cut back to 2920 mm, got {max_x}");
+
+    // Modify back to 0, verify serde omits zero fields, and verify undo restores extensions.
+    s.execute("modify", &json!({"id": b, "start_extension": 0, "end_extension": 0})).unwrap();
+    let zero_json = serde_json::to_string(&run(&s, b)).unwrap();
+    assert!(!zero_json.contains("start_extension"), "zero start_extension omitted: {zero_json}");
+    assert!(!zero_json.contains("end_extension"), "zero end_extension omitted: {zero_json}");
+    s.execute("undo", &json!({})).unwrap();
+    let restored = run(&s, b);
+    assert_eq!((restored.start_extension, restored.end_extension), (120.0, -80.0));
 }

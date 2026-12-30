@@ -1,0 +1,181 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet k = 720;\no.push(bx(-w / 2, -d * 0.55, 0, w / 2, 0, h - 25).material(p.Case_Material));\no.push(rbox(-w / 2 - 12, -d * 0.55 - 12, h - 25, w / 2 + 12, 0, h, 10).material(p.Case_Material));\no.push(bx(-w / 2, -d, k - 110, w / 2, -d * 0.55, k - 20).material(p.Case_Material));\nfor x in [-w / 2, w / 2 - 55] { o.push(bx(x, -d, k - 20, x + 55, -d * 0.55, k + 50).material(p.Case_Material)); o.push(bx(x + 5, -d + 20, 0, x + 50, -d + 70, k - 110).material(p.Case_Material)); o.push(bx(x, -d + 10, 0, x + 55, -d * 0.55, 60).material(p.Case_Material)); }\no.push(bx(-w / 2 + 55, -d + 15, k - 20, w / 2 - 55, -d * 0.55 - 5, k + 2).material(\"White Lacquer\"));\n// black keys, in twos and threes\nlet e = (w - 110) / 52.0;\nfor i in 0..51 { let n = i % 7; if n != 1 && n != 4 { o.push(bx(-w / 2 + 55 + e * (i + 1) - 6, -d + 65, k + 2, -w / 2 + 55 + e * (i + 1) + 6, -d * 0.55 - 5, k + 14).material(\"Rubber\")); } }\no.push(bx(-330, -d * 0.55 - 40, k + 130, 330, -d * 0.55, k + 145).material(p.Case_Material));\nfor i in 0..3 { o.push(bx(-70 + i * 60, -d * 0.55 - 70, 50, -50 + i * 60, -d * 0.55, 62).material(\"Brass\")); }\nif p.Stool { o.push(cush(-280, -d - 520, 440, 280, -d - 180, 500, 20).material(\"Charcoal Fabric\")); for x in [-1, 1] { for y in [-1, 1] { o.push(bx(x * 240 - 18, -d - 350 + y * 140 - 18, 0, x * 240 + 18, -d - 350 + y * 140 + 18, 440).material(p.Case_Material)); } } }\no\n",
+   "from": 0.0,
+   "guid": "16451e0c-0497-42e7-aa11-ae862e250311",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998525,
+   "to": 0.0
+  }
+ ],
+ "name": "Upright Piano",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 620
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1220
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Stool",
+   "value": true
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Case Material",
+   "value": "Black Ash"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Black": {},
+  "Walnut": {
+   "Case Material": "Walnut"
+  },
+  "Without Stool": {
+   "Stool": false
+  }
+ },
+ "materials": {
+  "Black Ash": {
+   "color": [
+    52,
+    48,
+    46
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Charcoal Fabric": {
+   "color": [
+    84,
+    86,
+    90
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

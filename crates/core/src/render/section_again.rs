@@ -119,7 +119,7 @@ impl SectionWork {
         }
         // Its twin, which tests hold it to: the work made of the whole model.
         #[cfg(test)]
-        self.same_as(&SectionWork::new(after), after);
+        self.same_as(&SectionWork::new_phased(after, self.phased.clone()), after);
         Some(true)
     }
 
@@ -127,7 +127,8 @@ impl SectionWork {
     pub fn update(mut self, before: &Model, after: &Model) -> SectionWork {
         match self.update_in_place(before, after, &|| false) {
             Some(true) => self,
-            _ => SectionWork::new_deferred(after),
+            _ => SectionWork::new_deferred_phased_cancellable(after, self.phased, &|| false)
+                .unwrap_or_else(|| SectionWork::new_deferred(after)),
         }
     }
 
@@ -387,7 +388,12 @@ impl Kept for SectionWork {
     }
 
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Entry> {
-        view3d::element_solids(m, elements, index).into_iter().map(|(id, (solids, points))| (id, Entry { solids, points })).collect()
+        let omitting = (!self.phased.omitted.is_empty()).then(|| crate::walls::Index::new_omitting(m, Some(&self.phased.omitted)));
+        let index = omitting.as_ref().unwrap_or(index);
+        view3d::element_solids(m, elements, index, &self.phased)
+            .into_iter()
+            .map(|(id, (solids, points))| (id, Entry { solids, points }))
+            .collect()
     }
 
     fn differs(&self, id: Id, made: Option<&Entry>) -> bool {

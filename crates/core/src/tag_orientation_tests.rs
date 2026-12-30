@@ -113,6 +113,29 @@ fn a_model_tag_lies_along_what_it_names_and_follows_it_reading_from_the_bottom_o
 }
 
 #[test]
+fn a_model_tag_on_a_wall_a_hair_off_vertical_reads_from_the_bottom_up_and_lies_along_it() {
+    // Walls leaning either way of vertical, drawn up and drawn down, by a rounding error and by half a degree.
+    for lean in [0.0, 0.001, -0.001, 52.0, -52.0] {
+        for (a, b) in [([0.0, 0.0], [lean, 6000.0]), ([lean, 6000.0], [0.0, 0.0])] {
+            let mut s = Session::new();
+            let door = door_on(&mut s, a, b);
+            let t = run(&mut s, "tag", json!({"ids": [door], "orientation": "model"}))["ids"][0].as_u64().unwrap();
+            let wall = f64::atan2(6000.0, lean).to_degrees();
+            for view in [0.0, 180.0, 360.0] {
+                let got = render::tag_turn(&s.model, &tag(&s, t), view);
+                assert!((got - wall).abs() < 1e-6, "from {a:?} to {b:?}, the view turned {view}: {got}, not {wall}");
+            }
+        }
+    }
+    // Leaning more, a line reads as any slanted one does: from the left.
+    let mut s = Session::new();
+    let door = door_on(&mut s, [0.0, 0.0], [-210.0, 6000.0]);
+    let t = run(&mut s, "tag", json!({"ids": [door], "orientation": "model"}))["ids"][0].as_u64().unwrap();
+    let got = render::tag_turn(&s.model, &tag(&s, t), 0.0);
+    assert!((-88.0 - got).abs() < 0.1, "{got}");
+}
+
+#[test]
 fn a_model_tag_of_what_runs_no_way_reads_level_and_says_so_and_orientation_undoes() {
     let mut s = Session::new();
     // At 30° the tag lies at 30°; at 150° it would read upside down, so it lies at -30°.

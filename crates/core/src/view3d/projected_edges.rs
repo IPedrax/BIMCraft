@@ -8,19 +8,32 @@ const MAX_EDGES: usize = 1_000_000;
 pub(super) enum Sample {
     Empty,
     Scan,
-    Surface { plane: u32, triangle: u32, depth: f64 },
+    Surface {
+        plane: u32,
+        triangle: u32,
+        depth: f64,
+    },
+    /// A surface that draws its own outline (a section box's cap), no nearer than `depth`: only what stands in front of it has
+    /// an edge here.
+    Outlined {
+        depth: f64,
+    },
 }
 #[derive(Debug)]
 pub(crate) struct Path<K> {
     pub(crate) points: Vec<[u32; 2]>,
     pub(crate) key: K,
     pub(crate) closed: bool,
+    /// The two triangles each of its segments runs between, at the segment's middle: the one in front, whose key it has, and
+    /// the other, if any.
+    pub(super) between: Vec<(u32, Option<u32>)>,
 }
 #[derive(Debug)]
 pub(crate) struct TraceError;
 struct Edge<K> {
     ends: [[u32; 2]; 2],
     planes: (Option<u32>, Option<u32>),
+    between: (u32, Option<u32>),
     key: K,
 }
 
@@ -28,6 +41,15 @@ pub(super) fn trace<K: Clone + PartialEq>(
     size: (u32, u32),
     sample: impl Fn(usize) -> Sample,
     style_key: impl Fn(u32) -> K,
+) -> Result<Vec<Path<K>>, TraceError> {
+    trace_by(size, sample, |triangle, _| style_key(triangle))
+}
+
+/// [`trace`], each edge's key by the triangle in front and how near it and what is behind it are there (none: nothing is).
+pub(super) fn trace_by<K: Clone + PartialEq>(
+    size: (u32, u32),
+    sample: impl Fn(usize) -> Sample,
+    style_key: impl Fn(u32, (f64, Option<f64>)) -> K,
 ) -> Result<Vec<Path<K>>, TraceError> {
     let (width, height) = size;
     if width == 0 || height == 0 {
@@ -50,26 +72,35 @@ pub(super) fn trace<K: Clone + PartialEq>(
                 if current_plane == neighbor_plane || matches!(current, Sample::Scan) || matches!(neighbor, Sample::Scan) {
                     continue;
                 }
-                if edges.len() == MAX_EDGES {
-                    return Err(TraceError);
-                }
-                let winner = match (current, neighbor) {
+                let (between, depths) = match (current, neighbor) {
                     (
                         Sample::Surface { triangle, depth, plane },
                         Sample::Surface { triangle: other_triangle, depth: other_depth, plane: other_plane },
                     ) => {
                         // NaN is farther than any numeric depth. Equal depths use the lower plane ID.
                         match depth.partial_cmp(&other_depth).unwrap_or_else(|| other_depth.is_nan().cmp(&depth.is_nan())) {
-                            Ordering::Greater => triangle,
-                            Ordering::Equal if plane < other_plane => triangle,
-                            _ => other_triangle,
+                            Ordering::Greater => ((triangle, Some(other_triangle)), (depth, Some(other_depth))),
+                            Ordering::Equal if plane < other_plane => ((triangle, Some(other_triangle)), (depth, Some(other_depth))),
+                            _ => ((other_triangle, Some(triangle)), (other_depth, Some(depth))),
                         }
                     }
-                    (Sample::Surface { triangle, .. }, _) | (_, Sample::Surface { triangle, .. }) => triangle,
+                    (Sample::Surface { triangle, depth, .. }, Sample::Outlined { depth: behind })
+                    | (Sample::Outlined { depth: behind }, Sample::Surface { triangle, depth, .. }) => {
+                        if depth.is_nan() || depth <= behind {
+                            continue;
+                        }
+                        ((triangle, None), (depth, Some(behind)))
+                    }
+                    (Sample::Surface { triangle, depth, .. }, _) | (_, Sample::Surface { triangle, depth, .. }) => {
+                        ((triangle, None), (depth, None))
+                    }
                     _ => continue,
                 };
+                if edges.len() == MAX_EDGES {
+                    return Err(TraceError);
+                }
                 let planes = (current_plane.min(neighbor_plane), current_plane.max(neighbor_plane));
-                edges.push(Edge { ends, planes, key: style_key(winner) });
+                edges.push(Edge { ends, planes, between, key: style_key(between.0, depths) });
             }
         }
     }
@@ -122,10 +153,12 @@ pub(super) fn trace<K: Clone + PartialEq>(
                 continue;
             };
             let mut points = vec![start];
+            let mut along = Vec::new();
             let mut current = start;
             let mut edge_index = index;
             loop {
                 used[edge_index] = true;
+                along.push(edges[edge_index].between);
                 let [first, second] = edges[edge_index].ends;
                 current = if first == current { second } else { first };
                 points.push(current);
@@ -138,8 +171,12 @@ pub(super) fn trace<K: Clone + PartialEq>(
                 }
             }
             let closed = current == start;
-            let points = simplify(&points, closed);
-            paths.push(Path { points, key: edge.key.clone(), closed });
+            // A ring's places are counted on from its first, past its end.
+            let kept = simplified(&points, closed);
+            let place = |i: usize| if closed { i % along.len() } else { i };
+            let between = kept.windows(2).filter_map(|w| along.get(place(w[0].midpoint(w[1]))).copied()).collect();
+            let points = kept.iter().map(|&i| points[place(i)]).collect();
+            paths.push(Path { points, key: edge.key.clone(), closed, between });
         }
     }
     Ok(paths)
@@ -193,9 +230,11 @@ fn corners(points: &[[u32; 2]], closed: bool) -> Vec<usize> {
     pins.sort_unstable();
     pins
 }
-fn simplify(points: &[[u32; 2]], closed: bool) -> Vec<[u32; 2]> {
-    fn arc(points: &[[u32; 2]], out: &mut Vec<[u32; 2]>, force_split: bool) {
-        let mut pending = vec![(0, points.len() - 1, force_split)];
+/// The places in `points` of those that keep every edge within a pixel; a ring's from its first pinned corner, counted on past
+/// its end.
+fn simplified(points: &[[u32; 2]], closed: bool) -> Vec<usize> {
+    fn arc(points: &[[u32; 2]], (from, to): (usize, usize), out: &mut Vec<usize>, force_split: bool) {
+        let mut pending = vec![(from, to, force_split)];
         while let Some((start, end, force_split)) = pending.pop() {
             // Doubled coordinates keep the edge midpoints exact without rounding the output corners.
             let [ax, ay] = points[start].map(|coord| 2.0 * f64::from(coord));
@@ -219,15 +258,17 @@ fn simplify(points: &[[u32; 2]], closed: bool) -> Vec<[u32; 2]> {
                 pending.push((split, end, false));
                 pending.push((start, split, false));
             } else {
-                out.push(points[end]);
+                out.push(end);
             }
         }
     }
     let mut cuts = corners(points, closed);
+    let mut first = 0;
     let ring: Vec<_>;
     let points = if closed {
         let n = points.len() - 1;
         let anchor = cuts.first().copied().unwrap_or(0);
+        first = anchor;
         ring = points[anchor..n].iter().chain(&points[..=anchor]).copied().collect();
         cuts.iter_mut().for_each(|i| *i -= anchor);
         if cuts.len() < 2 {
@@ -241,15 +282,19 @@ fn simplify(points: &[[u32; 2]], closed: bool) -> Vec<[u32; 2]> {
     // With only two ring anchors, do not let the two arcs collapse to a backtracking chord.
     let force = closed && cuts.len() == 2;
     cuts.push(points.len() - 1);
-    let mut out = vec![points[0]];
+    let mut out = vec![0];
     for pair in cuts.windows(2) {
-        arc(&points[pair[0]..=pair[1]], &mut out, force);
+        arc(points, (pair[0], pair[1]), &mut out, force);
     }
+    out.iter_mut().for_each(|i| *i += first);
     out
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn simplify(points: &[[u32; 2]], closed: bool) -> Vec<[u32; 2]> {
+        simplified(points, closed).into_iter().map(|i| points[if closed { i % (points.len() - 1) } else { i }]).collect()
+    }
     fn surface(plane: u32, triangle: u32, depth: f64) -> Sample {
         Sample::Surface { plane, triangle, depth }
     }

@@ -264,7 +264,7 @@ impl BimApp {
         let Some(d) = self.work_plane.as_mut().filter(|d| d.picking.is_none()) else { return };
         let choices = workplane::choices(&m);
         let (mut ok, mut close, mut show, mut dissociate) = (false, false, false, false);
-        let r = crate::popup::Modal::new(UiId::unique("work-plane"), t("Work Plane")).width(480.0).show(ctx, |ui| {
+        let r = crate::popup::Modal::new(UiId::unique("work-plane"), t("Work Plane")).icon(crate::icons::Icon::WorkPlane).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Current Work Plane")).strong());
                 ui.horizontal(|ui| {
@@ -351,7 +351,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });

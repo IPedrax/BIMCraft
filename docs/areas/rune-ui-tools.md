@@ -65,7 +65,7 @@ first click overwrites it, so Escape, Backspace and a change of tool leave nothi
 Move, Copy, Rotate and Mirror are put down once they have worked, as in the egui window (which goes back to Modify); Split, Trim, Align
 and Offset stay for the next pick, as they do there.
 
-**Not done:** Array (the core has no command for it, and it needs a count), Scale (the core's `scale_elements` takes a factor and only
+**Not done:** Array (the core's `array` and `edit_array` are done, with egui's dialog in `crates/ui-egui/src/array.rs`; Rune has no dialog for its count and layout yet), Scale (the core's `scale_elements` takes a factor and only
 scales annotation, CAD drawings, images and PDFs; egui types the length), Offset's typed distance and its Copy switch (a copy is
 always made, by the distance of the second point), Move and Copy's Multiple and Constrain, Rotate's Copy and a typed angle, Mirror's
 pick-an-axis (the axis is two points), Trim/Extend to a single boundary and to many (`trim_extend`), Match Properties, Pin. Egui's
@@ -109,7 +109,8 @@ the lines as one inert layer (`plan-dims`) and a `rune_kit::TextInput` at each l
 `wall_length`, a clearance moves the element toward the line by the difference (`move`), an opening slides (`modify offset`); a number that
 is no length, or past the wall, is the status bar's message. The pure part is **a duplicate of egui's `temporary_dimension`,
 `wall_dimensions`, `opening_dimensions` and `standing_dimensions` to fold into the core when egui adopts it**. Not here from there: a
-curved wall's arc length, Make Dimension Permanent, the side of a wall the line is drawn on (the wall's left here, away from the middle
+curved wall's arc length, Make Dimension Permanent, a wall's clear distances, its length broken by the walls that meet it, and their witness grips
+(`core::placing`; here centre line to centre line, and end to end), the side of a wall the line is drawn on (the wall's left here, away from the middle
 of the view there), and a dimension's locks and equality.
 
 ## Not here yet

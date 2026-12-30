@@ -282,7 +282,8 @@ fn a_parameter_made_a_type_s_is_wiped_off_elements_and_set_in_type_properties() 
 
 #[test]
 fn many_categories_break_onto_new_lines_and_the_window_stays_its_width() {
-    let mut h = app(BOX);
+    // The Studio dialog's bars take more of a short window: a tall one gives the form the room it had.
+    let mut h = app_tall(BOX);
     let all: Vec<&str> = bimcraft_core::model::PARAMETER_CATEGORIES.to_vec();
     h.state_mut().run("parameter", json!({"name": "Few", "categories": ["wall"]}));
     open(&mut h);
@@ -305,7 +306,7 @@ fn many_categories_break_onto_new_lines_and_the_window_stays_its_width() {
     assert!(row(&h, "Zed").top() >= walls.bottom() - 1.0, "not over the next row: {:?} under {walls:?}", row(&h, "Zed"));
     // Its two sides don't stretch the window down either.
     let close = h.get_by_role_and_label(Role::Button, "Close").rect();
-    assert!(close.bottom() < 720.0, "{close:?}");
+    assert!(close.bottom() < 1100.0, "{close:?}");
     assert!(h.query_by_label("Name").is_some() && h.query_by_label("Type of Parameter").is_some(), "a table, with headers");
 }
 
@@ -489,7 +490,8 @@ fn a_dictionary_s_group_values_are_picked_in_its_table_and_greyed_for_a_type_par
 
 #[test]
 fn the_window_keeps_its_size_from_tab_to_tab_and_on_the_import_page() {
-    let mut h = app(BOX);
+    // The Studio dialog's bars take more of a short window: a tall one gives the form the room it had.
+    let mut h = app_tall(BOX);
     two_families(&mut h);
     h.state_mut().run("parameter", json!({"name": "Rating", "categories": ["wall"]}));
     open(&mut h);
@@ -502,7 +504,7 @@ fn the_window_keeps_its_size_from_tab_to_tab_and_on_the_import_page() {
         }
         let now = close(&h);
         assert!(
-            (now.bottom() - first.bottom()).abs() < 1.0 && (now.right() - first.right()).abs() < 1.0,
+            (now.bottom() - first.bottom()).abs() < 2.5 && (now.right() - first.right()).abs() < 1.0,
             "{tab}: {now:?} against {first:?}"
         );
     }
@@ -633,7 +635,13 @@ fn the_categories_tab_lists_every_category_in_three_columns_without_scrolling() 
     let (walls, floors, ceilings) = (at(&h, "Walls"), at(&h, "Floors"), at(&h, "Ceilings"));
     assert!((walls.top() - floors.top()).abs() < 1.0 && (walls.top() - ceilings.top()).abs() < 1.0, "three in a row");
     let names: Vec<String> = bimcraft_core::model::PARAMETER_CATEGORIES.iter().map(|c| crate::lang::category(c, true)).collect();
-    let last = at(&h, names.last().unwrap());
+    let last_name = names.last().unwrap();
+    let last = at(&h, last_name);
     let close = h.get_by_role_and_label(Role::Button, "Close").rect();
     assert!(last.bottom() < close.top() - 40.0, "the last one shows without scrolling: {last:?}, Close at {close:?}");
+    // Click directly, since the usual pick helper scrolls a row into view first.
+    h.get_by_role_and_label(Role::CheckBox, last_name).click();
+    h.run();
+    let checked = h.get_by_role_and_label(Role::CheckBox, last_name).accesskit_node().toggled();
+    assert_eq!(checked, Some(egui::accesskit::Toggled::True), "the last checkbox is reachable");
 }

@@ -136,7 +136,7 @@ fn back(ui: &mut Ui) -> Response {
     let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(18.0, 18.0));
     icons::paint(ui.painter(), Icon::Back, icon, pal().text);
     ui.painter().text(pos2(rect.left() + 34.0, rect.center().y), Align2::LEFT_CENTER, label, font, pal().text);
-    let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+    let cmd = crate::keys::kept("Ctrl+");
     r.on_hover_text(tf("Back to the project ({}D)", &[cmd]))
 }
 
@@ -161,6 +161,8 @@ enum Click {
     Open,
     /// The start page's New Family: a family of the category picked, in its document.
     NewFamily(bimcraft_core::family::Category),
+    /// A new profile from one of its templates (`editor::PROFILE_TEMPLATES`).
+    NewProfile(&'static str),
     /// The start page's Open Family…: a family file, in its document.
     OpenFamily,
     /// The sample house, as an unsaved project.
@@ -339,6 +341,10 @@ impl BimApp {
                 self.new_family(c);
                 self.family_from_start_page();
             }
+            Click::NewProfile(template) => {
+                self.new_profile(template);
+                self.family_from_start_page();
+            }
             Click::OpenFamily => self.open_family(&ctx),
             Click::Sample => self.guard(Pending::Sample, &ctx),
             Click::Recent(path) => self.guard(Pending::OpenPath(path), &ctx),
@@ -380,7 +386,7 @@ impl BimApp {
     /// Models (New, Open, the sample and back to the project open behind the page) and Families (New and Open), as Revit's Home.
     fn start_actions(&self, ui: &mut Ui, click: &mut Option<Click>) {
         heading(ui, msg!("Models"));
-        let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+        let cmd = crate::keys::kept("Ctrl+");
         if action(ui, Icon::NewFile, msg!("New Project"), msg!("An empty project to model in."), &format!("{cmd}N")).clicked() {
             *click = Some(Click::New);
         }
@@ -411,7 +417,16 @@ impl BimApp {
         egui::Popup::menu(&r).width(r.rect.width()).show(|ui| {
             ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for c in crate::editor::CATEGORIES {
-                    if ui.button(crate::editor::category_label(c)).clicked() {
+                    // Profiles go on to their templates, as a menu of their own: Profile alone is blank.
+                    if c == bimcraft_core::family::Category::Profile {
+                        ui.menu_button(crate::editor::category_label(c), |ui| {
+                            for template in crate::editor::PROFILE_TEMPLATES {
+                                if ui.button(t(template)).clicked() {
+                                    *click = Some(Click::NewProfile(template));
+                                }
+                            }
+                        });
+                    } else if ui.button(crate::editor::category_label(c)).clicked() {
                         *click = Some(Click::NewFamily(c));
                     }
                 }

@@ -59,6 +59,8 @@ form and the line; Family::check names a reading of a parameter the family hasn'
 What the params doc of `model_by_code` says, which an agent reads. Lengths are millimetres, angles degrees.
 
 - **The result** is the last line, with no `;`: a solid, a surface or a list of them (`[a, b, c]`, nested lists taken apart).
+- **Kept shapes.** A run over the same values of what the code read before gives what it made then (`family/code.rs`, `Shelf`,
+  bounded): types that differ only in what the code doesn't read, an article number, cost one run. So read only what shapes it.
 - **Profiles** (2D, u and v): `rect(w, h)` from (0, 0); `rect(x0, y0, x1, y1)`; `circle(r)` or `circle(x, y, r)`;
   `rounded_rect(w, h, r)`; `polygon([[x, y], …])` (three points or more, not crossing itself); `arc(cx, cy, r, from, to)`
   gives the points of an arc as a list, to build a polygon with (`polygon(pts + arc(…))`); `profile.hole(other)`;
@@ -120,6 +122,17 @@ a GUID), that Model by Code form's `code`, `material` or `void` changed. Every t
 each makes: `{type, solids | surfaces, triangles, volume | area, materials: {name: mm³ | mm²}, bounds, reads, printed}`. A
 failure for any type refuses the change, naming the type and the line; `dry_run` builds and changes nothing. The `family`
 command edits a code form too (`{"name": …, "form": {"guid": …, "code": …}}`), as any other form.
+
+## How agents make a family
+
+Model by Code is the way an agent makes a family, and every place an agent reads says so: the MCP server's instructions
+(`INSTRUCTIONS`, `apps/bimcraft-cli/src/mcp.rs`), the Assistant's system prompt (`SYSTEM`, `crates/assistant/src/lib.rs`),
+the params docs of `family` and `model_by_code`, and the catalog's search (`model_by_code`'s keywords and phrases, and its
+Russian keywords in `translations/ru.json`, so "make a family" or "создать семейство" finds it). The recipe: `family {name,
+category, parameters, types}`, then `model_by_code {family, code, dry_run: true}` until every type builds as meant, then
+without `dry_run`, then `component {family, type, at}`. Drawing sketched forms one by one, as a person does, is slower for an
+agent and has no dry run. The capability evals (`catalog/evals.rs`) and a test of each prompt keep it so. The wiki's
+Components and Families page has the recipe with a worked example.
 
 ## The code window
 

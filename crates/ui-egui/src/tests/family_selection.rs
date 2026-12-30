@@ -216,7 +216,7 @@ fn id_selects_what_a_list_of_ids_and_guids_names_and_says_what_names_nothing() {
     let (a, b) = (family.forms[0].id, family.forms[1].guid);
     assert!(a >= 100_000 && !b.is_nil(), "a form of a family the project has holds an id and a GUID: {a} {b}");
     let label = "IDs, GUIDs or IFC GlobalIds, as many as you like:";
-    // Manage > Inquiry > Select by ID, as the project's.
+    // Manage > Settings > Select by ID, as the project's.
     manage(&mut h);
     press(&mut h, "Select by ID");
     type_into(&mut h, label, &format!("{a}, {EDGE} 123"));

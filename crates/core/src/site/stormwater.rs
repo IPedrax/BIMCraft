@@ -126,7 +126,7 @@ fn top_material(m: &Model, id: Id) -> (String, bool) {
             (m.type_layers("toposolid", &t.type_name).first().map(|l| l.material.clone()).unwrap_or_default(), false)
         }
         Some(Element::Toposurface(t)) => (t.material.clone(), false),
-        Some(Element::Floor(f)) => (m.type_layers("floor", &f.type_name).first().map(|l| l.material.clone()).unwrap_or_default(), true),
+        Some(Element::Floor(f)) => (m.floor_layers_at(f, None).first().map(|l| l.material.clone()).unwrap_or_default(), true), // last phase
         _ => (String::new(), false),
     }
 }
