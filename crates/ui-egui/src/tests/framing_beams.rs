@@ -136,7 +136,11 @@ fn type_in_dialog(h: &mut Harness<BimApp>, label: &str, text: &str) {
     h.get_by(|n| n.id() == id).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.get_by(|n| n.id() == id).type_text(text);
+    if text.is_empty() {
+        h.key_press(Key::Backspace);
+    } else {
+        h.get_by(|n| n.id() == id).type_text(text);
+    }
     h.run();
 }
 
