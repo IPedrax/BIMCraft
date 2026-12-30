@@ -2045,7 +2045,9 @@ impl BimApp {
         // Edit Slopes on a ceiling: the way out of it.
         let sloping = !sketching && matches!(self.tool, Tool::CeilingSlopes(_));
         let cutting = self.tool == Tool::DormerCut;
-        if !sketching && !points && !sloping && !cutting && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        let aligning = self.tool == Tool::AlignMaterial;
+        if !sketching && !points && !sloping && !cutting && !aligning && !boundary && !profile && !placing && family.is_none() && !unloaded
+        {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -2076,7 +2078,7 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
-        if (sketching || points || sloping || cutting) && !ribbon::listing() {
+        if (sketching || points || sloping || cutting || aligning) && !ribbon::listing() {
             self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         let drawn = ui.scope(|ui| {
@@ -2099,6 +2101,16 @@ impl BimApp {
                     let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
                     if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.dormer_cut_cancel();
+                    }
+                } else if aligning {
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, crate::align_material::FINISH, Some(pal().context))
+                        .clicked()
+                    {
+                        self.finish_align_material();
+                    }
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, crate::align_material::CANCEL, Some(pal().error)).clicked()
+                    {
+                        self.cancel_align_material();
                     }
                 } else if sketching {
                     let tip = if self.editing_roof_profile() {
@@ -2405,7 +2417,8 @@ impl BimApp {
         }
         let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
         let cutting = self.tool == Tool::DormerCut;
-        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting {
+        let aligning = self.tool == Tool::AlignMaterial;
+        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting && !aligning {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2430,6 +2443,15 @@ impl BimApp {
             let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
             if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Dormer Cut"), cancel, tip).clicked() {
                 self.dormer_cut_cancel();
+            }
+        } else if aligning {
+            let (tip, name) = (crate::align_material::FINISH, msg!("Finish Align Material"));
+            if mode_chip(ui, Icon::Check, msg!("Finish"), name, finish, tip).clicked() {
+                self.finish_align_material();
+            }
+            let (tip, name) = (crate::align_material::CANCEL, msg!("Cancel Align Material"));
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), name, cancel, tip).clicked() {
+                self.cancel_align_material();
             }
         } else if group {
             let tip = msg!("Finish Edit Group: the group's type becomes what it now is");

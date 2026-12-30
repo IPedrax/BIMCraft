@@ -2198,6 +2198,11 @@ msgstr "Zarovnat (AL): vyberte referenci, potom čáru skici, která se k ní p�
 msgid "Align (AL): pick a reference, then what moves onto it; its padlock locks them"
 msgstr "Zarovnat (AL): vyberte referenci, potom prvek, který se k ní přesune; její zámek je spojí"
 
+#: crates/core/src/commands.rs:5628
+#: crates/ui-egui/src/align_material.rs:25
+msgid "Align Material"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/ribbon.rs:428
 msgid "Align Center"
 msgstr ""
@@ -2843,6 +2848,10 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:29
 msgid "Angle:"
 msgstr "Úhel:"
+
+#: crates/ui-egui/src/align_material.rs:430
+msgid "Angle: a number of degrees"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:546
 #: crates/ui-egui/src/lib.rs:8826
@@ -5636,6 +5645,10 @@ msgstr ""
 msgid "Cancel"
 msgstr "Zrušit"
 
+#: crates/ui-egui/src/sketch.rs:2452
+msgid "Cancel Align Material"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2431
 msgid "Cancel Dormer Cut"
 msgstr ""
@@ -5672,6 +5685,10 @@ msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2421
 msgid "Cancel Edit Mode: drop what was sketched, keep the model as it was"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:27
+msgid "Cancel Edit Mode: put the face's material back as it was"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2341
@@ -6894,6 +6911,10 @@ msgstr "Klikněte na plochu objemu: vytvoří se na ní stěna."
 msgid "Click a face of the model for the work plane. Esc goes back to the dialog."
 msgstr "Klikněte na plochu modelu pro pracovní rovinu. Klávesou Esc se vrátíte do dialogu."
 
+#: crates/ui-egui/src/align_material.rs:403
+msgid "Click a face of the selection"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11871
 msgid "Click a face to paint it with the material in the Options Bar."
 msgstr ""
@@ -7532,6 +7553,10 @@ msgstr "Klikněte na konec ramene. Klávesa Esc ukončí řetězení."
 
 #: crates/ui-egui/src/lib.rs:11643
 msgid "Click the face of a wall, a floor, a ceiling or a roof to place it there."
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:234
+msgid "Click the face to align the material on: it lights under the cursor. Esc cancels."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:12017
@@ -12091,6 +12116,10 @@ msgstr ""
 msgid "Drag along the line to move where the jog starts."
 msgstr ""
 
+#: crates/ui-egui/src/align_material.rs:231
+msgid "Drag the point to where the material starts, and the line's end to turn it or, longer or shorter, to scale it. Shift turns it 15° at a time. Enter finishes, Esc cancels."
+msgstr ""
+
 #: crates/ui-egui/src/schedpaper.rs:101
 msgid "Drag for the width it is fitted to"
 msgstr ""
@@ -14946,6 +14975,10 @@ msgstr "Jemná"
 msgid "Finish"
 msgstr "Povrchová úprava"
 
+#: crates/ui-egui/src/sketch.rs:2448
+msgid "Finish Align Material"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2427
 msgid "Finish Dormer Cut"
 msgstr ""
@@ -14982,6 +15015,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:2095
 #: crates/ui-egui/src/sketch.rs:2426
 msgid "Finish Edit Mode: cut the main roof along the sides picked. Enter does the same"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:26
+msgid "Finish Edit Mode: keep the material as it lies on the face now. Enter does the same"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2086
@@ -25063,6 +25100,10 @@ msgstr ""
 msgid "Nothing of the line would be left."
 msgstr ""
 
+#: crates/ui-egui/src/align_material.rs:262
+msgid "Nothing of the selection has a face there: click one that lights."
+msgstr ""
+
 #: crates/ui-egui/src/manage_links.rs:138
 msgid "Nothing of this kind is linked or imported."
 msgstr ""
@@ -32893,6 +32934,10 @@ msgstr ""
 msgid "Scale: `{}` isn't a factor above 0."
 msgstr ""
 
+#: crates/ui-egui/src/align_material.rs:431
+msgid "Scale: a number from 0.01 to 100"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11791
 msgid "Scale: choose by a percentage or by a length between two points, then OK."
 msgstr ""
@@ -37558,6 +37603,10 @@ msgstr ""
 msgid "That conversation is more than a request may carry"
 msgstr "Tato konverzace je větší, než může požadavek unést"
 
+#: crates/ui-egui/src/align_material.rs:267
+msgid "That face shows no picture and no pattern: give its material a texture or a surface pattern first."
+msgstr ""
+
 #: crates/ui-rune/src/family/dialogs/visibility.rs:37
 msgid "That form is gone."
 msgstr ""
@@ -38094,6 +38143,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:9328
 msgid "The ends of walls, grids and what else is drawn, and the points picked so far"
 msgstr "Koncové body stěn, modulových os a dalších nakreslených prvků a dosud vybrané body"
+
+#: crates/ui-egui/src/align_material.rs:417
+msgid "The face's material as it was before it was aligned: from where the material itself puts it, at its own size"
+msgstr ""
 
 #: crates/ui-egui/src/editor/code_window.rs:128
 msgid "The family"

@@ -4586,6 +4586,8 @@ impl BimApp {
                     self.site_click_3d(q, reach);
                 }
             }
+            // `align_material.rs` takes its own clicks.
+            Some(_) if self.tool == Tool::AlignMaterial => {}
             Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
             Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
@@ -4659,6 +4661,22 @@ impl BimApp {
             self.open_work_plane();
         }
         self.paint_dormer_cut(&p, &screen);
+        if self.tool == Tool::AlignMaterial {
+            let rays = |at: Pos2| {
+                let on = cam.point_at(px(at), 0.0);
+                let from = cam.eye().unwrap_or_else(|| cam.point_at(px(at), 1e6));
+                vec![(from, std::array::from_fn(|k| on[k] - from[k]))]
+            };
+            let hit = hover.filter(|at| rect.contains(*at)).and_then(|at| {
+                let o = &self.orbit;
+                o.picker.as_ref()?.surface(o.scene.as_ref().map(|(_, s)| s.as_ref()), &cam, px(at))
+            });
+            let seen = |_: Pos2| match hit {
+                Some(s) => crate::align_material::Seen::At(s.id, s.at, s.normal),
+                None => crate::align_material::Seen::Only(None),
+            };
+            self.align_material_in(ui, &response, &p, &crate::align_material::Eyes { rays: &rays, screen: &screen, seen: &seen });
+        }
         self.paint_by_camera(&p, &screen, !self.passive);
         self.paint_sweep_edit(ui, &p, &screen, Some(&(&cam).into()));
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));

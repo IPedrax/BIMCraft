@@ -451,6 +451,7 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         interval: 1000.0,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         name: name.clone(),
         params: BTreeMap::new(),

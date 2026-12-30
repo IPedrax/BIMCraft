@@ -140,6 +140,7 @@ pub(crate) fn of(tool: &Tool) -> Cursor {
         Tool::Area => S(Icon::Area),
         Tool::Dormer => S(Icon::Dormer),
         Tool::DormerCut => S(Icon::DormerCut),
+        Tool::AlignMaterial => S(Icon::Align),
         Tool::DetailGroup => S(Icon::DetailGroup),
         Tool::ModelGroup => S(Icon::ModelGroup),
         Tool::RepeatingDetail(_) => S(Icon::RepeatingDetail),
