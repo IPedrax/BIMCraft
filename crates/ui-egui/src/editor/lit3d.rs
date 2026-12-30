@@ -152,7 +152,7 @@ impl FamilyEditor {
         let values = self.values();
         let by_view = bimcraft_core::family::views::hidden_in(f, &values, None, self.views.detail, 0.0);
         let shown = if self.document.preview_visibility { f.clone() } else { ghosted(f, &values, &by_view).unwrap_or_else(|| f.clone()) };
-        let shown = temp_hide::without(&shown, |i| self.temp_hidden_form(i)).unwrap_or(shown);
+        let mut shown = temp_hide::without(&shown, |i| self.temp_hidden_form(i)).unwrap_or(shown);
         let off = || Some(Expr::Number(0.0));
         let hides = |e: &Option<Expr>| e.as_ref().is_some_and(|v| crate::adaptive_editor::worth(v, &values) == Some(0.0));
         let mut host = shown.clone();
@@ -176,6 +176,7 @@ impl FamilyEditor {
             if let Some((p, _, z)) = frame {
                 (place["at"], place["offset"], place["params"]) = (json!([p.0, p.1]), json!(z), json!({}));
             }
+            generic(&mut shown, &values)?;
         }
         super::at_origin(&shown, &mut place);
         let parts = (0..shown.forms.len())
@@ -188,9 +189,6 @@ impl FamilyEditor {
             .insert(VOID.into(), bimcraft_core::model::Material { color: [40, 120, 230], transparency: 55, ..Default::default() });
         for (k, p) in parts.enumerate() {
             let mut g = alone(&shown, p, k as u64 + 1);
-            if hosted {
-                generic(&mut g, &values);
-            }
             super::stand_alone(&mut g);
             let own = format!("{name} (part {})", k + 1);
             s.model_mut().families.insert(own.clone(), g);
@@ -198,11 +196,21 @@ impl FamilyEditor {
             at["family"] = json!(own);
             let made = s.execute("component", &at)?;
             if let Some(id) = made["id"].as_u64() {
+                // Keep the part's identity across scratch models, even when visibility or ordering changes its id.
+                let guid = match p {
+                    Part::Form(i) => shown.forms[i].guid,
+                    Part::Nested(i) => shown.nested_instances[i].guid,
+                };
+                if !guid.is_nil()
+                    && let Some(element) = s.model.elements.get(id).cloned()
+                {
+                    s.model_mut().elements.insert_as(id, guid, element)?;
+                }
                 part.insert(id, p);
             }
         }
         // The parts drawn where no item of their array stands, near the canvas's colour; a click there takes them as any.
-        let drawn = (!self.document.preview_visibility).then(|| drawn_apart(&shown, &values, part.len() as u64 + 1)).flatten();
+        let drawn = if self.document.preview_visibility { None } else { drawn_apart(&shown, &values, part.len() as u64 + 1)? };
         let mut ghost = None;
         if let Some(mut g) = drawn {
             for form in &mut g.forms {
@@ -246,7 +254,7 @@ impl FamilyEditor {
         // own, so its category's override is theirs.
         let mut own = self.views.kept.drawn_graphics(None);
         if hosted {
-            let of = if shown.category == Category::Door { "door" } else { "window" };
+            let of = if f.category == Category::Door { "door" } else { "window" };
             if let Some(o) = own.categories.get(of).cloned() {
                 own.categories.insert("generic".into(), o);
             }
@@ -334,9 +342,12 @@ fn alone(f: &Family, p: Part, salt: u64) -> Family {
             form.visible = Some(Expr::Number(0.0));
         }
     }
-    for (k, n) in g.nested_instances.iter_mut().enumerate() {
-        if p != Part::Nested(k) {
-            n.visible = Some(Expr::Number(0.0));
+    let keeps_cutters = matches!(p, Part::Form(i) if !f.forms[i].void) && g.keep_nested_cutters();
+    if !keeps_cutters {
+        for (k, n) in g.nested_instances.iter_mut().enumerate() {
+            if p != Part::Nested(k) {
+                n.visible = Some(Expr::Number(0.0));
+            }
         }
     }
     g
@@ -344,12 +355,15 @@ fn alone(f: &Family, p: Part, salt: u64) -> Family {
 
 /// What arrays of `f` leave drawn where no item of them stands ([`Family::drawn_apart`]), as a family of its own: placed
 /// beside the family as a ghost, so it is seen and edited and never taken for an item.
-pub(super) fn drawn_apart(f: &Family, values: &BTreeMap<String, bimcraft_core::family::Val>, salt: u64) -> Option<Family> {
+pub(super) fn drawn_apart(f: &Family, values: &BTreeMap<String, bimcraft_core::family::Val>, salt: u64) -> Result<Option<Family>, String> {
     let (forms, instances) = f.drawn_apart(values);
     if instances.is_empty() && !forms.iter().any(|i| !f.forms[*i].void) {
-        return None;
+        return Ok(None);
     }
     let mut g = f.clone();
+    if g.category.hosted() {
+        generic(&mut g, values)?;
+    }
     g.symbols.clear();
     g.connectors.clear();
     (g.groups, g.arrays) = (Vec::new(), Vec::new());
@@ -362,10 +376,7 @@ pub(super) fn drawn_apart(f: &Family, values: &BTreeMap<String, bimcraft_core::f
             n.visible = Some(Expr::Number(0.0));
         }
     }
-    if g.category.hosted() {
-        generic(&mut g, values);
-    }
-    Some(g)
+    Ok(Some(g))
 }
 
 /// Give a scratch copy its own part GUIDs and remap references. Project placement expects each GUID to occur once.
@@ -413,9 +424,21 @@ pub(super) fn rekey(g: &mut Family, salt: u64) {
     }
 }
 
-/// A door's or a window's part made a generic family, its wall's thickness a parameter, so it stands as a component at the
-/// opening's frame beside the opening rather than a second opening in the wall.
-fn generic(g: &mut Family, values: &BTreeMap<String, bimcraft_core::family::Val>) {
+/// Prepare a hosted family's geometry at the previewed thickness before its parts become independent Generic components.
+pub(super) fn generic(g: &mut Family, values: &BTreeMap<String, bimcraft_core::family::Val>) -> Result<(), String> {
+    use bimcraft_core::family::{DimRef, Val};
+    if g.dimensions.iter().flat_map(|d| &d.refs).any(|r| matches!(r, DimRef::Plane(id) if g.host_face(*id).is_some())) {
+        if let std::borrow::Cow::Owned(solved) = g.flexed(values).map_err(|e| e.message)? {
+            *g = solved;
+        }
+        // Formulas in the copy may read a dimension's measured value after the dimension itself has been baked.
+        for param in g.parameters.iter_mut().filter(|p| p.reporting) {
+            if let Some(Val::Number(value)) = values.get(&param.name) {
+                param.value = (*value).into();
+            }
+        }
+        g.dimensions.clear();
+    }
     let wall = match values.get(bimcraft_core::family::WALL) {
         Some(bimcraft_core::family::Val::Number(t)) => *t,
         _ => bimcraft_core::family::DEFAULT_WALL,
@@ -427,6 +450,7 @@ fn generic(g: &mut Family, values: &BTreeMap<String, bimcraft_core::family::Val>
     }
     g.category = Category::Generic;
     g.operation = None;
+    Ok(())
 }
 
 /// The reference plane or line `lit` names as a mark over {3D}'s picture, seen through `cam`, in colour `c`: the plane as much

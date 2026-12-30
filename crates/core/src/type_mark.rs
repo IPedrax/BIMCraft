@@ -451,6 +451,11 @@ pub fn unset(m: &Model, cat: &str, name: &str) -> bool {
     })
 }
 
+/// The one of these called `name`, in a project that has made neither it nor a parameter of its own of the name.
+pub(crate) fn unmade(m: &Model, name: &str) -> Option<&'static Given> {
+    ALL.iter().copied().find(|g| g.name == name && m.library.by_guid(g.guid).is_none() && !m.parameters.contains_key(name))
+}
+
 /// What the project calls the one of these first called `name`: that, until it is renamed.
 pub(crate) fn named<'a>(m: &'a Model, name: &'a str) -> Option<&'a str> {
     let g = ALL.iter().find(|g| g.name == name)?;

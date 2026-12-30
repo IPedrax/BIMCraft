@@ -424,6 +424,26 @@ fn railing_family_shots() {
         let out = std::path::Path::new(&folder).join(format!("{name}.png"));
         run(&mut s, "render", json!({"view": "{3D}", "path": out, "width": 1600, "height": 1200}));
     }
+    // A bigger newel at the foot than at the landing and the head.
+    run(&mut s, "delete", json!({"ids": [st]}));
+    run(&mut s, "family", spindle("Starting Newel", 82.0, 330.0, 560.0, true));
+    let rails = json!([{"name": "Top", "width": 64, "depth": 56, "height": 900, "material": "Oak", "at_posts": "stops"}]);
+    let posts = json!([
+        {"name": "Newel", "family": of("Newel"), "top": "Top", "past": 160, "material": "Paint"},
+        {"name": "Starting Newel", "family": of("Starting Newel"), "top": "Top", "past": 260, "material": "Paint", "stands": ["start"]},
+        {"name": "Baluster", "kind": "baluster", "spacing": 125, "per_tread": 2, "top": "Top", "family": of("Spindle"), "material": "Paint"}]);
+    run(&mut s, "type", json!({"category": "railing", "name": "Colonial", "rails": rails, "posts": posts}));
+    let st =
+        run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Cut", "landings": [{"at": 7, "turn": 0}]}))["id"]
+            .clone();
+    run(&mut s, "railing", json!({"host": st, "side": "right", "type": "Colonial"}));
+    for (name, eye, target) in
+        [("kinds", [600.0, -9500.0, 3000.0], [2650.0, 0.0, 1750.0]), ("kinds-foot", [-1500.0, -3200.0, 1900.0], [650.0, -450.0, 900.0])]
+    {
+        run(&mut s, "camera", json!({"view": "{3D}", "eye": eye, "target": target, "lens": 50}));
+        let out = std::path::Path::new(&folder).join(format!("{name}.png"));
+        run(&mut s, "render", json!({"view": "{3D}", "path": out, "width": 1600, "height": 1200}));
+    }
 }
 
 /// A plain railing of 20 mm balusters, `per` on each tread, on a straight stair; its line's parts.
