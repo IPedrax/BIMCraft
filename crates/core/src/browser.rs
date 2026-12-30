@@ -734,6 +734,8 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
 /// The tree a row of an element is in, if it is one.
 pub fn tree_of(m: &Model, id: Id) -> Option<Tree> {
     match m.elements.get(id)? {
+        // A reference section is a mark, with no row.
+        Element::Section(v) if v.target.is_some() => None,
         Element::Sheet(_) => Some(Tree::Sheets),
         Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => Some(Tree::Schedules),
         Element::Level(_)

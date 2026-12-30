@@ -348,7 +348,7 @@ pub(crate) fn rename_field(m: &mut Model, categories: &[String], old: &str, new:
             Element::Tag(t) => {
                 t.label.as_deref() == Some(old) && m.elements.get(t.host).is_some_and(|h| categories.iter().any(|c| c == h.category()))
             }
-            Element::Schedule(sc) => categories.contains(&sc.category()),
+            Element::Schedule(_) => true,
             _ => false,
         })
         .map(|(id, _)| *id)
@@ -357,16 +357,7 @@ pub(crate) fn rename_field(m: &mut Model, categories: &[String], old: &str, new:
         match m.elements.get_mut(id) {
             Some(Element::Tag(t)) => t.label = Some(new.to_string()),
             Some(Element::Schedule(sc)) => {
-                for f in &mut sc.fields {
-                    match &mut f.formula {
-                        Some(text) => *text = crate::parameters::rename_in_formula(text, old, new),
-                        None => swap(&mut f.name),
-                    }
-                }
-                sc.filters.iter_mut().for_each(|f| swap(&mut f.field));
-                sc.sort.iter_mut().for_each(|s| swap(&mut s.field));
-                sc.conditional.iter_mut().for_each(|c| swap(&mut c.field));
-                crate::schedule::check::renamed(sc, old, new);
+                sc.rename_parameter(old, new, categories);
             }
             _ => {}
         }

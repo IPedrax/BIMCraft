@@ -8,11 +8,12 @@ use crate::view3d::{P3, add, cross, dot, mul, sub};
 /// Triangles either solid may have.
 pub const MAX_TRIANGLES: usize = 20_000;
 /// How near a plane, mm, a point lies on it.
-const EPS: f64 = 1e-5;
+pub(crate) const EPS: f64 = 1e-5;
 /// A triangle with less area than this, mm², has no plane worth cutting by.
 const SLIVER: f64 = 1e-6;
 
 /// What cutting may cost: corners checked against planes, and polygons split in two.
+#[derive(Debug)]
 pub struct Meter {
     work: u64,
     splits: u64,
@@ -37,6 +38,21 @@ impl Meter {
         self.work
     }
 
+    /// Spend from both the current family's budget and a budget shared by cuts throughout its nested tree.
+    pub(crate) fn together<T>(&mut self, shared: &mut Self, run: impl FnOnce(&mut Self) -> T) -> T {
+        let work = self.work.min(shared.work);
+        let splits = self.splits.min(shared.splits);
+        let mut available = Self { work, splits };
+        let result = run(&mut available);
+        let spent = work - available.work;
+        let split = splits - available.splits;
+        self.work -= spent;
+        shared.work -= spent;
+        self.splits -= split;
+        shared.splits -= split;
+        result
+    }
+
     fn work(&mut self, corners: usize) -> Result<(), String> {
         self.work = self.work.checked_sub(corners as u64 + 1).ok_or(TOO_MUCH)?;
         Ok(())
@@ -44,6 +60,12 @@ impl Meter {
 
     fn split(&mut self) -> Result<(), String> {
         self.splits = self.splits.checked_sub(1).ok_or(TOO_MUCH)?;
+        Ok(())
+    }
+
+    /// Count work outside the cutter against the same budget as the cuts it prepares.
+    pub(crate) fn spend(&mut self, steps: usize) -> Result<(), String> {
+        self.work = self.work.checked_sub(steps as u64).ok_or(TOO_MUCH)?;
         Ok(())
     }
 }
@@ -278,7 +300,11 @@ impl Bsp {
 
 /// The corners of the box round `tris`.
 pub(crate) fn bounds(tris: &[[P3; 3]]) -> (P3, P3) {
-    tris.iter().flatten().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
+    bounds_of(tris.iter().flatten().copied())
+}
+
+pub(crate) fn bounds_of(points: impl Iterator<Item = P3>) -> (P3, P3) {
+    points.fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
         (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
     })
 }

@@ -110,6 +110,9 @@ pub struct Drawing {
     /// The Callout tool's reference: on, its mark opens `detail_target`, a drafting view, and makes no view of its own.
     pub detail_reference: bool,
     pub detail_target: String,
+    /// The Section tool's reference: on, the line drawn is a mark that opens section `section_target`, and no view of its own.
+    pub section_reference: bool,
+    pub section_target: Option<Id>,
     /// While sketching, Trim/Extend's first line (or boundary) picked, and where.
     pub trim: Option<(usize, P2)>,
     /// Align's reference owner: a model element or a line of the active sketch.
@@ -163,6 +166,8 @@ impl Default for Drawing {
             detail_number: String::new(),
             detail_reference: false,
             detail_target: String::new(),
+            section_reference: false,
+            section_target: None,
             centre_mark: false,
             field: 0,
             other: String::new(),

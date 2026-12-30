@@ -488,11 +488,18 @@ fn window_area(m: &Model, r: &Room, ring: &[crate::geom::P2]) -> f64 {
         for id in look.referrers(&g) {
             let Some(e @ crate::model::Element::Window(o)) = m.elements.get(id) else { continue };
             let Some((at, _, sill)) = m.opening_frame(o) else { continue };
+            // Rooms use the wall's plan boundary. Project a leaning opening back onto that line.
+            let at = if w.slant == 0.0 {
+                at
+            } else {
+                let (station, _) = m.opening_middle(o);
+                crate::walls::Axis::of(w).at(station, crate::walls::centre(m, w))
+            };
             let Ok(t) = m.opening_dims(e) else { continue };
             let n = ring.len();
             let on = (0..n).any(|i| crate::geom::dist_to_segment(at, ring[i], ring[(i + 1) % n]) <= half);
             if on && sill < hi && sill + t.height > lo {
-                total += t.width * t.height;
+                total += crate::opening_areas::clear_area(m, e, o).unwrap_or(t.width * t.height);
             }
         }
     }

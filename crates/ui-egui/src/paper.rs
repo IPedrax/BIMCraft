@@ -55,6 +55,8 @@ pub struct Papers {
     zoom: Option<(f32, f64)>,
     /// Who makes the layers for the zoom and the tints they are shown at.
     work: Option<Latest<SheetJob, Vec<retained::Made>>>,
+    /// The grips of the placed schedule selected.
+    pub(crate) table: crate::schedpaper::Placed,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
@@ -436,7 +438,8 @@ impl BimApp {
             self.paper.title_drag = None;
         }
         self.image_grip_drag(ui, &response, rect, &view, id, None);
-        let gripped = self.image_grip.is_some();
+        let (grips, on_grip) = self.schedule_grips(ui, &response, &model, &view, rect);
+        let gripped = self.image_grip.is_some() || on_grip;
         if !self.paper.current(&model, id) {
             let mut busy = self.paper.busy_on(id);
             let d = sheet::draw_on_screen(&model, id, &mut busy).unwrap_or_else(|| Drawing::new(view));
@@ -616,6 +619,7 @@ impl BimApp {
             return;
         }
         self.note_grips(ui, &response, &p, at, &d, id);
+        p.extend(grips);
         // Where a dragged view or table would go: its frame, moved and snapped.
         if let Some(by) = by {
             for vp in &self.selection {

@@ -166,3 +166,29 @@ fn a_ramps_slope_is_lettered_with_its_unit() {
     std::sync::Arc::make_mut(&mut s.model).display.slope = Some(crate::units::SlopeUnit::Percent);
     assert_eq!(read(&s, ramp, "Slope").as_deref(), Some("5%"));
 }
+
+#[test]
+fn one_every_project_has_is_changed_before_anything_has_a_value_of_it() {
+    let (mut s, a, _, door) = house();
+    // Nothing of it yet to take away, and that is what it says.
+    let why = s.execute("parameter", &json!({"name": "Type Mark", "delete": true})).unwrap_err();
+    assert!(why.contains("nothing has a value"), "{why}");
+    run(&mut s, "parameter", json!({"name": "Type Mark", "rename": "Build up"}));
+    assert_eq!(s.model.library.guid(&Kind::Parameter, "Build up"), Some(GUID), "the same one, renamed");
+    let fields: Vec<String> = schedule::fields(&s.model, "wall").iter().map(|(n, _)| n.to_string()).collect();
+    assert!(fields.contains(&"Build up".to_string()) && !fields.contains(&TYPE_MARK.to_string()), "{fields:?}");
+    // Its first name still means it.
+    mark(&mut s, "Party", json!("W1"));
+    assert_eq!(read(&s, a, "Build up").as_deref(), Some("W1"));
+    // Made each element's own.
+    run(&mut s, "parameter", json!({"name": "Fire Rating", "scope": "instance"}));
+    run(&mut s, "modify", json!({"id": door, "params": {"Fire Rating": "EI 30"}}));
+    assert_eq!(read(&s, door, "Fire Rating").as_deref(), Some("EI 30"));
+    assert_eq!(s.model.check(), Ok(()));
+    // Given categories, a name of theirs is a parameter of the project's own, as before.
+    run(&mut s, "parameter", json!({"name": "Comments", "categories": ["wall"]}));
+    assert_eq!(s.model.parameters["Comments"].categories, ["wall"]);
+    assert_ne!(s.model.library.guid(&Kind::Parameter, "Comments"), Some(crate::type_mark::COMMENTS_GUID));
+    // One nobody has is still asked for its categories.
+    assert!(s.execute("parameter", &json!({"name": "Zone", "rename": "Area"})).unwrap_err().contains("category"));
+}
