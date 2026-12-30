@@ -112,7 +112,8 @@ floor {"level": "Level 2", "boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 400
     let system = ids(&h, "framingsystem");
     assert_eq!(system.len(), 1, "{}", h.state().status.text);
     assert_eq!(laid(&h, system[0]), rows("Joist", &[20, 1020, 2020, 3020, 3980]), "{}", h.state().status.text);
-    assert_eq!(field(&h, system[0], "host"), field(&h, ids(&h, "floor")[0], "guid"));
+    assert_eq!(field(&h, system[0], "host"), json!(ids(&h, "floor")[0]));
+    assert_eq!(h.state().selection, system, "the new system is ready for Edit Type");
 }
 
 /// `choose`, for a label Properties and the dialog over it both have: the dialog's, the last.

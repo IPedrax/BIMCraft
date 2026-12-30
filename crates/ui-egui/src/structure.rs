@@ -164,11 +164,11 @@ impl BimApp {
                 "Framing System: draw a new system's contour, and Finish lays beams of its type's beam type across it; or change the selected one"
             );
             if big_button(ui, Icon::FramingSystem, "Framing System", self.framing_system_open(), tip).clicked() {
-                // A system that is selected is changed; without one, a new one is drawn.
+                // A single floor supplies the boundary. Without a host or a system the user draws one.
                 let elements = &self.session.model.elements;
                 let picked = self.selection.first().and_then(|id| elements.get(*id));
-                let editing = matches!(picked, Some(Element::FramingSystem(_)));
-                if editing {
+                let floor = self.selection.len() == 1 && matches!(picked, Some(Element::Floor(_)));
+                if floor || matches!(picked, Some(Element::FramingSystem(_))) {
                     self.open_framing_system();
                 } else {
                     self.new_framing_system();
