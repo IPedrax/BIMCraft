@@ -578,6 +578,7 @@ pub(crate) struct Input {
     /// the view or off it.
     pub(crate) hover: Option<Pos2>,
     pub(crate) slid: egui::Vec2,
+    native_turn: Option<bool>,
     pub(crate) wheel: f32,
     pub(crate) pinch: f32,
     pub(crate) shift: bool,
@@ -614,6 +615,7 @@ impl Input {
     ) -> Input {
         let side = |v: f32| ((v * ppp).round().max(1.0) as u32).min(MAX_SIDE);
         let (slid, wheel) = crate::scrolling::read(ui);
+        let native_turn = crate::scrolling::native_turn(ui.ctx());
         let (hover, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
             let hover = i.pointer.hover_pos().filter(|_| response.hovered());
             let held = (i.modifiers.shift, i.modifiers.alt);
@@ -626,7 +628,7 @@ impl Input {
         let motion = device.filter(|_| focused);
         let (slid, wheel) = if motion.is_some() { (egui::Vec2::ZERO, 0.0) } else { (slid, wheel) };
         let size = (side(rect.width()), side(rect.height()));
-        Input { rect, ppp, size, hover, slid, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
+        Input { rect, ppp, size, hover, slid, native_turn, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
     }
 
     /// Screen point `p` as a pixel of the picture.
@@ -2047,7 +2049,7 @@ impl Orbit {
     pub(crate) fn zoom(&self, ctx: &egui::Context, input: &Input, mut cam: Camera, scene: Option<&Scene>) -> Camera {
         if let Some(at) = input.hover {
             if input.slid != egui::Vec2::ZERO {
-                cam = if input.shift {
+                cam = if input.native_turn.unwrap_or(input.shift) {
                     // As Shift and the middle button's drag does: round what is selected, else the point under the pointer.
                     let under = || self.picker.as_ref()?.surface(scene, &cam, input.px(at)).map(|s| s.at);
                     let pivot = self.about.or_else(under).unwrap_or(cam.target);
@@ -2938,6 +2940,9 @@ impl BimApp {
         let surface = |picker: &Option<Picker>, cam: &Camera, at: Pos2| picker.as_ref()?.surface(fresh.then_some(scene), cam, px(at));
         // The wheel and a pinch zoom toward what's under the cursor; the 3D mouse moves the camera.
         if !placement_captured {
+            if input.native_turn == Some(true) && input.slid != egui::Vec2::ZERO {
+                o.about = scene.orbit_pivot(&cam, &self.selection);
+            }
             cam = o.zoom(ui.ctx(), &input, cam, fresh.then_some(scene));
         }
         if let Some(fly) = o.fly.as_mut().filter(|_| flying) {

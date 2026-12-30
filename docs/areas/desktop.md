@@ -578,8 +578,9 @@ mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settin
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
 (`OrbitModifier`).
 Every view, 3D too, takes a trackpad through `scrolling.rs`: two fingers pan, a pinch or Ctrl and a scroll zooms, and a mouse's
-wheel zooms; Shift and two fingers orbit a 3D view, about what Shift and the middle button do. Over a flat view (a plan, a
-section, an elevation, a sheet, a drafting view, a family's plan and elevations) Alt with the primary button becomes the middle
+wheel zooms; Shift and two fingers orbit a 3D view. On a Mac they use the same selected pivot as Shift and the middle button.
+Releasing Shift stops the turn, and neither the rest of that gesture nor its momentum pans. Over a flat view (a plan, a section,
+an elevation, a sheet, a drafting view, a family's plan and elevations) Alt with the primary button becomes the middle
 button as the window's events come in (`scrolling::take`), so every tool there takes it as that one. Settings > Mouse and
 Trackpad says whether two fingers pan or zoom (`TwoFingers`); a wheel zooms whatever it says. A scroll is fingers' only where
 the system says so, never by the size of its step, which a free-spinning wheel's shares: macOS names what scrolled; Wayland
