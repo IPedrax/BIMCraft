@@ -386,7 +386,9 @@ impl BimApp {
         });
         let sheet = previous.or_else(|| match slot {
             0 => m.levels().first().map(|(id, _)| Sheet::Plan(m.primary_plan(*id, false).unwrap_or(*id))),
-            1 => m.rare("section").into_iter().next().or_else(|| m.rare("elevation").into_iter().next()).map(Sheet::Section),
+            1 => (m.rare("section").into_iter().find(|id| m.section(*id).is_some()))
+                .or_else(|| m.rare("elevation").into_iter().next())
+                .map(Sheet::Section),
             _ => m.rare("sheet").into_iter().next().map(Sheet::Paper),
         });
         if let Some(sheet) = sheet {

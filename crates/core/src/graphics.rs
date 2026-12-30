@@ -1328,7 +1328,8 @@ impl ViewKind {
     pub fn of(e: &Element) -> Option<ViewKind> {
         match e {
             Element::Level(_) | Element::PlanView(_) => Some(ViewKind::Plan),
-            Element::Section(_) | Element::Elevation(_) => Some(ViewKind::Section),
+            // A reference section is a mark, no view.
+            Element::Section(v) | Element::Elevation(v) => v.target.is_none().then_some(ViewKind::Section),
             Element::View3D(_) => Some(ViewKind::ThreeD),
             _ => None,
         }

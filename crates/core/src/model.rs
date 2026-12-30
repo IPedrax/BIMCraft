@@ -729,7 +729,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 69: a railing type may have more than one kind of post, each but the usual one with places of its own (`PostPart::stands`):
 /// a bigger newel at a stair's foot. An older build refuses a type with two kinds. A file of before has one, the usual.
-pub const FORMAT: u32 = 69;
+///
+/// 70: a section may refer to another one instead of being a view (`Section::target`): a mark that opens that section and prints
+/// its name, its number and its sheet; and a section type's heading may read `{sheet}` and `{detail_number}`. A build that reads up
+/// to 69 would draw the mark as a section of its own, and refuse the heading. A file of 69 needs no step: it holds neither.
+pub const FORMAT: u32 = 70;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5095,9 +5099,13 @@ pub fn heading(angle: f64) -> P2 {
 /// its left. A section cuts the model at its line; an elevation's line lies outside the building,
 /// looking at it. It sees from `near` mm past its line (its line without one) to `depth` mm past it,
 /// or everything without a far clip; cropped, only from the height `crop[0]` up to `crop[1]`.
+///
+/// A section with a `target` is a reference section: a mark on the plans and no view of its own. It opens the section it
+/// refers to, and its head prints that one's name, number and sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Section {
+    /// Its name; of a reference section, the one its target had when it was made, which nothing reads.
     pub name: String,
     /// The section or elevation type; none, the project's default.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
@@ -5144,12 +5152,55 @@ pub struct Section {
     /// How far its label moves from its place in plan, mm on paper: x right, y up.
     #[serde(default, skip_serializing_if = "is_default")]
     pub label_offset: [f64; 2],
+    /// The section a reference section refers to; none, a view of its own. One of FORMAT 59's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Guid>,
 }
 
 impl Section {
     /// The way it looks: square to its line, to the left.
     pub fn looking(&self) -> P2 {
         (self.end - self.start).unit().perp()
+    }
+
+    /// Made a reference section, of section `target`, named `name`: its line, its type and its label's place stay, and what only
+    /// a view has goes.
+    pub fn refer_to(&mut self, target: Guid, name: &str) {
+        *self = Section {
+            name: name.to_string(),
+            type_name: self.type_name.take(),
+            number: None,
+            level_heads: Default::default(),
+            start: self.start,
+            end: self.end,
+            near: None,
+            depth: None,
+            crop: None,
+            crop_visible: true,
+            annotation_crop: None,
+            reference: None,
+            mark: None,
+            graphics: Graphics::default(),
+            underlay: None,
+            scope_box: None,
+            label_offset: self.label_offset,
+            target: Some(target),
+        };
+    }
+
+    /// The first thing it holds that only a view has, by its key: what a reference section must not hold.
+    fn held_as_a_view(&self) -> Option<&'static str> {
+        [
+            ("number", self.number.is_some()),
+            ("near", self.near.is_some()),
+            ("depth", self.depth.is_some()),
+            ("crop", self.crop.is_some()),
+            ("annotation_crop", self.annotation_crop.is_some()),
+            ("scope_box", self.scope_box.is_some()),
+            ("underlay", self.underlay.is_some()),
+        ]
+        .into_iter()
+        .find_map(|(key, held)| held.then_some(key))
     }
 }
 
@@ -5499,9 +5550,12 @@ macro_rules! visit_refs {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::Section(Section { underlay, scope_box, .. }) | Element::Elevation(Section { underlay, scope_box, .. }) => {
+            Element::Section(Section { underlay, scope_box, target, .. })
+            | Element::Elevation(Section { underlay, scope_box, target, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
                 if let Some(g) = scope_box { f(g) }
+                // The section a reference section opens.
+                if let Some(g) = target { f(g) }
             }
             Element::View3D(v) => {
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -11361,6 +11415,7 @@ impl Model {
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
         // 41 (pictures on sheets and in sections, turned and cropped) and 42 (ceilings that slope) have none: an older file holds none of them.
         // 47 to 57 (a dimension's named planes) is made in `after_read`, once names are names.
+        // 58 to 59 (reference sections, and a section head's sheet) has none: a file of 58 holds none.
         // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
@@ -15320,7 +15375,8 @@ impl Model {
         match self.elements.get(id) {
             // A level's floor plan is its own primary plan once that is an element (rename made it one).
             Some(Element::Level(l)) => self.primary_plan(id, false).and_then(|p| self.view_name(p)).or(Some(&l.name)),
-            Some(Element::Section(v) | Element::Elevation(v)) => Some(&v.name),
+            // A reference section is a mark: the view is the section it opens.
+            Some(Element::Section(v) | Element::Elevation(v)) => v.target.is_none().then_some(v.name.as_str()),
             Some(Element::Schedule(sc)) => Some(&sc.name),
             Some(Element::PanelSchedule(ps)) => Some(&ps.name),
             Some(Element::RebarDetail(rd)) => Some(&rd.name),
@@ -15338,7 +15394,8 @@ impl Model {
     }
 
     /// The views, by id: the levels' plans, the plan views, sections, elevations, detail views, schedules and 3D views. From
-    /// the lookup. A level whose floor plan is its own primary `PlanView` is left out: that view is the plan.
+    /// the lookup. A level whose floor plan is its own primary `PlanView` is left out: that view is the plan. So is a reference
+    /// section, which is a mark and no view.
     pub fn views(&self) -> BTreeSet<Id> {
         let lookup = self.lookup();
         let primary: BTreeSet<Guid> = lookup
@@ -15361,7 +15418,7 @@ impl Model {
             "columnschedule",
             "view3d",
         ] {
-            ids.extend(lookup.rare(cat));
+            ids.extend(lookup.rare(cat).filter(|id| !self.is_reference_section(*id)));
         }
         ids
     }
@@ -15411,19 +15468,43 @@ impl Model {
         ids
     }
 
-    /// Section or elevation `id`.
+    /// Section or elevation `id`; none for a reference section, which is no view.
     pub fn section(&self, id: impl Key) -> Option<&Section> {
         match self.elements.get(id) {
-            Some(Element::Section(v) | Element::Elevation(v)) => Some(v),
+            Some(Element::Section(v) | Element::Elevation(v)) if v.target.is_none() => Some(v),
             _ => None,
         }
+    }
+
+    /// Whether `id` is a reference section: a mark that opens another section, and no view of its own.
+    pub fn is_reference_section(&self, id: impl Key) -> bool {
+        matches!(self.elements.get(id), Some(Element::Section(v)) if v.target.is_some())
+    }
+
+    /// The view the mark of section or elevation `id` opens: itself, or the section a reference section refers to. None for
+    /// anything else.
+    pub fn section_opened(&self, id: impl Key) -> Option<Id> {
+        match self.elements.get(id)? {
+            Element::Section(Section { target: Some(t), .. }) => self.section(*t).and_then(|_| self.elements.id(*t)),
+            Element::Section(_) | Element::Elevation(_) => self.elements.id(id),
+            _ => None,
+        }
+    }
+
+    /// Where view `view` is drawn: the viewport it is in and that one's sheet. A drawing goes on one sheet, so there is one at
+    /// most.
+    pub fn placed_on(&self, view: Guid) -> Option<(&Viewport, &Sheet)> {
+        self.lookup().referrers(&view).find_map(|id| match self.elements.get(id) {
+            Some(Element::Viewport(v)) if v.view == view => Some((v, self.sheet(v.sheet)?)),
+            _ => None,
+        })
     }
 
     /// Section or elevation `id`, or the section a detail view of one shows: its region cut from its parent's line, with
     /// the detail's own name and graphics. None for another view.
     pub fn section_geometry(&self, id: impl Key) -> Option<Section> {
         match self.elements.get(id)? {
-            Element::Section(v) | Element::Elevation(v) => Some(v.clone()),
+            Element::Section(v) | Element::Elevation(v) => v.target.is_none().then(|| v.clone()),
             Element::DetailView(d) => {
                 let parent = match self.elements.get(d.parent)? {
                     Element::Section(v) | Element::Elevation(v) => v,
@@ -15582,7 +15663,7 @@ impl Model {
     /// its drawing plane ([`crate::drawing_plane::DrawingPlane`]), x along its line and y up.
     pub fn vertical_view(&self, view: impl Key) -> bool {
         match self.elements.get(view) {
-            Some(Element::Section(_) | Element::Elevation(_)) => true,
+            Some(Element::Section(v) | Element::Elevation(v)) => v.target.is_none(),
             Some(Element::DetailView(d)) => matches!(self.elements.get(d.parent), Some(Element::Section(_) | Element::Elevation(_))),
             _ => false,
         }
@@ -16678,16 +16759,28 @@ impl Model {
             .unwrap_or_default()
     }
 
-    /// A section's heading text: its type's label over `{number}`, `{name}` and `{type}`.
-    pub fn section_heading_text(&self, v: &Section) -> String {
-        let t = self.section_type(v);
-        let mut values = BTreeMap::new();
-        let number = v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default();
-        values.insert("number", number);
-        values.insert("name", v.name.clone());
-        values.insert("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string()));
+    /// What a section's head prints of it: `{number}` as its type writes it, `{name}`, `{type}`, and where its view is drawn,
+    /// `{sheet}` and `{detail_number}` (nothing while it is on no sheet). A reference section's are those of the section it opens,
+    /// all but its `{type}`: how it looks is its own. `id` is `v`'s, none before it is in the model.
+    pub fn section_values(&self, id: Option<Guid>, v: &Section) -> BTreeMap<&'static str, String> {
+        let shown = v.target.and_then(|t| self.section(t)).unwrap_or(v);
+        let placed = v.target.or(id).and_then(|view| self.placed_on(view));
+        BTreeMap::from([
+            ("number", shown.number.as_deref().map(|n| self.section_type(shown).numbering.format(n)).unwrap_or_default()),
+            ("name", shown.name.clone()),
+            ("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string())),
+            ("sheet", placed.map(|(_, sheet)| sheet.number.clone()).unwrap_or_default()),
+            ("detail_number", placed.and_then(|(port, _)| port.detail_number).map(|n| n.to_string()).unwrap_or_default()),
+        ])
+    }
+
+    /// A section's heading text: its type's label over what [`Model::section_values`] says of it; without a label, the name of
+    /// the view its mark opens.
+    pub fn section_heading_text(&self, id: Option<Guid>, v: &Section) -> String {
+        let mut values = self.section_values(id, v);
         values.insert("scale", String::new());
-        crate::headings::heading_text(t.heading.label.as_deref(), &values, v.name.clone())
+        let name = values.get("name").cloned().unwrap_or_default();
+        crate::headings::heading_text(self.section_type(v).heading.label.as_deref(), &values, name)
     }
 
     /// An elevation's heading text: its type's label over `{number}`, `{name}` and `{type}`.
@@ -18833,6 +18926,9 @@ impl Model {
         let level_ok = |l: Guid| self.level(l).map(|_| ()).ok_or(format!("{who}: level {} doesn't exist", self.shown(l)));
         // A view annotation is drawn in: a plan, a section or an elevation, or with `sheets`, a sheet.
         let view_ok = |v: Guid, sheets: bool| match self.elements.get(v) {
+            Some(Element::Section(s)) if s.target.is_some() => {
+                Err(format!("{who}: section {} is a reference section: it has no drawing of its own to hold it", self.shown(v)))
+            }
             Some(
                 Element::Level(_)
                 | Element::PlanView(_)
@@ -19855,7 +19951,9 @@ impl Model {
                     (None, Some(v))
                         if self.plan_level(v).is_some()
                             || !match self.elements.get(v) {
-                                Some(Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DraftingView(_)) => true,
+                                // Nor has a reference section.
+                                Some(Element::Section(s)) => s.target.is_none(),
+                                Some(Element::Sheet(_) | Element::Elevation(_) | Element::DraftingView(_)) => true,
                                 // A reference callout has no drawing of its own.
                                 Some(Element::DetailView(d)) => d.target.is_none(),
                                 _ => false,
@@ -20026,6 +20124,12 @@ impl Model {
                 ) {
                     return Err(format!(
                         "{who}: parent {} isn't a plan, a section or an elevation; a detail is a fragment of one",
+                        self.shown(v.parent)
+                    ));
+                }
+                if self.is_reference_section(v.parent) {
+                    return Err(format!(
+                        "{who}: parent {} is a reference section, which has no drawing of its own; a detail is of the section it opens",
                         self.shown(v.parent)
                     ));
                 }
@@ -20313,7 +20417,37 @@ impl Model {
                         }
                     }
                 }
-                if !view_names.insert(v.name.as_str()) {
+                if let Some(t) = v.target {
+                    if matches!(e, Element::Elevation(_)) {
+                        return Err(format!("{who}: only a section refers to another view; an elevation is its own"));
+                    }
+                    match self.elements.get(t) {
+                        Some(Element::Section(s)) if s.target.is_none() => {}
+                        // Itself too.
+                        Some(Element::Section(_)) => {
+                            return Err(format!(
+                                "{who}: it refers to section {}, a reference section itself; refer to a section that is a view",
+                                self.shown(t)
+                            ));
+                        }
+                        Some(other) => {
+                            return Err(format!(
+                                "{who}: it refers to {} {}, not a section; a reference section opens a section",
+                                other.category(),
+                                self.shown(t)
+                            ));
+                        }
+                        None => return Err(format!("{who}: the section it refers to, {t}, doesn't exist")),
+                    }
+                    if let Some(key) = v.held_as_a_view() {
+                        return Err(format!(
+                            "{who}: a reference section is a mark, with no view of its own: leave `{key}` out; it is section {}'s",
+                            self.shown(t)
+                        ));
+                    }
+                }
+                // A reference section borrows its name from the section it opens, which keeps it.
+                if v.target.is_none() && !view_names.insert(v.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", v.name));
                 }
             }
@@ -20914,6 +21048,12 @@ impl Model {
                 let Some(sheet) = self.sheet(v.sheet) else {
                     return Err(format!("{who}: {} {} isn't a sheet", self.cat(v.sheet), self.shown(v.sheet)));
                 };
+                if self.is_reference_section(v.view) {
+                    return Err(format!(
+                        "{who}: section {} is a reference section: it has no drawing of its own; place the section it opens",
+                        self.shown(v.view)
+                    ));
+                }
                 let name = self.view_name(v.view).ok_or(format!(
                     "{who}: {} {} isn't a plan, a section, an elevation, a schedule or a 3D view",
                     self.cat(v.view),

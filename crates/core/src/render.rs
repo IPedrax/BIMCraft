@@ -13678,16 +13678,11 @@ fn heading_family_at(
     true
 }
 
-/// The owner values a section or elevation heading binds: `{number}`, `{name}`, `{type}`, `{scale}`.
-fn section_values(m: &Model, v: &Section, view: Option<Guid>) -> BTreeMap<&'static str, String> {
-    let t = m.section_type(v);
-    let scale = view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id)));
-    BTreeMap::from([
-        ("number", v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default()),
-        ("name", v.name.clone()),
-        ("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string())),
-        ("scale", scale),
-    ])
+/// The owner values the heading of section `id`, `v`, binds: what [`Model::section_values`] says of it, and `{scale}`.
+fn section_values(m: &Model, id: Id, v: &Section, view: Option<Guid>) -> BTreeMap<&'static str, String> {
+    let mut values = m.section_values(m.elements.guid(id), v);
+    values.insert("scale", view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id))));
+    values
 }
 
 /// The owner values an elevation heading binds: `{number}`, `{name}`, `{type}`, `{scale}`.
@@ -14653,13 +14648,11 @@ fn looking_px(view: &View, v: &Section) -> (f32, f32) {
     ((x / n) as f32, (y / n) as f32)
 }
 
-/// The section's reference from its one viewport, using the sheet's current number.
+/// The section's reference from its one viewport, using the sheet's current number: `3/A301`; of a reference section, the
+/// section's it opens.
 fn section_reference(m: &Model, id: Id) -> Option<String> {
-    let view = m.elements.guid(id)?;
-    m.lookup().referrers(&view).find_map(|id| match m.elements.get(id) {
-        Some(Element::Viewport(v)) if v.view == view => Some(format!("{}/{}", v.detail_number?, m.sheet(v.sheet)?.number)),
-        _ => None,
-    })
+    let (port, sheet) = m.placed_on(m.elements.guid(m.section_opened(id)?)?)?;
+    Some(format!("{}/{}", port.detail_number?, sheet.number))
 }
 
 /// How far a section's or elevation's label moves from its base place, in annotation pixels at `k = 1`: `offset` is mm on
@@ -14697,7 +14690,7 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
     let (lx, ly) = looking_px(&d.view, v);
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
-    let text = m.section_heading_text(v);
+    let text = m.section_heading_text(m.elements.guid(id), v);
     let start_heading = if t.start_marker == crate::headings::SectionMarker::AnnotationFamily {
         t.start_family.clone().map(|family| crate::headings::Heading { family: Some(family), ..Default::default() })
     } else {
@@ -14708,7 +14701,7 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
     } else {
         None
     };
-    let owner = section_values(m, v, view);
+    let owner = section_values(m, id, v, view);
     let angle = (v.end - v.start).1.atan2((v.end - v.start).0).to_degrees();
     let shift = label_offset_model(&d.view, d.k, v.label_offset);
     let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start + shift, angle, view, false));

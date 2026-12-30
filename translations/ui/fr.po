@@ -2964,6 +2964,11 @@ msgstr "Plume d'annotation {}"
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:107
+#: crates/ui-egui/src/section_reference.rs:112
+msgid "Another Section"
+msgstr "Une autre coupe"
+
 #: crates/ui-egui/src/properties.rs:2351
 msgid "Another colour"
 msgstr "Autre couleur"
@@ -19309,6 +19314,11 @@ msgstr ""
 msgid "Its 3D model and plan symbol; OK or Apply keeps them"
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:107
+#: crates/ui-egui/src/section_reference.rs:109
+msgid "Its Own View"
+msgstr "Sa propre vue"
+
 #: crates/ui-egui/src/links.rs:24
 msgid "Its Project Base Point on this project's, turned as the two base points are"
 msgstr ""
@@ -24261,6 +24271,10 @@ msgstr ""
 msgid "No scripts yet: New Script starts one, and an agent can write them (pyaddin_save)."
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:46
+msgid "No sections yet: draw the one to refer to first."
+msgstr "Aucune coupe encore : dessiner d'abord celle à laquelle se référer."
+
 #: crates/ui-egui/src/editor/edit_label.rs:360
 msgid "No shared parameters here: pick a dictionary's file."
 msgstr ""
@@ -27632,6 +27646,10 @@ msgstr "Sélectionner la deuxième ligne d'esquisse, sur la partie à conserver.
 msgid "Pick the second wall or line, on the part to keep."
 msgstr "Sélectionner le deuxième mur ou la deuxième ligne, sur la partie à conserver."
 
+#: crates/ui-egui/src/section_reference.rs:68
+msgid "Pick the section the reference section refers to"
+msgstr "Choisir la coupe à laquelle la coupe de référence renvoie"
+
 #: crates/ui-egui/src/properties.rs:3165
 msgid "Pick the type's Profile"
 msgstr ""
@@ -30218,9 +30236,17 @@ msgstr ""
 msgid "Reference a drafting view"
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:40
+msgid "Reference another section"
+msgstr "Référencer une autre coupe"
+
 #: crates/ui-egui/src/canvas.rs:1940
 msgid "Reference plane"
 msgstr ""
+
+#: crates/ui-egui/src/section_reference.rs:78
+msgid "Reference section made: its mark opens `{}`; double-click it to go there"
+msgstr "Coupe de référence créée : sa marque ouvre `{}` ; double-cliquer dessus pour y aller"
 
 #: crates/ui-egui/src/standards.rs:165
 msgid "References"
@@ -33024,6 +33050,11 @@ msgstr ""
 msgid "Section type name"
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:52
+#: crates/ui-egui/src/section_reference.rs:123
+msgid "Section:"
+msgstr "Coupe :"
+
 #: crates/ui-egui/src/lib.rs:6971
 msgid "Section: {}"
 msgstr "Coupe: {}"
@@ -34298,9 +34329,10 @@ msgstr ""
 msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4890
+#: crates/ui-egui/src/properties.rs:4901
+#: crates/ui-egui/src/section_reference.rs:106
 msgid "Shows:"
-msgstr ""
+msgstr "Affiche :"
 
 #: crates/ui-egui/src/key_tables.rs:807
 msgid "Show…"
@@ -39498,6 +39530,10 @@ msgstr ""
 #: crates/ui-egui/src/canvas/dimension_drag.rs:317
 msgid "There is no other line here for this witness line to measure to"
 msgstr ""
+
+#: crates/ui-egui/src/section_reference.rs:131
+msgid "There is no other section to refer to: draw it first."
+msgstr "Il n'y a pas d'autre coupe à laquelle se référer : la dessiner d'abord."
 
 #: crates/ui-egui/src/railingtype.rs:1388
 msgid "There is no plain stretch to leave out: something is at every height."

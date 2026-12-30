@@ -2964,6 +2964,11 @@ msgstr "Перо аннотаций {}"
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr "Для условного обозначения откройте лист или плоский вид в диспетчере проекта."
 
+#: crates/ui-egui/src/section_reference.rs:107
+#: crates/ui-egui/src/section_reference.rs:112
+msgid "Another Section"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:2351
 msgid "Another colour"
 msgstr "Другой цвет"
@@ -19309,6 +19314,11 @@ msgstr "По одному элементу в строке:"
 msgid "Its 3D model and plan symbol; OK or Apply keeps them"
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:107
+#: crates/ui-egui/src/section_reference.rs:109
+msgid "Its Own View"
+msgstr ""
+
 #: crates/ui-egui/src/links.rs:24
 msgid "Its Project Base Point on this project's, turned as the two base points are"
 msgstr "Совместить базовые точки проектов с учётом их поворота"
@@ -24261,6 +24271,10 @@ msgstr "В папке нет скриптов."
 msgid "No scripts yet: New Script starts one, and an agent can write them (pyaddin_save)."
 msgstr "Скриптов пока нет. Нажмите «Новый скрипт» или попросите агента создать скрипт (pyaddin_save)."
 
+#: crates/ui-egui/src/section_reference.rs:46
+msgid "No sections yet: draw the one to refer to first."
+msgstr ""
+
 #: crates/ui-egui/src/editor/edit_label.rs:360
 msgid "No shared parameters here: pick a dictionary's file."
 msgstr "Нет общих параметров. Выберите файл словаря."
@@ -27632,6 +27646,10 @@ msgstr "Щёлкните сохраняемую часть второй лини
 msgid "Pick the second wall or line, on the part to keep."
 msgstr "Укажите сохраняемую часть второй стены или линии."
 
+#: crates/ui-egui/src/section_reference.rs:68
+msgid "Pick the section the reference section refers to"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3165
 msgid "Pick the type's Profile"
 msgstr ""
@@ -30218,8 +30236,16 @@ msgstr "Эталонная башня"
 msgid "Reference a drafting view"
 msgstr ""
 
+#: crates/ui-egui/src/section_reference.rs:40
+msgid "Reference another section"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:1940
 msgid "Reference plane"
+msgstr ""
+
+#: crates/ui-egui/src/section_reference.rs:78
+msgid "Reference section made: its mark opens `{}`; double-click it to go there"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:165
@@ -33023,6 +33049,11 @@ msgstr "Типы разрезов"
 #: crates/ui-egui/src/standards.rs:685
 msgid "Section type name"
 msgstr "Имя типа разреза"
+
+#: crates/ui-egui/src/section_reference.rs:52
+#: crates/ui-egui/src/section_reference.rs:123
+msgid "Section:"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6971
 msgid "Section: {}"
@@ -39497,6 +39528,10 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas/dimension_drag.rs:317
 msgid "There is no other line here for this witness line to measure to"
+msgstr ""
+
+#: crates/ui-egui/src/section_reference.rs:131
+msgid "There is no other section to refer to: draw it first."
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:1388

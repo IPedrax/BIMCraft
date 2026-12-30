@@ -852,9 +852,9 @@ impl Names {
         let (name, taken) = match e {
             Element::Level(l) => (&mut l.name, &mut self.views),
             Element::PlanView(v) if whole || !v.primary => (&mut v.name, &mut self.views),
-            // A reference callout goes by the name of the view it opens.
+            // A reference callout goes by the name of the view it opens, and a reference section by its section's.
             Element::DetailView(v) if v.target.is_none() => (&mut v.name, &mut self.views),
-            Element::Section(v) | Element::Elevation(v) => (&mut v.name, &mut self.views),
+            Element::Section(v) | Element::Elevation(v) if v.target.is_none() => (&mut v.name, &mut self.views),
             Element::View3D(v) => (&mut v.name, &mut self.views),
             Element::Schedule(sc) => (&mut sc.name, &mut self.views),
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),

@@ -113,7 +113,8 @@ pub enum Kind {
 pub fn kind(m: &Model, id: impl Key) -> Option<Kind> {
     match m.elements.get(id)? {
         Element::Level(_) | Element::PlanView(_) => Some(Kind::Plan),
-        Element::Section(_) | Element::Elevation(_) => Some(Kind::Section),
+        // A reference section is a mark, no view.
+        Element::Section(v) | Element::Elevation(v) => v.target.is_none().then_some(Kind::Section),
         _ => None,
     }
 }

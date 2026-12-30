@@ -127,7 +127,8 @@ pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
     let Some(id) = id else { return Some(Kind::Project) };
     Some(match m.elements.get(id)? {
         Element::Level(_) | Element::PlanView(_) => Kind::Plan,
-        Element::Section(_) => Kind::Section,
+        // A reference section is a mark: what exports is the section it opens.
+        Element::Section(v) if v.target.is_none() => Kind::Section,
         Element::Elevation(_) => Kind::Elevation,
         Element::View3D(_) => Kind::View3D,
         Element::Sheet(_) => Kind::Sheet,
