@@ -503,6 +503,9 @@ fn dimension_type_fields(ui: &mut Ui, name: &str, dim: &mut DimensionType, fonts
             ui.add(DragValue::new(value).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
             ui.end_row();
         }
+        ui.label("Move Narrow Text Outside");
+        ui.checkbox(&mut dim.auto_text_outside, "");
+        ui.end_row();
         ui.label("Center Marks");
         ui.checkbox(&mut dim.centre_mark, "");
         ui.end_row();

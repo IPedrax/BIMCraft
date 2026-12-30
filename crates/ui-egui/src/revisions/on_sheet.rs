@@ -67,11 +67,11 @@ impl BimApp {
 
 impl Dialog {
     fn list(&mut self, ui: &mut Ui, m: &Model) {
-        if m.revisions.is_empty() {
+        if m.current_revisions().next().is_none() {
             ui.label(RichText::new(t("No revisions yet. View > Revisions makes them.")).color(pal().muted));
         }
         let numbers = m.revision_numbers();
-        for (i, r) in m.revisions.iter().enumerate() {
+        for (i, r) in m.current_revisions() {
             self.row(ui, m, r, super::named(m, &numbers, i));
         }
     }

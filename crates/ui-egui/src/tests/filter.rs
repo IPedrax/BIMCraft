@@ -29,6 +29,21 @@ fn filter_leaves_a_cleared_category_out_of_the_selection() {
     assert_eq!(h.state().selection, walls);
 }
 
+/// FF opens it as the button does, and with nothing selected does nothing.
+#[test]
+fn ff_filters_the_projects_selection() {
+    let (mut h, walls, _) = house();
+    shortcut(&mut h, "FF");
+    assert!(h.state().selection_filter.is_some(), "FF opens the filter");
+    pick(&mut h, Role::CheckBox, "Doors");
+    press(&mut h, "OK");
+    assert_eq!(h.state().selection, walls);
+    h.state_mut().selection.clear();
+    h.run();
+    shortcut(&mut h, "FF");
+    assert!(h.state().selection_filter.is_none(), "nothing to filter");
+}
+
 #[test]
 fn filter_by_a_parameter_the_walls_share_keeps_those_of_a_value() {
     let (mut h, walls, _) = house();
