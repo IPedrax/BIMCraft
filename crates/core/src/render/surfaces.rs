@@ -6,6 +6,7 @@
 //! drawing over it lays each pattern in its face's own plane, cuts it to the face exactly, then keeps the stretches whose pixels
 //! show that face, so whatever is nearer hides it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -50,25 +51,25 @@ pub(super) fn material_of<'a>(
     e: &'a Element,
     face: &str,
     phase: Option<&str>,
-) -> Option<Option<std::borrow::Cow<'a, str>>> {
+) -> Option<Option<Cow<'a, str>>> {
     let layers = match e {
         Element::Wall(w) if matches!(face, "exterior" | "interior") => {
             // A curtain wall's parts and an imported shape are in materials of their own.
             if crate::curtain::pattern(m, w).is_some() || crate::imported::live(m, id).is_some() {
-                std::borrow::Cow::Borrowed(&[][..])
+                Cow::Borrowed(&[][..])
             } else {
                 m.wall_layers_at(w, phase)
             }
         }
         Element::Floor(f) if matches!(face, "top" | "bottom") => m.floor_layers_at(f, phase),
-        Element::Roof(r) if matches!(face, "top" | "bottom") => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
-        Element::Ceiling(c) if matches!(face, "top" | "bottom") => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+        Element::Roof(r) if matches!(face, "top" | "bottom") => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) if matches!(face, "top" | "bottom") => m.ceiling_layers_at(c, phase),
         _ => return None,
     };
     let paint = e.params().and_then(|p| p.get(crate::paint::KEY)).and_then(|p| p.get(face)).and_then(serde_json::Value::as_str);
     let mut thick = layers.iter().filter(|l| l.thickness > 1e-9);
     let outer = if matches!(face, "exterior" | "top") { thick.next() } else { thick.next_back() };
-    Some(paint.map(std::borrow::Cow::Borrowed).or_else(|| outer.map(|l| std::borrow::Cow::Owned(l.material.clone()))))
+    Some(paint.map(Cow::Borrowed).or_else(|| outer.map(|l| Cow::Owned(l.material.clone()))))
 }
 
 /// What decides which faces of a scene are patterned.

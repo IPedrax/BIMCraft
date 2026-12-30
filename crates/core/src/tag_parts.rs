@@ -11,6 +11,7 @@ use crate::materials;
 use crate::model::{Element, Layer, Model, Tag};
 use crate::view3d;
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// The kind of a tag type for materials.
 pub const KIND: &str = materials::CATEGORY;
@@ -72,13 +73,13 @@ fn phase_in(m: &Model, view: Guid) -> Option<&str> {
 }
 
 /// The layers of what an element is built of in `phase` (none, the last): a floor's composition's then; none for one of no layers.
-pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> std::borrow::Cow<'a, [Layer]> {
+pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> Cow<'a, [Layer]> {
     match e {
         Element::Wall(w) => m.wall_layers_at(w, phase),
         Element::Floor(f) => m.floor_layers_at(f, phase),
-        Element::Roof(r) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
-        Element::Ceiling(c) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
-        _ => std::borrow::Cow::Borrowed(&[]),
+        Element::Roof(r) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
+        _ => Cow::Borrowed(&[]),
     }
 }
 
@@ -306,7 +307,7 @@ impl Model {
         if let Some(part) = at.and_then(|at| self.part_at(id, view, at)) {
             return Ok((Some(part), at));
         }
-        let of = self.elements.get(id).map_or(std::borrow::Cow::Borrowed(&[][..]), |e| layers(self, e, phase_in(self, view)));
+        let of = self.elements.get(id).map_or(Cow::Borrowed(&[][..]), |e| layers(self, e, phase_in(self, view)));
         let reach = REACH * crate::graphics::scale_of(self, view);
         let mut cut = at.or_else(|| self.tag_anchor(tag)).and_then(|p| Some((p, across(self, id, view, p)?)));
         // Just past the end of what a section cuts (over a wall's top, off a floor's edge) is on it still.
@@ -567,7 +568,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
         let Some(was) = before.elements.get(old.host).and_then(|e| placed(&layers(before, e, before.tag_phase(old)), t.part?)) else {
             continue;
         };
-        let now = m.elements.get(t.host).map_or(std::borrow::Cow::Borrowed(&[][..]), |e| layers(m, e, m.tag_phase(t)));
+        let now = m.elements.get(t.host).map_or(Cow::Borrowed(&[][..]), |e| layers(m, e, m.tag_phase(t)));
         let to = same(&was, &now);
         let says = to.and_then(|g| now.iter().find(|l| l.guid == g)).map(|l| l.material.clone());
         if to.is_none() || says.as_ref() != Some(&was.0.material) {

@@ -82,7 +82,7 @@ pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> C
         Element::Wall(w) => m.wall_layers_at(w, phase),
         Element::Floor(f) => m.floor_layers_at(f, phase),
         Element::Roof(r) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
-        Element::Ceiling(c) => Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+        Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
         Element::StructuralColumn(_) | Element::Beam(_) => Cow::Owned(m.member_layers_flat(e, phase)),
         _ => Cow::Borrowed(&[]),
     }
@@ -204,7 +204,7 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
             tall(ring(&f.boundary), level.then_some((z - t, z + t)))
         }
         Element::Ceiling(c) => {
-            let t = thick(m.type_layers("ceiling", &c.type_name), m.types.ceiling.get(&c.type_name).map(|t| t.thickness));
+            let t = thick(&m.ceiling_layers_at(c, None), Some(m.ceiling_thickness(c)));
             // A sloped one's top is over its highest underside by its thickness along the slope.
             let (lo, hi) = m.ceiling_heights(c);
             let steep = c.slopes.iter().map(|s| s.to_radians().tan().abs()).fold(0.0, f64::max);
@@ -261,8 +261,9 @@ fn made(m: &Model, id: Id, e: &Element, view: In) -> Vec<Skin> {
         if visibility::framing(s.vis()) == Some(true) {
             continue;
         }
+        let layers = layers(m, e, phase);
         for (s, layer) in layered_with_omitting(m, s, shafts, phase) {
-            if layer.and_then(|k| layers(m, e, phase).get(k).map(|l| l.demolished)).unwrap_or(false) {
+            if layer.and_then(|k| layers.get(k)).is_some_and(|l| l.demolished) {
                 continue;
             }
             let Some(rank) = rank(m, id, e, layer, phase) else { continue };

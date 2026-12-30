@@ -2076,6 +2076,11 @@ impl crate::model::Element {
                 c.names_mut(sink);
             }
         }
+        if let Element::Ceiling(x) = self {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
         let f: &mut dyn FnMut(&Kind, &mut String) = &mut |k, n| sink(Slot::PLAIN, k, n);
         let category = self.category().to_string();
         // The materials its imported shape is drawn in.

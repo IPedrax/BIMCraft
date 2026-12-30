@@ -594,6 +594,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
         }),
     }
 }
@@ -612,6 +613,11 @@ fn followed(m: &Model, old: &Element, r: &Room, ty: &str, offset: f64, region: O
         }
         Element::Ceiling(c) => {
             let mut new = Ceiling { type_name: ty.into(), level: r.level, offset, ..c.clone() };
+            // A snapshot was made for the type it was made under: the room changing the type
+            // clears it, or the room's own finish would no longer be the room's to say.
+            if new.type_name != c.type_name {
+                new.compositions.clear();
+            }
             if let Some((outer, holes)) = region.filter(|(outer, holes)| *outer != c.boundary || *holes != c.openings) {
                 (new.boundary, new.openings, new.sketch) = (outer.clone(), holes.clone(), Vec::new());
             }

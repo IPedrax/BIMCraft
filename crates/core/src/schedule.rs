@@ -7,6 +7,7 @@
 //! categories, with the fields they share.
 
 use bimcraft_i18n::{msg, ui_msg};
+use std::borrow::Cow;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -3744,17 +3745,20 @@ impl Row<'_> {
         let layers = match e.category() {
             "wall" => match e {
                 Element::Wall(w) => Some(m.wall_layers_at(w, None)),
-                _ => m.types.wall.get(ty).map(|t| std::borrow::Cow::Borrowed(t.layers.as_slice())),
+                _ => m.types.wall.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
             },
             // A floor's in the last phase, which may be its own composition and not its type's.
             "floor" | "hardscape" => match e {
                 Element::Floor(f) => Some(m.floor_layers_at(f, None)),
                 _ => None,
             },
-            "roof" => m.types.roof.get(ty).map(|t| std::borrow::Cow::Borrowed(t.layers.as_slice())),
-            "ceiling" => m.types.ceiling.get(ty).map(|t| std::borrow::Cow::Borrowed(t.layers.as_slice())),
-            "soffit" => m.types.soffit.get(ty).map(|t| std::borrow::Cow::Borrowed(t.layers.as_slice())),
-            "toposolid" => m.types.toposolid.get(ty).map(|t| std::borrow::Cow::Borrowed(t.layers.as_slice())),
+            "roof" => m.types.roof.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
+            "ceiling" => match e {
+                Element::Ceiling(c) => Some(m.ceiling_layers_at(c, None)),
+                _ => m.types.ceiling.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
+            },
+            "soffit" => m.types.soffit.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
+            "toposolid" => m.types.toposolid.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
             _ => None,
         };
         // Not one that comes down in that phase.
@@ -4793,7 +4797,7 @@ pub fn in_unit<'a>(
     display: &'a crate::units::DisplayUnits,
     kind: Kind,
     format: Option<&FieldFormat>,
-) -> (Units, std::borrow::Cow<'a, crate::units::DisplayUnits>) {
+) -> (Units, Cow<'a, crate::units::DisplayUnits>) {
     use std::borrow::Cow;
     let Some(name) = format.and_then(|f| f.unit.as_deref()) else { return (units, Cow::Borrowed(display)) };
     match kind {

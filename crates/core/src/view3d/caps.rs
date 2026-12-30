@@ -3,6 +3,7 @@
 //! solid rather than hollow. The solids are found once for a model ([`CapSource`]) and each face's cut once for where it stands:
 //! moving one face of the box cuts again only along that face, and the scene and the card's mesh are left as they are.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use super::{
@@ -458,14 +459,14 @@ impl Piece {
 }
 
 /// The layers of `owner`'s type (a floor's: its composition in `phase`), which a piece's layer is the place of.
-fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> std::borrow::Cow<'a, [Layer]> {
+fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> Cow<'a, [Layer]> {
     match m.elements.get(owner) {
         Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-        Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
-        Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
-        Some(Element::Toposolid(t)) => std::borrow::Cow::Borrowed(m.type_layers("toposolid", &t.type_name)),
-        _ => std::borrow::Cow::Borrowed(&[][..]),
+        Some(Element::Roof(r)) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
+        Some(Element::Toposolid(t)) => Cow::Borrowed(m.type_layers("toposolid", &t.type_name)),
+        _ => Cow::Borrowed(&[][..]),
     }
 }
 

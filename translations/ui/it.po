@@ -4659,6 +4659,10 @@ msgstr ""
 msgid "Bottom offset"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4415
+msgid "Bottom offset from level (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:1013
 msgid "Bottom right"
 msgstr "In basso a destra"
@@ -5910,6 +5914,10 @@ msgstr ""
 msgid "Ceiling"
 msgstr "Controsoffitto"
 
+#: crates/core/src/commands.rs:861
+msgid "Ceiling Composition"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:247
 msgid "Ceiling Finish"
 msgstr ""
@@ -5926,6 +5934,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:2362
 msgid "Ceiling Height"
 msgstr "Altezza del controsoffitto"
+
+#: crates/ui-egui/src/properties.rs:4361
+msgid "Ceiling ID: {}"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:319
 msgid "Ceiling Luminaire"
@@ -18651,6 +18663,10 @@ msgstr ""
 msgid "Inherit Size"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4406
+msgid "Inherited from Ceiling Type until applied"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4103
 msgid "Inherited from Floor Type until applied"
 msgstr ""
@@ -18847,6 +18863,10 @@ msgstr "Istanza (xyz)"
 #: crates/ui-egui/src/adaptive_editor.rs:262
 msgid "Instance (z) then Host (xy)"
 msgstr "Istanza (z) poi ospite (xy)"
+
+#: crates/ui-egui/src/properties.rs:4356
+msgid "Instance Ceiling Composition"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4371
 msgid "Instance Beam Composition"
@@ -24199,6 +24219,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:6037
 msgid "No landing is due: every flight is within what the building code allows."
 msgstr "Nessun pianerottolo dovuto: ogni rampa rientra in ciò che la normativa consente."
+
+#: crates/ui-egui/src/properties.rs:4438
+msgid "No layers. Add a layer to define this ceiling build-up."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4124
 msgid "No layers. Add a layer to define this floor build-up."
@@ -31219,6 +31243,10 @@ msgstr "Ripristina tutti gli esclusi"
 #: crates/ui-egui/src/groups.rs:411
 msgid "Restore All Excluded: every member excluded from the group back, as its type has it"
 msgstr "Ripristina tutti gli esclusi: ogni membro escluso torna nel gruppo, come nel suo tipo"
+
+#: crates/ui-egui/src/properties.rs:4571
+msgid "Restore Ceiling Type composition"
+msgstr ""
 
 #: crates/ui-egui/src/titlebar.rs:84
 msgid "Restore Down"
@@ -40382,6 +40410,10 @@ msgstr ""
 msgid "Tile Windows: show this family's open views together"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4426
+msgid "Tile grid (mm)"
+msgstr ""
+
 #: crates/core/src/family.rs:5340
 msgid "Timber"
 msgstr "Legno"
@@ -45197,8 +45229,16 @@ msgstr "storico"
 msgid "in the project"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4419
+msgid "inherits the ceiling's offset, {} mm"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4116
 msgid "inherits the floor's offset, {} mm"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4430
+msgid "inherits the type's grid, {} mm"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:846

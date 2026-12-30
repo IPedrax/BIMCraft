@@ -738,7 +738,7 @@ impl<'a> Scene<'a> {
                     s.points.extend(f.shape.points.iter().map(|x| (x.at, Kind::Endpoint, of)));
                     s.lines.extend(f.shape.lines.iter().map(|l| (l.a, l.b, of)));
                 }
-                Element::Ceiling(c) if c.level == level => {
+                Element::Ceiling(c) if c.level == level && m.ceiling_standing_at(c, look.phase()) => {
                     s.points.extend(ring(&c.boundary));
                     c.openings.iter().for_each(|o| s.points.extend(ring(o)));
                 }
@@ -1633,7 +1633,9 @@ fn outlines(
                 }
                 // Near an edge of its outline or of any opening: a big slab's hole in its middle is far from its outer edge.
                 Element::Floor(f) if slabs && f.level == level => Some((edges(&f.boundary, &f.openings), *id)),
-                Element::Ceiling(c) if slabs && c.level == level => Some((edges(&c.boundary, &c.openings), *id)),
+                Element::Ceiling(c) if slabs && c.level == level && m.ceiling_standing_at(c, look.phase()) => {
+                    Some((edges(&c.boundary, &c.openings), *id))
+                }
                 _ => None,
             })
             .filter(|(d, _)| *d <= window)
