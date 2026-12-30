@@ -1,7 +1,5 @@
-//! What a plan's cut hides of what lies below it: a column or a beam of the storey below under a wall of this one. Where the view
-//! shows an element's hidden lines ([`Look::hidden_lines`]), the lines it draws of it below its cut plane are drawn again, dashed,
-//! where what the plan cuts covers them. They are the element's own lines, so they follow it and pick it; what shows of it beside
-//! the cut stays as it was drawn.
+//! The actual projected edges of elements below the cut, dashed where another element's cut covers them.
+//! Floors and roofs instead split the original lines at their boundaries in `under_roofs`.
 
 use super::*;
 
@@ -20,11 +18,9 @@ pub(super) struct Below {
     cap: crate::lines::LineCap,
 }
 
-/// The lines `d` has of the elements whose hidden lines `look` shows, in the order of the elements they were drawn for.
-pub(super) fn below(d: &Drawing, look: &Look) -> Vec<Below> {
+/// Collect model edges only. Beam axes, ground contours and floor hatch lines are not hidden edges.
+pub(super) fn below(d: &Drawing) -> Vec<Below> {
     let mut out: Vec<Below> = Vec::new();
-    // An element's primitives come one after another: the view is asked once for them.
-    let mut last: Option<((Id, Option<&'static str>), bool)> = None;
     for (i, prim) in d.prims.iter().enumerate() {
         let (Prim::Line { pts, color, dash, closed, .. }, Some(&Some(owner)), Some(Part::Projection), Some(&Some(pen))) =
             (prim, d.owners.get(i), d.parts.get(i), d.pens.get(i))
@@ -32,15 +28,7 @@ pub(super) fn below(d: &Drawing, look: &Look) -> Vec<Below> {
             continue;
         };
         let sub = d.subs.get(i).copied().flatten();
-        let shown = match last {
-            Some((of, shown)) if of == (owner, sub) => shown,
-            _ => {
-                let shown = look.hidden_lines(owner, sub);
-                last = Some(((owner, sub), shown));
-                shown
-            }
-        };
-        if !shown {
+        if !matches!(d.stages[i], stage::COMPONENT | stage::SEEN | stage::SLANT | stage::CURTAIN_SEEN) {
             continue;
         }
         let mut pts: Vec<P2> = pts.iter().copied().map(pt).collect();

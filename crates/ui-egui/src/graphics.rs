@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bimcraft_core::graphics::{
-    ANNOTATION, Applied, Dash, Detail, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, Style, VisualStyle,
+    ANNOTATION, Applied, Dash, Detail, Discipline, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, ShowHiddenLines, Style,
+    VisualStyle,
 };
 use bimcraft_core::model::{Element, Guid, Id, Model};
 use bimcraft_core::pen::{MAX_PEN, Pen};
@@ -123,6 +124,8 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Options => "Design Options",
         Group::Scale => "View Scale",
         Group::Detail => "Detail Level",
+        Group::Discipline => msg!("Discipline"),
+        Group::ShowHiddenLines => msg!("Show Hidden Lines"),
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
         Group::Stairs => msg!("Stair Display"),
@@ -144,6 +147,36 @@ pub(crate) fn detail_combo(ui: &mut Ui, salt: &'static str, label: UiId, now: De
     let options: Vec<String> = Detail::ALL.iter().map(|d| t(d.name()).to_string()).collect();
     let picked = crate::properties::combo(ui, (0, salt), label, t(now.name()), &options)?;
     Detail::ALL.into_iter().find(|d| t(d.name()) == picked)
+}
+
+/// The same choices in the Properties palette and the template editor.
+pub(crate) fn discipline_combo(ui: &mut Ui, label: UiId, now: Discipline) -> Option<Discipline> {
+    use Discipline::*;
+    let choices = [
+        (Architectural, t(msg!("Architectural"))),
+        (Structural, t(msg!("Structural"))),
+        (Mechanical, t(msg!("Mechanical"))),
+        (Electrical, t(msg!("Electrical"))),
+        (Plumbing, t(msg!("Plumbing"))),
+        (Coordination, t(msg!("Coordination"))),
+    ];
+    plan_choice(ui, "discipline", label, now, &choices)
+}
+
+pub(crate) fn hidden_combo(ui: &mut Ui, label: UiId, now: ShowHiddenLines) -> Option<ShowHiddenLines> {
+    let choices = [
+        (ShowHiddenLines::ByDiscipline, t(msg!("By Discipline"))),
+        (ShowHiddenLines::All, t(msg!("All"))),
+        (ShowHiddenLines::None, t(msg!("None"))),
+    ];
+    plan_choice(ui, "show-hidden-lines", label, now, &choices)
+}
+
+fn plan_choice<T: Copy + PartialEq>(ui: &mut Ui, salt: &str, label: UiId, now: T, choices: &[(T, &str)]) -> Option<T> {
+    let current = choices.iter().find(|(v, _)| *v == now)?.1;
+    let options: Vec<String> = choices.iter().map(|(_, name)| name.to_string()).collect();
+    let picked = crate::properties::combo(ui, (0, salt), label, current, &options)?;
+    choices.iter().find(|(_, name)| *name == picked).map(|(v, _)| *v)
 }
 
 /// A drop-down for a visual style, named by `label`: the style picked.
@@ -461,7 +494,14 @@ impl BimApp {
                             .filter(|g| {
                                 !matches!(
                                     g,
-                                    Group::Range | Group::Phase | Group::Scale | Group::Detail | Group::Style | Group::BackgroundGrid
+                                    Group::Range
+                                        | Group::Phase
+                                        | Group::Scale
+                                        | Group::Detail
+                                        | Group::Style
+                                        | Group::BackgroundGrid
+                                        | Group::Discipline
+                                        | Group::ShowHiddenLines
                                 )
                             })
                             .map(|g| t(group_name(*g)))
@@ -775,6 +815,29 @@ impl BimApp {
                         let o = if now == Orientation::TrueNorth { "true_north" } else { "project_north" };
                         set = Some(("graphics", json!({"view": view, "orientation": o})));
                     }
+                    ui.end_row();
+                }
+                if matches!(self.sheet, Sheet::Plan(_)) && picked_detail.is_none() {
+                    let note = controlled(Group::Discipline);
+                    let label = ui.label(t(group_name(Group::Discipline)));
+                    let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
+                    ui.add_enabled_ui(note.is_none(), |ui| {
+                        if let Some(discipline) = discipline_combo(ui, label.id, shown.discipline) {
+                            set = Some(("graphics", json!({"view":view,"discipline":discipline})));
+                        }
+                    });
+                    ui.end_row();
+                    let note = controlled(Group::ShowHiddenLines);
+                    let label = ui.label(t(group_name(Group::ShowHiddenLines)));
+                    let tip = t(msg!(
+                        "By Discipline shows hidden edges in structural and building services plans. The view range still applies."
+                    ));
+                    let label = label.on_hover_text(note.as_deref().unwrap_or(tip));
+                    ui.add_enabled_ui(note.is_none(), |ui| {
+                        if let Some(mode) = hidden_combo(ui, label.id, shown.show_hidden_lines) {
+                            set = Some(("graphics", json!({"view":view,"show_hidden_lines":mode})));
+                        }
+                    });
                     ui.end_row();
                 }
             } else if self.sheet == Sheet::View3D {
@@ -1184,7 +1247,7 @@ fn paint_cell(ui: &Ui, p: &Painter, r: Rect, cell: Cell, o: &Override, ink: Colo
     let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
     match cell {
         Cell::ProjectionLines | Cell::CutLines => {
-            if style.color.is_none() && style.weight.is_none() && style.dash.is_none() && style.hidden_lines.is_none() {
+            if style.color.is_none() && style.weight.is_none() && style.dash.is_none() {
                 return;
             }
             let colour = style.color.map_or(ink, rgb);
@@ -1216,9 +1279,6 @@ fn paint_cell(ui: &Ui, p: &Painter, r: Rect, cell: Cell, o: &Override, ink: Colo
 fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
     let Some(mut e) = d.cell.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    // What a cut hides is a plan's to show, of the model: not a 3D view's, the annotation's or a family's.
-    let hidden_lines =
-        e.cell == Cell::ProjectionLines && matches!(d.tab, 0 | FILTERS_TAB | ELEMENTS_TAB) && d.family.is_none() && d.view != json!("{3D}");
     let r = Modal::new(UiId::unique("vg-cell"), t(e.cell.title()))
         .icon(crate::icons::Icon::Visibility)
         .width(if matches!(e.cell, Cell::ProjectionPatterns | Cell::CutPatterns) { 440.0 } else { 360.0 })
@@ -1229,12 +1289,7 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
                 let (section, start) = if e.cell.cut() { ("Cut", e.start.cut) } else { ("Projection", e.start.projection) };
                 let style = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
                 Grid::new("vg-cell-grid").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| match e.cell {
-                    Cell::ProjectionLines | Cell::CutLines => {
-                        line_rows(ui, section, style, start);
-                        if hidden_lines {
-                            hidden_lines_row(ui, section, style);
-                        }
-                    }
+                    Cell::ProjectionLines | Cell::CutLines => line_rows(ui, section, style, start),
                     Cell::ProjectionPatterns | Cell::CutPatterns => {
                         fill_row(ui, section, style);
                         pattern_rows(ui, section, style, model);
@@ -1262,7 +1317,7 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
                         match e.cell {
                             Cell::ProjectionLines | Cell::CutLines => {
                                 let s = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
-                                (s.color, s.weight, s.dash, s.hidden_lines) = (None, None, None, None);
+                                (s.color, s.weight, s.dash) = (None, None, None);
                             }
                             Cell::ProjectionPatterns | Cell::CutPatterns => {
                                 let s = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
@@ -1706,29 +1761,6 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
-    } else {
-        ui.label("");
-    }
-    ui.end_row();
-}
-
-/// Whether a plan shows what its cut hides of the lines below it, a grid row.
-fn hidden_lines_row(ui: &mut Ui, section: &str, s: &mut Style) {
-    let label = |shown: bool| if shown { msg!("Shown dashed") } else { msg!("Not shown") };
-    let mut on = s.hidden_lines.is_some();
-    if override_box(ui, section, msg!("Hidden lines"), &mut on) {
-        s.hidden_lines = on.then_some(true);
-    }
-    if let Some(shown) = &mut s.hidden_lines {
-        let name = format!("{}: {}", t(section), t("Hidden lines"));
-        let c = ComboBox::from_id_salt(("vg-hidden", section)).selected_text(t(label(*shown))).width(110.0).show_ui(ui, |ui| {
-            for each in [true, false] {
-                ui.selectable_value(shown, each, t(label(each)));
-            }
-        });
-        c.response
-            .on_hover_text(t("In plans: the lines of what lies below the cut plane, where what the view cuts covers them."))
-            .widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
     } else {
         ui.label("");
     }

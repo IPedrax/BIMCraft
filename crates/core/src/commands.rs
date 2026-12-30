@@ -6745,6 +6745,9 @@ pub static ALL: &[Command] = &[
          | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, template?: name | null, \
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
          spacing?: [X,Y] (mm), divisions?: [X,Y] (1..1000), rotation?: degrees (-360..360)} | null, \
+         discipline?: architectural|structural|mechanical|electrical|plumbing|coordination, \
+         show_hidden_lines?: by_discipline|all|none (floor plans only, null restores the default). By discipline hides concealed \
+         edges in architectural and coordination plans and draws them dashed in the others. The view range must reach the element. \
          orientation?: project_north|true_north (a plan's: which north is up; true north turns it on screen by the active \
          location's angle to true north, never the model), surface_analysis?: {kind: elevation|slope|aspect|cutfill, \
          bands?: [{from, to, color: [r,g,b]}], ids?: [toposolid or toposurface]} | null (the ground coloured in bands in \
@@ -6791,16 +6794,12 @@ pub static ALL: &[Command] = &[
          in a plan of the roof's level: shown unless the view hides them). An \
          override is {hidden?, projection?: style, cut?: style, halftone?, transparency?, scan?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
-         4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?, no_fill?, hidden_lines?}, a colour [r, g, b] or \"#rrggbb\". \
+         4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?, no_fill?}, a colour [r, g, b] or \"#rrggbb\". \
          Foreground and background override independent pattern layers: {pattern: a fill pattern's name | null, color?: [r,g,b]}; \
          a null pattern hides that layer; a null foreground or background restores inheritance. They draw in plans, ceiling \
          plans, section cuts and filled regions, using drafting patterns at paper scale and model patterns at model size. \
          `no_fill: true` leaves model surfaces outline-only in plans and ceiling plans, independently for cut and projection; \
          false restores paint and null inherits. It does not affect sections or 3D. \
-         `hidden_lines: true`, in `projection`, draws an element's hidden lines in plans: where what the view cuts covers what it \
-         sees of the element below (a column or a beam of the storey below under a wall), its lines are drawn dashed over the cut, \
-         or in the projection's own `dash`; the plan's `view_range` (`modify`) has to reach down to the element. false leaves them \
-         hidden and null inherits. \
          Projection is what a plan sees below its cut plane, a section beyond its line and the annotation; cut is what the view \
          cuts; `fill` is the cut's poché, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
          projection's `color` is the colour of the edges (weight and dash draw lines, and those are vectors). Halftone draws it \
@@ -6971,14 +6970,14 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid, stairs, tags], tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs, tags, discipline, show_hidden_lines], discipline?: as in `graphics`, show_hidden_lines?: as in `graphics`, tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
          views; null, any), which `from` sets; `like` makes a new one a copy of another (Duplicate); `rename` names it anew, \
          and its views follow it under that name. `from` takes a view's categories (hidden and overridden), filters and, a \
          plan's, view range and stair display, its phase and phase filter, its design options, its scale, detail level and visual style; \
-         `controls` is what views following it get from it (all unless it says, `tags` only when it has `tag_new`) and cannot change for themselves: its \
+         `controls` is what views following it get from it (all unless it says, `tags` only when it has `tag_new`, discipline and hidden lines when given or taken from a plan) and cannot change for themselves: its \
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
          command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`), the kinds a plan tags as they are drawn (`tag_new`). `stairs` merges \
          into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
@@ -12232,6 +12231,8 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             (touches_phase, Group::Phase, "phase and phase filter"),
             (touches_options, Group::Options, "design options"),
             (p.get("background_grid").is_some(), Group::BackgroundGrid, "background grids"),
+            (p.get("discipline").is_some(), Group::Discipline, "discipline settings"),
+            (p.get("show_hidden_lines").is_some(), Group::ShowHiddenLines, "hidden lines"),
             (given("tag_new"), Group::Tags, "tagging as you draw"),
         ] {
             if touches && let Some(t) = follows(group) {
@@ -12247,6 +12248,21 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     }
     if flag(c, p, "reset")? {
         *g = Graphics::default();
+    }
+    if p.get("discipline").is_some() || p.get("show_hidden_lines").is_some() {
+        if !of_template && !matches!(view.and_then(|v| m.elements.get(v)), Some(Element::Level(_) | Element::PlanView(_))) {
+            return Err(bad(c, "discipline and show_hidden_lines apply to floor plans"));
+        }
+        if let Some(v) = p.get("discipline") {
+            g.discipline = serde_json::from_value::<Option<graphics::Discipline>>(v.clone())
+                .map_err(|_| bad(c, "discipline is architectural, structural, mechanical, electrical, plumbing or coordination"))?
+                .unwrap_or_default();
+        }
+        if let Some(v) = p.get("show_hidden_lines") {
+            g.show_hidden_lines = serde_json::from_value::<Option<graphics::ShowHiddenLines>>(v.clone())
+                .map_err(|_| bad(c, "show_hidden_lines is by_discipline, all or none"))?
+                .unwrap_or_default();
+        }
     }
     // How a run passing under another is drawn in plan: null, the default (broken).
     match p.get("mep_hidden") {
@@ -12529,6 +12545,7 @@ fn graphics_reply(g: &Graphics) -> Value {
         "hidden": hidden, "categories": g.categories, "filters": g.filters, "layers": g.layers,
         "phase": g.phase, "phase_filter": g.phase_filter, "options": g.options,
         "scale": g.scale, "detail": g.detail, "visual_style": g.style,
+        "discipline": g.discipline, "show_hidden_lines": g.show_hidden_lines,
         "background_grid": g.background_grid, "orientation": g.orientation, "tag_new": g.tag_new,
     })
 }
@@ -13512,6 +13529,8 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             options: resolved.options.clone(),
             scale: resolved.scale,
             detail: resolved.detail,
+            discipline: resolved.discipline,
+            show_hidden_lines: resolved.show_hidden_lines,
             style: resolved.style,
             background_grid: resolved.background_grid,
             stairs: resolved.stairs,
@@ -13557,6 +13576,19 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             ));
         }
         None => {}
+    }
+    // A generic template must not unexpectedly lock these new properties on existing plans.
+    for (field, group) in [("discipline", Group::Discipline), ("show_hidden_lines", Group::ShowHiddenLines)] {
+        if t.kind.is_some_and(|k| k != graphics::ViewKind::Plan) && p.get(field).is_some() {
+            return Err(bad(c, format!("{field} applies to floor plan templates")));
+        }
+        let from_plan = !absent(p.get("from"))
+            && t.kind == Some(graphics::ViewKind::Plan)
+            && (t.graphics.discipline != graphics::Discipline::default()
+                || t.graphics.show_hidden_lines != graphics::ShowHiddenLines::default());
+        if was.is_none() && absent(p.get("like")) && absent(p.get("controls")) && !from_plan && p.get(field).is_none() {
+            t.controls.remove(&group);
+        }
     }
     edit_graphics(c, m, p, &mut t.graphics, true, None)?;
     if t.kind.is_some_and(|k| k != graphics::ViewKind::Plan) && !t.graphics.tag_new.is_empty() {

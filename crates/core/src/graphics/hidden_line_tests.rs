@@ -24,8 +24,8 @@ fn storeys() -> (Session, u64, [u64; 2]) {
     (s, wall, columns)
 }
 
-fn show(s: &mut Session, shown: Value) {
-    run(s, "graphics", json!({"view": "Level 2", "categories": {"structuralcolumn": {"projection": {"hidden_lines": shown}}}}));
+fn show(s: &mut Session) {
+    run(s, "graphics", json!({"view": UPPER, "discipline": "structural"}));
 }
 
 /// The dashed lines element `id` draws, mm, each from its least end to its greatest, rounded.
@@ -54,7 +54,7 @@ fn a_column_under_a_wall_of_the_storey_above_shows_dashed_through_the_cut_where_
     let plain = draw(&s);
     assert!(!owned(&plain, under).is_empty(), "the plan looks down to it");
     assert!(dashed(&plain, under).is_empty() && dashed(&plain, half_out).is_empty(), "the cut hides it");
-    show(&mut s, json!(true));
+    show(&mut s);
     let d = draw(&s);
     // Its four sides under the wall's middle; of the one half out of the wall, what the wall covers.
     assert_eq!(dashed(&d, under), [[1850, -150, 1850, 150], [1850, -150, 2150, -150], [1850, 150, 2150, 150], [2150, -150, 2150, 150]]);
@@ -77,36 +77,94 @@ fn a_column_under_a_wall_of_the_storey_above_shows_dashed_through_the_cut_where_
 }
 
 #[test]
-fn hidden_lines_are_by_category_filter_and_element_and_a_projections_alone() {
-    let (mut s, _, [under, half_out]) = storeys();
-    let shows = |s: &Session, id: u64| !dashed(&render::draw(&s.model, UPPER, VIEW), id).is_empty();
-    run(
-        &mut s,
-        "filter",
-        json!({"name": "Posts", "categories": ["structuralcolumn"], "rules": [{"field": "Level", "op": "equals", "value": "Level 1"}]}),
-    );
-    run(&mut s, "graphics", json!({"view": "Level 2", "filters": [{"filter": "Posts", "projection": {"hidden_lines": true}}]}));
-    assert!(shows(&s, under) && shows(&s, half_out));
-    // An element's own goes before the filter's, false explicitly; null inherits again.
-    let own = |v: Value| json!({"view": "Level 2", "elements": {under.to_string(): {"projection": {"hidden_lines": v}}}});
-    run(&mut s, "graphics", own(json!(false)));
-    assert!(!shows(&s, under) && shows(&s, half_out));
+fn discipline_and_hidden_lines_belong_to_each_plan_and_can_follow_a_template() {
+    let (mut s, _, [under, _]) = storeys();
+    let second = run(&mut s, "duplicate_view", json!({"view": UPPER}))["id"].as_u64().unwrap();
+    let shows = |s: &Session, plan: u64| !dashed(&render::draw(&s.model, plan, VIEW), under).is_empty();
+    let defaults = run(&mut s, "graphics", json!({"view": UPPER}));
+    assert_eq!(defaults["discipline"], "architectural");
+    assert_eq!(defaults["show_hidden_lines"], "by_discipline");
+    for (discipline, on) in [
+        ("structural", true),
+        ("mechanical", true),
+        ("electrical", true),
+        ("plumbing", true),
+        ("coordination", false),
+        ("architectural", false),
+    ] {
+        run(&mut s, "graphics", json!({"view": second, "discipline": discipline, "show_hidden_lines": "by_discipline"}));
+        assert_eq!(shows(&s, second), on, "{discipline}");
+        assert!(!shows(&s, UPPER));
+    }
+    run(&mut s, "graphics", json!({"view": second, "show_hidden_lines": "all"}));
+    assert!(shows(&s, second));
+    run(&mut s, "graphics", json!({"view": second, "discipline": "structural", "show_hidden_lines": "none"}));
+    assert!(!shows(&s, second));
+    run(&mut s, "graphics", json!({"view": second, "show_hidden_lines": null}));
+    assert!(shows(&s, second));
+    run(&mut s, "template", json!({"name":"Structure","from":second,"controls":["discipline","show_hidden_lines"]}));
+    run(&mut s, "graphics", json!({"view":UPPER,"template":"Structure"}));
+    assert!(shows(&s, UPPER));
+    assert!(s.execute("graphics", &json!({"view":UPPER,"discipline":"architectural"})).is_err());
+    assert!(s.execute("graphics", &json!({"view":UPPER,"show_hidden_lines":"none"})).is_err());
+    run(&mut s, "template", json!({"name":"Structure","show_hidden_lines":"none"}));
+    assert!(!shows(&s, UPPER) && shows(&s, second));
+    run(&mut s, "graphics", json!({"view":second, "categories":{"structuralcolumn":{"projection":{"color":[200,0,0],"dash":"dotted"}}}}));
+    let d = render::draw(&s.model, second, VIEW);
+    assert!(!dashed(&d, under).is_empty());
+    assert!(lines(&d, under).iter().all(|(_, c, dash)| *c == render::Rgb(200, 0, 0) && dash.as_ref().is_some_and(|k| *k != [10.0, 5.0])));
     let saved = s.model.to_json().unwrap();
     let (back, left) = Model::read(&saved).unwrap();
     assert!(left.is_empty() && back == *s.model, "{left:?}");
-    run(&mut s, "graphics", own(json!(null)));
-    assert!(shows(&s, under));
-    // In the projection's own dash and colour, as the rest of its lines.
-    let style = json!({"projection": {"hidden_lines": true, "dash": "dotted", "color": [200, 0, 0]}});
-    run(&mut s, "graphics", json!({"view": "Level 2", "filters": [], "categories": {"structuralcolumn": style}}));
-    let d = render::draw(&s.model, UPPER, VIEW);
-    assert!(!dashed(&d, under).is_empty());
-    assert!(lines(&d, under).iter().all(|(_, c, dash)| *c == render::Rgb(200, 0, 0) && dash.as_ref().is_some_and(|k| *k != [10.0, 5.0])));
-    // What the view cuts isn't below its cut: refused there, and the model is as it was.
-    let before = s.model.clone();
-    let e = s.execute("graphics", &json!({"view": "Level 2", "categories": {"wall": {"cut": {"hidden_lines": true}}}})).unwrap_err();
-    assert!(e.to_string().contains("projection"), "{e}");
-    assert_eq!(s.model, before);
+    for bad in [
+        json!({"view":second,"discipline":"floor"}),
+        json!({"view":second,"show_hidden_lines":true}),
+        json!({"view":"{3D}","show_hidden_lines":"all"}),
+        json!({"view":second,"categories":{"wall":{"projection":{"hidden_lines":true}}}}),
+    ] {
+        assert!(s.execute("graphics", &bad).is_err(), "{bad}");
+        assert_eq!(back, *s.model);
+    }
+}
+
+#[test]
+fn a_slab_hides_only_the_covered_parts_of_a_beam_and_leaves_its_opening_clear() {
+    let mut s = Session::new();
+    run(&mut s, "type", json!({"category":"beam","name":"Test","width":200,"depth":200}));
+    let slab = run(
+        &mut s,
+        "floor",
+        json!({"level":"Level 2","boundary":[[500,-900],[3500,-900],[3500,900],[500,900]],
+        "openings":[[[1500,-300],[1500,300],[2500,300],[2500,-300]]]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let beam =
+        run(&mut s, "beam", json!({"points":[[0,0],[4000,0]],"level":"Level 2","offset":-300,"type":"Test"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "modify", json!({"id":UPPER,"view_range":{"cut":1200,"bottom":-700,"depth":-700}}));
+    let draw = |s: &Session| render::draw(&s.model, UPPER, VIEW);
+    let hits = |d: &Drawing, x: f64| d.pick_all(d.view.px(P2(x, 100.0)), 1.0).contains(&beam);
+    let arch = draw(&s);
+    assert!(hits(&arch, 250.0) && hits(&arch, 2000.0) && !hits(&arch, 1000.0));
+    show(&mut s);
+    let st = draw(&s);
+    let spans = dashed(&st, beam);
+    for y in [-100, 100] {
+        assert!(spans.contains(&[500, y, 1500, y]) && spans.contains(&[2500, y, 3500, y]), "{spans:?}");
+    }
+    assert!(hits(&st, 1000.0));
+    assert!(!spans.iter().any(|&[x, y, end, _]| y == 0 && x < 1500 && end > 500), "no centre line through the slab: {spans:?}");
+    let (_, kept) = render::draw_near_kept(&s.model, UPPER, VIEW, false, None);
+    run(&mut s, "move", json!({"ids":[slab],"by":[0,2500]}));
+    let (away, _) = render::draw_near_kept(&s.model, UPPER, VIEW, false, Some(kept));
+    assert!(hits(&away, 1000.0) && !dashed(&away, beam).contains(&[500, 100, 1500, 100]));
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "graphics", json!({"view":UPPER,"show_hidden_lines":"none"}));
+    assert!(!hits(&draw(&s), 1000.0));
+    run(&mut s, "graphics", json!({"view":UPPER,"hide":["floor"]}));
+    assert!(hits(&draw(&s), 1000.0));
+    run(&mut s, "graphics", json!({"view":UPPER,"show":["floor"],"show_hidden_lines":"all","hide":["beam"]}));
+    assert!(owned(&draw(&s), beam).is_empty());
 }
 
 #[test]
@@ -115,9 +173,8 @@ fn a_beams_hidden_lines_show_and_a_wall_left_unfilled_hides_nothing() {
     run(&mut s, "type", json!({"category": "beam", "name": "Lintel", "width": 200, "depth": 200}));
     let beam = run(&mut s, "beam", json!({"points": [[500, 0], [1500, 0]], "level": "Level 2", "offset": -200, "type": "Lintel"}));
     let beam = beam["ids"][0].as_u64().or_else(|| beam["id"].as_u64()).unwrap();
-    show(&mut s, json!(true));
     let plain = dashed(&render::draw(&s.model, UPPER, VIEW), beam).len();
-    run(&mut s, "graphics", json!({"view": "Level 2", "categories": {"beam": {"projection": {"hidden_lines": true}}}}));
+    show(&mut s);
     let shown = dashed(&render::draw(&s.model, UPPER, VIEW), beam);
     assert!(shown.len() >= plain + 4 && shown.contains(&[500, -100, 500, 100]), "{plain}: {shown:?}");
     // The wall drawn as its outline covers nothing: the column's own lines are seen, and not drawn twice.
@@ -131,7 +188,7 @@ fn a_beams_hidden_lines_show_and_a_wall_left_unfilled_hides_nothing() {
 #[test]
 fn a_plan_drawn_again_after_an_edit_shows_what_the_cut_hides_now() {
     let (mut s, wall, [under, half_out]) = storeys();
-    show(&mut s, json!(true));
+    show(&mut s);
     let (_, mut kept) = render::draw_near_kept(&s.model, UPPER, VIEW, false, None);
     let mut again = 0;
     // Each edit's plan drawn again from the draw before is held to the whole plan by the twin in `draw_kept`.

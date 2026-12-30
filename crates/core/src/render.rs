@@ -8341,7 +8341,8 @@ fn plan_raw_with_shapes(
     };
     d.stage(stage::UNION);
     // What it has drawn so far lies below the cut: the lines to draw again where the cut covers them.
-    let below = if up { Vec::new() } else { hidden::below(&d, &look) };
+    let show_hidden = !up && resolved.shows_hidden_lines();
+    let below = if show_hidden && !outlines.is_empty() { hidden::below(&d) } else { Vec::new() };
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
     // view fills them in, so no seam shows where two fills meet.
@@ -8981,9 +8982,21 @@ fn plan_raw_with_shapes(
             .collect();
         pipe_slopes(&mut d, m, &pipes, crate::graphics::scale_of(m, key));
     }
-    // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
+    // A slab the edit did not touch may still cover a member drawn again. Use every visible slab, even on a partial draw.
     if !up {
-        under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
+        let mut covers = under_roofs::Covers::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id)));
+        d.mark();
+        if d.stages.iter().any(|s| matches!(*s, stage::SEEN | stage::RUN_LINE | stage::COMPONENT | stage::PROJECTION)) {
+            for &(id, e) in &elements {
+                if let Element::Floor(f) = e
+                    && shown(id)
+                    && !look.no_fill(id, false)
+                {
+                    covers.add_floor(id, f, &range, look.phase(), &shafts_not_cutting, &omitted);
+                }
+            }
+        }
+        covers.hide(&mut d, show_hidden);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);

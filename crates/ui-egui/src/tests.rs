@@ -7465,30 +7465,19 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
 }
 
 #[test]
-fn a_plans_hidden_lines_are_shown_from_visibility_graphics_projection_lines() {
+fn plan_discipline_and_hidden_lines_are_set_in_properties() {
+    use bimcraft_core::graphics::{Discipline, ShowHiddenLines};
     let mut h = app(BOX);
-    shortcut(&mut h, "VV");
-    // What a cut hides lies below it: the cut's own lines have no such row, nor has the annotation.
-    pick(&mut h, Role::Button, "Walls: Cut Lines");
-    assert!(h.query_by_role_and_label(Role::CheckBox, "Cut: Hidden lines").is_none());
-    press(&mut h, "Cancel");
-    pick(&mut h, Role::Button, "Walls: Projection Lines");
-    pick(&mut h, Role::CheckBox, "Projection: Hidden lines");
-    assert!(h.query_by_role_and_label(Role::ComboBox, "Projection: Hidden lines").is_some());
-    press(&mut h, "OK");
-    press(&mut h, "OK");
-    assert!(h.state().vg_dialog.is_none());
-    assert_eq!(plan_graphics(&h, 100000).categories["wall"].projection.hidden_lines, Some(true));
-    // Cleared with the rest of the cell.
+    assert_eq!(combo_value(&h, "Discipline"), "Architectural");
+    assert_eq!(combo_value(&h, "Show Hidden Lines"), "By Discipline");
+    choose(&mut h, "Discipline", "Structural");
+    assert_eq!(plan_graphics(&h, 100000).discipline, Discipline::Structural);
+    choose(&mut h, "Show Hidden Lines", "None");
+    assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::None);
+    choose(&mut h, "Show Hidden Lines", "All");
+    assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::All);
     shortcut(&mut h, "VV");
     pick(&mut h, Role::Button, "Walls: Projection Lines");
-    press(&mut h, "Clear Overrides");
-    press(&mut h, "OK");
-    press(&mut h, "OK");
-    assert!(!plan_graphics(&h, 100000).categories.contains_key("wall"));
-    shortcut(&mut h, "VV");
-    press(&mut h, "Annotation Categories");
-    pick(&mut h, Role::Button, "Grids: Projection Lines");
     assert!(h.query_by_role_and_label(Role::CheckBox, "Projection: Hidden lines").is_none());
 }
 
