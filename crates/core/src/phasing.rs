@@ -3351,7 +3351,9 @@ mod tests {
             }
             (draft, shown)
         };
-        let materials = |layers: &[Layer]| layers.iter().map(|l| l.material.as_str()).collect::<Vec<_>>();
+        fn materials(layers: &[Layer]) -> Vec<&str> {
+            layers.iter().map(|l| l.material.as_str()).collect()
+        }
         // Existing adjusted first, then the demolition marked.
         let (draft, shown) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
         assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "no brick, the structure standing: {shown:?}");
@@ -3453,9 +3455,9 @@ mod tests {
         // The mark is saved with the layer, and a file of the format before it reads
         // with no mark, the layer new by derivation alone where it is laid.
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        assert_eq!(file["format"], json!(63));
+        assert_eq!(file["format"], crate::model::FORMAT);
         assert_eq!(file["elements"][wall.to_string()]["compositions"][0]["layers"][3]["new"], json!(true));
-        file["format"] = json!(62);
+        file["format"] = json!(crate::model::FORMAT - 1);
         for layer in file["elements"][wall.to_string()]["compositions"][0]["layers"].as_array_mut().unwrap() {
             layer.as_object_mut().unwrap().remove("new");
         }
