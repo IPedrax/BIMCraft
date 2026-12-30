@@ -214,6 +214,12 @@ pub fn insulation(bits: u32) -> Option<&'static str> {
 
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >
 /// Structure, Substrate, Thermal, Membrane and Finish ([`crate::graphics::WALL_LAYERS`]) show and hide each function's layers.
+/// A finish layer new in the phase its solids were built for, beside its function in
+/// [`with_layer`]'s bits: the 3D view paints that layer with the new-work override and
+/// the rest of the member as it stands. No form's settings carry it — a packed value's
+/// angle reaches this bit only with [`SET`], which a finish layer's bits never hold.
+pub const NEW_LAYER: u32 = 1 << 23;
+
 const LAYER_SHIFT: u32 = 24;
 const LAYER_MASK: u32 = 0b111 << LAYER_SHIFT;
 

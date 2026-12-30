@@ -298,12 +298,18 @@ impl Tri {
     pub(crate) fn alpha(&self, look: &Look) -> u8 {
         let view = if look.is_plain() { 0 } else { look.transparency_of(self.curtain_part(), self.owner) };
         let demolished = if self.demolished_layer() && !look.is_plain() { look.demolished().map_or(0, |o| o.transparency) } else { 0 };
-        self.clearness().max(view).max(demolished)
+        let new = if self.new_layer() && !look.is_plain() { look.new_work().map_or(0, |o| o.transparency) } else { 0 };
+        self.clearness().max(view).max(demolished).max(new)
     }
 
     /// Whether it is of a floor layer marked demolished in the scene's phase.
     fn demolished_layer(&self) -> bool {
         self.tex & PART == DEMOLISHED_LAYER
+    }
+
+    /// Whether it is of a finish layer new in the scene's phase.
+    fn new_layer(&self) -> bool {
+        self.vis & crate::family::visibility::NEW_LAYER != 0
     }
 
     /// The part of a curtain wall it is of, if any.
@@ -320,14 +326,22 @@ impl Tri {
             // A demolished layer where the phase filter doesn't display demolished work: the
             // layer alone is left out, the floor under it stands.
             && !(self.demolished_layer() && look.demolished().is_none())
+            // A new layer where the filter doesn't display new work: left out alike.
+            && !(self.new_layer() && look.new_work().is_none())
     }
 
     /// The colour `look` shades it in: a demolished layer's in the demolished override's fill,
     /// under whatever fill the view gives the floor itself.
     fn surface(&self, look: &Look) -> Rgb {
-        if self.demolished_layer()
+        let status = if self.demolished_layer() {
+            look.demolished()
+        } else if self.new_layer() {
+            look.new_work()
+        } else {
+            None
+        };
+        if let Some(o) = status
             && !look.filled(self.owner)
-            && let Some(o) = look.demolished()
             && let Some([r, g, b]) = o.projection.fill.or(o.projection.color)
         {
             let c = Rgb(r, g, b);
@@ -353,8 +367,14 @@ impl Tri {
     /// lines alone (hidden line, wireframe, a section's), a run's or a fitting's its system's colour, as in plan.
     fn edge(&self, look: &Look, lines: bool) -> Rgb {
         let base = if lines && self.tex & SYSTEM != 0 { self.color } else { EDGE };
-        if self.demolished_layer()
-            && let Some(o) = look.demolished()
+        let status = if self.demolished_layer() {
+            look.demolished()
+        } else if self.new_layer() {
+            look.new_work()
+        } else {
+            None
+        };
+        if let Some(o) = status
             && let Some([r, g, b]) = o.projection.color
             && look.edge(self.owner, base) == base
         {
@@ -3701,6 +3721,9 @@ fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> 
         if band.layer.demolished {
             tex = (tex & !PART) | DEMOLISHED_LAYER;
         }
+        // A finish new in this phase carries the mark on its own solids alone, as a
+        // demolished one does, so 3D paints it with the new-work override.
+        let vis = if band.status == crate::model::LayerStatus::New { crate::family::visibility::NEW_LAYER } else { 0 };
         for piece in band.pieces {
             let (tris, caps) = match piece {
                 Piece::Column { ring, bottom, top } => {
@@ -3740,7 +3763,7 @@ fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> 
                 round: false,
                 shared: false,
                 cut: true,
-                vis: 0,
+                vis,
                 part: 0,
                 flat_top: false,
                 details: Some(Arc::new(MeshDetails::Skin { layer: Some(band.flat), curves: Vec::new() })),

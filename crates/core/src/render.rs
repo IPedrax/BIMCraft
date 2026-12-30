@@ -8388,6 +8388,11 @@ fn plan_raw_with_shapes(
                             let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
                             if bottom.at(c) <= range.cut && range.cut < top.at(c) {
                                 cut_layer(&mut d, m, &band.layer, ring, P2(1.0, 0.0), room);
+                                match band.status {
+                                    crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), ring),
+                                    crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), ring),
+                                    crate::model::LayerStatus::Existing => {}
+                                }
                                 d.part(Part::Pattern);
                                 d.line(ring, Pen::PROJECTION, INK, true);
                                 d.part(Part::Cut);
@@ -8413,6 +8418,11 @@ fn plan_raw_with_shapes(
                             let ring =
                                 vec![a + way * *from + n * lo, a + way * *to + n * lo, a + way * *to + n * hi, a + way * *from + n * hi];
                             cut_layer(&mut d, m, &band.layer, &ring, way, room);
+                            match band.status {
+                                crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), &ring),
+                                crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), &ring),
+                                crate::model::LayerStatus::Existing => {}
+                            }
                             d.part(Part::Pattern);
                             d.line(&ring, Pen::PROJECTION, INK, true);
                             d.part(Part::Cut);
@@ -9988,6 +9998,27 @@ fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len)
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
 /// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
 /// (which stays poché), lighter.
+/// `ring` washed in `over`'s cut style and outlined in it, where the override says
+/// something; by category it would look as the layer already does. A member finish
+/// layer new or demolished in the view's phase is banded so, as a new or demolished
+/// element's cut is drawn.
+pub(super) fn status_band(d: &mut Drawing, over: Option<&crate::graphics::Override>, ring: &[P2]) {
+    let Some(style) = over.map(|o| &o.cut).filter(|s| !s.is_empty()) else { return };
+    let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+    let pen = style.weight.unwrap_or(Pen::CUT);
+    let wash = Rgb(
+        ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+        ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+        ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+    );
+    d.fill(&[ring.to_vec()], wash);
+    if style.dash.is_some() {
+        d.dashed(ring, pen, color, true);
+    } else {
+        d.line(ring, pen, color, true);
+    }
+}
+
 fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room: f64) {
     let over = pattern_style(d, true);
     // The paper's pixels: the layer as wide on it, and the pattern's lines as far apart, however near the view is.

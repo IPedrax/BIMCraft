@@ -1472,6 +1472,8 @@ pub struct BimApp {
     /// phase it is set from: that face is lit and named in the view while the dialog stands,
     /// so which face is which is seen, not remembered.
     member_face_lit: Option<(Id, MemberSide, String)>,
+    /// The member finish editor's sitting, while it stands open.
+    member_composition_dialog: Option<properties::MemberCompositionDialog>,
     /// The stretch of a grid line Add/Remove Segments would take off or put back.
     curtain_segment_hover: Option<(Id, bimcraft_core::curtain::Address)>,
     /// The layout of the curtain wall a frame works with, kept while the model is the same.
@@ -3192,6 +3194,7 @@ impl BimApp {
             framing_member: None,
             framing_aim: None,
             member_face_lit: None,
+            member_composition_dialog: None,
             curtain_segment_hover: None,
             curtain_laid: Default::default(),
             curtain_seen: None,

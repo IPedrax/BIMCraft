@@ -28,6 +28,16 @@ stayed bare, because they could not take finish layers at all.
 - A layer marked **Demolish** stands in its snapshot's phase at its real
   thickness, drawn with the demolished override, and is gone from later
   phases without needing a snapshot there.
+- A finish **laid in a phase is new work there** and existing after, read from
+  that side's build-up before it: a layer the earlier build-up cannot answer
+  for — added, or laid again after its like was demolished — is new in the
+  phase its snapshot stands in. Where the build-up cannot tell (a finish
+  replaced by one like it, no demolition marked), the designer marks the
+  layer **New** in the dialog; the mark belongs to its phase and is not
+  seeded into a later one. The new finish is painted by the phase filter in
+  plan, section and 3D, as a new element is; a new project draws it solid red
+  where a filter overrides it, and an existing project opens with no override
+  for new work until its designer defines one.
 - **Room area** is measured to the finished face (last phase, as a room has no
   phase of its own). **Quantities** keep the core's concrete volume apart: each
   finish layer is its own item per face in `quantities` (`finishes`), in
@@ -40,7 +50,10 @@ stayed bare, because they could not take finish layers at all.
   Composition after it, on the line below the label; icon in the title,
   Priority column where the project goes by priorities, Cancel/Apply at the
   right; phase and side chosen before the layer grid; "apply to all sides" as
-  a convenience, skipping held sides.
+  a convenience, skipping held sides. One sitting configures the phases and
+  sides in any order — there is no right sequence — and the final **Apply**
+  writes the phases edited, together; a phase merely looked at is not written,
+  and removing a phase's snapshot is held until Apply like any other edit.
 - The command is `member_composition` (`{id, phase?, side?, layers?, sides?,
   clear?}`), reading or setting one side or several in one phase.
 

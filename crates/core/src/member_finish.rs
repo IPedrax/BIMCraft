@@ -9,7 +9,9 @@
 use std::borrow::Cow;
 
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Id, Layer, MemberComposition, MemberSide, Model, TOL, heading};
+use crate::model::{
+    Element, Function, Id, Layer, LayerStatus, MemberComposition, MemberSide, Model, SideComposition, TOL, classify_layers, heading,
+};
 use crate::walls::{self, Plane};
 
 /// One layer of one side as it stands in a phase, with the pieces of it that stand clear of
@@ -19,6 +21,8 @@ use crate::walls::{self, Plane};
 pub struct Band {
     pub side: MemberSide,
     pub layer: Layer,
+    /// What the layer is in the phase the band was made for: existing, new or demolished.
+    pub status: LayerStatus,
     pub flat: usize,
     pub pieces: Vec<Piece>,
 }
@@ -150,6 +154,32 @@ impl Model {
     pub fn member_layers_at<'a>(&'a self, e: &'a Element, phase: Option<&str>, side: MemberSide) -> Cow<'a, [Layer]> {
         let Some(phase) = self.member_phase(phase) else { return Cow::Borrowed(&[]) };
         MemberComposition::layers_at(self.member_compositions(e), &self.phases, phase, side)
+    }
+
+    /// What each of `side`'s layers on `e` is in `phase` (none: the last phase), in the
+    /// order [`Model::member_layers_at`] gives them: existing, new or demolished
+    /// ([`classify_layers`]). The classification is read in the snapshot's own phase,
+    /// against that side's build-up standing at the end of the phase before it — bare,
+    /// where the snapshot is in the first phase, so a finish first clad there is new
+    /// there. Inherited into a later phase, a finish laid in the snapshot's phase stands
+    /// as existing there, mark and all; a member with no snapshot in force is bare,
+    /// existing in every phase, as it is today.
+    pub fn member_layer_statuses_at(&self, e: &Element, phase: Option<&str>, side: MemberSide) -> Vec<LayerStatus> {
+        let layers = self.member_layers_at(e, phase, side);
+        let Some(phase) = self.member_phase(phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let Some(snapshot) = MemberComposition::snapshot_at(self.member_compositions(e), &self.phases, phase).filter(|c| c.phase == phase)
+        else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let _ = snapshot;
+        let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
+            Some(before) => self.member_layers_at(e, Some(before), side),
+            None => Cow::Borrowed(&[]),
+        };
+        classify_layers(&layers, &previous)
     }
 
     /// Every layer `e` carries in `phase`, in side order: how the material priorities and the
@@ -456,8 +486,9 @@ impl Model {
         let mut flat = 0;
         for &side in &MemberSide::COLUMN {
             let layers = self.member_layers_at(e, phase, side);
+            let statuses = self.member_layer_statuses_at(e, phase, side);
             let mut at = 0.0;
-            for layer in layers.iter() {
+            for (index, layer) in layers.iter().enumerate() {
                 let (a, b) = (at, at + layer.thickness.max(0.0));
                 at = b;
                 let this = flat;
@@ -540,7 +571,7 @@ impl Model {
                     }
                 }
                 let pieces = standing;
-                out.push(Band { side, layer: layer.clone(), flat: this, pieces });
+                out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
             }
         }
         out
@@ -560,8 +591,9 @@ impl Model {
         let mut flat = 0;
         for &side in &MemberSide::BEAM {
             let layers = self.member_layers_at(e, phase, side);
+            let statuses = self.member_layer_statuses_at(e, phase, side);
             let mut at = 0.0;
-            for layer in layers.iter() {
+            for (index, layer) in layers.iter().enumerate() {
                 let (lo, hi) = (at, at + layer.thickness.max(0.0));
                 at = hi;
                 let this = flat;
@@ -627,7 +659,7 @@ impl Model {
                         .collect();
                 }
                 let pieces = stretches.into_iter().map(|(from, to)| Piece::Beam { section: section.clone(), from, to }).collect();
-                out.push(Band { side, layer: layer.clone(), flat: this, pieces });
+                out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
             }
         }
         out
@@ -654,6 +686,132 @@ fn clip_half(ring: &[P2], corner: P2, dir: P2, sign: f64) -> Vec<P2> {
         }
     }
     out
+}
+
+/// One sitting of configuring a member's finishes, in whatever order the designer
+/// visits its phases and sides: there is no right sequence in a project whose phases
+/// live in one file. Only a phase the designer actually changed from what it was
+/// seeded with is held as edited; a phase merely looked at is seeded afresh every time
+/// it is entered, from the phases edited so far and the snapshots already in the model.
+/// So a finish marked demolished in Demolition is out of New Construction's list
+/// whether Existing was edited first, New Construction was looked at first, or the
+/// demolition was marked before anything else — a finish marked new in one phase is
+/// seeded into the next with the mark off, existing work there — and a finish the
+/// designer added in a later phase stands as they made it, whichever phase they go on
+/// to edit. Clearing a phase's snapshot is an edit like any other, held until Apply.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MemberCompositionDraft {
+    /// The phases changed in this sitting: a composition each, or none where the
+    /// phase's snapshot is to be removed.
+    edited: Vec<(String, Option<MemberComposition>)>,
+    /// What the phase being shown was seeded with, before any edit made there: leaving
+    /// it unchanged holds nothing, leaving it changed holds the edit.
+    shown: Option<MemberComposition>,
+}
+
+impl MemberCompositionDraft {
+    /// The snapshots in force in this sitting: the model's, with the phases edited so
+    /// far standing in for theirs. `without` leaves that phase's edit out, as seeding
+    /// it does.
+    fn effective(&self, compositions: &[MemberComposition], without: Option<&str>) -> Vec<MemberComposition> {
+        let mut out: Vec<MemberComposition> = compositions
+            .iter()
+            .filter(|c| !self.edited.iter().any(|(phase, _)| phase == &c.phase && Some(phase.as_str()) != without))
+            .cloned()
+            .collect();
+        out.extend(
+            self.edited.iter().filter(|(phase, _)| Some(phase.as_str()) != without).filter_map(|(_, composition)| composition.clone()),
+        );
+        out
+    }
+
+    /// `phase`'s composition as it stands once the other phases edited so far are taken
+    /// into account: every side's layers there, a finish demolished in an earlier phase
+    /// gone from it and a finish marked new there seeded with the mark off.
+    fn seed(&self, compositions: &[MemberComposition], phases: &[String], sides: &[MemberSide], phase: &str) -> MemberComposition {
+        let effective = self.effective(compositions, Some(phase));
+        MemberComposition {
+            phase: phase.into(),
+            sides: sides
+                .iter()
+                .map(|side| SideComposition {
+                    side: *side,
+                    layers: MemberComposition::layers_at(&effective, phases, phase, *side).into_owned(),
+                })
+                .filter(|side| !side.layers.is_empty())
+                .collect(),
+        }
+    }
+
+    /// The layers to show on `side` in `phase`: the edit made there earlier in this
+    /// sitting where there is one, else what stands there once the phases edited so far
+    /// are taken into account.
+    pub fn enter(
+        &mut self,
+        compositions: &[MemberComposition],
+        phases: &[String],
+        sides: &[MemberSide],
+        phase: &str,
+        side: MemberSide,
+    ) -> Vec<Layer> {
+        let seed = self.seed(compositions, phases, sides, phase);
+        self.shown = Some(seed.clone());
+        let standing = match self.edited.iter().find(|(p, _)| p == phase) {
+            Some((_, Some(composition))) => composition.clone(),
+            Some((_, None)) => seed,
+            None => seed,
+        };
+        standing.sides.iter().find(|s| s.side == side).map(|s| s.layers.clone()).unwrap_or_default()
+    }
+
+    /// Leaving `side` in `phase` with `layers` as it now stands — on every side not
+    /// held, where `all` says so: changed from its seed, the phase is held as edited in
+    /// this sitting; unchanged, nothing is held for it, so entering it again seeds it
+    /// afresh from the phases edited by then.
+    pub fn leave(&mut self, sides: &[MemberSide], phase: &str, side: MemberSide, layers: Vec<Layer>, all: bool, held: &[MemberSide]) {
+        let seed = self.shown.clone().unwrap_or(MemberComposition { phase: phase.into(), sides: Vec::new() });
+        let mut candidate = match self.edited.iter().find(|(p, _)| p == phase) {
+            Some((_, Some(composition))) => composition.clone(),
+            _ => seed.clone(),
+        };
+        for &candidate_side in sides {
+            if candidate_side != side && !(all && !held.contains(&candidate_side)) {
+                continue;
+            }
+            candidate.sides.retain(|s| s.side != candidate_side);
+            if !layers.is_empty() {
+                candidate.sides.push(SideComposition { side: candidate_side, layers: layers.clone() });
+            }
+        }
+        candidate.sides.sort_by_key(|s| sides.iter().position(|side| *side == s.side).unwrap_or(usize::MAX));
+        self.edited.retain(|(p, _)| p != phase);
+        if candidate != seed {
+            self.edited.push((phase.into(), Some(candidate)));
+        }
+        self.shown = None;
+    }
+
+    /// Removing `phase`'s snapshot in this sitting, held until Apply like any edit.
+    pub fn clear(&mut self, phase: &str) {
+        self.edited.retain(|(p, _)| p != phase);
+        self.edited.push((phase.into(), None));
+        self.shown = None;
+    }
+
+    /// Whether a phase at or before `phase` was edited in this sitting.
+    pub fn edited_at_or_before(&self, phases: &[String], phase: &str) -> bool {
+        let at = phases.iter().position(|p| p == phase);
+        self.edited.iter().any(|(p, _)| phases.iter().position(|n| n == p) <= at)
+    }
+
+    /// The phases edited in this sitting, in phase order, for Apply to write: a
+    /// composition each, or none where the snapshot is to be removed. A phase merely
+    /// looked at is not among them and is never written.
+    pub fn edited_in_phase_order(&self, phases: &[String]) -> Vec<(String, Option<MemberComposition>)> {
+        let mut edited = self.edited.clone();
+        edited.sort_by_key(|(phase, _)| phases.iter().position(|p| p == phase).unwrap_or(usize::MAX));
+        edited
+    }
 }
 
 /// Why a finish layer may not stand in a snapshot, if it may not: finishes only, the section

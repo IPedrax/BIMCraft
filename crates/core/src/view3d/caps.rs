@@ -276,8 +276,24 @@ impl CapSource {
                     // A layer marked demolished in the view's phase is capped in the demolished
                     // override's cut colour, as a section bands it; the rest of the floor as it stands.
                     let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
-                    let color = if demolished && !plain {
+                    // A member finish layer new or demolished in the view's phase is capped
+                    // in that status override's cut colour alike; its layer index is its
+                    // place among the member's layers in side order.
+                    let member_status = match m.elements.get(owner) {
+                        Some(e @ (Element::StructuralColumn(_) | Element::Beam(_))) => p.layer.and_then(|k| {
+                            m.member_sides(e).iter().flat_map(|side| m.member_layer_statuses_at(e, look.phase(), *side)).nth(k)
+                        }),
+                        _ => None,
+                    };
+                    let status = if demolished || member_status == Some(crate::model::LayerStatus::Demolished) {
                         look.demolished()
+                    } else if member_status == Some(crate::model::LayerStatus::New) {
+                        look.new_work()
+                    } else {
+                        None
+                    };
+                    let color = if status.is_some() && !plain {
+                        status
                             .and_then(|o| o.cut.fill.or(o.cut.color))
                             .map_or_else(|| look.cut_fill(owner, p.solid_color()), |[r, g, b]| Rgb(r, g, b))
                     } else {
@@ -300,8 +316,8 @@ impl CapSource {
                         let p = if dot(cross(sub(y, x), sub(z, x)), normal) < 0.0 { [x, z, y] } else { [x, y, z] };
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
-                    let edge = if demolished && !plain {
-                        look.demolished().and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
+                    let edge = if status.is_some() && !plain {
+                        status.and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
                     } else if plain {
                         EDGE
                     } else {
