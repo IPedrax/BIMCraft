@@ -45,13 +45,7 @@ pub(super) fn patterned(m: &Model, x: &Material) -> bool {
 /// The material element `e`'s face `face` shows: what it is painted, else its outermost layer there. None for a face that shows
 /// no pattern: an end, a slab's edge, an opening's side; one inside where the face has no material, which a view may yet give a
 /// pattern.
-pub(super) fn material_of<'a>(
-    m: &'a Model,
-    id: Id,
-    e: &'a Element,
-    face: &str,
-    phase: Option<&str>,
-) -> Option<Option<Cow<'a, str>>> {
+pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str, phase: Option<&str>) -> Option<Option<Cow<'a, str>>> {
     let layers = match e {
         Element::Wall(w) if matches!(face, "exterior" | "interior") => {
             // A curtain wall's parts and an imported shape are in materials of their own.

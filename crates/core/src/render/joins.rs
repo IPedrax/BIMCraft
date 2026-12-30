@@ -79,12 +79,8 @@ impl Layers {
         cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>,
         phase: Option<&str>,
     ) -> Vec<(Cow<'a, str>, &'a [P2])> {
-        let own: Vec<(Cow<'a, str>, &[P2])> = self
-            .rings
-            .iter()
-            .filter(|(o, ..)| *o == owner)
-            .map(|(_, mat, r)| (Cow::Borrowed(mat.as_str()), r.as_slice()))
-            .collect();
+        let own: Vec<(Cow<'a, str>, &[P2])> =
+            self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (Cow::Borrowed(mat.as_str()), r.as_slice())).collect();
         if !own.is_empty() {
             return own;
         }

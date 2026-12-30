@@ -22,7 +22,8 @@ use bimcraft_core::flips::FlipWay;
 use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    CeilingComposition, CeilingCompositionDraft, Element, Flips, Function, Guid, Id, Layer, Location, MemberSide, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea,
+    CeilingComposition, CeilingCompositionDraft, Element, Flips, Function, Guid, Id, Layer, Location, MemberSide, Model, ParameterKind,
+    ProjectParameter, RoomArea, Scope, WallArea,
 };
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;

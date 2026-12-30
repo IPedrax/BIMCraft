@@ -9,7 +9,8 @@
 //! up the wall, as Revit's does; an edited profile's too, each stretch between its edges' planes.
 
 use super::{
-    Axis, Bound, Index, OpeningCuts, Plane, arms, boundaries_at, bounds, cap_heights, cap_with, faces_at_in_phase, lean, prism_stations, profile,
+    Axis, Bound, Index, OpeningCuts, Plane, arms, boundaries_at, bounds, cap_heights, cap_with, faces_at_in_phase, lean, prism_stations,
+    profile,
 };
 use crate::geom::{self, P2};
 use crate::model::{Id, Model};
@@ -69,14 +70,7 @@ pub(crate) fn envelope(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
     pieces_holed(m, id, OpeningCuts::Envelope, index, &[], None)
 }
 
-fn pieces_holed(
-    m: &Model,
-    id: Id,
-    openings: OpeningCuts,
-    index: Option<&Index>,
-    between: &[f64],
-    phase: Option<&str>,
-) -> Vec<Piece> {
+fn pieces_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>, between: &[f64], phase: Option<&str>) -> Vec<Piece> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if !lofted_in_phase(m, id, index, phase) {
         return Vec::new();

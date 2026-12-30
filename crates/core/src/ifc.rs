@@ -4054,12 +4054,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 real(m.floor_top_at(f, None).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
                 m.floor_layers_at(f, None),
             ),
-            Some(Element::Roof(r)) => {
-                ("roof", r.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("roof", &r.type_name)))
-            }
-            Some(Element::Ceiling(c)) => {
-                ("ceiling", c.type_name.as_str(), String::new(), m.ceiling_layers_at(c, None))
-            }
+            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("roof", &r.type_name))),
+            Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new(), m.ceiling_layers_at(c, None)),
             Some(Element::Soffit(so)) => {
                 ("soffit", so.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("soffit", &so.type_name)))
             }

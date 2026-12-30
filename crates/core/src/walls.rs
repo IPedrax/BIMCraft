@@ -1976,14 +1976,7 @@ fn prism_stations(
     (holes, cuts)
 }
 
-fn prisms_holed(
-    m: &Model,
-    id: Id,
-    openings: OpeningCuts,
-    index: Option<&Index>,
-    between: &[f64],
-    phase: Option<&str>,
-) -> Vec<Prism> {
+fn prisms_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>, between: &[f64], phase: Option<&str>) -> Vec<Prism> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
     let (ext, int) = faces_in_phase(m, w, phase);

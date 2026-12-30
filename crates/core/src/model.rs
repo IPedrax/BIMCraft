@@ -2053,12 +2053,7 @@ impl MemberComposition {
 
     /// `side`'s layers as they stand in `phase`: the snapshot in force there, a demolished layer standing
     /// in its own phase and gone from later ones. Empty where no snapshot applies or the side is bare.
-    pub fn layers_at<'a>(
-        compositions: &'a [MemberComposition],
-        phases: &[String],
-        phase: &str,
-        side: MemberSide,
-    ) -> Cow<'a, [Layer]> {
+    pub fn layers_at<'a>(compositions: &'a [MemberComposition], phases: &[String], phase: &str, side: MemberSide) -> Cow<'a, [Layer]> {
         let Some(snapshot) = Self::snapshot_at(compositions, phases, phase) else {
             return Cow::Borrowed(&[]);
         };
