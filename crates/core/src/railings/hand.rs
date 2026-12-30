@@ -7,6 +7,9 @@ use crate::model::{PartAt, PlaceOn, RailingPartEdit, RailingPartKind, RailingPla
 
 /// How far off a part of a plain stretch may be from where one was changed and be taken for it, where it is the only one, mm.
 const NEAR: f64 = 500.0;
+/// How far along what they stand on two kinds of post may be apart and be the one post there, mm: on a landing each stands half its
+/// own depth in; along a plain line both stand on the very spot.
+const SAME: (f64, f64) = (250.0, 1.0);
 
 /// The place `s` along a line `len` long over `stretches`.
 pub(super) fn place(stretches: &[Stretch], len: f64, s: f64) -> RailingPlace {
@@ -42,8 +45,10 @@ pub(super) fn station(at: &RailingPlace, stretches: &[Stretch], len: f64) -> Opt
 
 /// Which part of `there` each of `edits` changes: of its kind and name, the nearest on what it was made on, one edit a part, the
 /// nearer edit's. None where there is no such part now: it is kept, and is back when the part is. One with no place (of an older
-/// file, before it is given one) goes by its number; a post added by hand is `added`'s, by the edit it is.
-pub(super) fn resolved(edits: &[RailingPartEdit], there: &[(PartAt, RailingPlace, Option<usize>)]) -> Vec<Option<PartAt>> {
+/// file, before it is given one) goes by its number; a post added by hand is `added`'s, by the edit it is. A post taken out or
+/// moved where none of its kind stands now is the post of another kind there, unless that one has a change of its own
+/// ([`carried`]): the place is what was meant.
+pub(crate) fn resolved(edits: &[RailingPartEdit], there: &[(PartAt, RailingPlace, Option<usize>)]) -> Vec<Option<PartAt>> {
     let mut out: Vec<Option<PartAt>> = vec![None; edits.len()];
     let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
     for (i, e) in edits.iter().enumerate() {
@@ -70,17 +75,47 @@ pub(super) fn resolved(edits: &[RailingPartEdit], there: &[(PartAt, RailingPlace
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut taken: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
     let mut done: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
-    for (_, i, k) in pairs {
-        if done.contains(&i) || taken.contains(&k) {
-            continue;
+    let mut take = |pairs: Vec<(f64, usize, usize)>| {
+        for (_, i, k) in pairs {
+            if done.contains(&i) || taken.contains(&k) {
+                continue;
+            }
+            done.insert(i);
+            taken.insert(k);
+            if let (Some(o), Some(x)) = (out.get_mut(i), there.get(k)) {
+                *o = Some(x.0.clone());
+            }
         }
-        done.insert(i);
-        taken.insert(k);
-        if let (Some(o), Some(x)) = (out.get_mut(i), there.get(k)) {
-            *o = Some(x.0.clone());
-        }
+    };
+    let named: std::collections::BTreeSet<usize> = pairs.iter().map(|x| x.1).collect();
+    take(pairs);
+    let mut others: Vec<(f64, usize, usize)> = Vec::new();
+    for (i, e) in edits.iter().enumerate() {
+        let about_place = e.at.kind == RailingPartKind::Post && !e.added && (e.excluded || e.moved != 0.0);
+        let Some(at) = e.place.as_ref().filter(|_| about_place && !named.contains(&i)) else { continue };
+        let reach = if at.on == PlaceOn::Line { SAME.1 } else { SAME.0 };
+        let on = |x: &RailingPlace| (x.on, x.host, x.flight, x.step) == (at.on, at.host, at.flight, at.step);
+        let there = there.iter().enumerate().filter(|(_, x)| x.2.is_none() && x.0.kind == e.at.kind && x.0.name != e.at.name && on(&x.1));
+        others.extend(there.map(|(k, x)| ((x.1.along - at.along).abs(), i, k)).filter(|x| x.0 <= reach));
     }
+    others.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    take(others);
     out
+}
+
+/// What of `e` changes the part `at` it was found to be: all of it, or, where that is a post of another kind on its place, that it
+/// is taken out and moved. Its height, its material and its values are its own kind's, and wait.
+pub fn carried(e: &RailingPartEdit, at: &PartAt) -> RailingPartEdit {
+    if e.added || at.name == e.at.name {
+        return RailingPartEdit { at: at.clone(), ..e.clone() };
+    }
+    RailingPartEdit { id: e.id, guid: e.guid, at: at.clone(), place: e.place, moved: e.moved, excluded: e.excluded, ..Default::default() }
+}
+
+/// Whether some of `e`, found to be the part `at`, waits for a post of its own kind there.
+pub fn waits(e: &RailingPartEdit, at: &PartAt) -> bool {
+    let rest = RailingPartEdit { moved: 0.0, excluded: false, ..e.clone() };
+    !e.added && at.name != e.at.name && !rest.is_empty()
 }
 
 /// Each part of `made` once: which it is, where, and the edit that added it, if one did.
@@ -107,42 +142,46 @@ pub(super) struct Stand {
     pub gone: bool,
 }
 
-/// The posts of part `name` its type's rule stands at `rule` along a line `len` long, as `edits` move them and take them out; and
-/// those `edits` add to it, the first of the type's post parts (`others`) taking the ones of parts it no longer has.
+/// The posts each of the `kinds` of post (its name, and where its type's rule stands it along a line `len` long) has, as `edits` move
+/// them and take them out; and those `edits` add to it, the first of `names` taking the ones of kinds the type no longer has.
 pub(super) fn posts(
     edits: &[RailingPartEdit],
-    (name, others): (&str, &[&str]),
-    rule: &[f64],
+    kinds: &[(&str, Vec<f64>)],
+    names: &[&str],
     stretches: &[Stretch],
     len: f64,
-) -> Vec<Stand> {
-    let mut out: Vec<Stand> = rule
-        .iter()
-        .enumerate()
-        .map(|(index, s)| Stand { rule: *s, s: *s, place: place(stretches, len, *s), index, added: None, gone: false })
-        .collect();
+) -> Vec<Vec<Stand>> {
+    let stand = |(index, s): (usize, &f64)| Stand { rule: *s, s: *s, place: place(stretches, len, *s), index, added: None, gone: false };
+    let mut all: Vec<Vec<Stand>> = kinds.iter().map(|(_, rule)| rule.iter().enumerate().map(stand).collect()).collect();
     if edits.iter().all(|e| e.at.kind != RailingPartKind::Post) {
-        return out;
+        return all;
     }
-    let at = |index: usize| PartAt { kind: RailingPartKind::Post, name: name.to_string(), index };
-    let there: Vec<_> = out.iter().map(|x| (at(x.index), x.place, None)).collect();
-    for (e, to) in edits.iter().zip(resolved(edits, &there)).filter(|(e, _)| !e.added) {
-        if let Some(x) = to.and_then(|to| out.get_mut(to.index)) {
-            x.gone = e.excluded;
-            x.s = (x.rule + e.moved).clamp(0.0, len);
+    let at = |name: &str, index: usize| PartAt { kind: RailingPartKind::Post, name: name.to_string(), index };
+    let there: Vec<_> = kinds.iter().zip(&all).flat_map(|((name, _), of)| of.iter().map(|x| (at(name, x.index), x.place, None))).collect();
+    let found = resolved(edits, &there);
+    for ((name, rule), out) in kinds.iter().zip(&mut all) {
+        for (e, to) in edits.iter().zip(&found).filter(|(e, _)| !e.added) {
+            if let Some(x) = to.as_ref().filter(|to| to.name == *name).and_then(|to| out.get_mut(to.index)) {
+                x.gone = e.excluded;
+                x.s = (x.rule + e.moved).clamp(0.0, len);
+            }
         }
+        add(out, edits, (name, names), rule.len(), stretches, len);
     }
-    // Numbered after the rule's, each keeping its number while another isn't there.
+    all
+}
+
+/// Puts the posts `edits` add to the kind `name` in `out`, numbered after the `count` its rule stands.
+fn add(out: &mut Vec<Stand>, edits: &[RailingPartEdit], (name, others): (&str, &[&str]), count: usize, stretches: &[Stretch], len: f64) {
+    // Each keeping its number while another isn't there.
     let mine = |e: &RailingPartEdit| {
         e.added
             && e.at.kind == RailingPartKind::Post
             && (e.at.name == name || (others.first() == Some(&name) && !others.contains(&e.at.name.as_str())))
     };
-    let count = rule.len();
     for (n, (i, e)) in edits.iter().enumerate().filter(|(_, e)| mine(e)).enumerate() {
         let Some(s) = e.place.as_ref().and_then(|p| station(p, stretches, len)) else { continue };
         let s = (s + e.moved).clamp(0.0, len);
         out.push(Stand { rule: s, s, place: place(stretches, len, s), index: count + n, added: Some(i), gone: false });
     }
-    out
 }

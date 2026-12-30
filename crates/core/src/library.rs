@@ -1850,14 +1850,7 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
             f(&Kind::LineStyle, s);
         }
     }
-    g.options = std::mem::take(&mut g.options)
-        .into_iter()
-        .map(|(mut set, option)| {
-            let option = option_ref(&set, &option, f);
-            f(&Kind::OptionSet, &mut set);
-            (set, option)
-        })
-        .collect();
+    options_refs(&mut g.options, f);
     g.layers = std::mem::take(&mut g.layers)
         .into_iter()
         .map(|(mut cad, layers)| {
@@ -1902,8 +1895,15 @@ pub(crate) fn option_ref(set: &str, option: &str, f: &mut dyn FnMut(&Kind, &mut 
 
 /// The fields, and the phases and design options compared, a schedule's or a view filter's rules name.
 pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter], f: &mut dyn FnMut(&Kind, &mut String)) {
+    // A field of what an element belongs to (`Host: Fire Rating`) names the parameter after its source.
+    let named = |name: &mut String, f: &mut dyn FnMut(&Kind, &mut String)| {
+        let Some((source, field)) = crate::schedule::belongs::split(name) else { return f(&Kind::Parameter, name) };
+        let mut field = field.to_string();
+        f(&Kind::Parameter, &mut field);
+        *name = format!("{}: {field}", source.label());
+    };
     for name in fields.iter_mut() {
-        f(&Kind::Parameter, name);
+        named(name, f);
     }
     for r in rules {
         let kind = match r.field.as_str() {
@@ -1911,7 +1911,10 @@ pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedul
             crate::phasing::OPTION => Some(Kind::DesignOption),
             _ => None,
         };
-        f(&Kind::Parameter, &mut r.field);
+        named(&mut r.field, f);
+        if let Some(to) = &mut r.to {
+            named(to, f);
+        }
         if let (Some(kind), serde_json::Value::String(v)) = (kind, &mut r.value) {
             f(&kind, v);
         }
@@ -1951,6 +1954,18 @@ pub(crate) fn schedule_style_refs(style: &mut crate::schedule::ScheduleStyle, f:
     }
 }
 
+/// Each design option chosen, by set, and its set, given to `f`.
+fn options_refs(options: &mut std::collections::BTreeMap<String, String>, f: &mut dyn FnMut(&Kind, &mut String)) {
+    *options = std::mem::take(options)
+        .into_iter()
+        .map(|(mut set, option)| {
+            let option = option_ref(&set, &option, f);
+            f(&Kind::OptionSet, &mut set);
+            (set, option)
+        })
+        .collect();
+}
+
 /// The text types, line styles, parameter fields and rule values a schedule names, given to `f`.
 fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut String)) {
     if let Some(t) = &mut sc.text_type {
@@ -1978,6 +1993,33 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
     rules_refs(&mut fields, &mut sc.filters, f);
     if let Some(g) = &mut sc.graphic {
         g.names_mut(f);
+    }
+    if let Some(p) = &mut sc.phase {
+        f(&Kind::Phase, p);
+    }
+    if let Some(p) = &mut sc.phase_filter {
+        f(&Kind::PhaseFilter, p);
+    }
+    options_refs(&mut sc.options, f);
+    for o in &mut sc.overrides {
+        if let Some(t) = &mut o.text_type {
+            f(&Kind::TextType, t);
+        }
+        if let Some(b) = &mut o.border {
+            f(&Kind::LineStyle, b);
+        }
+    }
+    for l in &mut sc.title_lines {
+        if let Some(t) = &mut l.text_type {
+            f(&Kind::TextType, t);
+        }
+    }
+    let mut named: Vec<&mut String> = sc.overrides.iter_mut().filter_map(|o| o.field.as_mut()).collect();
+    named.extend(sc.conditional.iter_mut().flat_map(|c| std::iter::once(&mut c.field).chain(&mut c.to)));
+    rules_refs(&mut named, &mut [], f);
+    if let Some(e) = &mut sc.embed {
+        let mut names: Vec<&mut String> = e.fields.iter_mut().map(|x| &mut x.name).chain(e.sort.iter_mut().map(|x| &mut x.field)).collect();
+        rules_refs(&mut names, &mut e.filters, f);
     }
     // A schedule of areas keeps to its set, and to the types it lists, by name.
     if sc.category() == "area" {
@@ -2018,6 +2060,23 @@ impl crate::model::Element {
         }
         // What a floor is made of from a phase on. (The phase itself is renamed with the phases: `phasing.rs`.)
         if let Element::Floor(x) = self {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        // What a structural column or a beam is finished with from a phase on, likewise
+        // (and a snapshot a file holds on anything else, so its names are not lost either).
+        if let Some(x) = self.column_mut() {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        if let Some(x) = self.run_mut() {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        if let Element::Ceiling(x) = self {
             for c in &mut x.compositions {
                 c.names_mut(sink);
             }
@@ -2510,7 +2569,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     parts.extend(symbols);
     if !parts.is_empty() {
-        f.resolve_dimension_refs(&parts);
+        f.resolve_dimension_refs(&[], &parts);
     }
 }
 

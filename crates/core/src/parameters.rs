@@ -398,7 +398,8 @@ pub fn rename_in_formula(formula: &str, name: &str, new: &str) -> String {
         out.push_str(formula.get(from..at).unwrap_or(""));
         let before = formula.get(..at).unwrap_or("").trim_end().chars().next_back();
         let after = formula.get(end..).unwrap_or("").trim_start().chars().next();
-        out.push_str(if before.is_none_or(|c| !word(c)) && after.is_none_or(|c| !word(c)) { new } else { name });
+        // `Host: Rating` is the host's, and not `Rating`.
+        out.push_str(if before.is_none_or(|c| !word(c) && c != ':') && after.is_none_or(|c| !word(c)) { new } else { name });
         from = end;
     }
     out.push_str(formula.get(from..).unwrap_or(""));
@@ -414,12 +415,8 @@ pub fn formula_names(formula: &str, name: &str) -> bool {
 /// names reach, a schedule's fields and filters and a tag's label, `Element::lib_refs_mut` reaches.)
 pub(crate) fn rename_values(e: &mut Element, old: &str, new: &str) {
     if let Element::Schedule(sc) = e {
-        for f in &mut sc.fields {
-            if let Some(text) = &mut f.formula {
-                *text = rename_in_formula(text, old, new);
-            }
-        }
-        crate::schedule::check::renamed(sc, old, new);
+        sc.rename_field(old, new, &|_| true);
+        sc.within(|sc| sc.rename_field(old, new, &|_| true));
     }
     if let Some(params) = e.params_mut()
         && let Some(v) = params.remove(old)
@@ -1257,11 +1254,13 @@ pub fn usage(m: &Model, name: &str) -> Usage {
     for e in m.elements.values() {
         match e {
             Element::Schedule(sc) => {
-                let plain = sc.fields.iter().any(|f| f.formula.is_none() && f.name == name)
-                    || sc.filters.iter().any(|f| f.field == name)
-                    || sc.sort.iter().any(|x| x.field == name);
+                let said = |n: &str| crate::schedule::belongs::split(n).map_or(n, |(_, own)| own) == name;
+                let plain = sc.fields.iter().any(|f| f.formula.is_none() && said(&f.name))
+                    || sc.filters.iter().any(|f| said(&f.field))
+                    || sc.sort.iter().any(|x| said(&x.field));
                 u.schedules += usize::from(plain);
-                u.formulas += sc.fields.iter().filter(|f| f.formula.as_deref().is_some_and(|t| formula_names(t, name))).count();
+                u.formulas +=
+                    sc.fields.iter().filter(|f| f.formula.as_deref().is_some_and(|t| crate::schedule::formula::reads(t, name))).count();
             }
             Element::Tag(t) if t.label.as_deref() == Some(name) => u.tags += 1,
             _ => u.values += usize::from(holds_value(m, e, name)),
@@ -1368,18 +1367,10 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
         let theirs = e.family().and_then(|(f, _)| families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == from));
         match e {
             Element::Schedule(sc) => {
-                for f in &mut sc.fields {
-                    match &mut f.formula {
-                        Some(text) => *text = rename_in_formula(text, &from, &into),
-                        None if f.name == from => f.name = into.clone(),
-                        None => {}
-                    }
-                }
+                sc.rename_field(&from, &into, &|_| true);
+                sc.within(|sc| sc.rename_field(&from, &into, &|_| true));
                 let mut seen = BTreeSet::new();
                 sc.fields.retain(|f| f.formula.is_some() || seen.insert(f.name.clone()));
-                sc.filters.iter_mut().filter(|f| f.field == from).for_each(|f| f.field = into.clone());
-                sc.sort.iter_mut().filter(|x| x.field == from).for_each(|x| x.field = into.clone());
-                crate::schedule::check::renamed(sc, &from, &into);
             }
             Element::Tag(t) if t.label.as_deref() == Some(from.as_str()) => t.label = Some(into.clone()),
             _ => {}

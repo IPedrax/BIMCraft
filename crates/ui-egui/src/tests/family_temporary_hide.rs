@@ -106,7 +106,7 @@ fn the_view_control_bar_has_the_projects_temporary_hide_menu() {
     assert_eq!(differ(&preview(&h, &pictures), &shown), Vec::<usize>::new());
 }
 
-/// A door family new in the document: three forms standing in the preview's wall.
+/// A door family new in the document: three solid forms and a void cutting the preview's wall.
 fn door() -> (Harness<'static, BimApp>, Pictures) {
     let pictures = Pictures::default();
     let mut h = Harness::builder()
