@@ -1497,7 +1497,11 @@ field (`canvas::dimension_highlights`), and Enter moves the selected element, th
 (`DimensionTextDialog`); a segment's Replace With Text beats its number, and an equal chain prints its type's Equality Text in every drawing while
 its EQ control appears over the middle of the chain. Selected, an aligned or linear one shows
 a padlock under each segment (open while the segment is free, shut while locked), which a click locks or unlocks, and the EQ over the chain, struck through until a click makes it
-equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it. A
+equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it.
+A lock and a segment's own text belong to the segment between the two references they were put between: `Lock::segment` and
+`SegmentText::segment` count along the string, and `dims::renumber` counts them again after each command, before the locks are kept, when
+a reference is deleted, added or moved past, or the string mirrored or turned about. With one of its two references gone, a lock or a text
+goes; a command that would bring another reference between a locked two is refused. A
 placed dimension's references are changed from the right-click menu's Edit Dimension References or the Modify tab's button (`dimension
 {id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. A selected wall's
 temporary length dimension (`temporary_dimension`) has a dimension-line button under its number that makes it a permanent dimension between
