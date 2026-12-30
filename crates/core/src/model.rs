@@ -3575,9 +3575,6 @@ pub struct DraftingView {
     pub name: String,
     /// The paper it stands for, 1 : `scale`; its coordinates are mm at 1 : 1.
     pub scale: f64,
-    /// Detail lines use the project's scale-independent annotation pens when set. Older views use the model pens.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub annotation_line_weights: bool,
     /// What it shows, mm in its own coordinates: its south-west and north-east corners. None: everything drawn, with a margin
     /// ([`crate::render::drafting_extent`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3593,7 +3590,10 @@ pub struct DraftingView {
 impl DraftingView {
     /// The middle of what it shows, in its own coordinates: what a canvas opens on.
     pub fn middle(&self) -> P2 {
-        self.crop.map_or(P2(0.0, 0.0), |[a, b]| (a + b) * 0.5)
+        match self.crop {
+            Some([a, b]) => (a + b) * 0.5,
+            None => P2(0.0, 0.0),
+        }
     }
 }
 

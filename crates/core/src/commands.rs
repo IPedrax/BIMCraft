@@ -3873,11 +3873,11 @@ pub static ALL: &[Command] = &[
         "drafting_view",
         ui_msg!("Drafting View"),
         &[],
-        "{id?, name?, scale?: 1–100000, crop?: [[x, y], [x, y]] | null, number?, annotation_line_weights?: bool} a drawing \
-         in its own 2D coordinates (mm at 1 : 1), showing no model. With `id`, changes it. A null crop shows everything with a margin. \
-         `annotation_line_weights` uses the project's annotation pens for detail lines at every scale (default false, model pens). \
-         Its `detail_line`, `filled_region`, `text`, `dimension`, `repeating_detail` and `detail_group` name it in `view`. `place` puts \
-         it on a sheet. `duplicate_view` copies it and its annotation. `replace_view` puts a callout in its place on a sheet. \
+        "{id?, name?, scale?: 1–100000, crop?: [[x, y], [x, y]] | null, number?} a drafting view: drawing of the project's own, in \
+         its own 2D coordinates (mm at 1 : 1), showing no model. With `id`, changes it: `name`, `scale`, `crop` (null, \
+         everything drawn with a margin) and `number`. Its annotation (`detail_line`, `filled_region`, `text`, `dimension`, \
+         `repeating_detail`, `detail_group`) names it in `view` and is in its coordinates; it goes on a sheet with `place` and \
+         prints with it. `duplicate_view` copies it and its annotation; `replace_view` puts a callout in its place on a sheet; \
          `detail_view {parent, region, drafting}` makes a mark that opens it",
         drafting_view,
     ),
@@ -6016,8 +6016,8 @@ pub static ALL: &[Command] = &[
          Manage > Line Weights: what each pen draws on paper, mm. `model` gives, whole, the model's pens 1 to 16 at each of \
          its scales (1 to 32 of them, 1 : `scale`): a view draws its walls, doors, patterns and the rest of the model in the \
          column of the scale nearest its own (by how many times finer or coarser; the finer of two as near). `annotation` \
-         gives the 16 pens that dimensions, tags, text, grids, levels and marks draw in, at any scale. Each width is 0.01 to \
-         20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
+         gives the 16 pens that dimensions, tags, text, grids, levels, marks and all a drafting view shows draw in, at any \
+         scale. Each width is 0.01 to 20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
          wider at finer scales; at 1 : 100, pen 4 is 0.18 mm and pen 10 0.35 mm). Without any, it says what they are, each \
          scale named as the project's units name it, and `own` whether the project has set them. Under a built-in technical \
          standard they are read-only: `custom_standard` makes a copy where they are the project's to change",
@@ -30043,14 +30043,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
 /// `drafting_view`: drawing of the project's own, in its own 2D coordinates, showing no model (see the catalog entry).
 fn drafting_view(s: &mut Session, p: &Value) -> R {
     let c = "drafting_view";
-    only(c, p, &["id", "name", "scale", "crop", "number", "annotation_line_weights"])?;
-    let annotation_line_weights = optional_flag(c, p, "annotation_line_weights")?;
-    let describe = |id: Id, v: &DraftingView| {
-        json!({
-            "id": id, "name": v.name, "number": v.number,
-            "scale": v.scale, "crop": v.crop, "annotation_line_weights": v.annotation_line_weights
-        })
-    };
+    only(c, p, &["id", "name", "scale", "crop", "number"])?;
     let m = &s.model;
     let scale = match p.get("scale").filter(|v| !v.is_null()) {
         None => None,
@@ -30076,17 +30069,25 @@ fn drafting_view(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("{id} isn't a drafting view")));
         };
         let was = old.scale;
-        let mut v = old.clone();
-        v.name = string(c, p, "name")?.unwrap_or(v.name);
-        v.number = string(c, p, "number")?.unwrap_or(v.number);
-        v.scale = scale.unwrap_or(v.scale);
-        v.crop = crop.unwrap_or(v.crop);
-        v.annotation_line_weights = annotation_line_weights.unwrap_or(v.annotation_line_weights);
+        let mut v = serde_json::to_value(old).map_err(|e| bad(c, e))?;
+        if let Some(n) = string(c, p, "name")? {
+            v["name"] = json!(n);
+        }
+        if let Some(n) = string(c, p, "number")? {
+            v["number"] = json!(n);
+        }
+        if let Some(n) = scale {
+            v["scale"] = json!(n);
+        }
+        if let Some(crop) = crop {
+            v["crop"] = json!(crop);
+        }
+        let v: DraftingView = serde_json::from_value(v).map_err(|e| bad(c, format!("{e}")))?;
         s.model_mut().elements.insert(id, Element::DraftingView(v.clone()));
         if (was - v.scale).abs() > 1e-9 && sheet::follows_scale(&s.model, id, v.scale) {
             sheet::follow_scale(s.model_mut(), id, v.scale);
         }
-        return Ok(describe(id, &v));
+        return Ok(json!({"id": id, "name": v.name, "scale": v.scale, "crop": v.crop, "number": v.number}));
     }
     let name = match string(c, p, "name")? {
         Some(n) => n,
@@ -30106,16 +30107,15 @@ fn drafting_view(s: &mut Session, p: &Value) -> R {
             (1..).map(|n| format!("DR-{n:02}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
         }
     };
-    let view = DraftingView {
-        name,
+    let id = s.model_mut().insert(Element::DraftingView(DraftingView {
+        name: name.clone(),
         scale: scale.unwrap_or(1.0),
-        annotation_line_weights: annotation_line_weights.unwrap_or_default(),
         crop: crop.unwrap_or(None),
-        number,
+        number: number.clone(),
         graphics: Graphics::default(),
-    };
-    let id = s.model_mut().insert(Element::DraftingView(view.clone()));
-    Ok(describe(id, &view))
+    }));
+    let scale = scale.unwrap_or(1.0);
+    Ok(json!({"id": id, "name": name, "scale": scale, "crop": crop.unwrap_or(None), "number": number}))
 }
 
 /// The box round `pts`, whose first point is `first`.
