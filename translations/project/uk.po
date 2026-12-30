@@ -1663,7 +1663,7 @@ msgstr "Профіль"
 
 #: crates/core/src/commands.rs:9669
 #: crates/core/src/commands.rs:9724
-#: crates/core/src/engine.rs:1924
+#: crates/core/src/engine.rs:1933
 msgid "Project"
 msgstr "Проєкт"
 
