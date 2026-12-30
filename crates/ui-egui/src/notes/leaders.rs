@@ -42,6 +42,16 @@ pub(crate) fn with_leader(m: &Model, id: Id, view: Id, at: P2) -> Option<Note> {
 }
 
 impl BimApp {
+    /// A preview of the note moving on its own. Translating the finished drawing would also move its targets.
+    pub(crate) fn moving_note(&self, m: &Model, by: P2) -> Option<Element> {
+        let &[id] = self.selection.as_slice() else { return None };
+        let Element::Text(n) = m.elements.get(id)? else { return None };
+        if n.leaders.is_empty() {
+            return None;
+        }
+        Some(Element::Text(Note { at: n.at + by, ..n.clone() }))
+    }
+
     pub(super) fn begin_note_action(&mut self, action: Placement) {
         self.finish_note();
         self.set_tool(crate::Tool::Text);

@@ -24055,11 +24055,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues", "html"];
     only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
-    let after = match p.get("continues") {
-        v if absent(v) => None,
-        Some(v) => Some(element_id(c, m, v)?),
-        None => None,
-    };
+    let after = p.get("continues").filter(|v| !v.is_null()).map(|v| element_id(c, m, v)).transpose()?;
     if after.is_some()
         && let Some(k) = ["text", "html", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
             .into_iter()
@@ -24096,10 +24092,8 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => crate::text::default_type(&m.text_types).cloned().ok_or_else(|| bad(c, "the project has no text type; make one first"))?,
     };
-    let leaders: Vec<crate::text::leaders::Leader> = match p.get("leaders").filter(|v| !v.is_null()) {
-        Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`leaders` takes a list of [x,y] or {end:[x,y], elbow:[x,y]}"))?,
-        None => Vec::new(),
-    };
+    let leaders: Vec<crate::text::leaders::Leader> =
+        shaped(c, p, "leaders", "a list of [x,y] or {end:[x,y], elbow:[x,y]}")?.unwrap_or_default();
     let leader_kind = match name_param(c, p, "leader_kind")? {
         None if !leaders.is_empty() => LeaderKind::TwoSegment,
         None => LeaderKind::Straight,

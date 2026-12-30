@@ -404,12 +404,13 @@ fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
 fn add_drag_and_remove_leaders_on_the_same_note() {
     use crate::notes::Handle;
 
-    let script = format!(
-        r#"{BOX}
-text {{"text": "Seal", "at": [3000, 3800], "leader": [1200, 1300], "leader_kind": "two_segment"}}"#
-    );
-    let mut h = app(&script);
+    let script = r#"drafting_view {"name":"Example","scale":100,"crop":[[0,0],[8000,6000]]}
+text {"view":"Example","text":"Seal","at":[3000,3800],"leader":[1200,1300],"leader_kind":"two_segment"}"#;
+    let mut h = app_at(script, 0.05);
+    let view = ids(&h, "drafting")[0];
     let id = ids(&h, "text")[0];
+    h.state_mut().open_sheet(Sheet::Drafting(view));
+    h.run();
     h.state_mut().selection = vec![id];
     h.run();
     let steps = h.state().session.history().len();
@@ -443,6 +444,13 @@ text {{"text": "Seal", "at": [3000, 3800], "leader": [1200, 1300], "leader_kind"
     assert_eq!(note(&h, id).leaders, [moved.leaders[1]]);
     chord(&mut h, Modifiers::COMMAND, Key::Z);
     assert_eq!(note(&h, id), moved);
+    double_click(&mut h, P2(3100.0, 3700.0));
+    assert!(h.state().note_edit.is_some());
+    typed(&mut h, "Seal both joints");
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(note(&h, id).text, "Seal both joints");
+    assert_eq!(note(&h, id).leaders, moved.leaders);
 }
 
 /// Continue in Another Note: a click places the note the rest goes in, both are written in as one text, and the caret goes over
