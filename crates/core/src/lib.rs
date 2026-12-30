@@ -413,6 +413,10 @@ mod parameter_tests;
 pub mod parameters;
 pub mod parts;
 #[cfg(test)]
+mod parts_host_tests;
+#[cfg(test)]
+mod parts_phase_tests;
+#[cfg(test)]
 mod parts_quantity_tests;
 #[cfg(test)]
 mod parts_tests;

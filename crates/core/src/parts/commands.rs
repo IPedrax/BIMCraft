@@ -61,7 +61,7 @@ pub(crate) fn part(s: &mut Session, p: &Value) -> R {
         v if absent(v) => Some(None),
         Some(v) => {
             let n = v.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| (1..=MAX_LAYERS).contains(n));
-            let what = "a layer of its host's type, counted from 1, or null for all of its host";
+            let what = "a layer of its host in the last phase, counted from 1, or null for all of its host";
             Some(Some(n.ok_or_else(|| bad(c, format!("`layer` is {what}, not {v}")))?))
         }
     };
@@ -89,7 +89,7 @@ pub(crate) fn part(s: &mut Session, p: &Value) -> R {
                 if super::unnamed(l.guid) {
                     return Err(bad(
                         c,
-                        format!("part {id}: layer {n} of {} has no `guid`; give it one with `floor_composition`", m.shown(part.host)),
+                        format!("part {id}: layer {n} of {} has no `guid`; give it one with `{kind}_composition`", m.shown(part.host)),
                     ));
                 }
                 part.source = Source::Layer(l.guid);

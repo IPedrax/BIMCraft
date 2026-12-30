@@ -284,11 +284,7 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        if self.cat == MULTI {
-            listed(self.sc).iter().any(|c| self.m.filed_under(e, c))
-        } else {
-            stands(self.m, self.sc, e, self.cat)
-        }
+        if self.cat == MULTI { listed(self.sc).iter().any(|c| self.m.filed_under(e, c)) } else { stands(self.m, self.sc, e, self.cat) }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.

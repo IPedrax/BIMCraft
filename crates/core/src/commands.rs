@@ -7558,10 +7558,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Create Parts"),
         &[],
         "{ids: [id, …] | id} takes walls, floors, roofs, ceilings and components apart into parts: a \
-         part for each layer of the element's type that has some thickness (a wall's from its exterior side in, the others' \
-         from the top down), or one part of all of it where its type has no layers, or it is a component. A part is an element \
+         part for each layer with thickness in the project's last phase (a wall's from its exterior side in, the others' \
+         from the top down), or one part of all of it where it has no layers, or it is a component. A part is an element \
          of its own (category `part`) that holds what it is of and no shape: it is its layer of its host as the host stands, so \
-         it follows the host when that moves, stretches, takes a door or has its type's layers changed, and says so \
+         it follows the host when that moves, stretches, takes a door or changes layers, and says so \
          (`conflict`) once it can't. The host stays what it is, and views draw it as before. An element that has some of its \
          parts gets those it lacks; refused when none of the elements lacks any, for a curtain wall, for a member of a group, and \
          where a part of all of an element stands in its layers' place. Deleting an element deletes its parts; copying one \
@@ -7575,7 +7575,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{id | ids: [id, …], material?: name | null, excluded?: true | false, layer?: n | null} says of parts what they are: `material`, \
          one of the library's in place of the layer's (null, the layer's again); `excluded`, left out of what schedules count \
-         (false puts it back). `layer` says which layer of its host's type it is, counted from 1 (null, all of its host): what \
+         (false puts it back). `layer` says which layer of its host in the last phase, counted from 1 (null, all of its host): what \
          puts right a part in conflict after its host's type changed, keeping what was said of it. \
          Other values go in project parameters for parts (`parameter`, category part). With one `id` returns the part as `parts` \
          lists it, else `modified`; with nothing to change, the same without changing anything",
@@ -7587,7 +7587,7 @@ pub static ALL: &[Command] = &[
         "{host?: id, ids?: [id, …], conflicts?: true, limit?, offset?} the project's parts, or those of element `host`, or \
          those in `ids`; with `conflicts`, only those that can't be worked out from their host as it stands. Each with what it \
          holds (`host`, `source`, `excluded`, `params`) and what it is now: `host_category`, `host_type`, `level`, \
-         `layer` (its place in its host's type, from 1) and its `function`, `material` (its own, else its layer's; \
+         `layer` (its place on the host in the last phase, from 1) and its `function`, `material` (its own, else its layer's; \
          `own_material` says which), `thickness` (mm), `area_m2` (the net area of the face it shows, openings, holes and shafts \
          out of it: a wall's layer inside the structure on the wall's interior face, any other on its exterior one, a ceiling's \
          layer under its structure on its underside, a floor's, a roof's or another ceiling's on its top; none for a \
@@ -20726,6 +20726,18 @@ fn floor(s: &mut Session, p: &Value) -> R {
     Ok(reply)
 }
 
+/// Applying unchanged layers keeps the inherited composition. Assigning a missing GUID is an
+/// edit in its own right so a part can follow that layer without changing its material or size.
+fn same_composition_layer(given: &Layer, current: &Layer) -> bool {
+    given.function == current.function
+        && given.material == current.material
+        && given.thickness == current.thickness
+        && given.variable == current.variable
+        && given.framed == current.framed
+        && given.demolished == current.demolished
+        && (crate::parts::unnamed(given.guid) || !crate::parts::unnamed(current.guid))
+}
+
 /// `wall_composition`: a wall instance's build-up in one phase, as `floor_composition` is a
 /// floor's. Reading answers the composition in force there; writing stores the complete
 /// snapshot for that phase — finishes as the project decides, the structure adjustable
@@ -20768,16 +20780,8 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
         }
         // Applying what already stands there writes no snapshot: a wall that inherits its
         // type keeps inheriting it, and an unchanged snapshot stays the one it was.
-        let same_layer = |a: &Layer, b: &Layer| {
-            a.function == b.function
-                && a.material == b.material
-                && a.thickness == b.thickness
-                && a.variable == b.variable
-                && a.framed == b.framed
-                && a.demolished == b.demolished
-        };
         let seeded = current.seeded_layers(&s.model.phases, &phase, &wall_type);
-        let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b));
+        let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b));
         if unchanged {
             return wall_composition_reply(s, id, &phase);
         }
@@ -20888,14 +20892,6 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         };
         // Applying what already stands there writes no snapshot: a floor that inherits its
         // type keeps inheriting it, and an unchanged snapshot stays the one it was.
-        let same_layer = |a: &Layer, b: &Layer| {
-            a.function == b.function
-                && a.material == b.material
-                && a.thickness == b.thickness
-                && a.variable == b.variable
-                && a.framed == b.framed
-                && a.demolished == b.demolished
-        };
         let seeded = {
             let floor_type =
                 s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
@@ -20903,7 +20899,7 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         };
         let standing_top = s.model.floor_top_offset_at(current, Some(&phase));
         let unchanged = layers.len() == seeded.len()
-            && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
+            && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b))
             && top_offset.is_none_or(|top| top == standing_top);
         if unchanged {
             return floor_composition_reply(s, id, &phase);
@@ -21168,20 +21164,12 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
             None => standing.and_then(|x| x.grid),
         };
         // Applying what already stands there writes no snapshot.
-        let same_layer = |a: &Layer, b: &Layer| {
-            a.function == b.function
-                && a.material == b.material
-                && a.thickness == b.thickness
-                && a.variable == b.variable
-                && a.framed == b.framed
-                && a.demolished == b.demolished
-        };
         let seeded = {
             let ty = s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
             current.seeded_layers(&s.model.phases, &phase, ty)
         };
         let unchanged = layers.len() == seeded.len()
-            && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
+            && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b))
             && bottom_offset == standing.and_then(|x| x.bottom_offset)
             && grid == standing.and_then(|x| x.grid);
         // A composition standing in a phase after the one the ceiling itself is marked

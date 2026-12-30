@@ -1,6 +1,7 @@
 //! What a part is now, worked out from its host as the host stands: its layer, what it is made of, how thick it is, its solid
 //! and what that measures, and whether its recipe still applies. Nothing here is stored, so nothing here goes stale.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
@@ -17,6 +18,15 @@ use crate::walls::{self, Axis, Plane};
 /// A part less than this, mm³, is nothing.
 const NOTHING: f64 = 1.0;
 
+/// Keep a reference to a stored layer, or move the selected layer out of an inherited composition
+/// when earlier demolition has left only part of the snapshot standing.
+fn selected(layers: Cow<'_, [Layer]>, k: usize) -> Cow<'_, Layer> {
+    match layers {
+        Cow::Borrowed(layers) => Cow::Borrowed(&layers[k]),
+        Cow::Owned(mut layers) => Cow::Owned(layers.swap_remove(k)),
+    }
+}
+
 impl Model {
     /// The parts of element `host`, in order of id.
     pub fn parts_of(&self, host: impl Key) -> Vec<Id> {
@@ -27,9 +37,9 @@ impl Model {
         ids
     }
 
-    /// The layer part `p` is of, in its host's type as it is now: its place there, counting from zero, and the layer. None
-    /// for a part of all of its host. An error, which says what to fix, when the host's type has no such layer.
-    pub fn part_layer(&self, p: &BuildingPart) -> Result<Option<(usize, &Layer)>, String> {
+    /// The layer part `p` is of, in its host's last-phase composition: its place there, counting from zero, and the layer. None
+    /// for a part of all of its host. An error, which says what to fix, when the host has no such layer.
+    pub fn part_layer(&self, p: &BuildingPart) -> Result<Option<(usize, Cow<'_, Layer>)>, String> {
         let host = self.elements.get(p.host).ok_or("the element it is a part of is gone: delete it")?;
         let Source::Layer(guid) = p.source else { return Ok(None) };
         let kind = host.category();
@@ -39,17 +49,19 @@ impl Model {
                 "it is a layer, and {who} has no layers: make it all of the {kind} (`part` with `layer: null`), or delete it"
             ));
         };
-        if let Some(found) = layers.iter().enumerate().find(|(_, l)| l.guid == guid) {
-            return Ok(Some(found));
+        if let Some(k) = layers.iter().position(|l| l.guid == guid) {
+            return Ok(Some((k, selected(layers, k))));
         }
-        // A floor's own from a phase on, which its type hasn't.
-        if let Element::Floor(f) = host
-            && let Some(own) = self.floor_snapshot_at(f, None)
-        {
+        let phase = match host {
+            Element::Floor(f) => self.floor_snapshot_at(f, None).map(|c| &c.phase),
+            Element::Wall(w) => self.wall_snapshot_at(w, None).map(|c| &c.phase),
+            Element::Ceiling(c) => self.ceiling_snapshot_at(c, None).map(|c| &c.phase),
+            _ => None,
+        };
+        if let Some(phase) = phase {
             return Err(format!(
-                "{who} has layers of its own from phase `{}` on, and none is the one it was made of: say which it is now (`part` with \
-                 `layer`, null for all of the {kind}), or delete it",
-                own.phase
+                "{who} has layers of its own from phase `{phase}` on, and none is the one it was made of: say which it is now (`part` with \
+                 `layer`, null for all of the {kind}), or delete it"
             ));
         }
         // What to do keeps what was said of it: it is told which layer it is now.
@@ -65,25 +77,33 @@ impl Model {
     }
 
     /// What part `p` is made of: its own material, else its layer's; for a part of all of its host, the material of its
-    /// type's first structure layer with one, else of its thickest with one. None where none is said.
-    pub fn part_material<'a>(&'a self, p: &'a BuildingPart) -> Option<&'a str> {
+    /// first structure layer with one, else of its thickest with one. None where none is said.
+    pub fn part_material<'a>(&'a self, p: &'a BuildingPart) -> Option<Cow<'a, str>> {
         if let Some(own) = p.material.as_deref() {
-            return Some(own);
+            return Some(Cow::Borrowed(own));
         }
-        let named = |l: &&Layer| !l.material.trim().is_empty();
         let layer = match self.part_layer(p).ok()? {
-            Some((_, l)) => Some(l).filter(named),
+            Some((_, l)) => l,
             None => {
                 let (_, _, layers) = layers_of(self, self.elements.get(p.host)?)?;
-                let structure = layers.iter().filter(named).find(|l| l.function == Function::Structure);
-                structure.or_else(|| layers.iter().filter(named).max_by(|a, b| a.thickness.total_cmp(&b.thickness)))
+                let named = || layers.iter().enumerate().filter(|(_, l)| !l.material.trim().is_empty());
+                let (k, _) = named()
+                    .find(|(_, l)| l.function == Function::Structure)
+                    .or_else(|| named().max_by(|(_, a), (_, b)| a.thickness.total_cmp(&b.thickness)))?;
+                selected(layers, k)
             }
         };
-        layer.map(|l| l.material.as_str())
+        if layer.material.trim().is_empty() {
+            return None;
+        }
+        Some(match layer {
+            Cow::Borrowed(l) => Cow::Borrowed(&l.material),
+            Cow::Owned(l) => Cow::Owned(l.material),
+        })
     }
 
-    /// How thick part `p` is, mm: its layer, or all of its host as its type says. None for a component's, and for a part of
-    /// a layer its host's type hasn't.
+    /// How thick part `p` is, mm: its layer, or all of its host in the last phase. None for a component's, and for a part of
+    /// a layer its host no longer has.
     pub fn part_thickness(&self, p: &BuildingPart) -> Option<f64> {
         if let Some((_, l)) = self.part_layer(p).ok()? {
             return Some(l.thickness);
@@ -91,9 +111,12 @@ impl Model {
         let t = &self.types;
         match self.elements.get(p.host)? {
             Element::Wall(w) => Some(self.thickness(w)),
+            Element::Floor(f) if self.floor_snapshot_at(f, None).is_some() => {
+                Some(self.floor_layers_at(f, None).iter().map(|l| l.thickness).sum())
+            }
             Element::Floor(f) => t.floor.get(&f.type_name).map(|x| x.thickness),
             Element::Roof(r) => t.roof.get(&r.type_name).map(|x| x.thickness),
-            Element::Ceiling(c) => t.ceiling.get(&c.type_name).map(|x| x.thickness),
+            Element::Ceiling(c) => Some(self.ceiling_thickness(c)),
             _ => None,
         }
     }
@@ -118,7 +141,7 @@ impl Model {
                 return None;
             }
         }
-        let x = self.materials.get(self.part_material(p)?)?;
+        let x = self.materials.get(self.part_material(p)?.as_ref())?;
         let kg = Mass { density: x.density, per_area: x.mass_per_m2 }.weigh(area.map(|a| a / 1e6), volume / 1e9);
         (kg > 0.0).then_some(kg)
     }
@@ -155,7 +178,7 @@ impl Model {
     /// every opening is its rectangle, as in the wall's own solid.
     fn part_of_wall(&self, id: Id, w: &Wall, k: Option<usize>) -> Result<Vec<Piece>, String> {
         let axis = Axis::of(w);
-        let inside = k.is_some_and(|k| interior(self.type_layers("wall", &w.type_name), k));
+        let inside = k.is_some_and(|k| interior(&self.wall_layers_at(w, None), k));
         // Its exterior side is to its left, and leans down as the wall leans over it.
         let (sin, cos) = w.slant.clamp(-walls::MAX_SLANT, walls::MAX_SLANT).to_radians().sin_cos();
         let way = |q: P2| {
@@ -184,14 +207,17 @@ impl Model {
         let between = walls::between_voids(self, id, &voids);
         let made = |voided: bool| -> Result<Vec<Piece>, String> {
             if walls::slant::lofted(self, id, None) {
-                let whole =
-                    if voided { walls::slant::pieces_apart(self, id, None, &between) } else { walls::slant::pieces_rect(self, id, None) };
+                let whole = if voided {
+                    walls::slant::pieces_apart_in_phase(self, id, None, &between, None)
+                } else {
+                    walls::slant::pieces_rect_in_phase(self, id, None, None)
+                };
                 let mut meter = crate::csg::Meter::default();
                 let mut out = Vec::with_capacity(whole.len());
                 for mut tris in whole {
                     if let Some(k) = k {
                         let (lo, hi) = view3d::tri_box(&tris);
-                        let Some(slab) = walls::slant::layer_slab(self, id, k, [lo, hi]) else { continue };
+                        let Some(slab) = walls::slant::layer_slab_in_phase(self, id, k, [lo, hi], None) else { continue };
                         tris = solid::within(&tris, &slab, &mut meter)
                             .map_err(|e| format!("wall {id} leans, or joins one that does, and can't be cut into its layers: {e}"))?;
                     }
@@ -199,7 +225,11 @@ impl Model {
                 }
                 return Ok(out);
             }
-            let prisms = if voided { walls::prisms_apart(self, id, None, &between) } else { walls::prisms_rect_in(self, id, None) };
+            let prisms = if voided {
+                walls::prisms_apart_in_phase(self, id, None, &between, None)
+            } else {
+                walls::prisms_rect_in_phase(self, id, None, None)
+            };
             Ok(prisms
                 .into_iter()
                 .filter_map(|x| {
@@ -236,7 +266,8 @@ impl Model {
             Element::Ceiling(c) => (self.ceiling_prisms(c), None),
             _ => return Vec::new(),
         };
-        let layers = layers_of(self, e).map_or(&[][..], |(_, _, l)| l);
+        let layers = layers_of(self, e).map(|(_, _, l)| l).unwrap_or_default();
+        let layers = layers.as_ref();
         // A ceiling's finish under its structure is measured as it is seen, from below.
         let underside = matches!(e, Element::Ceiling(_)) && k.is_some_and(|k| interior(layers, k));
         let ceiling_total = matches!(e, Element::Ceiling(c) if c.sloped()).then(|| layers.iter().map(|l| l.thickness).sum());
@@ -349,7 +380,7 @@ impl Model {
 }
 
 /// What a listing shows of part `p`, element `e`, beside its own fields (`element_json`): the level it stands on, its host's
-/// category and type, its layer's place in the type (from 1) and what the layer does, what it is made of, how thick it is,
+/// category and type, its layer's place in the last phase (from 1) and what the layer does, what it is made of, how thick it is,
 /// its net area, net volume and mass or, when it is in conflict, why. A part's values are read from these by name (`schedule::fields` of `part`): by a schedule, a filter and Filter on a
 /// selection.
 pub(crate) fn json(m: &Model, e: &Element, p: &BuildingPart, extra: &mut Map<String, Value>) {
@@ -407,7 +438,7 @@ pub(crate) fn settle_layers(to: &mut Model, from: &Model, made: &BTreeMap<Id, Id
         if new.iter().any(|l| l.guid == guid) {
             continue;
         }
-        let same = same_layers(old, new).into_iter().find(|(i, _)| old.get(*i).is_some_and(|l| l.guid == guid));
+        let same = same_layers(&old, &new).into_iter().find(|(i, _)| old.get(*i).is_some_and(|l| l.guid == guid));
         let Some(layer) = same.and_then(|(_, j)| new.get(j)) else { continue };
         let source = Source::Layer(layer.guid);
         let has = to.parts_of(p.host).into_iter().any(|id| matches!(to.elements.get(id), Some(Element::Part(o)) if o.source == source));

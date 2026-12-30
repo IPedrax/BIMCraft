@@ -11107,7 +11107,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:31212
+#: crates/core/src/commands.rs:31200
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -11240,7 +11240,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć niezależność górnych i dolnych końców ścian oraz słupów"
 
-#: crates/core/src/commands.rs:30804
+#: crates/core/src/commands.rs:30792
 #: crates/ui-egui/src/draw.rs:959
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11833,7 +11833,7 @@ msgid "Done."
 msgstr "Gotowe."
 
 #: crates/core/src/commands.rs:819
-#: crates/core/src/commands.rs:25479
+#: crates/core/src/commands.rs:25467
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
@@ -11995,7 +11995,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30875
+#: crates/core/src/commands.rs:30863
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Rysowanie"
@@ -16598,9 +16598,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:25343
-#: crates/core/src/commands.rs:25368
-#: crates/core/src/commands.rs:25371
+#: crates/core/src/commands.rs:25331
+#: crates/core/src/commands.rs:25356
+#: crates/core/src/commands.rs:25359
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16622,7 +16622,7 @@ msgid "Graphic Overrides"
 msgstr "Nadpisania graficzne"
 
 #: crates/core/src/commands.rs:3353
-#: crates/core/src/commands.rs:25480
+#: crates/core/src/commands.rs:25468
 #: crates/ui-egui/src/browser.rs:2577
 #: crates/ui-egui/src/lib.rs:9322
 #: crates/ui-egui/src/schedgrid/ribbon.rs:88
@@ -41950,7 +41950,7 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:31837
+#: crates/core/src/commands.rs:31825
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
@@ -43842,7 +43842,7 @@ msgid "Winders:"
 msgstr "Stopnie zabiegowe:"
 
 #: crates/core/src/commands.rs:838
-#: crates/core/src/commands.rs:25479
+#: crates/core/src/commands.rs:25467
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 #: crates/ui-egui/src/curtain.rs:719

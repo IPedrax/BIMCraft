@@ -5183,7 +5183,7 @@ fn layers_of_omitting_inner(
         Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis }
             if matches!(m.elements.get(owner), Some(Element::Ceiling(_))) =>
         {
-            ceiling_layers(&ring, bottom, top, layers, total)
+            ceiling_layers(&ring, bottom, top, &layers, total)
                 .into_iter()
                 .map(|(k, ring, bottom, top)| {
                     let l = &layers[k];

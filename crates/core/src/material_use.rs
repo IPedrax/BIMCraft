@@ -34,7 +34,7 @@ pub fn of(m: &Model, ids: &[Id]) -> BTreeMap<String, Used> {
             if members.is_empty() { vec![(id, e)] } else { members.iter().filter_map(|x| Some((*x, m.elements.get(*x)?))).collect() };
         for (_, e) in whole {
             if let Element::Part(p) = e {
-                if let Some(name) = m.part_material(p).filter(|n| m.materials.contains_key(*n)) {
+                if let Some(name) = m.part_material(p).filter(|n| m.materials.contains_key(n.as_ref())) {
                     let used = out.entry(name.to_string()).or_default();
                     used.elements.insert(id);
                     if p.material.is_none()

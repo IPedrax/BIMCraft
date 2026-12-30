@@ -1,13 +1,12 @@
 # Parts of building elements
 
-Read when touching `crates/core/src/parts.rs`, `parts/*.rs`, or the `create_parts`, `part` and `parts` commands. Tests:
-`parts_tests.rs` (the element, what goes with what, the file, its values by name) and `parts_quantity_tests.rs` (solids,
-quantities, the commands).
+See `crates/core/src/parts.rs`, `parts/*.rs` and the `create_parts`, `part` and `parts` commands.
+Tests cover the element and its relationships in `parts_tests.rs`, quantities in `parts_quantity_tests.rs`,
+changes of composition in `parts_phase_tests.rs` and host eligibility and family cuts in `parts_host_tests.rs`.
 
-A wall, a floor, a roof, a ceiling or a component can be taken apart into parts: elements of their own, one for each layer of
-its type, or one for all of it where its type has no layers. Each says what it is made of. It is for the recording of historic
-buildings, where a wall is its plasters and its masonry, each described and measured on its own. The host stays the element it
-was: its type, joins, openings and drawings don't change, and no view draws a part.
+A wall, floor, roof or ceiling can have a part for each layer with thickness. A host without layers and a component
+each get a single part. For example, a surveyor can record and measure a historic wall's plaster and masonry separately.
+The original wall keeps its type, joins, openings and drawings. Views still draw the host alone.
 
 ## What a part holds
 
@@ -15,7 +14,7 @@ was: its type, joins, openings and drawings don't change, and no view draws a pa
 (`Source::Layer` with the layer's GUID, or `Source::Whole`), a `material` where it isn't its layer's, `excluded`, and its
 project parameters (`params`; `part` is one of `PARAMETER_CATEGORIES`). Never a shape: everything else is worked out from the
 host as it stands, each time it is asked for (`parts/state.rs`), so nothing stored goes stale when the host moves, is
-stretched, takes a door or has its type's layers changed.
+stretched, takes a door or has its layers changed.
 
 What a survey says of a part (its period, its state, the work to do) goes in project parameters of parts.
 
@@ -36,7 +35,8 @@ an element into its layers (`view3d::layered_with_at`, which the tests hold it t
   Over a variable layer, the layers above follow a shaped top and those below its level underside. At a two-cut eave,
   roof layers stop at the eave cut. A sloped ceiling's layers follow its underside up to the actual top of each piece,
   including where two slopes meet at different pitches.
-- **A component's part** is its family's forms.
+- **A component's part** measures its family's solid after cuts. Voids of a nested family cut their direct host
+  when the nested entry has `cut_host` enabled.
 - What cuts the host's own solid cuts the part: a door's or a window's family's voids, those of a component on a face, a wall's
   reveals, Cut Geometry and Join Geometry, and not a shaft the floor leaves uncut (`Floor::shaft_exclusions`). Where they can't be cut (too many faces), an opening is its rectangle and a slab stays uncut, as
   in the host's own solid.
@@ -57,7 +57,7 @@ don't take off Join Geometry, a wall's reveals or the void of a family that cuts
 
 A part that can't be worked out any more is **in conflict**: it stays, with what was said of it, `Model::check` passes, and
 `Model::part_quantities` (`conflict` in a listing, `Conflict` in a schedule) says why and what to do. It has no area, volume
-or mass. The cases: the host's type has no layer of that GUID (another type, or a layer taken out), the layer has no
+or mass. The cases: the host has no layer of that GUID (another type, or a layer taken out), the layer has no
 thickness, the wall became a curtain wall, nothing is left of the solid, or it is all of an element that has parts of its
 layers too, which would be counted twice (an excluded part isn't counted, so it is no such case).
 
@@ -66,11 +66,21 @@ material, wherever it stands, and else the one at its place. So a coat added, a 
 leaves the other layers' parts theirs. A layer changed for another at its place can't be told from one that was edited: it
 keeps the GUID, so the part stays with what was said of it and in no conflict; clear it with `part` where it is another
 layer. A layer given with its `guid` is that one. `part {id, layer: n}` says which
-layer of the present type it is, and keeps what was said of it.
+layer of the current composition it is, and keeps what was said of it.
 
-A floor whose layers change by phase (`Floor::compositions`) is measured as it stands in the project's last phase, as takeoffs
-are, and its parts are of the layers it has then. Those are told by their GUIDs too: layers given to `floor_composition` without
-a `guid` can't have parts, and a part of a layer that isn't among them is in conflict.
+## Changes by phase
+
+Parts use the layers of walls, floors and ceilings in the project's last phase, including changes to the order,
+thickness and materials of individual layers. The type supplies the layers until an instance composition applies.
+The composition also determines which face of a wall layer is inside and where a ceiling's underside lies.
+
+A layer marked `demolished` still has its full geometry in the phase of demolition. Parts measure it there for the
+survey, while material takeoffs omit it. In a later phase that inherits the composition, the layer is gone.
+Its part keeps its survey data and reports a conflict without area, volume or mass.
+
+Supply a stable `guid` for each layer in `wall_composition`, `floor_composition` and `ceiling_composition`.
+Reusing the GUID keeps the same part when the layer changes position. If a layer lacks a GUID, submit the
+composition again with the missing GUID before creating or reassigning parts.
 
 ## What goes with what
 
@@ -101,9 +111,10 @@ from before holds none and needs no conversion.
 ## Limits
 
 - IFC export writes the whole host.
+- Structural columns and beams cannot have parts. This includes finishes applied to their sides with `member_composition`.
 - Parts measure their host before [material priorities](material-priorities.md) resolve overlaps between elements.
   With priority-based intersections enabled, two hosts' parts can count the same volume.
 - A layer is solid through its thickness: the studs of a framed structure layer, a wall's sweeps and a roof's fascias are in no
-  part. A shape an element was imported with is not used; its type's layers are.
+  part. The layer geometry comes from the current composition even when the element has an imported shape.
 - A component's forms that overlap are counted twice, and one that isn't closed has no true volume.
 - Each listing and schedule works every part out again.

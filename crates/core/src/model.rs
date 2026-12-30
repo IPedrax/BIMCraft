@@ -22456,9 +22456,15 @@ impl Model {
         self.derived.lookup(&self.elements)
     }
 
-    /// The tile index of its walls and runs, kept with it until its elements or its types change.
+    /// The tile index of its walls and runs, kept until the elements, types or phase order change.
     pub(crate) fn wall_index(&self) -> Arc<walls::Index> {
-        let index = self.derived.index(&self.elements, &self.types, || walls::Index::new(self), |parent, ids| parent.updated(self, ids));
+        let index = self.derived.index(
+            &self.elements,
+            &self.types,
+            &self.phases,
+            || walls::Index::new(self),
+            |parent, ids| parent.updated(self, ids),
+        );
         // Its twin, which tests hold it to: the index made of every element.
         #[cfg(test)]
         index.hold(self);

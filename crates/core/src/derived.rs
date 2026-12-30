@@ -760,8 +760,8 @@ pub struct Derived {
     shafts: Mutex<Option<KeptShafts>>,
     /// The surfaces stormwater is followed over ([`crate::site::flow::Net`]), by what they are made of.
     flows: Mutex<Option<KeptFlows>>,
-    /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
-    /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
+    /// The walls' and runs' tile index ([`crate::walls::Index`]), with the elements, types and project phases
+    /// that determine its geometry. A phase change alone can remove a demolished finish from the final wall.
     index: Mutex<Option<KeptIndex>>,
     /// The index of the model this was copied from, taken to bring up to date when this one's is first asked for.
     parent_index: Mutex<Option<KeptIndex>>,
@@ -1064,7 +1064,7 @@ type KeptBox = (
 type KeptGround = (Vec<(Id, crate::ids::Revision)>, Arc<crate::site::ground::Ground>);
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
-type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
+type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<[String]>, Arc<crate::walls::Index>);
 type KeptWater = (
     u64,
     u64,
@@ -1223,31 +1223,34 @@ impl Derived {
         Ok(made)
     }
 
-    /// The tile index of the walls and runs of `elements` with `types`, kept until either changes: the index of the model
-    /// this was copied from brought up to date by `update` with what changed, when it was made with the same types; else
-    /// made by `make`.
+    /// Reuse a wall index only while the project phases and types still match. Appending a phase
+    /// can change the effective wall layers without touching the wall or its type.
     pub(crate) fn index(
         &self,
         elements: &Elements,
         types: &crate::shared::Shared<crate::model::Types>,
+        phases: &[String],
         make: impl FnOnce() -> crate::walls::Index,
         update: impl FnOnce(&crate::walls::Index, &BTreeSet<Id>) -> crate::walls::Index,
     ) -> Arc<crate::walls::Index> {
         let (token, version) = elements.state();
         // Made under the lock: threads drawing a plan side by side ask at once, and each made one of every element.
         let Ok(mut now) = self.index.lock() else { return Arc::new(make()) };
-        if let Some((t, v, of, index)) = now.as_ref()
+        if let Some((t, v, of, order, index)) = now.as_ref()
             && (*t, *v) == (token, version)
             && of.is_of(types)
+            && order.as_ref() == phases
         {
             return Arc::clone(index);
         }
         let parent = self.parent_index.lock().ok().and_then(|mut p| p.take());
         let made = match (parent, elements.touched()) {
-            (Some((t, v, of, parent)), Some(ids)) if (t, v) == elements.base() && of.is_of(types) => Arc::new(update(&parent, &ids)),
+            (Some((t, v, of, order, parent)), Some(ids)) if (t, v) == elements.base() && of.is_of(types) && order.as_ref() == phases => {
+                Arc::new(update(&parent, &ids))
+            }
             _ => Arc::new(make()),
         };
-        *now = Some((token, version, types.identity(), Arc::clone(&made)));
+        *now = Some((token, version, types.identity(), Arc::from(phases), Arc::clone(&made)));
         made
     }
 

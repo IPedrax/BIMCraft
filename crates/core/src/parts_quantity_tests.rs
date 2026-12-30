@@ -70,7 +70,7 @@ fn all_near(got: &[(f64, f64)], want: &[(f64, f64)]) {
 }
 
 /// The volume the 3D view draws of each layer of `host`, m³: its solids split into their layers.
-fn drawn(m: &Model, host: Id) -> BTreeMap<usize, f64> {
+pub(crate) fn drawn(m: &Model, host: Id) -> BTreeMap<usize, f64> {
     let mut out = BTreeMap::new();
     for s in crate::view3d::solids(m).into_iter().filter(|s| s.owner() == host) {
         for (piece, k) in crate::view3d::layered_with_at(m, s, None) {
@@ -113,7 +113,7 @@ fn a_walls_part_is_its_layer_between_the_layers_faces() {
     assert_eq!(extent(&solid), ([0.0, -250.0, 0.0], [4000.0, 250.0, 3000.0]));
     assert!(near(volume, 12e6 * 500.0) && near(area, 12e6));
     let all = BuildingPart::new(m.guid(wall), Source::Whole);
-    assert_eq!((m.part_thickness(&all), m.part_material(&all)), (Some(500.0), Some("Rubble Masonry")));
+    assert_eq!((m.part_thickness(&all), m.part_material(&all).as_deref()), (Some(500.0), Some("Rubble Masonry")));
     assert!(m.part_conflict(&all).is_some_and(|c| c.contains("would be counted twice with them")));
 }
 
@@ -359,7 +359,7 @@ fn a_window_whose_family_has_its_own_void_is_out_of_the_parts() {
 }
 
 /// A family that is only a void, 500 square and `depth` into the face it is on.
-fn niche(s: &mut Session, depth: f64) {
+pub(crate) fn niche(s: &mut Session, depth: f64) {
     run(
         s,
         "family",
@@ -741,6 +741,12 @@ fn a_floors_parts_are_of_the_layers_it_has_in_the_projects_last_phase() {
     run(&mut s, "delete", json!({"ids": ids}));
     let e = fails(&mut s, "create_parts", json!({"id": floor}));
     assert!(e.contains("have no `guid`") && e.contains("floor_composition"), "{e}");
+    // Supplying only the missing GUID must repair the snapshot without disturbing its dimensions.
+    let mut repaired = bare;
+    repaired[0]["guid"] = json!(was);
+    run(&mut s, "floor_composition", json!({"id": floor, "phase": phase, "layers": repaired}));
+    all_near(&taken_apart(&mut s, floor), &[(12.0, 2.16)]);
+    assert_eq!(s.model.part_thickness(&BuildingPart::new(s.model.guid(floor), Source::Whole)), Some(180.0));
 }
 
 #[test]
@@ -784,7 +790,7 @@ fn part_refuses_what_a_part_cant_be() {
         (json!({"id": id, "excluded": "yes"}), "`excluded` must be true or false".into()),
         (json!({"id": id, "layer": 2.5}), "or null for all of its host, not 2.5".into()),
         (json!({"id": id, "layer": "2"}), "or null for all of its host, not \"2\"".into()),
-        (json!({"id": id, "layer": 0}), "`layer` is a layer of its host's type, counted from 1".into()),
+        (json!({"id": id, "layer": 0}), "`layer` is a layer of its host in the last phase, counted from 1".into()),
         (json!({"id": id, "layer": 4}), "wall type `Historic - 500mm` has 3 layers, not a layer 4".into()),
         (json!({"id": id, "layer": 2}), format!("part {id}: part {} is that of wall {wall} too", ids[1])),
     ] {

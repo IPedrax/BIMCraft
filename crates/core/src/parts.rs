@@ -1,10 +1,10 @@
 //! Parts of building elements, a wall, a floor, a roof, a ceiling or a component taken apart into pieces
-//! that are elements of their own, one for each layer of its type (or one for all of it), each with what it is made of.
+//! that are elements of their own, one for each layer in the last phase (or one for all of it), each with what it is made of.
 //! For the recording of historic buildings, where a wall is its plaster and its masonry, and each is described and measured on
 //! its own.
 //!
 //! A part holds a recipe, never a shape: the element it is a part of (its `host`, by GUID) and what of it (`source`: a layer
-//! of its type, by the layer's GUID, or all of it). Everything else is worked out from the host as it stands, each time it
+//! by its GUID, or all of it). Everything else is worked out from the host as it stands, each time it
 //! is asked for, so nothing stored goes stale when the host or its type changes. When the recipe no longer applies (the host's
 //! type was swapped, or lost the layer), the part is in conflict ([`Model::part_quantities`]): it stays in the model with what
 //! was said of it, and says what to fix.
@@ -29,7 +29,7 @@ pub enum Source {
     /// All of it: a host whose type has no layers, or a component.
     #[default]
     Whole,
-    /// One layer of its type, by the layer's GUID (`Layer::guid`): the part follows the layer's thickness, material and place.
+    /// One layer by its GUID (`Layer::guid`): the part follows the layer's thickness, material and place.
     Layer(Guid),
 }
 
@@ -86,7 +86,7 @@ pub fn refusal(m: &Model, id: Id) -> Option<String> {
     }
 }
 
-/// The parts element `host` has, and those it lacks: one for each layer of its type that has some thickness, or one of all of
+/// The parts element `host` has, and those it lacks: one for each layer in the last phase that has some thickness, or one of all of
 /// it where its type has no layers, or it is a component. An error for an element that has none to make, or that has a part of
 /// all of it, not excluded, where its layers' would stand.
 pub fn missing(m: &Model, host: Id) -> Result<(Vec<Id>, Vec<BuildingPart>), String> {
@@ -98,10 +98,10 @@ pub fn missing(m: &Model, host: Id) -> Result<(Vec<Id>, Vec<BuildingPart>), Stri
         return Err(format!("wall {host} is a curtain wall: its panels and mullions are drawn, and it has no layers to be parts of"));
     }
     let guid = m.guid(host);
-    let layers = layers_of(m, e).map_or(&[][..], |(_, _, l)| l);
+    let layers = layers_of(m, e).map(|(_, _, l)| l).unwrap_or_default();
     if layers.iter().any(|l| l.thickness > 0.0 && unnamed(l.guid)) {
         return Err(format!(
-            "{} {host}'s own layers have no `guid`, by which a part follows its layer: give each one with `floor_composition`",
+            "{0} {host}'s own layers have no `guid`, by which a part follows its layer: give each one with `{0}_composition`",
             e.category()
         ));
     }
@@ -123,7 +123,7 @@ pub fn missing(m: &Model, host: Id) -> Result<(Vec<Id>, Vec<BuildingPart>), Stri
     Ok((has, wanted))
 }
 
-/// Whether `guid` tells no layer from another: a floor's own layers of a phase may have been given without.
+/// Whether `guid` tells no layer from another: a host's own layers of a phase may have been given without.
 pub(crate) fn unnamed(guid: Guid) -> bool {
     guid.is_nil() || guid.pending().is_some()
 }

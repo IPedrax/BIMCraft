@@ -845,7 +845,7 @@ fn a_parts_values_are_fields_read_by_name_as_any_elements() {
 fn rules_pick_parts_by_their_values() {
     let (mut s, wall, ids, whole) = surveyed();
     let parts = ["part".to_string()];
-    let rule = |field: &str, op: Op, value: Value| Filter { field: field.into(), op, value, group: 0 };
+    let rule = |field: &str, op: Op, value: Value| Filter { field: field.into(), op, value, ..Filter::default() };
     let picked = |m: &Model, rules: &[Filter]| -> Vec<Id> { schedule::picks(m, &parts, rules).into_iter().collect() };
     let m = &s.model;
     assert_eq!(picked(m, &[]), [ids[0], ids[1], ids[2], whole]);
@@ -905,7 +905,7 @@ fn filter_on_a_selection_groups_parts_by_their_values_and_a_part_reads_its_hosts
     let picked = schedule::picks(
         &s.model,
         &["part".to_string()],
-        &[Filter { field: "Surveyed By".into(), op: Op::HasValue, value: Value::Null, group: 0 }],
+        &[Filter { field: "Surveyed By".into(), op: Op::HasValue, value: Value::Null, ..Filter::default() }],
     );
     assert_eq!(picked.into_iter().collect::<Vec<_>>(), [ids[1]]);
 }
