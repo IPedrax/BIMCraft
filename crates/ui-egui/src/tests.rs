@@ -10345,6 +10345,7 @@ mod sheet_fit;
 mod mode_sign;
 mod tool_tabs;
 mod topo_perf;
+mod truss;
 mod view3d_tools;
 mod window_drag;
 

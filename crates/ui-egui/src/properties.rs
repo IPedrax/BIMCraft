@@ -406,6 +406,21 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "length", "Length", LengthShown),
             ("Identity Data", "mark", "Mark", Text),
         ],
+        "truss" => &[
+            ("Constraints", "level", msg!("Reference Level"), Level),
+            ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Constraints", "attach_top", "Top is Attached", Attached),
+            ("Constraints", "note", msg!("Notes"), ShownIf),
+            ("Structural", "plies", msg!("Plies"), Number),
+            ("Dimensions", "length", msg!("Span"), LengthShown),
+            ("Dimensions", "overall_height", msg!("Overall Height"), LengthShown),
+            ("Dimensions", "heel_start", msg!("Heel at Start"), LengthShown),
+            ("Dimensions", "heel_end", msg!("Heel at End"), LengthShown),
+            ("Dimensions", "overhang_start", msg!("Overhang at Start"), LengthShown),
+            ("Dimensions", "overhang_end", msg!("Overhang at End"), LengthShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Identity Data", "mark", "Mark", Text),
+        ],
         "hardscape" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "host", msg!("Toposolid"), Shown),
@@ -1213,6 +1228,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,
         "downspout" => Icon::Downspout,
+        "truss" => Icon::Truss,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -1925,11 +1941,11 @@ pub(crate) struct OriginalLength {
 }
 
 impl OriginalLength {
-    fn new(m: &Model, value: f64) -> Self {
+    pub(crate) fn new(m: &Model, value: f64) -> Self {
         Self { text: m.field(value), value, edited: false }
     }
 
-    fn parse(&self, units: Units, typed: &str) -> Option<f64> {
+    pub(crate) fn parse(&self, units: Units, typed: &str) -> Option<f64> {
         if !self.edited && typed == self.text { Some(self.value) } else { units.parse(typed) }
     }
 }
@@ -2204,6 +2220,8 @@ pub(crate) struct TypeDialog {
     pub(crate) fascia_profile: Option<Option<Choice>>,
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
+    /// A truss type's own: its layout and its sections.
+    pub(crate) truss: Option<crate::truss_ui::TrussRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
     pub(crate) framing: Option<FramingRows>,
     /// A wall's, floor's or roof's framing type, as picked and as it was ("" for none): every element of the type is framed
@@ -2950,6 +2968,7 @@ impl TypeDialog {
             shape,
             fascia_profile,
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
+            truss: (category == "truss").then(|| crate::truss_ui::TrussRows::new(m, &name_of)).flatten(),
             framing: (category == "framing").then(|| FramingRows::new(m, &name_of)),
             framing_for: None,
             system: (category == "framingsystem").then(|| SystemRows::new(m, &name_of)),
@@ -3172,6 +3191,9 @@ impl TypeDialog {
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
         }
+        if let Some(truss) = &self.truss {
+            truss.params(&mut p, units, copy)?;
+        }
         if let Some(stair) = &self.stair {
             stair.params(&mut p, units)?;
         }
@@ -3304,6 +3326,7 @@ impl BimApp {
             ([], Tool::Fascia, _) => Subject::New("fascia"),
             ([], Tool::Gutter, _) => Subject::New("gutter"),
             ([], Tool::Downspout, _) => Subject::New("downspout"),
+            ([], Tool::Truss(_), _) => Subject::New("truss"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
@@ -6991,9 +7014,10 @@ impl BimApp {
                     (d.railing.is_some(), GRAPHICS),
                 ];
                 let part = d.curtain_part();
+                let truss = d.truss.as_ref().map_or(&[][..], |_| &crate::truss_ui::GROUPS[..]);
                 let framing = d.framing.as_ref().map_or(&[][..], |_| &FRAMING_GROUPS[..]);
                 for g in
-                    d.fields.iter().map(|f| f.0).chain(extra.iter().filter(|(on, _)| *on).map(|(_, g)| *g)).chain(framing.iter().copied())
+                    d.fields.iter().map(|f| f.0).chain(extra.iter().filter(|(on, _)| *on).map(|(_, g)| *g)).chain(framing.iter().copied()).chain(truss.iter().copied())
                 {
                     if !groups.contains(&g) {
                         groups.push(g);
@@ -7147,6 +7171,9 @@ impl BimApp {
                         }
                         if let Some(room) = &mut d.room {
                             room.rows(tb, g, &model);
+                        }
+                        if let Some(truss) = &mut d.truss {
+                            truss.rows(tb, g, &model, &materials);
                         }
                         if g == "Construction"
                             && let Some(profile) = &mut d.fascia_profile

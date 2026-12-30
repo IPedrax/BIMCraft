@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 71] = [
+pub const MODEL: [&str; 72] = [
     "wall",
     "floor",
     "ceiling",
@@ -49,6 +49,7 @@ pub const MODEL: [&str; 71] = [
     "structuralcolumn",
     "structuralframing",
     "framingsystem",
+    "truss",
     "footing",
     "beam",
     "stripfooting",

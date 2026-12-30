@@ -156,6 +156,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Camera(_)
         | Tool::ConnectInto(_)
         | Tool::Member(_)
+        | Tool::Truss(_)
         | Tool::Stair(_)
         | Tool::Ramp(_)
         | Tool::Railing(_)

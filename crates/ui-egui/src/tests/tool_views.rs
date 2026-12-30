@@ -113,6 +113,7 @@ fn every(wall: Id, roof: Id, glass: Id) -> Vec<Tool> {
         Tool::Run("pipe", None),
         Tool::ConnectInto(wall),
         Tool::Member(member()),
+        Tool::Truss(None),
         Tool::Stand("footing"),
         Tool::Component,
         Tool::Fixture(crate::mep::FIXTURES[0].key),
