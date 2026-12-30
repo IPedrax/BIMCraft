@@ -535,26 +535,26 @@ round it. Generated members are keyed `auto/…`: a later generate updates them,
 missing ones and removes the stale ones, while hand-placed `manual/…` members stay. `Model::check` holds a system's member list
 and its members' system to each other, and `delete` on a system or its host takes the members with it.
 
-**Systems of beams** (`framing/beams.rs`), of steel, concrete or timber alike: a beam at the start, one at the end and one every
-spacing between them. The type names the beam type and says the `start` and the `end` (how far in from the contour's edges the axes
-of the first and the last beam lie; none, half their width, just inside), the `spacing` (1200), the `layout` (start, end or centre:
-where the spacing is measured from) and the `direction` (`x`, `y` or degrees from east); a system's `rule` holds only what it says
-otherwise. Its beams are plain `Element::Beam`s of that
-type, tops at the system's height, so tags, schedules, quantities, views and IFC take them as any other beam; the system's `members`
-is all that ties them. The system stands on its `level`, `offset` mm over it, or under the floor that hosts it (`stands_on`), and a new
-one with neither takes the level its beams were laid at. A system is `manual`, or `joists` on a floor; a `wall` or `rafters` system
-follows a rule. Each beam is cut at the contour and at the holes drawn in it (`beams::lines`, which the members of a rule are gridded
-by too). Nothing opens them by itself: the openings of the floor that hosts a system cut none, and nothing is laid round a hole. An
-opening is made by hand, by deleting, moving or shortening beams, each an element that is selected and changed by itself.
+**Systems of beams** (`framing/beams.rs`) use the project's beam types for steel, concrete and timber. A type defines a beam at
+each edge and a regular series between them. `start` and `end` set the distance in mm from the respective edge to the beam axis.
+Zero puts the axis on the edge. Each blank offset defaults to half the beam width. `spacing` defaults to 1200 mm between axes.
+`layout` measures from the start, end or centre, and `direction` is `x`, `y` or degrees from east. An instance's `rule` stores
+overrides only. Its `members` point to ordinary `Element::Beam` instances that participate in tags, schedules, quantities, views and IFC.
 
-What a system lays is worked out from the model (`beams::laid`), and after every command the engine brings those whose answer changed
-to it (`beams::keep`), in that command's undo step, whatever changed it. Another spacing, start, end, layout, direction or contour lays
-all the beams again (`beams::lay`), whatever was changed by hand: a beam still in its place is left there and the others are moved to
-the places left, in order, so ids, tags and dimensions last while there is a place for them. Any other change goes to the beams there
-are (`beams::follow`): another level or offset, another beam type (which those given one of their own by hand keep), the contour moved,
-turned or mirrored whole; the beams deleted by hand stay out, and those moved or shortened stay so. `generate: true` lays them all
-afresh. Copying and pasting a system take its beams as they are; one copied off its floor stands by itself.
-`Model::check` holds a beam to one system. A file whose systems lay beams is FORMAT 76.
+A drawn system (`manual`) places beam tops at its `level` plus `offset`. A floor system (`joists`) places them under its host
+unless given a level (`stands_on`). Walls and rafters use Framing Rules. The beam layout follows the outer contour and any holes
+drawn in the system's own outline (`beams::lines`). Floor openings do not cut these beams or add headers. Select and delete, move
+or shorten individual beams to provide clearance.
+
+After each command, `beams::keep` compares the layout before and after the edit (`beams::laid`). Changing the effective spacing
+restores the complete series, even in a bay with room for only the edge beams. Changing the offsets, layout, direction or boundary
+can also redistribute the beams. `generate: true` explicitly rebuilds the series. Each rebuild (`beams::lay`) reuses beam IDs where
+possible to preserve tags and dimensions. One undo restores both the settings and the previous edits.
+
+Moving, rotating or mirroring a system as a whole preserves manual edits, as does changing its level or beam type
+(`beams::follow`). If a new section width changes the number of positions that fit with automatic edge offsets, a manually
+edited bay keeps its existing axes and an untouched bay refits to the new width. Copying a system preserves its edits. A system
+copied without its floor stands on its own. `Model::check` restricts a beam to a single system. This change introduces FORMAT 76.
 
 A system's contour is a simple polygon edited by the plan's contour tool (a click adds a point, Backspace takes the last one away,
 Enter or Finish closes it, Esc cancels) or by its eight plan grips. Both write it to the system (`outline`, or `envelope` for a grip)
