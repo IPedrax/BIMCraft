@@ -103,7 +103,7 @@ fn a_stair_s_own_dimensions_offer_no_value_to_type() {
     assert_eq!(along(&h), 0, "the stair selected puts no field over its count");
     h.state_mut().selection = vec![dimensions(&h)[0]];
     h.run();
-    h.get_by_label_contains("treads at").click();
+    h.get_by_label_contains("Dimension 15 treads at").click();
     h.run();
     assert!(h.state().dim_edit.is_none(), "its count is no field");
 }

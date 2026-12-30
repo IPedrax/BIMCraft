@@ -3264,13 +3264,19 @@ pub(crate) fn pixels_that_may_differ() -> usize {
 /// (`PixelJitProgram::ClassifyVars`) and took the test binary down in about one run in five.
 #[cfg(test)]
 pub(crate) fn alone_on(kind: wgpu::DeviceType) {
-    use std::sync::{Mutex, MutexGuard, PoisonError};
-    static SOFTWARE: Mutex<()> = Mutex::new(());
+    static SOFTWARE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    alone_with(kind, &SOFTWARE);
+}
+
+/// `alone_on` with the lock that stands for the card, so that the test of it needn't wait for the tests that draw.
+#[cfg(test)]
+fn alone_with(kind: wgpu::DeviceType, card: &'static std::sync::Mutex<()>) {
+    use std::sync::{MutexGuard, PoisonError};
     thread_local!(static HELD: std::cell::RefCell<Option<MutexGuard<'static, ()>>> = const { std::cell::RefCell::new(None) });
     if kind == wgpu::DeviceType::Cpu {
         HELD.with_borrow_mut(|held| {
             if held.is_none() {
-                *held = Some(SOFTWARE.lock().unwrap_or_else(PoisonError::into_inner));
+                *held = Some(card.lock().unwrap_or_else(PoisonError::into_inner));
             }
         });
     }
@@ -3334,19 +3340,21 @@ mod tests {
     fn a_software_card_is_one_test_s_until_its_thread_ends_and_a_real_one_is_shared() {
         use std::sync::mpsc::channel;
         use std::time::Duration;
+        // A lock of its own: the drawing tests queue for the real one, on a slow machine for longer than this waits.
+        static CARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let (held, holding) = channel();
         let (end, ending) = channel::<()>();
         let first = std::thread::spawn(move || {
-            alone_on(wgpu::DeviceType::Cpu);
-            alone_on(wgpu::DeviceType::Cpu);
+            alone_with(wgpu::DeviceType::Cpu, &CARD);
+            alone_with(wgpu::DeviceType::Cpu, &CARD);
             held.send(()).unwrap();
             ending.recv().ok();
         });
         holding.recv().unwrap();
-        std::thread::spawn(|| alone_on(wgpu::DeviceType::DiscreteGpu)).join().unwrap();
+        std::thread::spawn(|| alone_with(wgpu::DeviceType::DiscreteGpu, &CARD)).join().unwrap();
         let (got, getting) = channel();
         let second = std::thread::spawn(move || {
-            alone_on(wgpu::DeviceType::Cpu);
+            alone_with(wgpu::DeviceType::Cpu, &CARD);
             got.send(()).unwrap();
         });
         assert!(getting.recv_timeout(Duration::from_millis(200)).is_err(), "two tests held the software card");
