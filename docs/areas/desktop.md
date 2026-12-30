@@ -364,6 +364,9 @@ A pick is the window's (`Canvas::witnesses`), never the project's, and lasts whi
 on (`placing::Habit`) is where the next wall's dimensions open, in any project, and the settings file keeps it (`witness_lines`): the wall's
 own end and the wall measured to, each side of the plan by itself (`Model::keep_placing`), the walls that close its length, each end on each
 side by itself (`Model::keep_closing`), and those that meet it between. A boundary of layers isn't kept, as the next wall may have none.
+"Measure a selected wall from its location line" (Settings, Interface; `Habit::location_lines`) opens the two across the wall from its
+location line to the other wall's instead, whichever line of it that is, or to a grid as before; the grips go on from there, and what is
+picked then is that wall's alone. Its length, and walls that overlap, are measured as they were.
 
 The wall's length is shown as the rooms along it have it (`Model::wall_chains`): on each side, between the faces of the walls that close it
 there, broken at both faces of every wall that meets it on that side; one line where both sides say the same, the inside alone for an outer
