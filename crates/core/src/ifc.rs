@@ -11,6 +11,7 @@
 
 use bimcraft_i18n::ui_msg;
 
+mod base_quantities;
 pub mod classes;
 mod coverings;
 mod family_metadata;
@@ -869,6 +870,8 @@ type TypeKey = (String, String, String, String, Option<Member>, Option<(String, 
 /// material profile set by each cardinal point.
 struct TypeBuild {
     family_props: Option<Vec<family_metadata::Property>>,
+    /// Whether those are every value the family's type declares, not only its words.
+    family_whole: bool,
     predefined: String,
     occurrences: Vec<u64>,
     usages: BTreeMap<u8, Vec<u64>>,
@@ -1172,6 +1175,7 @@ impl Step {
             usages: BTreeMap::new(),
             omniclass: None,
             family_props: None,
+            family_whole: false,
         });
         if build.predefined != predefined {
             build.predefined = ".NOTDEFINED.".into();
@@ -1184,7 +1188,7 @@ impl Step {
     /// its occurrences use, one for each cardinal point. All the GlobalIds come from the class, the name and the member, so they
     /// are the same on every export.
     fn write_types(&mut self, m: &Model) {
-        for ((class, before, after, name, member, family), TypeBuild { predefined, occurrences, usages, omniclass, family_props }) in
+        for ((class, before, after, name, member, family), TypeBuild { predefined, occurrences, usages, omniclass, family_props, .. }) in
             std::mem::take(&mut self.typed)
         {
             let member_text = member.as_ref().map(|x| format!("{x:?}")).unwrap_or_default();
@@ -1210,18 +1214,17 @@ impl Step {
             }
             // Six attributes after the name (description to element type), then `before`, the predefined type and `after`.
             let sets = self.family_type_sets(key, family_props.as_deref().unwrap_or_default());
-            // A USERDEFINED type needs an ElementType as well as the occurrence's ObjectType.
-            let element_type = if predefined == ".USERDEFINED." { s(&name) } else { "$".to_string() };
+            // USERDEFINED needs the type's ElementType as well as the occurrence's ObjectType.
+            let label = s(&name);
+            let element_type = if predefined == ".USERDEFINED." { label.as_str() } else { "$" };
             let predefined = if predefined.is_empty() { predefined } else { format!(",{predefined}") };
+            let type_object =
+                format!("{class}({},$,{label},$,$,{sets},$,$,{element_type}{before}{predefined}{after})", self.guid(TYPES, key));
             // IFC2x3 has no profile sets, and no type object for some classes (a roof's, a footing's): a member's material is
             // its occurrences' own there, and its section is in their bodies alone.
             if self.schema == Schema::Ifc2x3 {
                 if v2x3::has_type(&class) {
-                    let kind = self.add(format!(
-                        "{class}({},$,{},$,$,{sets},$,$,{element_type}{before}{predefined}{after})",
-                        self.guid(TYPES, key),
-                        s(&name)
-                    ));
+                    let kind = self.add(type_object);
                     self.add(format!("IFCRELDEFINESBYTYPE({},$,$,$,({}),#{kind})", self.guid(TYPE_DEFINES, key), refs(&occurrences)));
                     if let Some(o) = omniclass {
                         self.classified.entry(o).or_default().push(kind);
@@ -1237,11 +1240,7 @@ impl Step {
                 }
                 continue;
             }
-            let kind = self.add(format!(
-                "{class}({},$,{},$,$,{sets},$,$,{element_type}{before}{predefined}{after})",
-                self.guid(TYPES, key),
-                s(&name)
-            ));
+            let kind = self.add(type_object);
             self.add(format!("IFCRELDEFINESBYTYPE({},$,$,$,({}),#{kind})", self.guid(TYPE_DEFINES, key), refs(&occurrences)));
             if let Some(o) = omniclass {
                 self.classified.entry(o).or_default().push(kind);
@@ -1300,34 +1299,6 @@ impl Step {
         let written = self.add(format!("IFCCLASSIFICATION({source},{edition},$,{},$,$,$)", s(system)));
         self.systems.insert(system.to_string(), written);
         written
-    }
-
-    /// Quantity set `name` of `(name, kind, value)` for `ent`: kind `LENGTH` in mm, `AREA` in m², `VOLUME` in m³.
-    fn quantities(&mut self, ent: u64, name: &str, values: &[(&str, &str, f64)], key: u64) {
-        let qs: Vec<u64> = values
-            .iter()
-            .map(|(n, kind, v)| {
-                // In m² six decimal places round a wire's section to the nearest whole mm².
-                let value = if matches!(*n, "CrossSectionArea" | "GrossCrossSectionArea") { ratio(*v) } else { real(*v) };
-                self.add(format!("IFCQUANTITY{kind}({},$,$,{value},$)", s(n)))
-            })
-            .collect();
-        let set = self.add(format!("IFCELEMENTQUANTITY({},$,{},$,$,({}))", self.guid(QUANTITIES, key), s(name), refs(&qs)));
-        self.add(format!("IFCRELDEFINESBYPROPERTIES({},$,$,$,(#{ent}),#{set})", self.guid(QUANTITY_DEFINES, key)));
-    }
-
-    /// A distribution segment's swept outside profile and centre line. The bore and mass are unknown.
-    fn segment_quantities(&mut self, ent: u64, class: &str, g: &crate::runs::Geom, length: f64, id: Id) {
-        let (set, section) = match class {
-            "IFCPIPESEGMENT" => ("Qto_PipeSegmentBaseQuantities", "GrossCrossSectionArea"),
-            "IFCDUCTSEGMENT" => ("Qto_DuctSegmentBaseQuantities", "GrossCrossSectionArea"),
-            "IFCCABLECARRIERSEGMENT" => ("Qto_CableCarrierSegmentBaseQuantities", "CrossSectionArea"),
-            "IFCCABLESEGMENT" => ("Qto_CableSegmentBaseQuantities", "CrossSectionArea"),
-            _ => return,
-        };
-        let (area, perimeter) = section_measures(g.width, g.depth, g.round);
-        let values = [("Length", "LENGTH", length), (section, "AREA", area / 1e6), ("OuterSurfaceArea", "AREA", perimeter * length / 1e6)];
-        self.quantities(ent, set, &values, id);
     }
 
     /// A material by name, written once; one the library has, with its colour, for viewers to
@@ -2098,11 +2069,6 @@ fn perimeter(ring: &[P2]) -> f64 {
     ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| a.dist(*b)).sum()
 }
 
-/// Area (mm²) and perimeter (mm) of the circle or rectangle swept along an axis.
-fn section_measures(width: f64, depth: f64, round: bool) -> (f64, f64) {
-    if round { (std::f64::consts::PI * width * width / 4.0, std::f64::consts::PI * width) } else { (width * depth, 2.0 * (width + depth)) }
-}
-
 /// What a beam or a column measures, for its `Qto_BeamBaseQuantities` or `Qto_ColumnBaseQuantities`: its length (a column's
 /// height), the area of its section (m²), its outer surface (m²) and its volume (m³). The outer surface is the sides only,
 /// perimeter by length, without the two ends, as IFC 4.3 defines it for these sets. IFC gives the gross surface (with the
@@ -2117,8 +2083,11 @@ fn member_quantities(
     profile: Option<&crate::model::Profile>,
     net: Option<f64>,
 ) -> Vec<(&'static str, &'static str, f64)> {
-    let (area, perimeter) =
-        if let Some(p) = profile { (p.area(width, depth), p.perimeter(width, depth)) } else { section_measures(width, depth, round) };
+    let (area, perimeter) = if let Some(p) = profile {
+        (p.area(width, depth), p.perimeter(width, depth))
+    } else {
+        base_quantities::section_measures(width, depth, round)
+    };
     let mut values = vec![
         ("Length", "LENGTH", length),
         ("CrossSectionArea", "AREA", area / 1e6),

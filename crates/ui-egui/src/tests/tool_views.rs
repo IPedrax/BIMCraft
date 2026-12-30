@@ -243,6 +243,11 @@ fn opening_a_view_keeps_the_tool_that_works_there_and_says_why_another_ended() {
     open(&mut h, space);
     assert_eq!(h.state().tool, Tool::Door);
     open(&mut h, elevation);
+    assert_eq!(h.state().tool, Tool::Door);
+    h.state_mut().set_tool(Tool::Modify);
+    open(&mut h, plan);
+    h.state_mut().set_tool(Tool::Column);
+    open(&mut h, elevation);
     assert_eq!(h.state().tool, Tool::Modify);
     assert_eq!(h.state().status.text, "This tool works in plan and 3D views: open one from the Project Browser.");
     assert!(!h.state().status.error, "a word, not a failure");

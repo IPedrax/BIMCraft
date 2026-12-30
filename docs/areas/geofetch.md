@@ -18,10 +18,22 @@ it: `geo::Projector` reads the site's `Georeference` and its CRS once (`crs::Pro
 north on grid north, as the site does unless it is turned. Every parameter is checked, with an `import_osm` that imports nothing,
 before anyone is asked, so a refusal costs no fetch.
 
+`only` (`way/123`, `relation/456`, or the `type=building` relation that groups it) makes one building of those in the box, with its parts
+and its entrances: the box is still what is asked of Overpass, since a building's parts are found by where they lie.
+
+## Links
+
+`geo/places.rs` reads what a person pastes in the map's Go to (`parse_place`): a pair of coordinates, `geo:`, `way/123`, an openstreetmap.org link
+(`/way/…`, `/relation/…`, `/node/…`, `#map=zoom/lat/lon`, `?mlat=&mlon=`) and the OSM Simple 3D Editor's (`?edit=r123`, `#zoom/lat/lon`; a
+`server` other than OpenStreetMap's is refused). Nothing at the link is opened: an id is looked up through Overpass (`object_query`: its tags and its bounds, a relation's
+member relations' too) and `found` gives the box. The editor's `level` is not read. `EXAMPLES` are the places the map's Examples menu goes to.
+
 ## Buildings
 
 `fetch_osm` writes the query (`geo::overpass_query`: ways and multipolygon relations tagged `building`, `building:part`, `man_made=column`,
 `type=building` relations, and entrance and door nodes), asks `GeoSource::overpass`, and runs `import_osm` on the text.
+`osm_floor_plans` ([OSM import](osm-import.md#floor-plans)) asks the same way for what is mapped inside chosen buildings
+(`geo::indoor_query`: `indoor` ways and multipolygons, doors, entrances, windows), in their own box (`geo::floor_plans_bbox`).
 `geofetch::overpass::Overpass` posts it as a form, asks a busy server (429, 502, 503, 504) again twice after the pause it gives (1 to
 30 s), refuses a reply that is not JSON with an `elements` list or that says the query ran out of time or memory (an error that says to
 use a smaller box, never kept), and keeps a good one a day. The default server is `overpass-api.de`; the user may name another (https,

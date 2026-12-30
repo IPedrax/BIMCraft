@@ -865,3 +865,27 @@ fn fitting_after_temporary_isolation_uses_the_visible_forms_and_preserves_previo
     bar(&mut h, PREVIOUS);
     same(look(&h), before, "Previous restores the frame from before the fit");
 }
+
+#[test]
+fn fingers_pan_and_a_pinch_zooms_a_familys_flat_views() {
+    let mut h = open();
+    for which in VIEWS.into_iter().filter(Option::is_some) {
+        view(&mut h, which);
+        settle(&mut h);
+        let c = middle(&h);
+        h.hover_at(c);
+        h.run();
+        let before = look(&h);
+        let fingers = super::trackpad::scroll(egui::MouseWheelSource::Trackpad, MouseWheelUnit::Point, vec2(6.0, -4.0));
+        super::trackpad::window(&mut h, fingers);
+        let after = look(&h);
+        for (p, q) in before.into_iter().zip(after) {
+            near(q, p + vec2(6.0, -4.0), 1.0, &format!("two fingers pan {which:?}"));
+        }
+        h.event(Event::Zoom(1.25));
+        h.run();
+        for (p, q) in after.into_iter().zip(look(&h)) {
+            near(q, c + (p - c) * 1.25, 1.5, &format!("a pinch zooms {which:?}"));
+        }
+    }
+}
