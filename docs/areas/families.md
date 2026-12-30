@@ -33,6 +33,27 @@ elevation on an upright plane ([below](#symbolic-lines-in-elevation)). Its `conn
 `Opening` holds a `family`, or none (one of the project's own types): `Model::opening_dims` gives its size either way
 (`opening_type` returns it by value), its flips are mirrors (`opening_local`; which it has, [flip arrows](#flip-arrows)), and `Element::family()` is the one way to ask what
 family a component or an opening is of. A section cuts a family opening's forms where its line passes through them.
+
+Door and window dimensions can reference their host wall's Exterior and Interior faces. In family coordinates the faces
+sit at the insertion origin's y plus and minus half the wall thickness. Host voids cut across that same interval. A lining
+locked to a face follows its actual wall. An offset keeps the side on which the witness was drawn in the standard
+200 mm wall. For example, a plane drawn at y = 80 mm sits 20 mm inside Exterior. It moves to y = 30 mm in a 100 mm
+wall and y = 130 mm in a 300 mm wall. An EQ chain referencing a host face keeps the drawn order of all its witnesses
+as the wall thickness changes. For a chain of three equal intervals between Exterior and Interior, each interval is
+one third of the wall thickness. A window whose `Sill Height` formula measures the span between the faces uses the
+thickness of its chosen wall during preview and placement.
+A facing flip carries it to the opposite physical face. A hand flip leaves it on the same face. The faces are fixed references
+for alignment and linear dimensions. Families continue to use their planes and reference line faces as work planes.
+
+The existing plane witness syntax stores Exterior as `{"plane":"9e3c0a10-1f0b-4d8c-8a5e-0000000000a4"}`.
+The Interior GUID ends in `0000000000a5`. A user plane with either GUID keeps precedence. An older reader reports
+an unsupported dimension in `left_out` and omits it when saving.
+
+A hosted `family` query with `{"name":"Lined Door","solve":"A","wall_thickness":300}` reports numeric `from` and `to`
+values for the solved form ends, including ends driven by formulas. The family definition keeps its expressions. The
+query also reports each available face's GUID, name and y in `host_faces`. At an insertion origin of y = 0, the two faces are at
++150 and −150 mm. Omitting `wall_thickness` uses 200 mm.
+
 A hosted family's voids cut its wall as Revit's do (`Family::host_voids`): a void that reaches into the wall (its `Wall
 Thickness` about the opening's middle plane), wherever it is listed, is the opening's shape in the wall in place of the
 rectangle of its `Width` and `Height`, unless its `cuts` says otherwise (F10d, below); a family with no such void cuts the
@@ -2993,6 +3014,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 
 - `family/planes.rs`: reference planes and lines, forms' hosts.
 - `family/elevation.rs`: symbols on upright planes, which elevations and sections draw.
+- `family/host_faces.rs` resolves the implicit wall faces for dimensions of doors and windows.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
 - `family/connector_section.rs`: a routed connector's section, the outline of what joins it square to the way it faces ([routing](routing.md#shaped-connectors-and-the-fitting-categories)).
