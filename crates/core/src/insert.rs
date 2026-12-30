@@ -282,12 +282,8 @@ fn settle_values(
 /// Only drafting views explicitly selected in Insert from File bring their drawing. A view found later by following
 /// a note or a reference callout must not pull in its other annotations. As in Duplicate View, ownership excludes viewports.
 pub(crate) fn include_drafting_contents(from: &Model, ids: &mut Vec<Id>) {
-    let views: BTreeSet<Guid> = ids
-        .iter()
-        .copied()
-        .filter(|&id| matches!(from.elements.get(id), Some(Element::DraftingView(_))))
-        .map(|id| from.guid(id))
-        .collect();
+    let views: BTreeSet<Guid> =
+        ids.iter().copied().filter(|&id| matches!(from.elements.get(id), Some(Element::DraftingView(_)))).map(|id| from.guid(id)).collect();
     if views.is_empty() {
         return;
     }
