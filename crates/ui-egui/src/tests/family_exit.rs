@@ -117,13 +117,32 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     assert!(h.state().active_family().is_some(), "the family document is open");
     type_into(&mut h, "Family name", NAME);
     key(&mut h, Key::Enter);
-    // The blank window's starter frame (three boxes) goes: this one is drawn.
-    assert_eq!(draft(&h).forms.len(), 3);
+    // Remove the starter geometry and its driving planes so the user draws this window from blank.
+    assert_eq!(draft(&h).forms.len(), 4);
     for _ in 0..3 {
         super::family_views::select_form(&mut h, 1);
         key(&mut h, Key::Delete);
     }
+    h.get_by_label("1. Extrusion (void)").scroll_to_me();
+    h.run();
+    press(&mut h, "1. Extrusion (void)");
+    key(&mut h, Key::Delete);
     assert!(draft(&h).forms.is_empty(), "{}", status(&h));
+    for (which, name, at) in [
+        (Which::Plan, "Left", [-450., 1000., 0.]),
+        (Which::Plan, "Right", [450., 1000., 0.]),
+        (Which::Elevation(Side::Front), "Head", [1000., 0., 1200.]),
+    ] {
+        view(&mut h, Some(which));
+        let plane = editor(&h).planes.iter().find(|p| p.name == name).unwrap().guid;
+        click_family(&mut h, at);
+        assert_eq!(editor(&h).selected_plane(), Some(plane), "select {name}");
+        key(&mut h, Key::Delete);
+    }
+    let sill = editor(&h).planes.iter().find(|p| p.name == "Sill").unwrap().guid;
+    let [remaining] = editor(&h).dimensions.as_slice() else { panic!("expected just the Sill lock") };
+    assert!(remaining.alignment && remaining.is_locked(0));
+    assert_eq!(remaining.refs, [DimRef::Plane(REF_LEVEL), DimRef::Plane(sill)]);
     // Reference planes: Left and Right of the opening in plan; Head in the Front elevation (Ref. Level is the sill).
     view(&mut h, Some(Which::Plan));
     let left = reference_plane(&mut h, [-450.0, -1500.0, 0.0], [-450.0, 1500.0, 0.0], "Left");

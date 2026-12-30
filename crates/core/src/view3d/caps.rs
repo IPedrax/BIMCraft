@@ -3,11 +3,12 @@
 //! solid rather than hollow. The solids are found once for a model ([`CapSource`]) and each face's cut once for where it stands:
 //! moving one face of the box cuts again only along that face, and the scene and the card's mesh are left as they are.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, cross, dot, layered_with_omitting, mix, mul, outline, solids_cancellable_for_view,
-    sub, unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Scene, Solid, VisualStyle, cross, dot, layered_with_omitting, mix, mul, outline,
+    solids_cancellable_for_view, solids_cancellable_for_view_at, sub, unit, weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -153,10 +154,22 @@ impl CapSource {
 
     /// [`CapSource::new_for_view`], given up when `cancelled` says so.
     pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
+        let solids = solids_cancellable_for_view(m, view, cancelled)?;
+        Self::from_solids(m, view, solids, cancelled)
+    }
+
+    /// The solids of the same builds an interactive scene uses.
+    pub fn from_scene_cancellable(scene: &Scene, m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
+        let view = scene.geometry_view;
+        let solids = solids_cancellable_for_view_at(m, view, &scene.finer, cancelled)?;
+        Self::from_solids(m, view, solids, cancelled)
+    }
+
+    fn from_solids(m: &Model, view: Option<Id>, solids: Vec<Solid>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
         let mut pieces = Vec::new();
         let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
         let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
-        for solid in solids_cancellable_for_view(m, view, cancelled)? {
+        for solid in solids {
             if cancelled() {
                 return None;
             }
@@ -266,7 +279,8 @@ impl CapSource {
                         continue;
                     }
                     let ring: Vec<P2> = if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
-                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner, look.phase()).get(k));
+                    let owner_layers = layers_of(m, owner, look.phase());
+                    let layer: Option<&Layer> = p.layer.and_then(|k| owner_layers.get(k));
                     // A framing member's in the framing type's material, where it has one of its own.
                     let framing = member.filter(|m| *m).and(layer).zip(crate::framing::material_of(m, owner));
                     let own = framing.map(|(l, material)| Layer { material: material.to_string(), ..l.clone() });
@@ -445,14 +459,14 @@ impl Piece {
 }
 
 /// The layers of `owner`'s type (a floor's: its composition in `phase`), which a piece's layer is the place of.
-fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> &'a [Layer] {
+fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> Cow<'a, [Layer]> {
     match m.elements.get(owner) {
-        Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
+        Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-        Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-        Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
-        Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),
-        _ => &[],
+        Some(Element::Roof(r)) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
+        Some(Element::Toposolid(t)) => Cow::Borrowed(m.type_layers("toposolid", &t.type_name)),
+        _ => Cow::Borrowed(&[][..]),
     }
 }
 

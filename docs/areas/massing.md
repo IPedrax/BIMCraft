@@ -95,7 +95,9 @@ edited as any shaped roof's. The proportions are BIMCraft's own, since the tags 
 
 A folded shape is a flat roof, said, where the footprint does not take it: a dome whose middle does not see every corner, a piece of a building
 cut round its courtyard (`OSM Cut Edges`), over 256 corners. The walls under an edge the roof rises over follow it (`attach_top`). When
-`update_by_face` moves the roof its folds go with it; when the footprint changes, what lies in the new one stays (`refold`).
+`update_by_face` moves, turns, mirrors or scales the roof in plan, its folds go with it, at their heights; when the footprint changes its
+shape, what lies in the new one stays (`refold`). A mass mirrored lists its folded roof's outline the other way round there and then
+(`massing::mirrored`), since a rectangle's corners alone don't tell a mirror image from a turn.
 
 **Colours** (`colours`, true): `OSM Colour` is painted on the outer faces of the walls and `OSM Roof Colour` on the roof's top
 ([paint](materials.md)): a CSS colour name (`CSS darkred`) or hex (`OSM #cc8844`), each a material added to the library once. With no colour,

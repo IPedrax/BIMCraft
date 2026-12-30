@@ -1,6 +1,7 @@
 //! Section and elevation types: the marker a view draws and the heading that names it. A heading
 //! may be a built-in mark or, once annotation families exist, a two-dimensional family; its text
-//! may be a template over the view's own values (`{number}`, `{name}`, `{type}`, `{scale}`).
+//! may be a template over the view's own values (`{number}`, `{name}`, `{type}`, `{scale}`; a section's
+//! too where it is drawn, `{sheet}` and `{detail_number}`).
 
 use std::collections::BTreeMap;
 
@@ -17,6 +18,9 @@ pub const DEFAULT_ELEVATION: &str = "Elevation Head";
 pub const MAX_TYPES: usize = 1000;
 /// The most a heading's offset may move it, mm on paper.
 pub const MAX_OFFSET: f64 = 1000.0;
+/// What a section's heading may read: its own values, and the sheet it is drawn on with its number there
+/// (`Model::section_values`).
+pub const SECTION_VALUES: &[&str] = &["number", "name", "type", "scale", "sheet", "detail_number"];
 
 /// What a section draws at an end of its line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,7 +170,8 @@ pub struct Heading {
     /// How far the built-in text stands from its anchor, mm on paper.
     #[serde(default)]
     pub text_offset: [f64; 2],
-    /// The built-in label: `{number}`, `{name}`, `{type}`, `{scale}`; none, the view's old text.
+    /// The built-in label: `{number}`, `{name}`, `{type}`, `{scale}`, a section's `{sheet}` and `{detail_number}`; none, the
+    /// view's old text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
@@ -320,11 +325,11 @@ impl SectionType {
     pub fn check(&self, name: &str) -> Result<(), String> {
         let who = format!("section type `{name}`");
         self.check_text(&who)?;
-        self.heading.check(&who, &["number", "name", "type", "scale"])?;
+        self.heading.check(&who, SECTION_VALUES)?;
         for (what, family) in [("start", &self.start_family), ("end", &self.end_family)] {
             if let Some(family) = family {
                 let h = Heading { family: Some(family.clone()), ..Heading::default() };
-                h.check(&format!("{who}: its {what} heading"), &["number", "name", "type", "scale"])?;
+                h.check(&format!("{who}: its {what} heading"), SECTION_VALUES)?;
             }
         }
         Ok(())
