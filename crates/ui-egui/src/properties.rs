@@ -3223,6 +3223,7 @@ pub(crate) fn member_side_label(side: MemberSide) -> &'static str {
         MemberSide::Front => t("Front"),
         MemberSide::Back => t("Back"),
         MemberSide::Bottom => t("Bottom"),
+        MemberSide::Top => t("Top"),
     }
 }
 

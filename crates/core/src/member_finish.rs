@@ -57,9 +57,9 @@ impl Band {
 }
 
 /// One side's finished face, for an editor to light while that side is being set: where it
-/// stands in plan (a segment for a vertical face, the footprint ring for a beam's soffit,
-/// which plan sees from above), its quad in space, and the plan direction it faces (zero
-/// for the soffit, which faces down).
+/// stands in plan (a segment for a vertical face, the footprint ring for a beam's soffit
+/// or its top, which plan sees from above), its quad in space, and the plan direction it
+/// faces (zero for the horizontal faces, which face down and up).
 #[derive(Clone, Debug)]
 pub struct MemberFace {
     pub plan: Vec<P2>,
@@ -258,7 +258,13 @@ impl Model {
                 Element::Beam(_) => match self.run_geom(e) {
                     Some(g) => {
                         let (lo, hi) = g.z_span();
-                        (self.beam_finished_footprint(e, phase), (lo - self.member_side_thickness(e, phase, MemberSide::Bottom), hi))
+                        (
+                            self.beam_finished_footprint(e, phase),
+                            (
+                                lo - self.member_side_thickness(e, phase, MemberSide::Bottom),
+                                hi + self.member_side_thickness(e, phase, MemberSide::Top),
+                            ),
+                        )
                     }
                     None => continue,
                 },
@@ -307,7 +313,7 @@ impl Model {
                     MemberSide::Left => (c.at - u * w + v * d, c.at - u * w - v * d, u * -1.0),
                     MemberSide::Back => (c.at + v * d + u * w, c.at + v * d - u * w, v),
                     MemberSide::Front => (c.at - v * d - u * w, c.at - v * d + u * w, v * -1.0),
-                    MemberSide::Bottom => return false,
+                    MemberSide::Bottom | MemberSide::Top => return false,
                 };
                 (p, q, n, self.column_span(e))
             }
@@ -320,12 +326,16 @@ impl Model {
                 match side {
                     MemberSide::Left => (a + n * half, b + n * half, n, g.z_span()),
                     MemberSide::Right => (b - n * half, a - n * half, n * -1.0, g.z_span()),
-                    // The soffit is held where a floor's top meets it along the beam.
-                    MemberSide::Bottom => {
-                        let (lo, _) = g.z_span();
+                    // The soffit is held where what is under it meets it along the beam — a
+                    // wall it rests on, a floor whose top is its soffit — and the top where
+                    // what is over it meets it: the floor it carries, a wall standing on it.
+                    // Either face standing free is offered its finish, as a column's are.
+                    MemberSide::Bottom | MemberSide::Top => {
+                        let (lo, hi) = g.z_span();
+                        let at = if side == MemberSide::Bottom { lo } else { hi };
                         return obstacles.iter().any(|o| {
-                            o.z.1 >= lo - 1.0
-                                && o.z.0 <= lo + 1.0
+                            o.z.1 >= at - 1.0
+                                && o.z.0 <= at + 1.0
                                 && [0.25, 0.5, 0.75].iter().all(|t| geom::contains(&o.ring, a + (b - a) * *t))
                         });
                     }
@@ -417,7 +427,7 @@ impl Model {
                     MemberSide::Left => ((x0, y1), (x0, y0), u * -1.0),
                     MemberSide::Back => ((x1, y1), (x0, y1), v),
                     MemberSide::Front => ((x0, y0), (x1, y0), v * -1.0),
-                    MemberSide::Bottom => return None,
+                    MemberSide::Bottom | MemberSide::Top => return None,
                 };
                 let plan: Vec<P2> = [a, b].into_iter().map(|(x, y)| c.at + u * x + v * y).collect();
                 let (z0, z1) = self.column_span(e);
@@ -435,6 +445,7 @@ impl Model {
                 let (left, right) = (g.width / 2.0 + thick(MemberSide::Left), g.width / 2.0 + thick(MemberSide::Right));
                 let (z0, z1) = g.z_span();
                 let soffit = z0 - thick(MemberSide::Bottom);
+                let top = z1 + thick(MemberSide::Top);
                 let at = |along: f64, across: f64, z: f64| {
                     let q = a + way * along + n * across;
                     [q.0, q.1, z]
@@ -443,12 +454,13 @@ impl Model {
                     MemberSide::Left | MemberSide::Right => {
                         let across = if side == MemberSide::Left { left } else { -right };
                         let plan = vec![a + way * from + n * across, a + way * to + n * across];
-                        let quad = vec![at(from, across, soffit), at(to, across, soffit), at(to, across, z1), at(from, across, z1)];
+                        let quad = vec![at(from, across, soffit), at(to, across, soffit), at(to, across, top), at(from, across, top)];
                         Some(MemberFace { plan, quad, outward: n * across.signum() })
                     }
-                    MemberSide::Bottom => {
+                    MemberSide::Bottom | MemberSide::Top => {
                         let plan = self.beam_finished_footprint(e, phase);
-                        let quad = vec![at(from, -right, soffit), at(to, -right, soffit), at(to, left, soffit), at(from, left, soffit)];
+                        let z = if side == MemberSide::Bottom { soffit } else { top };
+                        let quad = vec![at(from, -right, z), at(to, -right, z), at(to, left, z), at(from, left, z)];
                         Some(MemberFace { plan, quad, outward: P2(0.0, 0.0) })
                     }
                     _ => None,
@@ -516,7 +528,7 @@ impl Model {
                         [(-w - lt, -d - b), (w + rt, -d - b), (w + rt, -d - a), (-w - lt, -d - a)],
                         [(P2(w, -d), P2(rt, -ft), -1.0), (P2(-w, -d), P2(-lt, -ft), 1.0)],
                     ),
-                    MemberSide::Bottom => continue,
+                    MemberSide::Bottom | MemberSide::Top => continue,
                 };
                 let mut ring: Vec<P2> = rect.into_iter().map(|(x, y)| P2(x, y)).collect();
                 for (corner, dir, sign) in clips {
@@ -585,7 +597,7 @@ impl Model {
         let length = g.plan_length();
         let (w, d) = (g.width / 2.0, g.depth / 2.0);
         let total = |side| self.member_side_thickness(e, phase, side);
-        let (lt, rt, bt) = (total(MemberSide::Left), total(MemberSide::Right), total(MemberSide::Bottom));
+        let (lt, rt, bt, tt) = (total(MemberSide::Left), total(MemberSide::Right), total(MemberSide::Bottom), total(MemberSide::Top));
         let z = g.z_span();
         let mut out = Vec::new();
         let mut flat = 0;
@@ -601,18 +613,26 @@ impl Model {
                 if hi - lo <= TOL {
                     continue;
                 }
-                // The band in the section (across, up), run past the bottom corners and cut
-                // back by their diagonals, as a column's are in plan.
+                // The band in the section (across, up), run past the corners and cut back
+                // by their diagonals, as a column's are in plan: the four sides share the
+                // four diagonals, so no corner overlaps and none is left empty, whatever
+                // the thicknesses.
                 let (rect, clips): (BandRect, Vec<Clip>) = match side {
-                    MemberSide::Left => {
-                        ([(w + lo, -d - bt), (w + hi, -d - bt), (w + hi, d), (w + lo, d)], vec![(P2(w, -d), P2(lt, -bt), 1.0)])
-                    }
-                    MemberSide::Right => {
-                        ([(-w - hi, -d - bt), (-w - lo, -d - bt), (-w - lo, d), (-w - hi, d)], vec![(P2(-w, -d), P2(-rt, -bt), -1.0)])
-                    }
+                    MemberSide::Left => (
+                        [(w + lo, -d - bt), (w + hi, -d - bt), (w + hi, d + tt), (w + lo, d + tt)],
+                        vec![(P2(w, -d), P2(lt, -bt), 1.0), (P2(w, d), P2(lt, tt), -1.0)],
+                    ),
+                    MemberSide::Right => (
+                        [(-w - hi, -d - bt), (-w - lo, -d - bt), (-w - lo, d + tt), (-w - hi, d + tt)],
+                        vec![(P2(-w, -d), P2(-rt, -bt), -1.0), (P2(-w, d), P2(-rt, tt), 1.0)],
+                    ),
                     MemberSide::Bottom => (
                         [(-w - rt, -d - hi), (w + lt, -d - hi), (w + lt, -d - lo), (-w - rt, -d - lo)],
                         vec![(P2(w, -d), P2(lt, -bt), -1.0), (P2(-w, -d), P2(-rt, -bt), 1.0)],
+                    ),
+                    MemberSide::Top => (
+                        [(-w - rt, d + lo), (w + lt, d + lo), (w + lt, d + hi), (-w - rt, d + hi)],
+                        vec![(P2(w, d), P2(lt, tt), 1.0), (P2(-w, d), P2(-rt, tt), -1.0)],
                     ),
                     _ => continue,
                 };
@@ -626,7 +646,11 @@ impl Model {
                 // Along the beam it stops at an obstacle: the stretches whose footprint the
                 // obstacle covers, at heights the band reaches, come out.
                 let (x0, x1) = section.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
-                let band_z = if side == MemberSide::Bottom { (z.0 - bt, z.0) } else { (z.0 - bt, z.1) };
+                let band_z = match side {
+                    MemberSide::Bottom => (z.0 - bt, z.0),
+                    MemberSide::Top => (z.1, z.1 + tt),
+                    _ => (z.0 - bt, z.1 + tt),
+                };
                 // To its physical ends: an extension carries the finish with the core, a cut
                 // back takes it back. Extensions are along the axis, so in plan they are
                 // shortened by the slope.

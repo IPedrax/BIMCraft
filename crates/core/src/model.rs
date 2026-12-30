@@ -703,7 +703,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `Column::compositions` / `Run::compositions`), and a layer may be marked new work in its phase
 /// (`Layer::new`); a build that reads up to 61 would leave them out and lose them on save. A file of 61
 /// holds none and needs no step.
-pub const FORMAT: u32 = 62;
+///
+/// 63: a beam's finish may stand on its top (`MemberSide::Top`), as on its other three sides, a face held
+/// against a wall or a floor being offered none; a build that reads up to 62 would refuse the side. A
+/// file of 62 holds no top finish and needs no step: its beam snapshots read as they stand.
+pub const FORMAT: u32 = 63;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1756,9 +1760,12 @@ impl FloorComposition {
 
 /// A named side of a structural column or a beam, in the element's own frame, as paint names a column's faces:
 /// a column's `right` faces along its angle and its `back` square to it counter-clockwise (`front` and `left`
-/// opposite); a beam's `left` is to the left of its start-to-end direction, its `right` opposite, and its
-/// `bottom` is its soffit. A beam's top takes no finish: it stands against the floor over it. The name is the
-/// identity: mirroring or redrawing a beam the other way does not move a finish to the other physical side.
+/// opposite); a beam's `left` is to the left of its start-to-end direction, its `right` opposite, its
+/// `bottom` its soffit and its `top` the face over it. A beam has four sides as a column does, and which of
+/// them is offered a finish is the held-face rule's to say, not the side list's: a top against the floor
+/// over it is offered none, a top standing free is, and a soffit held on a wall is offered none either. The
+/// name is the identity: mirroring or redrawing a beam the other way does not move a finish to the other
+/// physical side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemberSide {
@@ -1767,13 +1774,14 @@ pub enum MemberSide {
     Front,
     Back,
     Bottom,
+    Top,
 }
 
 impl MemberSide {
     /// A structural column's sides, in the order an editor lists them.
     pub const COLUMN: [MemberSide; 4] = [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back];
-    /// A beam's sides: its two faces and its soffit, never its top.
-    pub const BEAM: [MemberSide; 3] = [MemberSide::Left, MemberSide::Right, MemberSide::Bottom];
+    /// A beam's sides, in the order an editor lists them: its two faces, its soffit and its top.
+    pub const BEAM: [MemberSide; 4] = [MemberSide::Left, MemberSide::Right, MemberSide::Bottom, MemberSide::Top];
 
     /// Its name, as a project file and a command write it.
     pub fn word(self) -> &'static str {
@@ -1783,12 +1791,13 @@ impl MemberSide {
             MemberSide::Front => "front",
             MemberSide::Back => "back",
             MemberSide::Bottom => "bottom",
+            MemberSide::Top => "top",
         }
     }
 
     /// The side `word` names, if it names one.
     pub fn parse(word: &str) -> Option<MemberSide> {
-        [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back, MemberSide::Bottom]
+        [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back, MemberSide::Bottom, MemberSide::Top]
             .into_iter()
             .find(|side| side.word() == word)
     }

@@ -15,11 +15,14 @@ stayed bare, because they could not take finish layers at all.
   structural face, which stands where it was drawn.
 - Sides are named in the element's own frame, as paint names a column's faces:
   a column's `left`/`right`/`front`/`back`; a beam's `left`/`right` by its
-  start-to-end direction and `bottom`, its soffit. A beam's top takes no
-  finish. The name is the identity: mirroring or redrawing a beam the other
-  way does not move a finish to the other physical side.
+  start-to-end direction, `bottom`, its soffit, and `top`, the face over it —
+  four sides, as a column has. The name is the identity: mirroring or
+  redrawing a beam the other way does not move a finish to the other physical
+  side.
 - A face **held against a wall or a floor** in a phase is offered no finish
-  there and setting one is refused. Demolish what holds it and the finish goes
+  there and setting one is refused, on every side alike: a beam's top against
+  the floor over it is offered none and a top standing free is; a soffit held
+  on a wall is offered none either. Demolish what holds it and the finish goes
   on in the phase the face stands free.
 - Finishes of two sides of one member meet at the corner on the diagonal, with
   no overlap and no gap, whatever their thicknesses. A finish **stops at an

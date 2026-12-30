@@ -2020,7 +2020,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finish_stops_at_an_obstacle_and_a_beam_clads_left_right_and_bottom_never_top() {
+    fn a_finish_stops_at_an_obstacle_and_a_beam_clads_its_four_sides() {
         let mut s = Session::new();
         let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
         run(&mut s, "structural_column", json!({"at": [400, 0], "level": "Level 1", "height": 3000}));
@@ -2035,16 +2035,34 @@ mod tests {
         }
         let beam = run(&mut s, "beam", json!({"points": [[0, 5000], [4000, 5000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
         let layers = json!([{"function": "finish", "material": "Plaster", "thickness": 15}]);
-        assert!(s.execute("member_composition", &json!({"id": beam, "side": "top", "layers": layers})).is_err());
-        run(&mut s, "member_composition", json!({"id": beam, "phase": "New Construction", "sides": {"left": layers, "bottom": layers}}));
+        // Four sides as a column has, the top among them: standing free here, it
+        // takes its finish as the others do.
+        run(
+            &mut s,
+            "member_composition",
+            json!({"id": beam, "phase": "New Construction", "sides": {"left": layers, "right": layers, "bottom": layers, "top": layers}}),
+        );
         let e = s.model.elements.get(beam).unwrap().clone();
-        let width = s.model.run_geom(&e).unwrap().width;
+        let (width, depth) = {
+            let g = s.model.run_geom(&e).unwrap();
+            (g.width, g.depth)
+        };
+        // The four sides meet at the four corners with no overlap and no gap:
+        // together they are exactly the finished section less the core, by the length.
+        let volume: f64 = s.model.member_bands(beam, Some("New Construction")).iter().map(|b| b.volume(&s.model, &e)).sum();
+        assert!((volume - ((width + 30.0) * (depth + 30.0) - width * depth) * 4000.0).abs() < 1.0, "{volume}");
+        // Each face is its own item, the top's among them; the core's concrete stands.
+        let q = run(&mut s, "quantities", json!({"ids": [beam]}));
+        assert_eq!(q["finishes"].as_array().map(Vec::len), Some(4));
+        assert!(q["finishes"].as_array().unwrap().iter().any(|f| f["side"] == json!("top") && f["material"] == json!("Plaster")));
         let footprint = s.model.beam_finished_footprint(&e, Some("New Construction"));
         let north = footprint.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
         assert!((north - (5000.0 + width / 2.0 + 15.0)).abs() < 1e-6, "left is north of a beam running east: {north}");
         assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Bottom), 15.0);
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Top), 15.0);
         // The faces an editor lights: left is the north face, grown by its finish; the
-        // soffit is the footprint in plan and a quad under the beam, facing down.
+        // soffit is the footprint in plan and a quad under the beam, facing down; the
+        // top is the footprint and a quad over it, facing up.
         let left = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Left).unwrap();
         assert!(left.plan.iter().all(|q| (q.1 - north).abs() < 1e-6), "{:?}", left.plan);
         assert_eq!(left.outward, crate::geom::P2(0.0, 1.0));
@@ -2052,7 +2070,165 @@ mod tests {
         assert_eq!(bottom.plan.len(), 4);
         assert_eq!(bottom.outward, crate::geom::P2(0.0, 0.0));
         assert!(bottom.quad.iter().all(|q| q[2] == bottom.quad[0][2]));
+        let top = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Top).unwrap();
+        assert_eq!(top.plan.len(), 4);
+        assert_eq!(top.outward, crate::geom::P2(0.0, 0.0));
+        assert!(top.quad.iter().all(|q| q[2] == bottom.quad[0][2] + depth + 30.0), "{:?}", top.quad);
         assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Front).is_none());
+    }
+
+    /// Which of a beam's four sides is offered a finish is the held-face rule's
+    /// to say, on the horizontal faces as on the others: a top against the
+    /// floor over it is offered none, a soffit held on a wall is offered none,
+    /// and either takes its finish in the phase what holds it is demolished
+    /// and the face stands free.
+    #[test]
+    fn a_beams_held_top_and_held_soffit_take_no_finish_until_freed() {
+        let layers = json!([{"function": "finish", "material": "Plaster", "thickness": 15}]);
+
+        // The floor over the beam holds its top; its soffit stands free.
+        let mut s = Session::new();
+        let beam = run(&mut s, "beam", json!({"points": [[0, 5000], [4000, 5000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let floor = run(&mut s, "floor", json!({"boundary": [[-500, 4500], [4500, 4500], [4500, 5500], [-500, 5500]], "level": "Level 1"}))
+            ["id"]
+            .as_u64()
+            .unwrap();
+        let read = run(&mut s, "member_composition", json!({"id": beam, "phase": "Existing"}));
+        assert_eq!(read["held"], json!(["top"]), "the floor holds the top alone: {read}");
+        let refused = s.execute("member_composition", &json!({"id": beam, "phase": "Existing", "side": "top", "layers": layers}));
+        assert!(refused.unwrap_err().contains("held"), "a held top is refused");
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "Existing", "side": "bottom", "layers": layers}));
+        run(&mut s, "modify", json!({"id": floor, "params": {"Phase Demolished": "Demolition"}}));
+        // It still stands in its demolition phase, so the top is free only from the next.
+        assert!(s.execute("member_composition", &json!({"id": beam, "phase": "Demolition", "side": "top", "layers": layers})).is_err());
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "New Construction", "side": "top", "layers": layers}));
+        let e = s.model.elements.get(beam).unwrap().clone();
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Top), 15.0);
+
+        // The wall under the beam holds its soffit; its top stands free.
+        let mut s = Session::new();
+        let beam = run(&mut s, "beam", json!({"points": [[0, 9000], [4000, 9000]], "level": "Level 1", "offset": 3000}))["ids"][0]
+            .as_u64()
+            .unwrap();
+        let depth = s.model.run_geom(s.model.elements.get(beam).unwrap()).unwrap().depth;
+        let wall = run(&mut s, "wall", json!({"points": [[0, 9000], [4000, 9000]], "level": "Level 1", "height": 3000.0 - depth}))["ids"]
+            [0]
+        .as_u64()
+        .unwrap();
+        let read = run(&mut s, "member_composition", json!({"id": beam, "phase": "Existing"}));
+        assert_eq!(read["held"], json!(["bottom"]), "the wall holds the soffit alone: {read}");
+        let refused = s.execute("member_composition", &json!({"id": beam, "phase": "Existing", "side": "bottom", "layers": layers}));
+        assert!(refused.unwrap_err().contains("held"), "a held soffit is refused");
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "Existing", "side": "top", "layers": layers}));
+        run(&mut s, "modify", json!({"id": wall, "params": {"Phase Demolished": "Demolition"}}));
+        assert!(s.execute("member_composition", &json!({"id": beam, "phase": "Demolition", "side": "bottom", "layers": layers})).is_err());
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "New Construction", "side": "bottom", "layers": layers}));
+        let e = s.model.elements.get(beam).unwrap().clone();
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Bottom), 15.0);
+    }
+
+    /// A beam snapshot written before the top was a side — format 62, left and
+    /// bottom only — reads as it stands, no migration, its top bare; and a top
+    /// finish writes its side's name into the file of format 63.
+    #[test]
+    fn a_beam_snapshot_of_before_the_top_reads_as_it_stands() {
+        let mut s = Session::new();
+        let beam = run(&mut s, "beam", json!({"points": [[0, 5000], [4000, 5000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let layers = json!([{"function": "finish", "material": "Plaster", "thickness": 15}]);
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "Existing", "sides": {"left": layers, "bottom": layers}}));
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        assert_eq!(file["format"], json!(63));
+        file["format"] = json!(62);
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        let e = back.elements.get(beam).unwrap();
+        assert_eq!(back.member_side_thickness(e, Some("Existing"), crate::model::MemberSide::Left), 15.0);
+        assert_eq!(back.member_side_thickness(e, Some("Existing"), crate::model::MemberSide::Bottom), 15.0);
+        assert_eq!(back.member_side_thickness(e, Some("Existing"), crate::model::MemberSide::Top), 0.0, "no top in the old snapshot");
+
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "New Construction", "side": "top", "layers": layers}));
+        let file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        let sides = file["elements"][beam.to_string()]["compositions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["phase"] == json!("New Construction"))
+            .and_then(|c| c["sides"].as_array())
+            .expect("the New Construction snapshot is written");
+        assert!(sides.iter().any(|side| side["side"] == json!("top")), "the top writes its name: {sides:?}");
+    }
+
+    /// The top is configured as every side is, in whatever order the phases
+    /// and sides are visited: marking its finish new, and nothing else, is a
+    /// change Apply writes, still marked on reopening that phase and seeded
+    /// unmarked into a later one.
+    #[test]
+    fn configuring_a_beams_top_in_any_order_lands_the_same() {
+        use crate::member_finish::MemberCompositionDraft;
+        use crate::model::MemberSide;
+
+        let brick = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let sitting = |s: &mut Session, id: u64, visits: &[(&str, MemberSide)]| {
+            let compositions = s.model.member_compositions(s.model.elements.get(id).unwrap()).to_vec();
+            let phases = s.model.phases.clone();
+            let sides = MemberSide::BEAM;
+            let mut draft = MemberCompositionDraft::default();
+            for (phase, side) in visits {
+                let mut layers = draft.enter(&compositions, &phases, &sides, phase, *side);
+                if *phase == "New Construction" && *side == MemberSide::Top {
+                    layers.iter_mut().find(|l| l.material == "Brick").unwrap().new = true;
+                }
+                draft.leave(&sides, phase, *side, layers, false, &[]);
+            }
+            for (phase, composition) in draft.edited_in_phase_order(&phases) {
+                let composition = composition.expect("no clear in this sitting");
+                let sides_map: serde_json::Map<String, Value> = sides
+                    .iter()
+                    .map(|side| {
+                        let layers =
+                            composition.sides.iter().find(|s| s.side == *side).map(|s| json!(s.layers)).unwrap_or_else(|| json!([]));
+                        (side.word().to_string(), layers)
+                    })
+                    .collect();
+                run(s, "member_composition", json!({"id": id, "phase": phase, "sides": sides_map}));
+            }
+        };
+        let shown_brick_new = |s: &Session, id: u64, phase: &str| {
+            let compositions = s.model.member_compositions(s.model.elements.get(id).unwrap()).to_vec();
+            let mut draft = MemberCompositionDraft::default();
+            draft
+                .enter(&compositions, &s.model.phases.clone(), &MemberSide::BEAM, phase, MemberSide::Top)
+                .iter()
+                .find(|l| l.material == "Brick")
+                .unwrap()
+                .new
+        };
+
+        for visits in [
+            [("New Construction", MemberSide::Top)].as_slice(),
+            [("Existing", MemberSide::Left), ("Demolition", MemberSide::Bottom), ("New Construction", MemberSide::Top)].as_slice(),
+            [
+                ("Furniture", MemberSide::Top),
+                ("New Construction", MemberSide::Right),
+                ("New Construction", MemberSide::Top),
+                ("Existing", MemberSide::Top),
+            ]
+            .as_slice(),
+        ] {
+            let mut s = Session::new();
+            run(&mut s, "phase", json!({"name": "Furniture"}));
+            let id = run(&mut s, "beam", json!({"points": [[0, 5000], [4000, 5000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+            run(&mut s, "member_composition", json!({"id": id, "phase": "Existing", "side": "top", "layers": brick.clone()}));
+            run(&mut s, "member_composition", json!({"id": id, "phase": "New Construction", "side": "top", "layers": brick.clone()}));
+            assert!(!shown_brick_new(&s, id, "New Construction"), "unmarked as configured: {visits:?}");
+            sitting(&mut s, id, visits);
+            assert!(shown_brick_new(&s, id, "New Construction"), "the mark stands on reopening: {visits:?}");
+            assert!(!shown_brick_new(&s, id, "Furniture"), "seeded unmarked into the later phase: {visits:?}");
+            assert_eq!(
+                s.model.member_layer_statuses_at(s.model.elements.get(id).unwrap(), Some("New Construction"), MemberSide::Top),
+                [crate::model::LayerStatus::New],
+                "the top's brick is new work there: {visits:?}"
+            );
+        }
     }
 
     #[test]
@@ -2123,7 +2299,7 @@ mod tests {
         run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "back", "layers": marked}));
         assert_eq!(statuses(&s, col, "New Construction", MemberSide::Back), [New], "marked new, it is new");
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        assert_eq!(file["format"], json!(62));
+        assert_eq!(file["format"], json!(63));
         let compositions = file["elements"][col.to_string()]["compositions"].as_array().unwrap();
         let back = compositions
             .iter()

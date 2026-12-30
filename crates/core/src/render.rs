@@ -1816,6 +1816,7 @@ fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>, phase: O
     let (bottom, top) = g.z_span();
     if matches!(e, Element::Beam(_)) && m.member_clad(e, phase) {
         let bottom = bottom - m.member_side_thickness(e, phase, crate::model::MemberSide::Bottom);
+        let top = top + m.member_side_thickness(e, phase, crate::model::MemberSide::Top);
         return Some((m.beam_finished_footprint(e, phase), bottom, top));
     }
     Some((crate::runs::outline_in(m, id, index), bottom, top))
@@ -8400,8 +8401,9 @@ fn plan_raw_with_shapes(
                         }
                         crate::member_finish::Piece::Beam { section, from, to } => {
                             // Only a side band the cut plane passes through: the soffit's
-                            // finish is under the beam, not in its cut.
-                            if band.side == crate::model::MemberSide::Bottom {
+                            // finish is under the beam and the top's over it, neither in
+                            // its cut.
+                            if matches!(band.side, crate::model::MemberSide::Bottom | crate::model::MemberSide::Top) {
                                 continue;
                             }
                             let Some(g) = m.run_geom(e) else { continue };
