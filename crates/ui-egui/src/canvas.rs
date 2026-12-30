@@ -2901,6 +2901,7 @@ impl BimApp {
             && match self.tool {
                 Tool::Door | Tool::Window | Tool::Column => true,
                 Tool::Wall(_) => self.shape() == draw::Shape::Line,
+                Tool::Fixture("hanger") => false,
                 Tool::Component | Tool::Fixture(_) => self.adaptive_count().is_none() && self.placing_annotation().is_none(),
                 _ => false,
             }
@@ -2956,6 +2957,7 @@ impl BimApp {
                     panel: None,
                     void_cuts: Vec::new(),
                     in_box: None,
+                    hangs: None,
                     top_level: None,
                     top_offset: 0.0,
                     face_paint: Vec::new(),
@@ -2997,6 +2999,8 @@ impl BimApp {
                 let at = self.anchored(&m, level, pt);
                 self.place_column(level, at, 0.0);
             }
+            // A hanger goes on what is clicked: a point typed says nothing of it.
+            Tool::Fixture("hanger") => self.hang(None, pt),
             Tool::Component | Tool::Fixture(_) => {
                 if let Some((family, ty)) = self.placing() {
                     let at = self.anchored(&m, level, pt);
@@ -4485,6 +4489,12 @@ impl BimApp {
                 Tool::Excavate(ground, _) => {
                     let host = model.guid(*ground);
                     d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::site::excavate::refusal(&model, *ground, host, *id).is_none())
+                }
+                // What a hanger would hold: a run or a unit, under whatever is drawn over it; a run anywhere across it.
+                Tool::Fixture("hanger") => {
+                    d.pick_all(q, PICK).into_iter().find(|id| model.hanger_refusal(model.guid(*id)).is_none()).or_else(|| {
+                        model.run_to_hang_at(view.mm(q), &|id| !bimcraft_core::link::is_linked(id) && d.owners.contains(&Some(id)))
+                    })
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
@@ -6825,6 +6835,7 @@ impl BimApp {
             }
             // Curb's edges: a curb stood along the edge clicked, or taken off it.
             &Tool::CurbEdges(remove) => self.curb_edge_click(Some(v.mm(at)), 2.0 * f64::from(PICK) / v.scale, remove),
+            Tool::Fixture("hanger") => self.hang(hovered, v.mm(at)),
             Tool::Component | Tool::Fixture(_) => {
                 if self.adaptive_count().is_some() {
                     self.adaptive_click(m, level, v, at);
@@ -10621,6 +10632,8 @@ impl BimApp {
                 }
                 return;
             }
+            // A hanger goes on what is under the cursor, which the hover lights.
+            Tool::Fixture("hanger") => return,
             Tool::Component | Tool::Fixture(_) => {
                 // An adaptive instance shows only the points clicked for it (`adaptive_overlay`), until its last places it.
                 if self.adaptive_count().is_none()

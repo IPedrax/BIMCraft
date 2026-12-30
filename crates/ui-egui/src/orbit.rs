@@ -4563,6 +4563,9 @@ impl BimApp {
                     self.place_routed_in_space(route, routed_to);
                 }
             }
+            Some(_) if drawing && !self.tool_works_in(Sheet::View3D) => {
+                self.click_elsewhere(Sheet::View3D);
+            }
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
                 None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },

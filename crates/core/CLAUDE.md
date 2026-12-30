@@ -139,6 +139,9 @@ The core caches what it works out from the model and keeps the whole computation
   tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
   after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
   network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
+- `hangers.rs`: what a hanger holds and what holds it: its rod, worked out after the commands that reach it
+  (`unsettled_hangers`, in tests held to working all of them out); `commands/hanger.rs`: `hanger`. `ifc/hvac.rs`: hangers,
+  capacities and airflows in IFC ([HVAC](../../docs/areas/hvac.md)).
 - `irrigation/`: irrigation pipes, a run category of the routing carrier `Pipe`: `irrigation/follow.rs`, a run following the
   ground at a depth (`Run::follow`, its ends and 3D line worked out from the ground, the runs a ground edit moves, its
   checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow);

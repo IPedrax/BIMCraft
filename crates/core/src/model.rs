@@ -759,7 +759,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+/// 76: a family's parameters of kind `power` and `airflow` (`docs/areas/hvac.md`). A build that reads up to 75 would leave such a
+/// family and its components out. A file of 75 needs no step: it holds none of them.
+///
+/// 77: hangers (`docs/areas/hvac.md`): the family category `hanger`, and what a hanger holds (`Component::hangs`). A build that reads
+/// up to 76 would leave out such a family, its components and their holds. A file of 76 needs no step: it holds none of them.
+pub const FORMAT: u32 = 77;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4852,6 +4858,10 @@ pub struct Component {
     /// a valve in no box.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_box: Option<crate::irrigation::boxes::InBox>,
+    /// A hanger's: what it holds and where on it, which its place, its rod and its size are worked out from
+    /// ([`crate::hangers`]). None for any other component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangs: Option<crate::hangers::Hangs>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -6311,6 +6321,7 @@ macro_rules! visit_refs {
                     for slot in & $($m)? fit.joins { if let Some(g) = slot { f(g) } }
                 }
                 if let Some(b) = & $($m)? c.in_box { f(& $($m)? b.of) }
+                if let Some(h) = & $($m)? c.hangs { f(& $($m)? h.host) }
             }
             Element::Railing(r) => {
                 f(& $($m)? r.level);
@@ -12611,7 +12622,7 @@ impl Model {
     pub fn host_of(&self, id: impl Key) -> Option<Id> {
         let host = match self.elements.get(id)? {
             Element::Door(o) | Element::Window(o) => o.host,
-            Element::Component(c) => c.host.map(|h| h.host.guid())?,
+            Element::Component(c) => c.host.map(|h| h.host.guid()).or(c.hangs.map(|h| h.host))?,
             Element::Rebar(rb) => rb.host?,
             Element::Railing(r) => r.host?,
             Element::FramingMember(mb) => mb.host?,
@@ -18606,6 +18617,8 @@ impl Model {
                  face, or put it on another work plane with `edit_work_plane`"
             )
         }));
+        // A hanger with nothing over it to hang from, or off what it holds.
+        out.extend(self.hanger_warnings());
         // A pair Join Geometry joined that an edit has parted (T23): kept, cutting nothing. Walls found through one index.
         let mut join_index = None;
         for (id, e) in self.elements.iter() {
@@ -21512,6 +21525,7 @@ impl Model {
                 point(&who, c.at)?;
                 coord(&format!("{who} angle"), c.angle)?;
                 coord(&format!("{who} offset"), c.offset)?;
+                self.check_hanger(&who, c, f)?;
                 coord(&format!("{who} top_offset"), c.top_offset)?;
                 if let Some(t) = c.top_level {
                     if f.category != crate::family::Category::Column {

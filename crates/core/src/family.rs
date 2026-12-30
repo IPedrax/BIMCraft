@@ -223,6 +223,8 @@ pub enum Category {
     /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
     #[serde(rename = "irrigationvalve")]
     IrrigationValve,
+    /// What a duct, a pipe, a tray or a unit hangs by from the structure over it ([`crate::hangers`]).
+    Hanger,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -253,7 +255,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them; not a column's, whose products an import reads as columns.
-    pub const PLACED: [Category; 25] = [
+    pub const PLACED: [Category; 26] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -279,6 +281,7 @@ impl Category {
         Category::Site,
         Category::IrrigationSprinkler,
         Category::IrrigationValve,
+        Category::Hanger,
     ];
 
     /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
@@ -377,6 +380,8 @@ impl Category {
             // filter on; a valve is a valve, told from a pipe accessory by its object type.
             Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
             Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
+            // IFC4 has no hanger among a discrete accessory's types: user-defined, of an object type a reader can filter on.
+            Category::Hanger => ("IFCDISCRETEACCESSORY", ".USERDEFINED.", Some("Hanger")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
@@ -430,13 +435,16 @@ impl Category {
                 ("quick_coupler", ".DRAWOFFCOCK."),
                 ("backflow", ".DOUBLECHECK."),
             ],
+            // How it holds what hangs, which IFC4 has no type for.
+            Category::Hanger => &[("trapeze", ".USERDEFINED."), ("clevis", ".USERDEFINED."), ("rod", ".USERDEFINED.")],
             _ => &[],
         }
     }
 
     /// The kind of it an IFC product of predefined type `predefined` (as the file spells it, without the dots) is, if one is.
     pub fn kind_of(self, predefined: Option<&str>) -> Option<&'static str> {
-        let p = predefined?;
+        // Every kind of hanger is written the same, so a file says none: one wrongly told a trapeze would be hung under a duct.
+        let p = predefined.filter(|_| self != Category::Hanger)?;
         self.kinds().iter().find(|(_, t)| t.trim_matches('.') == p).map(|(k, _)| *k)
     }
 
@@ -577,6 +585,10 @@ pub enum Kind {
     /// A type of a family of the category its parameter's `of` names, which the family nests (T24): `{"family", "type"}`, or
     /// none. A nested instance labelled with it shows that family's type.
     FamilyType,
+    /// Watts, as a cooling capacity; schedules and labels show kW, or Btu/h in feet and inches.
+    Power,
+    /// Cubic metres per hour; schedules and labels show m³/h, or cfm in feet and inches.
+    Airflow,
 }
 
 impl Kind {
@@ -602,6 +614,8 @@ impl Kind {
             Kind::Volume => "a volume",
             Kind::Url => "a URL",
             Kind::FamilyType => "a family type",
+            Kind::Power => "a power",
+            Kind::Airflow => "an airflow",
         }
     }
 }
@@ -790,11 +804,12 @@ pub struct Parameter {
 
 impl Parameter {
     /// The heading it is listed under: its own, else its kind's (lengths, areas, volumes and angles under Dimensions,
-    /// materials under Materials and Finishes, the rest under Other).
+    /// materials under Materials and Finishes, powers and airflows under Mechanical, the rest under Other).
     pub fn group(&self) -> Under {
         self.group.clone().unwrap_or(Under::Group(match self.kind {
             Kind::Length | Kind::Area | Kind::Volume | Kind::Angle => Group::Dimensions,
             Kind::Material => Group::MaterialsAndFinishes,
+            Kind::Power | Kind::Airflow => Group::Mechanical,
             _ => Group::Other,
         }))
     }
@@ -2943,7 +2958,7 @@ pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(|x| Val::Number(truth(x != 0.0))).ok_or_else(|| bad("yes or no")),
         },
-        Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume => match v {
+        Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow => match v {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(Val::Number).ok_or_else(|| bad("a number")),
         },
@@ -5167,6 +5182,12 @@ pub(super) fn said_text_or_placeholder(value: &str, values: &BTreeMap<String, Va
     said_text_in(value, values, parameters, false, true)
 }
 
+/// What a label's `{name}` reads before the parameter itself, where its values hold it: words for it, a power with its unit, while
+/// formulas go on reading the number. No parameter's name holds a brace.
+pub(crate) fn said_as(name: &str) -> String {
+    format!("{{{name}}}")
+}
+
 fn said_text_in(
     value: &str,
     values: &BTreeMap<String, Val>,
@@ -5181,12 +5202,13 @@ fn said_text_in(
         out.push_str(&rest[..open]);
         let close = rest[open..].find('}').unwrap_or(0) + open;
         rest = &rest[close + 1..];
-        match values.get(name) {
+        match values.get(&said_as(name)).or_else(|| values.get(name)) {
             Some(Val::Number(x)) => {
-                // An area or a volume in m² or m³, as schedules show them.
+                // An area or a volume in m² or m³ and a power in kW, whatever the project's units: a family has none of its own.
                 let x = match parameters.iter().find(|p| p.name == name).map(|p| p.kind) {
                     Some(Kind::Area) => x / 1e6,
                     Some(Kind::Volume) => x / 1e9,
+                    Some(Kind::Power) => x / 1e3,
                     _ => *x,
                 };
                 let plain = format!("{x:.3}");

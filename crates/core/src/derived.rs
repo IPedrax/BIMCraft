@@ -37,6 +37,8 @@ pub struct Lookup {
     dimensions: Arc<BTreeSet<Id>>,
     /// The elements whose pattern is locked to something ([`crate::fills::lock`]).
     pattern_locked: Arc<BTreeSet<Id>>,
+    /// The hangers that hold something: components that say what (`Component::hangs`).
+    hangers: Arc<BTreeSet<Id>>,
     /// The grids.
     grids: Arc<BTreeSet<Id>>,
     /// Each plan tile's walls, by band of height: those whose location line's box reaches into it (an arc's, its circle's)
@@ -193,6 +195,8 @@ pub const RARE: &[&str] = &[
     "soffit",
     // Downspouts: each command looks for the ones on what it changed.
     "downspout",
+    // Floors: what hangs from the structure looks for the one over it (`hangers.rs`), a few to a storey.
+    "floor",
     "pointcloud",
     "cadimport",
     "image",
@@ -423,6 +427,9 @@ impl Lookup {
             Arc::make_mut(&mut self.composed).insert(id);
         }
         if let Element::Component(c) = e {
+            if c.hangs.is_some() {
+                Arc::make_mut(&mut self.hangers).insert(id);
+            }
             let key = match (c.at.0.is_finite() && c.at.0.abs() < 1e12, c.at.1.is_finite() && c.at.1.abs() < 1e12) {
                 (true, true) => (c.level, tile(c.at.0), tile(c.at.1)),
                 _ => (c.level, ANY, ANY),
@@ -481,6 +488,7 @@ impl Lookup {
             &mut self.walls,
             &mut self.dimensions,
             &mut self.pattern_locked,
+            &mut self.hangers,
             &mut self.grids,
             &mut self.everywhere,
             &mut self.levels,
@@ -628,6 +636,11 @@ impl Lookup {
     /// The dimensions, by id.
     pub fn dimensions(&self) -> impl Iterator<Item = Id> + '_ {
         self.dimensions.iter().copied()
+    }
+
+    /// The hangers that hold something, by id.
+    pub fn hangers(&self) -> impl Iterator<Item = Id> + '_ {
+        self.hangers.iter().copied()
     }
 
     /// The elements of category `cat`, one of [`RARE`], by id; none of another.

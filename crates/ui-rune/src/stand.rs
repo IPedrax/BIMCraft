@@ -90,6 +90,7 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             }))
         }
     }

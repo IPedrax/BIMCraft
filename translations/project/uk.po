@@ -340,6 +340,10 @@ msgstr "Коло"
 msgid "Classification"
 msgstr "Класифікація"
 
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr "Хомутовий підвіс"
+
 #: crates/core/src/commands/rebar_detail.rs:158
 #: crates/core/src/tag_types.rs:911
 msgid "Column"
@@ -1913,6 +1917,18 @@ msgstr "Висота підсходинки"
 msgid "Risers"
 msgstr "Підсходинки"
 
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr "Діаметр шпильки"
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr "Підвіс на шпильці"
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr "Довжина шпильки"
+
 #: crates/core/src/schedule.rs:2038
 #: crates/core/src/schedule.rs:2066
 msgid "Role"
@@ -2359,6 +2375,10 @@ msgstr "Підрозділ"
 msgid "Substrate"
 msgstr "Основа"
 
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr "Закріплено"
+
 #: crates/core/src/model.rs:9095
 msgid "Swing"
 msgstr "Навісне"
@@ -2474,6 +2494,10 @@ msgstr "Загальна довжина"
 #: crates/core/src/schedule.rs:1904
 msgid "Toxic to Pets"
 msgstr "Отруйна для тварин"
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr "Траверсний підвіс"
 
 #: crates/core/src/schedule.rs:1955
 #: crates/core/src/schedule.rs:2019

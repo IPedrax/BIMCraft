@@ -114,6 +114,9 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
             Err("a component on a work plane or a face is placed by what it is on, which a group doesn't carry yet; place one on a level"
                 .into())
         }
+        E::Component(c) if c.hangs.is_some() => {
+            Err("a hanger is placed by what it holds, which a group doesn't carry yet; group what it holds without it".into())
+        }
         E::Component(_) => Ok(Kind::Model),
         E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) | E::Annotation(_) => Ok(Kind::Detail),
         E::ModelGroup(_) | E::DetailGroup(_) => Err("a group can't hold another group yet; ungroup it first".into()),

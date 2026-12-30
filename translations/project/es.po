@@ -340,6 +340,10 @@ msgstr ""
 msgid "Classification"
 msgstr ""
 
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr "Soporte tipo clevis"
+
 #: crates/core/src/commands/rebar_detail.rs:158
 #: crates/core/src/tag_types.rs:911
 msgid "Column"
@@ -1913,6 +1917,18 @@ msgstr "Altura de contrahuella"
 msgid "Risers"
 msgstr "Contrahuellas"
 
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr "Diámetro de la varilla"
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr "Soporte de varilla"
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr "Longitud de la varilla"
+
 #: crates/core/src/schedule.rs:2038
 #: crates/core/src/schedule.rs:2066
 msgid "Role"
@@ -2359,6 +2375,10 @@ msgstr ""
 msgid "Substrate"
 msgstr ""
 
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr "Sostenido"
+
 #: crates/core/src/model.rs:9095
 msgid "Swing"
 msgstr "Batiente"
@@ -2474,6 +2494,10 @@ msgstr "Longitud total"
 #: crates/core/src/schedule.rs:1904
 msgid "Toxic to Pets"
 msgstr ""
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr "Soporte tipo trapecio"
 
 #: crates/core/src/schedule.rs:1955
 #: crates/core/src/schedule.rs:2019

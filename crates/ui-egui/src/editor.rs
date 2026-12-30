@@ -383,19 +383,23 @@ pub(crate) fn kind_name(k: Holds) -> &'static str {
         Holds::Integer => msg!("Integer"),
         Holds::Area => msg!("Area"),
         Holds::Volume => msg!("Volume"),
+        Holds::Power => msg!("Power"),
+        Holds::Airflow => msg!("Airflow"),
         Holds::Url => msg!("URL"),
         Holds::FamilyType => msg!("Family Type"),
     }
 }
 
 /// Every kind a parameter may be, in the order the editor offers them.
-const KINDS: [Holds; 14] = [
+const KINDS: [Holds; 16] = [
     Holds::Length,
     Holds::Number,
     Holds::Integer,
     Holds::Angle,
     Holds::Area,
     Holds::Volume,
+    Holds::Power,
+    Holds::Airflow,
     Holds::YesNo,
     Holds::Text,
     Holds::MultilineText,
@@ -445,7 +449,7 @@ fn text_value(kind: Holds, s: &str, who: &str) -> Result<Option<Value>, String> 
         Holds::Currency => json!(bimcraft_core::family::Currency::parse(s)?),
         Holds::FamilyType => text_choice(s),
         Holds::YesNo => json!(matches!(s, "1" | "true" | "yes" | "Yes")),
-        Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
+        Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume | Holds::Power | Holds::Airflow => {
             json!(s.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| tf("{}: `{}` isn't a number", &[who, s]))?)
         }
     }))
@@ -1732,7 +1736,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 39] = [
+pub(crate) const CATEGORIES: [Category; 40] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1741,6 +1745,7 @@ pub(crate) const CATEGORIES: [Category; 39] = [
     Category::PipeAccessory,
     Category::DuctFitting,
     Category::DuctAccessory,
+    Category::Hanger,
     Category::CableTrayFitting,
     Category::ConduitFitting,
     Category::Equipment,
@@ -1812,6 +1817,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::IrrigationSprinkler => msg!("Irrigation Sprinklers"),
         Category::IrrigationValve => msg!("Irrigation Valves"),
         Category::DuctFitting => msg!("Duct Fittings"),
+        Category::Hanger => msg!("Hangers"),
         Category::DuctAccessory => msg!("Duct Accessories"),
         Category::CableTrayFitting => msg!("Cable Tray Fittings"),
         Category::ConduitFitting => msg!("Conduit Fittings"),

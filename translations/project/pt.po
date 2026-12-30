@@ -340,6 +340,10 @@ msgstr ""
 msgid "Classification"
 msgstr "Classificação"
 
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr "Suporte tipo clevis"
+
 #: crates/core/src/commands/rebar_detail.rs:158
 #: crates/core/src/tag_types.rs:911
 msgid "Column"
@@ -1913,6 +1917,18 @@ msgstr "Altura do espelho"
 msgid "Risers"
 msgstr "Espelhos"
 
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr "Diâmetro do tirante"
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr "Suporte de tirante"
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr "Comprimento do tirante"
+
 #: crates/core/src/schedule.rs:2038
 #: crates/core/src/schedule.rs:2066
 msgid "Role"
@@ -2359,6 +2375,10 @@ msgstr ""
 msgid "Substrate"
 msgstr ""
 
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr "Sustentado"
+
 #: crates/core/src/model.rs:9095
 msgid "Swing"
 msgstr "De abrir"
@@ -2474,6 +2494,10 @@ msgstr "Comprimento total"
 #: crates/core/src/schedule.rs:1904
 msgid "Toxic to Pets"
 msgstr ""
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr "Suporte tipo trapézio"
 
 #: crates/core/src/schedule.rs:1955
 #: crates/core/src/schedule.rs:2019

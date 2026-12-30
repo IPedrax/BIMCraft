@@ -143,6 +143,7 @@ icon_names! {
     Pipe,
     PipeSettings,
     Duct,
+    Hanger,
     Fixture,
     Fitting,
     Accessory,
@@ -1815,6 +1816,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 let (sin, cos) = (TAU * i as f32 / 8.0).sin_cos();
                 g.line(&[(16.0 + 3.6 * cos, 16.0 + 3.6 * sin), (16.0 + 5.4 * cos, 16.0 + 5.4 * sin)]);
             }
+        }
+        Icon::Hanger => {
+            // A trapeze: the slab, two rods, and the duct on the bar.
+            g.line(&[(3.0, 3.0), (21.0, 3.0)]);
+            g.line(&[(5.0, 3.0), (5.0, 20.0)]);
+            g.line(&[(19.0, 3.0), (19.0, 20.0)]);
+            g.line(&[(3.0, 20.0), (21.0, 20.0)]);
+            g.closed(&[(8.0, 11.0), (16.0, 11.0), (16.0, 20.0), (8.0, 20.0)]);
         }
         Icon::Duct => {
             // A length of rectangular duct seen from its open end: the mouth with the thickness of its sheet, hollow, and the

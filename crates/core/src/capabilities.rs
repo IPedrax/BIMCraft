@@ -300,6 +300,12 @@ pub static ALL: &[Capability] = &[
         docs: &["docs/areas/structure-and-mep.md"],
     },
     Capability {
+        topic: "hangers",
+        question: "How do I hang ducts, pipes, trays and units from the structure over them, and find what nothing holds?",
+        commands: &["hanger"],
+        docs: &["docs/areas/hvac.md"],
+    },
+    Capability {
         topic: "routing",
         question: "How do I route pipes, ducts, cable trays and conduits, with their fittings, connectors and slopes?",
         commands: &["fittings", "fitting", "cap_open_ends", "connect", "route", "generate_layout", "slope", "routing_settings"],

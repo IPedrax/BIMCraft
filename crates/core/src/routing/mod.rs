@@ -60,9 +60,10 @@ pub use system::Insulation;
 
 use crate::codes::Discipline;
 
-/// The schedule categories of fittings and of irrigation's heads and valves: components, each of its family's category.
-pub const FITTING_CATEGORIES: [&str; 6] =
-    ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting", "irrigationsprinkler", "irrigationvalve"];
+/// The schedule categories of fittings, of irrigation's heads and valves and of hangers: components, each of its family's
+/// category.
+pub const FITTING_CATEGORIES: [&str; 7] =
+    ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting", "irrigationsprinkler", "irrigationvalve", "hanger"];
 
 /// What a run carries along it: the four kinds of run that route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
