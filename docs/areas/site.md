@@ -27,8 +27,8 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
   has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
 - **Surface**: [Surface Tools](#surface-tools), [Hardscape](#hardscape) and [Curb](#curbs).
 - **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
-- **Landscape**: Terrain Analysis, Place Plant and Planting Area ([planting](planting.md#the-window)), Scatter, Number and
-  Step Walls ([landscape tools](#landscape-tools)).
+- **Landscape**: Terrain Analysis, Place Plant and Planting Area ([planting](planting.md#the-window)), Scatter and
+  Step Walls ([landscape tools](#landscape-tools)). Number is on Annotate > Tag, as it numbers any elements.
 - **Modify | Toposolids**, with a toposolid selected: Surface Tools, Excavate and Terrain Analysis too, so they are at
   hand without going back to the Site tab.
 
@@ -321,13 +321,13 @@ Smooth Shading and material, never its points.
 
 - **Made by** `toposurface {points, triangles?, breaklines?, name?, source?, interval?}`, which every importer goes
   through (`toposurface::make`): [`landxml_import`](landxml.md), IFC terrain, a point cloud and elevation data. Without `triangles` the points
-  are triangulated, `breaklines` along triangles' edges (20,000 points at most that way). Up to 500,000 points.
+  are triangulated, `breaklines` along triangles' edges (260,000 points at most that way). Up to 500,000 points.
 - **Checked** (`toposurface::check`): triangles name points it has, each has area in plan, and none lies over another
   in plan ("Toposurface X has triangles N and M overlapping in plan"; found through a grid, two that share an edge or a
   corner do not overlap).
 - **Create Toposolid** (`toposolid_from_toposurface {id, type?, level?, simplify?, boundary?, name?}`), Revit's Create
   Toposolid from Topography: its outline (the widest loop of its edges, the holes in it holes through the toposolid) or
-  a `boundary` given, and its points inside as shape points. A toposolid holds 19,000 points: more are thinned evenly
+  a `boundary` given, and its points inside as shape points. A toposolid holds 250,000 points: more are thinned evenly
   to fit, then `simplify` (the share to keep) lets go those that shape the top least; an outline of more than 2,000
   corners is straightened. The reply's `notes` say what was done. The toposurface stays.
 - **Shown**: plans whose view range reaches it draw its edges and its contours every `interval` mm, every fifth a
@@ -417,7 +417,7 @@ by Topography (the floor selected laid on the toposolid under it).
 
 The Site tab is as wide as its tools: one too many and its last panels fold into lists, their buttons out of sight. So
 Modify Site stacks Graded Region, Excavate and Remove Excavation, the Surface panel's three tools are small buttons
-stacked, and the Landscape panel stacks Terrain Analysis, Place Plant and Planting Area, then Scatter, Number and Step
+stacked, and the Landscape panel stacks Terrain Analysis, Place Plant and Planting Area, then Scatter and Step
 Walls (Modify | Toposolids keeps Terrain Analysis and Excavate big);
 `the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width` holds the tab to 1280 px.
 
@@ -525,8 +525,8 @@ A curb is an element of the **`curb`** category (`site/curb.rs`): a run, as a be
 - **`flip {ids}`** mirrors it where it stands: its line stays and its section is turned over about it, so its splay, batter
   or rounded corner is on its other side. It is refused where the section is the same either way round. An edge added beside
   a curb turned over goes on turned over.
-- A plan draws a curb seen from above whatever the view range, as it draws the ground, its top in its material at fine
-  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`), a
+- Its level's plan draws a curb seen from above whatever the view range, as it draws the ground, and another level's plan
+  where that one's range reaches it, its top in its material at fine detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`), a
   straight one with its section's outline as the profile, one that bends as the closed surface it is drawn with; schedules list curbs by type and length.
 
 In the window: Site > Surface > **Curb**. Its Options Bar has **Draw** (a line, click by click, as a beam), **Add to
@@ -732,8 +732,48 @@ ignored test, since it measures; `timing_of_one_point_edits_on_big_surveys` prin
 - **A drag shows what it would leave**: while a point is held, in plan and in 3D, the creases and the contours it changes are
   drawn where they would be, only those that change (`ShapeCache`, `crates/ui-egui/src/shape.rs`), and letting go is one
   command.
+- **The cursor and the labels look nothing up in the whole survey**: what Modify Sub Elements can pick (`view3d::ShapePicks`:
+  points, corners, edges and folding lines, each where the top is) is worked out once for a state of the model and kept with
+  the marks, and each move of the cursor only measures how far they are; the height labels of a frame read one
+  `Model::shape_tops`. By hand: `a_hover_over_19k_points_takes_under_10_ms_in_release`.
 - **Crowded marks thin out**: past 300 points in sight none but the selected has its height written beside it, and the dots
   shrink and the creases go as the points come closer on the screen, so a survey seen whole still shows its contours.
+
+### Big grounds
+
+A survey is often a hundred thousand points and more, so a toposolid takes 250,000 (`MAX_TOPO_POINTS`). What keeps that
+usable is one rule: **a thing done at a place looks only at the ground there.** Code that walks a whole top for each point,
+line or cutter is quick on a dozen points and never comes back on a survey. What there is to keep to it:
+
+- **A top's pieces are found by where they lie** (`site/pieces.rs`: `Top`, `Pieces::near`), through a tree of boxes made the
+  first time it's asked. A sub-division, a path, a height under a point, a curb, a split, a sloped excavation and the ground
+  under a component ask it.
+- **A sub-division cuts only the pieces it lies over**, and the cut top is kept (`Derived::tops`), so many sub-divisions cost
+  what they cover, not the whole ground each.
+- **A drag is worked out on a patch** (`shape_change.rs`): the points round the held one are shaped apart, and where the patch
+  comes out the same as the ground at its rim, only the creases and contours inside differ. Where it doesn't, the whole ground
+  is worked out, as before; a test holds the one to the other over random moves.
+- **3D picks search a big element's triangles by place** (`view3d/screen.rs`, `Near`), and its mesh pairs each side with the
+  piece across it (`topo::ground_mesh`) instead of looking round every one.
+- **Letting go hands no list of points about**: the schedules and Properties don't write a ground's points out to read its type.
+
+Measured in the window on an M4 Pro, release build, 28 December 2026 (three sub-divisions at 99,856 points, twenty at 247,009):
+
+| | 99,856 points | 247,009 points |
+|---|---|---|
+| Import from a points file | 1.2 s | 3.5 s |
+| A frame with a point held, plan / 3D | 6 / 16 ms | 12 / 37 ms |
+| Letting go of it, until the plan shows it | 0.3 s | 0.8 s |
+| Letting go of it, until the 3D view shows it | 0.6 s | 1.7 s |
+| Undo | 0.2 s | 0.6 s |
+| 3D view first drawn | 0.5 s | 1.5 s |
+
+At half a million an import took 9 to 19 s, a frame in 3D 0.2 s and the window 9 GB, which is why the limit is where it is.
+
+`a_big_ground_worked_on_in_the_window` (`crates/ui-egui/src/tests/topo_perf.rs`, ignored, since it measures) does it all by
+hand in the window, plan and 3D: import, sub-divisions, drags, undo. `TOPO_N` is how many points, `TOPO_SUBS` how many
+sub-divisions: `TOPO_N=250000 TOPO_SUBS=20 cargo test --release -p bimcraft-ui-egui --lib -- --ignored --nocapture
+a_big_ground`.
 
 ## Simplify
 
@@ -745,8 +785,8 @@ neighbours first; split lines and their ends stay.
 `toposolid_import {file | text | import, …}`: a points file (CSV or text, columns `xyz`, `yxz`, `pnezd` or `penzd`, in mm,
 cm, m, in or ft) or a CAD import's points, lines and polylines at their elevations (`layers` to pick some), through #454's
 surface: contours kept as edges and simplified within `simplify` mm, closed loops under `ignore_loops_under` m² left out,
-clipped to `boundary`, its outline the toposolid's. A toposolid takes up to `MAX_TOPO_POINTS` (19,000) points, as Revit's
-20,000; more are simplified to it.
+clipped to `boundary`, its outline the toposolid's. A toposolid takes up to `MAX_TOPO_POINTS` (250,000) points; more are
+simplified to it ([big grounds](#big-grounds)).
 
 A points file is placed by `position` (`site/import.rs`, `place`), as Import CAD's Positioning: `center` (the default) puts
 its middle on `at` (the origin) and its lowest point on `level`, so a survey in a map's coordinates, kilometres off and a
@@ -768,27 +808,50 @@ left out and where the first of them stood.
 
 ## Ground from flat contours
 
-Most surveys come as a drawing whose contours are all drawn at 0, the main ones on one layer and those between on another, the
-main ones broken where their height is written. `flat_contours` (`site/flat.rs`) gives them heights by lines drawn across them:
-the first contour a line crosses is at its `start`, and each after it one `interval` higher, or lower with `falls`.
+Most surveys come as a drawing whose contours are all drawn at 0: main ones alone, or main ones on one layer and those between
+on another, broken where their height is written. `flat_contours` (`site/flat.rs`) works their heights out from how they lie; nobody
+draws lines across them.
 
-- **Which lines are one contour**: pieces of a layer that touch end to end, and two that face each other across up to `gap` mm
-  (5,000), what a height written in the line takes.
-- **Tops and bottoms**: where a line crosses one contour twice running, or comes to one whose height is known, it went over a top
-  or through a bottom, and counts the other way. Two different contours of one height with none between (a pass, a valley between
-  two hills) can't be told from a slope: end the line there and draw another.
-- **Checks**: the main contours stand at whole multiples of `major_every` intervals. Where all are off by as much, `shift` says
-  how much every start is off; where one is, a contour is missing beside it. Lines that disagree are `issues`, with the place.
-- **Ground**: `toposolid_import {import, layers, flat: {interval, major_layers, lines, zero}}` makes it. `zero` is the survey's
-  height that the project's zero stands at. A contour no line reached is left out, and the reply says how many.
+1. **Which pieces are one contour** (`flat/join.rs`). Pieces of a layer that touch end to end are one. The other ends are paired
+   across the gaps between them, all at once and as cheaply as can be in all: a pair costs its gap's width, more the less the two
+   ends run on towards each other, less where a number is written in the gap; it never crosses a contour or another pair. An end
+   left loose costs much inside the survey and little at its edge, where the ground beyond is empty. So a gap may be wider than
+   neighbouring contours are apart. The widest bridged is 2.5 times the drawing's usual gap, unless `gap` says. A pair is joined
+   by a straight segment, which the ground keeps as part of the contour.
+2. **How the ground runs** (`flat/rise.rs`). Lines are cast to both sides all along every contour, to the first other contour they
+   meet: two that face each other over bare ground. Between them the height differs by one interval, or by none over a ridge or
+   through a valley. The closer and the more alongside, the surer the slope goes on across; the surest are believed first and make
+   a tree over the contours, and that gives each its place and its uphill side. The rest must fit it: what doesn't is an issue.
+   Main contours with others between them check it: where one isn't `major_every` places from the next, a ridge was taken for a
+   slope, and the least sure link that puts it right is turned.
+3. **How high it is** (`flat/written.rs`). A number written in a contour's gap, or against it, is its height; how far apart they are
+   from one contour to the next is the interval, and most must agree, so coordinates and parcel numbers drop out. In metres,
+   or feet for a drawing in feet or inches. Two facing contours of known height say themselves whether a ridge lies between. `known`
+   gives the heights of contours at places, over what is written. With neither, the lowest contour is at `lowest` (0, or what puts
+   the main contours at whole multiples).
+
+Which way is up, where no two known heights say it, is a guess (`guessed_up`): water cuts valleys sharper than ridges, so contours
+bend sharpest where they point uphill, and closed ones stand round tops more often than hollows. `flip` turns it. What the lines
+can't say at all: a ridge between straight, parallel contours with no main one and no height near; give one height either side.
+
+**Issues** name the place: a contour that ends inside the survey, contours that don't fit together, a written or given height the others
+don't agree with, an interval other than the one written. `shift` says how much every height is off where all the main contours miss
+whole multiples by as much. `elevated` says the lines have heights of their own: `toposolid_import` without `flat` reads them.
+
+`toposolid_import {import, layers, flat: {interval, major_layers, known, zero, …}}` makes the ground; `zero` is the survey's height that the
+project's zero stands at.
 
 In the window (`ui-egui/src/site/flat.rs`): **Site > Model Site > Flat Contours**, or the link in Create from Import. It guesses
-the layers from their names (`flat::guess`: major, main, index; minor, sub, intermediate), draws the contours in the box, and a
-line dragged across them colours each by its height at once. Those left grey have none. A line that starts on a contour with a
-height starts at that height.
+the layers from their names (`flat::guess`: major, main, index, principal, maestra…; minor, sub, curva…) and shows every contour in the
+colour of its height at once, the gaps joined dotted. Where the drawing has heights written there is nothing to say: Make Toposolid.
+Where it has none, type Lowest contour at, and press Turn Upside Down if hills are hollows; or click a contour or two (the highest and the
+lowest) and type their heights. Joining is done again only when the drawing or its layers change (`flat::trace`), heights at each key
+(`Traced::heights`).
 
-`tools/contours/flat_contours.py` makes the drawing the tests read (`crates/core/tests/files/flat-contours.dxf`): made-up ground,
-in metres, its layers and breaks as offices draw them. The tests hold the ground made to the ground it was drawn from.
+`tools/contours/flat_contours.py` makes the drawings the tests read (`crates/core/tests/files/flat-contours.dxf`, and
+`flat-contours-valleys.dxf` with `--valleys`: main contours alone, gaps wider than the contours are apart): made-up ground, in metres. The
+tests hold each contour's height and the ground made to the ground they were drawn from. `BIMCRAFT_CONTOURS_DXF` and
+`BIMCRAFT_CONTOURS_LAYER` name a real survey whose lines have heights, read as if they had none and held to them.
 
 ## Edit Boundary and Smooth Shading
 
@@ -814,8 +877,9 @@ On the desktop they are the Site tab's Landscape panel (`ui-egui/src/site/landsc
 selected: Terrain Analysis over the toposolids selected, or every ground with none selected (two columns that fill the
 box: on the left what colours the plan and shows rain water, the old Analysis list; on the right the ground's totals,
 both tables side by side, read again with the breaks typed, and the cut and fill of a graded region),
-Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
-Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at` and
+Scatter over the one toposolid or sub-division selected, and
+Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). Number, over the selection in
+the order it was selected, is on Annotate > Tag. `ground_at` and
 numbering `along` a line are the commands' alone so far.
 
 ### Terrain analysis
@@ -918,8 +982,8 @@ toposolid is 300 mm thick until its type says otherwise; `type {category:
 toposolid, name, thickness? | layers?}` makes or changes one, and every toposolid of it follows. `Model::migrate` gives a file
 from before `FORMAT` 21 that type.
 
-On the desktop Type Properties has the layer editor a floor type has (Insert Layer, Function, Material, Thickness, Up,
-Down, Delete), and the Properties palette draws the layers of the toposolid selected, top down, in their materials'
+On the desktop Type Properties has the layer editor a floor type has (Top Side and Bottom Side, Insert Layer, Function, Material, Thickness, Up,
+Down, Delete, and the layers drawn beside it), and the Properties palette draws the layers of the toposolid selected, top down, in their materials'
 colours.
 
 ### A variable layer
@@ -982,7 +1046,7 @@ flat at its offset, its perimeter kept.
   follows the top, so its volume is its plan area times its thickness).
 - `toposolid_range`, `toposolid_volume`, `toposolid_slabs` (the 3D view's slabs).
 - `toposolid_contours`: at each multiple of `interval` between its top's lowest and highest, the segments where the top
-  crosses that height (at most `MAX_CONTOURS`, 1,000 levels, and `MAX_CONTOUR_SEGMENTS`, 20,000 segments in all). A corner
+  crosses that height (at most `MAX_CONTOURS`, 1,000 levels, and `MAX_CONTOUR_SEGMENTS`, 2,000,000 segments in all). A corner
   exactly at a height counts as above it.
 
 The triangulation is the floor shape editor's (`triangulation::constrained`), not a second TIN engine.

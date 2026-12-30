@@ -113,6 +113,21 @@ pub(crate) struct Index {
     /// How many walls are of each thickness (by its bits, which order as the thicknesses do): the thickest is how far from a
     /// wall's end another's end may lie across it ([`crate::walls::across_end`]).
     thicknesses: BTreeMap<u64, u32>,
+    #[cfg(test)]
+    held: Held,
+}
+
+/// Whether tests have held an index to the one made of every element: once for each made, not at every ask, which a plan does for
+/// each of its walls. A copy, about to be brought up to date, is to be held again.
+#[cfg(test)]
+#[derive(Debug, Default)]
+struct Held(std::sync::atomic::AtomicBool);
+
+#[cfg(test)]
+impl Clone for Held {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
 }
 
 /// The model's levels, by id, and their elevations' bits.
@@ -135,6 +150,11 @@ impl Index {
             }
         }
         index
+    }
+
+    /// The elements its view leaves out by phase.
+    pub(crate) fn omitted(&self) -> &std::collections::BTreeSet<Id> {
+        &self.omitted
     }
 
     /// Whether a hosted element is absent from this view's geometric index.
@@ -162,6 +182,16 @@ impl Index {
             }
         }
         if index.tiled >= MAX_REFERENCES { Index::new(m) } else { index }
+    }
+
+    /// Fails where this index, kept with `m`, isn't the one made of every element of it; asked again of the same one, says nothing.
+    #[cfg(test)]
+    pub(crate) fn hold(&self, m: &Model) {
+        use std::sync::atomic::Ordering::Relaxed;
+        if !self.held.0.load(Relaxed) {
+            assert!(self.same(&Index::new(m)), "the walls' index brought up to date isn't the one made of every element");
+            self.held.0.store(true, Relaxed);
+        }
     }
 
     /// The same as `other`, numbers to the bit: what [`Index::updated`] is held to in tests.
@@ -553,6 +583,26 @@ mod tests {
         // With no tall wall, only the storeys near: what makes a tower's tile cheap.
         let storeys = Tile { items: (0..100).map(|i| (f64::from(i) * 4000.0, Id::from(i as u32), 4000.0)).collect(), tallest: 4000.0 };
         assert!(storeys.may_overlap(200_000.0, 204_000.0).count() <= 4);
+    }
+
+    #[test]
+    fn an_index_is_held_once_and_its_copy_again() {
+        let mut s = Session::new();
+        s.execute("wall", &json!({"points": [[0, 0], [6000, 0]]})).unwrap();
+        let index = Index::new(&s.model);
+        let held = |i: &Index| i.held.0.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(!held(&index));
+        index.hold(&s.model);
+        assert!(held(&index) && !held(&index.clone()));
+    }
+
+    #[test]
+    #[should_panic(expected = "isn't the one made of every element")]
+    fn an_index_that_misses_a_wall_does_not_hold() {
+        let mut s = Session::new();
+        let before = Index::new(&s.model);
+        s.execute("wall", &json!({"points": [[0, 0], [6000, 0]]})).unwrap();
+        before.hold(&s.model);
     }
 
     #[test]

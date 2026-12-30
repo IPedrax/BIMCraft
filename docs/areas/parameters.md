@@ -26,6 +26,45 @@ decision, 2026-11-03). The window says which before Apply, and undo brings them 
 (`type_value_rows`, for the types with such a dialog); Properties shows only instance parameters. A type duplicated in that dialog keeps
 its values (`copy_to`).
 
+## The parameters every project has
+
+As Revit's Identity Data: a set of text parameters is there from the start (`type_mark.rs`, `ALL`), each a field of its categories in
+Properties or Type Properties, schedules, tags and filters. The parameter itself is made, for all its categories, with the first
+value given, so a project that uses none holds nothing for it; each has one GUID in every project. It can be renamed, deleted or
+changed as any parameter, before anything has a value of it too (`type_mark::unmade`; `parameter` with `categories` makes one of the
+project's own instead); renamed, a command that gives its first name still means it (`type_mark::read`). A project's own
+parameter of the name, or a family's, is the one that is read.
+
+| Whose | Parameters | Categories |
+| --- | --- | --- |
+| Type | Type Mark, Type Comments, Description | every one with types: walls, floors, ceilings, roofs, soffits, downspouts, doors, windows, columns, structural columns, components, railings, footings, strip footings, beams, curbs, pipes, ducts, conduits, cable trays, wires, conductors, irrigation pipes (Type Mark: toposolids too) |
+| Type | Manufacturer, Model, URL | those, but not footings and strip footings, which are poured on site |
+| Type | Fire Rating | walls, floors, ceilings, roofs, soffits, doors, windows, columns, structural columns, beams, components |
+| Type | Acoustic Rating | walls, floors, ceilings, roofs, doors, windows |
+| Element | Comments | everything built, and rooms |
+| Element | Mark | everything built that holds no Mark or number of its own (a door, a window and a downspout do; a room has its Number), but cables |
+| Element | Frame Type, Door Finish, Hardware Set | doors |
+| Element | Department, Occupancy, Occupant; Floor, Base, Wall and Ceiling Finish | rooms |
+
+What it goes by: Revit's own properties, from Autodesk's public help (wall, door, floor, roof, ceiling, structural column, railing and
+ramp type properties; door and room instance properties), and for the ratings IFC 4.3's common property sets: `FireRating` is in those of walls,
+slabs, roofs, coverings, doors, windows, columns, beams, members, stairs, ramps and proxies, and not of footings, railings or
+runs; `AcousticRating` is in those of what parts two rooms. The choices made:
+
+- **Fire Rating is the type's**, as in Revit: a wall type is rated, not each wall. An office that rates each door switches its scope to
+  instance, which copies every type's value onto its elements; the other way round values are lost, so this is the side to start on. The
+  Door Schedule of an earlier version made each door's own under another GUID: a project that has that keeps it, and gets no other.
+  Two projects, one of each, brought together have both, one as `Fire Rating 2`, unless `same_parameters` says they are one.
+  Stairs and ramps have no type parameters (`TYPELESS`), so none yet.
+- **All are text.** Cost is not among them: it has to be a number to be totalled. Keynotes and assembly codes are
+  [classification](classification.md)'s, and a door's Frame Material is its family's material. Revit's
+  Finish of a door is Door Finish here: the interface has Finish as what a button does, and families have a material of the name.
+- A project that has one of these already keeps the categories it has: a category added to the table later is not added to it, since one taken
+  off by hand would look the same. Project Parameters adds it.
+- Properties keeps them in the table's order (`type_mark::place`), before and after they have a value; the project's own come after.
+
+A new one is a `Given` in `type_mark.rs`, with a GUID never used before, and a row here.
+
 ## Picks
 
 A parameter of kind `key` holds a row of a [key table](schedules.md#your-own-tables), named by its `table`. Everything else of it is a
@@ -198,6 +237,10 @@ table's narrow column goes through `wrapped`, which knows its height first: a ce
 
 ## Not yet
 
+- Fire Rating and Acoustic Rating as `FireRating` and `AcousticRating` of IFC's common sets, and Manufacturer and Model in
+  `Pset_ManufacturerTypeInformation`: they go out in `Project Parameters` under their names, as every project parameter does.
+- Type parameters for toposolids and hardscapes: a toposolid's type is no library entry (`library_names`), so even its Type Mark can't be
+  given, and a hardscape's is a floor's.
 - A value for each type in the tools that have no Type Properties yet; the Families tab's Modify (existing parameters are changed in the Family
   Editor) and Discipline, which has no meaning here yet.
 - Group Values in a table's columns (`.xlsx`, `.csv`, Revit's shared parameter files): a parameter that comes in from one

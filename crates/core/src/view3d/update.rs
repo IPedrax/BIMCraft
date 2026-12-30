@@ -14,16 +14,17 @@ use std::sync::Arc;
 
 use super::tris::Tris;
 use super::{
-    Faces, P3, Scene, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames, plane_of,
-    rules_of, skins_for, whole_model,
+    Faces, Finer, P3, Scene, Shape, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames,
+    plane_of, rules_of, skins_for, whole_model,
 };
-use crate::component_geometry::ComponentInstance;
+use crate::component_geometry::{ComponentInstance, Components};
+use crate::family::Fineness;
 use crate::graphics::Plants;
 use crate::ids::Changed;
 use crate::model::{Element, Id, Model};
 
 /// How far past an element's box another's must lie not to be touched by it, mm: more than a wall's join reaches past its faces.
-const REACH: f64 = 10.0;
+pub(crate) const REACH: f64 = 10.0;
 
 /// Past this share of the elements made again, the whole scene is made instead.
 const MOST: usize = 4;
@@ -59,22 +60,61 @@ impl Scene {
         let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(after, &own);
         let shafts_not_cutting = crate::graphics::shafts_not_cutting(after, &own);
-        // A phase change also re-reads every floor's composition, which no element edit names: the whole scene.
+        // A phase change also re-reads every floor's and wall's composition, which no element edit names: the whole scene.
         let own_before = view.and_then(|id| crate::graphics::graphics_of(before, id)).cloned().unwrap_or_default();
         let phase_changed = crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
-            && [before, after].iter().any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty())));
-        if self.geometry_view != view
+            && [before, after].iter().any(|m| !m.composed_elements().is_empty());
+        if self.geometry_view != view {
+            return Scene::new_for_view_cancellable(after, view, cancelled);
+        }
+        let finer = self.finer_in(before, after);
+        let remapped = self.finer_ids_changed(before, after, &finer);
+        if remapped
             || omitted != self.omitted_by_phase
             || shafts_not_cutting != self.shafts_not_cutting
             || own.plants != self.plants
             || phase_changed
         {
-            return Scene::new_for_view_cancellable(after, view, cancelled);
+            return Scene::new_for_view_at(after, view, finer, cancelled);
         }
         match self.made_again(before, after, cancelled) {
-            Made::Some(made) => self.spliced(before, after, made, cancelled),
-            Made::Whole => Scene::new_for_view_cancellable(after, view, cancelled),
+            Made::Some(made) => self.spliced(before, after, made, finer, cancelled),
+            Made::Whole => Scene::new_for_view_at(after, view, finer, cancelled),
             Made::Cancelled => None,
+        }
+    }
+
+    /// Chord bands follow component identities across model revisions.
+    pub(super) fn finer_in(&self, before: &Model, after: &Model) -> Finer {
+        self.finer
+            .iter()
+            .filter_map(|(&id, &at)| {
+                let next = after.elements.id(before.elements.guid(id)?)?;
+                matches!(after.elements.get(next), Some(Element::Component(_))).then_some((next, at))
+            })
+            .collect()
+    }
+
+    /// Rebuild when a refined component has moved to another id or its old id was reused.
+    pub(super) fn finer_ids_changed(&self, before: &Model, after: &Model, next: &Finer) -> bool {
+        next.keys().chain(self.finer.keys()).any(|&id| after.elements.guid(id).is_some_and(|guid| before.elements.guid(id) != Some(guid)))
+    }
+
+    /// The triangles of the named elements with the scene's view geometry and requested chord bands.
+    pub(super) fn make_at(
+        &self,
+        m: &Model,
+        elements: &[(Id, &Element)],
+        index: &crate::walls::Index,
+        finer: &Finer,
+    ) -> HashMap<Id, Vec<Tri>> {
+        let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let phase = crate::graphics::phase_of(m, &own);
+        if self.omitted_by_phase.is_empty() {
+            element_tris(m, elements, index, &self.shafts_not_cutting, phase, (self.plants, finer))
+        } else {
+            let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
+            element_tris(m, elements, &index, &self.shafts_not_cutting, phase, (self.plants, finer))
         }
     }
 
@@ -89,11 +129,12 @@ impl Scene {
 
     /// This scene with `made`'s elements' triangles in place of theirs, and every element of `after` that isn't any more taken
     /// out.
-    fn spliced(
+    pub(super) fn spliced(
         &self,
         before: &Model,
         after: &Model,
         mut made: HashMap<Id, Vec<Tri>>,
+        mut finer: Finer,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
         let strokes = self.strokes_spliced(before, after, &made);
@@ -126,7 +167,8 @@ impl Scene {
                 let codes = Faces::from_iter(faces).0;
                 out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_of(t, table.assign_as(t, *f))));
                 out.faces.extend_codes(&codes);
-                let copies = copies_in(after, (*id, e), self.plants, &own, &mut keys, &mut shapes);
+                let at = finer.get(id).copied().unwrap_or_default();
+                let copies = copies_in(after, (*id, e), (self.plants, at), &own, (&mut keys, &mut shapes));
                 // Its copies held once, as a whole scene holds them.
                 let len = own.len();
                 out.tris.extend_from(&Tris::compact(own, &copies, &shapes, &mut shared), 0..len);
@@ -153,33 +195,40 @@ impl Scene {
         }
         out.tris.shrink_to_fit();
         let (masses, levels, scans) = whole_model(after, &out.spans);
-        Some(Scene {
-            geometry_view: self.geometry_view,
-            omitted_by_phase: self.omitted_by_phase.clone(),
-            plants: self.plants,
-            shafts_not_cutting: self.shafts_not_cutting.clone(),
-            tris: out.tris,
-            planes: out.planes,
-            smooth: out.smooth,
-            faces: Arc::new(out.faces),
-            shared,
-            skins,
-            frames: pattern_frames(after),
-            edges: std::sync::OnceLock::new(),
-            near: std::sync::OnceLock::new(),
-            masses,
-            grounds: super::grounds_of(after),
-            shadows: super::shadow::Kept::default(),
-            levels,
-            boxes: super::scope_boxes(after),
-            scans,
-            strokes,
-            placements: out.placements,
-            shapes,
-            shape_keys: keys,
-            spans: out.spans,
-            table,
-        })
+        finer.retain(|id, _| out.spans.binary_search_by_key(id, |s| s.id).is_ok());
+        let changed_bands = finer != self.finer;
+        Some(
+            Scene {
+                finer,
+                refinable: self.refinable,
+                geometry_view: self.geometry_view,
+                omitted_by_phase: self.omitted_by_phase.clone(),
+                plants: self.plants,
+                shafts_not_cutting: self.shafts_not_cutting.clone(),
+                tris: out.tris,
+                planes: out.planes,
+                smooth: out.smooth,
+                faces: Arc::new(out.faces),
+                shared,
+                skins,
+                frames: pattern_frames(after),
+                edges: std::sync::OnceLock::new(),
+                near: std::sync::OnceLock::new(),
+                masses,
+                grounds: super::grounds_of(after),
+                shadows: super::shadow::Kept::default(),
+                levels,
+                boxes: super::scope_boxes(after),
+                scans,
+                strokes,
+                placements: out.placements,
+                shapes,
+                shape_keys: keys,
+                spans: out.spans,
+                table,
+            }
+            .compact_fine_shapes(changed_bands),
+        )
     }
 
     /// The model lines of `after`: those of the elements made again (`made`) made again too, every other's kept, in the
@@ -245,6 +294,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let (old, new) = (before.lookup(), after.lookup());
     // The walls' and runs' index kept with the model, brought up to date from the one before by what changed.
     let index = after.wall_index();
+    let index_before = after.material_priorities.then(|| before.wall_index());
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
     let of_fascias = fascias_near(before, after, &changed, thickest);
@@ -287,6 +337,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         let mut cut_targets = Vec::new();
         moved = Vec::new();
         for id in wanted.iter().filter(|id| !made.contains_key(id)) {
+            // What it cuts by its material may be hidden in it, cut out by another.
+            regions.extend(super::weave::moved((before, index_before.as_deref()), (after, Some(&index)), *id));
             let now = own.get(id);
             if changed.contains(id) || kept.differs(*id, now) {
                 regions.extend(kept.bounds(*id));
@@ -349,7 +401,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
 /// The roofs whose fascias may end elsewhere since `before` for what `changed` near them, though it didn't touch them: a level
 /// return ends on whatever wall stands behind it, a horizontal cut on whatever low roof lies under its foot. Of them all, only
 /// those a changed wall or roof is, or was, near.
-fn fascias_near(before: &Model, after: &Model, changed: &BTreeSet<Id>, thickest: f64) -> Vec<Id> {
+pub(crate) fn fascias_near(before: &Model, after: &Model, changed: &BTreeSet<Id>, thickest: f64) -> Vec<Id> {
     use crate::fascia::{level, rake};
     let roofs: Vec<(Id, &crate::model::Roof, bool, bool)> = after
         .rare("roof")
@@ -417,14 +469,7 @@ impl Kept for Scene {
         self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect()
     }
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
-        let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
-        let phase = crate::graphics::phase_of(m, &own);
-        if self.omitted_by_phase.is_empty() {
-            element_tris(m, elements, index, &self.shafts_not_cutting, phase, self.plants)
-        } else {
-            let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
-            element_tris(m, elements, &index, &self.shafts_not_cutting, phase, self.plants)
-        }
+        self.make_at(m, elements, index, &self.finer)
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
         let was = self.span(id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
@@ -560,11 +605,11 @@ fn element_tris(
     index: &crate::walls::Index,
     shafts_not_cutting: &BTreeSet<Id>,
     phase: Option<&str>,
-    plants: Plants,
+    draw: (Plants, &Finer),
 ) -> HashMap<Id, Vec<Tri>> {
     let made = |chunk: &[(Id, &Element)]| {
         let mut tris = Vec::new();
-        for solid in super::solids_in_omitting(m, chunk, Some(index), Some(shafts_not_cutting), phase, plants)
+        for solid in super::solids_in_finer(m, chunk, Some(index), Some(shafts_not_cutting), phase, draw)
             .into_iter()
             .flat_map(|s| layered_omitting(m, s, Some(shafts_not_cutting), phase))
         {
@@ -600,9 +645,9 @@ fn element_tris(
 fn copies_of(
     m: &Model,
     (id, e): (Id, &Element),
-    drawn: Plants,
+    (drawn, at): (Plants, Fineness),
     keys: &mut HashMap<ShapeKey, usize>,
-    shapes: &mut Vec<Vec<[P3; 3]>>,
+    shapes: &mut Vec<Shape>,
 ) -> Vec<(usize, ComponentInstance)> {
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
@@ -616,30 +661,33 @@ fn copies_of(
         let mut out = Vec::with_capacity(plants.len());
         let mut first = 0;
         for c in &plants {
-            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), None);
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), None, Fineness::DEFAULT);
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(component_shape(m, c, drawn));
+                    shapes.push(component_shape(m, c, drawn, Fineness::DEFAULT));
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
             };
             out.push((first, ComponentInstance::placed(id, shape, &m.component_placement(c))));
-            first += shapes.get(shape).map_or(0, Vec::len);
+            first += shapes.get(shape).map_or(0, |shape| shape.len());
         }
         return out;
     }
     if crate::routing::preference::routed(e).is_some() {
         return tubes_of(m, id, e, keys, shapes);
     }
-    copy_of(m, (id, e), drawn, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
+    copy_of(m, (id, e), (drawn, at), keys, shapes).map(|copy| (0, copy)).into_iter().collect()
 }
 
 /// The triangles of the shape component `c` is a copy of, in its own axes, as the scene makes them.
-fn component_shape(m: &Model, c: &crate::model::Component, drawn: Plants) -> Vec<[P3; 3]> {
+fn component_shape(m: &Model, c: &crate::model::Component, drawn: Plants, at: Fineness) -> Shape {
+    if at != Fineness::DEFAULT {
+        return Components::new(m).local_at(c, at).iter().flat_map(|p| p.tris.iter().copied()).collect();
+    }
     let low = (drawn == Plants::LowPoly).then(|| crate::plants::lowpoly::local(m, c)).flatten();
-    low.map_or_else(|| m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect(), |low| low.tris)
+    low.map_or_else(|| m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect(), |low| low.tris.into())
 }
 
 /// The two copies a round routed run is, one after the other as its solids are: its hollow tube, seen at Fine, and its solid
@@ -650,7 +698,7 @@ fn tubes_of(
     id: Id,
     e: &Element,
     keys: &mut HashMap<ShapeKey, usize>,
-    shapes: &mut Vec<Vec<[P3; 3]>>,
+    shapes: &mut Vec<Shape>,
 ) -> Vec<(usize, ComponentInstance)> {
     let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) else { return Vec::new() };
     if !g.round
@@ -666,11 +714,11 @@ fn tubes_of(
     let mut first = 0;
     for bore in [(k * 1000.0).round() as u32, 0] {
         let shape = *keys.entry(ShapeKey::Tube(t.material.clone(), bore, colour)).or_insert_with(|| {
-            shapes.push(if bore == 0 { crate::runs::unit_tube().0 } else { crate::routing::shape::unit_hollow(k).0 });
+            shapes.push(if bore == 0 { crate::runs::unit_tube().0 } else { crate::routing::shape::unit_hollow(k).0 }.into());
             shapes.len() - 1
         });
         out.push((first, place.tube_place(id, shape)));
-        first += shapes.get(shape).map_or(0, Vec::len);
+        first += shapes.get(shape).map_or(0, |shape| shape.len());
     }
     out.retain(|(_, c)| c.solid());
     out
@@ -680,9 +728,9 @@ fn tubes_of(
 fn copy_of(
     m: &Model,
     (id, e): (Id, &Element),
-    drawn: Plants,
+    (drawn, at): (Plants, Fineness),
     keys: &mut HashMap<ShapeKey, usize>,
-    shapes: &mut Vec<Vec<[P3; 3]>>,
+    shapes: &mut Vec<Shape>,
 ) -> Option<ComponentInstance> {
     match e {
         // A placed cut depends on the cutter as well as the component. Keep the actual triangles on an edit.
@@ -692,11 +740,11 @@ fn copy_of(
             if m.families.get(&c.family).and_then(|f| f.routing.as_ref()).is_some_and(|r| r.carrier == crate::routing::Carrier::CableTray) {
                 return None;
             }
-            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), m.system_colour(e));
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), m.system_colour(e), at);
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(component_shape(m, c, drawn));
+                    shapes.push(component_shape(m, c, drawn, at));
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -712,7 +760,7 @@ fn copy_of(
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
-                    shapes.push(crate::runs::unit_tube().0);
+                    shapes.push(crate::runs::unit_tube().0.into());
                     keys.insert(key, shapes.len() - 1);
                     shapes.len() - 1
                 }
@@ -727,14 +775,13 @@ fn copy_of(
 pub(super) fn copies_in(
     m: &Model,
     of: (Id, &Element),
-    plants: Plants,
+    draw: (Plants, Fineness),
     own: &[Tri],
-    keys: &mut HashMap<ShapeKey, usize>,
-    shapes: &mut Vec<Vec<[P3; 3]>>,
+    (keys, shapes): (&mut HashMap<ShapeKey, usize>, &mut Vec<Shape>),
 ) -> Vec<(usize, ComponentInstance)> {
     let mut out = Vec::new();
-    for (first, copy) in copies_of(m, of, plants, keys, shapes) {
-        let len = shapes.get(copy.shape).map_or(0, Vec::len);
+    for (first, copy) in copies_of(m, of, draw, keys, shapes) {
+        let len = shapes.get(copy.shape).map_or(0, |shape| shape.len());
         if let (Some(local), Some(made)) = (shapes.get(copy.shape), own.get(first..first + len))
             && placed(local, &copy, made)
         {
@@ -1166,6 +1213,24 @@ mod tests {
             let mut dice = Dice(0x3d3d_7a11_c0de_0188 ^ seed);
             for _ in 0..30 {
                 let (cmd, p) = crate::oracle_tests::edit_more(&mut s, &mut dice);
+                scene = held(&mut s, scene, &cmd, &p);
+            }
+        }
+    }
+
+    /// The same edits where materials' priorities cut what overlaps: what an edit bares or hides of a neighbour is made again.
+    #[test]
+    fn random_edits_bring_a_scene_cut_by_priority_up_to_date_as_made_whole() {
+        type Edit = fn(&mut Session, &mut Dice) -> (String, Value);
+        let model = crate::sample::tower::tower_on(crate::sample::tower::Plate::SMALL, 1).unwrap();
+        for (seed, edit) in [(1u64, edit as Edit), (2, crate::oracle_tests::edit_more as Edit)] {
+            let mut s = Session::new();
+            s.reset(model.clone(), None);
+            s.execute("material_priorities", &json!({"on": true})).unwrap();
+            let mut scene = Scene::new(&s.model);
+            let mut dice = Dice(0x7e57_c0de_9e37_79b9 ^ seed);
+            for _ in 0..20 {
+                let (cmd, p) = edit(&mut s, &mut dice);
                 scene = held(&mut s, scene, &cmd, &p);
             }
         }

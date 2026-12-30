@@ -1,7 +1,7 @@
 //! Vertical drawing tools share the core's plane and reference resolver. Model XY never receives
 //! a section cursor position; all mutations use the same commands as CLI/MCP.
 use super::*;
-use crate::canvas::{Place, paint};
+use crate::canvas::{Place, half_toned, paint};
 use bimcraft_core::{
     draw::Shape,
     drawing_plane,
@@ -38,6 +38,7 @@ impl BimApp {
         local: Option<(f32, f32)>,
         clicked: Option<(f32, f32)>,
         hovered: Option<Id>,
+        beside: &[Id],
         drawn: (&render::Drawing, Place),
     ) -> bool {
         if self.route_in_section(ui, p, rect, view, id, local, clicked.is_some(), hovered) {
@@ -91,11 +92,55 @@ impl BimApp {
         self.tab_cycle = false;
         match self.tool.clone() {
             Tool::Dimension(mode, mut refs) => {
-                let candidate = raw.and_then(|q| hovered.and_then(|h| drawing_plane::pick(m, guid, h, q, near, &refs)));
-                for r in refs.iter().chain(candidate.iter()) {
+                let mut under = raw.zip(hovered).map(|(q, h)| (h, drawing_plane::picks(m, guid, h, q, near, &refs, self.dim_prefer)));
+                // Just off a door's side, or a wall's corner with another behind it, what is under the pointer has no line there: the
+                // nearest line of what is drawn within reach, as it is with nothing behind.
+                if let Some(q) = raw
+                    && under.as_ref().is_none_or(|(_, c)| c.is_empty())
+                {
+                    let away = |r: &bimcraft_core::model::Reference| {
+                        let (a, b) = drawing_plane::reference(m, Some(guid), r).ok()?;
+                        Some(bimcraft_core::geom::dist_to_segment(q, a, b)).filter(|far| *far <= near)
+                    };
+                    let lines = beside.iter().map(|h| (*h, drawing_plane::picks(m, guid, *h, q, near, &refs, self.dim_prefer)));
+                    let nearest = lines.filter_map(|(h, c)| Some((away(c.first()?)?, h, c))).min_by(|a, b| a.0.total_cmp(&b.0));
+                    if let Some((_, h, c)) = nearest {
+                        under = Some((h, c));
+                    }
+                }
+                let own = under.as_ref().map_or(0, |(_, c)| c.len());
+                // The one Tab reached, while the pointer stays where it can be picked. Past the element's own lines, or where none
+                // is near, it steps into its family, as in a plan.
+                let tabbed = std::mem::take(&mut self.canvas.reference_tab);
+                if let (Some((h, c)), Some(q), true) = (&mut under, raw, tabbed || self.dimension_reference_hover.is_some()) {
+                    let first = refs.iter().find(|r| r.point.is_none());
+                    let first = first.and_then(|r| drawing_plane::reference(m, Some(guid), r).ok());
+                    let parts = bimcraft_core::family_parts::picks(m, Some(guid), *h, q, near, first);
+                    c.extend(parts.into_iter().map(|(r, _)| r));
+                }
+                let held = self.dimension_reference_hover.filter(|(h, r)| under.as_ref().is_some_and(|(u, c)| u == h && c.contains(r)));
+                self.dimension_reference_hover = held;
+                if tabbed && let Some((h, c)) = under.as_ref().filter(|(_, c)| !c.is_empty()) {
+                    self.dimension_reference_hover = crate::canvas::tab_on(c, held.map(|(_, r)| r), own).map(|r| (*h, r));
+                }
+                let candidate = self
+                    .dimension_reference_hover
+                    .map(|(_, r)| r)
+                    .or_else(|| under.and_then(|(_, c)| c.first().copied().filter(|_| own > 0)));
+                if let Some((_, r)) = &self.dimension_reference_hover {
+                    self.family_part_tag(ui, p, m, r);
+                }
+                for (i, r) in refs.iter().chain(candidate.iter()).enumerate() {
+                    let stroke = if i < refs.len() { stroke } else { egui::Stroke::new(1.5, canvas_pal().hover) };
+                    if crate::canvas::light(p, m, Some(guid), drawn.1, drawn.0, r, self.thin, stroke.color) {
+                        continue;
+                    }
                     if let Ok((a, b)) = drawing_plane::reference(m, Some(guid), r) {
                         if r.point.is_some() {
                             p.circle_stroke(screen(a), 5.0, stroke);
+                        } else if !matches!(m.elements.get(r.id), Some(Element::Level(_) | Element::Grid(_))) {
+                            // Nothing is drawn along it (a wall's middle): a thin line, as long as what it is of.
+                            p.line_segment([screen(a), screen(b)], stroke);
                         } else {
                             let u = (b - a).unit();
                             let centre = raw.unwrap_or(a);
@@ -104,26 +149,14 @@ impl BimApp {
                         }
                     }
                 }
-                if candidate.is_none()
-                    && refs.len() >= 2
-                    && let Some(at) = cursor
-                {
-                    let (kind, orient) = mode.kind_in(m, Some(guid), &refs, at);
-                    let dm = Dimension {
-                        level: guid,
-                        view: Some(guid),
-                        kind,
-                        orient,
-                        refs: refs.clone(),
-                        at,
-                        type_name: self.dimension_type_for(kind).unwrap_or_default(),
-                        ..Dimension::default()
-                    };
-                    let drawing = render::sketch(m, view, 0, &Element::Dimension(dm));
+                let new = cursor.map(|at| Dimension { level: guid, view: Some(guid), at, ..Dimension::default() });
+                if let Some(dm) = new.and_then(|new| self.dimension_following(m, mode, &refs, candidate, new)) {
+                    let drawing = half_toned(m, render::sketch(m, view, 0, &Element::Dimension(dm)));
                     paint(p, Place::at(rect.min), &drawing, &[], None, self.thin, &[]);
                 }
                 if clicked.is_some() {
                     if let Some(r) = candidate {
+                        self.dimension_reference_hover = None;
                         if let Some(i) = refs.iter().position(|a| *a == r) {
                             refs.remove(i);
                         } else {

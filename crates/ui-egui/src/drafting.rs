@@ -12,7 +12,7 @@ use bimcraft_core::table::TableKind;
 use egui::{Sense, Ui};
 use serde_json::json;
 
-use crate::canvas::{self, PICK, Shown, click_modifiers, color, pos};
+use crate::canvas::{self, PICK, Shown, click_modifiers, pos};
 use crate::pictures::Loaded;
 use crate::{BimApp, Status, Tool};
 
@@ -82,42 +82,6 @@ impl Drawn {
     }
 }
 
-/// The tools that draw in a drafting view: annotation and what edits it. The rest need a model, and say so.
-fn draws_here(app: &BimApp) -> bool {
-    // An annotation family's symbol or a detail item, both of which the Component tool places.
-    if app.tool == Tool::Component {
-        return app.placing_annotation().is_some() || app.placing_detail_item().is_some();
-    }
-    matches!(
-        &app.tool,
-        Tool::Modify
-            | Tool::Move(_)
-            | Tool::Copy(_)
-            | Tool::Rotate { .. }
-            | Tool::Mirror { .. }
-            | Tool::Text
-            | Tool::DetailLine(_)
-            | Tool::Dimension(..)
-            | Tool::Angular(_)
-            | Tool::Round(..)
-            | Tool::DetailGroup
-            | Tool::RepeatingDetail(_)
-            | Tool::Table
-            | Tool::Legend
-            | Tool::GraphicLegend
-            | Tool::NoteBlock
-            | Tool::Measure(_)
-            | Tool::Paste
-            | Tool::Split
-            | Tool::Trim(_)
-            | Tool::TrimTo { .. }
-            | Tool::Offset
-            | Tool::Linework
-            | Tool::SketchLine(_)
-            | Tool::SketchPick
-    )
-}
-
 impl BimApp {
     /// Places the Graphic Legend of the door or window chosen in the Options Bar at `at` in drafting view `view`, then selects
     /// it and returns to Modify.
@@ -160,15 +124,14 @@ impl BimApp {
         let lit: Vec<Id> = self.lit_selection();
         let pick = |q: (f32, f32)| drawing.pick(q, PICK);
         let hovered = local.and_then(pick);
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, color(render::PAPER));
+        let (ground, p) = (self.view_ground(ui, rect, true), ui.painter_at(rect));
         // On the card, from triangles kept while the drawing is the same, as a plan is; else, or under a sketch, egui's shapes.
         let kept = self.sketch.is_none()
             && self.card.canvas().is_some_and(|pipeline| {
                 self.drafted.retained.paint(
                     ui.ctx(),
                     &pipeline,
-                    &p,
+                    &ground,
                     place,
                     rect.min,
                     drawing.drawing(),
@@ -179,7 +142,7 @@ impl BimApp {
                 )
             });
         if !kept {
-            canvas::paint(&p, place, &drawing, &lit, hovered, self.thin, &textures);
+            canvas::paint(&ground, place, &drawing, &lit, hovered, self.thin, &textures);
         }
         self.image_frames(&p, rect, &view, id, hovered);
         // A region's boundary being sketched, over the drawing, as a plan draws it.
@@ -213,18 +176,16 @@ impl BimApp {
         }
         // A note being written, over the drawing.
         self.note_canvas(ui, &response, &p, place, &drawing);
+        self.note_grip_press(ui, &response);
+        self.note_grips(ui, &response, &p, place, &drawing, id);
         // A drag from an element moves the selection; from empty paper it boxes what it covers, as a plan's does.
         self.flat_drag(&p, &model, &drawing, &view, id, rect, &response, ui, local);
         // A click, as a plan takes it: a quick press on the move counts too, so drawing by hand never loses one.
         if let Some(at) = self.clicked_at(&response) {
             let q = (at.x - rect.min.x, at.y - rect.min.y);
             let mm = view.mm(q);
-            if !draws_here(self) {
-                self.status = Status {
-                    text: crate::lang::t("This tool needs a plan, a section or the 3D view: open one to use it.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
+            if self.click_elsewhere(crate::Sheet::Drafting(id)) {
+                // Said where it does.
             } else if matches!(self.tool, Tool::Table) {
                 self.place_table_in_view(id, mm, TableKind::Table);
             } else if matches!(self.tool, Tool::Legend) {

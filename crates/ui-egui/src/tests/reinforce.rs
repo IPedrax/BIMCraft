@@ -421,13 +421,15 @@ fn what_a_check_could_not_check_is_said_on_the_status_line_and_holds_no_dialog_o
     choose(&mut h, "Standard", "NBR 6118");
     type_into(&mut h, "Check: Aggressiveness class", "1");
     press(&mut h, "OK");
-    // NBR 6118's code has no `spacing` rules: the bars are made, nothing is off, and the dialog closes, the status line
-    // naming what wasn't checked after the bars.
+    // The aggregate's size isn't given: the bars are made, nothing is off, and the dialog closes, the status line naming what
+    // wasn't checked after the bars.
     assert_eq!(bars(&h).len(), 3);
     assert!(h.state().reinforce_dialog.is_none(), "{:?}", h.state().reinforce_dialog.as_ref().map(|d| (&d.notes, &d.error)));
     let status = &h.state().status.text;
     assert!(
-        status.starts_with("Reinforced: 3 bars") && status.contains("; not checked: ") && status.contains("spacing (no `spacing` rules)"),
+        status.starts_with("Reinforced: 3 bars")
+            && status.contains("; not checked: ")
+            && status.contains("spacing's dg term (no aggregate)"),
         "{status}"
     );
     // A dialog kept open by a note lists it too.
@@ -438,8 +440,8 @@ fn what_a_check_could_not_check_is_said_on_the_status_line_and_holds_no_dialog_o
     press(&mut h, "OK");
     let d = h.state().reinforce_dialog.as_ref().expect("notes keep the dialog open");
     assert!(d.notes.iter().any(|n| n.contains("7.4.7.2")), "{:?}", d.notes);
-    assert!(d.not_checked.iter().any(|n| n == "spacing (no `spacing` rules)"), "{:?}", d.not_checked);
-    assert!(!d.notes.iter().any(|n| n.contains("spacing")), "{:?}", d.notes);
+    assert!(d.not_checked.iter().any(|n| n == "spacing's dg term (no aggregate)"), "{:?}", d.not_checked);
+    assert!(!d.notes.iter().any(|n| n.contains("dg term")), "{:?}", d.notes);
 }
 
 #[test]

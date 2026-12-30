@@ -308,6 +308,11 @@ impl Central {
             folder::files::configure(&mut scratch, root);
         }
         scratch.make_in(made_in.clone());
+        // A view on a sheet that someone else holds is left where it stands, rather than the batch refused.
+        scratch.not_along = match &foreign {
+            Some(held) => held.keys().copied().collect(),
+            None => self.held.iter().filter(|(_, who)| *who != author).map(|(g, _)| *g).collect(),
+        };
         let results = scratch
             .transaction("Script", |s| match &batch {
                 Batch::Commands(list) => list
@@ -331,6 +336,8 @@ impl Central {
                 },
             });
         }
+        // The views on sheets the batch moved only for their drawings to stay still, as they stand on whichever head takes it.
+        let along = scratch.along();
         // Ownership: Co-Work's own rule, over what the whole batch changed, the cascade's changes with it.
         if let Some(held) = foreign {
             // The folder has already excluded this writer. An equal display name
@@ -346,9 +353,9 @@ impl Central {
         let after = scratch.model;
         let mut touched = BTreeSet::new();
         // A shared nested instance's element is worked out from its host and its family on whichever head takes the batch: it
-        // conflicts through them, never on its own.
+        // conflicts through them, never on its own. So does a viewport only moved along, through what its view shows.
         let derived = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Nested(_)));
-        for id in ids.into_iter().filter(|id| !derived(&self.head, *id) && !derived(&after, *id)) {
+        for id in ids.into_iter().filter(|id| !derived(&self.head, *id) && !derived(&after, *id) && !along.only(&self.head, &after, *id)) {
             touched.extend(self.head.elements.guid(id));
             touched.extend(after.elements.guid(id));
         }
@@ -508,6 +515,7 @@ const BY_ENTRY: &[&str] = &[
     "wire_types",
     "demand_factors",
     "revision_numberings",
+    "revision_systems",
 ];
 
 /// What `delta`, from `before`, changed besides the elements: each setting by name, or for one that holds entries

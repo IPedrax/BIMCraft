@@ -25,6 +25,38 @@ but one typed, which is its number on every sheet. An issued revision keeps the 
 refused: an earlier revision added to that sheet, or a view with a cloud of one placed on it or taken off. Two revisions can't be
 typed the same number.
 
+## Revision systems
+
+A project may hold several lists, its **revision systems** (Design, Tender, Construction), of which one is current
+(`revisions/systems.rs`). A system is a library entry (`Model::revision_systems`), each revision is of one (`Revision::system`)
+and `Model::revision_system` names the current one; a new project, and a file from before FORMAT 60, has one, `Main`.
+All the revisions stand in `Model::revisions`, and a revision's place, its number and what it moves or merges among are its own
+system's (`revisions_of`, `revision_sequence`).
+
+Views, sheets, title blocks, tags and schedules show the current system alone: `revisions_on`, `cloud_shown`, `cloud_tag_shown`
+and `current_revisions` ask it. The other systems' revisions, clouds and tags are hidden, not changed, so switching back shows
+them as they were. Numbers by sheet are counted over every system's (`all_revisions_on`), each by its own, so switching changes no
+number and what is issued stays so. A new revision or cloud, a cloud copied from an issued one and one brought from another
+project go in the current system. Two systems may each have a revision of the same number; a number given to a command is the
+current one's.
+
+`revision_system` makes one, switches (`current`), renames, duplicates and deletes; it is one step of Undo. A copy has the same
+rows, none issued or on a sheet: the clouds stay with the system copied. Deleted, a system's revisions go with it, and with
+`clouds: true` their clouds and tags; one with an issued revision is refused, and so is the only one. An issued revision keeps
+its system, which may be renamed. `revision {id, system}` moves one that isn't issued,
+to the end of the other's list, so the numbers of those issued there stay. One system is current for the whole
+project, not a sheet at a time.
+
+## The Revision Register
+
+`Revision Register` is a field of a sheet list (`schedule/register.rs`) which stands for a column for each of the current system's
+revisions, in the list's order; a sheet's cell is that revision's number there, empty where the sheet hasn't it. The columns are
+made with the table, so they follow the list; the schedule keeps the one field, and its width, orientation and looks are all of
+theirs. `register` on the field heads them by `description` (the default) or `date`, each falling back to the other and then to the
+number; the field's own heading, or its `over`, stands over them all. With no revisions one empty column stands for them. Filters
+and sorting read the sheet's numbers as one text, `1, 3`. No check reads it, and no cell of it is typed in. Core asks
+`schedule::columns_of` which field each column is.
+
 ## Clouds
 
 A cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
@@ -32,7 +64,9 @@ arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scal
 one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
 revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
 revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
-one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows.
+one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows. The
+revisions ticked for a sheet, and those of the clouds in a detail group's type, come the same way (`revisions::bring_ticked`,
+`insert::bring_group_revisions`), and a sheet's are held to the list after each command (`Model::check_ticked`).
 
 A cloud has a Mark and Comments (`DetailLine::mark`, `comments`), and its Properties show its revision's number, date and whom it
 was issued to and by. A schedule of the category `revisioncloud` lists the project's own clouds, never a linked model's, with
@@ -98,6 +132,10 @@ allowed. A copy of an issued cloud goes on the open revision.
 
 ## The window
 
+At its top, the **Revision System** button switches between the project's systems; beside it New System…, Rename System…,
+Duplicate System… and Delete System, which asks first, saying how many revisions and clouds go (`revisions/systems.rs` of the
+window). A new one and a copy are switched to. Everything under it is the current system's.
+
 View > Sheet Composition > Revisions: a row for each revision, typed into where it stands, its numbering sequence in the
 **Numbering** column; under it what the picked rows can do and the sheets the one picked is on; at the foot the clouds' arcs on
 paper, whether they are numbered by project or by sheet, and **Numbering…**. Each change is one step of Undo. The cloud
@@ -108,7 +146,9 @@ any has clouds it asks first, saying how many go, and deletes them and their tag
 it the command refuses). One issued among them, or one with a cloud in a group type, keeps them all.
 
 **Numbering…** lists the project's sequences, each with its type (Numeric, Alphanumeric, Letters), a sample and how many
-revisions use it: New, Edit, Duplicate (`revision_numbering` with `duplicate`) and Delete, for one not in use. A sequence keeps
+revisions use it: New, Edit, Duplicate (`revision_numbering` with `duplicate`) and Delete, for one not in use. Each opens a dialog of its own over the list
+(`revisions/numbering.rs`), a setting to a row, with a sample of the numbers as they are typed; what the type doesn't use is
+greyed, so nothing moves as it is picked. A sequence keeps
 the type it was made with.
 
 ## Different from Revit on purpose
@@ -117,6 +157,7 @@ the type it was made with.
 - A project may have no revisions; Revit keeps one at the least.
 - A number can be typed for a row, and Letters go on past Z (AA, AB).
 - A sequence of values that runs out is an error that says to add to it.
+- Revision systems and the Revision Register are ours: Revit has one list, and numbering sequences only.
 
 ## Not done yet
 

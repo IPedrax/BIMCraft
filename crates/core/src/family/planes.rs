@@ -672,8 +672,7 @@ impl Family {
         self.nested_instances.iter_mut().for_each(|n| follow(&mut n.host));
         self.arrays.iter_mut().filter_map(|a| a.host.as_mut()).for_each(follow);
         self.adaptive.iter_mut().for_each(|d| d.work_planes_mut(&mut |h| follow(h)));
-        let moved: Vec<(Guid, Guid)> = planes.iter().chain(lines).copied().collect();
-        self.resolve_dimension_refs(&moved);
+        self.resolve_dimension_refs(planes, lines);
     }
 
     /// Each host given as an id (as a command may) given as the GUID of the plane or line of that id.
@@ -705,7 +704,7 @@ impl Family {
             let to = |g: Guid| g.pending().and_then(|id| named.get(&id).copied()).unwrap_or(g);
             self.forms.iter_mut().filter_map(|f| f.sweep.as_mut()).for_each(|s| s.rename_followed(&to));
         }
-        self.resolve_dimension_refs(&[]);
+        self.resolve_dimension_refs(&[], &[]);
     }
 
     /// Whether its planes and lines are sound: its datums first and pinned; each plane drawable, named once, a level only
@@ -819,4 +818,22 @@ impl Family {
         }
         Ok(())
     }
+}
+
+/// Each of `new` without an id of its own taking those of the plane of `old` it is: the one of its name where it has one, else
+/// the one that says the same ([`crate::library::keep_known_parts`]).
+pub fn keep_planes(old: &[RefPlane], new: &mut [RefPlane]) {
+    let same = |a: &RefPlane, b: &RefPlane| {
+        if !a.name.is_empty() || !b.name.is_empty() {
+            return a.name == b.name;
+        }
+        (a.start, a.end, a.up, a.reference) == (b.start, b.end, b.up, b.reference)
+    };
+    crate::library::keep_known_parts(old, new, same, |_, _| false);
+}
+
+/// [`keep_planes`] for reference lines, which have no names.
+pub fn keep_ref_lines(old: &[RefLine], new: &mut [RefLine]) {
+    let same = |a: &RefLine, b: &RefLine| (a.start, a.end, &a.host, a.reference) == (b.start, b.end, &b.host, b.reference);
+    crate::library::keep_known_parts(old, new, same, |_, _| false);
 }

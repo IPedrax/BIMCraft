@@ -7,6 +7,7 @@
 
 use bimcraft_i18n::{msg, ui_msg};
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
@@ -47,6 +48,9 @@ pub type Line = (P2, P2);
 /// The least a section box runs on each axis, mm.
 pub const MIN_SECTION_BOX: f64 = 10.0;
 
+/// What the levels of a project of nothing stretch over ([`Model::model_extent`]).
+pub(crate) const EMPTY_LEVELS: [P2; 2] = [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)];
+
 /// Height of a plan view's cut plane above its level, unless its view range says otherwise; rooms
 /// find the walls that bound them at this height.
 pub const CUT_HEIGHT: f64 = 1200.0;
@@ -82,7 +86,12 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-/// The version of the project file this build writes, and the newest it reads. 22: a
+/// The version of the project file this build writes, and the newest it reads. 30: a wall may carry phase-versioned
+/// composition snapshots (`compositions`: layers per phase — the structure stands where it was
+/// drawn and may be thickened in a retrofit, the finishes accommodate themselves around it, and
+/// only demolishing the structure is refused, as that demolishes the wall whole); a file of 29 has none and needs no
+/// migration, and a build that reads up to 29 refuses a wall holding one (walls deny unknown fields) rather than
+/// dropping it. 22: a
 /// viewport may be turned on its sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 20 would leave `angle` out as a
 /// field it doesn't know and draw the view straight, not say "saved by a newer BIMCraft". Nothing in a file of 21
 /// changes, its viewports all being at 0°. 19: a schedule may be of sheets, the
@@ -383,6 +392,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a stair type's nosing and cove may be drawn by profile families and have materials of their own
 /// (`StairType.nosing_profile`, `nosing_material`, `cove_profile`, `cove_material`). A build of 22 without them draws the shapes
 /// its sizes give, which the profiles set, and leaves them out when it saves.
+/// 40 also: a stair type's treads may be filled steel pans, and its stringers channels (`StairType.pan`, `fill_material`,
+/// `stringer_web`, `stringer_flange`). A build of 40 without them draws solid treads and stringers of the same sizes, and leaves
+/// them out when it saves.
+/// 40 also: a stair type may have a contrast strip along each step's edge (`StairType.strip_width`, `strip_setback`,
+/// `strip_material`, `strip_ends`). A build of 40 without it draws none, and leaves it out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -629,7 +643,131 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 45 also: a graphic schedule may show a piece of wall round each opening (`GraphicSchedule::wall_around`); a build without
 /// it leaves the value out, says so, and draws the openings bare.
-pub const FORMAT: u32 = 45;
+///
+/// 46: a dimension measures to a stair's lines by name, in a section or an elevation too (`Face::Stair`), and reads its steps
+/// (`Dimension::steps`); a schedule lists stairs' storeys (`stairstorey`). A build that reads up to 45 would refuse the
+/// reference and the schedule. A file of 45 needs no step: it holds none.
+///
+/// 47: a dimension's witness lines may each keep a gap of their own from what they measure (`Dimension::gaps`); a build that
+/// reads up to 46 would draw them all at their type's gap, and lose them on save. A file of 46 needs no step: it holds none.
+///
+/// 48: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each run
+/// over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings (`fitting`)
+/// and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer (`Railing.over_stringer`). A
+/// build that reads up to 47 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
+/// file of before holds none of them and needs no step.
+/// 49: the newel at a stair's foot stands on the floor or on the first tread (`Railing.newel_seat`; `floor` unless it says),
+/// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
+/// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
+/// baluster at its top. A file of before has them that way: it is told so as it is brought up.
+///
+/// 50: a change to a part of a railing is found by its place along it (`RailingPartEdit::place`), its posts may be moved and added
+/// one at a time (`moved`, `added`), and a landing joined apart from its type (`Railing::junctions`). A build that reads up to 49
+/// would put each change on the part that has its number now, and leave the rest out. A file of before has each change given the
+/// place of the part its number names as it is opened (`railings::place_edits`).
+///
+/// 51: a railing type's rail says what it is for (`RailPart::role`) and what carries it (`RailPart::bracket`). A build that reads
+/// up to 50 would leave both out, and draw a handrail standing off nothing. A file of before holds neither and needs no step.
+///
+/// 52: a text note may be set in a width and in columns (`Note::width`, `columns`, `column_gap`, `column_height`), its
+/// paragraphs in lists and indents (`Note::paragraphs`), with a line and paragraph spacing of its type's or its own
+/// (`line_spacing`, `paragraph_spacing`), and it holds up to 30,000 characters; a build that reads up to 51 would draw its
+/// lines unbroken and unnumbered, and lose the rest on save. An older file needs no step: it holds none.
+///
+/// 52 also: a text note may carry on in others (`Note::then`, `continues`, `part`), which have no text of their own; a build that
+/// reads up to 51 refuses a note without text. A text type may be all capitals (`all_caps`), and a project
+/// has words of its own (`spelling_words`). An older file needs no step: it holds none.
+///
+/// 53: a rail runs on past the end of its stair (`RailPart::run_on`), and a
+/// railing may be one up the middle of a flight (`Railing::middle`). An older build would end the rail at the last riser and
+/// lose the middle one's line. A file of before holds none of them and needs no step.
+/// 54: a railing goes up one storey of a stair (`Railing::storey`), round its well at each floor and round the opening at the
+/// top (`close_top`). An older build would draw each storey's up the whole stair. A file of before holds neither.
+/// 55: a railing's panel may be wires welded to a mesh (`PanelPart::mesh`), a solid sheet to an older build. A file of before
+/// holds none.
+/// 56: the building code has a `guards` section, and more rules in `handrails`, which an older build would refuse or leave out
+/// of a project's own rules. A file of before takes them from its code.
+///
+/// 57: a dimension measures to a part of a family: a reference plane by the name of its side (`Face::Named`), or a flat face of
+/// one of its own solids (`Face::Solid`), on a component, a door or a window, in a plan, a section or an elevation. A build that
+/// reads up to 47 would refuse the dimension. A file of 47 holds every plane by its GUID (`Face::Plane`): one that has a
+/// side's name is held by it from then on (`Model::respell_planes`).
+///
+/// 58: a material's priority (`Material::priority`), and whether a project's elements cut each other by them
+/// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
+/// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
+/// its project has the cutting off.
+///
+/// 59: a dimension type says whether its dimensions move a narrow number past their witness lines
+/// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 58 would leave the
+/// type's out and move the numbers it keeps inside, so it refuses a file of 59 as newer. An older file's types say yes, as every
+/// dimension did that didn't say no, so it needs no step.
+///
+/// 60: the project's revisions are of systems (`Model::revision_systems`, `Revision::system`), of which one is current
+/// (`Model::revision_system`), and a sheet list may have a `Revision Register` field (`Field::register`); a build that reads up
+/// to 59 would draw every system's clouds and count their revisions as one list. An older file has its revisions in one system.
+///
+/// 61: a schedule, a tag type or a filter may name the parameters every project has from the start (`type_mark::ALL`:
+/// Manufacturer, Fire Rating, a room's Department, …) before any has a value. A build that reads up to 60 knows only Type
+/// Mark, Mark and Comments, and would refuse the whole model for a schedule of another. A file of 60 needs no step: a parameter of
+/// one of the names is the project's own, and stays as it is.
+///
+/// 62: a schedule reads fields of what its elements belong to (`Host: Type`, `To Room: Name`), its formulas work with text, and
+/// may be worked out from the row as shown (`Field::of_row`); a door's or a window's two rooms may be taken the other way
+/// (`Opening::swap_rooms`). A build that reads up to 61 would refuse the schedule. A file of 61 needs no step: it holds none.
+///
+/// 63: a filter is between two values or one of a list, compares with another field (`Filter::to`) or minds capitals; a sort
+/// field parts its groups by an empty line and puts values of its own first (`Sort::blank`, `order`), and a schedule lists
+/// chosen elements alone (`Schedule::only`). A build that reads up to 62 would refuse the filter and list every element. A file
+/// of 62 needs no step: it holds none.
+///
+/// 64: a schedule may be of views, of materials or of annotation symbols, and a sheet may be kept out of the sheet list
+/// (`Sheet::unlisted`). A build that reads up to 63 would refuse the schedule and list the sheet. A file of 63 needs no step.
+///
+/// 65: a schedule may keep to a phase, a phase filter and design options, list what linked models build and hold another within it
+/// (`Schedule::phase`, `phase_filter`, `options`, `linked`, `embed`). A build that reads up to 64 would list the project's elements
+/// alone, of every phase and option. A file of 64 needs no step.
+///
+/// 66: a schedule may style single rows, columns and cells (`Schedule::overrides`), have lines under its title (`title_lines`) and
+/// follow a style (`style`), a conditional format compare with a field, take the whole row and show in one place, and a project name
+/// the style new schedules take (`schedule_style`). A build that reads up to 65 would draw its schedules without them. A file of 65
+/// needs no step.
+///
+/// 67: a schedule's headings may stand at its left or its right (`Schedule::layout`). A build that reads up to 66 would draw them at
+/// the top. A file of 66 needs no step.
+///
+/// 68: a viewport may show its schedule without its title or headings, or fitted to a width (`Viewport::table`). A build that reads
+/// up to 67 would draw it otherwise, over what stands beside it. A file of 67 needs no step.
+///
+/// 69: a railing type may have more than one kind of post, each but the usual one with places of its own (`PostPart::stands`):
+/// a bigger newel at a stair's foot. An older build refuses a type with two kinds. A file of before has one, the usual.
+///
+/// 70: a section may refer to another one instead of being a view (`Section::target`): a mark that opens that section and prints
+/// its name, its number and its sheet; and a section type's heading may read `{sheet}` and `{detail_number}`. A build that reads up
+/// to 69 would draw the mark as a section of its own, and refuse the heading. A file of 69 needs no step: it holds neither.
+///
+/// 71: a text type may have an opaque background (`TextType::background`); a build that reads up to 70 would draw its text over
+/// what it hides, and lose it on save. A file of 70 needs no step: without it a text type is transparent, as it was.
+///
+/// 72: a nested family's voids may cut its direct host (`nested[].cut_host`). A reader through 71 would leave out the
+/// switch and draw the host whole. Older files have no switch and keep their hosts whole.
+///
+/// 73: a wall instance may carry a composition snapshot per project phase (`Wall::compositions`), as a floor
+/// already could; a build that reads up to 72 would leave the snapshots out and lose them on save. A file of 72
+/// holds none and needs no step.
+///
+///
+/// 74: a structural column or a beam may carry finish layers per side and phase (`MemberComposition` on
+/// `Column::compositions` / `Run::compositions`); a build that reads up to 73 would leave them out and lose them on save.
+/// A file of 73 holds none and needs no step.
+///
+///
+/// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
+/// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
+/// needs no step.
+pub const FORMAT: u32 = 75;
+/// The most a newel at a landing runs down below it, mm.
+pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -989,6 +1127,39 @@ pub struct Toposolid {
     pub flat_top: Option<f64>,
 }
 
+impl Toposolid {
+    /// All of it but its shape, whose points may be a survey's: for what a reader of its other values is told, and for a copy
+    /// given another shape.
+    pub(crate) fn clone_light(&self) -> Toposolid {
+        // Each field by name, so one added is not forgotten here.
+        Toposolid {
+            shape: Shape::default(),
+            type_name: self.type_name.clone(),
+            level: self.level,
+            boundary: self.boundary.clone(),
+            openings: self.openings.clone(),
+            offset: self.offset,
+            interval: self.interval,
+            pattern_origin: self.pattern_origin,
+            pattern_angle: self.pattern_angle,
+            pattern_lock: self.pattern_lock,
+            name: self.name.clone(),
+            params: self.params.clone(),
+            host: self.host,
+            labels: self.labels.clone(),
+            smooth: self.smooth,
+            excavated_by: self.excavated_by.clone(),
+            dug_open: self.dug_open.clone(),
+            filled_under: self.filled_under.clone(),
+            graded_from: self.graded_from,
+            flat_bottom: self.flat_bottom,
+            path: self.path.clone(),
+            curbs: self.curbs.clone(),
+            flat_top: self.flat_top,
+        }
+    }
+}
+
 fn contour_interval() -> f64 {
     1000.0
 }
@@ -1164,6 +1335,10 @@ pub struct Wall {
     /// Its sweeps (Revit's Wall Sweep): profile families' cross-sections carried along its faces ([`crate::walls::sweeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sweeps: Vec<crate::walls::sweeps::WallSweep>,
+    /// Complete, phase-versioned compound build-ups ([`WallComposition`]). Empty on a wall that
+    /// has never had one, which uses its WallType in every phase exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<WallComposition>,
     /// Its reveals: grooves the same profile families cut along its faces ([`crate::walls::sweeps::reveals`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reveals: Vec<crate::walls::sweeps::reveals::WallReveal>,
@@ -1361,10 +1536,10 @@ pub struct Layer {
     /// type at most. None marked, the thickest.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub framed: bool,
-    /// Marked to be demolished in the phase of the floor composition snapshot holding it: the
+    /// Marked to be demolished in the phase of the composition snapshot holding it (a floor's or a wall's): the
     /// layer stays in that phase's build-up, at its real thickness and level, drawn with the
     /// demolished override as a demolished element is, and the next phase's composition simply
-    /// no longer carries it. Only meaningful in a floor's instance composition; a type's layers
+    /// no longer carries it. Only meaningful in an instance composition; a type's layers
     /// are never demolished. Absent in files written before it, which read as not demolished.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub demolished: bool,
@@ -1471,6 +1646,10 @@ pub struct Material {
     /// Its structural grade or strength class (for example "C30/37", "S355", "C24"); none when not specified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grade: Option<String>,
+    /// How strong it is where elements overlap, 0 to [`crate::priority::MAX`]: the stronger keeps the volume. None, it says
+    /// nothing and counts as [`crate::priority::UNSET`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u16>,
     /// Its values of the parameters every material has and of the project parameters for materials, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parameters: BTreeMap<String, serde_json::Value>,
@@ -1512,6 +1691,7 @@ impl Default for Material {
             density: 0.0,
             mass_per_m2: 0.0,
             grade: None,
+            priority: None,
             parameters: BTreeMap::new(),
         }
     }
@@ -1549,6 +1729,220 @@ impl Pattern {
     ];
 }
 
+/// The `anchor` a wall composition snapshot briefly carried while this was a draft: what
+/// the user picked to hold still while the finishes changed. It asked the wrong question —
+/// the wall is already drawn, its structure stands where it stands, and a new finish
+/// accommodates itself around it — so there is no choice any more and the core always
+/// stays. A file written by that draft still reads: the field is taken in and dropped,
+/// never written back, and its snapshot resolves with the core standing, as every
+/// snapshot does now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LegacyWallAnchor;
+
+impl Serialize for LegacyWallAnchor {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_none()
+    }
+}
+
+impl<'de> Deserialize<'de> for LegacyWallAnchor {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        serde::de::IgnoredAny::deserialize(deserializer)?;
+        Ok(LegacyWallAnchor)
+    }
+}
+
+/// A complete, immutable-in-history snapshot of a wall's compound build-up at a project
+/// phase, as [`FloorComposition`] is a floor's. The finishes may come and go and the
+/// structure layers may be thickened or change material, as a retrofit does; what a
+/// snapshot may not do is demolish, drop or add a structure layer — demolishing the
+/// structure is demolishing the wall whole and building another, which phases already
+/// say of the element itself, not of a snapshot.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    /// Layers from the exterior side in, copied from the applied type and then edited for
+    /// this phase. A layer marked `demolished` stays in this phase's build-up at its real
+    /// thickness, drawn with the demolished override, and the next phase's composition
+    /// simply no longer carries it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    /// Where the core's centre stands, mm to the left of the wall's location line, as
+    /// the wall was drawn. Recorded when the snapshot is made so flipping the wall —
+    /// exterior and interior trading sides about the same location line — mirrors the
+    /// finishes around a core that does not move, whatever line the wall was drawn on.
+    /// None in a snapshot written before this field: the core then stands where the
+    /// type and location line put it, as it did when the snapshot was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_offset: Option<f64>,
+    /// Read and dropped, never written: see [`LegacyWallAnchor`].
+    #[serde(default, skip_serializing)]
+    pub anchor: LegacyWallAnchor,
+}
+
+impl WallComposition {
+    /// A snapshot of `layers` taking effect in `phase`. There is nothing else to decide:
+    /// the structure stands where the wall was drawn and the finishes accommodate
+    /// themselves around it, growing or shrinking to their own side.
+    pub fn new(phase: String, layers: Vec<Layer>) -> WallComposition {
+        WallComposition { phase, layers, core_offset: None, anchor: LegacyWallAnchor }
+    }
+}
+
+/// The core of a build-up, from its exterior face: where its first structure layer
+/// starts and its last ends; none without one.
+pub(crate) fn core_range(layers: &[Layer]) -> Option<(f64, f64)> {
+    let mut core: Option<(f64, f64)> = None;
+    let mut at = 0.0;
+    for l in layers {
+        if l.function == Function::Structure {
+            core = Some((core.map_or(at, |c| c.0), at + l.thickness));
+        }
+        at += l.thickness;
+    }
+    core
+}
+
+/// Where a snapshot's core centre stands, mm to the left of the location line, when
+/// the snapshot is made on a wall drawn on `location` with `wall_type`: the core as
+/// the type and line put it, a thickened structure growing about its centre — or
+/// about the core face the wall was drawn on, which stands instead.
+pub(crate) fn snapshot_core_offset(location: Location, wall_type: &WallType, layers: &[Layer]) -> f64 {
+    let held = core_range(&wall_type.layers).unwrap_or((0.0, wall_type.thickness));
+    let thickness: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+    let core = core_range(layers).unwrap_or((0.0, thickness));
+    let standing = match location {
+        Location::Centre => wall_type.thickness / 2.0,
+        Location::CoreCentre => (held.0 + held.1) / 2.0,
+        Location::ExteriorFinish => 0.0,
+        Location::InteriorFinish => wall_type.thickness,
+        Location::ExteriorCore => held.0,
+        Location::InteriorCore => held.1,
+    };
+    let exterior = match location {
+        Location::ExteriorCore => standing - held.0 + core.0,
+        Location::InteriorCore => standing - held.1 + core.1,
+        _ => standing - (held.0 + held.1) / 2.0 + (core.0 + core.1) / 2.0,
+    };
+    exterior - (core.0 + core.1) / 2.0
+}
+
+/// The structure layers of a build-up, by the flags a snapshot may not change: how many
+/// there are is what it must keep of its type's, while their material and thickness may
+/// be adjusted in a retrofit.
+fn structure_of(layers: &[Layer]) -> Vec<(bool, bool)> {
+    layers.iter().filter(|l| l.function == Function::Structure).map(|l| (l.framed, l.variable)).collect()
+}
+
+/// The layers of a snapshot as they stand in `phase`: in the snapshot's own phase, all of
+/// them, a demolished layer at its real thickness with the demolished override; inherited
+/// into a later phase, without the demolished ones — what was marked to come down in that
+/// phase does not stand in the next, whether or not anyone wrote a new snapshot there.
+/// Writing one there that carries a like layer again is a new finish, and stands.
+fn layers_standing<'a>(snapshot_phase: &str, phase: &str, layers: &'a [Layer]) -> Cow<'a, [Layer]> {
+    if snapshot_phase == phase || !layers.iter().any(|l| l.demolished) {
+        Cow::Borrowed(layers)
+    } else {
+        Cow::Owned(layers.iter().filter(|l| !l.demolished).cloned().collect())
+    }
+}
+
+impl Wall {
+    /// The snapshot in force in `phase`: the latest one made at or before it, none before the first.
+    pub fn snapshot_at<'a>(&'a self, phases: &[String], phase: &str) -> Option<&'a WallComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        self.compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// The build-up effective in `phase`, or the type's when no snapshot applies there: a
+    /// demolished layer stands in its snapshot's phase and is gone from later ones
+    /// ([`layers_standing`]).
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, wall_type: &'a WallType) -> Cow<'a, [Layer]> {
+        match self.snapshot_at(phases, phase) {
+            Some(c) => layers_standing(&c.phase, phase, &c.layers),
+            None => Cow::Borrowed(&wall_type.layers),
+        }
+    }
+
+    /// The build-up an editor starts from in `phase`: the snapshot effective there, else the
+    /// type's layers, else — a type that holds only its thickness — one structure layer as
+    /// thick as the type, of no material, as Edit Type shows it.
+    pub fn seeded_layers(&self, phases: &[String], phase: &str, wall_type: &WallType) -> Vec<Layer> {
+        let layers = self.composition_at(phases, phase, wall_type);
+        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
+            vec![Layer { function: Function::Structure, material: String::new(), thickness: wall_type.thickness, ..Default::default() }]
+        } else {
+            layers.into_owned()
+        }
+    }
+
+    /// Why `composition` may not be this wall's snapshot against `wall_type`, if it may not:
+    /// a curtain wall has no layers to version, and the structure may be adjusted but not
+    /// demolished — a snapshot that drops, adds or demolishes a structure layer is
+    /// refused, because demolishing the structure demolishes the wall whole. Thickening
+    /// a structure layer or changing its material is a retrofit, and is allowed, as
+    /// adding substrates and finishes around it is.
+    pub fn composition_refusal(&self, wall_type: &WallType, composition: &WallComposition) -> Option<String> {
+        if wall_type.curtain.is_some() {
+            return Some("a curtain wall has no layer composition to version by phase".into());
+        }
+        if composition.layers.iter().any(|l| l.function == Function::Structure && l.demolished) {
+            return Some(
+                "a structure layer cannot be demolished in a snapshot; demolishing the structure demolishes the wall whole".into(),
+            );
+        }
+        let kept = if wall_type.layers.is_empty() { vec![(false, false)] } else { structure_of(&wall_type.layers) };
+        let held = structure_of(&composition.layers);
+        if kept != held {
+            return Some(
+                "a wall composition snapshot keeps the type's structure layers, adjusting their material or thickness only; adding or dropping one demolishes the wall whole"
+                    .into(),
+            );
+        }
+        if composition.layers.iter().any(|l| l.function == Function::Structure && (!l.thickness.is_finite() || l.thickness <= TOL)) {
+            return Some("a structure layer cannot be thinned away in a snapshot; that demolishes the wall whole".into());
+        }
+        None
+    }
+
+    /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
+    /// Refuses an unknown phase, a curtain wall and a snapshot that demolishes, drops or
+    /// adds a structure layer ([`Wall::composition_refusal`]).
+    pub fn set_composition(&mut self, phases: &[String], wall_type: &WallType, mut composition: WallComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown wall composition phase `{}`", composition.phase))?;
+        if let Some(why) = self.composition_refusal(wall_type, &composition) {
+            return Err(why);
+        }
+        if composition.core_offset.is_none() {
+            // Replacing a snapshot keeps where its core stands — a flipped wall's core
+            // is not where the type and line would put it afresh.
+            composition.core_offset = Some(
+                self.snapshot_at(phases, &composition.phase)
+                    .and_then(|c| c.core_offset)
+                    .or_else(|| self.compositions.iter().find_map(|c| c.core_offset))
+                    .unwrap_or_else(|| snapshot_core_offset(self.location, wall_type, &composition.layers)),
+            );
+        }
+        if let Some(existing) = self.compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            self.compositions.push(composition);
+        }
+        self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
+    }
+}
+
 /// A complete, immutable-in-history snapshot of a floor's compound build-up at a project phase.
 /// The Floor occurrence itself is not replaced when this changes; only its phase-specific build-up is.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1575,6 +1969,123 @@ impl FloorComposition {
         let FloorComposition { phase: _, layers, top_offset: _, framing } = self;
         crate::names::layers(layers, crate::names::Written::Name, f);
         crate::names::type_of("framing", framing, crate::names::Slot::by_name("framing"), f);
+    }
+}
+
+/// A named side of a structural column or a beam, in the element's own frame, as paint names a column's faces:
+/// a column's `right` faces along its angle and its `back` square to it counter-clockwise (`front` and `left`
+/// opposite); a beam's `left` is to the left of its start-to-end direction, its `right` opposite, and its
+/// `bottom` is its soffit. A beam's top takes no finish: it stands against the floor over it. The name is the
+/// identity: mirroring or redrawing a beam the other way does not move a finish to the other physical side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MemberSide {
+    Left,
+    Right,
+    Front,
+    Back,
+    Bottom,
+}
+
+impl MemberSide {
+    /// A structural column's sides, in the order an editor lists them.
+    pub const COLUMN: [MemberSide; 4] = [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back];
+    /// A beam's sides: its two faces and its soffit, never its top.
+    pub const BEAM: [MemberSide; 3] = [MemberSide::Left, MemberSide::Right, MemberSide::Bottom];
+
+    /// Its name, as a project file and a command write it.
+    pub fn word(self) -> &'static str {
+        match self {
+            MemberSide::Left => "left",
+            MemberSide::Right => "right",
+            MemberSide::Front => "front",
+            MemberSide::Back => "back",
+            MemberSide::Bottom => "bottom",
+        }
+    }
+
+    /// The side `word` names, if it names one.
+    pub fn parse(word: &str) -> Option<MemberSide> {
+        [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back, MemberSide::Bottom]
+            .into_iter()
+            .find(|side| side.word() == word)
+    }
+}
+
+/// One side's finish build-up in a [`MemberComposition`]: layers from the structural face outward, so the
+/// first lies against the core and the last is the finished face. Finishes only: the section is the core and
+/// a snapshot never adjusts it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SideComposition {
+    pub side: MemberSide,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+}
+
+/// A structural column's or a beam's finish build-up from one project phase on, per side: the member's
+/// snapshot, as [`FloorComposition`] is a floor's. A side it does not name is bare from that phase on. A
+/// layer marked `demolished` stands in this phase at its real thickness, drawn with the demolished
+/// override, and is gone from later phases whether or not a new snapshot is written there; writing one
+/// there that carries a like layer again is a new finish, and stands.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemberComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sides: Vec<SideComposition>,
+}
+
+impl MemberComposition {
+    /// The names it holds of library entries, held in a file as they are.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        for side in &mut self.sides {
+            crate::names::layers(&mut side.layers, crate::names::Written::Name, f);
+        }
+    }
+
+    /// The snapshot in force in `phase` among `compositions`: the latest made at or before it, none before
+    /// the first.
+    pub fn snapshot_at<'a>(compositions: &'a [MemberComposition], phases: &[String], phase: &str) -> Option<&'a MemberComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// `side`'s layers as they stand in `phase`: the snapshot in force there, a demolished layer standing
+    /// in its own phase and gone from later ones. Empty where no snapshot applies or the side is bare.
+    pub fn layers_at<'a>(compositions: &'a [MemberComposition], phases: &[String], phase: &str, side: MemberSide) -> Cow<'a, [Layer]> {
+        let Some(snapshot) = Self::snapshot_at(compositions, phases, phase) else {
+            return Cow::Borrowed(&[]);
+        };
+        let Some(layers) = snapshot.sides.iter().find(|s| s.side == side).map(|s| &s.layers[..]) else {
+            return Cow::Borrowed(&[]);
+        };
+        if snapshot.phase == phase || !layers.iter().any(|l| l.demolished) {
+            Cow::Borrowed(layers)
+        } else {
+            Cow::Owned(layers.iter().filter(|l| !l.demolished).cloned().collect())
+        }
+    }
+
+    /// Adds or replaces the complete snapshot for one phase in `compositions`, preserving every other phase.
+    pub fn set(compositions: &mut Vec<MemberComposition>, phases: &[String], composition: MemberComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown member composition phase `{}`", composition.phase))?;
+        if let Some(existing) = compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            compositions.push(composition);
+        }
+        compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
     }
 }
 
@@ -1669,12 +2180,16 @@ impl Floor {
             .map(|(_, c)| c)
     }
 
-    /// The build-up effective in `phase`, or the legacy type build-up when no snapshot applies.
-    /// The returned layers are borrowed: resolving a view never mutates the floor or its history.
-    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, floor_type: &'a FloorType) -> (&'a [Layer], Option<&'a str>) {
+    /// The build-up effective in `phase`, or the legacy type build-up when no snapshot applies:
+    /// a demolished layer stands in its snapshot's phase and is gone from later ones
+    /// ([`layers_standing`]). Resolving a view never mutates the floor or its history.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, floor_type: &'a FloorType) -> (Cow<'a, [Layer]>, Option<&'a str>) {
         match self.snapshot_at(phases, phase) {
-            Some(c) => (&c.layers, c.framing.as_deref().or(self.framing.as_deref()).or(floor_type.framing.as_deref())),
-            None => (&floor_type.layers, self.framing.as_deref().or(floor_type.framing.as_deref())),
+            Some(c) => (
+                layers_standing(&c.phase, phase, &c.layers),
+                c.framing.as_deref().or(self.framing.as_deref()).or(floor_type.framing.as_deref()),
+            ),
+            None => (Cow::Borrowed(&floor_type.layers), self.framing.as_deref().or(floor_type.framing.as_deref())),
         }
     }
 
@@ -1687,7 +2202,7 @@ impl Floor {
         if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
             vec![Layer { function: Function::Structure, material: String::new(), thickness: floor_type.thickness, ..Default::default() }]
         } else {
-            layers.to_vec()
+            layers.into_owned()
         }
     }
 
@@ -1705,6 +2220,234 @@ impl Floor {
         }
         self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
         Ok(())
+    }
+}
+
+/// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
+/// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and
+/// rising from the edges that slope (`slopes`), its thickness square to each slope.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ceiling {
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub level: Guid,
+    pub boundary: Vec<P2>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<Vec<P2>>,
+    pub offset: f64,
+    /// How steeply it rises from each edge of its boundary, degrees, edge i from point i to the next: hips, valleys and ridges
+    /// where the slopes meet; 0, that edge doesn't slope and the wall there runs up to it, as under a gable. Empty: it is level
+    /// (`ceilings.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slopes: Vec<f64>,
+    /// Where its slopes stop and it is level, its underside so many mm above its level; none, they rise until they meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_at: Option<f64>,
+    /// Where its tiles and its material's pattern start, plan mm; none where nobody laid them: its tiles then run through its
+    /// middle, wherever its outline goes, and a pattern without tiles starts at the project's zero (`fills::lock::ceiling_start`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_origin: Option<P2>,
+    /// How far its tiles and its pattern are turned, degrees counter-clockwise.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pattern_angle: f64,
+    /// What its pattern is locked to, and follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_lock: Option<crate::fills::lock::PatternLock>,
+    /// The sketch it was drawn or last edited by: its lines, each a part with an id and a GUID of its own. Empty when it
+    /// was made another way (over the walls, from a file); Edit Boundary then starts from its outline.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sketch: Vec<crate::sketch::SketchLine>,
+    /// Its values of the project's parameters, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
+    /// The walls, floors, roofs and ceilings that cut it, as Join Geometry made them (T23): each takes its own solids out of
+    /// this one's where they meet, and is kept, cutting nothing, after an edit parts them (`Model::warnings` says so).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<Guid>,
+    /// Placed components whose authored host voids cut this occurrence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_cuts: Vec<Guid>,
+    /// Complete, phase-versioned compound build-ups. Empty on legacy ceilings, which continue to
+    /// use their CeilingType until the first phase-specific composition is explicitly created.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<CeilingComposition>,
+    /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
+    /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
+}
+
+impl Ceiling {
+    /// The snapshot in force in `phase`: the latest one made at or before it, none before the first.
+    pub fn snapshot_at<'a>(&'a self, phases: &[String], phase: &str) -> Option<&'a CeilingComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        self.compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// The layers effective in `phase`, or the legacy type layers when no snapshot applies: a
+    /// layer marked demolished stands in its snapshot's own phase, at its real thickness with
+    /// the demolished override, and is gone from later phases the snapshot is inherited into —
+    /// what was marked to come down there does not stand in the next phase, whether or not a
+    /// new snapshot was written there. A later snapshot carrying a like layer again is new
+    /// work, and stands: replacing a gypsum ceiling whole with a timber one is the structure
+    /// demolished in Demolition and a timber structure standing in New Construction.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, ceiling_type: &'a CeilingType) -> Cow<'a, [Layer]> {
+        match self.snapshot_at(phases, phase) {
+            Some(c) if c.phase != phase && c.layers.iter().any(|l| l.demolished) => {
+                Cow::Owned(c.layers.iter().filter(|l| !l.demolished).cloned().collect())
+            }
+            Some(c) => Cow::Borrowed(&c.layers),
+            None => Cow::Borrowed(&ceiling_type.layers),
+        }
+    }
+
+    /// The build-up an editor starts from in `phase`: what stands there
+    /// ([`composition_at`](Self::composition_at)). A type that holds only its thickness, as
+    /// the factory types do, seeds one structure layer as thick as the type, of no material,
+    /// as Edit Type shows it. But a ceiling whose whole build-up was demolished in an earlier
+    /// phase seeds an empty list: the demolished layer is not in the next phase's list, and
+    /// the designer creates the new structure there while configuring that phase — the
+    /// system does not put a replacement in for them.
+    pub fn seeded_layers(&self, phases: &[String], phase: &str, ceiling_type: &CeilingType) -> Vec<Layer> {
+        self.seeded_composition_with(phases, phase, ceiling_type, &[]).0
+    }
+
+    /// The build-up, underside offset and grid an editor starts from in `phase` while the
+    /// designer is configuring several phases in one sitting: `pending` holds the phases
+    /// already edited there and not yet applied, each standing in for the snapshot of its
+    /// phase. Marking the structure demolished in Demolition and moving on to New
+    /// Construction in the same sitting therefore seeds an empty list there — the
+    /// demolished layer is not in it, and no implicit structure is put in its place —
+    /// exactly as it does once the demolition has been applied. A ceiling with no
+    /// snapshot in force and none pending still seeds from its type, implicit structure
+    /// and all, and a phase whose build-up stands seeds with the layers standing there.
+    pub fn seeded_composition_with(
+        &self,
+        phases: &[String],
+        phase: &str,
+        ceiling_type: &CeilingType,
+        pending: &[CeilingComposition],
+    ) -> (Vec<Layer>, Option<f64>, Option<f64>) {
+        let at = phases.iter().position(|p| p == phase);
+        let effective = at.and_then(|at| {
+            self.compositions
+                .iter()
+                .filter(|c| !pending.iter().any(|p| p.phase == c.phase))
+                .chain(pending.iter())
+                .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+                .filter(|(i, _)| *i <= at)
+                .max_by_key(|(i, _)| *i)
+                .map(|(_, c)| c)
+        });
+        match effective {
+            Some(c) => {
+                let layers = if c.phase != phase { c.layers.iter().filter(|l| !l.demolished).cloned().collect() } else { c.layers.clone() };
+                (layers, c.bottom_offset, c.grid)
+            }
+            None if ceiling_type.layers.is_empty() => (
+                vec![Layer {
+                    function: Function::Structure,
+                    material: String::new(),
+                    thickness: ceiling_type.thickness,
+                    ..Default::default()
+                }],
+                None,
+                None,
+            ),
+            None => (ceiling_type.layers.clone(), None, None),
+        }
+    }
+
+    /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
+    pub fn set_composition(&mut self, phases: &[String], composition: CeilingComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown ceiling composition phase `{}`", composition.phase))?;
+        if let Some(existing) = self.compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            self.compositions.push(composition);
+        }
+        self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
+    }
+}
+
+/// One sitting of configuring a ceiling's phases, in whatever order the designer visits
+/// them: there is no right sequence in a project whose phases live in one file. Only a
+/// phase the designer actually changed from what it was seeded with is held as edited;
+/// a phase merely looked at is seeded afresh every time it is entered, from the phases
+/// edited so far and the snapshots already in the model. So a structure marked
+/// demolished in Demolition leaves New Construction's list empty whether Existing was
+/// edited first, New Construction was looked at first, or the demolition was marked
+/// before anything else — and a new structure the designer created in a later phase
+/// stands as they made it, whichever phase they go on to edit.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CeilingCompositionDraft {
+    /// The phases changed in this sitting, one composition each.
+    edited: Vec<CeilingComposition>,
+    /// What the phase being shown was seeded with, before any edit made there: leaving
+    /// it unchanged holds nothing, leaving it changed holds the edit.
+    shown: Option<CeilingComposition>,
+}
+
+impl CeilingCompositionDraft {
+    /// The build-up, underside offset and grid to show in `phase`: the edit made there
+    /// earlier in this sitting where there is one, else what stands there once the
+    /// phases edited so far are taken into account — a whole build-up demolished in an
+    /// earlier phase seeds an empty list, for the designer to create the new structure
+    /// in, with no implicit structure put in its place.
+    pub fn enter(
+        &mut self,
+        ceiling: &Ceiling,
+        phases: &[String],
+        phase: &str,
+        ceiling_type: &CeilingType,
+    ) -> (Vec<Layer>, Option<f64>, Option<f64>) {
+        let others: Vec<CeilingComposition> = self.edited.iter().filter(|c| c.phase != phase).cloned().collect();
+        let (layers, bottom_offset, grid) = ceiling.seeded_composition_with(phases, phase, ceiling_type, &others);
+        self.shown = Some(CeilingComposition { phase: phase.into(), layers: layers.clone(), bottom_offset, grid });
+        match self.edited.iter().find(|c| c.phase == phase) {
+            Some(c) => (c.layers.clone(), c.bottom_offset, c.grid),
+            None => (layers, bottom_offset, grid),
+        }
+    }
+
+    /// Leaving the phase being shown with `composition` as it now stands: changed from
+    /// its seed, it is held as edited in this sitting; unchanged, nothing is held for
+    /// it, so entering it again seeds it afresh from the phases edited by then.
+    pub fn leave(&mut self, composition: CeilingComposition) {
+        self.edited.retain(|c| c.phase != composition.phase);
+        if self.shown.as_ref() != Some(&composition) {
+            self.edited.push(composition);
+        }
+        self.shown = None;
+    }
+
+    /// Whether `composition`, as the phase being shown now stands, differs from its seed.
+    pub fn changed(&self, composition: &CeilingComposition) -> bool {
+        self.shown.as_ref() != Some(composition)
+    }
+
+    /// Whether a phase at or before `phase` was edited in this sitting.
+    pub fn edited_at_or_before(&self, phases: &[String], phase: &str) -> bool {
+        let at = phases.iter().position(|p| p == phase);
+        self.edited.iter().any(|c| phases.iter().position(|p| p == &c.phase) <= at)
+    }
+
+    /// The phases edited in this sitting, in phase order, for Apply to write. A phase
+    /// merely looked at is not among them and is never written.
+    pub fn edited_in_phase_order(&self, phases: &[String]) -> Vec<CeilingComposition> {
+        let mut edited = self.edited.clone();
+        edited.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+        edited
     }
 }
 
@@ -1866,64 +2609,43 @@ type ShapeMesh = (crate::triangulation::Triangulation, Vec<[f64; 3]>, Vec<walls:
 
 /// The most points a shape has, and the most split lines.
 pub const MAX_SHAPE_POINTS: usize = 2_000;
-/// The most points a toposolid's top has: a survey's, as Revit's 20,000 (`NativeToposolidMaxPointThreshold`), less room
-/// for its boundary's corners within what a triangulation takes ([`crate::triangulation::MAX_CORNERS`]).
-pub const MAX_TOPO_POINTS: usize = 19_000;
+/// The most points a toposolid's top has: a big survey's, and what is still quick to edit, since an edit works on the ground
+/// round it ([the site](../../../docs/areas/site.md#big-grounds)). Less than a triangulation takes
+/// ([`crate::triangulation::MAX_CORNERS`]), to leave room for its boundary's corners.
+pub const MAX_TOPO_POINTS: usize = 250_000;
 pub const MAX_SPLIT_LINES: usize = 2_000;
 /// The least mm between a toposolid's contour lines, the most levels its contours cut, and the most segments they have.
 pub const MIN_CONTOUR_INTERVAL: f64 = 10.0;
 pub const MAX_CONTOURS: usize = 1_000;
-pub const MAX_CONTOUR_SEGMENTS: usize = 20_000;
+pub const MAX_CONTOUR_SEGMENTS: usize = 2_000_000;
 
-/// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
-/// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and
-/// rising from the edges that slope (`slopes`), its thickness square to each slope.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A complete snapshot of a ceiling's compound build-up at a project phase, as a floor's
+/// ([`FloorComposition`]) but anchored underneath: its layers run top to bottom as the type lists
+/// them, and `bottom_offset` is where the finished underside lies over the level in that phase —
+/// a lining added below drops it, a demolished one gone from the next phase raises it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Ceiling {
-    #[serde(rename = "type")]
-    pub type_name: String,
-    pub level: Guid,
-    pub boundary: Vec<P2>,
+pub struct CeilingComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    /// Layers from the top down, copied from the applied type and then edited for this phase.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub openings: Vec<Vec<P2>>,
-    pub offset: f64,
-    /// How steeply it rises from each edge of its boundary, degrees, edge i from point i to the next: hips, valleys and ridges
-    /// where the slopes meet; 0, that edge doesn't slope and the wall there runs up to it, as under a gable. Empty: it is level
-    /// (`ceilings.rs`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub slopes: Vec<f64>,
-    /// Where its slopes stop and it is level, its underside so many mm above its level; none, they rise until they meet.
+    pub layers: Vec<Layer>,
+    /// Where this composition's underside lies, mm above the ceiling's level. None, the
+    /// ceiling's own `offset`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub flat_at: Option<f64>,
-    /// Where its tiles and its material's pattern start, plan mm; none where nobody laid them: its tiles then run through its
-    /// middle, wherever its outline goes, and a pattern without tiles starts at the project's zero (`fills::lock::ceiling_start`).
+    pub bottom_offset: Option<f64>,
+    /// The tile grid of this phase, mm square; 0, no tiles. None, the type's grid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pattern_origin: Option<P2>,
-    /// How far its tiles and its pattern are turned, degrees counter-clockwise.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub pattern_angle: f64,
-    /// What its pattern is locked to, and follows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pattern_lock: Option<crate::fills::lock::PatternLock>,
-    /// The sketch it was drawn or last edited by: its lines, each a part with an id and a GUID of its own. Empty when it
-    /// was made another way (over the walls, from a file); Edit Boundary then starts from its outline.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sketch: Vec<crate::sketch::SketchLine>,
-    /// Its values of the project's parameters, by name.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, serde_json::Value>,
-    /// The walls, floors, roofs and ceilings that cut it, as Join Geometry made them (T23): each takes its own solids out of
-    /// this one's where they meet, and is kept, cutting nothing, after an edit parts them (`Model::warnings` says so).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub joined_by: Vec<Guid>,
-    /// Placed components whose authored host voids cut this occurrence.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub void_cuts: Vec<Guid>,
-    /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
-    /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub imported: Option<ImportedShape>,
+    pub grid: Option<f64>,
+}
+
+impl CeilingComposition {
+    /// The names it holds of library entries, held in a file as they are.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let CeilingComposition { phase: _, layers, bottom_offset: _, grid: _ } = self;
+        crate::names::layers(layers, crate::names::Written::Name, f);
+    }
 }
 
 /// A shaft opening: a hole along `boundary` through the floors, ceilings and roofs it passes
@@ -2040,6 +2762,9 @@ pub struct Opening {
     /// the wall has leant to halfway up it. The wall is cut the same either way. Nothing changes in an upright wall.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slanted: bool,
+    /// Its From Room and To Room taken the other way than it opens.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_rooms: bool,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -2245,6 +2970,9 @@ pub enum Face {
     /// ([`Model::component_reference_lines`]). Its datums are its `Centre` (Center (Front/Back)) and `Across` (Center
     /// (Left/Right)), as a column's centre lines are. New in file format 21.
     Plane(Guid),
+    /// One of a stair's lines by name: a flight's foot, head or clear side, or where its headroom is least. New in file
+    /// format 46.
+    Stair(crate::stairs::measure::StairLine),
     /// The top and the bottom of what a section or an elevation sees edge on: a floor's or a ceiling's faces, a wall's top
     /// and base, a door's or a window's head and sill, a column's top and base. Only a section's or an elevation's
     /// dimension measures to them ([`crate::drawing_plane::reference`]). New in file format 21.
@@ -2267,6 +2995,11 @@ pub enum Face {
     /// file format 22.
     #[serde(rename = "layer-inside")]
     LayerInside(Guid),
+    /// The reference plane of an element's family that has this name of its sides and middles (Left to Top), whatever its
+    /// GUID, so a family changed for another that has one keeps the dimension ([`crate::family_parts`]). New in file format 57.
+    Named(crate::family::Reference),
+    /// A flat face of an element's family's own solid. New in file format 57.
+    Solid(crate::family_parts::SolidFace),
 }
 
 impl Face {
@@ -2303,6 +3036,7 @@ impl Face {
             Face::Start => "start",
             Face::End => "end",
             Face::Edge(_) => "edge",
+            Face::Stair(l) => l.name(),
             Face::Plane(_) => "reference plane",
             Face::Top => "top",
             Face::Bottom => "bottom",
@@ -2311,7 +3045,14 @@ impl Face {
             Face::CoreCentre => "core centre line",
             Face::Layer(_) => "layer's exterior face",
             Face::LayerInside(_) => "layer's interior face",
+            Face::Named(_) => "named reference plane",
+            Face::Solid(_) => "face of a solid",
         }
+    }
+
+    /// Whether it is a part of an element's family: a reference plane or a solid's face.
+    pub fn of_family(self) -> bool {
+        matches!(self, Face::Plane(_) | Face::Named(_) | Face::Solid(_))
     }
 
     /// Whether it is one of a wall's lines across its thickness that only a wall has: its core's faces and centre line, and
@@ -2404,7 +3145,7 @@ pub struct Clearance {
 
 /// The nearest of `lines` from `at` going `toward` (a unit vector), as far as each runs; a line `at` stands on is no
 /// distance away, so the next one counts.
-fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance> {
+pub(crate) fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance> {
     lines
         .iter()
         .filter_map(|&(to, (a, b))| {
@@ -2434,7 +3175,7 @@ pub enum AutoDimension {
 /// side of `at`, its arc through `at`. Radial: a round element's radius, its line toward `at`; diameter, across it through
 /// its centre. Arc length: how long an arc is along it, its line an arc through `at` round the same centre. It
 /// measures the model as it is, so it follows what it measures.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dimension {
     pub level: Guid,
@@ -2492,37 +3233,31 @@ pub struct Dimension {
     /// New in file format 22 (additive).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<AutoDimension>,
-    /// Whether a number too wide for its segment moves past the outer witness line; on unless turned off.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub auto_text_outside: bool,
+    /// Whether a number too wide for its segment moves past the outer witness line, where it isn't as its type says
+    /// ([`crate::dims::DimensionType::auto_text_outside`], [`Model::text_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_text_outside: Option<bool>,
+    /// A segment between two of one stair's heights or risers reads its steps too: 12 risers at 6 7/8" = 6' 10 1/2"
+    /// ([`crate::stairs::measure::between`]). New in file format 46.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steps: bool,
+    /// Witness lines that keep a gap of their own from what they measure, over their type's Witness Line Gap to Element.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<WitnessGap>,
+    /// Of a dimension being placed, never stored: where its string runs to while there is nothing under the pointer to
+    /// measure to, as one more point it measures.
+    #[serde(skip)]
+    pub loose: Option<P2>,
 }
 
-impl Default for Dimension {
-    fn default() -> Dimension {
-        Dimension {
-            level: Guid::default(),
-            view: None,
-            ceiling: false,
-            kind: DimKind::default(),
-            orient: None,
-            refs: Vec::new(),
-            at: P2::default(),
-            type_name: String::new(),
-            prefix: String::new(),
-            suffix: String::new(),
-            above: String::new(),
-            below: String::new(),
-            replace: String::new(),
-            equality: false,
-            texts: Vec::new(),
-            equal: false,
-            locked: Vec::new(),
-            alignment: false,
-            marker: None,
-            auto: None,
-            auto_text_outside: true,
-        }
-    }
+/// One witness line's own gap: how far from what it measures it starts, model mm, so it stays clear of the same things at
+/// any scale.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WitnessGap {
+    /// Which of the dimension's references it is of.
+    pub of: Reference,
+    pub gap: f64,
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square
@@ -2593,6 +3328,22 @@ impl SegmentText {
 }
 
 impl Dimension {
+    /// The gap reference `r`'s witness line keeps for itself, model mm; none, its type's.
+    pub fn gap(&self, r: &Reference) -> Option<f64> {
+        self.gaps.iter().find(|g| g.of == *r).map(|g| g.gap)
+    }
+
+    /// Gives references `refs`, each witness line that is still there keeping its gap.
+    pub fn measure(&mut self, refs: Vec<Reference>) {
+        self.refs = refs;
+        self.gaps.retain(|g| self.refs.contains(&g.of));
+    }
+
+    /// Each reference as `f` makes it, in place, its witness line's gap going with it.
+    pub(crate) fn map_refs(&mut self, mut f: impl FnMut(&mut Reference)) {
+        self.refs.iter_mut().chain(self.gaps.iter_mut().map(|g| &mut g.of)).for_each(&mut f);
+    }
+
     /// Segment `i`'s text `field` (prefix, suffix, above, below or replace): its own, else the dimension's.
     pub fn text(&self, i: usize, field: &str) -> &str {
         let own =
@@ -2698,6 +3449,124 @@ pub struct Note {
     pub override_format: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<crate::text::Run>,
+    /// How wide its text is, mm on paper: its lines break to fit, each of its columns this wide. None, they break only
+    /// where they are written to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    /// How many columns its text runs in, side by side, `column_gap` mm on paper apart ([`crate::text::paragraphs::COLUMN_GAP`]
+    /// unless told). Each is filled to `column_height` mm before the next; without one they are as even as they can be.
+    #[serde(default = "one_column", deserialize_with = "whole_columns", skip_serializing_if = "is_one_column")]
+    pub columns: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_gap: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_height: Option<f64>,
+    /// Its own line and paragraph spacing in place of its type's (`TextType::line_spacing`, `paragraph_spacing`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_spacing: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paragraph_spacing: Option<f64>,
+    /// The lists its paragraphs are in, and their indents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paragraphs: Vec<crate::text::paragraphs::Paragraphs>,
+    /// The note whose text it carries on, having none itself, and which of those that do it is, from 1
+    /// ([`crate::text::flow`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<Guid>,
+    #[serde(default, skip_serializing_if = "is_no_part")]
+    pub part: u32,
+    /// The notes its text carries on in, in order, each with what those before it have no room for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<Guid>,
+}
+
+fn is_no_part(n: &u32) -> bool {
+    *n == 0
+}
+
+fn one_column() -> u32 {
+    1
+}
+/// A count of columns, 3.0 as well as 3 (a front end's number field gives the first); null, one.
+fn whole_columns<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let x = Option::<f64>::deserialize(d)?.unwrap_or(1.0);
+    let whole = x.fract() == 0.0 && (0.0..=1000.0).contains(&x);
+    if whole { Ok(x as u32) } else { Err(serde::de::Error::custom(format!("columns are a whole number, not {x}"))) }
+}
+fn is_one_column(n: &u32) -> bool {
+    *n == 1
+}
+
+impl Note {
+    /// A plain note in view `view` with its first line's top left at `at`: level, with no leader, of type `type_name`.
+    pub fn new(view: Guid, at: P2, text: String, type_name: String) -> Note {
+        Note {
+            view,
+            ceiling: false,
+            at,
+            text,
+            type_name,
+            size: None,
+            angle: 0.0,
+            leader: None,
+            leader_kind: LeaderKind::Straight,
+            override_format: false,
+            runs: Vec::new(),
+            width: None,
+            columns: 1,
+            column_gap: None,
+            column_height: None,
+            line_spacing: None,
+            paragraph_spacing: None,
+            paragraphs: Vec::new(),
+            continues: None,
+            part: 0,
+            then: Vec::new(),
+        }
+    }
+
+    /// Whether it carries on from a note or in one.
+    pub fn linked(&self) -> bool {
+        self.continues.is_some() || !self.then.is_empty()
+    }
+
+    /// How its lines are set, as [`crate::text::layout_block`] reads it.
+    pub fn block(&self) -> crate::text::Block<'_> {
+        crate::text::Block {
+            width: self.width,
+            columns: self.columns,
+            column_gap: self.column_gap,
+            column_height: self.column_height,
+            line_spacing: self.line_spacing,
+            paragraph_spacing: self.paragraph_spacing,
+            paragraphs: &self.paragraphs,
+            from: 0,
+            cut: false,
+        }
+    }
+
+    /// An error saying what to fix, unless its widths, columns, spacing and paragraphs are ones it can be laid out in.
+    fn check_block(&self, who: &str) -> Result<(), String> {
+        use crate::text::paragraphs as p;
+        for (key, x, range) in [
+            ("width", self.width, p::COLUMN_RANGE),
+            ("column_height", self.column_height, p::COLUMN_RANGE),
+            ("column_gap", self.column_gap, 0.0..=500.0),
+            ("line_spacing", self.line_spacing, p::LINE_SPACING_RANGE),
+            ("paragraph_spacing", self.paragraph_spacing, p::PARAGRAPH_SPACING_RANGE),
+        ] {
+            if let Some(x) = x.filter(|x| !range.contains(x)) {
+                return Err(format!("{who}: its `{key}`, {x}, isn't from {} to {}", range.start(), range.end()));
+            }
+        }
+        if !(1..=p::MAX_COLUMNS).contains(&self.columns) {
+            return Err(format!("{who}: it is in {} columns; a note is in 1 to {}", self.columns, p::MAX_COLUMNS));
+        }
+        if self.columns > 1 && self.width.is_none() {
+            return Err(format!("{who}: a note in columns needs a `width`, how wide each column is, mm on paper"));
+        }
+        p::check(who, &self.paragraphs, p::count(&self.text))
+    }
 }
 
 /// An annotation family placed in a view: its type's symbols, in the family's millimetres, with the instance's values.
@@ -2745,14 +3614,14 @@ impl Annotation {
 
     /// Its instance values as its family reads them: its own, and a line-based one's `Length`, the distance between its
     /// points, which is never stored.
-    pub fn given(&self) -> std::borrow::Cow<'_, BTreeMap<String, serde_json::Value>> {
+    pub fn given(&self) -> Cow<'_, BTreeMap<String, serde_json::Value>> {
         match self.length() {
             Some(l) => {
                 let mut p = self.params.clone();
                 p.insert(crate::family::options::LENGTH.into(), serde_json::json!(l));
-                std::borrow::Cow::Owned(p)
+                Cow::Owned(p)
             }
-            None => std::borrow::Cow::Borrowed(&self.params),
+            None => Cow::Borrowed(&self.params),
         }
     }
 }
@@ -3176,6 +4045,39 @@ pub struct Schedule {
     /// Its totals row left out, where its groups' own totals (`Sort::footer`) are what it is read for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_grand_total: bool,
+    /// Whether its totals row says how many elements it is of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub grand_count: bool,
+    /// The elements it lists, and no others; every one without any. One deleted since is listed no more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<Guid>,
+    /// The phase it lists the elements of, and the phase filter that leaves some of them out, as a view's do; every phase
+    /// without either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_filter: Option<String>,
+    /// The design option it lists of each set, by set, and the primary of the sets it doesn't name; every option while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
+    /// Whether it lists what the linked models build too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked: bool,
+    /// A schedule within it: under each of its rows, the elements of another category that stand there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embed: Option<crate::schedule::embed::Embed>,
+    /// The styles of single rows, columns and cells.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<crate::schedule::overrides::Override>,
+    /// Lines of text under its title.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub title_lines: Vec<crate::schedule::titles::TitleLine>,
+    /// Where its headings stand on its sheet: over its columns, or down a side with a column for each element.
+    #[serde(default, skip_serializing_if = "crate::schedule::layout::Layout::is_default")]
+    pub layout: crate::schedule::layout::Layout,
+    /// The schedule style it follows: one saved again dresses it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
     /// Of windows: a row for each window or windows joined into one, not for each of those ([`Model::window_unit`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_unit: bool,
@@ -3226,6 +4128,15 @@ impl Schedule {
     /// The category it's of, as elements name theirs: `room`.
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
+    }
+
+    /// Whether an element of category `kind` may be one of its rows.
+    pub(crate) fn lists(&self, kind: &str) -> bool {
+        let of = self.category();
+        if of != crate::schedule::MULTI {
+            return of == kind;
+        }
+        self.categories.is_empty() || self.categories.iter().any(|c| crate::commands::category(c) == kind)
     }
 
     /// Whether each sheet it is on has its own table of it, that sheet's revisions: so it may be on many.
@@ -3356,6 +4267,18 @@ impl DraftingView {
 }
 
 impl DetailView {
+    /// Numbered `number`, in its name too where that starts with its number (`D-01 Corner`); a reference callout's name is that of
+    /// the view it opens, and stays.
+    pub(crate) fn renumber(&mut self, number: String) {
+        if self.target.is_none()
+            && !self.number.trim().is_empty()
+            && let Some(rest) = self.name.strip_prefix(self.number.as_str())
+        {
+            self.name = format!("{number}{rest}");
+        }
+        self.number = number;
+    }
+
     /// The middle of its region, in the parent's coordinates.
     pub fn middle(&self) -> P2 {
         (self.region[0] + self.region[1]) * 0.5
@@ -3763,6 +4686,10 @@ pub struct Column {
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Finish layers per side and phase ([`MemberComposition`]). A structural column's only: an architectural
+    /// column and a footing carry none. Empty, it is bare in every phase exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<MemberComposition>,
 }
 
 /// Which line of a run's section its heights are: the top of it, its middle, or its bottom.
@@ -3862,6 +4789,10 @@ pub struct Run {
     /// A curb's line, where it is more than one straight stretch drawn free ([`CurbLine`]). Only a curb has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curb: Option<Box<CurbLine>>,
+    /// Finish layers per side and phase ([`MemberComposition`]). A beam's only; every other run carries none.
+    /// Empty, it is bare in every phase exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<MemberComposition>,
 }
 
 /// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
@@ -4258,6 +5189,25 @@ pub struct Railing {
     /// right (into the stair, not outside it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    /// Along the middle of the closed stringer on its side of a stair, where there is one, not [`RAILING_INSET`] in from the
+    /// stair's edge: a new one's; one of an older file stays where it was drawn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_stringer: bool,
+    /// Up the middle of its stair, `side` none: which flight, and where across it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub middle: Option<RailingMiddle>,
+    /// Up one storey of a stair of several, the one that stands on this level; none, all the way up, round the well at each floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storey: Option<Guid>,
+    /// Goes on at the top floor round the opening its stair leaves there, as a guard along the floor's edge.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close_top: bool,
+    /// What the newel at the foot of the stair it goes along stands on.
+    #[serde(default)]
+    pub newel_seat: NewelSeat,
+    /// How far its newels at landings run down below them, mm (0: they stand on them).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub landing_drop: f64,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -4265,6 +5215,110 @@ pub struct Railing {
     /// a part's own values of parameters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<RailingPartEdit>,
+    /// Its landings joined by hand, each apart from its type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub junctions: Vec<RailingJunction>,
+}
+
+impl Railing {
+    /// Follows none of `gone` any more: what was changed by hand on one of them goes with it, and the rest stays on its own host.
+    pub fn drop_hosts(&mut self, gone: impl Fn(&Guid) -> bool) {
+        let was = crate::railings::hosts(self);
+        if self.host.is_some_and(|h| gone(&h)) {
+            self.host = None;
+        }
+        self.hosts.retain(|h| !gone(h));
+        let now = crate::railings::hosts(self);
+        let of = |host: usize| now.iter().position(|h| was.get(host) == Some(h));
+        let on = |p: &RailingPlace| matches!(p.on, PlaceOn::Step | PlaceOn::Landing);
+        self.parts.retain(|e| e.place.is_none_or(|p| !on(&p) || of(p.host).is_some()));
+        for p in self.parts.iter_mut().filter_map(|e| e.place.as_mut()).filter(|p| on(p)) {
+            p.host = of(p.host).unwrap_or(p.host);
+        }
+        self.junctions.retain(|j| of(j.host).is_some());
+        self.junctions.iter_mut().for_each(|j| j.host = of(j.host).unwrap_or(j.host));
+    }
+}
+
+/// Where a handrail between a stair's two sides stands: up its `flight`, counted from 0 going up, and how far `across` it, from 0
+/// at its left edge to 1 at its right.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingMiddle {
+    pub flight: usize,
+    pub across: f64,
+}
+
+impl RailingMiddle {
+    /// As it is in the stair's mirror image.
+    pub fn mirrored(self) -> RailingMiddle {
+        RailingMiddle { across: 1.0 - self.across, ..self }
+    }
+}
+
+/// A landing of a railing joined by hand, apart from its type: which of the railing's hosts it is on (`host`) and which landing
+/// there, counted from 0 going up; how the rails cross it (`transition`), and by what fittings (`fitting`), each its type's
+/// where it doesn't say.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingJunction {
+    #[serde(default, skip_serializing_if = "crate::ids::unset")]
+    pub id: crate::ids::Id,
+    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
+    pub guid: crate::ids::Guid,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub host: usize,
+    pub landing: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitting: Option<Fitting>,
+}
+
+impl crate::library::HasPart for RailingJunction {
+    fn ident(&mut self) -> (&mut crate::ids::Id, &mut crate::ids::Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+/// Where along a railing a part of it is: what it is on (with `host`, which of the railing's, and `flight` and `step`, or which
+/// landing in `flight`, counted from 0 going up), and how far along that, mm, from where the railing comes to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingPlace {
+    pub on: PlaceOn,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub host: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub flight: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub step: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub along: f64,
+}
+
+/// What a [`RailingPlace`] is measured on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaceOn {
+    /// The railing's line, from its start: over no step or landing.
+    #[default]
+    Line,
+    Start,
+    End,
+    Step,
+    Landing,
+}
+
+/// What the newel at the foot of a stair stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NewelSeat {
+    /// The floor, its back to the first riser.
+    #[default]
+    Floor,
+    /// The first tread, over its riser.
+    Tread,
 }
 
 /// Which part of a railing: its `kind`, the type's part it is by `name` (none for a panel) and the `index`th of that part
@@ -4313,7 +5367,17 @@ pub struct RailingPartEdit {
     pub id: crate::ids::Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
+    /// Which part it was made to. Its number is as it was then: `place` tells which it is now.
     pub at: PartAt,
+    /// Where that part was, which it is found by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<RailingPlace>,
+    /// A post of its own at `place`, of the type's post part `at` names.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub added: bool,
+    /// How far on along the railing a post stands from where it would, mm (minus: back).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub moved: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub excluded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4332,6 +5396,8 @@ impl RailingPartEdit {
     /// Whether it changes nothing: what is kept of it once its last change is taken off.
     pub fn is_empty(&self) -> bool {
         !self.excluded
+            && !self.added
+            && self.moved == 0.0
             && self.height.is_none()
             && self.extend_start == 0.0
             && self.extend_end == 0.0
@@ -4640,9 +5706,13 @@ pub fn heading(angle: f64) -> P2 {
 /// its left. A section cuts the model at its line; an elevation's line lies outside the building,
 /// looking at it. It sees from `near` mm past its line (its line without one) to `depth` mm past it,
 /// or everything without a far clip; cropped, only from the height `crop[0]` up to `crop[1]`.
+///
+/// A section with a `target` is a reference section: a mark on the plans and no view of its own. It opens the section it
+/// refers to, and its head prints that one's name, number and sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Section {
+    /// Its name; of a reference section, the one its target had when it was made, which nothing reads.
     pub name: String,
     /// The section or elevation type; none, the project's default.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
@@ -4689,12 +5759,55 @@ pub struct Section {
     /// How far its label moves from its place in plan, mm on paper: x right, y up.
     #[serde(default, skip_serializing_if = "is_default")]
     pub label_offset: [f64; 2],
+    /// The section a reference section refers to; none, a view of its own. One of FORMAT 59's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Guid>,
 }
 
 impl Section {
     /// The way it looks: square to its line, to the left.
     pub fn looking(&self) -> P2 {
         (self.end - self.start).unit().perp()
+    }
+
+    /// Made a reference section, of section `target`, named `name`: its line, its type and its label's place stay, and what only
+    /// a view has goes.
+    pub fn refer_to(&mut self, target: Guid, name: &str) {
+        *self = Section {
+            name: name.to_string(),
+            type_name: self.type_name.take(),
+            number: None,
+            level_heads: Default::default(),
+            start: self.start,
+            end: self.end,
+            near: None,
+            depth: None,
+            crop: None,
+            crop_visible: true,
+            annotation_crop: None,
+            reference: None,
+            mark: None,
+            graphics: Graphics::default(),
+            underlay: None,
+            scope_box: None,
+            label_offset: self.label_offset,
+            target: Some(target),
+        };
+    }
+
+    /// The first thing it holds that only a view has, by its key: what a reference section must not hold.
+    fn held_as_a_view(&self) -> Option<&'static str> {
+        [
+            ("number", self.number.is_some()),
+            ("near", self.near.is_some()),
+            ("depth", self.depth.is_some()),
+            ("crop", self.crop.is_some()),
+            ("annotation_crop", self.annotation_crop.is_some()),
+            ("scope_box", self.scope_box.is_some()),
+            ("underlay", self.underlay.is_some()),
+        ]
+        .into_iter()
+        .find_map(|(key, held)| held.then_some(key))
     }
 }
 
@@ -4759,6 +5872,9 @@ pub struct Sheet {
     /// What its Scale says in place of its views' scale, when it says anything ([`crate::sheet::scale_text`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub scale_override: String,
+    /// Kept out of the sheet list (Revit's Appears in Sheet List, off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// Its values of project parameters for sheets, by name, as an element's are: what its title block's labels of them
     /// letter.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -4967,6 +6083,13 @@ pub struct Viewport {
     /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continues: Option<Guid>,
+    /// How a schedule's table stands there: its title and headings, its width.
+    #[serde(
+        default,
+        deserialize_with = "crate::sheet::placing::or_none",
+        skip_serializing_if = "crate::sheet::placing::Placing::is_default"
+    )]
+    pub table: crate::sheet::placing::Placing,
 }
 
 impl Viewport {
@@ -4984,6 +6107,7 @@ impl Viewport {
             title_offset: P2(0.0, 0.0),
             split: None,
             continues: None,
+            table: Default::default(),
         }
     }
 }
@@ -5033,9 +6157,12 @@ macro_rules! visit_refs {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::Section(Section { underlay, scope_box, .. }) | Element::Elevation(Section { underlay, scope_box, .. }) => {
+            Element::Section(Section { underlay, scope_box, target, .. })
+            | Element::Elevation(Section { underlay, scope_box, target, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
                 if let Some(g) = scope_box { f(g) }
+                // The section a reference section opens.
+                if let Some(g) = target { f(g) }
             }
             Element::View3D(v) => {
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -5160,6 +6287,12 @@ macro_rules! visit_refs {
                         None => f(& $($m)? r.id),
                     }
                 }
+                for g in & $($m)? d.gaps {
+                    match & $($m)? g.of.link {
+                        Some(link) => f(link),
+                        None => f(& $($m)? g.of.id),
+                    }
+                }
             }
             Element::Tag(t) => {
                 f(& $($m)? t.host);
@@ -5203,6 +6336,7 @@ macro_rules! visit_refs {
             Element::Railing(r) => {
                 f(& $($m)? r.level);
                 if let Some(g) = & $($m)? r.host { f(g) }
+                if let Some(g) = & $($m)? r.storey { f(g) }
                 for g in & $($m)? r.hosts { f(g) }
             }
             Element::Roof(r) => {
@@ -5215,7 +6349,11 @@ macro_rules! visit_refs {
                     if let Some(p) = & $($m)? l.picked { f(& $($m)? p.wall) }
                 }
             }
-            Element::Text(n) => f(& $($m)? n.view),
+            Element::Text(n) => {
+                f(& $($m)? n.view);
+                if let Some(g) = & $($m)? n.continues { f(g) }
+                for g in & $($m)? n.then { f(g) }
+            }
             Element::Annotation(a) => f(& $($m)? a.view),
             Element::Table(t) => f(& $($m)? t.view),
             Element::GraphicLegend(g) => f(& $($m)? g.view),
@@ -6526,6 +7664,30 @@ pub struct StairType {
     /// What its cove is made of; none for the riser's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cove_material: String,
+    /// Between closed stringers, its treads and landings are steel pans of a sheet this thick, filled level with their edge;
+    /// `tread_thickness` is the pan and its fill together, and its risers, of plate, lean out by the `nosing`. 0: solid treads.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pan: f64,
+    /// What its pans are filled with; none for the structure's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fill_material: String,
+    /// Its closed side stringers are channels, their toes turned out: a web this thick against the treads and flanges this
+    /// thick, inside `stringer_width` by `stringer_depth` (then square to the slope). Both 0: plain boards or plates.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub stringer_web: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub stringer_flange: f64,
+    /// A contrast strip across each step, this wide, `strip_setback` back from its front edge. 0: none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub strip_width: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub strip_setback: f64,
+    /// What it is made of; none for the tread's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub strip_material: String,
+    /// On the first and the last step of each flight only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strip_ends: bool,
     /// In plan: the head at the top of the walk line, the mark at its foot, and the break mark where the cut plane
     /// passes.
     #[serde(default, skip_serializing_if = "ArrowHead::is_usual")]
@@ -6687,8 +7849,15 @@ impl CutMark {
 
 impl StairType {
     /// The materials it names, each none (empty) or a name.
-    pub fn materials_mut(&mut self) -> [&mut String; 4] {
-        [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material]
+    pub fn materials_mut(&mut self) -> [&mut String; 6] {
+        [
+            &mut self.material,
+            &mut self.cover_material,
+            &mut self.nosing_material,
+            &mut self.cove_material,
+            &mut self.fill_material,
+            &mut self.strip_material,
+        ]
     }
 
     /// The names it holds of library entries. (Its line styles and its fill may be ones the project no longer has: they follow nothing.)
@@ -6733,9 +7902,19 @@ impl StairType {
             nosing_material,
             cove_profile,
             cove_material,
+            pan: _,
+            fill_material,
+            stringer_web: _,
+            stringer_flange: _,
+            strip_width: _,
+            strip_setback: _,
+            strip_material,
+            strip_ends: _,
         } = self;
         crate::names::material(material, crate::names::Slot::by_name("material"), f);
         crate::names::material(cover_material, crate::names::Slot::by_name("covers"), f);
+        crate::names::material(fill_material, crate::names::Slot::on("fill"), f);
+        crate::names::material(strip_material, crate::names::Slot::on("strip"), f);
         for (part, name, shape) in [("nosing", nosing_material, nosing_profile), ("cove", cove_material, cove_profile)] {
             crate::names::material(name, crate::names::Slot::on(part), f);
             if let Some(RailProfile { family, type_name }) = shape {
@@ -6782,6 +7961,17 @@ impl StairType {
     pub fn side_stringers(&self) -> Option<(f64, f64)> {
         let sized = self.stringer_width > 0.0 && self.stringer_depth > 0.0;
         (self.built() == Construction::Stringers).then_some(if sized { (self.stringer_width, self.stringer_depth) } else { (50.0, 300.0) })
+    }
+
+    /// Whether its treads and landings are steel pans, filled: it is carried on stringers and has a `pan`.
+    pub fn pans(&self) -> bool {
+        self.pan > 0.0 && self.built() == Construction::Stringers
+    }
+
+    /// The web's and the flanges' thickness of its side stringers, where they are channels.
+    pub fn channel(&self) -> Option<(f64, f64)> {
+        (self.built() == Construction::Stringers && self.stringer_web > 0.0 && self.stringer_flange > 0.0)
+            .then_some((self.stringer_web, self.stringer_flange))
     }
 
     /// Its stringer down the middle's width and depth, where it has one: a carriage's own (100 by 250 where it gives no
@@ -6980,8 +8170,9 @@ impl PlanShows {
     }
 }
 
-/// The stair types a project starts with.
-pub fn stair_types() -> BTreeMap<String, StairType> {
+/// The stair types a project starts with, of its own `materials` where it has them, by their names in its `language`.
+pub fn stair_types(language: Language, materials: &BTreeMap<String, Material>) -> BTreeMap<String, StairType> {
+    let of = |name: &str| Some(language.word(name)).filter(|n| materials.contains_key(*n)).map_or(String::new(), String::from);
     let open = StairType { tread_thickness: 50.0, nosing: 20.0, ..StairType::default() };
     let built = |c: Construction| Some(c);
     BTreeMap::from([
@@ -7007,6 +8198,24 @@ pub fn stair_types() -> BTreeMap<String, StairType> {
         (
             "Cantilevered Treads".to_string(),
             StairType { tread_thickness: 80.0, construction: built(Construction::Treads), ..StairType::default() },
+        ),
+        (
+            "Steel Pan - Channel Stringers".to_string(),
+            StairType {
+                tread_thickness: 53.0,
+                pan: 3.0,
+                riser_thickness: 3.0,
+                nosing: 25.0,
+                stringer_width: 75.0,
+                stringer_depth: 300.0,
+                stringer_web: 8.0,
+                stringer_flange: 12.0,
+                landing_stringers: true,
+                construction: built(Construction::Stringers),
+                material: of("Metal"),
+                fill_material: of("Concrete"),
+                ..StairType::default()
+            },
         ),
     ])
 }
@@ -7311,6 +8520,24 @@ pub struct RailPart {
     pub bend: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub corner: f64,
+    /// How its changes of slope are made.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fitting: Fitting,
+    /// Whether it runs over the posts, stops at them or passes beside them.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub at_posts: AtPosts,
+    /// A rail over the posts widens to a round cap this wide over each, its own section turned about the post (0: none).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cap: f64,
+    /// What it is for: the rail to hold, the one that keeps people from falling, or both.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub role: RailRole,
+    /// What carries it where it stands off the posts or runs along a wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bracket: Option<Bracket>,
+    /// How far it runs on past the stair, as a building code asks of a handrail, and how it ends there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_on: Option<RunOn>,
     /// How far it runs on past the railing's start and past its end, level, the way the line goes there.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub extend_start: f64,
@@ -7319,6 +8546,31 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// How a handrail runs on past the ends of its stair: `top` level past the top riser, mm, and `bottom` treads' depth past the
+/// bottom one, at the stair's slope (a railing along nothing sloped runs on `top` at both its ends); and where it `ends`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunOn {
+    #[serde(default)]
+    pub top: f64,
+    #[serde(default)]
+    pub bottom: f64,
+    #[serde(default)]
+    pub ends: RailEnd,
+}
+
+/// Where a rail that runs on ends: in the air, turned to the wall its brackets are on, back into the guard's last post, or down
+/// to the floor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailEnd {
+    #[default]
+    Open,
+    Wall,
+    Guard,
+    Floor,
 }
 
 /// The profile family a rail is shaped by, or the baluster family a post or a baluster is, and its type of it.
@@ -7343,17 +8595,29 @@ impl RailPart {
             material,
             bend: _,
             corner: _,
+            fitting: _,
+            at_posts: _,
+            cap: _,
+            role: _,
+            bracket,
+            run_on: _,
             extend_start: _,
             extend_end: _,
             params: _,
             profile,
         } = self;
         crate::names::material(material, crate::names::Slot::on("rail"), f);
+        if let Some(b) = bracket {
+            crate::names::material(&mut b.material, crate::names::Slot::on("rail"), f);
+        }
         if let Some(RailProfile { family, type_name }) = profile {
             crate::names::profile(family, type_name, f);
         }
     }
 }
+
+/// How far a post runs past a rail that ends in it unless it says so, mm.
+pub const POST_PAST: f64 = 60.0;
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
 /// it on a slope, or a gooseneck, level to the riser and then straight up.
@@ -7368,6 +8632,93 @@ pub enum Transition {
     Gooseneck,
     /// Not joined: each rail ends there, the higher running on over the lower.
     Separate,
+    /// Level over the landing as high as the upper flight has it, and down to the lower flight just before the landing, as
+    /// an over-the-post rail's gooseneck does.
+    Raised,
+}
+
+/// How a rail meets the posts it comes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AtPosts {
+    /// It runs on over them: a post goes up to its underside.
+    #[default]
+    Over,
+    /// It ends in the post where it would turn or step: a flight's on its slope, a landing's level at the landing's own
+    /// height. A post that goes up to it runs past it (`PostPart.past`).
+    Stops,
+    /// It runs on beside them, by its `offset`: a post that goes up to it goes up to its top.
+    Beside,
+}
+
+/// What a rail is for, which a code asks its height, its grip and its ends by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailRole {
+    /// Neither: a middle or a bottom rail.
+    #[default]
+    None,
+    Guard,
+    Handrail,
+    /// One rail for both, as a house stair's.
+    Both,
+}
+
+/// The brackets carrying a rail: an arm `width` across that comes out level from the posts or the wall, `drop` under the rail,
+/// and turns up into it. One at each post, or `spacing` apart.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bracket {
+    #[serde(default)]
+    pub to: BracketTo,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub spacing: f64,
+    #[serde(default = "bracket_width")]
+    pub width: f64,
+    #[serde(default = "bracket_drop")]
+    pub drop: f64,
+    /// To a wall: how far its face is from the rail's middle, to the left of the railing's line (to its right, flipped).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reach: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+}
+
+fn bracket_width() -> f64 {
+    12.0
+}
+
+fn bracket_drop() -> f64 {
+    60.0
+}
+
+impl Default for Bracket {
+    fn default() -> Bracket {
+        Bracket { to: BracketTo::Post, spacing: 0.0, width: bracket_width(), drop: bracket_drop(), reach: 0.0, material: String::new() }
+    }
+}
+
+/// What a rail's brackets come out of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BracketTo {
+    /// The posts and balusters on the railing's line.
+    #[default]
+    Post,
+    Wall,
+}
+
+/// How a rail's changes of slope are made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fitting {
+    /// As the line asks: curved where it is raised over landings, else mitred.
+    #[default]
+    Usual,
+    /// Curved, by stair fittings in proportion to the rail (its `bend`, where it has one).
+    Eased,
+    /// Sharp, or rounded by its `bend`.
+    Mitred,
 }
 
 /// Where balusters stand in a bay: spread evenly over it, or their spacing apart from its start, round its middle or
@@ -7389,6 +8740,34 @@ pub enum PostKind {
     #[default]
     Post,
     Baluster,
+}
+
+/// A place along a railing that a kind of post may have to itself ([`PostPart::stands`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PostStand {
+    /// Where the railing starts: the foot of a stair.
+    Start,
+    /// Where it ends: the head of a stair.
+    End,
+    /// Where each landing starts, turns and ends.
+    Landings,
+    /// Where the railing turns, off a stair.
+    Corners,
+}
+
+impl PostStand {
+    pub const ALL: [PostStand; 4] = [PostStand::Start, PostStand::End, PostStand::Landings, PostStand::Corners];
+
+    /// What it is called in a type's `stands`.
+    pub fn id(self) -> &'static str {
+        match self {
+            PostStand::Start => "start",
+            PostStand::End => "end",
+            PostStand::Landings => "landings",
+            PostStand::Corners => "corners",
+        }
+    }
 }
 
 /// Uprights along a railing. Posts stand on the host at its ends and corners and at most `spacing` apart between (0: at
@@ -7413,6 +8792,13 @@ pub struct PostPart {
     pub start_family: Option<RailProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_family: Option<RailProfile>,
+    /// The places this kind of post has to itself (a post only): it stands there and nowhere else, as a bigger newel at a
+    /// stair's foot does. None: the usual post, which stands wherever no other kind does. A type has one usual post at most.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stands: Vec<PostStand>,
+    /// Which end of its family takes up the height one has over the shortest (a baluster only).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub grows: Grows,
     #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -7451,6 +8837,9 @@ pub struct PostPart {
     pub top: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub top_offset: f64,
+    /// How far a post runs past the rail it goes up to, where that one ends in it ([`AtPosts::Stops`]); none, [`POST_PAST`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<f64>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offset: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -7458,6 +8847,17 @@ pub struct PostPart {
     /// Its values of the project's type parameters for its category (`railingpost` or `railingbaluster`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// Which end of a family's baluster grows with its height, its turnings kept together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Grows {
+    /// The bottom: the turnings keep their place under the rail, so on treads they step up with it.
+    #[default]
+    Bottom,
+    /// As the family itself does with its `Height`, the top as a rule: the turnings keep their place over what it stands on.
+    Top,
 }
 
 impl PostPart {
@@ -7486,6 +8886,7 @@ impl PostPart {
             skip_ends: _,
             skip_landings: _,
             flight_ends: _,
+            stands: _,
             justify: _,
             shift: _,
             single: _,
@@ -7499,7 +8900,9 @@ impl PostPart {
             family,
             start_family,
             end_family,
+            grows: _,
             per_tread: _,
+            past: _,
         } = self;
         crate::names::material(material, crate::names::Slot::on("post"), f);
         for RailProfile { family, type_name } in [family, start_family, end_family].into_iter().flatten() {
@@ -7527,15 +8930,27 @@ pub struct PanelPart {
     pub side_gap: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
+    /// Welded wires in place of a sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<WireMesh>,
     /// Its values of the project's type parameters for panels (`railingpanel`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
 }
 
+/// A panel of welded wires, each `wire` thick, their middles `across` apart along the railing and `up` apart up it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireMesh {
+    pub wire: f64,
+    pub across: f64,
+    pub up: f64,
+}
+
 impl PanelPart {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, params: _ } = self;
+        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, mesh: _, params: _ } = self;
         crate::names::material(material, crate::names::Slot::on("panel"), f);
     }
 }
@@ -7571,6 +8986,9 @@ pub struct ColumnType {
     pub round: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
+    /// What it is made of, one of the library's materials; empty, it says nothing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
 }
 
 /// A run's type: a section `width` across by `depth` deep, or round, `width` across; made of `material` (one of the
@@ -8297,6 +9715,10 @@ pub struct Model {
     /// elevations `+3.600` and `±0.000`, level labels and fields unsigned).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signs: Option<crate::dims::Signs>,
+    /// Whether elements that overlap cut each other by their materials' priorities ([`crate::priority`]); off, each is whole
+    /// but for what Join Geometry says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub material_priorities: bool,
     /// How many places before the point lengths round to, in the project's units: 1 to the nearest 10, 2 to 100, 3 to 1000;
     /// none, not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8362,6 +9784,9 @@ pub struct Model {
     /// dress schedules alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
+    /// The schedule style a new schedule takes and follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_style: Option<String>,
     /// What schedules said at a time, by the name it is kept under (an issue's): what `schedule_compare` holds them to.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_snapshots: BTreeMap<String, crate::shared::Shared<crate::schedule::snapshot::Snapshot>>,
@@ -8498,6 +9923,9 @@ pub struct Model {
     /// desktop opens on the lowest level's plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starting_view: Option<crate::starting_view::StartingView>,
+    /// The project's own words, which Check Spelling takes as right whatever their case ([`crate::text::spell`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub spelling_words: BTreeSet<String>,
     /// Its plant databases: plants a user brought in or copied from the shipped library to change, and those of the
     /// library its types link, kept as they were ([`crate::plants`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -8538,6 +9966,11 @@ pub struct Model {
     pub revisions: Vec<crate::revisions::Revision>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub revision_numberings: BTreeMap<String, crate::revisions::Numbering>,
+    /// The systems its revisions are of, and the current one, whose revisions, clouds and tags alone are shown. FORMAT 60's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revision_systems: BTreeMap<String, crate::revisions::System>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub revision_system: String,
     /// How long a revision cloud's arcs are on paper, mm, where the cloud doesn't say.
     #[serde(default = "crate::revisions::arc")]
     pub cloud_arc: f64,
@@ -8761,15 +10194,15 @@ impl Model {
 
     /// The complete definition of the standard the project follows: a built-in one from its cache, one of the project's, else
     /// ISO.
-    pub fn standard_definition(&self) -> std::borrow::Cow<'_, crate::standards::StandardDefinition> {
+    pub fn standard_definition(&self) -> Cow<'_, crate::standards::StandardDefinition> {
         use crate::standards::StandardRef;
         match &self.standard {
-            Some(StandardRef::Builtin(std)) => std::borrow::Cow::Borrowed(std.definition()),
+            Some(StandardRef::Builtin(std)) => Cow::Borrowed(std.definition()),
             Some(StandardRef::Custom(name)) => match self.standards.get(name) {
-                Some(definition) => std::borrow::Cow::Borrowed(definition),
-                None => std::borrow::Cow::Borrowed(crate::standards::TechnicalStandard::Iso.definition()),
+                Some(definition) => Cow::Borrowed(definition),
+                None => Cow::Borrowed(crate::standards::TechnicalStandard::Iso.definition()),
             },
-            None => std::borrow::Cow::Borrowed(crate::standards::TechnicalStandard::Iso.definition()),
+            None => Cow::Borrowed(crate::standards::TechnicalStandard::Iso.definition()),
         }
     }
 
@@ -9239,10 +10672,10 @@ impl Model {
     }
 
     /// What its pens draw on paper: its own line weights, or those a project in its units starts with.
-    pub fn line_weights(&self) -> std::borrow::Cow<'_, crate::pen::LineWeights> {
+    pub fn line_weights(&self) -> Cow<'_, crate::pen::LineWeights> {
         match &self.line_weights {
-            Some(lw) => std::borrow::Cow::Borrowed(lw),
-            None => std::borrow::Cow::Owned(crate::pen::LineWeights::default_for(self.units)),
+            Some(lw) => Cow::Borrowed(lw),
+            None => Cow::Owned(crate::pen::LineWeights::default_for(self.units)),
         }
     }
 
@@ -9266,6 +10699,7 @@ impl Model {
             decimals: None,
             signs: None,
             rounding: None,
+            material_priorities: false,
             display: crate::units::DisplayUnits::default(),
             language,
             room_area: RoomArea::default(),
@@ -9286,6 +10720,7 @@ impl Model {
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
             schedule_styles: BTreeMap::new(),
+            schedule_style: None,
             schedule_snapshots: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
@@ -9330,6 +10765,7 @@ impl Model {
             browser: Default::default(),
             browser_schemes: BTreeMap::new(),
             starting_view: None,
+            spelling_words: BTreeSet::new(),
             plant_databases: Vec::new(),
             voltages: crate::electrical::voltages(),
             distribution_systems: crate::electrical::distribution_systems(),
@@ -9341,6 +10777,8 @@ impl Model {
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
             revisions: Vec::new(),
             revision_numberings: crate::revisions::numberings(language),
+            revision_systems: crate::revisions::systems(language),
+            revision_system: crate::revisions::main(language),
             cloud_arc: crate::revisions::ARC,
             revisions_by_sheet: false,
             elements: Elements::new(),
@@ -9386,6 +10824,7 @@ impl Model {
                     transparency,
                     density: mass.density,
                     mass_per_m2: mass.per_area,
+                    priority: crate::priority::starter(name),
                     ..Material::default()
                 },
             );
@@ -9455,6 +10894,7 @@ impl Model {
                 transparency,
                 density: mass.density,
                 mass_per_m2: mass.per_area,
+                priority: crate::priority::starter(name),
                 ..Material::default()
             };
             m.materials.insert(language.word(name).into(), material);
@@ -9546,18 +10986,23 @@ impl Model {
         for (n, w, h, s) in [("Fixed 1200 x 1500", 1200.0, 1500.0, 900.0), ("Fixed 600 x 900", 600.0, 900.0, 1100.0)] {
             m.types.window.insert(n.into(), OpeningType { width: w, height: h, sill: s, operation: None });
         }
-        m.types.column.insert("Rectangular 400 x 400".into(), ColumnType { width: 400.0, depth: 400.0, round: false, profile: None });
-        m.types.column.insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, profile: None });
+        m.types.column.insert(
+            "Rectangular 400 x 400".into(),
+            ColumnType { width: 400.0, depth: 400.0, round: false, profile: None, material: String::new() },
+        );
+        m.types
+            .column
+            .insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, profile: None, material: String::new() });
         // The structure's: concrete columns, footings, beams and strip footings.
         for (n, w, d, round) in [
             ("Concrete 300 x 300", 300.0, 300.0, false),
             ("Concrete 200 x 500", 200.0, 500.0, false),
             ("Concrete Round 400", 400.0, 400.0, true),
         ] {
-            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, profile: None });
+            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, profile: None, material: String::new() });
         }
         for (n, w) in [("Footing 1200 x 1200", 1200.0), ("Footing 1500 x 1500", 1500.0)] {
-            m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None });
+            m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None, material: String::new() });
         }
         let run = |width, depth, round, material: &str| RunType {
             routing: None,
@@ -9683,7 +11128,7 @@ impl Model {
         starter_railings(&mut m, language);
         m.types.room.insert(ROOM_TYPE.into(), RoomType::default());
         m.types.sheet.insert(SHEET_TYPE.into(), SheetType::default());
-        m.types.stair = stair_types();
+        m.types.stair = stair_types(language, &m.materials);
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
         crate::fascia::starters::types(&mut m, language);
@@ -10141,43 +11586,16 @@ impl Model {
     /// reference planes that stand upright and are a reference (Strong, Weak, or one of the named sides and middles; not Not
     /// a Reference), each where it stands for the component's values ([`crate::family::Family::flexed`]), mirrored if it is,
     /// turned and moved to where it stands, as its symbols are. Its datums are its centre lines: Center (Front/Back), along
-    /// it, its `Centre`, and Center (Left/Right), across it, its `Across`; every other plane is `Plane`, by its GUID. The weak
-    /// ones come last, so where planes lie over each other the nearest taken is a strong or a named one, as Revit prefers.
+    /// it, its `Centre`, and Center (Left/Right), across it, its `Across`; every other plane is `Named` by the side it is
+    /// (Left to Top), or `Plane`, by its GUID. The weak ones come last, so where planes lie over each other the nearest taken is a strong or a named one, as Revit prefers.
     /// None for a component tilted off the plan or placed by adaptive points, or whose family doesn't work out.
-    pub fn component_reference_lines(&self, c: &Component) -> Vec<(Face, Line)> {
-        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        let placed = self.component_placement(c);
-        if !placed.upright || self.placed_by_points(c) {
+    pub fn component_reference_lines(&self, id: impl Key) -> Vec<(Face, Line)> {
+        let id = self.guid(id);
+        let Some(Element::Component(c)) = self.elements.get(id) else { return Vec::new() };
+        if !self.component_placement(c).upright {
             return Vec::new();
         }
-        let Ok(values) = self.component_values(f, c) else { return Vec::new() };
-        let Ok(flexed) = f.flexed(&values) else { return Vec::new() };
-        let flip = if c.mirrored { -1.0 } else { 1.0 };
-        let place = |p: [f64; 3]| {
-            let q = placed.place([p[0], flip * p[1], 0.0]);
-            P2(q[0], q[1])
-        };
-        // Upright: the plane's up runs plumb, so plan sees it edge on, as its line.
-        let upright = |u: [f64; 3]| u[2].abs() > 0.0 && u[0].hypot(u[1]) <= 1e-9 * u[2].abs();
-        let mut lines: Vec<(bool, Face, Line)> = flexed
-            .planes
-            .iter()
-            .filter(|pl| !pl.level && pl.reference != crate::family::Reference::NotAReference && upright(pl.up))
-            .filter_map(|pl| {
-                let face = match pl.guid {
-                    g if g == crate::family::CENTER_FRONT_BACK => Face::Centre,
-                    g if g == crate::family::CENTER_LEFT_RIGHT => Face::Across,
-                    g if g.is_nil() => return None,
-                    g => Face::Plane(g),
-                };
-                let (a, b) = (place(pl.start), place(pl.end));
-                let weak = pl.reference == crate::family::Reference::Weak;
-                (a.dist(b) > 1e-6 && a.is_finite() && b.is_finite()).then_some((weak, face, (a, b)))
-            })
-            .collect();
-        // A stable sort: the family's own order stands within the strong ones and within the weak.
-        lines.sort_by_key(|(weak, ..)| *weak);
-        lines.into_iter().map(|(_, face, l)| (face, l)).collect()
+        self.component_plane_lines(None, id)
     }
 
     /// Where component `c`'s room is found from: its family's room calculation point for its values, mirrored, turned and
@@ -10538,6 +11956,10 @@ impl Model {
         if was <= 20 {
             m.place_old_groups(budget)?;
         }
+        // Changes to parts of railings are found by their places from 50 on, not by their numbers.
+        if was < 50 {
+            crate::railings::place_edits(&mut m);
+        }
         // A sheet of 22 and older is given the sheet type of the title block on it (FORMAT 23). A file of 25 to 28 may be of a build
         // without sheet types, those numbers being other changes': whether a sheet has a type tells.
         if was_before_29 {
@@ -10586,6 +12008,10 @@ impl Model {
         m.settle_origins(None);
         // Each component's shared nested instances as elements of their own, which no file holds (T6b).
         m.sync_nested();
+        // A dimension of 47 and older holds a family's plane by its GUID, one with a side's name too (FORMAT 57).
+        if was < 57 {
+            m.respell_planes(None);
+        }
         Ok((m, left_out))
     }
 
@@ -10653,9 +12079,14 @@ impl Model {
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
         // 41 (pictures on sheets and in sections, turned and cropped) and 42 (ceilings that slope) have none: an older file holds none of them.
+        // 47 to 57 (a dimension's named planes) is made in `after_read`, once names are names.
+        // 58 to 59 (reference sections, and a section head's sheet) has none: a file of 58 holds none.
         // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
+        // 58 to 59 (dimension types' narrow numbers) has no step. 59 to 60: a file from before revision systems has all its revisions in the one a project starts with.
+        self.revisions_in_one_system();
+        // 60 to 61 (the parameters every project has from the start) has no step: one of their names is the project's own.
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
         // missing weight may have been cleared, so leave it unknown.
@@ -10704,7 +12135,7 @@ impl Model {
         // stair's edge, its subcategories and plan display, the building code and its electrical methods) needs nothing of a
         // file of 20, which holds none.
         if self.types.stair.is_empty() {
-            self.types.stair = stair_types();
+            self.types.stair = stair_types(self.language, &self.materials);
         }
         // A file from before ramp types has none: it gets the ones a project starts with. Its ramps have none, and stay solid.
         if self.types.ramp.is_empty() {
@@ -10940,6 +12371,20 @@ impl Model {
             self.revisions_from_text();
         }
         // To 31 (a dimension to a midpoint) has no step: older files hold none.
+        // To 45: newels stood on the first tread, and a family's balusters grew as the family has it.
+        if self.before(49) {
+            for (_, e) in self.elements.iter_mut() {
+                if let Element::Railing(rl) = e
+                    && rl.side.is_some()
+                {
+                    rl.newel_seat = NewelSeat::Tread;
+                }
+            }
+            for t in self.types.railing.values_mut() {
+                t.posts.iter_mut().filter(|p| p.kind == PostKind::Baluster && p.family.is_some()).for_each(|p| p.grows = Grows::Top);
+            }
+        }
+        // To 59: a nested entry without `cut_host` defaults to false. No geometry needs converting.
         self.format = FORMAT;
     }
 
@@ -11315,7 +12760,7 @@ impl Model {
             Some((lo, hi)) => {
                 [crate::commands::micron(lo - P2(LEVEL_PAST, LEVEL_PAST)), crate::commands::micron(hi + P2(LEVEL_PAST, LEVEL_PAST))]
             }
-            None => [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)],
+            None => EMPTY_LEVELS,
         }
     }
 
@@ -11479,8 +12924,20 @@ impl Model {
         found
     }
 
+    /// A wall's thickness in the project's last phase: the model-wide state quantities,
+    /// takeoff and IFC report, as a floor's depth is. A view asks
+    /// [`Model::wall_thickness_at`] for its own phase.
     pub fn thickness(&self, w: &Wall) -> f64 {
-        self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness)
+        self.wall_thickness_at(w, None)
+    }
+
+    /// A wall's thickness in `phase` (none: last phase): its snapshot's layers there,
+    /// else its type's thickness, exactly as before snapshots.
+    pub fn wall_thickness_at(&self, w: &Wall, phase: Option<&str>) -> f64 {
+        match self.wall_snapshot_at(w, phase) {
+            Some(_) => self.wall_layers_at(w, phase).iter().map(|l| l.thickness.max(0.0)).sum(),
+            None => self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness),
+        }
     }
 
     /// The level a door or a window is on: the one it keeps, else the one it is worked out to stand on.
@@ -11667,7 +13124,8 @@ impl Model {
     }
 
     /// The outlines of the columns (and structural columns) that bound the rooms of `level`: Room Bounding on, standing at
-    /// the level's Computation Height.
+    /// the level's Computation Height. A structural column bounds by its finished face in the last phase, as a wall bounds
+    /// by its layers: a room has no phase of its own, so the last phase is the one it is read in.
     pub fn bounding_columns(&self, level: impl Key) -> Vec<Vec<P2>> {
         let level = self.guid(level);
         let z = self.elevation(level) + self.level(level).map_or(CUT_HEIGHT, |l| l.computation_height);
@@ -11692,7 +13150,7 @@ impl Model {
         ids.into_iter()
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
-            .map(|e| self.column_outline(e))
+            .map(|e| self.column_finished_outline(e, None))
             .filter(|o| o.len() >= 3)
             .collect()
     }
@@ -12062,6 +13520,13 @@ impl Model {
     /// The size of a door or window and its default sill: its type's, or its family's `Width`, `Height` and
     /// `Sill Height` for the type it is, in its wall, with the values it holds of its own; or why it has none.
     pub fn opening_dims(&self, e: &Element) -> Result<OpeningType, String> {
+        self.opening_dims_in_phase(e, None)
+    }
+
+    /// [`Model::opening_dims`] in `phase` (none: the last phase): a family door or window
+    /// is sized in the wall as that phase has it, following its new thickness as a real
+    /// renovation's door follows the finish laid round it.
+    pub fn opening_dims_in_phase(&self, e: &Element, phase: Option<&str>) -> Result<OpeningType, String> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Err(format!("{} isn't a door or a window", e.category())) };
         let is_door = matches!(e, Element::Door(_));
         // A panel opening takes the clear box of its curtain wall cell (ТЗ-082), whatever its type's size.
@@ -12088,7 +13553,7 @@ impl Model {
         if Some(f.category) != e.hosted_category() {
             return Err(format!("family `{name}` isn't a {} family", e.category()));
         }
-        let wall = self.wall(o.host).map_or(crate::family::DEFAULT_WALL, |w| self.thickness(w));
+        let wall = self.wall(o.host).map_or(crate::family::DEFAULT_WALL, |w| self.wall_thickness_at(w, phase));
         let values = f.values_in(&o.type_name, &o.params, wall)?;
         let number = |key: &str| match values.get(key) {
             Some(crate::family::Val::Number(x)) => Some(*x),
@@ -12122,6 +13587,11 @@ impl Model {
         self.opening_dims(e).ok()
     }
 
+    /// [`Model::opening_type`] in `phase` (none: the last phase).
+    pub fn opening_type_in_phase(&self, e: &Element, phase: Option<&str>) -> Option<OpeningType> {
+        self.opening_dims_in_phase(e, phase).ok()
+    }
+
     /// The hole a door or a window cuts in its wall, when the cut plane at height `cut` passes through it: what a plan or
     /// a section shows of the opening at that height, and nothing for a window whose sill is over the plane or a door
     /// whose head is under it. None too when its wall or its type is gone.
@@ -12136,7 +13606,12 @@ impl Model {
     /// the family stands by its origin there ([`Model::opening_placement`]); while the datums define the origin, that is the
     /// middle of the opening.
     pub fn opening_frame(&self, o: &Opening) -> Option<(P2, P2, f64)> {
-        let placed = self.opening_placement(o)?;
+        self.opening_frame_in_phase(o, None)
+    }
+
+    /// [`Model::opening_frame`] in `phase` (none: the last phase).
+    pub fn opening_frame_in_phase(&self, o: &Opening, phase: Option<&str>) -> Option<(P2, P2, f64)> {
+        let placed = self.opening_placement_in_phase(o, phase)?;
         let u = placed.axes[0];
         Some((P2(placed.origin[0], placed.origin[1]), P2(u[0], u[1]), placed.origin[2]))
     }
@@ -12148,12 +13623,18 @@ impl Model {
     /// has leant to at its sill, its z leaning with the wall ([`Model::opening_lean`]), so it stays in the wall all the way up;
     /// a vertical one stands upright where the wall has leant to halfway up it.
     pub fn opening_placement(&self, o: &Opening) -> Option<crate::hosting::Placement> {
-        self.opening_placement_as(o, o.slanted)
+        self.opening_placement_as(o, o.slanted, None)
+    }
+
+    /// [`Model::opening_placement`] in `phase` (none: the last phase): the opening stands
+    /// in the middle of its wall as that phase has it.
+    pub fn opening_placement_in_phase(&self, o: &Opening, phase: Option<&str>) -> Option<crate::hosting::Placement> {
+        self.opening_placement_as(o, o.slanted, phase)
     }
 
     /// [`Model::opening_placement`] for `o` slanted or not: slanted, what its voids stand in, leaning with the wall so they cut
     /// it the same whichever way the opening stands.
-    fn opening_placement_as(&self, o: &Opening, slanted: bool) -> Option<crate::hosting::Placement> {
+    fn opening_placement_as(&self, o: &Opening, slanted: bool, phase: Option<&str>) -> Option<crate::hosting::Placement> {
         let w = self.wall(o.host)?;
         // A curtain panel opening stands on the grid plane, filling its cell (ТЗ-082).
         if let Some([u0, u1, v0, _]) = self.opening_cell_box(o) {
@@ -12173,7 +13654,7 @@ impl Model {
         let sill = self.own_base(w) + o.sill;
         let across = if slanted || w.slant == 0.0 { sill } else { sill + self.opening_rise(o) / 2.0 };
         let axis = walls::Axis::of(w);
-        let (at, u) = (axis.at(o.offset, walls::centre(self, w) + walls::lean(self, w, across)), axis.tangent(o.offset));
+        let (at, u) = (axis.at(o.offset, walls::centre_in_phase(self, w, phase) + walls::lean(self, w, across)), axis.tangent(o.offset));
         let n = u.perp();
         let lean = if slanted { self.host_lean(o) } else { 0.0 };
         let insertion = [at.0, at.1, sill];
@@ -12242,25 +13723,36 @@ impl Model {
     /// Project-owned industrial doors use the same pieces for their generated equipment; none for an ordinary project type
     /// or a family that doesn't build.
     pub fn opening_local(&self, e: &Element) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
-        self.opening_local_at(e, None)
+        self.opening_local_at(e, None, None)
+    }
+
+    /// [`Model::opening_local`] in `phase` (none: the last phase): the family is built
+    /// for the wall's thickness there.
+    pub fn opening_local_in_phase(&self, e: &Element, phase: Option<&str>) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
+        self.opening_local_at(e, None, phase)
     }
 
     /// [`Model::opening_local`], its marks those a plan at `detail` draws if it says.
-    fn opening_local_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
+    fn opening_local_at(
+        &self,
+        e: &Element,
+        detail: Option<crate::graphics::Detail>,
+        phase: Option<&str>,
+    ) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
         let (Element::Door(o) | Element::Window(o)) = e else { return None };
         let (pieces, marks) = if let Some(name) = &o.family {
             let f = self.families.get(name)?;
             let wall = self.wall(o.host)?;
-            let values = f.values_seeded(&o.type_name, &o.params, self.thickness(wall), &self.opening_seeds(o)).ok()?;
+            let values = f.values_seeded(&o.type_name, &o.params, self.wall_thickness_at(wall, phase), &self.opening_seeds(o)).ok()?;
             let marks = match detail {
                 Some(d) => f.marks_in(&values, d),
                 None => f.marks_tagged(&values),
             };
             (f.pieces(&values).ok()?, marks.ok()?)
         } else {
-            let t = self.opening_type(e)?;
+            let t = self.opening_type_in_phase(e, phase)?;
             let operation = t.operation.filter(|op| matches!(e, Element::Door(_)) && op.industrial())?;
-            let face = self.thickness(self.wall(o.host)?) / 2.0;
+            let face = self.wall_thickness_at(self.wall(o.host)?, phase) / 2.0;
             (crate::doors::pieces(operation, t.width, t.height, face, self.language.word("Metal")).ok()?, Vec::new())
         };
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
@@ -12291,6 +13783,11 @@ impl Model {
     /// axes turned out with the opening's flips as [`Model::opening_local`]'s solids are; none for one that isn't of a family,
     /// has none, or doesn't build, whose wall the rectangle of its width and height cuts.
     pub fn opening_voids_local(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+        self.opening_voids_local_in_phase(e, None)
+    }
+
+    /// [`Model::opening_voids_local`] in `phase` (none: the last phase).
+    pub fn opening_voids_local_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         // A panel opening fills a cell; there is no wall there to cut.
         if o.cell.is_some() {
@@ -12301,7 +13798,9 @@ impl Model {
             return Vec::new();
         }
         let Some(w) = self.wall(o.host) else { return Vec::new() };
-        let Ok(voids) = f.values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o)).and_then(|v| f.host_voids(&v))
+        let Ok(voids) = f
+            .values_seeded(&o.type_name, &o.params, self.wall_thickness_at(w, phase), &self.opening_seeds(o))
+            .and_then(|v| f.host_voids(&v))
         else {
             return Vec::new();
         };
@@ -12316,37 +13815,61 @@ impl Model {
             .collect()
     }
 
+    /// The placement of a hosted cutter, which leans with the wall regardless of how its opening is set.
+    pub(crate) fn opening_cut_placement(&self, o: &Opening) -> Option<crate::hosting::Placement> {
+        self.opening_placement_as(o, true, None)
+    }
+
     /// [`Model::opening_voids_local`] where the opening stands, in the model's own axes.
     pub fn opening_voids(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+        self.opening_voids_in_phase(e, None)
+    }
+
+    /// [`Model::opening_voids`] in `phase` (none: the last phase).
+    pub fn opening_voids_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let Some(placed) = self.opening_placement_as(o, true) else { return Vec::new() };
-        self.opening_voids_local(e).into_iter().map(|v| v.iter().map(|t| t.map(|p| placed.place(p))).collect()).collect()
+        let Some(placed) = self.opening_placement_as(o, true, phase) else { return Vec::new() };
+        self.opening_voids_local_in_phase(e, phase).into_iter().map(|v| v.iter().map(|t| t.map(|p| placed.place(p))).collect()).collect()
     }
 
     /// A door's or window's family's solids where it stands, in the model's own axes: each form's triangles, its
     /// outline seen from above, and what it reaches from and to, over the level.
     pub fn opening_pieces(&self, e: &Element) -> Vec<Piece> {
+        self.opening_pieces_in_phase(e, None)
+    }
+
+    /// [`Model::opening_pieces`] in `phase` (none: the last phase).
+    pub fn opening_pieces_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Piece> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         #[cfg(test)]
         PLACED_OPENING_BUILDS.set(PLACED_OPENING_BUILDS.get() + 1);
-        let (Some((pieces, _)), Some(placed)) = (self.opening_local(e), self.opening_placement(o)) else { return Vec::new() };
+        let (Some((pieces, _)), Some(placed)) = (self.opening_local_in_phase(e, phase), self.opening_placement_in_phase(o, phase)) else {
+            return Vec::new();
+        };
         pieces.iter().map(|pc| placed.piece(pc)).collect()
     }
 
     /// The marks a door's or window's family draws in plan, where it stands, each with the subcategory it is drawn in
     /// (`dooropening`; none, its category).
     pub fn opening_marks(&self, e: &Element) -> Vec<crate::family::Tagged> {
-        self.opening_marks_at(e, None)
+        self.opening_marks_at(e, None, None)
     }
 
     /// [`Model::opening_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
     pub fn opening_marks_in(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::Tagged> {
-        self.opening_marks_at(e, Some(detail))
+        self.opening_marks_at(e, Some(detail), None)
     }
 
-    fn opening_marks_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Tagged> {
+    /// [`Model::opening_marks_in`] in `phase` (none: the last phase).
+    pub fn opening_marks_in_phase(&self, e: &Element, detail: crate::graphics::Detail, phase: Option<&str>) -> Vec<crate::family::Tagged> {
+        self.opening_marks_at(e, Some(detail), phase)
+    }
+
+    fn opening_marks_at(&self, e: &Element, detail: Option<crate::graphics::Detail>, phase: Option<&str>) -> Vec<crate::family::Tagged> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let (Some((_, marks)), Some(placed)) = (self.opening_local_at(e, detail), self.opening_placement(o)) else { return Vec::new() };
+        let (Some((_, marks)), Some(placed)) = (self.opening_local_at(e, detail, phase), self.opening_placement_in_phase(o, phase)) else {
+            return Vec::new();
+        };
         let place = |q: P2| {
             let p = placed.place([q.0, q.1, 0.0]);
             P2(p[0], p[1])
@@ -12357,7 +13880,17 @@ impl Model {
     /// The model lines (FE-15) a door's or window's family draws in a plan at `detail`, in the model where it stands (flipped
     /// and placed as its marks are; a plan draws those its range reaches), each with the subcategory key it is drawn in.
     pub fn opening_model_lines(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::TaggedModelLine> {
-        self.opening_model_line_parts(e)
+        self.opening_model_lines_in_phase(e, detail, None)
+    }
+
+    /// [`Model::opening_model_lines`] in `phase` (none: the last phase).
+    pub fn opening_model_lines_in_phase(
+        &self,
+        e: &Element,
+        detail: crate::graphics::Detail,
+        phase: Option<&str>,
+    ) -> Vec<crate::family::TaggedModelLine> {
+        self.opening_model_line_parts_in_phase(e, phase)
             .into_iter()
             .filter(|(_, vis, _)| vis.is_none_or(|v| v.at(detail) && v.plan && !v.only_when_cut))
             .map(|(ends, _, sub)| (ends, sub))
@@ -12366,13 +13899,19 @@ impl Model {
 
     /// A wall-hosted family's resolved lines in world coordinates, including its slant, flips and insertion origin.
     pub(crate) fn opening_model_line_parts(&self, e: &Element) -> Vec<crate::family::ModelLinePart> {
+        self.opening_model_line_parts_in_phase(e, None)
+    }
+
+    /// [`Model::opening_model_line_parts`] in `phase` (none: the last phase): the family
+    /// is sized and placed in the wall as that phase has it.
+    pub(crate) fn opening_model_line_parts_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<crate::family::ModelLinePart> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
         if f.model_lines.is_empty() {
             return Vec::new();
         }
-        let Some(thickness) = self.wall(o.host).map(|w| self.thickness(w)) else { return Vec::new() };
-        let Some(placed) = self.opening_placement(o) else { return Vec::new() };
+        let Some(thickness) = self.wall(o.host).map(|w| self.wall_thickness_at(w, phase)) else { return Vec::new() };
+        let Some(placed) = self.opening_placement_in_phase(o, phase) else { return Vec::new() };
         // Kept as a component's are, by what its family's values are made of: its type, its own values and its wall's thickness.
         let key = (
             o.family.clone().unwrap_or_default(),
@@ -12529,7 +14068,8 @@ impl Model {
             Element::FramingSystem(sys) => sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)),
             Element::Stair(st) => Some(st.level),
             Element::Ramp(r) => Some(r.level),
-            // On a stair or a ramp, its host's.
+            // On a stair or a ramp, its host's, or that of the storey it goes up.
+            Element::Railing(r) if r.storey.is_some() => r.storey,
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
             // The roof's it opens.
@@ -13627,13 +15167,16 @@ impl Model {
     /// can't be found.
     pub fn quantities(&self, id: impl Key) -> Option<Quantities> {
         let id = self.elements.id(id)?;
-        match self.elements.get(id)? {
+        let mut q = match self.elements.get(id)? {
             Element::Wall(w) => self.wall_quantities(id, w),
             Element::Floor(f) => Some(self.floor_quantities(f)),
             Element::Ceiling(c) => Some(self.ceiling_quantities(c)),
             Element::Roof(r) => self.roof_quantities(r),
             _ => None,
-        }
+        }?;
+        // By material priority, what it holds of the places it shares.
+        q.volume = (q.volume + crate::view3d::weave::changes(self, id).values().sum::<f64>()).max(0.0);
+        Some(q)
     }
 
     /// [`Quantities::areas`].
@@ -13702,9 +15245,13 @@ impl Model {
             }
         }
         let shape = self.ceiling_shape(c).ok().flatten();
-        let gross = match &shape {
-            Some(shape) => shape.under.iter().map(|(ring, p)| geom::area(ring).abs() * p.g.length().hypot(1.0)).sum(),
-            None => geom::area(&c.boundary).abs(),
+        let gross = if !self.ceiling_standing_at(c, None) {
+            0.0
+        } else {
+            match &shape {
+                Some(shape) => shape.under.iter().map(|(ring, p)| geom::area(ring).abs() * p.g.length().hypot(1.0)).sum(),
+                None => geom::area(&c.boundary).abs(),
+            }
         };
         Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: shape.map(|_| plan), volume }
     }
@@ -13797,8 +15344,27 @@ impl Model {
     /// its level plus the offset the composition in force there defines (`top_offset`, else the
     /// floor's own `offset`); or through there at its slope arrow's tail, rising `slope` degrees
     /// toward its head.
+    /// A floor's top offset over its level in `phase` (none: last phase): the snapshot in
+    /// force there's, else the floor's own — less what a demolished top layer took with
+    /// it when that snapshot is inherited past its phase ([`layers_standing`]): demolished
+    /// from the top down, the top falls by what came off it, to the first layer standing.
+    pub fn floor_top_offset_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
+        let mut offset = self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+        if let (Some(c), Some(at)) = (self.floor_snapshot_at(f, phase), self.floor_phase(phase))
+            && c.phase != at
+        {
+            for layer in &c.layers {
+                if !layer.demolished {
+                    break;
+                }
+                offset -= layer.thickness.max(0.0);
+            }
+        }
+        offset
+    }
+
     pub fn floor_top_at(&self, f: &Floor, phase: Option<&str>) -> walls::Plane {
-        let offset = self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+        let offset = self.floor_top_offset_at(f, phase);
         let z = self.elevation(f.level) + offset;
         match f.arrow {
             Some([tail, head]) if f.slope != 0.0 && tail.dist(head) > 0.0 => {
@@ -13820,7 +15386,7 @@ impl Model {
     pub fn sketch_plane(&self, id: impl Key) -> Option<walls::Plane> {
         let p = match self.elements.get(id)? {
             Element::Floor(f) => self.floor_top(f),
-            Element::Ceiling(c) => walls::Plane::flat(self.elevation(c.level) + c.offset),
+            Element::Ceiling(c) => walls::Plane::flat(self.elevation(c.level) + self.ceiling_bottom_offset_at(c, None)),
             Element::Soffit(so) => self.soffit_top(so),
             Element::Roof(r) if r.extrusion.is_none() => walls::Plane::flat(self.elevation(r.level) + r.offset),
             Element::Shaft(s) => walls::Plane::flat(self.elevation(s.level) + s.base_offset),
@@ -13846,9 +15412,43 @@ impl Model {
     /// A floor's layers in `phase` (none: last phase): the latest instance snapshot at or before
     /// that phase, falling back to the shared type for legacy floors. The shared type is never
     /// modified by an instance edit.
-    pub fn floor_layers_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> &'a [Layer] {
-        let Some(ty) = self.types.floor.get(&f.type_name) else { return &[] };
-        self.floor_phase(phase).map_or(&ty.layers, |phase| f.composition_at(&self.phases, phase, ty).0)
+    pub fn floor_layers_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> Cow<'a, [Layer]> {
+        let Some(ty) = self.types.floor.get(&f.type_name) else { return Cow::Borrowed(&[]) };
+        self.floor_phase(phase).map_or(Cow::Borrowed(&ty.layers), |phase| f.composition_at(&self.phases, phase, ty).0)
+    }
+
+    /// The composition snapshot in force for wall `w` in `phase` (none: last phase).
+    pub fn wall_snapshot_at<'a>(&'a self, w: &'a Wall, phase: Option<&str>) -> Option<&'a WallComposition> {
+        w.snapshot_at(&self.phases, self.floor_phase(phase)?)
+    }
+
+    /// A wall's layers in `phase` (none: last phase), exterior side in: the latest
+    /// instance snapshot at or before that phase, falling back to the shared type for a
+    /// wall without one. The shared type is never modified by an instance edit.
+    pub fn wall_layers_at<'a>(&'a self, w: &'a Wall, phase: Option<&str>) -> Cow<'a, [Layer]> {
+        let Some(ty) = self.types.wall.get(&w.type_name) else { return Cow::Borrowed(&[]) };
+        self.floor_phase(phase).map_or(Cow::Borrowed(&ty.layers), |phase| w.composition_at(&self.phases, phase, ty))
+    }
+
+    /// The layers a wall has marked demolished in `phase` (none: last phase), each with
+    /// how far its exterior side lies in from the wall's exterior face there, mm. As a
+    /// floor's ([`Model::floor_demolished_layers_at`]), demolition is explicit: the layer
+    /// stays in that phase's build-up at its real thickness, drawn with the demolished
+    /// override, and the next phase's composition simply no longer carries it.
+    pub fn wall_demolished_layers_at(&self, w: &Wall, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.wall_snapshot_at(w, phase) else { return Vec::new() };
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
+        let mut inside = 0.0;
+        let mut out = Vec::new();
+        for layer in &snapshot.layers {
+            if layer.demolished {
+                out.push((layer.clone(), inside));
+            }
+            inside += layer.thickness.max(0.0);
+        }
+        out
     }
 
     /// The layers a floor has marked demolished in `phase` (none: last phase): those the
@@ -13861,6 +15461,9 @@ impl Model {
     /// takeoff read this; the model itself is the snapshot as written.
     pub fn floor_demolished_layers_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Layer, f64)> {
         let Some(snapshot) = self.floor_snapshot_at(f, phase) else { return Vec::new() };
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
         let top = snapshot.top_offset.unwrap_or(f.offset);
         let mut above = 0.0;
         let mut out = Vec::new();
@@ -13879,7 +15482,7 @@ impl Model {
     /// the shared FloorType thickness remains authoritative.
     pub fn floor_depth_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
         let depth = match self.floor_snapshot_at(f, phase) {
-            Some(c) => c.layers.iter().map(|layer| layer.thickness.max(0.0)).sum(),
+            Some(_) => self.floor_layers_at(f, phase).iter().map(|layer| layer.thickness.max(0.0)).sum(),
             None => self.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness),
         };
         depth / f.slope.to_radians().cos()
@@ -13890,13 +15493,95 @@ impl Model {
         self.floor_depth_at(f, None)
     }
 
+    /// The composition snapshot in force for ceiling `c` in `phase` (none: last phase).
+    pub fn ceiling_snapshot_at<'a>(&'a self, c: &'a Ceiling, phase: Option<&str>) -> Option<&'a CeilingComposition> {
+        c.snapshot_at(&self.phases, self.floor_phase(phase)?)
+    }
+
+    /// A ceiling's layers in `phase` (none: last phase): the latest instance snapshot at or
+    /// before that phase, falling back to the shared type for legacy ceilings.
+    pub fn ceiling_layers_at<'a>(&'a self, c: &'a Ceiling, phase: Option<&str>) -> Cow<'a, [Layer]> {
+        let Some(ty) = self.types.ceiling.get(&c.type_name) else { return Cow::Borrowed(&[]) };
+        self.floor_phase(phase).map_or(Cow::Borrowed(&ty.layers), |phase| c.composition_at(&self.phases, phase, ty))
+    }
+
+    /// A ceiling's tile grid in `phase` (none: last phase), mm square; 0, no tiles.
+    pub fn ceiling_grid_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        self.ceiling_snapshot_at(c, phase)
+            .and_then(|s| s.grid)
+            .unwrap_or_else(|| self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.grid))
+    }
+
+    /// Where ceiling `c`'s finished underside lies over its level in `phase` (none: last
+    /// phase). A snapshot inherited past its own phase stands without its demolished layers:
+    /// the ones under everything left standing took the underside with them, so it rises by
+    /// their thickness, as demolishing a lining back to the structure raises it.
+    pub fn ceiling_bottom_offset_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return c.offset };
+        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let Some(at) = self.floor_phase(phase) else { return bottom };
+        if snapshot.phase == at {
+            return bottom;
+        }
+        let below_standing: f64 = snapshot.layers.iter().rev().take_while(|l| l.demolished).map(|l| l.thickness.max(0.0)).sum();
+        bottom + below_standing
+    }
+
+    /// How thick ceiling `c` is in `phase` (none: last phase): once a snapshot applies there,
+    /// the thicknesses of the layers standing there; before that, the shared type thickness.
+    /// A ceiling whose whole build-up was demolished in an earlier phase and not replaced is
+    /// nothing thick in the phases after it.
+    pub fn ceiling_depth_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        match self.ceiling_snapshot_at(c, phase) {
+            Some(_) => self.ceiling_layers_at(c, phase).iter().map(|l| l.thickness.max(0.0)).sum(),
+            None => self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness),
+        }
+    }
+
+    /// Whether any of ceiling `c`'s build-up stands in `phase` (none: last phase): a
+    /// ceiling is one element — gypsum, timber, glass — and where its whole build-up was
+    /// demolished in an earlier phase and no new structure has been created there yet,
+    /// nothing of it stands: it has no geometry in that phase and does not show there as
+    /// pre-existing. In the demolition phase itself the demolished build-up still stands,
+    /// with its override; a new structure created in a later phase, while configuring it
+    /// from a view where the original ceiling is visible, stands there with the same
+    /// geometry and no new ceiling drawn.
+    pub fn ceiling_standing_at(&self, c: &Ceiling, phase: Option<&str>) -> bool {
+        self.ceiling_depth_at(c, phase) > 0.0
+    }
+
+    /// The layers a ceiling has marked demolished in `phase` (none: last phase), each with where
+    /// its underside lies, mm above the ceiling's level. As a floor's
+    /// ([`floor_demolished_layers_at`](Self::floor_demolished_layers_at)), mirrored: the layer
+    /// stays in that phase's build-up at its real thickness, and the next phase's composition
+    /// simply no longer carries it.
+    pub fn ceiling_demolished_layers_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return Vec::new() };
+        // Only in the snapshot's own phase: inherited past it, the layer is gone, not demolished
+        // work still to show.
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
+        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let total: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
+        let mut above = 0.0;
+        let mut out = Vec::new();
+        for layer in &snapshot.layers {
+            above += layer.thickness.max(0.0);
+            if layer.demolished {
+                out.push((layer.clone(), bottom + total - above));
+            }
+        }
+        out
+    }
+
     /// A shaped floor's underside in `phase` (none: last phase), level, when its effective
     /// composition there has a variable layer.
     pub fn floor_under_at(&self, f: &Floor, phase: Option<&str>) -> Option<(walls::Plane, Variable)> {
         if f.shape.is_empty() {
             return None;
         }
-        let v = Variable::of(self.floor_layers_at(f, phase))?;
+        let v = Variable::of(&self.floor_layers_at(f, phase))?;
         let top = self.floor_top_at(f, phase);
         Some((walls::Plane { z: top.z - self.floor_depth_at(f, phase), ..top }, v))
     }
@@ -13998,7 +15683,7 @@ impl Model {
 
     /// A toposolid's top in convex pieces, each counter-clockwise with the plane it lies in: its own, its sub-divisions taken
     /// out, or a sub-division's on its host's ([`crate::site::topo::top`]).
-    pub fn toposolid_faces(&self, t: &Toposolid) -> Vec<(Vec<P2>, walls::Plane)> {
+    pub fn toposolid_faces(&self, t: &Toposolid) -> crate::site::pieces::Top {
         crate::site::topo::top(self, t)
     }
 
@@ -14016,10 +15701,7 @@ impl Model {
             return None;
         }
         let v = Variable::of(self.type_layers("toposolid", &t.type_name))?;
-        let lowest = crate::site::topo::whole_top(self, t)
-            .iter()
-            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-            .fold(f64::INFINITY, f64::min);
+        let lowest = crate::site::topo::whole_top(self, t).range().0;
         lowest.is_finite().then(|| (walls::Plane::flat(lowest - self.toposolid_thickness(t)), v))
     }
 
@@ -14054,10 +15736,7 @@ impl Model {
 
     /// A toposolid's top's lowest and highest, mm.
     pub fn toposolid_range(&self, t: &Toposolid) -> (f64, f64) {
-        self.toposolid_faces(t)
-            .iter()
-            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+        self.toposolid_faces(t).range()
     }
 
     /// A shaped top's slab as one closed solid (`shape_solid_over`), `depth` under its top, plumb, or down to `under`.
@@ -14202,9 +15881,11 @@ impl Model {
             return Vec::new();
         }
         let key = |p: [f64; 3]| [p[0], p[1], p[2]].map(|v| (v * 100.0).round() as i64);
-        let mut seen = std::collections::HashSet::new();
-        let mut creases = Vec::new();
         let kept = self.kept_planes(f);
+        // A plane's corner has about one crease of its own.
+        let many = kept.as_ref().as_ref().map_or(0, |planes| planes.len() * 2);
+        let mut seen = std::collections::HashSet::with_capacity_and_hasher(many, crate::triangulation::ByEdge::default());
+        let mut creases = Vec::with_capacity(many);
         for (loops, plane) in kept.as_ref().as_deref().unwrap_or_default() {
             for ring in loops {
                 for (a, b) in geom::ring_edges(ring) {
@@ -14222,14 +15903,14 @@ impl Model {
     /// A shaped floor's folding lines, as Revit calls them: the creases between its planes (`shape_creases`) that no split
     /// line makes and that aren't its outline's or an opening's edges, in plan. What Convert Lines makes split lines.
     pub fn shape_folds(&self, f: &Floor) -> Vec<(P2, P2)> {
-        let rings: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
-        let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-        let on = |segs: &[(P2, P2)], q: P2| segs.iter().any(|&(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        self.shape_creases(f)
-            .into_iter()
-            .map(|[a, b]| (P2(a[0], a[1]), P2(b[0], b[1])))
-            .filter(|&(a, b)| !on(&rings, (a + b) * 0.5) && !on(&lines, (a + b) * 0.5))
-            .collect()
+        self.shape_fold_creases(f).into_iter().map(|[a, b]| (P2(a[0], a[1]), P2(b[0], b[1]))).collect()
+    }
+
+    /// [`shape_folds`](Self::shape_folds) where the top is.
+    pub(crate) fn shape_fold_creases(&self, f: &Floor) -> Vec<[[f64; 3]; 2]> {
+        let rings = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r));
+        let apart = crate::site::pieces::Lines::of(rings.chain(f.shape.lines.iter().map(|l| (l.a, l.b))).collect());
+        self.shape_creases(f).into_iter().filter(|[a, b]| !apart.pass(P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0), TOL)).collect()
     }
 
     /// How far a floor's top lies above where it would be without its shape at `q`, mm: by the piece of its top over `q`,
@@ -14318,7 +15999,12 @@ impl Model {
     /// A ceiling's slabs: its underside less its openings (in convex pieces once one cuts it, or slopes meet), each
     /// counter-clockwise; and how far its top lies over it, plumb, at the most.
     pub fn ceiling_slabs(&self, c: &Ceiling) -> Vec<(Vec<[f64; 3]>, f64)> {
-        self.ceiling_prisms(c)
+        self.ceiling_slabs_at(c, None)
+    }
+
+    /// [`ceiling_slabs`](Self::ceiling_slabs) in `phase` (none: last phase).
+    pub fn ceiling_slabs_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Vec<[f64; 3]>, f64)> {
+        self.ceiling_prisms_at(c, phase)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
@@ -14591,7 +16277,8 @@ impl Model {
         match self.elements.get(id) {
             // A level's floor plan is its own primary plan once that is an element (rename made it one).
             Some(Element::Level(l)) => self.primary_plan(id, false).and_then(|p| self.view_name(p)).or(Some(&l.name)),
-            Some(Element::Section(v) | Element::Elevation(v)) => Some(&v.name),
+            // A reference section is a mark: the view is the section it opens.
+            Some(Element::Section(v) | Element::Elevation(v)) => v.target.is_none().then_some(v.name.as_str()),
             Some(Element::Schedule(sc)) => Some(&sc.name),
             Some(Element::PanelSchedule(ps)) => Some(&ps.name),
             Some(Element::RebarDetail(rd)) => Some(&rd.name),
@@ -14609,7 +16296,8 @@ impl Model {
     }
 
     /// The views, by id: the levels' plans, the plan views, sections, elevations, detail views, schedules and 3D views. From
-    /// the lookup. A level whose floor plan is its own primary `PlanView` is left out: that view is the plan.
+    /// the lookup. A level whose floor plan is its own primary `PlanView` is left out: that view is the plan. So is a reference
+    /// section, which is a mark and no view.
     pub fn views(&self) -> BTreeSet<Id> {
         let lookup = self.lookup();
         let primary: BTreeSet<Guid> = lookup
@@ -14632,7 +16320,7 @@ impl Model {
             "columnschedule",
             "view3d",
         ] {
-            ids.extend(lookup.rare(cat));
+            ids.extend(lookup.rare(cat).filter(|id| !self.is_reference_section(*id)));
         }
         ids
     }
@@ -14682,19 +16370,43 @@ impl Model {
         ids
     }
 
-    /// Section or elevation `id`.
+    /// Section or elevation `id`; none for a reference section, which is no view.
     pub fn section(&self, id: impl Key) -> Option<&Section> {
         match self.elements.get(id) {
-            Some(Element::Section(v) | Element::Elevation(v)) => Some(v),
+            Some(Element::Section(v) | Element::Elevation(v)) if v.target.is_none() => Some(v),
             _ => None,
         }
+    }
+
+    /// Whether `id` is a reference section: a mark that opens another section, and no view of its own.
+    pub fn is_reference_section(&self, id: impl Key) -> bool {
+        matches!(self.elements.get(id), Some(Element::Section(v)) if v.target.is_some())
+    }
+
+    /// The view the mark of section or elevation `id` opens: itself, or the section a reference section refers to. None for
+    /// anything else.
+    pub fn section_opened(&self, id: impl Key) -> Option<Id> {
+        match self.elements.get(id)? {
+            Element::Section(Section { target: Some(t), .. }) => self.section(*t).and_then(|_| self.elements.id(*t)),
+            Element::Section(_) | Element::Elevation(_) => self.elements.id(id),
+            _ => None,
+        }
+    }
+
+    /// Where view `view` is drawn: the viewport it is in and that one's sheet. A drawing goes on one sheet, so there is one at
+    /// most.
+    pub fn placed_on(&self, view: Guid) -> Option<(&Viewport, &Sheet)> {
+        self.lookup().referrers(&view).find_map(|id| match self.elements.get(id) {
+            Some(Element::Viewport(v)) if v.view == view => Some((v, self.sheet(v.sheet)?)),
+            _ => None,
+        })
     }
 
     /// Section or elevation `id`, or the section a detail view of one shows: its region cut from its parent's line, with
     /// the detail's own name and graphics. None for another view.
     pub fn section_geometry(&self, id: impl Key) -> Option<Section> {
         match self.elements.get(id)? {
-            Element::Section(v) | Element::Elevation(v) => Some(v.clone()),
+            Element::Section(v) | Element::Elevation(v) => v.target.is_none().then(|| v.clone()),
             Element::DetailView(d) => {
                 let parent = match self.elements.get(d.parent)? {
                     Element::Section(v) | Element::Elevation(v) => v,
@@ -14853,7 +16565,7 @@ impl Model {
     /// its drawing plane ([`crate::drawing_plane::DrawingPlane`]), x along its line and y up.
     pub fn vertical_view(&self, view: impl Key) -> bool {
         match self.elements.get(view) {
-            Some(Element::Section(_) | Element::Elevation(_)) => true,
+            Some(Element::Section(v) | Element::Elevation(v)) => v.target.is_none(),
             Some(Element::DetailView(d)) => matches!(self.elements.get(d.parent), Some(Element::Section(_) | Element::Elevation(_))),
             _ => false,
         }
@@ -15096,6 +16808,7 @@ impl Model {
             Face::Start => (c.at - u * w - v * d, c.at - u * w + v * d),
             Face::End => (c.at + u * w - v * d, c.at + u * w + v * d),
             Face::Edge(_)
+            | Face::Stair(_)
             | Face::Plane(_)
             | Face::Top
             | Face::Bottom
@@ -15103,7 +16816,9 @@ impl Model {
             | Face::CoreRight
             | Face::CoreCentre
             | Face::Layer(_)
-            | Face::LayerInside(_) => {
+            | Face::LayerInside(_)
+            | Face::Named(_)
+            | Face::Solid(_) => {
                 return Err(format!("column {id} has no numbered edges or reference planes; measure to its centre lines or faces"));
             }
         })
@@ -15136,11 +16851,22 @@ impl Model {
                 .get(i as usize)
                 .copied()
                 .ok_or_else(|| format!("stair {} has no edge {i} any more: it was changed; measure to it again", r.id)),
-            (Some(Element::Stair(_)), _) => Err(format!("stair {}'s lines are its edges (`face`: {{\"edge\": n}})", r.id)),
+            (Some(Element::Stair(st)), Face::Stair(l)) => {
+                crate::stairs::measure::in_plan(self, st, l).map_err(|e| format!("stair {}: {e}", self.shown(r.id)))
+            }
+            (Some(Element::Stair(_)), _) => Err(format!(
+                "stair {}'s lines are its edges (`face`: {{\"edge\": n}}) and its flights' (`face`: {{\"stair\": {{\"foot\": 0}}}})",
+                r.id
+            )),
+            (_, Face::Stair(_)) => Err(format!("element {} has no flights; only a stair does", r.id)),
             (_, Face::Edge(_)) => Err(format!("element {} has no numbered edges; only a stair does", r.id)),
+            // A part of an element's family, where it stands.
+            (Some(Element::Component(_) | Element::Door(_) | Element::Window(_)), face) if face.of_family() => {
+                self.family_part_line(None, r.id, face)
+            }
             // A component's lines are its family's reference planes, placed where it stands.
-            (Some(Element::Component(c)), face) => {
-                self.component_reference_lines(c).into_iter().find(|(f, _)| *f == face).map(|(_, l)| l).ok_or_else(|| {
+            (Some(Element::Component(_)), face) => {
+                self.component_reference_lines(r.id).into_iter().find(|(f, _)| *f == face).map(|(_, l)| l).ok_or_else(|| {
                     format!(
                         "component {} has no such {} in plan: measure to its centre lines (`centre`, `across`) or to a reference \
                          plane of its family that stands upright and is a reference",
@@ -15149,7 +16875,9 @@ impl Model {
                     )
                 })
             }
-            (Some(e), Face::Plane(_)) => Err(format!("{} {} has no reference planes; only a component does", e.category(), r.id)),
+            (Some(e), face) if face.of_family() => {
+                Err(format!("{} {} has no parts of a family; only a component does, or a door or a window of a family", e.category(), r.id))
+            }
             (Some(Element::Grid(g)), Face::Centre) => Ok((g.start, g.end)),
             (Some(Element::Grid(_)), _) => Err(format!("grid {} has no faces; measure to its line", r.id)),
             (Some(e @ (Element::Column(_) | Element::StructuralColumn(_))), face) => self.column_reference_line(e, face, r.id),
@@ -15198,6 +16926,7 @@ impl Model {
                     | Face::Right
                     | Face::Across
                     | Face::Edge(_)
+                    | Face::Stair(_)
                     | Face::Plane(_)
                     | Face::Top
                     | Face::Bottom
@@ -15205,7 +16934,9 @@ impl Model {
                     | Face::CoreRight
                     | Face::CoreCentre
                     | Face::Layer(_)
-                    | Face::LayerInside(_) => {
+                    | Face::LayerInside(_)
+                    | Face::Named(_)
+                    | Face::Solid(_) => {
                         return Err(format!("{what} has a centre and two jambs, start and end; measure to one of those"));
                     }
                 };
@@ -15231,6 +16962,7 @@ impl Model {
                     | Face::Right
                     | Face::Across
                     | Face::Edge(_)
+                    | Face::Stair(_)
                     | Face::Plane(_)
                     | Face::Top
                     | Face::Bottom
@@ -15238,7 +16970,9 @@ impl Model {
                     | Face::CoreRight
                     | Face::CoreCentre
                     | Face::Layer(_)
-                    | Face::LayerInside(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
+                    | Face::LayerInside(_)
+                    | Face::Named(_)
+                    | Face::Solid(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
                 }
             }
             (Some(e), _) => Err(format!("{} {} isn't a wall, a door, a window, a column, a grid or a detail line", e.category(), r.id)),
@@ -15337,7 +17071,8 @@ impl Model {
         if let Some(o) = d.orient {
             return Some(o.along());
         }
-        let geo: Vec<Line> = d.refs.iter().filter_map(|r| crate::drawing_plane::reference(self, d.view, r).ok()).collect();
+        let mut geo: Vec<Line> = d.refs.iter().filter_map(|r| crate::drawing_plane::reference(self, d.view, r).ok()).collect();
+        geo.extend(d.loose.map(|p| (p, p)));
         if let Some((a, b)) = geo.iter().find(|(a, b)| a.dist(*b) > 1e-9) {
             return Some((*b - *a).unit().perp());
         }
@@ -15358,8 +17093,8 @@ impl Model {
                 .collect();
         }
         // A component's: its family's reference planes where it stands.
-        if let Some(Element::Component(c)) = self.elements.get(id) {
-            return self.component_reference_lines(c).into_iter().map(|(face, l)| (Reference::line(id, face), l)).collect();
+        if let Some(Element::Component(_)) = self.elements.get(id) {
+            return self.component_reference_lines(id).into_iter().map(|(face, l)| (Reference::line(id, face), l)).collect();
         }
         // A wall's core's and layers' lines, after its own.
         if let Some(Element::Wall(w)) = self.elements.get(id) {
@@ -15434,7 +17169,7 @@ impl Model {
     /// dimensions measure to. A selected wall's are found on every frame, so they are looked for among the grids and the
     /// walls whose heights may reach the plan's cut, from the lookup when it is made (not every element of a tower), in
     /// order of id as among every element.
-    fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
+    pub(crate) fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
         let line = |guid: Guid, e: &Element| match e {
             Element::Grid(g) => Some((Reference::line(guid, Face::Centre), (g.start, g.end))),
             Element::Wall(w) if self.straight_at(w, level) => {
@@ -15640,8 +17375,9 @@ impl Model {
 
     /// [`Model::crossings`], each with the reference it is of.
     pub fn stations(&self, d: &Dimension) -> (P2, Vec<(f64, Line, Reference)>) {
-        let lines: Vec<(Line, Reference)> =
+        let mut lines: Vec<(Line, Reference)> =
             d.refs.iter().filter_map(|r| Some((crate::drawing_plane::reference(self, d.view, r).ok()?, *r))).collect();
+        lines.extend(d.loose.map(|p| ((p, p), Reference::line(Guid::default(), Face::Centre))));
         let Some(n) = self.measured_along(d) else { return (P2(0.0, 0.0), Vec::new()) };
         let n = if n.0 < -1e-9 || (n.0.abs() <= 1e-9 && n.1 < 0.0) { n * -1.0 } else { n };
         let mut v: Vec<(f64, Line, Reference)> = lines
@@ -15659,6 +17395,12 @@ impl Model {
     /// The type dimension `d` draws in: its own, else (a type deleted while a command runs) one as a project starts with.
     pub fn dimension_type(&self, d: &Dimension) -> crate::dims::DimensionType {
         self.dimension_types.get(&d.type_name).cloned().unwrap_or_default()
+    }
+
+    /// Whether dimension `d` moves a number too wide for its segment past the outer witness line: as it says itself, else as its
+    /// type does.
+    pub fn text_outside(&self, d: &Dimension) -> bool {
+        d.auto_text_outside.unwrap_or_else(|| self.dimension_type(d).auto_text_outside)
     }
 
     /// A length as a dimension of type `t` reads it ([`crate::dims::DimensionType::length`]), without zero feet where the
@@ -15682,6 +17424,7 @@ impl Model {
                     Some(*sum)
                 });
                 match t.string {
+                    crate::dims::DimString::Continuous if d.steps => self.stepped_labels(d, &values, &length),
                     crate::dims::DimString::Continuous => values.iter().map(|&v| length(v)).collect(),
                     crate::dims::DimString::Baseline => sums.map(length).collect(),
                     crate::dims::DimString::Ordinate => std::iter::once(0.0).chain(sums).map(length).collect(),
@@ -15702,6 +17445,42 @@ impl Model {
                 _ => format!("{}{v}{}", d.text(i, "prefix"), d.text(i, "suffix")),
             })
             .collect()
+    }
+
+    /// A dimension's lengths with the steps each is of, where it is of a stair's: how many risers or treads, and how long each.
+    fn stepped_labels(&self, d: &Dimension, values: &[f64], length: &impl Fn(f64) -> String) -> Vec<String> {
+        let t = self.dimension_type(d);
+        (values.iter().zip(crate::stairs::measure::between(self, d)))
+            .map(|(&v, steps)| {
+                let Some(steps) = steps else { return length(v) };
+                let words = if steps.risers {
+                    self.language.word("{count} risers at {each} = {total}")
+                } else {
+                    self.language.word("{count} treads at {each} = {total}")
+                };
+                // A step's size reads in inches alone, as steps are called out: 6 7/8", never 0'-6 7/8".
+                let total = length(v);
+                let each = t.step_length(self.units, self.decimals, steps.count, steps.each).unwrap_or_else(|| {
+                    // A fraction takes no more places: a size that doesn't make the total as shown is marked as rounded.
+                    let shown = length(steps.each);
+                    let units = t.units.unwrap_or(self.units);
+                    let off =
+                        units.parse(&shown).zip(units.parse(&total)).is_some_and(|(e, v)| (e * f64::from(steps.count) - v).abs() > 1.0);
+                    if units.imperial() && off { format!("{shown}±") } else { shown }
+                });
+                let each = each.strip_prefix("0'-").map_or(each.as_str(), |inches| inches.strip_prefix("0 ").unwrap_or(inches));
+                (words.replace("{count}", &steps.count.to_string())).replace("{each}", each).replace("{total}", &total)
+            })
+            .collect()
+    }
+
+    /// Whether segment `i` of dimension `d` takes a typed length: not where it lies within one element whose size is its
+    /// type's, as a stair's steps are. A wall between its own ends or faces is left to `dimension_value` to say.
+    pub fn dimension_takes_value(&self, d: &Dimension, i: usize) -> bool {
+        match self.stations(d).1.get(i..i + 2) {
+            Some([(_, _, a), (_, _, b)]) => (a.id, a.link) != (b.id, b.link) || self.wall(a.id).is_some(),
+            _ => true,
+        }
     }
 
     /// What number `i` of dimension `d` has over and under it.
@@ -15883,16 +17662,28 @@ impl Model {
             .unwrap_or_default()
     }
 
-    /// A section's heading text: its type's label over `{number}`, `{name}` and `{type}`.
-    pub fn section_heading_text(&self, v: &Section) -> String {
-        let t = self.section_type(v);
-        let mut values = BTreeMap::new();
-        let number = v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default();
-        values.insert("number", number);
-        values.insert("name", v.name.clone());
-        values.insert("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string()));
+    /// What a section's head prints of it: `{number}` as its type writes it, `{name}`, `{type}`, and where its view is drawn,
+    /// `{sheet}` and `{detail_number}` (nothing while it is on no sheet). A reference section's are those of the section it opens,
+    /// all but its `{type}`: how it looks is its own. `id` is `v`'s, none before it is in the model.
+    pub fn section_values(&self, id: Option<Guid>, v: &Section) -> BTreeMap<&'static str, String> {
+        let shown = v.target.and_then(|t| self.section(t)).unwrap_or(v);
+        let placed = v.target.or(id).and_then(|view| self.placed_on(view));
+        BTreeMap::from([
+            ("number", shown.number.as_deref().map(|n| self.section_type(shown).numbering.format(n)).unwrap_or_default()),
+            ("name", shown.name.clone()),
+            ("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string())),
+            ("sheet", placed.map(|(_, sheet)| sheet.number.clone()).unwrap_or_default()),
+            ("detail_number", placed.and_then(|(port, _)| port.detail_number).map(|n| n.to_string()).unwrap_or_default()),
+        ])
+    }
+
+    /// A section's heading text: its type's label over what [`Model::section_values`] says of it; without a label, the name of
+    /// the view its mark opens.
+    pub fn section_heading_text(&self, id: Option<Guid>, v: &Section) -> String {
+        let mut values = self.section_values(id, v);
         values.insert("scale", String::new());
-        crate::headings::heading_text(t.heading.label.as_deref(), &values, v.name.clone())
+        let name = values.get("name").cloned().unwrap_or_default();
+        crate::headings::heading_text(self.section_type(v).heading.label.as_deref(), &values, name)
     }
 
     /// An elevation's heading text: its type's label over `{number}`, `{name}` and `{type}`.
@@ -16139,7 +17930,14 @@ impl Model {
 
     /// [`Model::bounding_lines`], the walls' joins found through `index`, or among every wall without one.
     pub(crate) fn bounding_lines_in(&self, level: impl Key, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
-        let walls = self.wall_segments(&level, index, true);
+        self.bounding_lines_in_phase(level, index, None)
+    }
+
+    /// [`Model::bounding_lines_in`], the walls as the compositions in force in `phase`
+    /// have them (`None`: the last phase): a centre line is the centre of the build-up
+    /// then, so a finish added on one side moves it as the wall's faces move.
+    pub(crate) fn bounding_lines_in_phase(&self, level: impl Key, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<(P2, P2)> {
+        let walls = self.wall_segments_in_phase(&level, index, true, phase);
         let mut lines: Vec<(P2, P2)> = walls.iter().map(|s| (s.start, s.end)).collect();
         for (a, b) in self.separators(level) {
             let (start, end) = (to_centre(b, a, &walls), to_centre(a, b, &walls));
@@ -16159,7 +17957,7 @@ impl Model {
 
     /// Centre lines of the walls that bound the rooms of `level`, arcs as chords.
     pub fn wall_lines(&self, level: impl Key) -> Vec<(P2, P2)> {
-        self.wall_segments(&level, Some(&walls::Index::new(self)), false).into_iter().map(|s| (s.start, s.end)).collect()
+        self.wall_segments_in_phase(&level, Some(&walls::Index::new(self)), false, None).into_iter().map(|s| (s.start, s.end)).collect()
     }
 
     /// The walls that bound the rooms of `level` (with `rooms`, those whose Room Bounding is on), by id.
@@ -16176,7 +17974,7 @@ impl Model {
     /// The segments of [`Model::wall_lines`], each with half its wall's thickness and its eligible straight-wall end caps.
     /// With `rooms`, of the walls whose Room Bounding is on.
     /// Each wall's line found on its own, on every core.
-    fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<WallSegment> {
+    fn wall_segments_in_phase(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool, phase: Option<&str>) -> Vec<WallSegment> {
         use rayon::prelude::*;
         let level = self.guid(*level);
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
@@ -16184,13 +17982,13 @@ impl Model {
             .bounding_walls(&level, rooms)
             .filter_map(|id| {
                 let wall = self.wall(id)?;
-                Some((id, self.thickness(wall) / 2.0, wall.arc == 0.0))
+                Some((id, self.wall_thickness_at(wall, phase) / 2.0, wall.arc == 0.0))
             })
             .collect();
         let each: Vec<Vec<WallSegment>> = walls
             .into_par_iter()
             .map(|(id, half, straight)| {
-                let line = walls::centre_line_filtered(self, id, index, &keep);
+                let line = walls::centre_line_filtered_in_phase(self, id, index, &keep, phase);
                 line.windows(2)
                     .enumerate()
                     .filter_map(|(i, s)| {
@@ -16216,9 +18014,21 @@ impl Model {
 
     /// [`Model::face_lines`] (with `rooms`, of the walls whose Room Bounding is on), the walls' joins found through `index`.
     pub(crate) fn face_lines_in(&self, level: impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<(P2, P2)> {
+        self.face_lines_in_phase(level, index, rooms, None)
+    }
+
+    /// [`Model::face_lines_in`], the finished faces of the compositions in force in
+    /// `phase` (`None`: the last phase): what a room's area is measured to in that phase.
+    pub(crate) fn face_lines_in_phase(
+        &self,
+        level: impl Key,
+        index: Option<&walls::Index>,
+        rooms: bool,
+        phase: Option<&str>,
+    ) -> Vec<(P2, P2)> {
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
         self.bounding_walls(&level, rooms)
-            .flat_map(|id| geom::ring_edges(&walls::outline_filtered(self, id, index, &keep)).collect::<Vec<_>>())
+            .flat_map(|id| geom::ring_edges(&walls::outline_filtered_in_phase(self, id, index, &keep, phase)).collect::<Vec<_>>())
             .collect()
     }
 
@@ -16251,12 +18061,25 @@ impl Model {
         self.room_bound(r, at).ok()
     }
 
+    /// [`Model::room_region_at`], measured to the walls as the compositions in force
+    /// in `phase` have them (`None`: the last phase): the finished face then, so a
+    /// lining added in a later phase takes its thickness out of the room's area there
+    /// and not before.
+    pub fn room_region_in_phase(&self, r: &Room, at: RoomArea, phase: Option<&str>) -> Option<Region> {
+        self.room_bound_in_phase(r, at, phase).ok()
+    }
+
     /// A room's boundary measured at `at`, or why it has none. A frozen room's is the one it keeps, found from nothing; else
     /// the loop round its point, unless a room placed before it already has its point in that loop: two rooms can't share a
     /// space, so the later is left unbounded, as Revit's redundant room. To ask about many rooms, ask one
     /// [`Rooms`](crate::rooms::Rooms).
     pub fn room_bound(&self, r: &Room, at: RoomArea) -> Result<Region, Unbound> {
         crate::rooms::Rooms::new(self).bound(r, at)
+    }
+
+    /// [`Model::room_bound`] in `phase` (`None`: the last phase).
+    pub fn room_bound_in_phase(&self, r: &Room, at: RoomArea, phase: Option<&str>) -> Result<Region, Unbound> {
+        crate::rooms::Rooms::new(self).bound_in_phase(r, at, phase)
     }
 
     /// The room on `r`'s level, placed before it (of a lower id; any, for a room not yet in the model), whose point lies in
@@ -16269,6 +18092,11 @@ impl Model {
     /// [`UNBOUNDED_ROOM`] mm a side round its point, as Revit shows a room in no enclosed region. Whether it is bounded.
     pub fn room_outline(&self, r: &Room) -> (Vec<P2>, bool) {
         crate::rooms::Rooms::new(self).outline(r)
+    }
+
+    /// [`Model::room_outline`] in `phase` (`None`: the last phase).
+    pub fn room_outline_in_phase(&self, r: &Room, phase: Option<&str>) -> (Vec<P2>, bool) {
+        crate::rooms::Rooms::new(self).outline_in_phase(r, phase)
     }
 
     /// The room-bounding wall whose body a room's point lies in, when rooms are measured at `at` the finish faces. There the
@@ -16345,15 +18173,26 @@ impl Model {
 
     /// [`Model::room_lines`], the walls' joins found through `index`, or among every wall without one.
     pub(crate) fn room_lines_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
+        self.room_lines_in_phase(level, at, index, None)
+    }
+
+    /// [`Model::room_lines_in`] in `phase` (`None`: the last phase).
+    pub(crate) fn room_lines_in_phase(
+        &self,
+        level: impl Key,
+        at: RoomArea,
+        index: Option<&walls::Index>,
+        phase: Option<&str>,
+    ) -> Vec<(P2, P2)> {
         let level = self.guid(level);
         let mut lines = match at {
-            RoomArea::Centre => self.bounding_lines_in(level, index),
+            RoomArea::Centre => self.bounding_lines_in_phase(level, index, phase),
             RoomArea::Finish => {
-                let mut lines = self.face_lines_in(level, index, true);
+                let mut lines = self.face_lines_in_phase(level, index, true, phase);
                 lines.extend(self.separators(level));
                 lines
             }
-            RoomArea::Wall => return self.each_wall_room_lines_in(level, index),
+            RoomArea::Wall => return self.each_wall_room_lines_in_phase(level, index, phase),
         };
         for o in self.bounding_columns(level) {
             lines.extend(geom::ring_edges(&o));
@@ -16364,7 +18203,13 @@ impl Model {
     /// The rings of the room-bounding walls of `level` that measure rooms at `at`: what a plan keeps to tell a point in a
     /// wall from a point in a room. `Finish` is every wall at its finish face, whatever the project's setting; `Wall` is
     /// the walls whose own way is the finish; `Centre` closes none.
-    pub(crate) fn room_rings_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>)> {
+    pub(crate) fn room_rings_in_phase(
+        &self,
+        level: impl Key,
+        at: RoomArea,
+        index: Option<&walls::Index>,
+        phase: Option<&str>,
+    ) -> Vec<(Id, Vec<P2>)> {
         let level = self.guid(level);
         use rayon::prelude::*;
         let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
@@ -16376,7 +18221,7 @@ impl Model {
                 RoomArea::Wall => self.wall(*id).is_some_and(|w| self.each_wall_area(w) == WallArea::Finish),
             })
             .collect();
-        ids.into_par_iter().map(|id| (id, walls::outline_filtered(self, id, index, &keep))).collect()
+        ids.into_par_iter().map(|id| (id, walls::outline_filtered_in_phase(self, id, index, &keep, phase))).collect()
     }
 
     /// The lines rooms of `level` are found among when each wall says how it measures: a centre line for a wall measured
@@ -16385,7 +18230,7 @@ impl Model {
     /// A finish face is run on to the chosen boundary of the wall it meets — a neighbour's centre line or its finish face —
     /// so a mixed corner closes as one corner and not a step. Room separation lines, drawn to a face, are run on to the
     /// chosen boundary of the wall they reach too.
-    fn each_wall_room_lines_in(&self, level: Guid, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
+    fn each_wall_room_lines_in_phase(&self, level: Guid, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<(P2, P2)> {
         let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
         // Every chosen boundary, and the half-thickness of the wall it belongs to: what a face or a separator runs to.
         let mut lines: Vec<(P2, P2)> = Vec::new();
@@ -16394,10 +18239,10 @@ impl Model {
         let mut half = 0.0_f64;
         for id in self.bounding_walls(&level, true) {
             let Some(w) = self.wall(id) else { continue };
-            half = half.max(self.thickness(w) / 2.0);
+            half = half.max(self.wall_thickness_at(w, phase) / 2.0);
             match self.each_wall_area(w) {
                 WallArea::Centre => {
-                    for seg in walls::centre_line_filtered(self, id, index, &keep).windows(2) {
+                    for seg in walls::centre_line_filtered_in_phase(self, id, index, &keep, phase).windows(2) {
                         if let [a, b] = seg {
                             lines.push((*a, *b));
                             chosen.push((*a, *b));
@@ -16405,11 +18250,11 @@ impl Model {
                     }
                 }
                 WallArea::Finish => {
-                    let ring = walls::outline_filtered(self, id, index, &keep);
+                    let ring = walls::outline_filtered_in_phase(self, id, index, &keep, phase);
                     let axis = (w.arc == 0.0).then(|| (w.end - w.start).unit());
                     for (a, b) in geom::ring_edges(&ring) {
                         let i = lines.len();
-                        let long_enough = a.dist(b) > self.thickness(w) * 0.5;
+                        let long_enough = a.dist(b) > self.wall_thickness_at(w, phase) * 0.5;
                         let face = axis.is_some_and(|axis| long_enough && (b - a).unit().cross(axis).abs() <= 1e-9);
                         lines.push((a, b));
                         if face {
@@ -16478,7 +18323,7 @@ impl Model {
                 if len > crate::text::MAX_NOTE {
                     return Err(format!("{who}: its text is {len} characters long; a note holds up to {}", crate::text::MAX_NOTE));
                 }
-                if n.text.trim().is_empty() {
+                if n.continues.is_none() && n.text.trim().is_empty() {
                     return Err(format!("{who}: a text note needs text"));
                 }
                 if n.size.is_some() {
@@ -16489,6 +18334,7 @@ impl Model {
                     return Err(format!("{who}: there's no text type `{}` (there are: {})", n.type_name, there.join(", ")));
                 }
                 crate::text::check_runs(who, &n.runs, len)?;
+                n.check_block(who)?;
                 coord(&format!("{who} angle"), n.angle)?;
                 if let Some(l) = n.leader {
                     point(&format!("{who} leader"), l)?;
@@ -16695,6 +18541,140 @@ impl Model {
                 }
             }
         }
+        // A wall composition snapshot naming a phase or material the project no longer has,
+        // demolishing or dropping the structure it must keep, or sitting on a curtain wall:
+        // said so it can be fixed, as a floor's is above.
+        for (id, e) in self.elements.iter() {
+            let Element::Wall(w) = e else { continue };
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for c in &w.compositions {
+                if !self.phases.iter().any(|p| p == &c.phase) {
+                    out.push(format!(
+                        "wall {id} has a composition for phase `{}`, which the project no longer has: it never applies; \
+                         edit the wall's composition in a current phase or restore the phase",
+                        c.phase
+                    ));
+                }
+                if !seen.insert(c.phase.as_str()) {
+                    out.push(format!("wall {id} has two compositions for phase `{}`: only the later one in the file can apply", c.phase));
+                }
+                if let Some(ty) = self.types.wall.get(&w.type_name)
+                    && let Some(why) = w.composition_refusal(ty, c)
+                {
+                    out.push(format!("wall {id}'s composition for phase `{}`: {why}", c.phase));
+                }
+                for layer in &c.layers {
+                    if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                        out.push(format!(
+                            "wall {id}'s composition for phase `{}` has a layer of `{}` with invalid thickness {}",
+                            c.phase, layer.material, layer.thickness
+                        ));
+                    }
+                    if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                        out.push(format!(
+                            "wall {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
+                            c.phase, layer.material
+                        ));
+                    }
+                }
+            }
+        }
+        // A member finish snapshot likewise, and one on a member that takes no finish (a file
+        // written by hand, or a type since made round): it never applies until it is fixed.
+        for (id, e) in self.elements.iter() {
+            let compositions = match (e.column(), e.run()) {
+                (Some(c), _) if !c.compositions.is_empty() => &c.compositions,
+                (_, Some(r)) if !r.compositions.is_empty() => &r.compositions,
+                _ => continue,
+            };
+            if compositions.is_empty() {
+                continue;
+            }
+            if let Some(why) = self.member_finish_refusal(e) {
+                out.push(format!("{} {id} carries finish layers it cannot use: {why}", e.category()));
+            }
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for c in compositions {
+                if !self.phases.iter().any(|p| p == &c.phase) {
+                    out.push(format!(
+                        "{} {id} has a finish composition for phase `{}`, which the project no longer has: it never applies",
+                        e.category(),
+                        c.phase
+                    ));
+                }
+                if !seen.insert(c.phase.as_str()) {
+                    out.push(format!(
+                        "{} {id} has two finish compositions for phase `{}`: only the later one in the file can apply",
+                        e.category(),
+                        c.phase
+                    ));
+                }
+                for side in &c.sides {
+                    if !self.member_sides(e).contains(&side.side) {
+                        out.push(format!(
+                            "{} {id}'s finish composition for phase `{}` names side `{}`, which it does not have",
+                            e.category(),
+                            c.phase,
+                            side.side.word()
+                        ));
+                    }
+                    for layer in &side.layers {
+                        if let Some(why) = crate::member_finish::layer_refusal(layer) {
+                            out.push(format!("{} {id}'s {} finish for phase `{}`: {why}", e.category(), side.side.word(), c.phase));
+                        }
+                        if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                            out.push(format!(
+                                "{} {id}'s {} finish for phase `{}` names material `{}`, which the project no longer has",
+                                e.category(),
+                                side.side.word(),
+                                c.phase,
+                                layer.material
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // A ceiling composition snapshot likewise.
+        for (id, e) in self.elements.iter() {
+            let Element::Ceiling(c) = e else { continue };
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for comp in &c.compositions {
+                if !self.phases.iter().any(|p| p == &comp.phase) {
+                    out.push(format!(
+                        "ceiling {id} has a composition for phase `{}`, which the project no longer has: it never applies; \
+                         edit the ceiling's composition in a current phase or restore the phase",
+                        comp.phase
+                    ));
+                }
+                if !seen.insert(comp.phase.as_str()) {
+                    out.push(format!(
+                        "ceiling {id} has two compositions for phase `{}`: only the later one in the file can apply",
+                        comp.phase
+                    ));
+                }
+                if comp.bottom_offset.is_some_and(|t| !t.is_finite()) {
+                    out.push(format!("ceiling {id}'s composition for phase `{}` has a non-finite bottom offset", comp.phase));
+                }
+                if comp.grid.is_some_and(|g| !g.is_finite() || g < 0.0) {
+                    out.push(format!("ceiling {id}'s composition for phase `{}` has an invalid grid", comp.phase));
+                }
+                for layer in &comp.layers {
+                    if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                        out.push(format!(
+                            "ceiling {id}'s composition for phase `{}` has a layer of `{}` with invalid thickness {}",
+                            comp.phase, layer.material, layer.thickness
+                        ));
+                    }
+                    if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                        out.push(format!(
+                            "ceiling {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
+                            comp.phase, layer.material
+                        ));
+                    }
+                }
+            }
+        }
         // A joint that wants a fitting and has none (a run too short for its take-off, no rule for the size): left mitred.
         out.extend(crate::routing::solve::warnings(self));
         out.extend(crate::irrigation::follow::warnings(self));
@@ -16789,6 +18769,11 @@ impl Model {
             ("cover_side", t.cover_side),
             ("nosing_return", t.nosing_return),
             ("nosing_cove", t.nosing_cove),
+            ("pan", t.pan),
+            ("stringer_web", t.stringer_web),
+            ("stringer_flange", t.stringer_flange),
+            ("strip_width", t.strip_width),
+            ("strip_setback", t.strip_setback),
         ];
         for (what, v) in parts {
             if !(0.0..=5000.0).contains(&v) {
@@ -16826,6 +18811,8 @@ impl Model {
             ("cover_material", &t.cover_material),
             ("nosing_material", &t.nosing_material),
             ("cove_material", &t.cove_material),
+            ("fill_material", &t.fill_material),
+            ("strip_material", &t.strip_material),
         ];
         for (what, name) in materials {
             if !name.is_empty() && !self.materials.contains_key(name) {
@@ -16833,6 +18820,7 @@ impl Model {
             }
         }
         crate::stairs::trim::check(self, t).map_err(|e| format!("stair type `{n}`: {e}"))?;
+        crate::stairs::pan::check(t).map_err(|e| format!("stair type `{n}`: {e}"))?;
         if t.profile == StepProfile::Slanted && (!t.monolithic() || t.nosing <= 0.0) {
             return Err(format!(
                 "stair type `{n}`: only a monolithic stair can have slanted risers, and they lean back by the `nosing`, so give it a nosing too"
@@ -17059,6 +19047,9 @@ impl Model {
         for (n, style) in &self.schedule_styles {
             crate::schedule::check_style(self, n, style)?;
         }
+        if let Some(s) = self.schedule_style.as_ref().filter(|s| !self.schedule_styles.contains_key(*s)) {
+            return Err(format!("new schedules take schedule style `{s}`, which the project doesn't have"));
+        }
         crate::key_tables::check(self)?;
         crate::schedule::snapshot::sound(self)?;
         if self.viewport_types.len() > crate::viewport::MAX_TYPES {
@@ -17108,6 +19099,7 @@ impl Model {
             s.check(n)?;
         }
         self.browser.check(self)?;
+        crate::text::spell::check_words(&self.spelling_words)?;
         if let Some(v) = &self.starting_view {
             v.check().map_err(|e| format!("the starting view: {e}"))?;
         }
@@ -17512,6 +19504,10 @@ impl Model {
                         return Err(format!("{cat} type `{n}`: a steel section is a structural column's or a beam's, not a {cat}'s"));
                     }
                     p.check(&format!("{cat} type `{n}`"), t.width, t.depth, t.round)?;
+                }
+                text(&format!("{cat} type `{n}`"), "material", &t.material)?;
+                if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
+                    return Err(format!("{cat} type `{n}`: material `{}` isn't in the library; add it with `material`", t.material));
                 }
             }
         }
@@ -18021,6 +20017,9 @@ impl Model {
         let level_ok = |l: Guid| self.level(l).map(|_| ()).ok_or(format!("{who}: level {} doesn't exist", self.shown(l)));
         // A view annotation is drawn in: a plan, a section or an elevation, or with `sheets`, a sheet.
         let view_ok = |v: Guid, sheets: bool| match self.elements.get(v) {
+            Some(Element::Section(s)) if s.target.is_some() => {
+                Err(format!("{who}: section {} is a reference section: it has no drawing of its own to hold it", self.shown(v)))
+            }
             Some(
                 Element::Level(_)
                 | Element::PlanView(_)
@@ -18062,13 +20061,14 @@ impl Model {
                 continue;
             }
             let category = self.parameter_category(e);
-            let p = self
-                .parameters
-                .get(k)
-                .filter(|p| p.categories.iter().any(|c| c == category))
-                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`"))?;
+            let the_types = || format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`");
+            // One every project has says so before any type has a value too.
+            let given = || crate::type_mark::unset_of(self, category).any(|g| g.name == k && g.scope == Scope::Type);
+            let p = self.parameters.get(k).filter(|p| p.categories.iter().any(|c| c == category)).ok_or_else(|| {
+                if given() { the_types() } else { format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`") }
+            })?;
             if p.scope == Scope::Type {
-                return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
+                return Err(the_types());
             }
             if !p.holds(v) {
                 let what = match p.kind {
@@ -18762,6 +20762,14 @@ impl Model {
                         return Err(format!("{who}: segment {} is locked twice, at no length, or isn't a segment", l.segment));
                     }
                 }
+                for (i, g) in d.gaps.iter().enumerate() {
+                    if !d.refs.contains(&g.of) || d.gaps.iter().take(i).any(|o| o.of == g.of) {
+                        return Err(format!("{who}: a witness line's gap is of one of its references, given once"));
+                    }
+                    if !(0.0..=MAX_COORD).contains(&g.gap) {
+                        return Err(format!("{who}: a witness line's gap is 0 to {MAX_COORD} mm, not {}", g.gap));
+                    }
+                }
                 let mut segments = BTreeSet::new();
                 for st in &d.texts {
                     if st.segment >= MAX_POINTS || !segments.insert(st.segment) {
@@ -18845,6 +20853,11 @@ impl Model {
                             lost = true;
                             continue;
                         }
+                        // A stair has a view's worth of them at a time: which view says where to look.
+                        Err(e) if matches!(r.face, Face::Stair(_)) => {
+                            let place = self.view_name(d.view.unwrap_or(d.level)).unwrap_or_default();
+                            return Err(format!("{who} in {place}: {e}"));
+                        }
                         Err(e) => return Err(format!("{who}: {e}")),
                     };
                     if !seen.insert((r.id, r.face, r.point, r.link)) {
@@ -18895,6 +20908,9 @@ impl Model {
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
                 self.annotation_ok(&who, e)?;
+                if let Element::Text(n) = e {
+                    crate::text::flow::check(self, &who, self.guid(id), n)?;
+                }
                 if let Element::DetailLine(l) = e {
                     self.check_cloud(&who, l)?;
                 }
@@ -19026,7 +21042,9 @@ impl Model {
                     (None, Some(v))
                         if self.plan_level(v).is_some()
                             || !match self.elements.get(v) {
-                                Some(Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DraftingView(_)) => true,
+                                // Nor has a reference section.
+                                Some(Element::Section(s)) => s.target.is_none(),
+                                Some(Element::Sheet(_) | Element::Elevation(_) | Element::DraftingView(_)) => true,
                                 // A reference callout has no drawing of its own.
                                 Some(Element::DetailView(d)) => d.target.is_none(),
                                 _ => false,
@@ -19197,6 +21215,12 @@ impl Model {
                 ) {
                     return Err(format!(
                         "{who}: parent {} isn't a plan, a section or an elevation; a detail is a fragment of one",
+                        self.shown(v.parent)
+                    ));
+                }
+                if self.is_reference_section(v.parent) {
+                    return Err(format!(
+                        "{who}: parent {} is a reference section, which has no drawing of its own; a detail is of the section it opens",
                         self.shown(v.parent)
                     ));
                 }
@@ -19484,7 +21508,37 @@ impl Model {
                         }
                     }
                 }
-                if !view_names.insert(v.name.as_str()) {
+                if let Some(t) = v.target {
+                    if matches!(e, Element::Elevation(_)) {
+                        return Err(format!("{who}: only a section refers to another view; an elevation is its own"));
+                    }
+                    match self.elements.get(t) {
+                        Some(Element::Section(s)) if s.target.is_none() => {}
+                        // Itself too.
+                        Some(Element::Section(_)) => {
+                            return Err(format!(
+                                "{who}: it refers to section {}, a reference section itself; refer to a section that is a view",
+                                self.shown(t)
+                            ));
+                        }
+                        Some(other) => {
+                            return Err(format!(
+                                "{who}: it refers to {} {}, not a section; a reference section opens a section",
+                                other.category(),
+                                self.shown(t)
+                            ));
+                        }
+                        None => return Err(format!("{who}: the section it refers to, {t}, doesn't exist")),
+                    }
+                    if let Some(key) = v.held_as_a_view() {
+                        return Err(format!(
+                            "{who}: a reference section is a mark, with no view of its own: leave `{key}` out; it is section {}'s",
+                            self.shown(t)
+                        ));
+                    }
+                }
+                // A reference section borrows its name from the section it opens, which keeps it.
+                if v.target.is_none() && !view_names.insert(v.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", v.name));
                 }
             }
@@ -19907,10 +21961,25 @@ impl Model {
                 let t = known(&who, &rl.type_name, &self.types.railing)?;
                 level_ok(rl.level)?;
                 coord(&format!("{who} base_offset"), rl.base_offset)?;
+                coord(&format!("{who} landing_drop"), rl.landing_drop)?;
+                if !(0.0..=MAX_LANDING_DROP).contains(&rl.landing_drop) {
+                    return Err(format!("{who}: landing_drop is how far its newels run down below a landing, 0 to {MAX_LANDING_DROP} mm"));
+                }
                 match (rl.host, rl.side) {
                     (Some(h), Some(_)) => {
                         if !matches!(self.elements.get(h), Some(Element::Stair(_) | Element::Ramp(_))) {
                             return Err(format!("{who}: host {} isn't a stair or a ramp", self.shown(h)));
+                        }
+                    }
+                    (Some(h), None) if let Some(at) = rl.middle => {
+                        if !matches!(self.elements.get(h), Some(Element::Stair(_))) {
+                            return Err(format!(
+                                "{who}: host {} isn't a stair, whose flight a handrail goes up the middle of",
+                                self.shown(h)
+                            ));
+                        }
+                        if !(0.0..=1.0).contains(&at.across) {
+                            return Err(format!("{who}: `across` is from 0, the stair's left edge, to 1, its right, not {}", at.across));
                         }
                     }
                     (Some(_), None) => {
@@ -19942,7 +22011,8 @@ impl Model {
                 }
                 let line = crate::stairs::railing(self, rl);
                 let length: f64 = line.windows(2).map(|w| w.first().zip(w.get(1)).map_or(0.0, |(a, b)| a.0.dist(b.0))).sum();
-                if length <= TOL {
+                // A handrail up a flight its stair no longer has, or a railing up such a storey, waits for it, drawn nowhere.
+                if length <= TOL && rl.middle.is_none() && rl.storey.is_none() {
                     return Err(format!("{who}: its path has no length"));
                 }
                 crate::railings::check_count(self, &who, t, length)?;
@@ -20041,6 +22111,7 @@ impl Model {
                 crate::framing::roof::check(self, r).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Sheet(sh) => {
+                self.check_ticked(sh)?;
                 text(&who, "number", &sh.number)?;
                 text(&who, "name", &sh.name)?;
                 if sh.number.trim().is_empty() {
@@ -20068,6 +22139,12 @@ impl Model {
                 let Some(sheet) = self.sheet(v.sheet) else {
                     return Err(format!("{who}: {} {} isn't a sheet", self.cat(v.sheet), self.shown(v.sheet)));
                 };
+                if self.is_reference_section(v.view) {
+                    return Err(format!(
+                        "{who}: section {} is a reference section: it has no drawing of its own; place the section it opens",
+                        self.shown(v.view)
+                    ));
+                }
                 let name = self.view_name(v.view).ok_or(format!(
                     "{who}: {} {} isn't a plan, a section, an elevation, a schedule or a 3D view",
                     self.cat(v.view),
@@ -20433,8 +22510,8 @@ impl Model {
         }
     }
 
-    /// The floors with a composition of their own in some phase, in order of id: found as [`Self::rare`] finds a category's.
-    pub(crate) fn composed_floors(&self) -> Vec<Id> {
+    /// The elements with a composition of their own in some phase, in order of id: found as [`Self::rare`] finds a category's.
+    pub(crate) fn composed_elements(&self) -> Vec<Id> {
         match self.derived.made(&self.elements) {
             Some(look) => look.composed().collect(),
             None => self.elements.iter().filter(|(_, e)| crate::derived::composed(e)).map(|(id, _)| *id).collect(),
@@ -20452,7 +22529,7 @@ impl Model {
         let index = self.derived.index(&self.elements, &self.types, || walls::Index::new(self), |parent, ids| parent.updated(self, ids));
         // Its twin, which tests hold it to: the index made of every element.
         #[cfg(test)]
-        assert!(index.same(&walls::Index::new(self)), "the walls' index brought up to date isn't the one made of every element");
+        index.hold(self);
         index
     }
 
@@ -20507,6 +22584,7 @@ impl Model {
             view_filters,
             view_templates,
             schedule_styles,
+            schedule_style,
             schedule_snapshots,
             phases,
             phase_filters,
@@ -20550,6 +22628,7 @@ impl Model {
             browser,
             browser_schemes,
             starting_view,
+            spelling_words,
             plant_databases,
             voltages,
             distribution_systems,
@@ -20562,6 +22641,8 @@ impl Model {
             coordinates,
             revisions,
             revision_numberings,
+            revision_systems,
+            revision_system,
             cloud_arc,
             revisions_by_sheet,
             classification,
@@ -20571,6 +22652,7 @@ impl Model {
             derived: _,
             code_cache: _,
             room_area_default,
+            material_priorities,
         } = self;
         *format == o.format
             && *name == o.name
@@ -20583,6 +22665,7 @@ impl Model {
             && *language == o.language
             && *room_area == o.room_area
             && *room_area_default == o.room_area_default
+            && *material_priorities == o.material_priorities
             && *halftone == o.halftone
             && *types == o.types
             && *materials == o.materials
@@ -20597,6 +22680,7 @@ impl Model {
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
             && *schedule_styles == o.schedule_styles
+            && *schedule_style == o.schedule_style
             && *schedule_snapshots == o.schedule_snapshots
             && *phases == o.phases
             && *phase_filters == o.phase_filters
@@ -20637,6 +22721,7 @@ impl Model {
             && *browser == o.browser
             && *browser_schemes == o.browser_schemes
             && *starting_view == o.starting_view
+            && *spelling_words == o.spelling_words
             && *plant_databases == o.plant_databases
             && *voltages == o.voltages
             && *distribution_systems == o.distribution_systems
@@ -20649,6 +22734,8 @@ impl Model {
             && *coordinates == o.coordinates
             && *revisions == o.revisions
             && *revision_numberings == o.revision_numberings
+            && *revision_systems == o.revision_systems
+            && *revision_system == o.revision_system
             && *cloud_arc == o.cloud_arc
             && *revisions_by_sheet == o.revisions_by_sheet
             && *classification == o.classification
@@ -20657,7 +22744,7 @@ impl Model {
             && loaded.iter().zip(&o.loaded).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
     }
 
-    fn cat(&self, id: impl Key) -> &'static str {
+    pub(crate) fn cat(&self, id: impl Key) -> &'static str {
         self.elements.get(id).map_or("element", Element::category)
     }
 }
@@ -21243,7 +23330,7 @@ mod tests {
         if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
             w.arc = 90.0;
         }
-        let segments = m.wall_segments(&level, None, true);
+        let segments = m.wall_segments_in_phase(&level, None, true, None);
         assert!(segments.len() > 3);
         let s = &segments[1];
         let (a, b, half) = (s.start, s.end, s.half);
@@ -21280,6 +23367,7 @@ mod tests {
             surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
+            compositions: Vec::new(),
             reveals: Vec::new(),
         })
     }
@@ -21307,6 +23395,7 @@ mod tests {
             flip_facing: false,
             flip_hand: false,
             slanted: false,
+            swap_rooms: false,
             cell: None,
         })
     }

@@ -54,6 +54,52 @@ impl P2 {
     }
 }
 
+/// A move, a turn, a mirror image or an even scale of the plan, or several of them: what keeps every shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Similarity {
+    /// A point and where it goes.
+    from: P2,
+    to: P2,
+    /// Where the vector (1, 0) goes, its length the scale.
+    turn: P2,
+    /// Mirrored in the x axis first.
+    mirror: bool,
+}
+
+impl Similarity {
+    /// Everything stays where it is.
+    pub const STILL: Similarity = Similarity { from: P2(0.0, 0.0), to: P2(0.0, 0.0), turn: P2(1.0, 0.0), mirror: false };
+
+    /// The one that takes the first point of each pair to the second, `within` mm: a mirror image or not, as asked. None, where
+    /// none does, or the points are one.
+    pub fn of(pairs: &[(P2, P2)], mirror: bool, within: f64) -> Option<Similarity> {
+        let &(from, to) = pairs.first()?;
+        let &(a, b) = pairs.iter().max_by(|x, y| x.0.dist(from).total_cmp(&y.0.dist(from)))?;
+        let (d, e) = (Similarity::flipped(a - from, mirror), b - to);
+        let long = d.dot(d);
+        let turn = P2(e.dot(d) / long, d.cross(e) / long);
+        let it = Similarity { from, to, turn, mirror };
+        let sound = long > within * within && turn.is_finite() && turn.length() > 1e-6;
+        (sound && pairs.iter().all(|(p, q)| it.at(*p).dist(*q) <= within)).then_some(it)
+    }
+
+    fn flipped(d: P2, mirror: bool) -> P2 {
+        if mirror { P2(d.0, -d.1) } else { d }
+    }
+
+    /// Where `p` goes.
+    pub fn at(&self, p: P2) -> P2 {
+        let d = Similarity::flipped(p - self.from, self.mirror);
+        self.to + self.turn * d.0 + self.turn.perp() * d.1
+    }
+
+    /// What goes to `q`.
+    pub fn back(&self, q: P2) -> P2 {
+        let (d, long) = (q - self.to, self.turn.dot(self.turn));
+        self.from + Similarity::flipped(P2(d.dot(self.turn) / long, self.turn.cross(d) / long), self.mirror)
+    }
+}
+
 /// The edges of a closed ring: (p0, p1), (p1, p2) … (pn, p0).
 /// Where a rectangle's edges have their grips, at their middles: west, east, south and north (a
 /// crop region's in a section: its start, its end, its bottom and its top).
@@ -134,8 +180,13 @@ pub fn middle(ring: &[P2]) -> P2 {
 
 /// Even-odd point in ring.
 pub fn contains(ring: &[P2], p: P2) -> bool {
+    contains_edges(ring_edges(ring), p)
+}
+
+/// Even-odd containment for the edges of a closed section, in any order.
+pub(crate) fn contains_edges(edges: impl Iterator<Item = (P2, P2)>, p: P2) -> bool {
     // `(a.1 > p.1) != (b.1 > p.1)` rules out a horizontal edge, so the division is safe.
-    ring_edges(ring).filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)).count() % 2 == 1
+    edges.filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)).count() % 2 == 1
 }
 
 /// Whether the line through `a` and `b` runs the way the one through `c` and `d` does, within a
@@ -241,6 +292,85 @@ pub fn clip(ring: &[P2], f: impl Fn(P2) -> f64) -> Vec<P2> {
         }
     }
     kept
+}
+
+/// The most points of a ring [`without_fins`] looks over.
+const FIN_POINTS: usize = 512;
+
+/// `ring` without the edges that run out and straight back over themselves, which clipping a ring that isn't convex leaves
+/// ([`clip`]) and which bound nothing: the rings that are left, more than one where such an edge was all that joined two parts.
+/// None where it has no such edge, or more than [`FIN_POINTS`] points.
+pub fn without_fins(ring: &[P2]) -> Option<Vec<Vec<P2>>> {
+    /// How near one another, mm, two points are one, and a point is on an edge.
+    const NEAR: f64 = 1e-4;
+    if ring.len() > FIN_POINTS {
+        return None;
+    }
+    // Its points, each once, and its edges between them, cut at every point that lies on them.
+    let mut points: Vec<P2> = Vec::new();
+    let mut at = Vec::with_capacity(ring.len());
+    for q in ring {
+        let k = points.iter().position(|p| p.dist(*q) <= NEAR).unwrap_or(points.len());
+        if k == points.len() {
+            points.push(*q);
+        }
+        at.push(k);
+    }
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in at.iter().copied().zip(at.iter().copied().cycle().skip(1)).filter(|(a, b)| a != b) {
+        let (Some(&p), Some(&q)) = (points.get(a), points.get(b)) else { continue };
+        let along = (q - p).unit();
+        let mut on: Vec<(f64, usize)> = points
+            .iter()
+            .enumerate()
+            .filter(|(k, x)| *k != a && *k != b && dist_to_segment(**x, p, q) <= NEAR)
+            .map(|(k, x)| ((*x - p).dot(along), k))
+            .collect();
+        on.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut from = a;
+        for to in on.into_iter().map(|(_, k)| k).chain([b]) {
+            edges.push((from, to));
+            from = to;
+        }
+    }
+    // One way along a line and the other way back are nothing.
+    let mut left: Vec<(usize, usize)> = Vec::with_capacity(edges.len());
+    for (a, b) in edges.iter().copied() {
+        match left.iter().position(|e| *e == (b, a)) {
+            Some(k) => drop(left.swap_remove(k)),
+            None => left.push((a, b)),
+        }
+    }
+    if left.len() == edges.len() {
+        return None;
+    }
+    let mut rings = Vec::new();
+    while let Some((first, mut to)) = left.pop() {
+        let mut from = first;
+        let mut round = vec![first];
+        while to != first {
+            round.push(to);
+            let (Some(&p), Some(&q)) = (points.get(from), points.get(to)) else { break };
+            let came = q - p;
+            // Where two parts meet in a point, the edge that turns the most to the left goes round this one.
+            let turn = |k: usize| points.get(k).map_or(f64::NEG_INFINITY, |x| came.cross(*x - q).atan2(came.dot(*x - q)));
+            let next = left.iter().enumerate().filter(|(_, e)| e.0 == to).max_by(|a, b| turn(a.1.1).total_cmp(&turn(b.1.1)));
+            let Some(k) = next.map(|(k, _)| k) else { break };
+            (from, to) = left.swap_remove(k);
+        }
+        let ring: Vec<P2> = round.iter().filter_map(|k| points.get(*k).copied()).collect();
+        // Without the points an edge was cut at.
+        let n = ring.len();
+        let turns = |i: usize| match (ring.get((i + n - 1) % n), ring.get(i), ring.get((i + 1) % n)) {
+            (Some(a), Some(b), Some(c)) => dist_to_segment(*b, *a, *c) > NEAR,
+            _ => false,
+        };
+        let ring: Vec<P2> = (0..n).filter(|i| turns(*i)).filter_map(|i| ring.get(i).copied()).collect();
+        if ring.len() >= 3 && area(&ring).abs() > 1e-6 {
+            rings.push(ring);
+        }
+    }
+    Some(rings)
 }
 
 /// The half-planes of a convex ring, as (point, edge) pairs for which the ring lies to the left, whichever way round it was given.
@@ -980,6 +1110,39 @@ mod tests {
 
     /// The faces of segments cut through a grid of their boxes are those of segments each cut by every other: random lines
     /// on a 1 m lattice and off it, crossing, meeting end to end, ending on one another, overlapping and just missing.
+    /// A layer's ring at a wall's corner, with an edge out and back along one side; two parts an edge joins; and one with none.
+    #[test]
+    fn a_ring_loses_the_edges_that_run_out_and_back() {
+        let ring = |r: &[(f64, f64)]| r.iter().map(|(x, y)| P2(*x, *y)).collect::<Vec<_>>();
+        let areas = |r: &[(f64, f64)]| {
+            without_fins(&ring(r)).map(|all| {
+                let mut a: Vec<(f64, usize)> = all.iter().map(|r| (area(r).round(), r.len())).collect();
+                a.sort_by(|x, y| x.0.total_cmp(&y.0));
+                a
+            })
+        };
+        let layer = [(7100.0, 1100.0), (7100.0, 1100.0), (6900.0, 1100.0), (6885.0, 1115.0), (5115.0, 1115.0), (5100.0, 1100.0)];
+        assert_eq!(areas(&layer), Some(vec![(26775.0, 4)]));
+        let two = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 0.5),
+            (3.0, 0.5),
+            (3.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 1.0),
+            (3.0, 1.0),
+            (3.0, 0.5),
+            (1.0, 0.5),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        assert_eq!(areas(&two), Some(vec![(1.0, 4), (2.0, 4)]));
+        assert_eq!(areas(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (2.0, 1.0), (0.0, 4.0)]), None);
+        assert_eq!(areas(&[(0.0, 0.0), (4.0, 0.0), (0.0, 0.0)]), Some(Vec::new()));
+        assert_eq!(without_fins(&[]), None);
+    }
+
     #[test]
     fn faces_found_through_a_grid_are_those_found_among_every_segment() {
         let mut seed = 0x9e37_79b9_u64;

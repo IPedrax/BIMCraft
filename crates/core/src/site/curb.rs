@@ -13,8 +13,8 @@ use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Guid;
 use crate::model::{CurbLine, Element, Id, Justify, MAX_COORD, MAX_POINTS, MAX_SLOPE, Model, Run, RunType, TOL};
+use crate::site::pieces::Top;
 use crate::view3d::P3;
-use crate::walls::Plane;
 
 /// The most edges of one outline curbs are placed along at once, and the most pieces one edge's curb is in.
 const MAX_EDGES: usize = 2_000;
@@ -34,12 +34,12 @@ struct Host {
     loops: Vec<Vec<P2>>,
     level: Guid,
     base: f64,
-    top: Vec<(Vec<P2>, Plane)>,
+    top: Top,
 }
 
 fn host(c: &str, m: &Model, id: Id) -> Result<Host, String> {
     let (level, top) = match m.elements.get(id) {
-        Some(Element::Floor(f)) => (f.level, m.floor_faces(f)),
+        Some(Element::Floor(f)) => (f.level, Top::new(m.floor_faces(f).into())),
         Some(Element::Toposolid(t)) => (t.level, crate::site::topo::top(m, t)),
         Some(e) => {
             return Err(bad(c, format!("{id} is a {}: curbs stand along a floor's, a hardscape's or a toposolid's outline", e.category())));
@@ -102,9 +102,9 @@ impl Host {
     fn height(&self, q: P2) -> Option<f64> {
         let near = |ring: &[P2]| geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
         self.top
-            .iter()
-            .filter(|(ring, _)| near(ring))
-            .map(|(_, plane)| plane.at(q))
+            .near(&[q.0 - TOL, q.1 - TOL, q.0 + TOL, q.1 + TOL])
+            .filter(|(_, (ring, _))| near(ring))
+            .map(|(_, (_, plane))| plane.at(q))
             .fold(None, |best: Option<f64>, z| Some(best.map_or(z, |b| b.max(z))))
     }
 
@@ -116,7 +116,8 @@ impl Host {
         if len2 <= 0.0 {
             return out;
         }
-        for (ring, _) in &self.top {
+        let beside = [a.0.min(b.0) - TOL, a.1.min(b.1) - TOL, a.0.max(b.0) + TOL, a.1.max(b.1) + TOL];
+        for (_, (ring, _)) in self.top.near(&beside) {
             for q in ring {
                 let t = (*q - a).dot(along) / len2;
                 if t > 0.0 && t < 1.0 && q.dist(a + along * t) <= TOL {
@@ -458,6 +459,7 @@ fn blank(type_name: &str, level: Guid) -> Run {
         follow: None,
         drip: None,
         params: Default::default(),
+        compositions: Vec::new(),
     }
 }
 

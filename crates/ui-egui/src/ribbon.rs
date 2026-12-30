@@ -793,7 +793,10 @@ fn folded_button(ui: &mut Ui, name: &str) -> Response {
     if r.has_focus() {
         ui.painter().rect_stroke(rect, corner, crate::style::focus_ring(), StrokeKind::Inside);
     }
-    let font = FontId::proportional(12.0);
+    // A word wider than the button is lettered smaller, never broken.
+    let wide = |word: &str| ui.painter().layout_no_wrap(word.to_string(), FontId::proportional(12.0), pal().text).size().x;
+    let widest = name.split_whitespace().map(wide).fold(1.0, f32::max);
+    let font = FontId::proportional((12.0 * (FOLDED - 9.0) / widest).clamp(8.0, 12.0));
     let galley = ui.painter().layout(name.to_string(), font, pal().text, FOLDED - 8.0);
     let at = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0 - 6.0);
     caret(ui, pos2(rect.center().x, at.y + galley.size().y + 8.0), pal().muted);

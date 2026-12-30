@@ -98,6 +98,8 @@ pub enum Kind {
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
     RevisionNumbering,
+    /// A revision system: one of the lists of revisions the project switches between.
+    RevisionSystem,
     /// A project's plant database, and a plant of one, named `database: botanical name`.
     PlantDatabase,
     Plant,
@@ -160,6 +162,7 @@ impl Kind {
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
             Kind::RevisionNumbering => ui_msg!("revision numbering").into(),
+            Kind::RevisionSystem => ui_msg!("revision system").into(),
             Kind::PlantDatabase => "plant database".into(),
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
@@ -217,6 +220,7 @@ impl Kind {
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
             "revision-numbering" => Kind::RevisionNumbering,
+            "revision-system" => Kind::RevisionSystem,
             "browser-scheme" => Kind::BrowserScheme,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
@@ -276,6 +280,7 @@ impl fmt::Display for Kind {
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
             Kind::RevisionNumbering => f.write_str("revision-numbering"),
+            Kind::RevisionSystem => f.write_str("revision-system"),
             Kind::PlantDatabase => f.write_str("plant-database"),
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
@@ -424,6 +429,65 @@ pub fn keep_parts<T: HasPart>(old: &mut [T], new: &mut [T]) {
         let ((oid, ogid), (nid, ngid)) = (o.ident(), n.ident());
         if crate::ids::unset(nid) && ngid.is_nil() {
             (*nid, *ngid) = (*oid, *ogid);
+        }
+    }
+}
+
+/// [`keep_parts`] for what dimensions and paint name by its GUID (a family's forms, planes and lines, a sketch's lines): each of
+/// `new` without an id of its own takes those of the one of `old` it is by what it says, not by its place, so one taken away or put
+/// in before others never hands its own to the next. `same` says two say the same, `like` that they are one all the same where
+/// the list grew or shrank. One changed where as many stand between those that stayed is the one at its place; what can't be
+/// told is new.
+pub fn keep_known_parts<T: HasPart + Clone>(old: &[T], new: &mut [T], same: impl Fn(&T, &T) -> bool, like: impl Fn(&T, &T) -> bool) {
+    let ident = |t: &T| {
+        let mut t = t.clone();
+        let (id, guid) = t.ident();
+        (*id, *guid)
+    };
+    let given: Vec<(Id, Guid)> = new.iter().map(ident).collect();
+    let taken = |(id, guid): (Id, Guid)| given.iter().any(|(i, g)| (!crate::ids::unset(i) && *i == id) || (!g.is_nil() && *g == guid));
+    let was: Vec<(usize, (Id, Guid))> = old.iter().map(ident).enumerate().filter(|(_, o)| !taken(*o)).collect();
+    let open: Vec<usize> = (0..new.len()).filter(|k| given.get(*k).is_some_and(|(i, g)| crate::ids::unset(i) && g.is_nil())).collect();
+    if was.is_empty() || open.is_empty() {
+        return;
+    }
+    let two = |i: usize, j: usize| Some((old.get(was.get(i)?.0)?, new.get(*open.get(j)?)?));
+    // Each pair compared once: a form's sketch is not a cheap thing to compare.
+    let alike: Vec<Vec<bool>> =
+        (0..was.len()).map(|i| (0..open.len()).map(|j| two(i, j).is_some_and(|(o, n)| same(o, n))).collect()).collect();
+    let exact = |i: usize, j: usize| alike.get(i).and_then(|row| row.get(j)).copied().unwrap_or(false);
+    let mut pairs = in_order(was.len(), open.len(), |i, j| exact(i, j).then_some(1));
+    // Those that stayed in their order hold the gaps between them; one moved past others is itself still.
+    let stayed = pairs.clone();
+    for j in 0..open.len() {
+        if !pairs.iter().any(|(_, b)| *b == j)
+            && let Some(i) = (0..was.len()).find(|i| exact(*i, j) && !pairs.iter().any(|(a, _)| a == i))
+        {
+            pairs.push((i, j));
+        }
+    }
+    let ends = stayed.iter().copied().chain(std::iter::once((was.len(), open.len())));
+    let (mut from, mut found) = ((0, 0), Vec::new());
+    for (i, j) in ends {
+        let left: Vec<usize> = (from.0..i).filter(|a| !pairs.iter().any(|(x, _)| x == a)).collect();
+        let come: Vec<usize> = (from.1..j).filter(|b| !pairs.iter().any(|(_, y)| y == b)).collect();
+        if left.len() == come.len() {
+            found.extend(left.into_iter().zip(come));
+        } else {
+            let one = |a: usize, b: usize| Some((*left.get(a)?, *come.get(b)?));
+            let known = in_order(left.len(), come.len(), |a, b| {
+                one(a, b).and_then(|(a, b)| two(a, b)).is_some_and(|(o, n)| like(o, n)).then_some(1)
+            });
+            found.extend(known.into_iter().filter_map(|(a, b)| one(a, b)));
+        }
+        from = (i + 1, j + 1);
+    }
+    pairs.extend(found);
+    let pairs: Vec<(usize, (Id, Guid))> = pairs.into_iter().filter_map(|(i, j)| Some((*open.get(j)?, was.get(i)?.1))).collect();
+    for (k, (id, guid)) in pairs {
+        if let Some(n) = new.get_mut(k) {
+            let (nid, nguid) = n.ident();
+            (*nid, *nguid) = (id, guid);
         }
     }
 }
@@ -1178,6 +1242,7 @@ impl Model {
             self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
         add(Kind::Plant, &mut plants.iter());
         add(Kind::RevisionNumbering, &mut self.revision_numberings.keys());
+        add(Kind::RevisionSystem, &mut self.revision_systems.keys());
         out
     }
 
@@ -1712,6 +1777,7 @@ impl Model {
             }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                rl.junctions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let Some(edits) = floor_or_roof_edits(e) {
                 edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1784,14 +1850,7 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
             f(&Kind::LineStyle, s);
         }
     }
-    g.options = std::mem::take(&mut g.options)
-        .into_iter()
-        .map(|(mut set, option)| {
-            let option = option_ref(&set, &option, f);
-            f(&Kind::OptionSet, &mut set);
-            (set, option)
-        })
-        .collect();
+    options_refs(&mut g.options, f);
     g.layers = std::mem::take(&mut g.layers)
         .into_iter()
         .map(|(mut cad, layers)| {
@@ -1836,8 +1895,15 @@ pub(crate) fn option_ref(set: &str, option: &str, f: &mut dyn FnMut(&Kind, &mut 
 
 /// The fields, and the phases and design options compared, a schedule's or a view filter's rules name.
 pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter], f: &mut dyn FnMut(&Kind, &mut String)) {
+    // A field of what an element belongs to (`Host: Fire Rating`) names the parameter after its source.
+    let named = |name: &mut String, f: &mut dyn FnMut(&Kind, &mut String)| {
+        let Some((source, field)) = crate::schedule::belongs::split(name) else { return f(&Kind::Parameter, name) };
+        let mut field = field.to_string();
+        f(&Kind::Parameter, &mut field);
+        *name = format!("{}: {field}", source.label());
+    };
     for name in fields.iter_mut() {
-        f(&Kind::Parameter, name);
+        named(name, f);
     }
     for r in rules {
         let kind = match r.field.as_str() {
@@ -1845,7 +1911,10 @@ pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedul
             crate::phasing::OPTION => Some(Kind::DesignOption),
             _ => None,
         };
-        f(&Kind::Parameter, &mut r.field);
+        named(&mut r.field, f);
+        if let Some(to) = &mut r.to {
+            named(to, f);
+        }
         if let (Some(kind), serde_json::Value::String(v)) = (kind, &mut r.value) {
             f(&kind, v);
         }
@@ -1885,6 +1954,18 @@ pub(crate) fn schedule_style_refs(style: &mut crate::schedule::ScheduleStyle, f:
     }
 }
 
+/// Each design option chosen, by set, and its set, given to `f`.
+fn options_refs(options: &mut std::collections::BTreeMap<String, String>, f: &mut dyn FnMut(&Kind, &mut String)) {
+    *options = std::mem::take(options)
+        .into_iter()
+        .map(|(mut set, option)| {
+            let option = option_ref(&set, &option, f);
+            f(&Kind::OptionSet, &mut set);
+            (set, option)
+        })
+        .collect();
+}
+
 /// The text types, line styles, parameter fields and rule values a schedule names, given to `f`.
 fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut String)) {
     if let Some(t) = &mut sc.text_type {
@@ -1912,6 +1993,33 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
     rules_refs(&mut fields, &mut sc.filters, f);
     if let Some(g) = &mut sc.graphic {
         g.names_mut(f);
+    }
+    if let Some(p) = &mut sc.phase {
+        f(&Kind::Phase, p);
+    }
+    if let Some(p) = &mut sc.phase_filter {
+        f(&Kind::PhaseFilter, p);
+    }
+    options_refs(&mut sc.options, f);
+    for o in &mut sc.overrides {
+        if let Some(t) = &mut o.text_type {
+            f(&Kind::TextType, t);
+        }
+        if let Some(b) = &mut o.border {
+            f(&Kind::LineStyle, b);
+        }
+    }
+    for l in &mut sc.title_lines {
+        if let Some(t) = &mut l.text_type {
+            f(&Kind::TextType, t);
+        }
+    }
+    let mut named: Vec<&mut String> = sc.overrides.iter_mut().filter_map(|o| o.field.as_mut()).collect();
+    named.extend(sc.conditional.iter_mut().flat_map(|c| std::iter::once(&mut c.field).chain(&mut c.to)));
+    rules_refs(&mut named, &mut [], f);
+    if let Some(e) = &mut sc.embed {
+        let mut names: Vec<&mut String> = e.fields.iter_mut().map(|x| &mut x.name).chain(e.sort.iter_mut().map(|x| &mut x.field)).collect();
+        rules_refs(&mut names, &mut e.filters, f);
     }
     // A schedule of areas keeps to its set, and to the types it lists, by name.
     if sc.category() == "area" {
@@ -1952,6 +2060,23 @@ impl crate::model::Element {
         }
         // What a floor is made of from a phase on. (The phase itself is renamed with the phases: `phasing.rs`.)
         if let Element::Floor(x) = self {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        // What a structural column or a beam is finished with from a phase on, likewise
+        // (and a snapshot a file holds on anything else, so its names are not lost either).
+        if let Some(x) = self.column_mut() {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        if let Some(x) = self.run_mut() {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        if let Element::Ceiling(x) = self {
             for c in &mut x.compositions {
                 c.names_mut(sink);
             }
@@ -2444,12 +2569,12 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     parts.extend(symbols);
     if !parts.is_empty() {
-        f.resolve_dimension_refs(&parts);
+        f.resolve_dimension_refs(&[], &parts);
     }
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 12] = [
+const ELEMENT_PARTS: [&str; 13] = [
     "sketch line",
     "shape point",
     "split line",
@@ -2461,6 +2586,7 @@ const ELEMENT_PARTS: [&str; 12] = [
     "fascia",
     "gutter",
     "railing part",
+    "railing junction",
     "contour label",
 ];
 
@@ -2492,6 +2618,7 @@ pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)>
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
+        out.extend(rl.junctions.iter().enumerate().map(|(k, x)| ("railing junction", k, x.id, x.guid)));
     }
     if let Element::Floor(crate::model::Floor { framing_edits, .. }) | Element::Roof(crate::model::Roof { framing_edits, .. }) = e {
         out.extend(framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
@@ -2535,6 +2662,7 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        rl.junctions.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Some(edits) = floor_or_roof_edits(e) {
         edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));

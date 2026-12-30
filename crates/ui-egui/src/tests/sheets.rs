@@ -646,3 +646,227 @@ fn dragging_a_viewports_title_moves_only_its_offset_from_the_base_place_in_one_u
     let (dx, dy) = (moved[0].as_f64().unwrap() - before[0].as_f64().unwrap(), moved[1].as_f64().unwrap() - before[1].as_f64().unwrap());
     assert!((dx - 8.0).abs() <= 2.0 && (dy + 4.0).abs() <= 2.0, "the hidden-scale title moved by the paper delta: {moved}");
 }
+
+/// The lines past the cut of a sheet's sections and elevations are lines on screen, sharp however far it is zoomed in, and made
+/// once: a zoom, a pan and a hover draw the ones there are.
+#[test]
+fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_hover() {
+    use bimcraft_core::render::Prim;
+    let mut h = harness(bimcraft_core::sample::SAMPLE, 0.25, crate::style::Profile::BimCraft);
+    h.set_size(vec2(1600.0, 1000.0));
+    let sheet = |h: &Harness<BimApp>| {
+        let all = h.state().session.model.elements.iter();
+        all.filter_map(|(id, e)| matches!(e, Element::Sheet(sh) if sh.number == "A102").then_some(*id)).next().unwrap()
+    };
+    let id = sheet(&h);
+    h.state_mut().open_sheet(Sheet::Paper(id));
+    h.run();
+    let first = h.state().paper.drawing().unwrap();
+    assert!(!first.prims.iter().any(|p| matches!(p, Prim::Image { .. })), "nothing on it is a picture");
+    // In the three looks, to look at: run with `BIMCRAFT_SHARP_DUMP` a folder.
+    let dump = |h: &mut Harness<BimApp>, name: &str| {
+        let Ok(folder) = std::env::var("BIMCRAFT_SHARP_DUMP") else { return };
+        std::fs::create_dir_all(&folder).unwrap();
+        for (look, dark, light_canvas, dark_sheets) in [
+            ("light", false, false, false),
+            ("dark", true, false, false),
+            ("dark-ui", true, true, false),
+            ("dark-sheets", true, false, true),
+        ] {
+            h.state_mut().dark_sheets = dark_sheets;
+            h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}-{look}.png"))).unwrap();
+        }
+    };
+    dump(&mut h, "whole");
+    // The slope of the south elevation's roof.
+    let r = h.state().view_rect;
+    let at = r.min + vec2(r.width() * 0.2, r.height() * 0.556);
+    let turn = |h: &mut Harness<BimApp>| {
+        h.hover_at(at);
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, 400.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+    };
+    turn(&mut h);
+    // Off the paper, so the view isn't lit as hovered.
+    h.hover_at(r.left_top() - vec2(20.0, 0.0));
+    h.run();
+    dump(&mut h, "near");
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(button(at, true));
+    h.run();
+    h.event(egui::Event::PointerMoved(at + vec2(60.0, 30.0)));
+    h.run();
+    h.event(button(at + vec2(60.0, 30.0), false));
+    h.run();
+    h.hover_at(at + vec2(120.0, 40.0));
+    h.run();
+    assert!(Arc::ptr_eq(&first, &h.state().paper.drawing().unwrap()), "drawn once for a state of the model");
+}
+
+/// Thin Lines draws the lines past the cut one pixel wide, as it does the sheet's others.
+#[test]
+fn thin_lines_thins_a_sheets_elevations() {
+    let mut h = harness(bimcraft_core::sample::SAMPLE, 0.25, crate::style::Profile::BimCraft);
+    let all = h.state().session.model.elements.iter();
+    let id = all.filter_map(|(id, e)| matches!(e, Element::Sheet(sh) if sh.number == "A102").then_some(*id)).next().unwrap();
+    h.state_mut().open_sheet(Sheet::Paper(id));
+    h.run();
+    let r = h.state().view_rect;
+    h.hover_at(r.min + vec2(r.width() * 0.2, r.height() * 0.556));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, 400.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    h.run();
+    // The widths of the long sloped lines: the elevation's roof, which was a picture.
+    fn slopes(s: &egui::Shape, out: &mut Vec<f32>) {
+        let mut line = |a: Pos2, b: Pos2, width: f32| {
+            let d = b - a;
+            if d.length() > 150.0 && (0.3..1.5).contains(&(d.y / d.x).abs()) {
+                out.push(width);
+            }
+        };
+        match s {
+            egui::Shape::LineSegment { points, stroke } => line(points[0], points[1], stroke.width),
+            egui::Shape::Path(p) => p.points.windows(2).for_each(|w| line(w[0], w[1], p.stroke.width)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| slopes(s, out)),
+            _ => {}
+        }
+    }
+    let widths = |h: &Harness<BimApp>| {
+        let mut out = Vec::new();
+        h.output().shapes.iter().for_each(|c| slopes(&c.shape, &mut out));
+        out
+    };
+    let thick = widths(&h);
+    assert!(!thick.is_empty() && thick.iter().all(|w| *w > 1.0), "{thick:?}");
+    h.state_mut().thin = true;
+    h.run();
+    let thin = widths(&h);
+    assert!(thin.len() == thick.len() && thin.iter().all(|w| *w == 1.0), "{thin:?}");
+}
+
+/// A view of too many edges is a picture on its sheet, and the status bar says which, once.
+#[test]
+fn a_view_too_busy_for_lines_is_named_once_in_the_status_bar() {
+    let mut script = String::from("type {\"category\":\"column\",\"name\":\"Strip\",\"width\":20,\"depth\":100}\n");
+    for i in 0..140 {
+        script += &format!("column {{\"at\":[{},500],\"type\":\"Strip\",\"height\":37000}}\n", 40 * i);
+    }
+    script += "section {\"name\":\"Strips\",\"start\":[-500,0],\"end\":[6100,0]}\n";
+    script +=
+        "sheet {\"name\":\"Views\",\"title_block\":\"none\"}\nplace {\"sheet\":\"A101\",\"view\":\"Strips\",\"at\":[210,145],\"scale\":50}";
+    let mut h = harness(&script, 0.25, crate::style::Profile::BimCraft);
+    // Its picture is 3940 px high, which a graphics card takes and egui without one does not.
+    h.input_mut().max_texture_side = Some(8192);
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    assert!(h.state().status.text.ends_with("shown as a picture: Strips"), "{}", h.state().status.text);
+    h.state_mut().status = crate::Status::default();
+    h.state_mut().run("modify", json!({"id": sheet, "name": "Renamed"}));
+    h.run();
+    assert!(!h.state().status.text.contains("shown as a picture"), "{}", h.state().status.text);
+}
+
+/// A 3D view in hidden line or wireframe is lines on its sheet, kept through a zoom and a hover, which Thin Lines thins and a click
+/// between them picks the viewport of; shaded, it is a picture.
+#[test]
+fn a_sheets_hidden_line_and_wireframe_3d_views_are_lines() {
+    use bimcraft_core::render::Prim;
+    for style in ["hidden_line", "wireframe", "shaded"] {
+        let script = format!("{}\nvisual_style {{\"style\": \"{style}\"}}", bimcraft_core::sample::SAMPLE);
+        let mut h = harness(&script, 0.25, crate::style::Profile::BimCraft);
+        h.set_size(vec2(1600.0, 1000.0));
+        let model = Arc::clone(&h.state().session.model);
+        let view = model.guid(model.default_3d().unwrap());
+        let on = model.elements.iter().find_map(|(id, e)| match e {
+            Element::Viewport(v) if v.view == view => Some((*id, model.elements.id(v.sheet)?)),
+            _ => None,
+        });
+        let (vp, sheet) = on.unwrap();
+        h.state_mut().open_sheet(Sheet::Paper(sheet));
+        h.run();
+        let first = h.state().paper.drawing().unwrap();
+        let of = |d: &bimcraft_core::render::Drawing, image: bool| {
+            let own = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(vp));
+            own.filter(|(p, _)| if image { matches!(p, Prim::Image { .. }) } else { matches!(p, Prim::Line { .. }) }).count()
+        };
+        assert_eq!(of(&first, true), usize::from(style == "shaded"), "{style}");
+        if style == "shaded" {
+            continue;
+        }
+        assert!(of(&first, false) > 60, "{style}: {} lines", of(&first, false));
+        let r = h.state().view_rect;
+        let [a, _, c, _] = bimcraft_core::sheet::corners(&model, vp).unwrap();
+        let middle = h.state().screen(P2((a.0 + c.0) / 2.0, (a.1 + c.1) / 2.0));
+        let dump = |h: &mut Harness<BimApp>, name: &str| {
+            let Ok(folder) = std::env::var("BIMCRAFT_SHARP_DUMP") else { return };
+            std::fs::create_dir_all(&folder).unwrap();
+            for (look, dark, light_canvas, dark_sheets) in [
+                ("light", false, false, false),
+                ("dark", true, false, false),
+                ("dark-ui", true, true, false),
+                ("dark-sheets", true, false, true),
+            ] {
+                h.state_mut().dark_sheets = dark_sheets;
+                h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+                h.state_mut().light_canvas = light_canvas;
+                h.run();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{style}-{name}-{look}.png"))).unwrap();
+            }
+        };
+        dump(&mut h, "whole");
+        h.hover_at(middle);
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, 300.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+        h.hover_at(r.left_top() - vec2(20.0, 0.0));
+        h.run();
+        dump(&mut h, "near");
+        assert!(Arc::ptr_eq(&first, &h.state().paper.drawing().unwrap()), "{style}: drawn once for a state of the model");
+        fn widths(s: &egui::Shape, out: &mut Vec<f32>) {
+            match s {
+                egui::Shape::LineSegment { points, stroke } if points[0].distance(points[1]) > 60.0 => out.push(stroke.width),
+                egui::Shape::Path(p) if p.points.len() == 2 && p.points[0].distance(p.points[1]) > 60.0 => out.push(p.stroke.width),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| widths(s, out)),
+                _ => {}
+            }
+        }
+        let thick = |h: &Harness<BimApp>| {
+            let mut out = Vec::new();
+            h.output().shapes.iter().filter(|c| c.clip_rect.intersects(r)).for_each(|c| widths(&c.shape, &mut out));
+            out.iter().filter(|w| **w > 1.0).count()
+        };
+        let before = thick(&h);
+        h.state_mut().thin = true;
+        h.run();
+        assert!(before > 5 && thick(&h) * 4 < before, "{style}: {before} thick lines, {} thinned", thick(&h));
+        h.hover_at(middle);
+        h.run();
+        for pressed in [true, false] {
+            let button = egui::PointerButton::Primary;
+            h.event(egui::Event::PointerButton { pos: middle, button, pressed, modifiers: egui::Modifiers::NONE });
+            h.run();
+        }
+        assert_eq!(h.state().selection, [vp], "{style}: a click over the view picks it");
+    }
+}

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::engine::{Session, UNDO_LIMIT, commands};
 use crate::geom::P2;
-use crate::model::{Facing, Model};
+use crate::model::{Element, Facing, Model};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -1060,6 +1060,80 @@ fn move_and_copy_refuse_levels_and_what_breaks_the_model() {
 }
 
 #[test]
+fn a_copy_of_what_has_a_name_or_a_number_of_its_own_takes_the_next() {
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}))["ids"][0].clone();
+    let made = |s: &mut Session, c: &str, p: Value| run(s, c, p)["id"].clone();
+    let plane = made(&mut s, "reference_plane", json!({"start": [0, 0], "end": [6000, 0], "name": "RP"}));
+    let bare = made(&mut s, "reference_plane", json!({"start": [0, 90], "end": [6000, 90]}));
+    let camera = made(&mut s, "camera", json!({"eye": [0, -3000, 1700], "target": [0, 0, 1700]}));
+    let callout = made(&mut s, "detail_view", json!({"parent": 100000, "region": [[0, 0], [500, 500]], "name": "Corner"}));
+    let section = made(&mut s, "section", json!({"start": [2000, -2000], "end": [2000, 2000], "number": "1"}));
+    let steps = s.history().len();
+    let said = |s: &Session, ids: &Value| -> Vec<String> {
+        let of = |e: &Element| match e {
+            Element::RefPlane(p) => Some(p.name.clone()),
+            Element::View3D(v) => Some(v.name.clone()),
+            Element::DetailView(v) => Some(format!("{} / {}", v.number, v.name)),
+            Element::Section(v) => Some(format!("{} / {}", v.number.clone().unwrap_or_default(), v.name)),
+            _ => None,
+        };
+        ids.as_array().unwrap().iter().filter_map(|id| s.model.elements.get(id.as_u64().unwrap()).and_then(of)).collect()
+    };
+    // With a wall in the selection too, which the names used to hold back.
+    let all = json!([wall, plane, bare, camera, callout, section]);
+    let first = run(&mut s, "copy", json!({"ids": all, "by": [0, 900]}));
+    assert_eq!(said(&s, &first["ids"]), ["RP 2", "", "Camera 2", "D-02 / D-02 Corner", "2 / Section 2"]);
+    assert_eq!(first["ids"].as_array().unwrap().len(), 6);
+    let second = run(&mut s, "copy", json!({"ids": all, "by": [0, 1800]}));
+    assert_eq!(said(&s, &second["ids"]), ["RP 3", "", "Camera 3", "D-03 / D-03 Corner", "3 / Section 3"]);
+    assert_eq!(s.history().len(), steps + 2);
+    assert_eq!(s.model.check(), Ok(()));
+    // Moved, each keeps its own.
+    run(&mut s, "move", json!({"ids": all, "by": [0, 50]}));
+    assert_eq!(said(&s, &all), ["RP", "", "Camera 1", "D-01 / D-01 Corner", "1 / Section 1"]);
+}
+
+/// A number that says something isn't counted on, and Copy and Paste have one rule for it.
+#[test]
+fn a_copy_of_what_is_named_for_a_height_keeps_the_height_in_its_name() {
+    let mut s = Session::new();
+    let sill = run(&mut s, "reference_plane", json!({"start": [0, 0], "end": [6000, 0], "name": "Sill 900"}))["id"].clone();
+    let plan = run(&mut s, "camera", json!({"eye": [0, -3000, 1700], "target": [0, 0, 1700], "name": "Kitchen 2024"}))["id"].clone();
+    run(&mut s, "copy", json!({"ids": [sill, plan], "by": [0, 900]}));
+    run(&mut s, "copy_to_clipboard", json!({"ids": [sill]}));
+    run(&mut s, "paste", json!({"view": 100000, "by": [0, 1800]}));
+    let names: Vec<&str> = s
+        .model
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::RefPlane(p) => Some(p.name.as_str()),
+            Element::View3D(v) => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    for name in ["Sill 900", "Sill 900 2", "Sill 900 3", "Kitchen 2024", "Kitchen 2024 2"] {
+        assert_eq!(names.iter().filter(|n| **n == name).count(), 1, "{name} in {names:?}");
+    }
+}
+
+/// A callout that opens another view is named for that view, whatever its own number.
+#[test]
+fn a_copy_of_what_opens_another_view_keeps_that_views_name() {
+    let mut s = Session::new();
+    let eave = run(&mut s, "drafting_view", json!({"name": "D-01 Eave"}))["id"].clone();
+    let callout = run(&mut s, "detail_view", json!({"parent": 100000, "region": [[0, 0], [500, 500]], "drafting": eave}))["id"].clone();
+    let copy = run(&mut s, "copy", json!({"ids": [callout], "by": [0, 900]}))["ids"][0].as_u64().unwrap();
+    let of = |id: u64| match s.model.elements.get(id) {
+        Some(Element::DetailView(v)) => (v.number.clone(), v.name.clone()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(of(callout.as_u64().unwrap()), ("D-01".to_string(), "D-01 Eave".to_string()));
+    assert_eq!(of(copy), ("D-02".to_string(), "D-01 Eave".to_string()));
+}
+
+#[test]
 fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
     let mut s = Session::new();
     let ids = house(&mut s);
@@ -1677,7 +1751,7 @@ fn calculated_fields_work_out_formulas_over_the_rows_other_fields() {
         (json!([{"name": "Area", "formula": "1"}]), "call it something else"),
         (json!([{"name": "X", "formula": "(1 + Area"}]), "isn't closed"),
         (json!([{"name": "X", "formula": "sqrt(Area, 2)"}]), "sqrt"),
-        (json!([{"name": "X", "formula": "Area", "kind": "text"}]), "number"),
+        (json!([{"name": "X", "formula": "Name", "kind": "number"}]), "comes to text"),
         (json!(["Colour"]), "Colour"),
         (json!(["Name", "Name"]), "twice"),
         (json!([{"name": "Name", "total": true}]), "total"),
@@ -3204,6 +3278,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     ];
     let mut base = Session::new();
     house(&mut base);
+    // Its elements cut each other by material, so whatever a command makes is cut, and cuts.
+    base.execute("material_priorities", &json!({"on": true})).unwrap();
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000}));
     // Another, lofted, which is 8.
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000, "lean": [1500, 500]}));
@@ -3212,6 +3288,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     let (detailing, mut targeted) = crate::detail_tests::sweep_payloads(&mut base);
     // A shared parameters file's actions, on files of the sweep's own (`shared_parameter_tests::sweep_payloads`).
     targeted.extend(crate::shared_parameter_tests::sweep_payloads());
+    targeted.extend(crate::type_catalog_tests::sweep_payloads());
     targeted.extend([
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
@@ -3321,6 +3398,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
     targeted.extend(crate::soffit_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::rehost_component_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -3742,6 +3820,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path: made
     // after the sweep of every command, which drawing it after each would slow by a sixth.
     targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
+    // A building from OpenStreetMap, and the payloads that make its floor plans.
+    targeted.extend(crate::osm_plans_tests::sweep_payloads(&mut base));
     // A shaped toposolid, last too, and the payloads aimed at it: its contours, its shape and its pattern frame.
     let ground = base
         .execute(
@@ -7624,6 +7704,32 @@ fn a_levels_plane_in_3d_hides_its_near_edges_until_selected_and_names_itself_on_
     assert!(lettered > 10, "{lettered}");
 }
 
+#[test]
+fn a_levels_head_in_3d_is_a_size_in_the_model_and_keeps_it_as_the_view_zooms() {
+    use crate::view3d::{AZIMUTH, ELEVATION, Scene};
+    let mut s = Session::new();
+    house(&mut s);
+    let scene = Scene::new(&s.model);
+    let cam = scene.fit(AZIMUTH, ELEVATION, 1600, 1000);
+    let heads = scene.level_heads(&cam);
+    assert!(!heads.is_empty());
+    // Zoomed in eight times and out eight times, each head stands where it stood, as big as it was: a plan's head is
+    // a size on paper, a 3D view's is one in the model.
+    for zoom in [8.0, 0.125] {
+        let zoomed = crate::view3d::Camera { scale: cam.scale * zoom, ..cam };
+        for (a, b) in heads.iter().zip(scene.level_heads(&zoomed)) {
+            assert_eq!(a.level, b.level);
+            for (p, q) in a.corners.iter().zip(b.corners) {
+                assert!((0..3).all(|i| (p[i] - q[i]).abs() < 1e-6), "zoomed {zoom}x: {:?} became {:?}", a.corners, b.corners);
+            }
+        }
+    }
+    // Fitted, the lettering is still about as tall as a plan's name on screen: neither a speck nor a banner.
+    let head = &heads[0];
+    let tall = cam.project(head.corners[0]).1 - cam.project(head.corners[3]).1;
+    assert!((5.0..60.0).contains(&tall), "{tall} px");
+}
+
 /// `v` as a file from before GUIDs: no `format`, elements numbered from 1, what points at one holding its number.
 fn before_guids(v: &Value) -> Value {
     fn walk(v: &mut Value, old: &std::collections::HashMap<String, u64>) {
@@ -7796,7 +7902,37 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 43 is schedules standing in blocks that go on on other sheets.
     // 44 is dormer cuts, an element older versions do not know.
     // 45 is ellipses and splines in families.
-    assert_eq!(FORMAT, 45);
+    // 46 steel pan stairs, a stair type's contrast strips, the stair schedule, and dimensions to a stair's lines that count its steps.
+    // 47 a dimension's witness lines' own gaps.
+    // 48 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
+    // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
+    // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
+    // 51 what a rail is for and its brackets.
+    // 52 text notes' lists, columns, spacing and notes that carry on, a text type's all capitals, and the project's own dictionary.
+    // 53 rails running on past a stair's end, and a railing up the middle of a flight.
+    // 54 a railing on one storey of a stair, and round its well and the opening at the top.
+    // 55 railing panels of welded wire.
+    // 56 the building code's guards, and more of its handrails' rules.
+    // 57 a dimension to a part of a family.
+    // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
+    // 59 whether a narrow number moves outside, on the dimension type.
+    // 60 is revision systems, of which one is current, and a sheet list's Revision Register.
+    // 61 the parameters every project has from the start named before one has a value: Manufacturer, Fire Rating, a room's Department.
+    // 62 is a schedule's fields of what its elements belong to, and formulas of text.
+    // 63 is schedules' filters of several values and against a field, and schedules of chosen elements.
+    // 64 is schedules of views, annotation symbols and materials.
+    // 65 is a schedule's phase and design options, linked elements, and a schedule within another.
+    // 66 is styles of a schedule's single rows, columns and cells, and styles schedules follow.
+    // 67 is a schedule's headings at its left or right.
+    // 68 is a schedule without its title or headings, or fitted to a width, on one sheet.
+    // 69 more than one kind of post in a railing type.
+    // 70 is reference sections, and a section head's sheet and number there.
+    // 71 a text type's opaque background.
+    // 72 lets a nested family's voids cut its direct host.
+    // 73 adds wall compositions by phase.
+    // 74 is finish layers on columns and beams by side and phase.
+    // 75 is compositions of ceilings by phase.
+    assert_eq!(FORMAT, 75);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -9247,4 +9383,17 @@ fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
     run(&mut t, "open", json!({"path": path}));
     assert_eq!(run(&mut t, "inspect", json!({}))["language"], "uk");
     let _ = std::fs::remove_file(path);
+}
+
+/// The views on sheets are measured, to stay still, only in a model that passes its check: a wall whose base is raised past its top
+/// is refused by name, never measured (nothing after a command's own run catches a panic).
+#[test]
+fn a_view_on_a_sheet_is_measured_only_in_a_model_that_passes() {
+    let mut s = Session::new();
+    let wall = json!({"points": [[0, 0], [8000, 0]], "height": 3000, "top_level": "Level 2"});
+    let w = s.execute("wall", &wall).unwrap()["ids"][0].clone();
+    s.execute("sheet", &json!({"number": "A1", "name": "Sheet", "title_block": "none"})).unwrap();
+    s.execute("place", &json!({"sheet": "A1", "view": "Level 1", "scale": 100, "at": [200, 150]})).unwrap();
+    let e = s.execute("modify", &json!({"id": w, "top_offset": -2999, "base_offset": 1e9})).unwrap_err();
+    assert!(e.contains("must be above its base"), "{e}");
 }

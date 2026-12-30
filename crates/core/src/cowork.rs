@@ -120,12 +120,13 @@ struct Changes {
 
 settings!(
     [
-        format, name, uid, units, decimals, language, room_area, room_area_default, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, schedule_styles, phases, phase_filters,
+        format, name, uid, units, decimals, language, room_area, room_area_default, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, schedule_styles, schedule_style, phases, phase_filters,
         phase_overrides, option_sets, line_weights, standard, codes, object_styles, subcategories, line_patterns, line_styles, fill_patterns,
         region_types, area_sets, area_types, text_types, viewport_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
-        title_values, reinforcement, key_tables, print_sets, publish_sets, browser, browser_schemes, starting_view, plant_databases, voltages, distribution_systems, wire_types, georeference,
+        title_values, reinforcement, key_tables, print_sets, publish_sets, browser, browser_schemes, starting_view, spelling_words, plant_databases, voltages, distribution_systems, wire_types, georeference,
         spatial_guids, pinned, demand_factors, routing_settings, coordinates, library, signs, rounding, display, standards, adopt_dimension_types,
-        spot_elevation_types, level_types, tag_types, tag_defaults, section_types, elevation_types, revisions, revision_numberings, cloud_arc, revisions_by_sheet,
+        spot_elevation_types, level_types, tag_types, tag_defaults, section_types, elevation_types, revisions, revision_numberings, revision_systems, revision_system, cloud_arc, revisions_by_sheet,
+        material_priorities,
     ],
     heavy [images, pdfs, clouds, cads, families, schedule_snapshots],
     not [next_id, building_code, stair_rules, building_codes, elements, loaded, derived, code_cache]
@@ -236,6 +237,20 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
         return Ok(Delta::Elements { next_id: after.next_id, put, gone });
     }
     Ok(Delta::Settings { next_id: after.next_id, put, gone, settings, links, entries, dropped })
+}
+
+/// The elements `delta` brings to `before` that someone worked on: not the viewports it only moves along, for what they show to
+/// stay still on the paper as the views change. Those are nobody's edit, to light for the others or to hold for a moment. One
+/// moved with nothing else changed was moved by hand.
+pub fn worked_on(before: &Model, delta: &Delta) -> Vec<Id> {
+    let (put, more) = match delta {
+        Delta::Elements { put, gone, .. } => (put, !gone.is_empty()),
+        Delta::Settings { put, .. } => (put, true),
+        Delta::Whole { .. } => return Vec::new(),
+    };
+    let along = |p: &&Put| before.elements.get(p.id).is_some_and(|was| crate::revisions::stands_elsewhere(was, &p.element));
+    let by_hand = !more && put.iter().all(|p| along(&p));
+    put.iter().filter(|p| by_hand || !along(p)).map(|p| p.id).collect()
 }
 
 /// Each element of `ids` as `after` has it, and each gone.

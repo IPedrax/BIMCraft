@@ -682,6 +682,10 @@ pub(super) struct Tile3d {
 
 #[cfg(test)]
 impl FamilyEditor {
+    pub(crate) fn view_model(&self) -> Option<&Model> {
+        Some(&self.views.cache.as_ref()?.staged.model)
+    }
+
     /// The view shown's pixels, as its drawing paints over its picture: what a test reads where the painted vectors are.
     pub(crate) fn view_pixels(&self) -> Option<ColorImage> {
         let c = self.views.cache.as_ref()?;
@@ -922,7 +926,7 @@ impl FamilyEditor {
 
     /// Plane `g` of the family's own taken away; refused, saying why, while a form or a line is drawn on it or for a datum.
     pub(crate) fn delete_plane(&mut self, g: Guid) -> Result<(), String> {
-        let f = self.family()?;
+        let mut f = self.family()?;
         if self.planes.iter().any(|p| p.guid == g && p.datum()) {
             return Err(t("a datum stays: it can't be deleted").to_string());
         }
@@ -937,7 +941,8 @@ impl FamilyEditor {
             return Err(tf("the plane can't go while {} is drawn on it", &[&on.join(", ")]));
         }
         self.planes.retain(|p| p.guid != g);
-        self.forget_reference(g);
+        f.forget_reference(g);
+        self.dimensions = f.dimensions;
         self.selection.forget(Picked::Plane(g));
         Ok(())
     }
@@ -987,18 +992,18 @@ impl FamilyEditor {
             }
         }
         let mut extra: Vec<(String, Family, Override)> = Vec::new();
-        if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i]) {
+        if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i])? {
             extra.push((format!("{} {GHOST}", self.name.trim()), super::placeable(g), Override { halftone: true, ..Default::default() }));
         }
         // What is drawn where no item of its array stands, but for a form being sketched again.
         if !self.document.preview_visibility
-            && let Some(g) = super::lit3d::drawn_apart(&shown, &values, extra.len() as u64 + 1)
+            && let Some(g) = super::lit3d::drawn_apart(&shown, &values, extra.len() as u64 + 1)?
         {
             let halftone = Override { halftone: true, ..Default::default() };
             extra.push((format!("{} (drawn)", self.name.trim()), super::placeable(g), halftone));
         }
         for (i, o) in &apart {
-            if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i) {
+            if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i)? {
                 extra.push((format!("{} (form {})", self.name.trim(), i + 1), super::placeable(g), o.clone()));
             }
         }
@@ -4107,10 +4112,14 @@ impl FamilyEditor {
     pub(super) fn zoom_and_pan(&mut self, ui: &Ui, response: &egui::Response, which: Which, view: View) {
         let mut frame = self.views.frames.get(&which).copied().unwrap_or((1.0, (0.0, 0.0)));
         let before = frame;
+        let mut slid = egui::Vec2::ZERO;
         if response.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                frame.0 = (frame.0 * f64::from(scroll * 0.003).exp()).clamp(0.05, 50.0);
+            crate::scrolling::over(ui.ctx());
+            let scroll;
+            (slid, scroll) = crate::scrolling::read(ui);
+            let factor = f64::from(scroll * 0.003).exp() * f64::from(ui.input(|i| i.zoom_delta()));
+            if factor.is_finite() && factor != 1.0 {
+                frame.0 = (frame.0 * factor).clamp(0.05, 50.0);
                 // The view's middle moves by what keeps the point under the pointer where it is. The drawing is the pane's size only
                 // up to a cap, so its middle is asked of the view, not of the pane.
                 if let (Some(p), Some(pane)) = (response.hover_pos(), self.views.pane) {
@@ -4120,8 +4129,9 @@ impl FamilyEditor {
                 }
             }
         }
-        if response.dragged_by(PointerButton::Middle) {
-            let d = response.drag_delta();
+        let dragged = if response.dragged_by(PointerButton::Middle) { response.drag_delta() } else { egui::Vec2::ZERO };
+        let d = dragged + slid;
+        if d != egui::Vec2::ZERO {
             frame.1 = (frame.1.0 - f64::from(d.x) / view.scale, frame.1.1 + f64::from(d.y) / view.scale);
         }
         if frame != before {
@@ -4158,24 +4168,19 @@ fn apart_family(
     values: &BTreeMap<String, bimcraft_core::family::Val>,
     salt: u64,
     on: impl Fn(usize) -> bool,
-) -> Option<Family> {
+) -> Result<Option<Family>, String> {
     if !f.forms.iter().enumerate().any(|(i, form)| !form.void && on(i)) {
-        return None;
+        return Ok(None);
     }
     let mut g = f.clone();
     if g.category.hosted() {
-        let wall = match values.get(bimcraft_core::family::WALL) {
-            Some(bimcraft_core::family::Val::Number(t)) => *t,
-            _ => bimcraft_core::family::DEFAULT_WALL,
-        };
-        let p = serde_json::from_value(json!({"name": bimcraft_core::family::WALL, "value": wall})).ok()?;
-        g.parameters.push(p);
-        g.category = Category::Generic;
-        g.operation = None;
+        super::lit3d::generic(&mut g, values)?;
     }
-    // Its symbols and nested instances are the family's, drawn as it draws them.
+    // The family draws the symbols and nested parts. Its direct cutters still shape these host forms.
     g.symbols.clear();
-    g.nested_instances.clear();
+    if !g.keep_nested_cutters() {
+        g.nested_instances.clear();
+    }
     g.prune_groups();
     // Rekey before applying the scratch flags, which are excluded from serialization.
     super::lit3d::rekey(&mut g, salt);
@@ -4185,7 +4190,7 @@ fn apart_family(
             form.visibility = None;
         }
     }
-    Some(g)
+    Ok(Some(g))
 }
 
 /// What the ghost family is called beside the family in a view's scratch model.

@@ -40,6 +40,19 @@ fn click_on(h: &mut Harness<BimApp>, id: Id, x: f64, z: f64) {
     click_at(h, at);
 }
 
+/// The tool pointed at `q` by a level view looking north, where a snap's pixels are 50 mm: the walls `under` the pointer, those `shown`.
+fn aim_north(h: &mut Harness<BimApp>, m: &Model, q: [f64; 3], under: &dyn Fn(Id) -> bool, shown: &dyn Fn(Id) -> bool) {
+    use crate::orbit::by_camera::{Aim, On};
+    use bimcraft_core::view3d::{Camera, Clip};
+    let scale = crate::canvas::SNAP / 50.0;
+    let cam = Camera { azimuth: -90.0, elevation: 0.0, scale, target: q, width: 800, height: 600, lens: None, oblique: None };
+    let all = (f64::NEG_INFINITY, f64::INFINITY);
+    let clip = Clip { near: f64::INFINITY, far: None, x: all, y: all };
+    let on = On::wall_on_ray(m, [q[0], q[1] - 500.0, q[2]], q, under);
+    let aim = Aim { model: m, view: None, sight: (cam, clip).into(), at: Some((400.0, 300.0)), on, shown };
+    h.state_mut().camera_hover(&aim);
+}
+
 fn reveals(h: &Harness<BimApp>, id: Id) -> Vec<WallReveal> {
     h.state().session.model.wall(id).unwrap().reveals.clone()
 }
@@ -74,7 +87,7 @@ fn a_run_goes_on_at_the_last_height_and_on_a_wall_that_has_that_groove_at_the_cu
     click(&mut h, first);
     assert_eq!(reveals(&h, front).len(), 1);
     let said = h.state().status.text.clone();
-    assert!(said.starts_with(&format!("Wall {front} can't take the groove there")) && !said.contains("wall_reveal"), "{said}");
+    assert!(said.starts_with("This wall already has this reveal at") && !h.state().status.error, "{said}");
     // Elsewhere on that wall the next is at the cursor, with no Restart.
     click(&mut h, 2000.0);
     let cut = reveals(&h, front);
@@ -83,7 +96,7 @@ fn a_run_goes_on_at_the_last_height_and_on_a_wall_that_has_that_groove_at_the_cu
     // A wall without it takes the last one's height, wherever the pointer is.
     let q = on_face(&h, back, 4000.0, 2700.0);
     let model = std::sync::Arc::clone(&h.state().session.model);
-    h.state_mut().reveal_hover_ray(&model, Some(([q[0], q[1] - 500.0, q[2]], q)), 50.0, &|w| w == back, &|_| true);
+    aim_north(&mut h, &model, q, &|w| w == back, &|_| true);
     let aim = h.state().reveal.aim.as_ref().unwrap();
     assert!((aim.params["height"].as_f64().unwrap() - cut[1].height).abs() < 1e-6, "{}", aim.params);
 }
@@ -97,8 +110,7 @@ fn a_new_run_snaps_to_another_walls_groove_within_reach() {
     let model = std::sync::Arc::clone(&h.state().session.model);
     let mut aimed = |model: &Model, z: f64, seen: bool| {
         let q = on_face(&h, front, 4000.0, z);
-        let ray = Some(([q[0], q[1] - 500.0, q[2]], q));
-        h.state_mut().reveal_hover_ray(model, ray, 50.0, &|w| w == front, &|w| seen || w != back);
+        aim_north(&mut h, model, q, &|w| w == front, &|w| seen || w != back);
         (h.state().reveal.aim.as_ref().unwrap().params["height"].as_f64().unwrap(), h.state().reveal_level())
     };
     let (z, level) = aimed(&model, 1300.0, true);
@@ -123,7 +135,7 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     h.state_mut().set_tool(Tool::WallReveal);
     h.run();
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("open one and click a wall"), "{}", said.text);
+    assert!(!said.error && said.text.contains("Open one to go on"), "{}", said.text);
     press(&mut h, "Default 3D View");
     assert_eq!((h.state().tool.clone(), h.state().status.text.as_str()), (Tool::WallReveal, ""));
     click_on(&mut h, front, 4000.0, 1200.0);
@@ -131,7 +143,7 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     // Back in the plan it says so again.
     let plan = h.state().views.iter().copied().find(|s| matches!(s, Sheet::Plan(_))).unwrap();
     h.state_mut().open_sheet(plan);
-    assert!(h.state().status.text.contains("open one and click a wall"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("Open one to go on"), "{}", h.state().status.text);
 }
 
 #[test]

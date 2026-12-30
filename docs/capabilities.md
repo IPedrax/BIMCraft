@@ -50,14 +50,14 @@ How do I place and move adaptive components by their points?
 
 How do I draw walls, doors and windows, join them, and run sweeps and reveals along a wall?
 
-- Commands: `wall`, `door`, `window`, `flip`, `pick_new_host`, `wall_length`, `cut_geometry`, `uncut_geometry`, `join_geometry`, `switch_join_order`, `unjoin_geometry`, `wall_sweep`, `wall_sweep_set`, `wall_sweep_extent`, `wall_sweep_returns`, `wall_sweep_remove`, `wall_reveal`, `wall_reveal_set`, `wall_reveal_remove`
+- Commands: `wall`, `door`, `window`, `flip`, `pick_new_host`, `wall_length`, `cut_geometry`, `uncut_geometry`, `join_geometry`, `switch_join_order`, `unjoin_geometry`, `wall_sweep`, `wall_sweep_set`, `wall_sweep_extent`, `wall_sweep_returns`, `wall_sweep_remove`, `wall_reveal`, `wall_reveal_set`, `wall_reveal_remove`, `wall_composition`
 - Docs: `docs/areas/levels-walls-roofs.md`, `docs/areas/families.md`
 
 ## floors-and-ceilings
 
 How do I make floors, ceilings and shafts from a boundary or a sketch, and change their outline?
 
-- Commands: `floor`, `floor_composition`, `ceiling`, `sketch`, `shaft`, `close_shaft`, `edit_boundary`, `room_finish`
+- Commands: `floor`, `floor_composition`, `ceiling`, `ceiling_composition`, `sketch`, `shaft`, `close_shaft`, `edit_boundary`, `room_finish`
 - Docs: `docs/areas/levels-walls-roofs.md`
 
 ## roofs
@@ -71,7 +71,7 @@ How do I make a roof with its soffits, fascias, gutters and dormers?
 
 How do I make stairs, ramps and railings, and check a stair against the building code?
 
-- Commands: `stair`, `stair_sketch`, `stair_opening`, `stair_solve`, `stair_check`, `stair_storeys`, `stair_display`, `ramp`, `railing`, `railing_hosts`, `railing_part`
+- Commands: `stair`, `stair_sketch`, `stair_opening`, `stair_solve`, `stair_check`, `stair_dimensions`, `guard_check`, `stair_storeys`, `stair_numbers`, `stair_display`, `ramp`, `railing`, `railing_hosts`, `railing_junction`, `railing_part`
 - Docs: `docs/areas/levels-walls-roofs.md`, `docs/areas/building-codes.md`
 
 ## levels-and-grids
@@ -120,14 +120,14 @@ How do I place plants, hedges and planting areas from a plant database?
 
 How do I bring in OpenStreetMap's buildings, elevation data or a LandXML survey?
 
-- Commands: `fetch_osm`, `import_osm`, `building_shell`, `fetch_elevation`, `landxml_import`, `landxml_info`, `landxml_export`, `georeference`
+- Commands: `fetch_osm`, `import_osm`, `building_shell`, `osm_floor_plans`, `fetch_elevation`, `landxml_import`, `landxml_info`, `landxml_export`, `georeference`
 - Docs: `docs/areas/osm-import.md`, `docs/areas/geofetch.md`, `docs/areas/landxml.md`
 
 ## structure
 
 How do I model columns, beams, footings and framing?
 
-- Commands: `column`, `structural_column`, `beam`, `footing`, `strip_footing`, `frame`, `framing`, `framing_system`, `framing_members`, `framing_member`, `unframe`, `timber_framing`, `column_schedule`, `load_points`
+- Commands: `column`, `structural_column`, `beam`, `member_composition`, `footing`, `strip_footing`, `frame`, `framing`, `framing_system`, `framing_members`, `framing_member`, `unframe`, `timber_framing`, `column_schedule`, `load_points`
 - Docs: `docs/areas/structure-and-mep.md`
 
 ## reinforcement
@@ -176,7 +176,7 @@ How do I choose the building codes a project follows, read their rules and check
 
 How do I load, make and place families, by hand or by code?
 
-- Commands: `family`, `family_library`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`, `component_boundary`, `component_grid`
+- Commands: `family`, `family_library`, `type_catalog`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`, `component_boundary`, `component_grid`
 - Docs: `docs/areas/families.md`, `docs/areas/family-library.md`, `docs/areas/starter-library.md`, `docs/areas/model-by-code.md`
 
 ## types-and-names
@@ -190,8 +190,8 @@ How do I change, rename, delete or purge types, and find what uses one?
 
 How do I set materials, colours and paint?
 
-- Commands: `material`, `standard_color`, `paint`
-- Docs: `docs/areas/materials.md`
+- Commands: `material`, `material_priorities`, `materials_used`, `standard_color`, `paint`
+- Docs: `docs/areas/materials.md`, `docs/areas/material-priorities.md`
 
 ## parameters
 
@@ -211,7 +211,7 @@ How do I classify elements by a table such as a national one?
 
 How do I make schedules, takeoffs and key tables, edit their cells and exchange them with a spreadsheet?
 
-- Commands: `schedule`, `schedule_edit`, `schedule_export`, `schedule_import`, `schedule_check`, `schedule_snapshot`, `schedule_compare`, `takeoff`, `quantities`, `refresh_takeoff`, `key_table`, `key_table_import`, `key_table_export`, `table`, `graphic_schedule`, `legend`, `graphic_legend`, `note_block`, `refresh_table`
+- Commands: `schedule`, `schedule_edit`, `schedule_export`, `schedule_import`, `schedule_check`, `schedule_snapshot`, `schedule_compare`, `takeoff`, `quantities`, `refresh_takeoff`, `key_table`, `schedule_style`, `key_table_import`, `key_table_export`, `table`, `graphic_schedule`, `legend`, `graphic_legend`, `note_block`, `refresh_table`
 - Docs: `docs/areas/schedules.md`, `docs/areas/quantities.md`
 
 ## tags-and-keynotes
@@ -232,7 +232,7 @@ How do I dimension a drawing, hold a dimension and note heights, slopes and coor
 
 How do I write text and draw detail lines, filled regions and patterns?
 
-- Commands: `text`, `text_type`, `detail_line`, `line_style`, `line_pattern`, `make_line_pattern`, `linework`, `convert_lines`, `convert_spline`, `join_polyline`, `explode`, `filled_region`, `filled_region_type`, `fill_pattern`, `make_fill_pattern`, `align_pattern`, `rotate_pattern`, `move_pattern`, `import_fill_patterns`, `export_fill_patterns`
+- Commands: `text`, `text_type`, `find_replace`, `check_spelling`, `spelling_words`, `detail_line`, `line_style`, `line_pattern`, `make_line_pattern`, `linework`, `convert_lines`, `convert_spline`, `join_polyline`, `explode`, `filled_region`, `filled_region_type`, `fill_pattern`, `make_fill_pattern`, `align_pattern`, `rotate_pattern`, `move_pattern`, `import_fill_patterns`, `export_fill_patterns`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/detail-items.md`
 
 ## views
@@ -246,7 +246,7 @@ How do I make sections, elevations, callouts and 3D views, and set what they sho
 
 How do I lay out sheets with their title blocks, views and revisions?
 
-- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_settings`, `print_set`
+- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_system`, `revision_settings`, `print_set`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/revisions.md`
 
 ## browser

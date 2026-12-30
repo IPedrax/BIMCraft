@@ -1,6 +1,8 @@
 //! FE-16: what cuts what among a family's forms beyond the list's order (`family/cutting.rs`): `cut_by`, `uncut_by` and
 //! `joined_by`, how they build, what refuses them, and how removing and copying forms treat them.
 
+mod nested_cut_host;
+
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -87,6 +89,134 @@ fn loading_the_same_definition_twice_keeps_each_familys_cutter_relationships() {
 
 const WHOLE: f64 = 1e8;
 const HOLED: f64 = 1e8 - 200.0 * 200.0 * 100.0;
+
+fn nested_cutter() -> Value {
+    json!({"types": {"A": {}}, "forms": [slab(SLAB)],
+        "nested": [{"name": "Cutter", "family": {"types": {"V": {}}, "forms": [hole(HOLE)]}}],
+        "nested_instances": [{"guid": gs(4), "family": "Cutter", "type": "V"}]})
+}
+
+#[test]
+fn nested_cut_host_does_not_spend_projection_budget_after_the_first_cut_consumes_the_host() {
+    let build = |x: i32, work| {
+        let mut raw = nested_cutter();
+        raw["nested"][0]["cut_host"] = json!(true);
+        let mut tools = vec![json!({"void":true, "profile":[[-10,-10],[1010,-10],[1010,1010],[-10,1010]], "from":-10, "to":110})];
+        for i in 0..8 {
+            let left = x + i * 20;
+            tools.push(json!({"void":true, "profile":[[left,100],[left+10,100],[left+10,110],[left,110]], "from":-10, "to":110}));
+        }
+        raw["nested"][0]["family"]["forms"] = json!(tools);
+        let host: Family = serde_json::from_value(raw).unwrap();
+        let values = host.values("A", &BTreeMap::new()).unwrap();
+        let mut cuts = crate::csg::Meter::poor(work);
+        let pieces = host.build_with_nested(&values, &mut Default::default(), &mut cuts, &mut Default::default()).unwrap();
+        assert!(pieces.is_empty(), "the enclosing tool removes the whole host");
+        work - cuts.left()
+    };
+    // Moving the eight later tools inside the original footprint cannot cost more once the host is gone.
+    let budget = build(2000, 100_000);
+    assert!(budget > 0);
+    let spent = build(100, budget);
+    assert_eq!(spent, budget, "tools after the enclosing cut must cost the same inside and outside the original bounds");
+    println!("one enclosing cut plus eight later tools: {budget} work units with outside tools, {spent} with inside tools");
+}
+
+#[test]
+fn nested_cut_host_invalid_nest_names_the_load_and_entry_edit_forms() {
+    let mut s = session(vec![slab(SLAB)]);
+    let error = s.execute("family", &json!({"name": "F", "nest": true})).unwrap_err();
+    let forms = "{path | definition, name?, overwrite?, shared_nested?, cut_host?} or {name, cut_host}";
+    assert!(crate::engine::find("family").unwrap().params.contains(forms));
+    assert!(error.contains(forms), "{error}");
+}
+
+#[test]
+fn nested_cut_host_dry_run_reports_each_switch_without_editing_the_entry() {
+    let mut raw = nested_cutter();
+    raw["forms"][0].as_object_mut().unwrap().remove("material");
+    let mut s = Session::new();
+    s.execute("family", &json!({"name": "Host", "definition": raw})).unwrap();
+    for (before, after) in [(false, true), (true, false)] {
+        let preview = |s: &mut Session, value| {
+            s.execute("family", &json!({"name": "Host", "nest": {"name": "Cutter", "cut_host": value}, "dry_run": true})).unwrap()
+        };
+        let reply = preview(&mut s, after);
+        let changed = &reply["changes"]["nested"];
+        assert_eq!(changed["loaded"], json!([]));
+        assert_eq!(changed["deleted"], json!([]));
+        assert_eq!(changed["cut_host"], json!([{"name": "Cutter", "from": before, "to": after}]));
+        assert_eq!(preview(&mut s, before)["changes"]["nested"]["cut_host"], json!([]));
+        assert_eq!(s.model.families["Host"].nested[0].cut_host, before);
+        s.execute("family", &json!({"name": "Host", "nest": {"name": "Cutter", "cut_host": after}})).unwrap();
+    }
+}
+
+#[test]
+fn nested_cut_host_round_trips_only_when_enabled() {
+    let mut raw = nested_cutter();
+    let legacy: Family = serde_json::from_value(raw.clone()).unwrap();
+    assert_eq!(volumes(&legacy), [WHOLE]);
+    assert!(serde_json::to_value(&legacy).unwrap()["nested"][0].get("cut_host").is_none());
+    for enabled in [false, true] {
+        raw["nested"][0]["cut_host"] = json!(enabled);
+        let f: Family = serde_json::from_value(raw.clone()).unwrap();
+        let saved = serde_json::to_value(&f).unwrap();
+        assert_eq!(saved["nested"][0].get("cut_host").and_then(Value::as_bool), enabled.then_some(true));
+        assert_eq!(serde_json::from_value::<Family>(saved).unwrap(), f);
+    }
+}
+
+#[test]
+fn nested_cut_host_keeps_the_host_whole_when_upgrading_a_format_58_project() {
+    use crate::model::{FORMAT, Model};
+
+    let mut raw = nested_cutter();
+    raw["forms"][0].as_object_mut().unwrap().remove("material");
+    let mut s = Session::new();
+    s.execute("family", &json!({"name": "Host", "definition": raw})).unwrap();
+    let mut old: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    old["format"] = json!(58);
+    let (opened, left_out) = Model::read(&old.to_string()).unwrap();
+    assert!(left_out.is_empty());
+    assert_eq!(opened.format, FORMAT);
+    assert!(!opened.families["Host"].nested[0].cut_host);
+    assert_eq!(volumes(&opened.families["Host"]), [WHOLE]);
+    old["format"] = json!(FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&opened.to_json().unwrap()).unwrap(), old);
+}
+
+#[test]
+fn nested_cut_host_saves_the_opening_in_a_format_a_reader_through_58_will_refuse() {
+    use crate::model::{FORMAT, Model};
+
+    let mut raw = nested_cutter();
+    raw["forms"][0].as_object_mut().unwrap().remove("material");
+    let mut s = Session::new();
+    s.execute("family", &json!({"name": "Host", "definition": raw})).unwrap();
+    s.execute("family", &json!({"name": "Host", "nest": {"name": "Cutter", "cut_host": true}})).unwrap();
+    let saved = s.model.to_json().unwrap();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(file["format"], FORMAT);
+    assert!(file["format"].as_u64().unwrap() > 58);
+    let (opened, left_out) = Model::read(&saved).unwrap();
+    assert!(left_out.is_empty());
+    assert!(opened.families["Host"].nested[0].cut_host);
+    assert_eq!(volumes(&opened.families["Host"]), [HOLED]);
+}
+
+#[test]
+fn nested_cut_host_subtracts_only_visible_host_cutting_voids() {
+    let mut raw = nested_cutter();
+    raw["nested"][0]["cut_host"] = json!(true);
+    for (cuts, visible, expected) in [("both", 1, HOLED), ("host", 1, HOLED), ("forms", 1, WHOLE), ("host", 0, WHOLE)] {
+        raw["nested"][0]["family"]["forms"][0]["cuts"] = json!(cuts);
+        raw["nested_instances"][0]["visible"] = json!(visible);
+        let f: Family = serde_json::from_value(raw.clone()).unwrap();
+        f.check(&|_| true).unwrap();
+        assert_eq!(volumes(&f), [expected], "nested void mode {cuts}, instance visibility {visible}");
+    }
+}
 
 #[test]
 fn a_void_listed_before_a_solid_cuts_it_only_through_cut_by() {

@@ -82,6 +82,8 @@ pub struct Drawing {
     pub detail: Shape,
     pub sketch: Shape,
     pub wall: Shape,
+    /// What the Reference Plane tool does with a click: Line, its two ends, or Pick Lines, along the line under it.
+    pub datum: Shape,
     pub sides: String,
     pub radius_on: bool,
     pub radius: String,
@@ -108,6 +110,9 @@ pub struct Drawing {
     /// The Callout tool's reference: on, its mark opens `detail_target`, a drafting view, and makes no view of its own.
     pub detail_reference: bool,
     pub detail_target: String,
+    /// The Section tool's reference: on, the line drawn is a mark that opens section `section_target`, and no view of its own.
+    pub section_reference: bool,
+    pub section_target: Option<Id>,
     /// While sketching, Trim/Extend's first line (or boundary) picked, and where.
     pub trim: Option<(usize, P2)>,
     /// Align's reference owner: a model element or a line of the active sketch.
@@ -138,6 +143,7 @@ impl Default for Drawing {
             detail: Shape::Line,
             sketch: Shape::Line,
             wall: Shape::Line,
+            datum: Shape::Line,
             sides: "6".into(),
             radius_on: false,
             radius: "1000".into(),
@@ -160,6 +166,8 @@ impl Default for Drawing {
             detail_number: String::new(),
             detail_reference: false,
             detail_target: String::new(),
+            section_reference: false,
+            section_target: None,
             centre_mark: false,
             field: 0,
             other: String::new(),
@@ -308,6 +316,8 @@ impl BimApp {
             Some(Target::Detail) => self.drawing.detail,
             Some(Target::Sketch) => self.drawing.sketch,
             Some(Target::Wall) => self.drawing.wall,
+            // A reference plane is no chain of points: its tool keeps its two clicks, and picks a line when asked.
+            None if self.datum_tool() => self.drawing.datum,
             None => Shape::Line,
         }
     }
@@ -569,6 +579,58 @@ impl BimApp {
         if small_button(ui, Icon::PickRoofEdges, "Pick Roof Edges", roofs, tip).clicked() {
             self.leave_walls_outline();
             self.tool = Tool::SketchPickRoof;
+        }
+    }
+
+    /// Whether the tool in hand lays one straight line in plan, by two clicks or along a line picked: a reference plane, a grid,
+    /// a room separation line. Each has [`Self::datum_panel`] on its green tab.
+    pub(crate) fn datum_tool(&self) -> bool {
+        matches!(self.tool, Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_))
+    }
+
+    /// The Draw panel of a reference plane, a grid or a room separation line, after the Modify tab's own panels: a line by
+    /// its two ends, or along one picked, beside it by Offset. Each is straight, so no other shape is offered.
+    pub(crate) fn datum_panel(&mut self, ui: &mut Ui) {
+        // Kept whole while the tab makes room: it is what the tool came for, and the Modify tab's own panels fold first.
+        crate::ribbon::kept(ui, msg!("Draw"), |ui| {
+            for (s, tip) in [
+                (Shape::Line, msg!("Line: click the line's two ends")),
+                (Shape::PickLines, msg!("Pick Lines: click a straight line, a wall or a grid to run along it (beside it, with Offset)")),
+            ] {
+                if crate::big_button(ui, icon(s), s.label(), self.drawing.datum == s, tip).clicked() {
+                    self.drawing.datum = s;
+                    // A line half drawn is let go.
+                    if let Tool::ReferencePlane(start) | Tool::Grid(start) | Tool::RoomSeparator(start) = &mut self.tool {
+                        *start = None;
+                    }
+                    self.clear_typed();
+                }
+            }
+            // On the ribbon the offset stands with what it belongs to; the Tools palette's rows leave it to the Options Bar.
+            if !crate::ribbon::in_palette() {
+                self.datum_offset(ui);
+            }
+        });
+    }
+
+    /// Pick Lines' Offset for [`Self::datum_tool`]'s line: how far beside the picked line it runs, on the side clicked.
+    pub(crate) fn datum_offset(&mut self, ui: &mut Ui) {
+        if self.drawing.datum != Shape::PickLines {
+            return;
+        }
+        let bad = self.unreadable().is_some_and(|(f, _)| f == Field::Offset);
+        let l = ui.label(t("Offset:"));
+        let edit = field(&mut self.drawing.offset, 70.0, bad).id(egui::Id::unique("draw-offset"));
+        ui.add(edit).labelled_by(l.id);
+    }
+
+    /// The two ends of a picked line a plane, a grid or a separation line can run along: a straight one's.
+    pub(crate) fn straight_ends(c: &Curve) -> Option<(P2, P2)> {
+        match c {
+            Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0) => {
+                Some((points[0], points[1]))
+            }
+            _ => None,
         }
     }
 

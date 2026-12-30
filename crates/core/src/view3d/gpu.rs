@@ -443,6 +443,8 @@ pub struct Mesh {
     /// The edges a wireframe draws, in the order the processor draws them, which a later one is over an earlier by.
     pub wires: Vec<Wire>,
     levels: Vec<(Id, String, [P3; 4])>,
+    /// The model millimetres of a level head's unit, from all the scene's levels as the processor's picture takes it.
+    head_unit: f64,
     level_colors: BTreeMap<Id, Rgb>,
     /// The components' model lines (FE-15) the view shows, each with its component and its colour: drawn over the surfaces as
     /// the marks' lines are.
@@ -697,7 +699,7 @@ impl Mesh {
         }
         let mut chosen: Vec<(usize, ComponentInstance)> = Vec::new();
         for (&(first, place, _), fit) in candidates.iter().zip(fitting) {
-            let len = scene.shapes.get(place.shape).map_or(0, Vec::len);
+            let len = scene.shapes.get(place.shape).map_or(0, |shape| shape.len());
             if fit {
                 taken.get_mut(first..first + len).into_iter().flatten().for_each(|t| *t = true);
                 chosen.push((first, place));
@@ -722,7 +724,8 @@ impl Mesh {
         let stroked = strokes.iter().flat_map(|(_, e, _)| e.iter());
         let (lo, hi) = bounds(reached.chain(corners).chain(scanned).chain(stroked)).unwrap_or(([0.0; 3], [0.0; 3]));
         let origin = mul(add(lo, hi), 0.5);
-        let radius = dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5;
+        // A level's head stands past its plane's corner, a size in the model: the box reaches as far as any can.
+        let radius = dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5 + super::head_reach(&scene.levels, &levels);
         let mut mesh = Mesh {
             origin,
             radius,
@@ -757,6 +760,7 @@ impl Mesh {
             clear_owners: Vec::new(),
             dot_bvh: OnceLock::new(),
             level_colors: levels.iter().map(|(id, ..)| (*id, look.edge(*id, DATUM))).collect(),
+            head_unit: super::head_unit(&scene.levels),
             levels,
             strokes,
             box_styles: boxes.iter().map(|(id, _)| (*id, box_style(look, *id))).collect(),
@@ -1398,8 +1402,8 @@ impl Mesh {
             own.map(|c| (c, true)).or_else(|| Some((*self.level_colors.get(&id)?, false)))
         };
         let mut marks = match cut {
-            Some(b) => level_marks(&levels_in(&self.levels, b), cam, &color),
-            None => level_marks(&self.levels, cam, &color),
+            Some(b) => level_marks(&levels_in(&self.levels, b), cam, self.head_unit, &color),
+            None => level_marks(&self.levels, cam, self.head_unit, &color),
         };
         let styled = |id: Id| {
             let s = self.box_styles.get(&id)?.clone();
@@ -2878,6 +2882,24 @@ mod tests {
         // Cut to a box, a point being kept or not whole.
         cut_through(&mut s, [0.6, 0.7, 0.45]);
         picks_through(&s, flat);
+    }
+
+    #[test]
+    fn the_mesh_reaches_each_level_s_head_from_every_side_so_a_card_s_depth_holds_it() {
+        let mut s = Session::new();
+        s.execute("wall", &json!({"points": [[0, 0], [3000, 0]]})).unwrap();
+        s.execute("level", &json!({"elevation": 3000, "name": "A level with a long name to letter"})).unwrap();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Mesh::new(&scene, &look).unwrap();
+        for azimuth in (0..8).map(|k| f64::from(k) * 45.0 + 10.0) {
+            let cam = scene.fit(azimuth, crate::view3d::ELEVATION, 800, 600);
+            for head in scene.level_heads(&cam) {
+                for p in head.corners {
+                    let off = sub(p, mesh.origin);
+                    assert!(dot(off, off).sqrt() <= mesh.radius + 1.0, "{off:?} from the middle, of {}", mesh.radius);
+                }
+            }
+        }
     }
 
     #[test]

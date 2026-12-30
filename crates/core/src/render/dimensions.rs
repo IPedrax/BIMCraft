@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::dims::{Background, DimString, DimensionType, Read, Tick, Witness};
+use crate::model::{Line, Reference};
 
 /// A dimension, of its kind.
 pub(super) fn dimension(d: &mut Drawing, m: &Model, dim: &Dimension) {
@@ -66,9 +67,15 @@ impl Ink {
     }
 
     /// A witness line along `u` from what it measures, which spans `ta` to `tb` along `u` from the dimension line's point
-    /// `c`, to the dimension line and past it; across it when what it measures crosses the dimension line.
-    fn witness(&self, d: &mut Drawing, c: P2, u: P2, ta: f64, tb: f64) {
-        let (gap, ext) = (self.t.witness_gap * self.mm, self.t.witness_extension * self.mm);
+    /// `c`, to the dimension line and past it; across it when what it measures crosses the dimension line. `own` is its own
+    /// gap from what it measures, model mm, else the type's.
+    fn witness(&self, d: &mut Drawing, c: P2, u: P2, (ta, tb): (f64, f64), own: Option<f64>) {
+        let ext = self.t.witness_extension * self.mm;
+        // Its own gap may reach as far as the dimension line, no farther.
+        let gap = match own {
+            Some(own) => own.min(ta.abs().min(tb.abs())),
+            None => self.t.witness_gap * self.mm,
+        };
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (from, to) = match (lo > 0.0, hi < 0.0, self.t.witness) {
             (false, false, _) => (-ext, ext),
@@ -175,6 +182,97 @@ pub struct DimensionLabel {
     pub base: P2,
     pub size: [f64; 2],
     pub leader: bool,
+    /// The direction it reads in, a unit vector.
+    pub along: P2,
+}
+
+/// What a dimension's number being dragged is drawn to, found once as the drag begins, so moving the pointer walks no model.
+/// Its rows and columns are places along [`up`](Self::up) and [`along`](Self::along) from its natural place, each with the
+/// point its guide starts at: its own first, then those of the numbers that were moved in the same view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextSnaps {
+    /// The place its offset is measured from, and where the dimension lays the number itself, as an offset from there.
+    base: P2,
+    normal: P2,
+    along: P2,
+    up: P2,
+    rows: Vec<(f64, P2)>,
+    columns: Vec<(f64, P2)>,
+    /// How far off a moved number may be and still lend its row or column, model mm.
+    near: f64,
+}
+
+/// Where a dragged number lands: its offset, whether that is where the dimension lays it itself, and the guides that hold it, each
+/// from its source in a direction.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextSnap {
+    pub offset: P2,
+    pub normal: bool,
+    pub guides: [Option<(P2, P2)>; 2],
+}
+
+/// How far off a moved number still lends its row or column, millimetres on paper.
+const TEXT_SNAP_NEAR: f64 = 100.0;
+
+impl TextSnaps {
+    /// What number `segment` of dimension `id` is drawn to in the view `key` that shows it.
+    pub fn of(m: &Model, id: Id, segment: usize, key: Id, ceiling: bool) -> Option<Self> {
+        let Some(Element::Dimension(d)) = m.elements.get(id) else { return None };
+        let spots = |d: &Dimension| label_spots(m, d, &m.dimension_type(d), crate::graphics::scale_of(m, d.view.unwrap_or(d.level)));
+        let own = *spots(d).get(segment)?;
+        let mut snaps = Self {
+            base: own.base,
+            normal: own.auto - own.base,
+            along: own.along,
+            up: own.up,
+            rows: vec![(0.0, own.base)],
+            columns: vec![(0.0, own.anchor)],
+            near: TEXT_SNAP_NEAR * crate::graphics::scale_of(m, d.view.unwrap_or(d.level)),
+        };
+        for other in m.lookup().dimensions() {
+            let Some(e @ Element::Dimension(o)) = m.elements.get(other) else { continue };
+            if o.alignment || !o.texts.iter().any(|t| t.offset.is_some()) || !m.annotation_in(e, key, ceiling) {
+                continue;
+            }
+            for (i, s) in spots(o).into_iter().enumerate() {
+                if (other, i) == (id, segment) || o.text_offset(i).is_none() || s.along.dot(own.up).abs() > 1e-3 {
+                    continue;
+                }
+                snaps.rows.push(((s.at - own.base).dot(own.up), s.at));
+                snaps.columns.push(((s.at - own.base).dot(own.along), s.at));
+            }
+        }
+        Some(snaps)
+    }
+
+    /// Where the number goes when it is dragged to `offset`, held by what is within `reach` of it, model mm.
+    pub fn at(&self, offset: P2, reach: f64) -> TextSnap {
+        let at = self.base + offset;
+        let nearest = |lines: &[(f64, P2)], to: f64| {
+            let mut best: Option<(f64, f64, P2)> = None;
+            for &(s, from) in lines {
+                let off = (s - to).abs();
+                if off <= reach && at.dist(from) <= self.near && best.is_none_or(|b| off < b.0 - 1e-6) {
+                    best = Some((off, s, from));
+                }
+            }
+            best
+        };
+        let normal = offset.dist(self.normal) <= reach;
+        let offset = if normal { self.normal } else { offset };
+        let (x, y) = (offset.dot(self.along), offset.dot(self.up));
+        let (column, row) = if normal {
+            let own = |lines: &[(f64, P2)], to: f64| lines.first().filter(|l| (l.0 - to).abs() < 1e-6).map(|l| (0.0, l.0, l.1));
+            (own(&self.columns, x), own(&self.rows, y))
+        } else {
+            (nearest(&self.columns, x), nearest(&self.rows, y))
+        };
+        TextSnap {
+            offset: self.along * column.map_or(x, |c| c.1) + self.up * row.map_or(y, |r| r.1),
+            normal,
+            guides: [column.map(|c| (c.2, self.up)), row.map(|r| (r.2, self.along))],
+        }
+    }
 }
 
 /// One number's place, with its lettering's places above and below and the directions it runs along and stands up.
@@ -185,6 +283,8 @@ struct Spot {
     below: P2,
     anchor: P2,
     base: P2,
+    /// Where the dimension lays it itself.
+    auto: P2,
     along: P2,
     up: P2,
     width: f64,
@@ -245,6 +345,7 @@ fn spot(
         below: at - up * (off + size),
         anchor,
         base: natural,
+        auto: auto_center,
         along: reading_along(t, along),
         up,
         width,
@@ -253,12 +354,76 @@ fn spot(
     }
 }
 
+/// How a number is laid out by its segment: as ever, over the middle of the dimension line; or, a stair's steps too long for
+/// that, three lines stacked past the line, along it or, on an upright one, level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stack {
+    No,
+    Along,
+    Level,
+}
+
+/// An aligned or a linear dimension's number, with what goes above and below it.
+struct Number {
+    label: String,
+    extra: (String, String),
+    stack: Stack,
+}
+
+/// An aligned or a linear dimension's numbers. A stair's steps too long for their segment on one line (`12 risers at
+/// 6 7/8" = 6' 10 1/2"`) stand on two, the count over the length, and still too long, on three ([`Stack`]), so they need not
+/// leave it: a stair's flights are dimensioned one after another, with no room past the ends. Where the length doesn't fit
+/// along the line even so, the count and the size stand without it.
+fn numbers(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Number> {
+    let (n, cross) = m.crossings(d);
+    let heights = n.1.abs() > 1.0 - 1e-6 && d.view.is_some_and(|v| m.section_geometry(v).is_some());
+    (m.dimension_labels(d).into_iter().enumerate())
+        .map(|(i, label)| {
+            let (above, below) = m.dimension_extra(d, i);
+            let span = cross.get(i + 1).zip(cross.get(i)).map_or(f64::INFINITY, |(b, a)| b.0 - a.0);
+            let wide = |text: &str| label_width(t, text, mm);
+            let number = |label: &str, above: &str, below: &str, stack| Number {
+                label: label.to_string(),
+                extra: (above.to_string(), below.to_string()),
+                stack,
+            };
+            let Some((steps, length)) = label.split_once(" = ").filter(|_| d.steps && above.is_empty() && wide(&label) > span) else {
+                return number(&label, &above, &below, Stack::No);
+            };
+            let length = format!("= {length}");
+            // The count's own two lines, where it breaks the narrowest.
+            let halves = (steps.match_indices(' '))
+                .filter_map(|(k, _)| Some((steps.get(..k)?, steps.get(k + 1..)?)))
+                .map(|(a, b)| (wide(a).max(wide(b)), a, b))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            match halves {
+                Some((half, a, b)) if below.is_empty() && wide(steps) > span => {
+                    if heights && stack_height(t, mm) <= span {
+                        number(b, a, &length, Stack::Level)
+                    } else if half.max(wide(&length)) <= span {
+                        number(b, a, &length, Stack::Along)
+                    } else {
+                        number(b, a, "", Stack::No)
+                    }
+                }
+                _ => number(&length, steps, &below, Stack::No),
+            }
+        })
+        .collect()
+}
+
+/// How high three lines of a type's numbers stand, model mm.
+fn stack_height(t: &DimensionType, mm: f64) -> f64 {
+    (t.text_size * 3.5 + t.text_offset) * mm
+}
+
 /// Every number of dimension `d`, in the order `Model::dimension_labels` gives them, as it is laid out at `mm` model
 /// millimetres to a paper millimetre.
 fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot> {
     let labels = m.dimension_labels(d);
     let size = t.text_size * mm;
     let off = t.text_offset * mm;
+    let outside = d.auto_text_outside.unwrap_or(t.auto_text_outside);
     let mut out = Vec::new();
     match d.kind {
         DimKind::Aligned | DimKind::Linear => {
@@ -277,13 +442,27 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                     let (mut left, mut right) = (0.0, 0.0);
                     let (first, last) = (cross.first().map_or(0.0, |c| c.0), cross.last().map_or(0.0, |c| c.0));
                     let gap = t.tick_size.max(1.0) * mm;
-                    for (i, (pair, label)) in cross.windows(2).zip(&labels).enumerate() {
+                    for (i, (pair, Number { label, extra: (above, below), stack })) in
+                        cross.windows(2).zip(&numbers(m, d, t, mm)).enumerate()
+                    {
                         let [(s0, _), (s1, _)] = pair else { continue };
-                        let (above, below) = m.dimension_extra(d, i);
-                        let width = widest(t, label, &above, &below, mm);
+                        let width = widest(t, label, above, below, mm);
                         let span = s1 - s0;
                         let mid = (s0 + s1) / 2.0;
-                        let s = if d.auto_text_outside && width > span {
+                        if *stack != Stack::No {
+                            // The middle line's centre, past the lowest line of the three.
+                            let (along, up, out_by) = match stack {
+                                Stack::Level => (P2(1.0, 0.0), P2(0.0, 1.0), off + width / 2.0),
+                                _ => (n, u, 2.0 * off + size * 1.5),
+                            };
+                            let (anchor, centre) = (on(mid, 0.0), on(mid, 0.0) + u * out_by);
+                            let manual = d.text_offset(i);
+                            let mut placed = spot(t, mm, label, above, below, anchor, centre, centre, along, up, manual);
+                            placed.leader = (placed.at - centre).length() > leader_distance(t, mm);
+                            out.push(placed);
+                            continue;
+                        }
+                        let s = if outside && width > span {
                             // The outer witness line nearest the segment: the right one on a tie, so a lone narrow number goes
                             // east (or north) of its witness line.
                             if (last - mid) <= (mid - first) {
@@ -301,7 +480,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let anchor = on(mid, 0.0);
                         let natural = anchor + u * (off + size / 2.0);
                         let auto_center = on(s, 0.0) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, auto_center, n, u, d.text_offset(i)));
+                        out.push(spot(t, mm, label, above, below, anchor, natural, auto_center, n, u, d.text_offset(i)));
                     }
                 }
                 DimString::Baseline => {
@@ -314,7 +493,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let width = widest(t, label, &above, &below, mm);
                         let span = s1 - prev;
                         let mid = (prev + s1) / 2.0;
-                        let s = if d.auto_text_outside && width > span { s1 + gap + width / 2.0 } else { mid };
+                        let s = if outside && width > span { s1 + gap + width / 2.0 } else { mid };
                         let anchor = on(mid, w);
                         let natural = anchor + u * (off + size / 2.0);
                         let auto_center = on(s, w) + u * (off + size / 2.0);
@@ -388,7 +567,7 @@ pub(crate) fn label_places(m: &Model, d: &Dimension) -> Vec<DimensionLabel> {
     let mm = crate::graphics::scale_of(m, d.view.unwrap_or(d.level));
     label_spots(m, d, &t, mm)
         .into_iter()
-        .map(|s| DimensionLabel { at: s.at, anchor: s.anchor, base: s.base, size: [s.width, s.height], leader: s.leader })
+        .map(|s| DimensionLabel { at: s.at, anchor: s.anchor, base: s.base, size: [s.width, s.height], leader: s.leader, along: s.along })
         .collect()
 }
 
@@ -402,11 +581,11 @@ pub(crate) fn leader_distance_for(m: &Model, d: &Dimension) -> f64 {
 /// An aligned or linear dimension: its line through `at` (a baseline string's lines stacked out from it), a witness line
 /// from each reference, ticks where they meet, and the numbers.
 fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
-    let (n, cross) = m.crossings(dim);
-    if cross.is_empty() {
+    let (n, stations) = m.stations(dim);
+    if stations.is_empty() {
         return;
     }
-    let labels = m.dimension_labels(dim);
+    let cross: Vec<(f64, Line)> = stations.iter().map(|(s, l, _)| (*s, *l)).collect();
     // Along the references, the side the text goes; a baseline string's lines step away from what it measures.
     let u = n.perp();
     let on = |s: f64, w: f64| dim.at + n * s + u * w;
@@ -431,7 +610,8 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             _ => 0.0,
         };
         let c = on(s, w);
-        ink.witness(d, c, u, (a - c).dot(u), (b - c).dot(u));
+        let own = stations.get(k).and_then(|(_, _, r)| dim.gap(r));
+        ink.witness(d, c, u, ((a - c).dot(u), (b - c).dot(u)), own);
         for &(lw, i, j) in &lines {
             if k < i || k > j {
                 continue;
@@ -446,9 +626,60 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
         }
     }
     let spots = label_spots(m, dim, &ink.t, ink.mm);
-    for (i, (label, spot)) in labels.iter().zip(&spots).enumerate() {
-        ink.draw_spot(d, &m.dimension_extra(dim, i), label, spot);
+    for (number, spot) in numbers(m, dim, &ink.t, ink.mm).iter().zip(&spots) {
+        ink.draw_spot(d, &number.extra, &number.label, spot);
     }
+}
+
+/// A witness line of an aligned or linear dimension, as its grips take it.
+#[derive(Clone, Copy, Debug)]
+pub struct WitnessLine {
+    pub of: Reference,
+    /// Where it meets the dimension line.
+    pub tick: P2,
+    /// Where it starts, its gap off what it measures. None where it has no such end: across the dimension line, or as long
+    /// as its type fixes it.
+    pub end: Option<P2>,
+    /// What it measures, across from the tick, and the way from there to the dimension line.
+    foot: P2,
+    toward: P2,
+}
+
+impl WitnessLine {
+    /// The gap that starts it level with `p`, model mm: from nothing to all the way to the dimension line.
+    pub fn gap_to(&self, p: P2) -> f64 {
+        (p - self.foot).dot(self.toward).clamp(0.0, self.tick.dist(self.foot))
+    }
+}
+
+/// The witness lines of `dim`, an aligned or a linear one, as its view draws them.
+pub fn witness_lines(m: &Model, dim: &Dimension) -> Vec<WitnessLine> {
+    if !matches!(dim.kind, DimKind::Aligned | DimKind::Linear) {
+        return Vec::new();
+    }
+    let mm = scale_of(m, dim.view.unwrap_or(dim.level));
+    let t = m.dimension_type(dim);
+    let (n, stations) = m.stations(dim);
+    let u = n.perp();
+    stations
+        .into_iter()
+        .map(|(s, (a, b), of)| {
+            let tick = dim.at + n * s;
+            let (ta, tb) = ((a - tick).dot(u), (b - tick).dot(u));
+            let off = if ta.min(tb) > 0.0 {
+                ta.min(tb)
+            } else if ta.max(tb) < 0.0 {
+                ta.max(tb)
+            } else {
+                0.0
+            };
+            let foot = tick + u * off;
+            let toward = u * if off > 0.0 { -1.0 } else { 1.0 };
+            let gap = dim.gap(&of).unwrap_or(t.witness_gap * mm).min(off.abs());
+            let end = (off != 0.0 && t.witness == Witness::GapToElement).then(|| foot + toward * gap);
+            WitnessLine { of, tick, end, foot, toward }
+        })
+        .collect()
 }
 
 /// An angular dimension: an arc through `at` between its two lines, witness lines out along them to it, ticks at its
@@ -471,7 +702,7 @@ fn angular(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             .filter(|(a, b)| geom::parallel(*a, *b, o, o + u))
             .flat_map(|(a, b)| [(*a - o).dot(u), (*b - o).dot(u)])
             .fold(0.0, f64::max);
-        ink.witness(d, o + u * r, u, -r, reach - r);
+        ink.witness(d, o + u * r, u, (-r, reach - r), None);
         ink.tick(d, o + u * r, u, &[u.perp() * toward]);
     }
     for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {
@@ -519,7 +750,7 @@ fn arc_length(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
     let turn = sweep.signum();
     for (t, toward) in [(from, -turn), (from + sweep, turn)] {
         let u = ray(t);
-        ink.witness(d, o + u * r, u, radius - r, radius - r);
+        ink.witness(d, o + u * r, u, (radius - r, radius - r), None);
         ink.tick(d, o + u * r, u, &[u.perp() * toward]);
     }
     for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {

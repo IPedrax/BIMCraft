@@ -146,11 +146,20 @@ pub struct Step {
     /// The tags it took away, which another element made at their place takes back while the step stands
     /// ([`crate::tag_hosts`]).
     tags: Vec<crate::tag_hosts::Gone>,
+    /// The viewports it moved only for their drawings to stay still.
+    along: crate::sheet::Along,
 }
 
 /// The tags `steps` took away, in order, for the one step made of them.
 fn tags_of(steps: impl Iterator<Item = (Step, Arc<Model>)>) -> Vec<crate::tag_hosts::Gone> {
     steps.flat_map(|(st, _)| st.tags).collect()
+}
+
+/// The viewports `steps` moved along, for the one step made of them.
+fn along_of(steps: &[(Step, Arc<Model>)]) -> crate::sheet::Along {
+    let mut along = crate::sheet::Along::default();
+    steps.iter().for_each(|(st, _)| along.then(&st.along));
+    along
 }
 
 impl Step {
@@ -186,6 +195,7 @@ impl Step {
             inverse: false,
             undone: false,
             tags: Vec::new(),
+            along: Default::default(),
         }
     }
 }
@@ -241,6 +251,10 @@ pub struct Session {
     tags_gone: Vec<crate::tag_hosts::Gone>,
     /// Those the steps before a transaction remember, the latest first, while it runs.
     tags_before: Vec<crate::tag_hosts::Gone>,
+    /// The viewports moved along ([`Session::along`]) by work the model holds and the history doesn't.
+    pub(crate) along_before: crate::sheet::Along,
+    /// The elements no viewport among which is moved along: others hold them, as a central model tells its batches.
+    pub(crate) not_along: std::collections::BTreeSet<crate::ids::Guid>,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     /// How many times a command's model was checked, for tests that it was or wasn't.
@@ -544,6 +558,8 @@ impl Session {
             redo: Vec::new(),
             tags_gone: Vec::new(),
             tags_before: Vec::new(),
+            along_before: Default::default(),
+            not_along: Default::default(),
             #[cfg(test)]
             checks: 0,
             resets: 0,
@@ -742,6 +758,7 @@ impl Session {
         self.replaced = false;
         self.undo.clear();
         self.redo.clear();
+        self.along_before = Default::default();
     }
 
     /// [`Session::adopt`] of a model already shared: a Co-Work guest's copy showing the host's model as it last had it.
@@ -751,6 +768,7 @@ impl Session {
         self.replaced = false;
         self.undo.clear();
         self.redo.clear();
+        self.along_before = Default::default();
     }
 
     /// Takes a worker session's finished call as the receiver's: the work a plugin did on a session of its own, in one
@@ -1074,6 +1092,7 @@ impl Session {
         let before = Arc::clone(&self.model);
         let verified = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
         let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
+        let mut along = crate::sheet::Along::default();
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
             .and_then(|mut v| {
@@ -1149,6 +1168,8 @@ impl Session {
                 // A cloud's revision, given as text, is one of the project's list.
                 if cmd.undoable && !REPLACES.contains(&cmd.id) {
                     crate::revisions::settle(self, &before);
+                    // Notes that carry on in others, whatever was done to one of them.
+                    crate::text::flow::settle(self, &before);
                 }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
@@ -1158,19 +1179,28 @@ impl Session {
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
                     }
-                    // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
-                    // viewport another person is editing is left alone, rather than the command refused.
-                    let still = crate::sheet::keep_still(&before, &self.model);
-                    if !still.is_empty() {
-                        let free = |id: Id| {
-                            self.model.elements.guid(id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who))
-                        };
-                        let still: Vec<_> = still.into_iter().filter(|(id, ..)| free(*id)).collect();
-                        let m = self.model_mut();
-                        for (id, at, title) in still {
-                            if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
-                                (vp.at, vp.title_offset) = (at, title);
+                    // What a hand changed of a railing stays where it stood when the railing's path is redrawn.
+                    if let crate::ids::Changed::Ids(changed) = self.model.changed_since(&before) {
+                        let changed: Vec<Id> = changed.into_iter().collect();
+                        let kept = crate::railings::redrawn(&self.model, &before, &changed);
+                        if !kept.is_empty() {
+                            let m = self.model_mut();
+                            for (id, rl) in kept {
+                                m.elements.insert(id, Element::Railing(rl));
                             }
+                        }
+                        // A stair of one storey made a core: its railings are parted by storey as a core's are.
+                        for (id, rl) in crate::railings::sides::parted(&self.model, &before, &changed) {
+                            self.model_mut().elements.insert(id, Element::Railing(rl));
+                        }
+                        // A stair core grown by a storey has its railings there too, and one a storey shorter none there.
+                        for rl in crate::railings::sides::risen(&self.model, &before, &changed) {
+                            self.model_mut().insert(Element::Railing(rl));
+                        }
+                        let sunk = crate::railings::sides::sunk(&self.model, &before, &changed);
+                        if !sunk.is_empty() {
+                            // One that can't go (pinned) stays, and draws nothing.
+                            let _ = crate::commands::delete_ids(self, &sunk);
                         }
                     }
                 }
@@ -1241,8 +1271,12 @@ impl Session {
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
                 }
-                // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
-                let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
+                // A dimension to a wall layer or a family's part the command took away loses it, and the reply warns.
+                let (mut layer_notes, dimensions_lost) =
+                    if cmd.undoable { crate::dims::drop_lost_lines(self, &before) } else { Default::default() };
+                if !dimensions_lost.is_empty() && v.is_object() {
+                    v["dimensions_lost"] = json!(dimensions_lost);
+                }
                 // The roofs that follow their walls in this command, whose edges are numbered again.
                 let mut followed_roofs = crate::pick_walls::Roofs::new();
                 // Locked and equal dimensions moved what they measure to as the command moved it.
@@ -1251,6 +1285,15 @@ impl Session {
                     // A pattern's lock ends where the command itself laid the pattern elsewhere, seen before anything follows it.
                     crate::fills::lock::by_hand(self, &before);
                     crate::constraints::keep(self, &before)?;
+                    // One that was locked to what the command deleted is no longer, and the reply says so.
+                    let (said, unlocked) = crate::dims::unlocked(&self.model, &before);
+                    if !unlocked.is_empty()
+                        && let Some(list) = v.as_object_mut().map(|o| o.entry("dimensions_lost").or_insert_with(|| json!([])))
+                        && let Some(list) = list.as_array_mut()
+                    {
+                        list.extend(unlocked);
+                    }
+                    layer_notes.extend(said);
                     // Once the locks have moved what they hold, a roof's fascias and gutters keep to its eaves where the command
                     // changed its footprint: by where they lie where it gave the outline again, else travelling with their edges.
                     crate::fascia::keep(self, &before, redrawn);
@@ -1378,6 +1421,13 @@ impl Session {
                         self.model_mut().types.stair.extend(changed);
                     }
                 }
+                // A stair copied with its number gets the next, as a copied door does.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let copied = crate::stairs::numbers::copied(&self.model, &before);
+                    if !copied.is_empty() {
+                        crate::stairs::numbers::give(self.model_mut(), &copied)?;
+                    }
+                }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
                 // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).
@@ -1467,6 +1517,20 @@ impl Session {
                         }
                         checked
                     })
+                    .and_then(|()| {
+                        // What is drawn of a view on a sheet stays put when its frame grows or shrinks, whatever changed it. Only
+                        // now, of a model that passes: a view is measured by what it draws, and what is refused may not draw.
+                        if !cmd.undoable || REPLACES.contains(&cmd.id) {
+                            return Ok(());
+                        }
+                        let still = self.kept_still(&before, &self.model);
+                        if still.is_empty() {
+                            return Ok(());
+                        }
+                        let checked = Arc::clone(&self.model);
+                        along = crate::sheet::stand(self.model_mut(), still);
+                        self.model.check_changed(&checked)
+                    })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| {
                         crate::paint::say_dropped(
@@ -1506,7 +1570,7 @@ impl Session {
                     self.mark_saved();
                 }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
-                    let step = self.stamped(Step { checked: verified, tags, ..Step::new(cmd.label, &before, &self.model) });
+                    let step = self.stamped(Step { checked: verified, tags, along, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
                     self.undo.push((step, before));
                     if self.undo.len() > UNDO_LIMIT {
@@ -1547,6 +1611,7 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 crate::revisions::settle(self, &before);
+                crate::text::flow::settle(self, &before);
                 crate::revisions::guard(&before, &self.model)?;
                 self.model_mut().sync_library();
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
@@ -2224,10 +2289,13 @@ impl Session {
         let (path, saved, made_in) = (self.path.clone(), self.saved.clone(), self.made_in());
         let remembered = self.tags_gone().cloned().collect();
         let tags_before = std::mem::replace(&mut self.tags_before, remembered);
+        let along_before = std::mem::take(&mut self.along_before);
         let (mut undo, redo, resets) = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo), self.resets);
         let result = catch_unwind(AssertUnwindSafe(|| f(self)))
             .unwrap_or_else(|p| Err(format!("internal error in `{label}`: {}", panic_text(p.as_ref()))));
         self.tags_before = tags_before;
+        let along = self.along();
+        self.along_before = along_before;
         match result {
             Err(e) => {
                 (self.model, self.path, self.saved) = (before, path, saved);
@@ -2242,7 +2310,7 @@ impl Session {
                     self.redo = redo;
                 } else {
                     let tags = tags_of(self.undo.drain(..));
-                    let step = self.stamped(Step { checked, tags, ..Step::new(label, &before, &self.model) });
+                    let step = self.stamped(Step { checked, tags, along, ..Step::new(label, &before, &self.model) });
                     before.derived.forget();
                     undo.push((step, before));
                     if undo.len() > UNDO_LIMIT {
@@ -2263,11 +2331,12 @@ impl Session {
     pub fn merge_steps(&mut self, from: &str, to: &str) {
         let run = self.undo.iter().rev().take_while(|(step, _)| step.label == from).count();
         let at = self.undo.len() - run;
+        let along = along_of(&self.undo[at..]);
         let mut steps = self.undo.drain(at..);
         let Some((mut first, before)) = steps.next() else { return };
         let mut tags = std::mem::take(&mut first.tags);
         tags.extend(tags_of(steps));
-        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(to, &before, &self.model)) };
+        let step = Step { checked: first.checked, by: first.by, tags, along, ..self.stamped(Step::new(to, &before, &self.model)) };
         before.derived.forget();
         self.undo.push((step, before));
     }
@@ -2277,6 +2346,14 @@ impl Session {
     pub(crate) fn tags_gone(&self) -> impl Iterator<Item = &crate::tag_hosts::Gone> {
         let steps = self.undo.iter().rev().filter(|(st, _)| !st.undone && st.by == self.author);
         steps.flat_map(|(st, _)| st.tags.iter().rev()).chain(&self.tags_before)
+    }
+
+    /// The viewports the history's steps moved only for what they show to stay still ([`crate::sheet::keep_still`]); within a
+    /// [`Session::transaction`], its own steps.
+    pub(crate) fn along(&self) -> crate::sheet::Along {
+        let mut along = self.along_before.clone();
+        along.then(&along_of(&self.undo));
+        along
     }
 
     /// `step` numbered, and by the session's author.
@@ -2301,9 +2378,10 @@ impl Session {
             return;
         }
         let mut squashed = self.undo.split_off(at);
+        let along = along_of(&squashed);
         let tags = squashed.iter_mut().flat_map(|(st, _)| std::mem::take(&mut st.tags)).collect();
         let (first, before) = squashed.swap_remove(0);
-        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(label, &before, &self.model)) };
+        let step = Step { checked: first.checked, by: first.by, tags, along, ..self.stamped(Step::new(label, &before, &self.model)) };
         self.undo.push((step, before));
     }
 
@@ -2470,7 +2548,13 @@ impl Session {
         let after = self.undo.get(at + 1).map_or_else(|| Arc::clone(&now), |(_, m)| Arc::clone(m));
         let step = &self.undo[at].0;
         let base = step.label.strip_prefix("Undo ").or_else(|| step.label.strip_prefix("Redo ")).unwrap_or(&step.label).to_string();
-        let (ids, settings) = after.diff(&before);
+        let (mut ids, settings) = after.diff(&before);
+        // The viewports it only moved along, for what they show to stay still, may have been moved again so by someone's edit since:
+        // they are no part of it then, and stand as what they show asks once it is taken back.
+        let along: Vec<Id> = ids.iter().copied().filter(|id| step.along.only(&before, &after, *id)).collect();
+        if !Arc::ptr_eq(&now, &after) {
+            ids.retain(|id| !along.contains(id));
+        }
         // What it changed, as it left it.
         let moved: Vec<Id> = ids
             .iter()
@@ -2497,7 +2581,17 @@ impl Session {
                 }
             }
         }
-        if let Err(e) = m.check_changed(&now) {
+        let mut still_along = crate::sheet::Along::default();
+        let checked = m.check_changed(&now).and_then(|()| {
+            let still = self.kept_still(&now, &m);
+            if still.is_empty() {
+                return Ok(());
+            }
+            let checked = m.clone();
+            still_along = crate::sheet::stand(&mut m, still);
+            m.check_changed(&checked)
+        });
+        if let Err(e) = checked {
             let after_it: Vec<String> = self.undo[at + 1..]
                 .iter()
                 .filter(|(st, _)| st.by.as_deref() != Some(by))
@@ -2511,7 +2605,8 @@ impl Session {
         let (n, inverse) = (step.n, !step.inverse);
         self.undo[at].0.undone = true;
         let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &now));
-        let step = Step { by: Some(by.into()), undoes: Some(n), inverse, checked, ..self.stamped(Step::new(&label, &now, &m)) };
+        let along = crate::sheet::Along::between(&now, &m, along.into_iter().chain(still_along.ids()));
+        let step = Step { by: Some(by.into()), undoes: Some(n), inverse, checked, along, ..self.stamped(Step::new(&label, &now, &m)) };
         now.derived.forget();
         self.undo.push((step, now));
         if self.undo.len() > UNDO_LIMIT {
@@ -2521,6 +2616,15 @@ impl Session {
         self.model = Arc::new(m);
         self.verified = Some(Arc::clone(&self.model));
         Ok(label)
+    }
+
+    /// The viewports to move for what is drawn on sheets to stay where it was in `before` ([`crate::sheet::keep_still`]), but those
+    /// another person is editing, which are left alone.
+    fn kept_still(&self, before: &Model, m: &Model) -> Vec<(Id, crate::geom::P2, crate::geom::P2)> {
+        let mut still = crate::sheet::keep_still(before, m);
+        let theirs = |g| self.not_along.contains(&g) || self.held.get(&g).is_some_and(|who| self.author.as_ref() != Some(who));
+        still.retain(|(id, ..)| !m.elements.guid(*id).is_some_and(theirs));
+        still
     }
 
     /// Why a person's undo of step `at` is refused, `head` first: who last changed what it changed (`moved`, or the settings

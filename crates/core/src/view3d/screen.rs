@@ -40,18 +40,46 @@ type Side = ([i64; 3], [i64; 3]);
 /// The most triangles in a row the hierarchy holds as one: those of one element, which lie together.
 const RUN: usize = 16;
 
-/// The hierarchy over a scene's runs of triangles, and where each run starts (and the last ends).
+/// The hierarchy over a scene's runs of triangles, and where each run starts (and the last ends) in `order`: the scene's
+/// triangles, each element's together, those of one of many triangles by where they lie ([`by_place`]).
 pub(crate) struct Near {
     bvh: gpu::Bvh,
     starts: Vec<u32>,
+    order: Vec<u32>,
 }
 
 impl Near {
-    fn run(&self, r: usize) -> std::ops::Range<usize> {
+    fn run(&self, r: usize) -> impl Iterator<Item = usize> + '_ {
         let at = |k: usize| self.starts.get(k).map_or(0, |s| *s as usize);
-        at(r)..at(r + 1).max(at(r))
+        self.order.get(at(r)..at(r + 1).max(at(r))).unwrap_or_default().iter().map(|i| *i as usize)
     }
 }
+
+/// Puts `among`, triangles of one element, in order of where they lie, along a curve that keeps near what is near: a
+/// survey's come in the order its points were read, and sixteen in a row of those may be strewn over all of its ground, a
+/// box round them that every line of sight meets.
+fn by_place(tris: &super::tris::Tris, among: &mut [u32]) {
+    let middle = |i: u32| tris.get(i as usize).map_or([0.0; 3], |t| [0, 1, 2].map(|a| (t.p[0][a] + t.p[1][a] + t.p[2][a]) / 3.0));
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for &i in among.iter() {
+        let p = middle(i);
+        for a in 0..3 {
+            (lo[a], hi[a]) = (lo[a].min(p[a]), hi[a].max(p[a]));
+        }
+    }
+    let wide = (0..3).map(|a| hi[a] - lo[a]).fold(0.0, f64::max);
+    if !(wide.is_finite() && wide > 0.0) {
+        return;
+    }
+    // Each of the three taking every third bit, 21 bits each.
+    let spread = |v: u64| (0..21).fold(0u64, |out, b| out | (v >> b & 1) << (3 * b));
+    let key = |i: u32| {
+        let p = middle(i);
+        (0..3).fold(0u64, |out, a| out | spread(((p[a] - lo[a]) / wide * 2_097_151.0) as u64) << a)
+    };
+    among.sort_by_cached_key(|&i| (key(i), i));
+}
+
 /// Scenes of fewer triangles are looked through whole, which costs less; in tests every scene has a hierarchy.
 const FEWEST: usize = if cfg!(test) { 1 } else { 4096 };
 
@@ -93,7 +121,15 @@ impl Scene {
                 owner = Some(t.owner);
             }
             starts.push(count as u32);
-            let mut near = Near { bvh: gpu::Bvh::empty(), starts };
+            let mut order: Vec<u32> = (0..count as u32).collect();
+            for of_one in
+                order.chunk_by_mut(|a, b| self.tris.get(*a as usize).map(|t| t.owner) == self.tris.get(*b as usize).map(|t| t.owner))
+            {
+                if of_one.len() > RUN {
+                    by_place(&self.tris, of_one);
+                }
+            }
+            let mut near = Near { bvh: gpu::Bvh::empty(), starts, order };
             let run = |r: usize| -> (P3, P3) {
                 let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
                 for i in near.run(r) {
@@ -150,6 +186,39 @@ impl Scene {
             Some(best.map_or(f64::NEG_INFINITY, |(d, _)| d))
         });
         Some(best)
+    }
+
+    /// The surface nearest the camera at pixel `at` that is none of `skip`'s, of what `look` shows and its section box keeps: what
+    /// a pick of a new host takes when the element being moved is in front of it. A linked model's there is given as its own,
+    /// so it hides what is behind it as it does in the picture. A triangle that runs past the eye is taken where it is in front.
+    pub fn surface_past(&self, cam: &Camera, at: (f64, f64), look: &super::Look, skip: &[crate::model::Id]) -> Option<super::Surface> {
+        let cut = look.section_box().map(|b| super::Boxed::new(cam, b));
+        let k = cam.projector();
+        let depth = |i: usize| -> Option<f64> {
+            let t = self.tris.get(i).filter(|t| !skip.contains(&t.owner) && t.seen_in(look))?;
+            let (parts, count) = k.in_front(&t.p);
+            let parts = parts.iter().take(count).filter_map(|w| super::geom::depth_at(super::weighed(&t.p, w).map(|p| k.at(p)), at));
+            parts.filter(|z| cut.as_ref().is_none_or(|b| b.keeps(at.0, at.1, *z))).max_by(f64::total_cmp)
+        };
+        let mut best: Option<(f64, usize)> = None;
+        let mut take = |i: usize| {
+            if let Some(z) = depth(i).filter(|z| best.is_none_or(|(d, j)| *z > d || *z == d && i < j)) {
+                best = Some((z, i));
+            }
+            best.map_or(f64::NEG_INFINITY, |(d, _)| d)
+        };
+        match self.near() {
+            Some(near) => {
+                near.bvh.walk_nearest(&|n| (n.lo, n.hi), &|b| nearest(&k, b, at), &mut |r| {
+                    Some(near.run(r).map(&mut take).last().unwrap_or(f64::NEG_INFINITY))
+                });
+            }
+            None => (0..self.tris.len()).for_each(|i| {
+                take(i);
+            }),
+        }
+        let t = self.tris.get(best?.1)?;
+        super::surface_of(cam, at, t.owner, &t.p)
     }
 
     /// Whether anything `look` shows at pixel `at` is nearer the camera than `limit`, as [`Scene::hit`] finding something
@@ -388,5 +457,40 @@ mod tests {
             }
         }
         assert!(asked > 1000);
+    }
+
+    /// A survey's triangles come in no order over the ground: the hierarchy still holds together those that lie together.
+    #[test]
+    fn a_ground_is_held_in_runs_of_triangles_that_lie_together() {
+        let mut s = crate::engine::Session::new();
+        let mut rng = crate::site::scatter::Rng::new(11);
+        let points: Vec<_> =
+            (0..3000).map(|_| serde_json::json!([rng.unit() * 60_000.0, rng.unit() * 60_000.0, rng.unit() * 400.0])).collect();
+        let square = serde_json::json!([[0, 0], [60000, 0], [60000, 60000], [0, 60000]]);
+        s.execute("toposolid", &serde_json::json!({"boundary": square, "points": points})).unwrap();
+        let scene = Scene::new(&s.model);
+        let near = scene.near().unwrap();
+        // How many times over the boxes round `runs` cover the ground, in plan.
+        let over = |runs: &[Vec<usize>]| {
+            let boxes = runs.iter().map(|run| {
+                let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                for p in run.iter().filter_map(|i| scene.tris.get(*i)).flat_map(|t| t.p) {
+                    for a in 0..2 {
+                        (lo[a], hi[a]) = (lo[a].min(p[a]), hi[a].max(p[a]));
+                    }
+                }
+                (hi[0] - lo[0]) * (hi[1] - lo[1])
+            });
+            boxes.sum::<f64>() / 60_000.0f64.powi(2)
+        };
+        let runs: Vec<Vec<usize>> = (0..near.starts.len() - 1).map(|r| near.run(r).collect()).collect();
+        let mut every: Vec<usize> = runs.concat();
+        every.sort_unstable();
+        assert!(every.into_iter().eq(0..scene.tris.len()), "each triangle in one run");
+        // The top and the bottom each cover the ground once.
+        let in_their_order: Vec<Vec<usize>> = (0..scene.tris.len()).collect::<Vec<_>>().chunks(super::RUN).map(<[usize]>::to_vec).collect();
+        let (now, before) = (over(&runs), over(&in_their_order));
+        println!("the boxes cover the ground {now:.1} times over, {before:.1} in the triangles' own order");
+        assert!(now < 12.0 && now * 2.0 < before, "{now:.1} times over, {before:.1} in their own order");
     }
 }

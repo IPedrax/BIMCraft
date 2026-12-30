@@ -2202,6 +2202,52 @@ impl Gpu {
         Ok(false)
     }
 
+    pub(crate) fn holds_mesh(&self, mesh: &Arc<Mesh>) -> bool {
+        self.mesh.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, mesh))
+    }
+
+    /// Keep the displayed mesh when the card cannot hold a complete refinement beside it.
+    pub(crate) fn preload_refinement(&mut self, ctx: &egui::Context, mesh: &Arc<Mesh>) -> Result<bool, String> {
+        self.loss.alive()?;
+        let fixed = |m: &Mesh| {
+            m.shape_vertices.len() as u64 * STRIDE
+                + m.instances.len() as u64 * INSTANCE
+                + m.instance_planes.len() as u64 * 4
+                + m.texels.len() as u64 * 4
+                + m.owners.len() as u64 * OWNER
+                + m.skins.len() as u64 * SKIN
+        };
+        let held = self.mesh.as_ref().map_or(0, |up| up.held + fixed(&up.mesh));
+        let needed = fixed(mesh) + mesh.vertices.len() as u64 * STRIDE + mesh.wires.len() as u64 * WIRE + mesh.dots.len() as u64 * DOT;
+        if needed > self.room().bytes.saturating_sub(held) {
+            return Err(TOO_LITTLE.into());
+        }
+        let ready = self.preload(ctx, Some(mesh))?;
+        if ready
+            && self.preloaded.as_ref().is_some_and(|up| {
+                KINDS.iter().any(|kind| {
+                    let store = up.store(*kind);
+                    store.buffers.iter().any(|buffer| buffer.is_none())
+                })
+            })
+        {
+            return Err(TOO_LITTLE.into());
+        }
+        Ok(ready)
+    }
+
+    /// Cancel an upload belonging to a superseded refinement.
+    pub(crate) fn cancel_upload_for(&mut self, mesh: &Arc<Mesh>) {
+        if self.upload_requested.as_ref().is_some_and(|asked| Arc::ptr_eq(asked, mesh)) {
+            self.suspend_upload();
+        }
+        if self.preloaded.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, mesh))
+            && let Some(up) = self.preloaded.take()
+        {
+            crate::view_worker::drop_later(up);
+        }
+    }
+
     /// How many bytes of its own vertices the parked mesh holds.
     fn parked_bytes(&self) -> u64 {
         self.parked.as_ref().map_or(0, |up| up.held)
@@ -3264,13 +3310,19 @@ pub(crate) fn pixels_that_may_differ() -> usize {
 /// (`PixelJitProgram::ClassifyVars`) and took the test binary down in about one run in five.
 #[cfg(test)]
 pub(crate) fn alone_on(kind: wgpu::DeviceType) {
-    use std::sync::{Mutex, MutexGuard, PoisonError};
-    static SOFTWARE: Mutex<()> = Mutex::new(());
+    static SOFTWARE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    alone_with(kind, &SOFTWARE);
+}
+
+/// `alone_on` with the lock that stands for the card, so that the test of it needn't wait for the tests that draw.
+#[cfg(test)]
+fn alone_with(kind: wgpu::DeviceType, card: &'static std::sync::Mutex<()>) {
+    use std::sync::{MutexGuard, PoisonError};
     thread_local!(static HELD: std::cell::RefCell<Option<MutexGuard<'static, ()>>> = const { std::cell::RefCell::new(None) });
     if kind == wgpu::DeviceType::Cpu {
         HELD.with_borrow_mut(|held| {
             if held.is_none() {
-                *held = Some(SOFTWARE.lock().unwrap_or_else(PoisonError::into_inner));
+                *held = Some(card.lock().unwrap_or_else(PoisonError::into_inner));
             }
         });
     }
@@ -3334,19 +3386,21 @@ mod tests {
     fn a_software_card_is_one_test_s_until_its_thread_ends_and_a_real_one_is_shared() {
         use std::sync::mpsc::channel;
         use std::time::Duration;
+        // A lock of its own: the drawing tests queue for the real one, on a slow machine for longer than this waits.
+        static CARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let (held, holding) = channel();
         let (end, ending) = channel::<()>();
         let first = std::thread::spawn(move || {
-            alone_on(wgpu::DeviceType::Cpu);
-            alone_on(wgpu::DeviceType::Cpu);
+            alone_with(wgpu::DeviceType::Cpu, &CARD);
+            alone_with(wgpu::DeviceType::Cpu, &CARD);
             held.send(()).unwrap();
             ending.recv().ok();
         });
         holding.recv().unwrap();
-        std::thread::spawn(|| alone_on(wgpu::DeviceType::DiscreteGpu)).join().unwrap();
+        std::thread::spawn(|| alone_with(wgpu::DeviceType::DiscreteGpu, &CARD)).join().unwrap();
         let (got, getting) = channel();
         let second = std::thread::spawn(move || {
-            alone_on(wgpu::DeviceType::Cpu);
+            alone_with(wgpu::DeviceType::Cpu, &CARD);
             got.send(()).unwrap();
         });
         assert!(getting.recv_timeout(Duration::from_millis(200)).is_err(), "two tests held the software card");
@@ -4364,10 +4418,13 @@ floor {}"#,
         let cpu = scene.render_in(&cam, &[], &look);
         gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
         let pixels = read(&gpu);
-        // What differs lies along edges: a pixel whose four neighbours differ too is a surface drawn otherwise.
+        // What differs lies along edges and in the strips where two layers of a cut wall touch: both are seen through and equally near,
+        // so which one's colour shows is the card's rounding, three or four pixels wide here. A surface drawn otherwise is wider: a
+        // pixel differs across an area where all the five by five round it do, 760 of them when what is flush came in front.
         let differs = |k: usize| pixels[4 * k..4 * k + 3].iter().zip(&cpu.rgba[4 * k..4 * k + 3]).any(|(a, b)| a.abs_diff(*b) > 6);
-        let w = 640;
-        let solid = (w..w * 479).filter(|&k| [k, k - 1, k + 1, k - w, k + w].iter().all(|&n| differs(n))).count();
+        let (w, h) = (640, 480);
+        let across = |x: usize, y: usize| (y - 2..=y + 2).all(|b| (x - 2..=x + 2).all(|a| differs(b * w + a)));
+        let solid = (2..h - 2).flat_map(|y| (2..w - 2).map(move |x| (x, y))).filter(|&(x, y)| across(x, y)).count();
         assert!(solid < 40, "{solid} pixels differ across an area of the picture");
     }
 

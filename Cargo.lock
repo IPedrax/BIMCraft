@@ -534,6 +534,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "getrandom 0.4.4",
+ "harfrust",
  "hayro",
  "image-webp",
  "jpeg-encoder",
@@ -553,6 +554,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "ttf-parser",
+ "unicode-general-category",
  "zip",
  "zune-core",
  "zune-jpeg",
@@ -677,7 +679,6 @@ dependencies = [
  "softbuffer",
  "sys-locale",
  "tempfile",
- "unicode-general-category",
  "wat",
 ]
 

@@ -621,7 +621,7 @@ fn view_kind_of(m: &Model, id: Id) -> Option<ViewKind> {
     match m.elements.get(id)? {
         Element::Level(_) => Some(ViewKind::Plan(id)),
         Element::PlanView(v) => Some(if v.ceiling { ViewKind::Ceiling(id) } else { ViewKind::Plan(id) }),
-        Element::Section(_) | Element::Elevation(_) => Some(ViewKind::Section(id)),
+        Element::Section(_) | Element::Elevation(_) => m.section(id).map(|_| ViewKind::Section(id)),
         Element::DetailView(_) => Some(if m.plan_level(id).is_some() { ViewKind::Plan(id) } else { ViewKind::Section(id) }),
         Element::View3D(_) => Some(ViewKind::View3D(Some(id))),
         Element::Schedule(_) => Some(schedule_kind_of(m, id)),

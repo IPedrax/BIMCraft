@@ -86,8 +86,9 @@ mod tests {
         let mut s = house();
         let t = make(&mut s, "window_schedule");
         assert_eq!(t["columns"], json!(["Type Mark", "Count", "Width", "Height", "Head Height", "Operation", "Type", "Comments"]));
-        assert_eq!(column(&t, "Count"), [json!(1.0), json!(2.0)]);
-        assert_eq!(column(&t, "Width"), [json!(1200.0), json!(600.0)]);
+        // By the numbers in their types: Fixed 600 x 900, then Fixed 1200 x 1500.
+        assert_eq!(column(&t, "Count"), [json!(2.0), json!(1.0)]);
+        assert_eq!(column(&t, "Width"), [json!(600.0), json!(1200.0)]);
         assert_eq!(t["totals"][1], 3.0);
         // It needs nothing of the project's.
         assert!(parameters(&s).is_empty());
@@ -169,10 +170,11 @@ mod tests {
         run(&mut s, "door", json!({"at": [4500, 0], "mark": "D3", "family": "Single Door"}));
         let t = make(&mut s, "door_schedule");
         assert_eq!(t["parameters_added"], json!(["Fire Rating", "Hardware Set"]));
-        let plain = t["elements"][0][0].clone();
-        run(&mut s, "modify", json!({"id": plain, "params": {"Fire Rating": "45 MIN"}}));
+        // The two others are of one type, whose rating it is.
+        let plain = column(&t, "Type")[0].clone();
+        run(&mut s, "type_parameter", json!({"category": "door", "type": plain, "values": {"Fire Rating": "45 MIN"}}));
         let t = run(&mut s, "schedule", json!({"category": "doors"}));
-        assert_eq!(column(&t, "Fire Rating"), [json!("45 MIN"), Value::Null, json!("20 MIN")]);
+        assert_eq!(column(&t, "Fire Rating"), [json!("45 MIN"), json!("45 MIN"), json!("20 MIN")]);
     }
 
     #[test]
@@ -218,7 +220,13 @@ mod tests {
         let door = run(&mut pt, "door", json!({"at": [3000, 0]}))["id"].clone();
         make(&mut pt, "door_schedule");
         let theirs = parameters(&pt).iter().map(ToString::to_string).collect::<Vec<_>>();
-        run(&mut pt, "modify", json!({"id": door, "params": {theirs[0].clone(): "a", theirs[1].clone(): "b"}}));
+        // The rating is the type's, the hardware each door's.
+        let ty = bimcraft_core::schedule::field_text(&pt.model, door.as_u64().unwrap(), "Type").unwrap();
+        let of_type = |n: &&String| pt.model.parameters[*n].scope == bimcraft_core::model::Scope::Type;
+        let (rating, hardware) = (theirs.iter().find(of_type).unwrap(), theirs.iter().find(|n| !of_type(n)).unwrap());
+        let (rating, hardware) = (rating.clone(), hardware.clone());
+        run(&mut pt, "type_parameter", json!({"category": "door", "type": ty, "values": {rating: "a"}}));
+        run(&mut pt, "modify", json!({"id": door, "params": {hardware: "b"}}));
         run(&mut pt, "save", json!({"path": path}));
         let mut en = Session::new();
         make(&mut en, "door_schedule");

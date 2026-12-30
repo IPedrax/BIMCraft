@@ -156,10 +156,11 @@ fn building_chain_auto_parameters_are_validated() {
     // The rule's level is the dimension's.
     let level2 = run(&mut s, "level", json!({"elevation": 4000}))["id"].as_u64().unwrap();
     let w2 = first(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "level": level2})));
+    let (f0, f1) = (boundary(&s, w2, 0), boundary(&s, w2, 1));
     let e = err(
         &mut s,
         "dimension",
-        json!({"level": level2, "refs": [{"id": w2, "face": boundary(&s, w2, 0)}, {"id": w2, "face": boundary(&s, w2, 1)}], "at": [2000, 1000],
+        json!({"level": level2, "refs": [{"id": w2, "face": f0}, {"id": w2, "face": f1}], "at": [2000, 1000],
                "auto": {"kind": "building_chain", "level": level, "key": "k"}}),
     );
     assert!(e.contains("auto.level must be the dimension's level"), "{e}");
@@ -184,10 +185,11 @@ fn building_chain_auto_parameters_are_validated() {
     assert!(e.contains("already tracks") && e.contains(&format!("dimension {id}")), "{e}");
     // Layer references are references like any other: with a rule of its own, the dimension is made.
     let guid = s.model.guid(level);
+    let (f0, f1) = (boundary(&s, w, 0), boundary(&s, w, 1));
     let made = run(
         &mut s,
         "dimension",
-        json!({"level": level, "refs": [{"id": w, "face": boundary(&s, w, 0)}, {"id": w, "face": boundary(&s, w, 1)}], "at": [0, 1000],
+        json!({"level": level, "refs": [{"id": w, "face": f0}, {"id": w, "face": f1}], "at": [0, 1000],
                "auto": {"kind": "building_chain", "level": guid, "key": "test:layers"}}),
     );
     assert_eq!(made["auto"], json!({"kind": "building_chain", "level": guid, "key": "test:layers"}));

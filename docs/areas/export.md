@@ -54,6 +54,9 @@ changes (`Session::dirty`). Only saving a project file (`.bimc`, `.bimcraft`, `.
 | Schedule | CSV, XLSX, ODS |
 | Coordination | BCF 2.1 and 3.0 (a 3D view's camera, a snapshot, the selected elements and the hidden ones) |
 
+A 3D view is a picture, which a line drawing doesn't hold: DXF and DWG refuse it and say what to export it as; on a sheet
+it is left out of the sheet's lines.
+
 ## Coordination
 
 Manage > Inquiry > Coordination has a category-pair clash check and a BCF issue browser. Enter comma-separated category
@@ -124,12 +127,23 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   an empty or whitespace-only string omits the entry; any other string is used as given. These options also belong to
   a publishing entry's `options.pdf` and are saved only when set.
 
+  **Links between pages** (`export/links.rs`). In a file that holds several views, the head of a section's, an elevation's or
+  a callout's mark is a link to the view it opens: to that view on its sheet or, when the sheet isn't in the file, to its own
+  page; a reference callout's, to the drafting view it refers to. The reader's window comes to the view itself, not to the
+  paper's corner. A mark whose view isn't in the file is no link. `prepare` notes with the drawing which of its elements open a
+  view and which views it prints (`Links`), since a writer knows nothing of views. Where a head stands is read off its
+  primitives (`links::heads`), whatever its type or its annotation family draws; the section's line between its heads and the
+  outline of a callout's fragment stay free. A link is laid on the page as the drawing is (`Paged::place`), so it holds for pages
+  fitted, tiled, cut to a region or made pictures, and nothing is drawn for it: the file prints as it did.
+
   **Vector projected edges** (`pdf.vector_projected_edges` in `export`) traces the visible edges of sections and elevations
   placed on sheets as vector lines, details of them too (`render::section_trace`). The lines families draw over their solids
   (model lines and the symbols of `family/elevation.rs`) are lines as well, the surface patterns stay the drawing's own, and a
   view longer than the largest picture is traced in the parts its picture is drawn in. The viewport's title, the sheet type's
   title block and 3D views are as in any PDF. It starts unchecked, is disabled for raster PDF, and isn't saved in a publishing set.
-  With it on, the PDF can differ from the screen and PNG. A sampled gap to another element reads as an outline; a coplanar
+  With it on, the PDF can differ from the PNG; a sheet on screen always shows these lines (`sheet::draw_on_screen`). The
+  picture's pixels say which edges show, and `view3d/projected_lines.rs` puts each on the edge itself: a side of either
+  surface, where the two planes meet, or where the cut goes through them. A sampled gap to another element reads as an outline; a coplanar
   joint with no surface change is missing, and reveals under about 0.2 mm on paper can disappear. Pens come from the
   category of the surface in front; subcategories need passing through to the tracer once forms can name them (#472). A
   viewport too busy to trace stops its sheet's export with an error that names it.

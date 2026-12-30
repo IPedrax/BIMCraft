@@ -896,9 +896,6 @@ pub fn fields(m: &Model, of: &str) -> Vec<(String, crate::schedule::Kind)> {
         for (name, p) in m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| tagged(c))) {
             add(name, crate::schedule::held(p.kind));
         }
-        if CATEGORIES.iter().any(|c| crate::type_mark::unset(m, c, crate::type_mark::TYPE_MARK)) {
-            add(crate::type_mark::TYPE_MARK, crate::schedule::Kind::Text);
-        }
     }
     out
 }
@@ -1366,7 +1363,9 @@ impl Model {
                 // A curved one goes on straight only so far.
                 Some(strip(if w.arc == 0.0 { axis.length() / 2.0 } else { self.thickness(w).min(axis.length() / 2.0) }, w))
             }
-            Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => Reach::of(anchor, along, self.column_outline(e)),
+            Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
+                Reach::of(anchor, along, self.column_finished_outline(e, None))
+            }
             Element::Component(c) => {
                 let family = self.families.get(&c.family)?;
                 let quick = || family.conservative_bounds(&self.component_values(family, c).ok()?);
@@ -1388,6 +1387,7 @@ impl Model {
                 })
             }
             Element::DetailLine(l) => Reach::of(anchor, along, l.curve.points()),
+            Element::Beam(_) if self.member_clad(e, None) => Reach::of(anchor, along, self.beam_finished_footprint(e, None)),
             _ => self.run_geom(e).and_then(|g| Reach::of(anchor, along, g.footprint())),
         };
         Some(reach.filter(|r| [r.lo.0, r.lo.1, r.hi.0, r.hi.1].iter().all(|v| v.is_finite())).unwrap_or(point))

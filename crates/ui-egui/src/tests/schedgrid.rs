@@ -4,7 +4,7 @@
 use super::*;
 
 /// A box with eight doors marked D-1 to D-8 in it, and a schedule of them.
-fn doors() -> Harness<'static, BimApp> {
+pub(super) fn doors() -> Harness<'static, BimApp> {
     let mut script = BOX.to_string();
     for i in 0..8 {
         script += &format!("\ndoor {{\"at\": [{}, {}]}}", 1000 + (i % 4) * 1900, if i < 4 { 0 } else { 6000 });
@@ -23,16 +23,16 @@ fn doors() -> Harness<'static, BimApp> {
 }
 
 /// The schedule on screen, as the model has it.
-fn on_screen(h: &Harness<BimApp>) -> bimcraft_core::model::Schedule {
+pub(super) fn on_screen(h: &Harness<BimApp>) -> bimcraft_core::model::Schedule {
     h.state().shown_schedule().expect("a schedule on screen").1
 }
 
-fn names(h: &Harness<BimApp>) -> Vec<String> {
+pub(super) fn names(h: &Harness<BimApp>) -> Vec<String> {
     on_screen(h).fields.iter().map(|f| f.name.clone()).collect()
 }
 
 /// The heading `label` in the schedule: Properties and the browser may say the same.
-fn heading(h: &Harness<BimApp>, label: &str) -> egui::Rect {
+pub(super) fn heading(h: &Harness<BimApp>, label: &str) -> egui::Rect {
     let view = h.state().view_rect;
     h.get_all_by_label(label).map(|n| n.rect()).find(|r| view.contains(r.center())).unwrap_or_else(|| panic!("no heading {label}"))
 }
@@ -119,7 +119,7 @@ fn a_columns_menu_sorts_totals_hides_and_inserts() {
     assert!(on_screen(&h).fields[1].hidden);
     assert!(h.query_by_label("Column: Type").is_none(), "the column is gone");
     // The hidden one shows, dimmed, when asked for, and the sheet's table is without it still.
-    h.get_by_label("Hidden Columns").click();
+    h.get_by_label("Show Hidden Columns").click();
     h.run();
     h.get_by_label("Column: Type");
     column(&mut h, "Type", "Unhide Column");
@@ -191,7 +191,7 @@ fn the_grids_controls_stay_in_reach_while_rows_are_picked() {
     let at = h.get_by_label("D-2").rect().center();
     click_at(&mut h, at);
     assert_eq!(h.state().options_rect, egui::Rect::NOTHING, "no bar over them");
-    h.get_by_label("Fields…").click();
+    h.get_by_label("Schedule Fields").click();
     h.run();
     assert!(h.state().schedule_dialog.is_some());
 }
@@ -861,4 +861,75 @@ fn photos_in_the_grid_in_every_look() {
         h.key_press(Key::Delete);
         save(&mut h, &format!("grid-{layout}-empty"));
     }
+}
+
+/// Marks typed down the column the schedule is sorted by go to the doors that were under each other, though each one written sorts
+/// away; and no letter is lost, however slow the frames.
+#[test]
+fn marks_typed_down_a_sorted_column_go_to_the_next_door_and_lose_no_letter() {
+    let mark = |h: &Harness<BimApp>, id: Id| match h.state().session.model.elements.get(id) {
+        Some(Element::Door(d)) => d.mark.clone(),
+        _ => panic!("a door"),
+    };
+    let key_down = |key: Key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    // A letter a frame, and all of it in one frame.
+    for at_once in [false, true] {
+        let mut h = doors();
+        let doors = ids(&h, "door");
+        let at = h.get_by_label("D-1").rect().center();
+        click_at(&mut h, at);
+        h.run();
+        for i in 1..=3 {
+            let typed = [Event::Text("X".into()), Event::Text(format!("{i}")), Event::Text("9".into()), key_down(Key::Enter)];
+            if at_once {
+                h.input_mut().events.extend(typed);
+            } else {
+                for event in typed {
+                    h.input_mut().events.push(event);
+                    h.step();
+                }
+            }
+        }
+        h.step();
+        h.run();
+        let marks: Vec<String> = doors.iter().take(4).map(|id| mark(&h, *id)).collect();
+        assert_eq!(marks, ["X19", "X29", "X39", "D-4"], "at once: {at_once}");
+    }
+}
+
+/// A sheet list with a register of two revisions on screen, the first on A1.
+fn registered() -> Harness<'static, BimApp> {
+    let mut h = app(&format!(
+        "{BOX}\nsheet {{\"number\": \"A1\", \"name\": \"Plans\"}}\nsheet {{\"number\": \"A2\", \"name\": \"Roof\"}}\n\
+         revision {{\"description\": \"Permit\", \"date\": \"5 Jan\", \"add_to\": [\"A1\"]}}\nrevision {{\"description\": \"Tender\", \"date\": \"9 Feb\"}}\n\
+         schedule {{\"category\": \"sheet\", \"fields\": [\"Number\", \"Revision Register\", \"Name\"]}}"
+    ));
+    browse(&mut h, "Sheet List");
+    h
+}
+
+#[test]
+fn a_registers_columns_are_headed_by_description_or_date_and_are_one_field() {
+    let mut h = registered();
+    heading(&h, "Permit");
+    heading(&h, "Tender");
+    let at = h.get_by_label("Column: Tender").rect().center();
+    click_at(&mut h, at);
+    // In the column's menu and on the Modify tab alike.
+    assert!(h.get_all_by_label("Rename Heading").all(|n| n.accesskit_node().is_disabled()), "it is the revision's");
+    key(&mut h, Key::Escape);
+    column(&mut h, "Tender", "Head Columns by Date");
+    heading(&h, "5 Jan");
+    heading(&h, "9 Feb");
+    assert_eq!(names(&h), ["Number", "Revision Register", "Name"]);
+    // The column after them is still its own field.
+    column(&mut h, "Name", "Hide Column");
+    assert!(on_screen(&h).fields[2].hidden);
+    // Dropped on its own columns it stays; past the last, it moves whole.
+    let steps = h.state().session.history().len();
+    let (a, b) = (heading(&h, "5 Jan"), heading(&h, "9 Feb"));
+    drag(&mut h, a.center(), b.center());
+    assert_eq!((names(&h).len(), h.state().session.history().len()), (3, steps));
+    column(&mut h, "9 Feb", "Hide Column");
+    assert!(on_screen(&h).fields[1].hidden, "any of its columns hides them all");
 }

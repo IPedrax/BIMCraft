@@ -382,6 +382,7 @@ fn beam(
         join: true,
         system: String::new(),
         params: Default::default(),
+        compositions: Vec::new(),
     };
     let Some(made) = Element::of_run("beam", run) else { return };
     let id = cx.model.insert(made);
@@ -451,7 +452,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
         };
         let (width, depth) = (mm(r.bbox[3] - r.bbox[0]), mm(r.bbox[4] - r.bbox[1]));
         let same = |t: &ColumnType| !t.round && (t.width - width).abs() < 0.05 && (t.depth - depth).abs() < 0.05;
-        let new = ColumnType { width, depth, round: false, profile: None };
+        let new = ColumnType { width, depth, round: false, profile: None, material: String::new() };
         let type_name = kind(&mut cx.model.types.footing, &format!("Imported {} x {}", size(width), size(depth)), same, new);
         let footing = Column {
             imported: None,
@@ -467,6 +468,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             attach_top: None,
             attach_base: None,
             params: Default::default(),
+            compositions: Vec::new(),
         };
         let id = cx.model.insert(Element::Footing(footing));
         cx.from.insert(id, format!("Structural foundation {}", r.id));

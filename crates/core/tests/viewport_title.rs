@@ -322,13 +322,17 @@ mod tests {
             italic: true,
             underline: true,
             width_factor: 1.2,
+            all_caps: true,
             letter_spacing: 1.5,
             color: [1, 2, 3],
             border: true,
             border_offset: 2.0,
             border_pen: bimcraft_core::pen::Pen(6),
+            background: bimcraft_core::dims::Background::Opaque,
             leader_arrowhead: bimcraft_core::spots::Arrowhead::Dot,
             arrowhead_size: 3.0,
+            line_spacing: 1.25,
+            paragraph_spacing: 0.5,
         };
         let value = serde_json::to_value(&all).unwrap();
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
@@ -1251,5 +1255,20 @@ mod tests {
         // A family title without one named takes the first annotation family.
         s.execute("viewport_type", &json!({"name":"Second","title_source":"family"})).unwrap();
         assert_eq!(s.model.viewport_types["Second"].title_family.as_ref().unwrap().family, "Tag");
+    }
+
+    #[test]
+    fn a_sheets_drawing_lists_each_views_frame_and_title_box() {
+        let (mut s, id) = project();
+        s.script(r#"modify {"ids": ["VP"], "angle": 30}"#.replace("\"VP\"", &id.to_string()).as_str()).unwrap();
+        s.script(r#"table {"view": "A101", "at": [40, 270], "rows": [["Door", "Width"], ["D1", "900"]]}"#).unwrap();
+        let d = sheet::draw(&s.model, sheet_id(&s)).unwrap();
+        assert_eq!(d.frames.len(), 2, "the view and the table");
+        let view = d.frames.iter().find(|f| f.id == id).unwrap();
+        assert_eq!(view.corners, sheet::corners(&s.model, id).unwrap(), "the turned frame, as `corners` gives it");
+        assert_eq!(view.title, sheet::title_bounds(&s.model, id), "its title's box");
+        let table = d.frames.iter().find(|f| f.id != id).unwrap();
+        assert_eq!((table.corners[0], table.title), (P2(40.0, 270.0), None));
+        assert!(table.corners[2].0 > 40.0 && table.corners[2].1 < 270.0, "{:?}", table.corners);
     }
 }

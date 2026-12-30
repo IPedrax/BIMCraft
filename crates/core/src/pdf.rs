@@ -6,7 +6,9 @@
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use krilla::annotation::{Annotation, LinkAnnotation, Target};
 use krilla::configure::{Archival, ConfigurationBuilder, PdfVersion};
+use krilla::destination::XyzDestination;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::{BitsPerComponent, CustomImage, Image, ImageColorspace};
 use krilla::metadata::{DateTime, Metadata};
@@ -32,9 +34,23 @@ pub struct Place {
 /// A page made a picture: width and height in pixels and their RGBA, covering the whole paper.
 pub type Picture = (u32, u32, Vec<u8>);
 
+/// A part of a page that, clicked, goes to a place on another page or on its own. Nothing is drawn for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    /// Left, top, width and height, mm from the paper's top left corner.
+    pub area: [f64; 4],
+    /// The page it goes to, from 0, and the point of it that comes to the top left of the reader's window, mm from its top left
+    /// corner.
+    pub page: usize,
+    pub at: P2,
+    /// What is there, in words, which a reader may show or say.
+    pub says: String,
+}
+
 /// A page: a drawing on `paper` mm, where `place` puts it (none, at full size from the corner: a sheet on its own paper), and
 /// its title in the file's bookmarks, if it has one. `marks` are hairlines on the paper (mm from its top left: a tiled page's
-/// cut marks), and `picture`, when there is one, is printed in the drawing's place: the page made a picture.
+/// cut marks), and `picture`, when there is one, is printed in the drawing's place: the page made a picture. `links` go to
+/// other places in the file.
 pub struct Page<'a> {
     pub drawing: &'a Drawing,
     pub paper: P2,
@@ -42,12 +58,13 @@ pub struct Page<'a> {
     pub title: Option<String>,
     pub marks: Vec<[P2; 2]>,
     pub picture: Option<Picture>,
+    pub links: Vec<Link>,
 }
 
 impl<'a> Page<'a> {
     /// `drawing` at full size from the corner of `paper`, untitled.
     pub fn new(drawing: &'a Drawing, paper: P2) -> Page<'a> {
-        Page { drawing, paper, place: None, title: None, marks: Vec::new(), picture: None }
+        Page { drawing, paper, place: None, title: None, marks: Vec::new(), picture: None, links: Vec::new() }
     }
 }
 
@@ -430,6 +447,19 @@ fn marks(surface: &mut Surface, marks: &[[P2; 2]]) {
     surface.draw_path(&path);
 }
 
+/// `link` as krilla writes it in a file of `pages` pages. None for one of no size or to a page that isn't there, at which krilla
+/// would panic.
+fn link(link: &Link, pages: usize) -> Option<Annotation> {
+    let [x, y, w, h] = link.area.map(|v| (v * PT) as f32);
+    let area = Rect::from_xywh(x, y, w, h)?;
+    if link.page >= pages {
+        return None;
+    }
+    let to = XyzDestination::new(link.page, Point::from_xy((link.at.0 * PT) as f32, (link.at.1 * PT) as f32));
+    let says = link.says.chars().take(256).collect();
+    Some(Annotation::new_link(LinkAnnotation::new(area, Target::Destination(to.into())), Some(says)))
+}
+
 /// The pages, each a drawing of `paper` mm, as a PDF file.
 pub fn pdf(pages: &[(&Drawing, P2)]) -> Vec<u8> {
     let pages: Vec<Page> = pages.iter().map(|(drawing, paper)| Page::new(drawing, *paper)).collect();
@@ -483,9 +513,10 @@ fn document_with(pages: &[Page], settings: &Settings, compress: bool) -> Result<
         }
         marks(&mut surface, &page.marks);
         surface.finish();
+        page.links.iter().filter_map(|l| link(l, pages.len())).for_each(|l| p.add_annotation(l));
         p.finish();
         if let Some(title) = &page.title {
-            let to = krilla::destination::XyzDestination::new(index, Point::from_xy(0.0, 0.0));
+            let to = XyzDestination::new(index, Point::from_xy(0.0, 0.0));
             outline.push_child(OutlineNode::new(title.chars().take(256).collect(), to));
         }
     }
@@ -597,6 +628,23 @@ mod tests {
         assert!(bytes.starts_with(b"%PDF-1.7"));
         assert_eq!(text.matches("/Type/Page/").count(), 2);
         assert!(text.contains("/Outlines"));
+    }
+
+    /// A link is written in every kind of file, an archive too; one to a page that isn't there is left out.
+    #[test]
+    fn a_link_goes_to_another_page() {
+        let d = house();
+        let link = |page| Link { area: [10.0, 20.0, 30.0, 40.0], page, at: P2(5.0, 6.0), says: "Two".into() };
+        for archive in Archive::ALL {
+            let mut pages = vec![Page::new(&d, P2(80.0, 60.0)), Page::new(&d, P2(80.0, 60.0))];
+            pages[0].links = vec![link(1), link(2)];
+            let settings = Settings { archive, created: Some(1_700_000_000), ..Settings::default() };
+            let bytes = document_with(&pages, &settings, false).unwrap_or_else(|e| panic!("{archive:?}: {e}"));
+            let text = String::from_utf8_lossy(&bytes);
+            assert_eq!(text.matches("/Subtype/Link").count(), 1, "{archive:?}");
+            // 10 mm from the paper's left edge, in points.
+            assert!(text.contains("/Rect[28.3"), "{archive:?}");
+        }
     }
 
     /// Read the metadata in the emitted bytes, not the settings that requested it. PDF/A-4 has no Info dictionary.
