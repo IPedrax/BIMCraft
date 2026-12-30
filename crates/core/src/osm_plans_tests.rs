@@ -411,7 +411,8 @@ fn hostile_indoor_data_is_left_out_and_never_a_crash() {
 #[test]
 fn a_building_moved_since_its_import_gets_its_floor_plans_where_it_stands() {
     use crate::geom::P2;
-    let motions: [(&str, Value, fn(P2) -> P2); 5] = [
+    type Motion = (&'static str, Value, fn(P2) -> P2);
+    let motions: [Motion; 5] = [
         ("move", json!({"by": [30000, -7000]}), |p| p + P2(30000.0, -7000.0)),
         ("rotate", json!({"about": [0, 0], "angle": 90}), |p| P2(-p.1, p.0)),
         ("rotate", json!({"about": [0, 0], "angle": 180}), |p| P2(-p.0, -p.1)),
