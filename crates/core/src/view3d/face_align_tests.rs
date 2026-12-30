@@ -266,3 +266,47 @@ fn one_copy_told_otherwise_leaves_the_others_drawn_from_their_one_shape() {
     run(&mut s, "align_material", json!({"id": ids[0], "at": [0, -400, 500], "normal": [0, -1, 0], "origin": [100, -400, 200]}));
     assert_eq!(mesh(&s), (1, 11, 1), "eleven of one shape, and one lay for the face told");
 }
+
+/// Zoomed in, a round component is made again of more facets (`refine`), and how its picture lies is worked out from those: it
+/// stays where it was, on a column as made and on one told otherwise, and goes back with the zoom.
+#[test]
+fn a_round_column_made_finer_for_the_zoom_keeps_its_picture_where_it_was() {
+    let mut s = session();
+    let form = json!({"circle": {"centre": [0, 0], "radius": 600}, "from": 0, "to": 3000, "material": "Brick"});
+    run(&mut s, "family", json!({"name": "Column", "category": "generic", "types": {"A": {}}, "forms": [form]}));
+    let ids = [0.0, 1300.0].map(|x| id_of(&run(&mut s, "component", json!({"family": "Column", "at": [x, 0], "angle": 37}))));
+    let told = json!({"id": ids[1], "at": [1300, -600, 1000], "normal": [0, -1, 0], "origin": [1300, -600, 1000], "angle": 20, "scale": 2});
+    run(&mut s, "align_material", told);
+    let camera = |scale: f64| super::Camera {
+        azimuth: -90.0,
+        elevation: 0.0,
+        scale,
+        target: [650.0, 0.0, 1000.0],
+        width: 4000,
+        height: 3000,
+        lens: None,
+        oblique: None,
+    };
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let coarse = Scene::new(&s.model);
+    let fine = coarse.refined(&s.model, &camera(4.0), &look).expect("made finer");
+    assert_eq!(fine.refined_count(), 2);
+    let back = fine.refined(&s.model, &camera(0.05), &look).expect("made as it was");
+    assert_eq!(back.refined_count(), 0);
+    let mut turned = 0;
+    for (id, x) in ids.into_iter().zip([0.0, 1300.0]) {
+        assert!(fine.span(id).unwrap().at.len() > coarse.span(id).unwrap().at.len(), "more facets");
+        for k in 0..24 {
+            let (sin, cos) = (f64::from(k) * 15.0 + 4.0).to_radians().sin_cos();
+            let (p, n) = ([x + 600.0 * cos, 600.0 * sin, 700.0 + 50.0 * f64::from(k)], [cos, sin, 0.0]);
+            let was = picture_in(&coarse, id, p, n);
+            near(picture_in(&fine, id, p, n), was, &format!("{id} at {k}, finer"));
+            near(picture_in(&back, id, p, n), was, &format!("{id} at {k}, and back"));
+            turned += usize::from((was.1 - p[2]).abs() > 1.0);
+        }
+    }
+    assert!(turned >= 20, "the one told otherwise is laid otherwise: {turned}");
+    // The card's mesh of the finer scene lays them too.
+    let mesh = super::gpu::Mesh::new(&fine, &look).unwrap();
+    assert!(mesh.lays.len() >= 2, "{}", mesh.lays.len());
+}
