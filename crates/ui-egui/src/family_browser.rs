@@ -476,7 +476,11 @@ impl BimApp {
         let opening = match category {
             Some(bimcraft_core::family::Category::Door) => Some(("door", Tool::Door)),
             Some(bimcraft_core::family::Category::Window) => Some(("window", Tool::Window)),
-            Some(bimcraft_core::family::Category::TitleBlock | bimcraft_core::family::Category::Profile) => return,
+            Some(
+                bimcraft_core::family::Category::TitleBlock
+                | bimcraft_core::family::Category::Profile
+                | bimcraft_core::family::Category::Truss,
+            ) => return,
             _ => None,
         };
         match opening {

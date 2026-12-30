@@ -368,6 +368,12 @@ impl HasPart for crate::family::ModelLine {
     }
 }
 
+impl HasPart for crate::family::truss::Web {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
 impl HasPart for crate::family::FamilyDimension {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -1376,6 +1382,7 @@ impl Model {
             add(&mut out, "path leg", "family", n, f.forms.iter().flat_map(|x| x.legs()).map(|l| (l.id, l.guid)));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "model line", "family", n, f.model_lines.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "web", "family", n, f.webs.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
             add(&mut out, "plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)));
@@ -1752,6 +1759,7 @@ impl Model {
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
             f.model_lines.iter_mut().for_each(|x| x.id = 0);
+            f.webs.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
             f.lines.iter_mut().for_each(|x| x.id = 0);
             f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -2507,6 +2515,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     let model_lines_were: Vec<Guid> = f.model_lines.iter().map(|l| l.guid).collect();
     f.model_lines.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
+    f.webs.iter_mut().for_each(|w| give(&mut w.id, &mut w.guid));
     f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
     let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());

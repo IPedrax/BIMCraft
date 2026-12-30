@@ -392,7 +392,7 @@ impl Family {
                 Err("`seen_from` is for a line, an arc or a curve on an upright `host`: give it one, or leave `seen_from` out".into())
             };
         }
-        if self.is_paper() || self.is_profile() {
+        if self.is_paper() || self.is_profile() || self.is_truss() {
             return Err("this family is drawn flat, in its plan alone: leave its `host` out".into());
         }
         if sym.text.is_some() || sym.dot.is_some() || sym.fill.is_some() {
