@@ -6617,12 +6617,12 @@ msgid "Choose Point and click on the work plane."
 msgstr ""
 
 #: crates/ui-egui/src/framing_system_type.rs:210
-#: crates/ui-egui/src/framing_system_type.rs:274
+#: crates/ui-egui/src/framing_system_type.rs:283
 msgid "Choose a Beam Type"
 msgstr "Escolha um tipo de viga"
 
 #: crates/ui-egui/src/framing_system_type.rs:204
-#: crates/ui-egui/src/framing_system_type.rs:274
+#: crates/ui-egui/src/framing_system_type.rs:283
 msgid "Choose a Framing Rule, or make one with New"
 msgstr ""
 
@@ -16158,7 +16158,7 @@ msgstr "Tipo de estrutura de madeira"
 msgid "Framing member {} placed."
 msgstr ""
 
-#: crates/ui-egui/src/framing_ui.rs:1295
+#: crates/ui-egui/src/framing_ui.rs:1299
 msgid "Framing members: {} made, {} updated, {} removed."
 msgstr ""
 
@@ -16172,15 +16172,15 @@ msgstr ""
 msgid "Framing system list {}"
 msgstr ""
 
-#: crates/ui-egui/src/framing_ui.rs:1246
+#: crates/ui-egui/src/framing_ui.rs:1250
 msgid "Framing system saved with {} members."
 msgstr ""
 
-#: crates/ui-egui/src/framing_ui.rs:1248
+#: crates/ui-egui/src/framing_ui.rs:1252
 msgid "Framing system saved, but no members: {}"
 msgstr ""
 
-#: crates/ui-egui/src/framing_ui.rs:1250
+#: crates/ui-egui/src/framing_ui.rs:1254
 msgid "Framing system saved. It has no contour or host to lay members in."
 msgstr ""
 
@@ -28509,7 +28509,7 @@ msgid "Plain"
 msgstr "Liso"
 
 #: crates/ui-egui/src/family_browser.rs:34
-#: crates/ui-egui/src/framing_system_type.rs:278
+#: crates/ui-egui/src/framing_system_type.rs:287
 #: crates/ui-egui/src/plant_pick.rs:181
 #: crates/ui-egui/src/templates.rs:45
 #: crates/ui-rune/src/messages.rs:288
@@ -33215,7 +33215,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:2039
 #: crates/core/src/schedule.rs:2067
 #: crates/core/src/shortcuts.rs:124
-#: crates/ui-egui/src/framing_system_type.rs:281
+#: crates/ui-egui/src/framing_system_type.rs:290
 #: crates/ui-egui/src/framing_ui.rs:520
 #: crates/ui-egui/src/framing_ui.rs:540
 #: crates/ui-egui/src/framing_ui.rs:980
@@ -44825,11 +44825,11 @@ msgstr "`{}` não é um ângulo"
 msgid "`{}` row {}: {} is not a length"
 msgstr ""
 
-#: crates/ui-egui/src/framing_ui.rs:1275
+#: crates/ui-egui/src/framing_ui.rs:1279
 msgid "`{}`: `{}` is not a framing role"
 msgstr ""
 
-#: crates/ui-egui/src/framing_ui.rs:1265
+#: crates/ui-egui/src/framing_ui.rs:1269
 msgid "`{}`: `{}` is required"
 msgstr ""
 
@@ -47519,7 +47519,7 @@ msgstr ""
 msgid "{} would leave the plane it is drawn on: select that plane too, or do it in a view that sees the plane flat."
 msgstr ""
 
-#: crates/ui-egui/src/framing_system_type.rs:396
+#: crates/ui-egui/src/framing_system_type.rs:410
 #: crates/ui-egui/src/framing_ui.rs:1032
 msgid "{} x {}"
 msgstr "{} x {}"
