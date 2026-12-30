@@ -898,10 +898,10 @@ impl FamilyEditor {
         self.selection.forget(super::select_box::Picked::Dimension(g));
     }
 
-    /// The draft's dimensions measuring to plane or form `g` lose it, as deleting it does in Revit.
-    pub(crate) fn forget_reference(&mut self, g: Guid) {
+    /// Remove witnesses to the deleted geometry, preserving plane witnesses with the same GUID.
+    pub(crate) fn forget_geometry_reference(&mut self, g: Guid) {
         let mut f = Family { dimensions: std::mem::take(&mut self.dimensions), ..Family::default() };
-        f.forget_reference(g);
+        f.forget_geometry_reference(g);
         self.dimensions = f.dimensions;
     }
 

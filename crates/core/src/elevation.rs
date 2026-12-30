@@ -141,11 +141,17 @@ pub fn near(v: &Section) -> Option<Line> {
     Some((v.start + by, v.end + by))
 }
 
+/// Whether the ends of the view's line move along it: while it is cropped (uncropped, the line moves and doesn't stretch), and
+/// always of a reference section, whose line is a mark and shows nothing.
+fn stretches(v: &Section) -> bool {
+    v.crop.is_some() || v.target.is_some()
+}
+
 /// The grips a selected section or elevation has in plan, each where it is held: an end of its line when it is cropped
-/// (uncropped, the line moves and doesn't stretch), and the middle of its far clip line when it has one.
+/// (uncropped, the line moves and doesn't stretch) or a reference section's, and the middle of its far clip line when it has one.
 pub fn grips(v: &Section) -> Vec<(Part, P2)> {
     let mut out = Vec::new();
-    if v.crop.is_some() {
+    if stretches(v) {
         out.extend([(Part::Start, v.start), (Part::End, v.end)]);
     }
     if let Some((a, b)) = far(v) {
@@ -178,7 +184,7 @@ pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Secti
             (v.start, v.end) = (crate::commands::micron(v.start + by), crate::commands::micron(v.end + by));
         }
         Part::Start | Part::End => {
-            if v.crop.is_none() {
+            if !stretches(&v) {
                 return Err("its line stretches only while the view is cropped; crop it first (`crop`)".into());
             }
             pin(&mut v);

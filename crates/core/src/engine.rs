@@ -1159,6 +1159,15 @@ impl Session {
                     // A pattern's lock ends where the command itself laid the pattern elsewhere, seen before anything follows it.
                     crate::fills::lock::by_hand(self, &before);
                     crate::constraints::keep(self, &before)?;
+                    // One that was locked to what the command deleted is no longer, and the reply says so.
+                    let (said, unlocked) = crate::dims::unlocked(&self.model, &before);
+                    if !unlocked.is_empty()
+                        && let Some(list) = v.as_object_mut().map(|o| o.entry("dimensions_lost").or_insert_with(|| json!([])))
+                        && let Some(list) = list.as_array_mut()
+                    {
+                        list.extend(unlocked);
+                    }
+                    layer_notes.extend(said);
                     // Once the locks have moved what they hold, a roof's fascias and gutters keep to its eaves where the command
                     // changed its footprint: by where they lie where it gave the outline again, else travelling with their edges.
                     crate::fascia::keep(self, &before, redrawn);

@@ -45,7 +45,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::DormerCut(_) => Vec::new(),
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
             let Some(t) = m.column_type(e) else { return Vec::new() };
-            let mut out = if t.round { Vec::new() } else { path(&m.column_outline(e), true) };
+            let mut out = if t.round { Vec::new() } else { path(&m.column_finished_outline(e, None), true) };
             out.extend(axes(c.at, c.angle, t.width.max(t.depth) / 2.0));
             out
         }
@@ -56,7 +56,13 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }),
         crate::model::run_arm!(r) => {
             let mut out = m.run_geom(e).map_or_else(Vec::new, |g| {
-                if g.vertical() && g.round { axes(r.start, 0.0, g.width / 2.0) } else { path(&g.footprint(), true) }
+                if g.vertical() && g.round {
+                    axes(r.start, 0.0, g.width / 2.0)
+                } else if matches!(e, Element::Beam(_)) && m.member_clad(e, None) {
+                    path(&m.beam_finished_footprint(e, None), true)
+                } else {
+                    path(&g.footprint(), true)
+                }
             });
             out.push((r.start, r.end));
             out

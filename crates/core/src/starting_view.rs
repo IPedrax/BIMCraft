@@ -161,11 +161,11 @@ impl StartingView {
             }
             Opens::Section { view } => {
                 let id = m.elements.id(*view)?;
-                matches!(
+                let drawn = matches!(
                     m.elements.get(id),
                     Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_))
-                )
-                .then_some(Open::Section(id))
+                );
+                (drawn && !m.is_reference_section(id)).then_some(Open::Section(id))
             }
             Opens::Sheet { view } => {
                 let id = m.elements.id(*view)?;
@@ -267,7 +267,7 @@ pub(crate) fn run(s: &mut Session, p: &Value) -> Result<Value, String> {
                     matches!(
                         s.model.elements.get(id),
                         Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_))
-                    )
+                    ) && !s.model.is_reference_section(id)
                 }
                 "sheet" => s.model.sheet(id).is_some(),
                 "table" => {

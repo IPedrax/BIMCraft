@@ -23,7 +23,8 @@ pub(crate) enum HeadingKind {
 impl HeadingKind {
     fn sources(self) -> &'static str {
         match self {
-            HeadingKind::Section | HeadingKind::Elevation => "{number}, {name}, {type}, {scale}",
+            HeadingKind::Section => "{number}, {name}, {type}, {scale}, {sheet}, {detail_number}",
+            HeadingKind::Elevation => "{number}, {name}, {type}, {scale}",
             HeadingKind::Level => "{name}, {level}, {value}, {elevation}, {type}, {scale}",
             HeadingKind::Spot => "{value}, {elevation}, {type}, {scale}",
             HeadingKind::Grid => "{name}, {type}, {scale}",
@@ -37,6 +38,9 @@ impl HeadingKind {
         }
         let name = parameter.trim().to_ascii_lowercase();
         match self {
+            // Where a section is drawn: its sheet, and its number there.
+            HeadingKind::Section if matches!(name.as_str(), "sheet" | "sheet number") => Some("{sheet}"),
+            HeadingKind::Section if name == "detail number" => Some("{detail_number}"),
             HeadingKind::Section | HeadingKind::Elevation => match name.as_str() {
                 "title" | "name" | "section" | "elevation" => Some("{name}"),
                 "mark" | "number" | "no" => Some("{number}"),

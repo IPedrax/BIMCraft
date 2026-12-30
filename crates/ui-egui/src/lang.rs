@@ -345,6 +345,9 @@ pub fn element_category(model: &bimcraft_core::model::Model, id: bimcraft_core::
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
         "wall" => (msg!("category", "Wall"), msg!("category-plural", "Walls")),
+        "view" => (msg!("category", "View"), msg!("category-plural", "Views")),
+        "materiallayer" => (msg!("category", "Material Layer"), msg!("category-plural", "Material Takeoff")),
+        "annotation" => (msg!("category", "Generic Annotation"), msg!("category-plural", "Generic Annotations")),
         "keynote" => (msg!("category", "Keynote"), msg!("category-plural", "Keynotes")),
         "wallsweep" => return t(if several { "Wall Sweeps" } else { "Wall Sweep" }).to_string(),
         "door" => (msg!("category", "Door"), msg!("category-plural", "Doors")),
