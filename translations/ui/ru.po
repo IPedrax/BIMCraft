@@ -22208,6 +22208,10 @@ msgstr "Измерить"
 msgid "Measure (ME): click two points; their length and angle read beside the ruler between them. In the 3D view, any two points of the model, whatever the work plane"
 msgstr "Измерить (ME). Укажите две точки для отображения расстояния и угла. В 3D можно выбирать любые точки модели независимо от рабочей плоскости"
 
+#: crates/ui-egui/src/settings.rs:1046
+msgid "Measure a selected wall from its location line"
+msgstr "Измерять выбранную стену от её линии привязки"
+
 #: crates/ui-egui/src/site/limits.rs:413
 msgid "Measure from the ground's mean height along the property line"
 msgstr ""
@@ -39277,6 +39281,10 @@ msgstr ""
 #: crates/ui-egui/src/project_templates.rs:177
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "Шаблон «{}» больше не найден и удалён из списка."
+
+#: crates/ui-egui/src/settings.rs:1047
+msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
+msgstr "Временные размеры поперёк выбранной стены открываются от её линии привязки до линии соседней стены. Если выключено — между гранями или там, где их концы ставили в последний раз"
 
 #: crates/ui-egui/src/notes.rs:504
 msgid "The text goes on in {}"

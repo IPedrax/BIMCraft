@@ -22208,6 +22208,10 @@ msgstr "Medir"
 msgid "Measure (ME): click two points; their length and angle read beside the ruler between them. In the 3D view, any two points of the model, whatever the work plane"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1046
+msgid "Measure a selected wall from its location line"
+msgstr ""
+
 #: crates/ui-egui/src/site/limits.rs:413
 msgid "Measure from the ground's mean height along the property line"
 msgstr ""
@@ -39277,6 +39281,10 @@ msgstr ""
 #: crates/ui-egui/src/project_templates.rs:177
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "La plantilla {} ya no está; se quitó de la lista."
+
+#: crates/ui-egui/src/settings.rs:1047
+msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
+msgstr ""
 
 #: crates/ui-egui/src/notes.rs:504
 msgid "The text goes on in {}"
