@@ -7464,6 +7464,34 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     assert!(plan_graphics(&h, 100000).hides("door"), "the draft waited");
 }
 
+#[test]
+fn a_plans_hidden_lines_are_shown_from_visibility_graphics_projection_lines() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "VV");
+    // What a cut hides lies below it: the cut's own lines have no such row, nor has the annotation.
+    pick(&mut h, Role::Button, "Walls: Cut Lines");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Cut: Hidden lines").is_none());
+    press(&mut h, "Cancel");
+    pick(&mut h, Role::Button, "Walls: Projection Lines");
+    pick(&mut h, Role::CheckBox, "Projection: Hidden lines");
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Projection: Hidden lines").is_some());
+    press(&mut h, "OK");
+    press(&mut h, "OK");
+    assert!(h.state().vg_dialog.is_none());
+    assert_eq!(plan_graphics(&h, 100000).categories["wall"].projection.hidden_lines, Some(true));
+    // Cleared with the rest of the cell.
+    shortcut(&mut h, "VV");
+    pick(&mut h, Role::Button, "Walls: Projection Lines");
+    press(&mut h, "Clear Overrides");
+    press(&mut h, "OK");
+    press(&mut h, "OK");
+    assert!(!plan_graphics(&h, 100000).categories.contains_key("wall"));
+    shortcut(&mut h, "VV");
+    press(&mut h, "Annotation Categories");
+    pick(&mut h, Role::Button, "Grids: Projection Lines");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Projection: Hidden lines").is_none());
+}
+
 /// What Level 1's plan shows of the model it is drawn from, as the view control bar leaves it.
 fn plan_shows(h: &mut Harness<BimApp>, id: Id) -> bool {
     let model = h.state_mut().view_model();

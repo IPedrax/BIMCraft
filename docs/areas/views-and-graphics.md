@@ -682,6 +682,18 @@ change sections or 3D. Hiding both pattern layers with null patterns is not the 
 For example, `phase {"overrides":{"demolished":{"cut":{"no_fill":true},"projection":{"no_fill":true}}}}`
 keeps the demolished line style while suppressing both fills.
 
+Set `hidden_lines: true` in a `projection` style to show, in plans, what the cut hides of an element below it: a column or a beam
+of the storey below that stands under a wall of this one. Its lines, drawn below the cut plane as ever, are drawn again over the
+cut, dashed, where what the plan cuts covers them (`render/hidden.rs`, in a pass of its own, `stage::HIDDEN`); what shows of it
+beside the cut stays solid. The projection's own colour, weight and `dash` go for them too, and halftone in the underlay. They are
+the element's lines: they follow it, pick it, and go where it goes. A line along the edge of what covers it is left to the cut's
+line, and a cut element with `no_fill` covers nothing. The plan's view range has to reach the element. The setting resolves as
+`no_fill` does (the element's own, then the filters, then the category's; `false` over an inherited `true`, `null` to inherit),
+`cut` refuses it, and the desktop has it in Visibility/Graphics' Projection Lines, as Hidden lines. A filter on the level tells
+the storey below's columns apart: `filter {"name": "Columns below", "categories": ["structuralcolumn"], "rules": [{"field": "Level",
+"op": "equals", "value": "Level 1"}]}`, then `graphics {"view": "Level 2", "filters": [{"filter": "Columns below", "projection":
+{"hidden_lines": true}}]}`. Ceiling plans, sections, elevations and 3D views don't read it.
+
 A 3D view may be seen in perspective, as through a camera, rather than parallel (axonometric): `View3D::perspective`, a `Perspective`
 with the `lens` it is seen through (its focal length, mm on a 35 mm camera, whose 36 mm of film, `FILM`, is the picture's width; 10 to
 600 mm, checked in `Model::check`) and `on` or off (off, it keeps its lens), set by the `perspective` command, which makes the default 3D
