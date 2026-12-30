@@ -113,7 +113,11 @@ pub(super) fn plane_said(f: &Family, g: Guid) -> String {
     match named {
         Some((_, n)) if !n.is_empty() => n,
         Some((i, _)) => format!("reference plane {}", i + 1),
-        None => datums().into_iter().find(|d| d.guid == g).map_or_else(|| g.to_string(), |d| d.name),
+        None => f
+            .host_face(g)
+            .map(|face| face.name().to_owned())
+            .or_else(|| datums().into_iter().find(|d| d.guid == g).map(|d| d.name))
+            .unwrap_or_else(|| g.to_string()),
     }
 }
 

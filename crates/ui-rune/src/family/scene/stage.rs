@@ -196,9 +196,12 @@ fn alone(f: &Family, p: Part) -> Family {
             form.visible = off();
         }
     }
-    for (k, n) in g.nested_instances.iter_mut().enumerate() {
-        if p != Part::Nested(k) {
-            n.visible = off();
+    let keeps_cutters = matches!(p, Part::Form(i) if !f.forms[i].void) && g.keep_nested_cutters();
+    if !keeps_cutters {
+        for (k, n) in g.nested_instances.iter_mut().enumerate() {
+            if p != Part::Nested(k) {
+                n.visible = off();
+            }
         }
     }
     // Its symbols are drawn in plans only.
@@ -266,8 +269,10 @@ pub fn ghosts(f: &Family, values: &BTreeMap<String, Val>, hidden: impl Fn(usize)
         g.category = Category::Generic;
         g.operation = None;
     }
-    // Its symbols and nested instances are the family's, drawn as it draws them.
+    // Its symbols and nested pieces are drawn separately. The direct cutters still shape these forms.
     g.symbols.clear();
-    g.nested_instances.clear();
+    if !g.keep_nested_cutters() {
+        g.nested_instances.clear();
+    }
     Some(g)
 }

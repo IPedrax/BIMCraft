@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedShowHidden</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 4L8 4L8 20L2.5 20Z"/>
+<path d="M16 4L21.4 4L21.4 20L16 20Z"/>
+<path d="M12 4L12 6.5"/>
+<path d="M12 9L12 11"/>
+<path d="M12 13.5L12 15.5"/>
+<path d="M12 18L12 20"/>
+</g>
+</g>
+</svg>

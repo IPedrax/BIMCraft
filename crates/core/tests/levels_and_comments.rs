@@ -139,7 +139,7 @@ mod tests {
             assert_eq!(stands(&s, id), says, "{what}");
         }
         // Every built category has both fields; a keynote, a revision and its clouds stand nowhere, an area lies on its level, and an
-        // irrigation zone is what its valve feeds, no thing of its own.
+        // irrigation zone is what its valve feeds, no thing of its own. A view, a material's layer and a symbol are not built.
         for cat in schedule::categories().into_iter().filter(|c| {
             !matches!(
                 *c,
@@ -154,6 +154,9 @@ mod tests {
                     | "revision"
                     | "revisioncloud"
                     | "irrigationzone"
+                    | "view"
+                    | "materiallayer"
+                    | "annotation"
             )
         }) {
             let names: Vec<String> = schedule::fields(&s.model, cat).into_iter().map(|(n, _)| n).collect();

@@ -2,9 +2,11 @@
 //! the Properties palette's viewport title formatting both use this walk, so a setting added to `TextType` appears in
 //! both places.
 
+use bimcraft_core::dims::Background;
 use bimcraft_core::spots::Arrowhead;
 use bimcraft_core::text::{TEXT_TYPE_FIELDS, TextType, TextTypeField, TextTypeFieldKind};
 use bimcraft_core::units::Units;
+use bimcraft_i18n::msg;
 use egui::{ComboBox, DragValue, TextEdit, Ui};
 
 use crate::lang::{t, tf};
@@ -18,6 +20,7 @@ pub(crate) trait FormatSink {
     fn check(&mut self, label: &str, on: &mut bool);
     fn number(&mut self, field: &TextTypeField, value: &mut f64, units: Units);
     fn font(&mut self, label: &str, font: &mut String, fonts: &[String], find: &mut String);
+    fn background(&mut self, label: &str, background: &mut Background);
     fn arrowhead(&mut self, label: &str, head: &mut Arrowhead);
     /// Whether what it formats can have a leader: a viewport's title hasn't, so its rows say nothing of one.
     fn leaders(&self) -> bool {
@@ -53,6 +56,7 @@ pub(crate) fn text_format_controls<S: FormatSink + ?Sized>(
             TextTypeFieldKind::ArrowheadSize => sink.number(field, &mut tt.arrowhead_size, units),
             TextTypeFieldKind::Color => sink.color(field.label, &mut tt.color),
             TextTypeFieldKind::BorderPen => sink.pen(field.label, &mut tt.border_pen.0),
+            TextTypeFieldKind::Background => sink.background(field.label, &mut tt.background),
             TextTypeFieldKind::Border => sink.check(field.label, &mut tt.border),
             TextTypeFieldKind::BorderOffset => sink.number(field, &mut tt.border_offset, units),
             TextTypeFieldKind::Font => sink.font(field.label, &mut tt.font, fonts, find),
@@ -78,7 +82,7 @@ pub(crate) fn type_params(name: &str, like: Option<&str>, t: &TextType) -> serde
         "name": name, "font": t.font, "size": t.size, "bold": t.bold, "italic": t.italic, "underline": t.underline, "all_caps": t.all_caps,
         "width_factor": t.width_factor, "letter_spacing": t.letter_spacing, "line_spacing": t.line_spacing,
         "paragraph_spacing": t.paragraph_spacing, "color": t.color, "border": t.border, "border_offset": t.border_offset,
-        "border_pen": t.border_pen.0, "leader_arrowhead": t.leader_arrowhead, "arrowhead_size": t.arrowhead_size
+        "border_pen": t.border_pen.0, "background": t.background, "leader_arrowhead": t.leader_arrowhead, "arrowhead_size": t.arrowhead_size
     });
     if let Some(like) = like {
         p["like"] = serde_json::json!(like);
@@ -126,6 +130,15 @@ impl FormatSink for typeprops::Table<'_> {
             d = on_paper(d, units);
         }
         self.drag(t(field.label), d);
+    }
+
+    fn background(&mut self, label: &str, background: &mut Background) {
+        crate::spots::choice(
+            self,
+            t(label),
+            background,
+            &[(Background::Transparent, msg!("Transparent")), (Background::Opaque, msg!("Opaque"))],
+        );
     }
 
     fn arrowhead(&mut self, label: &str, head: &mut Arrowhead) {
