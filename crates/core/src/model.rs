@@ -20737,6 +20737,7 @@ impl Model {
                 crate::framing::roof::check(self, r).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Sheet(sh) => {
+                self.check_ticked(sh)?;
                 text(&who, "number", &sh.number)?;
                 text(&who, "name", &sh.name)?;
                 if sh.number.trim().is_empty() {
