@@ -389,7 +389,8 @@ fn carried(was: &Laid, now: &Laid) -> Option<(Similarity, Vec<(P2, P2)>)> {
         _ => return None,
     };
     let n = old.ring.len();
-    if n != new.ring.len() || was.lines.len() != now.lines.len() {
+    // Even if only the two edge beams fit at either spacing, a new spacing restores deleted and moved beams.
+    if old.grid.spacing != new.grid.spacing || n != new.ring.len() || was.lines.len() != now.lines.len() {
         return None;
     }
     // Beams of another width are the same beams, though the edge ones, and those counted from them, stand a little elsewhere.
@@ -421,6 +422,34 @@ fn carried(was: &Laid, now: &Laid) -> Option<(Similarity, Vec<(P2, P2)>)> {
     None
 }
 
+/// With automatic edge offsets a wider section can change the number of slots. There is then no one-to-one map for
+/// edits. Keep the existing axes in an edited bay until the layout changes. An untouched bay can fit the new section.
+fn keep_edited_axes(m: &Model, sys: &FramingSystem, was: &Laid, now: &Laid) -> bool {
+    let (Some(old), Some(new)) = (&was.bay, &now.bay) else { return false };
+    if old.grid.width == new.grid.width || old.ring != new.ring || old.holes != new.holes {
+        return false;
+    }
+    let old_width = Grid { width: old.grid.width, ..new.grid.clone() };
+    if old.grid != old_width {
+        return false;
+    }
+    let ids = beams(m, sys);
+    ids.len() != was.lines.len()
+        || ids.iter().zip(&was.lines).any(|(id, line)| {
+            m.elements.get(*id).and_then(Element::run).is_some_and(|r| {
+                !same_line((r.start, r.end), *line)
+                    || r.type_name != was.beam_type
+                    || r.level != was.level
+                    || r.offset != was.offset
+                    || r.end_offset.is_some()
+                    || r.start_extension != 0.0
+                    || r.end_extension != 0.0
+                    || r.roll != 0.0
+                    || r.justify != Justify::Top
+            })
+        })
+}
+
 /// System `id` brought to what it lays now, `was` what it had laid. Where it lays the same beams, those it has go with it: to
 /// where its contour was taken, to its level and to its beam type, each as it was changed by hand, and none it no longer has is
 /// made. Else it lays them all again ([`lay`]). `before`, the model as the command found it, tells the beams the command took
@@ -430,7 +459,11 @@ pub(crate) fn follow(s: &mut Session, id: Id, was: Option<&Laid>, before: Option
     let Some(Element::FramingSystem(sys)) = m.elements.get(id) else { return Err(format!("{id} is not a framing system")) };
     let now = laid(m, sys).transpose().map_err(|e| format!("framing system {id}: {e}"))?;
     let (Some(was), Some(now)) = (was, now) else { return lay(s, id) };
-    let Some((to, places)) = carried(was, &now) else { return lay(s, id) };
+    let (to, places) = match carried(was, &now) {
+        Some(mapping) => mapping,
+        None if keep_edited_axes(m, sys, was, &now) => (Similarity::STILL, Vec::new()),
+        None => return lay(s, id),
+    };
     let by = now.offset - was.offset;
     let up = |z: f64| ((z + by) * 1e6).round() / 1e6 + 0.0;
     let go = |p: P2, q: P2| if p.dist(q) < 1e-3 { p } else { q };
