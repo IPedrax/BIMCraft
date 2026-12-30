@@ -1738,11 +1738,12 @@ impl Step {
                 };
                 let place = self.place(Some(at), (0.0, middle + x.width / 2.0, 0.0), None);
                 let key = format!("{ply}/{}", piece.key);
+                // Named by its size, as every product by its type: a name of its own would be read back as its mark.
+                let size = s(&x.called());
                 let ent = self.add(format!(
-                    "IFCMEMBER({},$,{},$,{},#{place},#{body},{},.{kind}.)",
+                    "IFCMEMBER({},$,{size},{},{size},#{place},#{body},{},.{kind}.)",
                     self.guid(TRUSS_PIECE, mix(host ^ hashed(&key))),
                     s(piece.role.name()),
-                    s(&x.called()),
                     s(&piece.key),
                 ));
                 made.entry(x.material.as_str()).or_default().push(ent);
