@@ -253,6 +253,50 @@ fn a_beam_leads_back_to_the_system_that_laid_it() {
 }
 
 #[test]
+fn a_rectangle_in_edit_boundary_splits_two_beams_and_keeps_every_piece_in_the_system() {
+    let mut h = wide(
+        r#"type {"category":"framingsystem","name":"Floor Beams","beam_type":"IPE 200","spacing":1200,"direction":"y"}
+framing_system {"type":"Floor Beams","level":"Level 1","outline":[[0,0],[7200,0],[7200,6000],[0,6000]]}"#,
+    );
+    let sys = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![sys];
+    h.run();
+    assert_eq!(ids(&h, "beam").len(), 5);
+    press(&mut h, "Edit Boundary");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1800.0, 2100.0));
+    click(&mut h, P2(4200.0, 3600.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    assert_eq!(ids(&h, "framingsystem"), [sys]);
+    assert_eq!(field(&h, sys, "holes").as_array().map(Vec::len), Some(1));
+    let m = &h.state().session.model;
+    let Some(Element::FramingSystem(system)) = m.elements.get(sys) else { panic!("no system") };
+    let members = beams::beams(m, system);
+    assert_eq!(members.len(), 7, "{}", h.state().status.text);
+    let pieces: Vec<_> = members
+        .iter()
+        .copied()
+        .filter(|b| m.elements.get(*b).and_then(Element::run).is_some_and(|r| r.start.dist(r.end) < 5900.0))
+        .collect();
+    assert_eq!(pieces.len(), 4);
+    for &piece in &pieces {
+        assert_eq!(beams::system_of(m, piece), Some(sys));
+    }
+    h.state_mut().selection = vec![pieces[0]];
+    h.run();
+    key(&mut h, Key::Delete);
+    let beams_left = ids(&h, "beam");
+    assert_eq!(beams_left.len(), 6);
+    assert!(!beams_left.contains(&pieces[0]) && pieces[1..].iter().all(|id| beams_left.contains(id)));
+    h.state_mut().selection = vec![pieces[1]];
+    h.run();
+    h.state_mut().act(crate::context::Action::SelectFramingSystem);
+    h.run();
+    assert_eq!(h.state().selection, [sys]);
+}
+
+#[test]
 fn a_new_systems_beams_lie_at_the_level_of_the_plan_it_is_drawn_in() {
     let mut h = app(r#"type {"category": "beam", "name": "Joist", "width": 40, "depth": 300}"#);
     let second = h.state().session.model.levels()[1].0;
