@@ -2140,7 +2140,7 @@ msgstr "Captores"
 
 #: crates/ui-egui/src/editor.rs:386
 msgid "Airflow"
-msgstr ""
+msgstr "Vazão de ar"
 
 #: crates/core/src/commands.rs:5050
 #: crates/core/src/shortcuts.rs:25
@@ -6648,7 +6648,7 @@ msgstr "Folga livre"
 
 #: crates/core/src/fixtures.rs:577
 msgid "Clevis Hanger"
-msgstr ""
+msgstr "Suporte tipo clevis"
 
 #: crates/ui-egui/src/lib.rs:11707
 #: crates/ui-egui/src/sketch.rs:2749
@@ -6677,7 +6677,7 @@ msgstr "Clique em um canto da abertura de shaft."
 
 #: crates/ui-egui/src/lib.rs:11896
 msgid "Click a duct, a pipe, a conduit, a tray or a unit: the hanger's rod reaches the structure over that point."
-msgstr ""
+msgstr "Clique em um duto, um tubo, um eletroduto, uma eletrocalha ou um equipamento: o tirante do suporte chega à estrutura acima desse ponto."
 
 #: crates/ui-egui/src/draw.rs:249
 msgid "Click a face of a mass: a wall stands on it."
@@ -7287,7 +7287,7 @@ msgstr ""
 
 #: crates/ui-egui/src/mep.rs:349
 msgid "Click the duct, the pipe, the conduit, the tray or the unit the hanger holds."
-msgstr ""
+msgstr "Clique no duto, no tubo, no eletroduto, na eletrocalha ou no equipamento que o suporte segura."
 
 #: crates/ui-egui/src/draw.rs:240
 msgid "Click the ellipse's centre."
@@ -16687,15 +16687,15 @@ msgstr ""
 #: crates/core/src/commands.rs:2888
 #: crates/ui-egui/src/mep.rs:64
 msgid "Hanger"
-msgstr ""
+msgstr "Suporte"
 
 #: crates/ui-egui/src/mep.rs:66
 msgid "Hanger (HG): click a duct, a pipe, a conduit, a tray or a unit; its rod reaches the structure over that point"
-msgstr ""
+msgstr "Suporte (HG): clique em um duto, um tubo, um eletroduto, uma eletrocalha ou um equipamento; seu tirante chega à estrutura acima desse ponto"
 
 #: crates/ui-egui/src/editor.rs:1831
 msgid "Hangers"
-msgstr ""
+msgstr "Suportes"
 
 #: crates/ui-egui/src/notes.rs:887
 msgid "Hanging indent: how much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"
@@ -27450,7 +27450,7 @@ msgstr ""
 
 #: crates/ui-egui/src/mep.rs:65
 msgid "Place Hanger"
-msgstr ""
+msgstr "Colocar suporte"
 
 #: crates/ui-egui/src/mep.rs:119
 msgid "Place Inspection Box"
@@ -28259,7 +28259,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:385
 msgid "Power"
-msgstr ""
+msgstr "Potência"
 
 #: crates/ui-egui/src/editor/connectors.rs:45
 #: crates/ui-rune/src/messages.rs:294
@@ -30926,15 +30926,15 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:538
 msgid "Rod Diameter"
-msgstr ""
+msgstr "Diâmetro do tirante"
 
 #: crates/core/src/fixtures.rs:589
 msgid "Rod Hanger"
-msgstr ""
+msgstr "Suporte de tirante"
 
 #: crates/core/src/hangers.rs:44
 msgid "Rod Length"
-msgstr ""
+msgstr "Comprimento do tirante"
 
 #: crates/core/src/schedule.rs:1957
 #: crates/core/src/schedule.rs:1985
@@ -35522,11 +35522,11 @@ msgstr "Alimentado por"
 
 #: crates/core/src/hangers.rs:45
 msgid "Supported"
-msgstr ""
+msgstr "Sustentado"
 
 #: crates/ui-egui/src/mep.rs:386
 msgid "Supports"
-msgstr ""
+msgstr "Suportes"
 
 #: crates/ui-egui/src/project_units.rs:453
 msgid "Suppress 0 feet"
@@ -40005,7 +40005,7 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:565
 msgid "Trapeze Hanger"
-msgstr ""
+msgstr "Suporte tipo trapézio"
 
 #: crates/core/src/schedule.rs:1874
 #: crates/core/src/schedule.rs:1938
@@ -47182,7 +47182,7 @@ msgstr ""
 #: crates/ui-rune/src/props/names.rs:33
 msgctxt "category"
 msgid "Hanger"
-msgstr ""
+msgstr "Suporte"
 
 #: crates/ui-egui/src/lang.rs:449
 msgctxt "category"
@@ -47895,7 +47895,7 @@ msgstr ""
 #: crates/ui-rune/src/props/names.rs:33
 msgctxt "category-plural"
 msgid "Hangers"
-msgstr ""
+msgstr "Suportes"
 
 #: crates/ui-egui/src/lang.rs:449
 msgctxt "category-plural"

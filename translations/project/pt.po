@@ -332,7 +332,7 @@ msgstr "Classificação"
 
 #: crates/core/src/fixtures.rs:577
 msgid "Clevis Hanger"
-msgstr ""
+msgstr "Suporte tipo clevis"
 
 #: crates/core/src/commands/rebar_detail.rs:158
 #: crates/core/src/tag_types.rs:920
@@ -1853,15 +1853,15 @@ msgstr "Espelhos"
 
 #: crates/core/src/fixtures.rs:538
 msgid "Rod Diameter"
-msgstr ""
+msgstr "Diâmetro do tirante"
 
 #: crates/core/src/fixtures.rs:589
 msgid "Rod Hanger"
-msgstr ""
+msgstr "Suporte de tirante"
 
 #: crates/core/src/hangers.rs:44
 msgid "Rod Length"
-msgstr ""
+msgstr "Comprimento do tirante"
 
 #: crates/core/src/schedule.rs:1957
 #: crates/core/src/schedule.rs:1985
@@ -2286,7 +2286,7 @@ msgstr ""
 
 #: crates/core/src/hangers.rs:45
 msgid "Supported"
-msgstr ""
+msgstr "Sustentado"
 
 #: crates/core/src/model.rs:8351
 msgid "Swing"
@@ -2398,7 +2398,7 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:565
 msgid "Trapeze Hanger"
-msgstr ""
+msgstr "Suporte tipo trapézio"
 
 #: crates/core/src/schedule.rs:1874
 #: crates/core/src/schedule.rs:1938

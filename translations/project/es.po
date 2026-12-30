@@ -332,7 +332,7 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:577
 msgid "Clevis Hanger"
-msgstr ""
+msgstr "Soporte tipo clevis"
 
 #: crates/core/src/commands/rebar_detail.rs:158
 #: crates/core/src/tag_types.rs:920
@@ -1853,15 +1853,15 @@ msgstr "Contrahuellas"
 
 #: crates/core/src/fixtures.rs:538
 msgid "Rod Diameter"
-msgstr ""
+msgstr "Diámetro de la varilla"
 
 #: crates/core/src/fixtures.rs:589
 msgid "Rod Hanger"
-msgstr ""
+msgstr "Soporte de varilla"
 
 #: crates/core/src/hangers.rs:44
 msgid "Rod Length"
-msgstr ""
+msgstr "Longitud de la varilla"
 
 #: crates/core/src/schedule.rs:1957
 #: crates/core/src/schedule.rs:1985
@@ -2286,7 +2286,7 @@ msgstr ""
 
 #: crates/core/src/hangers.rs:45
 msgid "Supported"
-msgstr ""
+msgstr "Sostenido"
 
 #: crates/core/src/model.rs:8351
 msgid "Swing"
@@ -2398,7 +2398,7 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:565
 msgid "Trapeze Hanger"
-msgstr ""
+msgstr "Soporte tipo trapecio"
 
 #: crates/core/src/schedule.rs:1874
 #: crates/core/src/schedule.rs:1938
