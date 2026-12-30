@@ -4240,7 +4240,7 @@ impl BimApp {
                                             typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
                                         }
                                         ui.add_sized(
-                                            [70.0, 20.0],
+                                            [70.0, ui.spacing().interact_size.y],
                                             egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
                                         )
                                         .labelled_by(thickness.id);
@@ -4521,7 +4521,7 @@ impl BimApp {
                                 if strong {
                                     typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
                                 }
-                                ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
+                                ui.add_sized([70.0, ui.spacing().interact_size.y], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
                                     .labelled_by(thickness.id);
                                 let demolish = if layer.demolished {
                                     RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
@@ -4610,7 +4610,7 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply"))).clicked();
                     });
                 });
             });

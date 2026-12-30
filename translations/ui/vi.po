@@ -2978,6 +2978,7 @@ msgstr "Áp dụng cho mọi khung nhìn; bắt điểm vào lưới chính ho�
 #: crates/ui-egui/src/parameters.rs:952
 #: crates/ui-egui/src/properties.rs:1925
 #: crates/ui-egui/src/properties.rs:4323
+#: crates/ui-egui/src/properties.rs:4613
 #: crates/ui-egui/src/stairdisplay.rs:138
 #: crates/ui-egui/src/standards.rs:938
 #: crates/ui-egui/src/table_edit.rs:639
@@ -3081,10 +3082,6 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5957
 msgid "Apply to all defining edges"
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:4613
-msgid "Apply to this phase"
 msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:386
@@ -68929,4 +68926,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:11035
 #~ msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4613
+#~ msgid "Apply to this phase"
 #~ msgstr ""
