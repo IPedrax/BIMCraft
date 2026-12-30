@@ -191,6 +191,21 @@ with their aliases) are still what the standards' margins and the export's pages
 long side, 48 in: at the sheet drawing's 5 px/mm, a page is at most 6096 × 6096 px, below the render command's ordinary 8192
 px side limit.
 
+What is drawn of a view stays where it is on the paper while the view changes. A viewport stands by the middle of its frame
+(`at`), so a frame growing at one side, by a wall drawn past an uncropped plan's edge or a crop dragged, would slide the whole
+drawing: after each command the engine moves the viewport by as much the other way (`sheet::keep_still`), in the same Undo.
+It measures only a model that has passed its check. In Co-Work such a move is nobody's edit (`cowork::worked_on`), and a
+person's own Undo leaves it out when others edited since.
+The title hangs from the frame's bottom left corner still, so it makes way for what is drawn there. A viewport the command
+itself placed, moved or changed (its scale, its angle) is left where that put it. Asking a view what it shows
+takes the whole model, so the box each placed view is framed by is kept with the model (`Derived::view_box`) and carried on to the
+changed one (`sheet/kept.rs`): a cropped view's unless the view itself changed, an uncropped one's while everything the command
+changed, before and after, stays inside the box and still reaches each edge it reached. Only the other views are asked again, so an
+edit inside a building costs what it costs with no sheets. What an element reaches is its solids' box and what plans alone draw of
+it (`kept::reach`); a kind it doesn't know has the uncropped views asked. `kept::views_asked` counts them for the tests, and in the
+crate's own tests every box carried on is held to one asked afresh. A schedule keeps its top left corner instead (`sheet::regrown`), as
+it is read: typing a longer word or adding a row makes it grow to the right and down.
+
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
 `[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
 (the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
@@ -210,10 +225,22 @@ section, an elevation or a detail of one are lines, in their categories' project
 the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
 They are traced once for a state of the model, with the sheet's drawing: a zoom, a pan or a hover traces nothing. The picture's
 pixels say which edges show (`view3d/projected_edges.rs`) and the surfaces where each lies (`view3d/projected_lines.rs`). What a
-pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn, and a strip narrower than that may come out in dashes. A view of
+pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn. An edge the pixels break over a gap of a pixel is joined, never
+past the edge's own end (`joined`); a strip narrower than a pixel may still come out in dashes. A view of
 too many edges keeps its picture, which the drawing's notes and, once, the desktop's status bar say; `sheet::Busy` remembers it
-by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, so do 3D views, and so do the blank faces
+by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, and so do the blank faces
 over a picture placed at the view's back, which they hide.
+
+A 3D view in hidden line or wireframe is lines on screen too (`view3d/view_lines.rs`, `Scene::view_lines`), parallel or through a
+camera, in the colours its picture has and its categories' projection pens. Wireframe's are the model's edges projected
+(`Scene::edges`), those in a row or one over the other joined. Hidden line's are traced as a section's are, but twice as finely, in
+parts where that is more than the largest picture, and an edge the pixels break is joined again; a section box ends the
+surfaces where its faces go through them, its caps give their own outlines and patterns, and a silhouette is as wide as the view
+says. Levels, scope boxes and components' model lines are cut where something nearer hides them. Shadows and a scan's points are no
+lines: they stay a picture under them (`Scene::picture_lined` without its lines). Shaded stays all picture. A sheet's 3D
+views share one most of lines (`MOST_LINES`), as they are drawn again at each step of a pan: past it the busiest becomes a picture,
+by the same `Busy`. `Busy` also keeps what each 3D view drew, with the project it drew: an edit of nothing but sheets, viewports,
+schedules and 2D drafting (`same_in_3d`) draws none of them again. A PDF and a PNG keep the picture of a 3D view, whatever their options.
 
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.
@@ -1232,7 +1259,7 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 
 ## The 3D scene's modules
 
-`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines; `view3d/background.rs` its background; `view3d/light.rs` its light
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines, `view3d/view_lines.rs` a 3D view's; `view3d/background.rs` its background; `view3d/light.rs` its light
 and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
@@ -1643,13 +1670,19 @@ nothing.
 `render/dimensions.rs` draws them all as the type says (`Ink`: its lines, ticks and witness lines, and its numbers laid out by `crate::text`
 over the paper where the background is opaque). A number wider than the segment between its witness lines moves past the outer witness
 line of the dimension string (the nearest one, the right on a tie; further out if another narrow number is already there), on paper
-millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. `auto_text_outside` (true by
-default, the `dimension` command and Properties' Move Narrow Text Outside) turns that off per dimension, keeping every number between its
-witness lines as before. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
+millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. Move Narrow Text Outside
+(`auto_text_outside`, true by default) turns that off, keeping every number between its witness lines: on the dimension type for all of
+its dimensions, and in a dimension's Properties, the `dimension` command or `modify` for one. A dimension holds a setting of its own only
+where it differs from its type's; set to what the type says, it follows the type again. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
 Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
+place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
+same way within 100 paper mm (`render::TextSnaps`, found once as the drag begins, so moving the pointer walks no model). It works in plans,
+sections and elevations, and is off with the alignment guides. The selected dimension's numbers have a grip each, at the end farther from
+the witness lines (`canvas/dimension_number.rs`).
 
 A 3D view has dimensions of its own (`Element::Dimension3D`, the `dimension_3d` command; `dims3d.rs`), as Revit's aligned dimension in a 3D
 view: two references (`Ref3`), each a point of the model or a point on an edge (its two ends with it), and a point its line passes through,

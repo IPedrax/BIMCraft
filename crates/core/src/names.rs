@@ -266,6 +266,7 @@ impl Model {
             area_types,
             browser,
             revisions,
+            revision_system,
             object_styles,
             detail_groups,
             model_groups,
@@ -298,6 +299,7 @@ impl Model {
             area_sets: _,
             browser_schemes: _,
             revision_numberings: _,
+            revision_systems: _,
             revisions_by_sheet: _,
             cloud_arc: _,
             parameter_map: _,
@@ -426,7 +428,13 @@ impl Model {
                 browser.branch_mut(tree).scheme.iter_mut().for_each(|s| f(&Kind::BrowserScheme, s));
             }
         });
-        w.project("revisions", |f| revisions.iter_mut().filter_map(|r| r.numbering.as_mut()).for_each(|n| f(&Kind::RevisionNumbering, n)));
+        w.project("revisions", |f| {
+            for r in revisions.iter_mut() {
+                r.numbering.iter_mut().for_each(|n| f(&Kind::RevisionNumbering, n));
+                f(&Kind::RevisionSystem, &mut r.system);
+            }
+            f(&Kind::RevisionSystem, revision_system);
+        });
         w.project("location", |f| f(&Kind::Location, &mut coordinates.active));
         w.project("standard", |f| {
             if let Some(crate::standards::StandardRef::Custom(name)) = standard {

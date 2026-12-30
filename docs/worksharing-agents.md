@@ -71,6 +71,9 @@ gave) and `rebased_over`: the batches taken after the base that this batch was r
 
 - `changes_since(v)`: the log entries after `v`, oldest first (version, base, author, `MadeIn`, batch, replies, touched,
   settings entries, delta); none for a version later than the head or older than the log reaches. Agents poll this.
+- A view on a sheet that a batch moves only for its drawing to stay still (`sheet::keep_still`) is nobody's edit
+  (`sheet::Along`): it isn't in `touched`, never conflicts and isn't borrowed, as the head that takes the batch works it out
+  again. One that someone else holds is left where it stands. A view moved by hand is an edit like any other.
 - `history()`: the whole log, so each version's author is known.
 - `model_at(v)` and `diff(from, to)`: a kept version's model, and what changed between two kept versions by GUID (made,
   changed, removed, and the settings entries). Something made and taken away in between is in neither list.
