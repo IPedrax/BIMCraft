@@ -195,21 +195,22 @@ impl BimApp {
     /// What sort field `s`, the `i`th, has beyond its header and its footer; whether any of it changed.
     pub(crate) fn sort_more(&mut self, ui: &mut Ui, key: Id, i: usize, s: &mut Sort) -> bool {
         let mut edited = false;
-        ui.horizontal(|ui| {
-            edited |= ui.checkbox(&mut s.blank, t(msg!("Blank line"))).on_hover_text(t(msg!("An empty line after each group."))).changed();
-            ui.add_enabled_ui(s.footer, |ui| {
-                let mut title = !s.untitled;
-                let tip = t(msg!("What the footer is of, before its count and its totals."));
-                if ui.checkbox(&mut title, t(msg!("Footer title"))).on_hover_text(tip).changed() {
-                    s.untitled = !title;
-                    edited = true;
-                }
-            });
+        edited |= ui.checkbox(&mut s.blank, t(msg!("Blank line"))).on_hover_text(t(msg!("An empty line after each group."))).changed();
+        ui.add_enabled_ui(s.footer, |ui| {
+            let mut title = !s.untitled;
+            let tip = t(msg!("What the footer is of, before its count and its totals."));
+            if ui.checkbox(&mut title, t(msg!("Footer title"))).on_hover_text(tip).changed() {
+                s.untitled = !title;
+                edited = true;
+            }
         });
         s.untitled &= s.footer;
-        let l = ui.label(t(msg!("First:"))).on_hover_text(t(msg!("Values that come first, in this order, whichever way the field runs.")));
+        ui.add_space(8.0);
+        let l = ui
+            .label(t(msg!("List these first:")))
+            .on_hover_text(t(msg!("Values that come first, in this order, whichever way the field runs.")));
         let hint = t(msg!("Values, with ; between them"));
-        let size = vec2(170.0, ui.spacing().interact_size.y);
+        let size = vec2(300.0, ui.spacing().interact_size.y);
         if let Some(typed) = ui.allocate_ui(size, |ui| self.field(ui, key, &format!("order.{i}"), s.order.join("; "), l.id, hint)).inner {
             s.order = typed.split(';').map(str::trim).filter(|v| !v.is_empty()).map(str::to_string).collect();
             edited = true;
@@ -220,10 +221,10 @@ impl BimApp {
     /// Whether schedule `sc` lists chosen elements alone, and the buttons that choose them: the change made, if any.
     pub(crate) fn listed_alone(&mut self, ui: &mut Ui, sc: &Schedule) -> Option<Value> {
         let mut change = None;
-        ui.add_space(8.0);
+        ui.label(egui::RichText::new(t(msg!("Elements"))).strong());
         ui.horizontal(|ui| {
             ui.label(match sc.only.len() {
-                0 => t(msg!("Lists every element")).to_string(),
+                0 => t(msg!("Every element of the category")).to_string(),
                 n => tf("Only {} chosen elements", &[&n.to_string()]),
             });
             let picked = !self.selection.is_empty();

@@ -70,23 +70,70 @@ pub(crate) fn cross(ui: &mut Ui, name: &str) -> egui::Response {
     x
 }
 
-/// One of a few choices as buttons in a row, each a letter (`options`: the choice, its letter, its word). `now` is the
+/// The symbol on a button of [`choices`]: lines of text pushed to a side, or held to the top, middle or bottom of a cell.
+/// Drawn here, so no language has a letter to translate.
+#[derive(Clone, Copy)]
+pub(crate) enum Mark {
+    Left,
+    Center,
+    Right,
+    Top,
+    Middle,
+    Bottom,
+}
+
+impl Mark {
+    fn paint(self, painter: &egui::Painter, cell: egui::Rect, ink: egui::Color32) {
+        let c = cell.center();
+        let pen = Stroke::new(1.4, ink);
+        let line = |x0: f32, x1: f32, y: f32| painter.line_segment([c + vec2(x0, y), c + vec2(x1, y)], pen);
+        match self {
+            // Three lines of text, the middle one short, against a side or about the middle.
+            Mark::Left | Mark::Center | Mark::Right => {
+                let (short, long) = (4.0, 7.0);
+                for (y, half) in [(-4.5, long), (0.0, short), (4.5, long - 1.5)] {
+                    match self {
+                        Mark::Left => line(-long, 2.0 * half - long, y),
+                        Mark::Right => line(long - 2.0 * half, long, y),
+                        _ => line(-half, half, y),
+                    };
+                }
+            }
+            // A cell's top and bottom edges, faint, and two lines of text at its top, its middle or its bottom.
+            Mark::Top | Mark::Middle | Mark::Bottom => {
+                let edge = Stroke::new(1.0, ink.gamma_multiply(0.45));
+                for y in [-7.5, 7.5] {
+                    painter.line_segment([c + vec2(-7.0, y), c + vec2(7.0, y)], edge);
+                }
+                let at = match self {
+                    Mark::Top => -3.0,
+                    Mark::Bottom => 3.0,
+                    _ => 0.0,
+                };
+                line(-5.0, 5.0, at - 1.7);
+                line(-5.0, 2.0, at + 1.7);
+            }
+        }
+    }
+}
+
+/// One of a few choices as buttons in a row, each a symbol (`options`: the choice, its symbol, its word, which is its tooltip). `now` is the
 /// one set here, lit; with none set, `own`, what the schedule gives, is outlined faintly. A press sets a choice, and a
 /// press on the one set unsets it. `name` is what is chosen, for a screen reader: "Heading alignment: Left".
 pub(crate) fn choices<T: Copy + PartialEq>(
     ui: &mut Ui,
     name: &str,
-    options: &[(T, &str, &str)],
+    options: &[(T, Mark, &str)],
     now: Option<T>,
     own: T,
 ) -> Option<Option<T>> {
     let mut chosen = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        for (value, letter, word) in options {
+        for (value, mark, word) in options {
             let set = now == Some(*value);
             let falls = now.is_none() && own == *value;
-            let (cell, r) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
+            let (cell, r) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
             let said = format!("{name}: {}", t(word));
             r.widget_info(|| WidgetInfo::selected(Role::Button, true, set, said.as_str()));
             let tip = if falls { format!("{} ({})", t(word), t(msg!("the schedule's setting"))) } else { t(word).to_string() };
@@ -98,7 +145,7 @@ pub(crate) fn choices<T: Copy + PartialEq>(
                 (false, false, false) => (pal().control, pal().border, pal().muted),
             };
             ui.painter().rect(cell, 4.0, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-            ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, t(letter), egui::FontId::proportional(12.5), ink);
+            mark.paint(ui.painter(), cell, ink);
             if r.clicked() {
                 chosen = Some(if set { None } else { Some(*value) });
             }
@@ -215,6 +262,12 @@ fn columns(ui: &mut Ui, m: &Model, cat: &str, fields: &[Field], picked: &mut Opt
             let on = *picked == Some(i);
             let lit = ui.painter().add(egui::Shape::Noop);
             let row = ui.horizontal(|ui| {
+                if on {
+                    // The band behind the row says it is picked: its name takes no second box.
+                    let look = ui.visuals_mut();
+                    look.selection.bg_fill = egui::Color32::TRANSPARENT;
+                    look.selection.stroke.color = pal().text;
+                }
                 // Its handle, a strip with six dots, as a wall type's layers have: the accent's on the picked column.
                 let (grip, r) = ui.allocate_exact_size(vec2(14.0, 26.0), Sense::drag());
                 r.widget_info(|| {
@@ -270,7 +323,7 @@ fn columns(ui: &mut Ui, m: &Model, cat: &str, fields: &[Field], picked: &mut Opt
             if on {
                 // The picked column's whole row is lit, not its name alone.
                 let band = egui::Rect::from_x_y_ranges(across, rect.y_range()).expand2(vec2(0.0, 1.0));
-                ui.painter().set(lit, egui::epaint::RectShape::filled(band, 4.0, pal().select_fill.gamma_multiply(0.45)));
+                ui.painter().set(lit, egui::epaint::RectShape::filled(band, 4.0, pal().select_fill.gamma_multiply(0.8)));
             }
             rows.push((rect.top(), rect.bottom()));
         }

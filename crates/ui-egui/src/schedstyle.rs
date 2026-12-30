@@ -9,7 +9,7 @@ use bimcraft_core::schedule::layout::Side;
 use bimcraft_core::schedule::overrides::Override;
 use bimcraft_core::schedule::titles::TitleLine;
 use bimcraft_i18n::msg;
-use eframe::egui::{self, Button, ComboBox, DragValue, RichText, TextEdit, Ui};
+use eframe::egui::{self, Button, DragValue, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 
 use crate::BimApp;
@@ -165,33 +165,41 @@ impl BimApp {
     /// Beside the styles' list: which style schedule `id` follows (one not in the project yet, none), what style `picked` is to it, whether new ones take it, and what is done to it.
     pub(crate) fn schedule_styles(&mut self, ui: &mut Ui, m: &Model, id: Option<Id>, sc: &Schedule, picked: &mut String) {
         let mut ask: Option<Value> = None;
-        ui.horizontal_wrapped(|ui| {
+        // Beside the style picked, in its row: whether this schedule follows it, and what is done to the style itself.
+        {
             let there = m.schedule_styles.contains_key(picked.as_str());
-            let l = ui.label(t(msg!("Follows")));
-            let none = t(msg!("No style"));
-            let now = sc.style.as_deref().unwrap_or(none);
-            let list = ComboBox::from_id_salt("schedule-style-follow").selected_text(now).width(150.0).show_ui(ui, |ui| {
-                let Some(id) = id else { return };
-                if ui.selectable_label(sc.style.is_none(), none).clicked()
-                    && let Some(was) = &sc.style
-                {
-                    ask = Some(json!({"name": was, "unfollow": [id]}));
-                }
-                for n in m.schedule_styles.keys() {
-                    if ui.selectable_label(sc.style.as_ref() == Some(n), n).clicked() {
-                        ask = Some(json!({"name": n, "follow": [id]}));
-                    }
-                }
-            });
-            list.response.labelled_by(l.id).on_hover_text(t(msg!("Dressed again whenever the style is saved")));
-            let mut on = there && m.schedule_style.as_ref() == Some(picked);
-            if ui.add_enabled(there, egui::Checkbox::new(&mut on, t(msg!("New schedules take it")))).changed() {
-                ask = Some(json!({"name": picked, "default": on}));
+            let mut follows = there && sc.style.as_ref() == Some(picked);
+            let follow = ui.add_enabled(there && id.is_some(), egui::Checkbox::new(&mut follows, t(msg!("Follow it"))));
+            if follow.on_hover_text(t(msg!("Dressed again whenever the style is saved"))).changed()
+                && let Some(id) = id
+            {
+                ask = Some(if follows { json!({"name": picked, "follow": [id]}) } else { json!({"name": picked, "unfollow": [id]}) });
             }
             let key = ui.scope_id().with("schedule-style-rename");
-            if ui.add_enabled(there, Button::new(t(msg!("Rename")))).clicked() {
-                ui.data_mut(|d| d.insert_temp(key, picked.clone()));
-            }
+            ui.menu_button(t(msg!("Manage…")), |ui| {
+                let mut on = there && m.schedule_style.as_ref() == Some(picked);
+                if ui.add_enabled(there, egui::Checkbox::new(&mut on, t(msg!("New schedules take it")))).changed() {
+                    ask = Some(json!({"name": picked, "default": on}));
+                    ui.close();
+                }
+                if ui.add_enabled(there, Button::new(t(msg!("Rename")))).clicked() {
+                    ui.data_mut(|d| d.insert_temp(key, picked.clone()));
+                    ui.close();
+                }
+                if ui.add_enabled(there, Button::new(t(msg!("Delete")))).clicked() {
+                    ask = Some(json!({"name": picked, "delete": true}));
+                    ui.close();
+                }
+                if ui.button(t(msg!("From a Project…"))).on_hover_text(t(msg!("Bring the schedule styles of another project"))).clicked()
+                {
+                    let dialog = rfd::AsyncFileDialog::new().add_filter(t(msg!("BIMCraft projects")), &bimcraft_core::files::PROJECTS);
+                    let ctx = ui.ctx().clone();
+                    self.ask_file(&ctx, dialog, false, |app, path| {
+                        app.run("schedule_style", json!({"path": path}));
+                    });
+                    ui.close();
+                }
+            });
             if let Some(mut typed) = ui.data(|d| d.get_temp::<String>(key)) {
                 let r = ui.add(TextEdit::singleline(&mut typed).desired_width(130.0));
                 r.widget_info(|| egui::WidgetInfo::text_edit(true, "", "", t(msg!("New name"))));
@@ -206,17 +214,7 @@ impl BimApp {
                     ui.data_mut(|d| d.insert_temp(key, typed));
                 }
             }
-            if ui.add_enabled(there, Button::new(t(msg!("Delete")))).clicked() {
-                ask = Some(json!({"name": picked, "delete": true}));
-            }
-            if ui.button(t(msg!("From a Project…"))).on_hover_text(t(msg!("Bring the schedule styles of another project"))).clicked() {
-                let dialog = rfd::AsyncFileDialog::new().add_filter(t(msg!("BIMCraft projects")), &bimcraft_core::files::PROJECTS);
-                let ctx = ui.ctx().clone();
-                self.ask_file(&ctx, dialog, false, |app, path| {
-                    app.run("schedule_style", json!({"path": path}));
-                });
-            }
-        });
+        }
         if let Some(ask) = ask {
             let to = ask.get("rename").and_then(Value::as_str).map(String::from);
             let gone = ask.get("delete").is_some();

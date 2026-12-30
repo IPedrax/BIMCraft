@@ -67,9 +67,11 @@ fn a_saved_style_is_followed_from_schedule_properties() {
     h.state_mut().run("schedule", p);
     h.state_mut().open_schedule_properties(4, None, Default::default());
     h.run();
-    h.get_by_role_and_label(Role::ComboBox, "Follows").click();
+    h.get_by_role_and_label(Role::ComboBox, "Style").click();
     h.run();
     h.get_all_by_label("Office").last().expect("the style").click();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Follow it").click();
     h.run();
     assert_eq!(schedule(&h).style.as_deref(), Some("Office"));
 }

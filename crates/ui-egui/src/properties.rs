@@ -8791,8 +8791,8 @@ fn visible_in(ui: &mut Ui, key: Id, model: &Model, cat: &str, now: Option<&sched
     // These plans, chosen before the first of them is.
     let asked = UiId::unique(("schedule-these-plans", key));
     let by_name = !picked.is_empty() || ui.data(|d| d.get_temp::<bool>(asked)).unwrap_or(false);
-    ui.label(RichText::new(t("List")).strong());
-    if ui.radio(!on_sheet && !by_name, t("Everything")).clicked() {
+    ui.label(RichText::new(t(msg!("Plans"))).strong());
+    if ui.radio(!on_sheet && !by_name, t(msg!("Listed whatever plans show"))).clicked() {
         ui.data_mut(|d| d.remove::<bool>(asked));
         out = now.is_some().then_some(Value::Null);
     }
@@ -8855,17 +8855,22 @@ fn opt_number(app: &mut BimApp, ui: &mut Ui, id: Id, key: &str, value: Option<f6
     if typed.is_empty() { Some(None) } else { typed.parse::<f64>().ok().map(Some) }
 }
 
-/// Left, centre and right as the letters on their buttons, and top, middle and bottom.
-const ACROSS: [(schedule::Alignment, &str, &str); 3] = [
-    (schedule::Alignment::Left, msg!("L"), "Left"),
-    (schedule::Alignment::Center, msg!("C"), "Center"),
-    (schedule::Alignment::Right, msg!("R"), "Right"),
+/// Left, centre and right, each with the symbol on its button, and top, middle and bottom.
+const ACROSS: [(schedule::Alignment, crate::schedwindow::Mark, &str); 3] = [
+    (schedule::Alignment::Left, crate::schedwindow::Mark::Left, "Left"),
+    (schedule::Alignment::Center, crate::schedwindow::Mark::Center, "Center"),
+    (schedule::Alignment::Right, crate::schedwindow::Mark::Right, "Right"),
 ];
-const UPRIGHT: [(schedule::VerticalAlignment, &str, &str); 3] = [
-    (schedule::VerticalAlignment::Top, msg!("T"), "Top"),
-    (schedule::VerticalAlignment::Middle, msg!("M"), "Middle"),
-    (schedule::VerticalAlignment::Bottom, msg!("B"), "Bottom"),
+const UPRIGHT: [(schedule::VerticalAlignment, crate::schedwindow::Mark, &str); 3] = [
+    (schedule::VerticalAlignment::Top, crate::schedwindow::Mark::Top, "Top"),
+    (schedule::VerticalAlignment::Middle, crate::schedwindow::Mark::Middle, "Middle"),
+    (schedule::VerticalAlignment::Bottom, crate::schedwindow::Mark::Bottom, "Bottom"),
 ];
+
+/// What a drop-down says when its column sets nothing of its own: the schedule's value, marked as the schedule's.
+fn of_schedule(word: &str) -> String {
+    tf(msg!("{} (schedule)"), &[word])
+}
 
 /// A size on paper typed as the project writes one (inches in a project of feet or inches, else mm): none when cleared.
 #[allow(clippy::too_many_arguments)]
@@ -9600,8 +9605,8 @@ Grid::new("schedule-field-heading").num_columns(2).spacing(vec2(10.0, 6.0)).min_
                                                 Some(schedule::HeadingOrientation::Vertical) => "Vertical",
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-heading-orientation", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
+                                                .selected_text(if fields[i].heading_orientation.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.heading.orientation.or(sc.appearance.heading_orientation).unwrap_or_default() { schedule::HeadingOrientation::Horizontal => "Horizontal", schedule::HeadingOrientation::Vertical => "Vertical" })) })
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     for (value, label) in [
                                                         (None, "Use schedule setting"),
@@ -9621,12 +9626,13 @@ Grid::new("schedule-field-heading").num_columns(2).spacing(vec2(10.0, 6.0)).min_
                                             let l = ui.label(t("Text Type")).on_hover_text(t(
                                                 "The text type this column's heading alone is lettered in. Use schedule text type follows the Heading zone Text Type in Appearance, then the schedule's Default Text Type.",
                                             ));
-                                            let current = heading_tt
-                                                .as_deref()
-                                                .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
+                                            let current = heading_tt.as_deref().map_or_else(
+                                                || of_schedule(sc.appearance.heading.text_type.as_deref().or(sc.text_type.as_deref()).map_or_else(|| t("Built-in lettering"), |n| t(n))),
+                                                |n| t(n).to_string(),
+                                            );
                                             let c = ComboBox::from_id_salt(("schedule-field-heading-text-type", i))
                                                 .selected_text(current)
-                                                .width(150.0)
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     if ui
                                                         .selectable_label(heading_tt.is_none(), t("Use schedule text type"))
@@ -9667,8 +9673,8 @@ Grid::new("schedule-field-heading").num_columns(2).spacing(vec2(10.0, 6.0)).min_
                                                 Some(schedule::TextCase::Lower) => "Lowercase",
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-field-heading-case", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
+                                                .selected_text(if fields[i].heading_case.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.heading.case.or(sc.appearance.heading_case).unwrap_or_default() { schedule::TextCase::AsTyped => "As typed", schedule::TextCase::Upper => "Uppercase", schedule::TextCase::Lower => "Lowercase" })) })
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     for (value, label) in [
                                                         (None, "Use schedule setting"),
@@ -9722,8 +9728,8 @@ Grid::new("schedule-field-cells").num_columns(2).spacing(vec2(10.0, 6.0)).min_co
                                                 Some(schedule::HeadingOrientation::Vertical) => "Vertical",
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-cell-orientation", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
+                                                .selected_text(if fields[i].cell_orientation.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.cell.orientation.unwrap_or_default() { schedule::HeadingOrientation::Horizontal => "Horizontal", schedule::HeadingOrientation::Vertical => "Vertical" })) })
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     for (value, label) in [
                                                         (None, "Use schedule setting"),
@@ -9743,12 +9749,13 @@ Grid::new("schedule-field-cells").num_columns(2).spacing(vec2(10.0, 6.0)).min_co
                                             let l = ui.label(t("Text Type")).on_hover_text(t(
                                                 "The text type this column's cells and totals alone are lettered in. Use schedule text type follows the Cells zone Text Type in Appearance, then the schedule's Default Text Type.",
                                             ));
-                                            let current = cell_tt
-                                                .as_deref()
-                                                .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
+                                            let current = cell_tt.as_deref().map_or_else(
+                                                || of_schedule(sc.appearance.cell.text_type.as_deref().or(sc.text_type.as_deref()).map_or_else(|| t("Built-in lettering"), |n| t(n))),
+                                                |n| t(n).to_string(),
+                                            );
                                             let c = ComboBox::from_id_salt(("schedule-field-cell-text-type", i))
                                                 .selected_text(current)
-                                                .width(150.0)
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     if ui
                                                         .selectable_label(cell_tt.is_none(), t("Use schedule text type"))
@@ -9789,8 +9796,8 @@ Grid::new("schedule-field-cells").num_columns(2).spacing(vec2(10.0, 6.0)).min_co
                                                 Some(schedule::TextCase::Lower) => "Lowercase",
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-field-cell-case", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
+                                                .selected_text(if fields[i].cell_case.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.cell.case.unwrap_or_default() { schedule::TextCase::AsTyped => "As typed", schedule::TextCase::Upper => "Uppercase", schedule::TextCase::Lower => "Lowercase" })) })
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     for (value, label) in [
                                                         (None, "Use schedule setting"),
@@ -9974,9 +9981,6 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
 });
                                     });
                                 });
-                                    if !sc.grouped {
-                                        ui.add(egui::Label::new(RichText::new(t("Shown only in grouped schedules where the group's values differ (turn off Itemize every instance in Sorting/Grouping).")).weak().small()).wrap());
-                                    }
                                     if d.format_open {
                                         ui.add_space(4.0);
                                         Frame::new()
@@ -9998,13 +10002,12 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                                 }
                                             });
                                     }
-                                crate::schedwindow::section(ui, t(msg!("Conditional Formatting")));
+                                crate::schedwindow::section(ui, &tf("Conditional formats for {}", &[&fields[picked].name]));
                                 {
                                 let picked_name = fields[picked].name.clone();
                                 let kind = kind_of(&fields, &picked_name);
                                 let mut rules = sc.conditional.clone();
                                 let mut edited = false;
-                                ui.label(RichText::new(tf("Conditional formats for {}", &[&picked_name])).strong());
                                 let mut gone = None;
                                 for (ri, r) in rules.iter_mut().enumerate() {
                                     if r.field != picked_name {
@@ -10130,10 +10133,12 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                         let mut sort: Vec<Sort> = sc.sort.clone();
                         let mut edited = false;
                         crate::schedwindow::section(ui, t(msg!("Sort and group")));
-                        Grid::new("schedule-sort").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                        {
+                            // A sort is two lines: what it sorts by, which way and what its groups say; then the rarer choices.
                             let mut gone = None;
                             for (i, s) in sort.iter_mut().enumerate() {
-                                let caption = ui.label(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") }));
+                                ui.horizontal(|ui| {
+                                    let caption = ui.add_sized(vec2(64.0, ui.spacing().interact_size.y), egui::Label::new(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") })));
                                     let c = ComboBox::from_id_salt(("sort-field", i)).selected_text(schedfields::named(&s.field)).width(170.0).show_ui(
                                         ui,
                                         |ui| {
@@ -10156,33 +10161,32 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                     }
                                 });
                                 c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
-                                if crate::schedwindow::cross(ui, t("Remove")).clicked() {
-                                    gone = Some(i);
-                                }
-                                ui.end_row();
-                                // What its groups say: over their rows, under them, and how many elements they are of.
-                                ui.label("");
-                                ui.horizontal(|ui| {
+                                    ui.add_space(8.0);
                                     let tip = msg!("A line over the rows that share this value, which says it.");
                                     edited |= ui.checkbox(&mut s.header, t(msg!("Header"))).on_hover_text(t(tip)).changed();
                                     let tip = msg!("A line under them with their totals, of the fields that are totalled.");
                                     edited |= ui.checkbox(&mut s.footer, t(msg!("Footer"))).on_hover_text(t(tip)).changed();
+                                    ui.add_enabled_ui(s.header || s.footer, |ui| {
+                                        let tip = msg!("How many elements the group has, after its name.");
+                                        edited |= ui.checkbox(&mut s.count, t(msg!("Show count"))).on_hover_text(t(tip)).changed();
+                                    });
+                                    s.count &= s.header || s.footer;
+                                    ui.add_space(8.0);
+                                    if crate::schedwindow::cross(ui, t("Remove")).clicked() {
+                                        gone = Some(i);
+                                    }
                                 });
-                                ui.add_enabled_ui(s.header || s.footer, |ui| {
-                                    let tip = msg!("How many elements the group has, after its name.");
-                                    edited |= ui.checkbox(&mut s.count, t(msg!("Show count"))).on_hover_text(t(tip)).changed();
+                                ui.horizontal(|ui| {
+                                    ui.add_space(64.0 + ui.spacing().item_spacing.x);
+                                    edited |= self.sort_more(ui, key, i, s);
                                 });
-                                s.count &= s.header || s.footer;
-                                ui.end_row();
-                                ui.label("");
-                                edited |= self.sort_more(ui, key, i, s);
-                                ui.end_row();
+                                ui.add_space(6.0);
                             }
                             if let Some(i) = gone {
                                 sort.remove(i);
                                 edited = true;
                             }
-                        });
+                        }
                         if ui.button(t("Add Sort")).clicked()
                             && let Some(first) = fields.first()
                         {
@@ -10245,8 +10249,15 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                             0 => {
                                 if piece == 0 {
                                 ui.horizontal(|ui| {
+                                    // The style it follows is the one picked, until another is.
+                                    if d.style_pick.is_empty()
+                                        && let Some(followed) = &sc.style
+                                    {
+                                        d.style_pick = followed.clone();
+                                    }
                                     let current = if d.style_pick.is_empty() { t("(none)").to_string() } else { d.style_pick.clone() };
-                                    ComboBox::from_id_salt("schedule-style-pick").selected_text(current).width(170.0).show_ui(
+                                    let l = ui.label(t(msg!("Style")));
+                                    let picker = ComboBox::from_id_salt("schedule-style-pick").selected_text(current).width(170.0).show_ui(
                                         ui,
                                         |ui| {
                                             for name in model.schedule_styles.keys() {
@@ -10254,16 +10265,17 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                             }
                                         },
                                     );
+                                    picker.response.labelled_by(l.id);
                                     if ui.add_enabled(!d.style_pick.is_empty(), Button::new(t("Apply style"))).clicked() {
                                         apply_style = Some(d.style_pick.clone());
                                     }
+                                    self.schedule_styles(ui, &model, made, &sc, &mut d.style_pick);
                                     let l = ui.label(t("Save as"));
                                     ui.add(TextEdit::singleline(&mut d.style_name).desired_width(140.0)).labelled_by(l.id);
                                     if ui.add_enabled(!d.style_name.trim().is_empty(), Button::new(t("Save style"))).clicked() {
                                         save_style = Some(d.style_name.trim().to_string());
                                     }
                                 });
-                                self.schedule_styles(ui, &model, made, &sc, &mut d.style_pick);
                                 if let Some(lines) = crate::schedstyle::lines(ui, &sc) {
                                     titles_change = Some(lines);
                                 }
