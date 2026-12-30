@@ -1,9 +1,11 @@
-//! Material takeoff: what the layers of the project's walls, floors, roofs and ceilings come to in each
+//! Material takeoff: what the layers of the project's walls, floors, roofs, ceilings and clad
+//! structural columns and beams come to in each
 //! material — its area, its volume and its mass, and that with waste — as a schedule of the project does
 //! (`takeoff`). The area is the element's net surface area from `Model::areas` (openings and shafts taken
 //! out, a slope measured along it, as TZ-031 has it), never its plan area: a takeoff counts a layer twice
 //! when a type has it twice (OSB on both faces), and nothing is deducted a second time.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_i18n::msg;
@@ -15,8 +17,9 @@ use crate::language::Language;
 use crate::model::{Element, Function, Guid, Id, Layer, Model};
 use crate::schedule::{Column, Kind, Table};
 
-/// The categories a takeoff counts: the compound ones whose types carry layers.
-pub const CATEGORIES: [&str; 4] = ["wall", "floor", "roof", "ceiling"];
+/// The categories a takeoff counts: the compound ones whose types carry layers, and the members
+/// whose instances carry finish layers by phase.
+pub const CATEGORIES: [&str; 6] = ["wall", "floor", "roof", "ceiling", "structuralcolumn", "beam"];
 
 /// The categories a call may name.
 const MAX_CATEGORIES: usize = CATEGORIES.len();
@@ -234,6 +237,8 @@ pub fn density_of(name: &str) -> Mass {
 pub struct Row {
     pub level: String,
     pub category: String,
+    /// A member finish's side (`left`, `right`, `front`, `back`, `bottom`); empty for a type's layers.
+    pub side: String,
     pub type_name: String,
     pub material: String,
     /// mm; none where the row's material comes at more than one thickness.
@@ -263,6 +268,7 @@ impl Row {
         json!({
             "level": self.level,
             "category": self.category,
+            "side": self.side,
             "type": self.type_name,
             "material": self.material,
             "thickness": self.thickness,
@@ -309,12 +315,16 @@ impl Eval {
     pub fn table(&self) -> Table {
         // A level is a column only where one was asked for: a takeoff of the whole project has none to show.
         let with_level = self.rows.iter().any(|r| !r.level.is_empty());
+        let with_side = self.rows.iter().any(|r| !r.side.is_empty());
         let mut columns = Vec::new();
         if with_level {
             columns.push(column(msg!("Level"), Kind::Text));
         }
+        columns.push(column(msg!("Category"), Kind::Text));
+        if with_side {
+            columns.push(column(msg!("Side"), Kind::Text));
+        }
         columns.extend([
-            column(msg!("Category"), Kind::Text),
             column(msg!("Type"), Kind::Text),
             column(msg!("Material"), Kind::Text),
             column(msg!("Thickness"), Kind::Length),
@@ -332,8 +342,11 @@ impl Eval {
             if with_level {
                 cells.push(json!(r.level));
             }
+            cells.push(json!(r.category));
+            if with_side {
+                cells.push(json!(r.side));
+            }
             cells.extend([
-                json!(r.category),
                 json!(r.type_name),
                 json!(r.material),
                 json!(r.thickness),
@@ -355,8 +368,11 @@ impl Eval {
         if with_level {
             totals.push(Value::Null);
         }
+        totals.push(Value::Null);
+        if with_side {
+            totals.push(Value::Null);
+        }
         totals.extend([
-            Value::Null,
             Value::Null,
             Value::Null,
             Value::Null,
@@ -368,7 +384,7 @@ impl Eval {
             Value::Null,
             Value::Null,
         ]);
-        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new() }
+        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new(), groups: Vec::new() }
     }
 }
 
@@ -401,12 +417,12 @@ pub fn check(m: &Model, t: &Takeoff) -> Result<(), String> {
 }
 
 /// The layers of a wall, a floor, a roof or a ceiling, and its type's name.
-pub(crate) fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, &'a [Layer])> {
+pub(crate) fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, Cow<'a, [Layer]>)> {
     match e {
-        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| ("wall", w.type_name.as_str(), &t.layers[..])),
+        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|_| ("wall", w.type_name.as_str(), m.wall_layers_at(w, None))), // no view: the last phase
         Element::Floor(f) => m.types.floor.get(&f.type_name).map(|_| ("floor", f.type_name.as_str(), m.floor_layers_at(f, None))), // no view: the last phase's composition
-        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), &t.layers[..])),
-        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| ("ceiling", c.type_name.as_str(), &t.layers[..])),
+        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), Cow::Borrowed(&t.layers[..]))),
+        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|_| ("ceiling", c.type_name.as_str(), m.ceiling_layers_at(c, None))), // no view: the last phase
         _ => None,
     }
 }
@@ -421,7 +437,7 @@ pub(crate) fn layer_area(net: f64, layer: &Layer, change: Option<f64>) -> f64 {
 }
 
 /// The name of what a layer does, as a takeoff shows it.
-fn function_name(f: Function) -> &'static str {
+pub(crate) fn function_name(f: Function) -> &'static str {
     match f {
         Function::Structure => "structure",
         Function::Substrate => "substrate",
@@ -436,6 +452,8 @@ fn function_name(f: Function) -> &'static str {
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Key {
     material: String,
+    /// A member finish's side: always told apart, whatever the grouping, so a face is its own item.
+    side: String,
     /// Thousandths of a mm, so it sorts; 0 where the grouping doesn't tell a thickness apart.
     thickness: i64,
     function: String,
@@ -454,6 +472,7 @@ struct Sum {
     /// Whether some mass couldn't be worked out: the row's mass is then none.
     mass_unknown: bool,
     thicknesses: BTreeSet<i64>,
+    sides: BTreeSet<String>,
     functions: BTreeSet<String>,
     types: BTreeSet<String>,
     categories: BTreeSet<String>,
@@ -467,6 +486,7 @@ struct Fact<'a> {
     volume: f64,
     mass: Option<f64>,
     layer: Option<&'a Layer>,
+    side: &'a str,
     category: &'a str,
     type_name: &'a str,
     id: Id,
@@ -487,6 +507,7 @@ impl Sum {
             self.thicknesses.insert((layer.thickness * 1000.0).round() as i64);
             self.functions.insert(function_name(layer.function).to_string());
         }
+        self.sides.insert(fact.side.to_string());
         self.types.insert(fact.type_name.to_string());
         self.categories.insert(fact.category.to_string());
         self.ids.insert(fact.id);
@@ -527,6 +548,81 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
         if let Some(level) = t.level
             && m.level_of(e) != Some(level)
         {
+            continue;
+        }
+        // A clad member's finishes, in the last phase: each band its own item by face, measured
+        // by the pieces that stand clear of obstacles. A bare member counts nothing here and
+        // says nothing: its concrete is the quantities', not a layer takeoff's.
+        if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
+            let cat = e.category();
+            let type_name = match e {
+                Element::StructuralColumn(c) => c.type_name.as_str(),
+                Element::Beam(r) => r.type_name.as_str(),
+                _ => "",
+            };
+            let changes = crate::view3d::weave::changes(m, *id);
+            for band in m.member_bands(*id, None) {
+                let layer = &band.layer;
+                if layer.demolished {
+                    continue;
+                }
+                if layer.material.trim().is_empty() {
+                    warnings.insert(format!(
+                        "{id}: a finish layer on its {} side has no material (`layer_without_material`)",
+                        band.side.word()
+                    ));
+                    continue;
+                }
+                let mut volume = band.volume(m, e);
+                if let Some(change) = changes.get(&Some(band.flat)) {
+                    volume = (volume + change).max(0.0);
+                }
+                let volume_m3 = volume / 1e9;
+                let area_m2 = if layer.thickness > 0.0 { volume / layer.thickness / 1e6 } else { 0.0 };
+                let mass = m.materials.get(&layer.material).map(|mat| Mass { density: mat.density, per_area: mat.mass_per_m2 });
+                let kg = match mass.filter(Mass::known) {
+                    Some(mass) => Some(mass.of(area_m2, layer.thickness)),
+                    None => {
+                        warnings.insert(format!("material `{}` has no density: its mass is not counted", layer.material));
+                        None
+                    }
+                };
+                let thickness = match t.by {
+                    By::Material => 0,
+                    _ => (layer.thickness * 1000.0).round() as i64,
+                };
+                let function = match t.by {
+                    By::Material => String::new(),
+                    _ => function_name(layer.function).to_string(),
+                };
+                let type_key = match t.by {
+                    By::Type => type_name.to_string(),
+                    _ => String::new(),
+                };
+                let category_key = match t.by {
+                    By::Material => String::new(),
+                    _ => cat.to_string(),
+                };
+                let key = Key {
+                    material: layer.material.clone(),
+                    side: band.side.word().to_string(),
+                    thickness,
+                    function,
+                    type_name: type_key,
+                    category: category_key,
+                };
+                let sum = sums.entry(key).or_default();
+                sum.add(Fact {
+                    area: Some(area_m2),
+                    volume: volume_m3,
+                    mass: kg,
+                    layer: Some(layer),
+                    side: band.side.word(),
+                    category: cat,
+                    type_name,
+                    id: *id,
+                });
+            }
             continue;
         }
         let Some(area) = m.areas(*id) else {
@@ -591,9 +687,25 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                 By::Material => String::new(),
                 _ => cat.to_string(),
             };
-            let key = Key { material: layer.material.clone(), thickness, function, type_name: type_key, category: category_key };
+            let key = Key {
+                material: layer.material.clone(),
+                side: String::new(),
+                thickness,
+                function,
+                type_name: type_key,
+                category: category_key,
+            };
             let sum = sums.entry(key).or_default();
-            sum.add(Fact { area: Some(area_m2), volume: volume_m3, mass: kg, layer: Some(layer), category: cat, type_name, id: *id });
+            sum.add(Fact {
+                area: Some(area_m2),
+                volume: volume_m3,
+                mass: kg,
+                layer: Some(layer),
+                side: "",
+                category: cat,
+                type_name,
+                id: *id,
+            });
         }
         // Its framing, where it has some: its studs, joists or rafters as the framing type lays them out (`framing::of`),
         // linear timber with a section and a length, and so a volume and a mass but no area. Their material may be the
@@ -619,9 +731,9 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                     By::Layer => (0, "framing".to_string(), String::new(), cat.to_string()),
                     By::Type => (0, "framing".to_string(), framing.type_name.clone(), cat.to_string()),
                 };
-                let key = Key { material, thickness, function, type_name: type_key, category: category_key };
+                let key = Key { material, side: String::new(), thickness, function, type_name: type_key, category: category_key };
                 let sum = sums.entry(key).or_default();
-                sum.add(Fact { area: None, volume, mass: kg, layer: None, category: cat, type_name, id: *id });
+                sum.add(Fact { area: None, volume, mass: kg, layer: None, side: "", category: cat, type_name, id: *id });
             }
         }
     }
@@ -645,6 +757,7 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
             Row {
                 level: level_name.clone(),
                 category: pick(&key.category, &sum.categories),
+                side: pick(&key.side, &sum.sides),
                 type_name: pick(&key.type_name, &sum.types),
                 material: key.material,
                 thickness: if key.thickness != 0 { Some(key.thickness as f64 / 1000.0) } else { one(&sum.thicknesses) },

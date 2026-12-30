@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedUnhideAll</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 8.5L6.5 4.5L12 3L17.5 4.5L21.4 8.5L17.5 12.5L12 14L6.5 12.5Z"/>
+<circle cx="12" cy="8.5" r="2.6"/>
+<path d="M5 17L5 21"/>
+<path d="M12 17L12 21"/>
+<path d="M19 17L19 21"/>
+</g>
+</g>
+</svg>

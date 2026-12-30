@@ -174,9 +174,8 @@ impl Family {
     pub fn clip(&self, copying: &Copying) -> Result<Clip, CopyRefused> {
         let copies = self.copies(copying)?;
         let reporting = |l: &str| self.reporting(l);
-        // The originals copied, by GUID: what a dimension measures to.
         let copied: BTreeSet<Guid> = copies.guids.keys().copied().collect();
-        let names_copied = |r: &DimRef| copied_ref(r, &copied);
+        let names_copied = |r: &DimRef| !matches!(r, DimRef::Plane(g) if self.host_face(*g).is_some()) && copied_ref(r, &copied);
         let mut dropped = 0;
         for (k, d) in self.dimensions.iter().enumerate() {
             if copies.dimensions_of.contains(&k) || !d.constrains(&reporting) {

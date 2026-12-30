@@ -59,16 +59,18 @@ const READ_ONLY: [u8; 3] = [242, 242, 242];
 const READ_ONLY_INK: [u8; 3] = [110, 110, 110];
 const HEADING: [u8; 3] = [221, 226, 232];
 
-/// What one of a file's unit is in the model's (mm, m², m³), and the unit's name; 1 and none for what has no unit.
-fn unit(m: &Model, kind: Kind) -> (f64, &'static str) {
-    match kind {
-        Kind::Length => length_unit(m.units),
+/// What one of the unit column `c` is in in a file is in the model's (mm, m², m³), and the unit's name; 1 and none for what has
+/// no unit.
+fn unit(m: &Model, c: &Column) -> (f64, &'static str) {
+    let (units, display) = super::in_unit(m.units, &m.display, c.kind, c.format.as_ref());
+    match c.kind {
+        Kind::Length => length_unit(units),
         // How many of the unit are in a square metre, and in a cubic one.
-        Kind::Area => match m.display.area(m.units, 1e6) {
+        Kind::Area => match display.area(units, 1e6) {
             (n, name) if n > 0.0 => (1.0 / n, name),
             _ => (1.0, "m²"),
         },
-        Kind::Volume => match m.display.volume(m.units, 1e9) {
+        Kind::Volume => match display.volume(units, 1e9) {
             (n, name) if n > 0.0 => (1.0 / n, name),
             _ => (1.0, "m³"),
         },
@@ -105,7 +107,7 @@ fn tidy(x: f64) -> f64 {
 
 /// A column's heading with its unit.
 fn titled(m: &Model, c: &Column) -> String {
-    match unit(m, c.kind).1 {
+    match unit(m, c).1 {
         "" => c.full_heading(),
         u => format!("{} ({u})", c.full_heading()),
     }
@@ -172,10 +174,9 @@ fn keys(m: &Model, t: &Table) -> Vec<String> {
 /// The totals as a row of cells, the word for them under the first column that has none.
 fn totals(m: &Model, sc: &Schedule, t: &Table) -> Option<Vec<Cell>> {
     let sums = t.totals.as_ref()?;
-    let mut row: Vec<Cell> = sums.iter().zip(&t.columns).map(|(v, c)| told(m.language, unit(m, c.kind).0, v)).collect();
+    let mut row: Vec<Cell> = sums.iter().zip(&t.columns).map(|(v, c)| told(m.language, unit(m, c).0, v)).collect();
     if let Some(first) = row.first_mut().filter(|c| **c == Cell::Empty) {
-        let word = sc.total_label.clone().unwrap_or_else(|| m.language.word(super::summary_word(sc)).to_string());
-        *first = Cell::Text(word);
+        *first = Cell::Text(super::total_label(sc, t.ids.iter().map(Vec::len).sum(), &|w| m.language.word(w).to_string()));
     }
     Some(row)
 }
@@ -237,7 +238,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
     let name = out.free_name(&name);
     let guid = view.map(|id| m.guid(id).to_string()).unwrap_or_default();
     memory.push(vec![wrote("schedule"), plain(Cell::Number(number as f64)), wrote(guid), wrote(sc.name.clone()), wrote(sc.category())]);
-    let units: Vec<(f64, &str)> = t.columns.iter().map(|c| unit(m, c.kind)).collect();
+    let units: Vec<(f64, &str)> = t.columns.iter().map(|c| unit(m, c)).collect();
     for (c, (per, _)) in t.columns.iter().zip(&units) {
         let kind = serde_json::to_value(c.kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
         memory.push(vec![wrote("column"), wrote(titled(m, c)), wrote(c.field.clone()), wrote(kind), plain(Cell::Number(*per))]);
@@ -539,7 +540,7 @@ fn text_file(c: &str, m: &Model, sc: &Schedule, t: &Table, p: &Value, txt: bool)
         if shown && v.is_number() {
             shown_formatted(show.clone(), c.kind, c.format.as_ref(), v)
         } else {
-            text(told(m.language, unit(m, c.kind).0, v))
+            text(told(m.language, unit(m, c).0, v))
         }
     };
     let keys = keys(m, t);
@@ -723,7 +724,7 @@ fn from_table(m: &Model, rows: Vec<(usize, Vec<Said>)>, named: Option<&Value>, l
                     is(heading.trim()) || bare.is_some_and(|(h, u)| is(h) && unit_said(c.kind, u).is_some())
                 })?;
                 let c = left.remove(at);
-                let per = bare.and_then(|(_, u)| unit_said(c.kind, u)).unwrap_or_else(|| unit(m, c.kind).0);
+                let per = bare.and_then(|(_, u)| unit_said(c.kind, u)).unwrap_or_else(|| unit(m, c).0);
                 Some((heading, c.field.clone(), c.kind, per))
             })
             .collect()
