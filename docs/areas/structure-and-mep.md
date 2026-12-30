@@ -881,7 +881,7 @@ A truss type (`type {category: truss}`) has a `layout`, a `panel`, and a section
 Plans of its level draw each ply, its overhangs too, at its real width at the Fine detail level and as a line with a tick at
 each bearing at Coarse and Medium: dashed where it is over the plan's cut, or under a roof the plan sees from above. The 3D view and sections draw its pieces. What is worked out is kept
 (`Derived::truss`) until the truss, its roof or its type changes, so turning the camera or editing something else rebuilds
-nothing. In Properties the tails are typed, blank for the roof's edge, and the height too while it is under no roof. A Trusses schedule has Span, Truss Height, the heels, the overhangs, Plies and Notes; `elements` has a `cut_list`. IFC
+nothing. In Properties the tails are typed, blank for the roof's edge, and the height too while it is under no roof. A Trusses schedule has Span, Truss Height, the heels, the overhangs, Plies and Truss Notes; `elements` has a `cut_list`. IFC
 writes an `IfcElementAssembly` `TRUSS` with an `IfcMember` for each piece.
 
 In the window, **Structure > Framing > Truss** takes two clicks in a plan, wall to wall, and shows the truss itself before the

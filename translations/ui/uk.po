@@ -24266,9 +24266,7 @@ msgstr "Примітка:"
 msgid "Noted"
 msgstr "Відзначено"
 
-#: crates/core/src/schedule.rs:1286
 #: crates/ui-egui/src/panelsched.rs:207
-#: crates/ui-egui/src/properties.rs:416
 msgid "Notes"
 msgstr "Примітки"
 
@@ -40223,6 +40221,11 @@ msgstr "Ферма"
 #: crates/ui-egui/src/properties.rs:420
 msgid "Truss Height"
 msgstr "Висота ферми"
+
+#: crates/core/src/schedule.rs:1286
+#: crates/ui-egui/src/properties.rs:416
+msgid "Truss Notes"
+msgstr "Примітки до ферми"
 
 #: crates/ui-egui/src/truss_ui.rs:94
 msgid "Truss {}: {}"

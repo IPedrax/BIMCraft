@@ -277,7 +277,7 @@ pub static ALL: [&Given; 20] = [
 ];
 
 /// The categories whose types have a mark.
-pub const CATEGORIES: [&str; 25] = [
+pub const CATEGORIES: [&str; 26] = [
     "wall",
     "floor",
     "ceiling",
@@ -302,6 +302,7 @@ pub const CATEGORIES: [&str; 25] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
 ];
 

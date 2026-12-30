@@ -115,7 +115,7 @@ fn truss_shots() {
     let script = r#"units {"length": "ft-in"}
 wall {"points": [[0,0],[12192,0],[12192,8534.4],[0,8534.4]], "closed": true, "height": 2743.2, "level": "Level 1"}
 roof {"boundary": [[-609.6,-609.6],[12801.6,-609.6],[12801.6,9144],[-609.6,9144]], "gables": [1, 3], "slope": 33.69, "level": "Level 1", "offset": 2540}
-section {"start": [5800, -1500], "end": [5800, 10000], "name": "Across"}"#;
+section {"start": [6500, -1500], "end": [6500, 10000], "name": "Across"}"#;
     for (name, profile, dark) in [("rev-light", Rev, false), ("rev-dark", Rev, true), ("bim-light", BimCraft, false)] {
         let mut h = super::software::drawn(script, profile, dark, false);
         let shot = |h: &mut Harness<BimApp>, what: &str| {
@@ -142,6 +142,10 @@ section {"start": [5800, -1500], "end": [5800, 10000], "name": "Across"}"#;
         let section = ids(&h, "section")[0];
         h.state_mut().open_sheet(Sheet::Section(section));
         shot(&mut h, "6-section");
+        h.state_mut().selection = ids(&h, "wall");
+        shot(&mut h, "6-section-walls");
+        h.state_mut().selection = ids(&h, "truss");
+        shot(&mut h, "6-section-trusses");
         h.state_mut().open_sheet(Sheet::View3D);
         h.state_mut().run("graphics", json!({"view": "{3D}", "hide": ["roof"]}));
         shot(&mut h, "7-3d");

@@ -24265,9 +24265,7 @@ msgstr "Poznámka:"
 msgid "Noted"
 msgstr "Zaznamenáno"
 
-#: crates/core/src/schedule.rs:1286
 #: crates/ui-egui/src/panelsched.rs:207
-#: crates/ui-egui/src/properties.rs:416
 msgid "Notes"
 msgstr ""
 
@@ -40221,6 +40219,11 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:419
 #: crates/ui-egui/src/properties.rs:420
 msgid "Truss Height"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1286
+#: crates/ui-egui/src/properties.rs:416
+msgid "Truss Notes"
 msgstr ""
 
 #: crates/ui-egui/src/truss_ui.rs:94

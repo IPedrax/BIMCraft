@@ -1423,10 +1423,6 @@ msgstr ""
 msgid "Note"
 msgstr "Примечание"
 
-#: crates/core/src/schedule.rs:1286
-msgid "Notes"
-msgstr "Примечания"
-
 #: crates/core/src/schedule.rs:1172
 #: crates/core/src/schedule.rs:1254
 msgid "Number"
@@ -2428,6 +2424,10 @@ msgstr "Ферма"
 msgid "Truss Height"
 msgstr "Высота фермы"
 
+#: crates/core/src/schedule.rs:1286
+msgid "Truss Notes"
+msgstr "Примечания к ферме"
+
 #: crates/core/src/model.rs:3968
 #: crates/core/src/table.rs:1288
 #: crates/core/src/takeoff.rs:318
@@ -2914,3 +2914,6 @@ msgstr ""
 #: crates/core/src/type_mark.rs:175
 #~ msgid "Finish"
 #~ msgstr ""
+#: crates/core/src/schedule.rs:1286
+#~ msgid "Notes"
+#~ msgstr "Примечания"
