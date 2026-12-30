@@ -6467,7 +6467,7 @@ pub static ALL: &[Command] = &[
         truss,
     )
     .menu("Structure > Truss")
-    .keywords(&["truss", "trusses", "fink", "howe", "pratt", "king post", "girder", "roof", "framing", "chord", "web"]),
+    .keywords(&["truss", "trusses", "fink", "howe", "pratt", "girder", "roof", "framing", "chord", "web"]),
     edit(
         "framing_system",
         ui_msg!("Framing System"),
