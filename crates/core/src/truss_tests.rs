@@ -451,6 +451,9 @@ fn a_truss_is_drawn_in_plan_and_in_3d_is_written_to_ifc_scheduled_and_read_again
     assert_eq!(plan(&s, 1), [true, true, false, false], "hidden under its roof, seen from over it: dashed, but for the ticks");
     run(&mut s, "graphics", json!({"view": "Level 2", "hide": ["roof"]}));
     assert_eq!(plan(&s, 1), [false; 4], "solid with the roof hidden");
+    let cut = id_of(&run(&mut s, "section", json!({"start": [5000, -1000], "end": [5000, 7000]})));
+    let seen = crate::render::section(&s.model, cut, crate::render::section_fit(&s.model, cut, 1200, 900));
+    assert!(seen.owners.iter().filter(|o| **o == Some(id)).count() >= 7, "a section sees each of its pieces, and they are its own to pick");
     let ifc = crate::ifc::export(&s.model);
     let of =
         |class: &str| ifc.lines().filter(|l| l.contains(&format!("={class}(")) || l.contains(&format!("= {class}("))).collect::<Vec<_>>();
@@ -462,7 +465,7 @@ fn a_truss_is_drawn_in_plan_and_in_3d_is_written_to_ifc_scheduled_and_read_again
     let ent = whole[0].split('=').next().unwrap().trim();
     let parts = of("IFCRELAGGREGATES").into_iter().find(|l| l.contains(&format!(",{ent},("))).expect("its pieces are its parts");
     assert_eq!(parts.matches('#').count(), 1 + 1 + 14, "{parts}");
-    let fields = ["Mark", "Type", "Span", "Truss Height", "Plies", "Overhang at Start", "Heel at End", "Notes"];
+    let fields = ["Mark", "Type", "Span", "Truss Height", "Plies", "Overhang at Start", "Heel at End", "Truss Notes"];
     let r = run(&mut s, "schedule", json!({"name": "Trusses", "category": "truss", "fields": fields})).to_string();
     assert!(r.contains("T1") && r.contains("Fink 2x4") && r.contains("6200"), "{r}");
     let text = s.model.to_json().unwrap();

@@ -1423,10 +1423,6 @@ msgstr ""
 msgid "Note"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1286
-msgid "Notes"
-msgstr ""
-
 #: crates/core/src/schedule.rs:1172
 #: crates/core/src/schedule.rs:1254
 msgid "Number"
@@ -2426,6 +2422,10 @@ msgstr ""
 
 #: crates/core/src/schedule.rs:1278
 msgid "Truss Height"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1286
+msgid "Truss Notes"
 msgstr ""
 
 #: crates/core/src/model.rs:3968
