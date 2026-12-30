@@ -298,12 +298,18 @@ impl Tri {
     pub(crate) fn alpha(&self, look: &Look) -> u8 {
         let view = if look.is_plain() { 0 } else { look.transparency_of(self.curtain_part(), self.owner) };
         let demolished = if self.demolished_layer() && !look.is_plain() { look.demolished().map_or(0, |o| o.transparency) } else { 0 };
-        self.clearness().max(view).max(demolished)
+        let new = if self.new_layer() && !look.is_plain() { look.new_work().map_or(0, |o| o.transparency) } else { 0 };
+        self.clearness().max(view).max(demolished).max(new)
     }
 
     /// Whether it is of a floor layer marked demolished in the scene's phase.
     fn demolished_layer(&self) -> bool {
         self.tex & PART == DEMOLISHED_LAYER
+    }
+
+    /// Whether it is of a wall layer new in the scene's phase.
+    fn new_layer(&self) -> bool {
+        self.vis & crate::family::visibility::NEW_LAYER != 0
     }
 
     /// The part of a curtain wall it is of, if any.
@@ -320,14 +326,22 @@ impl Tri {
             // A demolished layer where the phase filter doesn't display demolished work: the
             // layer alone is left out, the floor under it stands.
             && !(self.demolished_layer() && look.demolished().is_none())
+            // A new layer where the filter doesn't display new work: left out alike.
+            && !(self.new_layer() && look.new_work().is_none())
     }
 
     /// The colour `look` shades it in: a demolished layer's in the demolished override's fill,
     /// under whatever fill the view gives the floor itself.
     fn surface(&self, look: &Look) -> Rgb {
-        if self.demolished_layer()
+        let status = if self.demolished_layer() {
+            look.demolished()
+        } else if self.new_layer() {
+            look.new_work()
+        } else {
+            None
+        };
+        if let Some(o) = status
             && !look.filled(self.owner)
-            && let Some(o) = look.demolished()
             && let Some([r, g, b]) = o.projection.fill.or(o.projection.color)
         {
             let c = Rgb(r, g, b);
@@ -353,8 +367,14 @@ impl Tri {
     /// lines alone (hidden line, wireframe, a section's), a run's or a fitting's its system's colour, as in plan.
     fn edge(&self, look: &Look, lines: bool) -> Rgb {
         let base = if lines && self.tex & SYSTEM != 0 { self.color } else { EDGE };
-        if self.demolished_layer()
-            && let Some(o) = look.demolished()
+        let status = if self.demolished_layer() {
+            look.demolished()
+        } else if self.new_layer() {
+            look.new_work()
+        } else {
+            None
+        };
+        if let Some(o) = status
             && let Some([r, g, b]) = o.projection.color
             && look.edge(self.owner, base) == base
         {
@@ -422,6 +442,7 @@ pub(crate) enum Solid {
         tex: u32,
         face: Vec<P3>,
         rise: f64,
+        vis: u32,
     },
     Prism {
         owner: Id,
@@ -803,7 +824,7 @@ fn plane3((a, za): (P2, f64), (b, zb): (P2, f64), (c, zc): (P2, f64)) -> Option<
 }
 
 fn slab(owner: Id, (color, tex): (Rgb, u32), ring: &[P2], z: (f64, f64)) -> Solid {
-    Solid::Slab { owner, color, tex, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0 }
+    Solid::Slab { owner, color, tex, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0, vis: 0 }
 }
 
 /// The triangles of the box through `c`, its corners counter-clockwise: four at its bottom, then four at its top.
@@ -1000,7 +1021,7 @@ impl Solid {
     /// ([`crate::family::visibility::MEMBER`], `FRAMED`): 0 for anything drawn in every view.
     pub(crate) fn vis(&self) -> u32 {
         match self {
-            Solid::Mesh { vis, .. } | Solid::Prism { vis, .. } => *vis,
+            Solid::Mesh { vis, .. } | Solid::Prism { vis, .. } | Solid::Slab { vis, .. } => *vis,
             _ => 0,
         }
     }
@@ -1206,7 +1227,13 @@ impl Solid {
     pub(crate) fn tris(&self, out: &mut Vec<Tri>) {
         match self {
             Solid::Box { owner, color, tex, frame, a, c, z } => frame.cuboid(out, *owner, (*color, *tex), *a, *c, *z),
-            Solid::Slab { owner, color, tex, face, rise } => prism(out, *owner, (*color, *tex), face, *rise),
+            Solid::Slab { owner, color, tex, face, rise, vis } => {
+                let first = out.len();
+                prism(out, *owner, (*color, *tex), face, *rise);
+                for tri in &mut out[first..] {
+                    tri.vis = *vis;
+                }
+            }
             Solid::Prism { owner, color, tex, ring, bottom, top, curve, part, vis } => {
                 let (owner, color, tex, part, vis) = (*owner, *color, *tex, *part, *vis);
                 // Counter-clockwise, so every face is turned out: a wall's ring runs the other way round.
@@ -1674,8 +1701,9 @@ fn slabs(
             tex,
             face: ring.iter().map(|q| [q.0, q.1, plane.at(*q)]).collect(),
             rise,
+            vis: 0,
         })),
-        _ => out.push(Solid::Slab { owner, color, tex, face, rise }),
+        _ => out.push(Solid::Slab { owner, color, tex, face, rise, vis: 0 }),
     }
 }
 
@@ -2428,7 +2456,7 @@ fn framed_floor(m: &Model, id: Id, body: Vec<Solid>, phase: Option<&str>) -> Vec
     for s in body {
         match s {
             // Level: under the layer, the layer, over it.
-            Solid::Slab { owner, color, tex, face, rise } => {
+            Solid::Slab { owner, color, tex, face, rise, .. } => {
                 let ring: Vec<P2> = face.iter().map(|p| P2(p[0], p[1])).collect();
                 let bottom = face.first().map_or(lo, |p| p[2]);
                 for (z0, z1, vis) in [(bottom, lo, 0), (lo, hi, FRAMED | FLOOR), (hi, bottom + rise, 0)] {
@@ -2522,9 +2550,9 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
     };
     for s in body {
         match s {
-            Solid::Slab { owner, color, tex, face, rise } => {
+            Solid::Slab { owner, color, tex, face, rise, .. } => {
                 let Some(under) = Plane::of(&face) else {
-                    out.push(Solid::Slab { owner, color, tex, face, rise });
+                    out.push(Solid::Slab { owner, color, tex, face, rise, vis: 0 });
                     continue;
                 };
                 let ring: Vec<P2> = face.iter().map(|p| P2(p[0], p[1])).collect();
@@ -4848,11 +4876,19 @@ pub(crate) fn layered_with_omitting(
 ) -> Vec<(Solid, Option<usize>)> {
     let Some(Element::Wall(w)) = m.elements.get(s.owner()) else { return layers_of_omitting(m, s, shafts_not_cutting, phase) };
     let layers = m.wall_layers_at(w, phase);
+    let statuses = m.wall_layer_statuses_at(w, phase);
     let member = crate::family::visibility::framing(s.vis()) == Some(true);
     let mut out = layers_of_omitting(m, s, shafts_not_cutting, phase);
     for (solid, k) in out.iter_mut().filter(|_| !member) {
         if let (Some(l), Solid::Mesh { vis, .. } | Solid::Prism { vis, .. }) = (k.and_then(|k| layers.get(k)), solid) {
             *vis = crate::family::visibility::with_layer(*vis, l.function);
+            // A layer new in this phase carries the mark on its own solids alone, as a
+            // demolished one does, so 3D paints it with the new-work override.
+            if k.and_then(|k| statuses.get(k)) == Some(&crate::model::LayerStatus::New) {
+                *vis |= crate::family::visibility::NEW_LAYER;
+            } else {
+                *vis &= !crate::family::visibility::NEW_LAYER;
+            }
         }
     }
     out
@@ -4880,6 +4916,27 @@ fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<
                             *tex = (*tex & !PART) | DEMOLISHED_LAYER;
                         }
                     }
+                }
+            }
+        }
+    }
+    // A layer new in this phase carries the mark on its own solids alone, as a wall's
+    // does, so 3D paints that layer with the new-work override and the rest of the
+    // element as it stands. A floor's and a ceiling's alike; a wall's are tagged in
+    // `layered_with_omitting`, where its function bits are set.
+    let new_statuses = match out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
+        Some(Element::Floor(f)) => m.floor_layer_statuses_at(f, phase),
+        Some(Element::Ceiling(c)) => m.ceiling_layer_statuses_at(c, phase),
+        _ => Vec::new(),
+    };
+    if new_statuses.contains(&crate::model::LayerStatus::New) {
+        for (solid, k) in &mut out {
+            if k.and_then(|k| new_statuses.get(k)) == Some(&crate::model::LayerStatus::New) {
+                match solid {
+                    Solid::Slab { vis, .. } | Solid::Prism { vis, .. } | Solid::Mesh { vis, .. } => {
+                        *vis |= crate::family::visibility::NEW_LAYER;
+                    }
+                    Solid::Box { .. } => {}
                 }
             }
         }
@@ -4926,7 +4983,7 @@ fn layers_of_omitting_inner(
         return vec![(s, layer)];
     }
     match s {
-        Solid::Slab { owner, color, tex, face, rise } => {
+        Solid::Slab { owner, color, tex, face, rise, vis } => {
             let mut out = Vec::new();
             let mut above = 0.0;
             for (k, l) in layers.iter().enumerate() {
@@ -4934,7 +4991,7 @@ fn layers_of_omitting_inner(
                 if r > 1e-9 {
                     let lift = rise - above - r;
                     let face = face.iter().map(|p| [p[0], p[1], p[2] + lift]).collect();
-                    let slab = Solid::Slab { owner, color: colour(l, color), tex: over(skin(m, &l.material), tex), face, rise: r };
+                    let slab = Solid::Slab { owner, color: colour(l, color), tex: over(skin(m, &l.material), tex), face, rise: r, vis };
                     out.push((slab, Some(k)));
                 }
                 above += r;

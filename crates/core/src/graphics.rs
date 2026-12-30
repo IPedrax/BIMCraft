@@ -1551,16 +1551,26 @@ pub(crate) fn phase_of<'a>(m: &'a Model, own: &'a Graphics) -> Option<&'a str> {
     }
 }
 
-/// How a view through graphics `g` draws demolished work, by its phase filter.
-fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+/// How a view through graphics `g` draws work of `status`, by its phase filter: none
+/// where the filter doesn't display it, the project's override for it where it overrides,
+/// and the plain override where it draws by category.
+fn status_presentation(m: &Model, g: &Graphics, status: crate::phasing::Status) -> Option<Override> {
     let filter = g.phase_filter.as_deref().and_then(|n| m.phase_filters.get(n));
-    match filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(crate::phasing::Status::Demolished)) {
+    match filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(status)) {
         crate::phasing::Presentation::NotDisplayed => None,
-        crate::phasing::Presentation::Overridden => {
-            Some(m.phase_overrides.get(&crate::phasing::Status::Demolished).cloned().unwrap_or_default())
-        }
+        crate::phasing::Presentation::Overridden => Some(m.phase_overrides.get(&status).cloned().unwrap_or_default()),
         crate::phasing::Presentation::ByCategory => Some(Override::default()),
     }
+}
+
+/// How a view through graphics `g` draws demolished work, by its phase filter.
+fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+    status_presentation(m, g, crate::phasing::Status::Demolished)
+}
+
+/// How a view through graphics `g` draws new work, by its phase filter.
+fn new_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+    status_presentation(m, g, crate::phasing::Status::New)
 }
 
 /// Elements absent from a view's phase or phase filter. Geometry uses this set as well as the look:
@@ -1740,6 +1750,10 @@ pub struct Look {
     /// override where it draws by category. A floor layer demolished in the view's phase is
     /// drawn with this, as a demolished element is.
     demolished: Option<Override>,
+    /// How new work is drawn in this view, by its phase filter, as `demolished` is for
+    /// work coming down. A wall layer new in the view's phase is drawn with this, as a
+    /// new element is.
+    new: Option<Override>,
 }
 
 impl Default for Look {
@@ -1775,6 +1789,7 @@ impl Default for Look {
             bloom: Default::default(),
             phase: None,
             demolished: Some(Override::default()),
+            new: Some(Override::default()),
         }
     }
 }
@@ -2101,6 +2116,7 @@ impl Look {
             shaft_cutters: Arc::new(shafts_not_cutting(m, g)),
             phase: phase_of(m, g).map(str::to_string),
             demolished: demolished_presentation(m, g),
+            new: new_presentation(m, g),
             style: g.style,
             layers: own.layers.clone(),
             forms,
@@ -2201,6 +2217,7 @@ impl Look {
         look.shaft_cutters = Arc::new(shafts_not_cutting(m, &g));
         look.phase = phase_of(m, &g).map(str::to_string);
         look.demolished = demolished_presentation(m, &g);
+        look.new = new_presentation(m, &g);
         Some(look)
     }
 
@@ -2217,6 +2234,11 @@ impl Look {
     /// How demolished work is drawn here (none: the phase filter doesn't display it).
     pub(crate) fn demolished(&self) -> Option<&Override> {
         self.demolished.as_ref()
+    }
+
+    /// How new work is drawn here (none: the phase filter doesn't display it).
+    pub(crate) fn new_work(&self) -> Option<&Override> {
+        self.new.as_ref()
     }
 
     /// How the view draws surfaces in 3D.
@@ -2351,6 +2373,7 @@ impl Look {
             && self.subs_hidden.is_empty()
             && self.parts.iter().all(Override::is_empty)
             && self.demolished.as_ref().is_some_and(Override::is_empty)
+            && self.new.as_ref().is_some_and(Override::is_empty)
     }
 
     /// What the view's row says of a part of a curtain wall.
