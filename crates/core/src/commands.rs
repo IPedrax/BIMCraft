@@ -69,6 +69,7 @@ mod route;
 mod routing_display;
 mod type_catalog;
 mod work_plane;
+pub(crate) use work_plane::pick_component;
 mod writer;
 
 type R = Result<Value, String>;
@@ -143,7 +144,12 @@ pub static ALL: &[Command] = &[
         "pick_new_host",
         ui_msg!("Pick New Host"),
         &[],
-        "{id, wall, offset} move one existing door/window to another ordinary straight wall, by id or GUID; offset is its insertion point in mm from the target wall's start (the opening centre for a default family origin). Keeps identity, mark, family/type, instance parameters, sill and hand/facing relative to the target wall's interior/exterior faces. Walls must share a level and base elevation. Pinned openings, curved/slanted/profiled/curtain hosts and group contexts are refused. One undo step; invalid fit changes nothing",
+        "{id, wall, offset} | {id, host, at?} move one existing element to another host, keeping its id, GUID, type and parameters. A door or window, {id, wall, offset}: move one existing door/window to another ordinary straight wall, by id or GUID; offset is its insertion point in mm from the target wall's start (the opening centre for a default family origin). Keeps identity, mark, family/type, instance parameters, sill and hand/facing relative to the target wall's interior/exterior faces. Walls must share a level and base elevation. Pinned openings, curved/slanted/profiled/curtain hosts and group contexts are refused. \
+         A component of a work plane-based family, {id, host, at?}: host {face: {element: id|GUID, face: exterior|interior (a wall) | top|bottom (a floor, ceiling or roof)}} | {plane: name|id|GUID} | {level: name|id}; \
+         at is the point on it, [x, y, z] on a wall's side or an upright plane, [x, y] elsewhere, or the nearest place to where it stands when left out. It then follows that element and is deleted with it. \
+         Keeps mark, angle (measured from the new face), mirroring, Schedule Level and Offset from Host (0 coming from a level; a level host becomes its Schedule Level). \
+         A point off the face, a slanted wall, a grouped component or host, a pinned or adaptive component are refused. \
+         One undo step; invalid fit changes nothing",
         pick_new_host,
     ),
     other(
@@ -36298,12 +36304,30 @@ fn room_finish(s: &mut Session, p: &Value) -> R {
 
 fn pick_new_host(s: &mut Session, p: &Value) -> R {
     let c = "pick_new_host";
-    only(c, p, &["id", "wall", "offset"])?;
+    only(c, p, &["id", "wall", "offset", "host", "at"])?;
     if s.editing_group().is_some() {
         return Err(bad(c, "Pick New Host is unavailable while editing a group; finish or cancel Edit Group first"));
     }
     let required = |key| p.get(key).ok_or_else(|| bad(c, format!("`{key}` is required")));
     let id = element_id(c, &s.model, required("id")?)?;
+    let given = |keys: [&str; 2]| keys.into_iter().any(|k| !absent(p.get(k)));
+    // A component goes on a face, a plane or a level (`rehost::placed`); a door or a window in a wall.
+    if matches!(s.model.elements.get(id), Some(Element::Component(_) | Element::Nested(_))) {
+        if given(["wall", "offset"]) {
+            return Err(bad(c, "a component takes `host` and `at`; `wall` and `offset` are a door's or a window's"));
+        }
+        let (id, next) = crate::rehost::placed(&s.model, &json!({"id": id, "host": p.get("host"), "at": p.get("at")}))?;
+        // Nothing changed is no step to undo.
+        if !matches!(s.model.elements.get(id), Some(Element::Component(now)) if *now == next)
+            && let Some(e) = s.model_mut().elements.get_mut(id)
+        {
+            *e = Element::Component(next);
+        }
+        return Ok(json!({"id": id}));
+    }
+    if given(["host", "at"]) {
+        return Err(bad(c, "`host` and `at` are a component's; a door or a window takes `wall` and `offset`"));
+    }
     let wall = element_id(c, &s.model, required("wall")?)?;
     let offset = num(c, p, "offset")?.ok_or_else(|| bad(c, "`offset` in mm from the target wall's start is required"))?;
     crate::rehost::target(&s.model, id, wall).map_err(|e| bad(c, e))?;

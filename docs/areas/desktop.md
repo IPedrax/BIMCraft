@@ -2042,6 +2042,17 @@ cancels the pending pick. A successful click returns to Modify with the same ele
 `tests/rehost.rs` drives discovery, clicking, cancellation and stale previews; `tests/control.rs` exercises the connected
 command and invalidation of a pending user pick. Rehosting changes the model, not the family's definition or placement defaults.
 
+One component of a work plane-based family has the same command, in plans, ceiling plans and the 3D view (disabled in sections
+and elevations, and for a pinned or grouped one). In the 3D view the pointer's face is taken: a wall's side, the top or
+underside of a floor, a ceiling or a roof, or a level by its line; the component itself and its nested parts are looked
+through to the face behind them (`Scene::surface_past`), and a shadow of its box with a mark at its insertion point shows where a
+click leaves it. In a plan it is a wall under the pointer, on the side nearer it and at the height the component has, else an
+upright reference plane, else what Place on Face takes: the highest floor or roof, or in a ceiling plan the lowest ceiling.
+With nothing there the click says so; it never puts the component on the level. The preview reads `rehost::placed`, which the
+command runs, so both agree; what only the whole model's check refuses (a locked dimension) is said on the click. Escape,
+another view, another selection and another edit give the pick up; turning a camera view, which writes its camera to the
+model, doesn't (`BimApp::write_camera`).
+
 ## Project templates
 
 A project template is a `.bimt`: the same content as a `.bimc`. The core's `open` reads one (or any project given
