@@ -302,6 +302,53 @@ fn a_floors_openings_cut_none_of_the_beams_under_it() {
     assert!(laid(&s, sys).iter().all(|(_, r)| r.offset == top + 100.0));
 }
 
+#[test]
+fn a_rectangle_in_the_system_splits_two_beams_into_four_without_cutting_the_floor() {
+    let mut s = project();
+    let floor = id(&run(
+        &mut s,
+        "floor",
+        json!({"level": "Level 2", "boundary": [[0,0],[7200,0],[7200,4500],[5400,4500],[5400,6000],[0,6000]],
+               "openings": [[[800,800],[1500,800],[1500,1500],[800,1500]]]}),
+    ));
+    let slab = s.model.elements.get(floor).unwrap().clone();
+    let sys = id(&run(&mut s, "framing_system", json!({"host":floor,"type":"Joists","rule":{"direction":"y","spacing":1200}})));
+    let old = ids(&s, sys);
+    assert_eq!(old.len(), 5);
+    run(&mut s, "delete", json!({"ids":[old[3]]}));
+    run(&mut s, "move", json!({"ids":[old[0]],"by":[150,0]}));
+    let before = laid(&s, sys);
+    let mut sketch = run(&mut s, "edit_boundary", json!({"id":sys}))["sketch"].as_array().unwrap().clone();
+    assert_eq!(sketch.len(), 6, "the actual outline, without the floor's own opening");
+    let hole = [[1800, 2000], [4200, 2000], [4200, 3500], [1800, 3500]];
+    sketch.extend((0..4).map(|i| json!([hole[i], hole[(i + 1) % 4]])));
+    run(&mut s, "edit_boundary", json!({"id":sys,"sketch":sketch}));
+    let cut = laid(&s, sys);
+    assert_eq!(cut.len(), 6, "two intact beams and four pieces");
+    assert_eq!((&cut[0], &cut[5]), (&before[0], &before[3]), "unaffected beams stay as edited");
+    assert_eq!(cut[0].1.start.0, 1350.0);
+    assert_eq!(cut[5].1.end.1, 4500.0);
+    let pieces = &cut[1..5];
+    assert_eq!(pieces.iter().map(|(beam, _)| *beam).collect::<std::collections::BTreeSet<_>>().len(), 4);
+    for ((beam, r), (x, y0, y1)) in pieces.iter().zip([(2400, 0, 2000), (2400, 3500, 6000), (3600, 0, 2000), (3600, 3500, 6000)]) {
+        assert_eq!((r.start.0, r.start.1, r.end.0, r.end.1), (f64::from(x), f64::from(y0), f64::from(x), f64::from(y1)));
+        assert_eq!(beams::system_of(&s.model, *beam), Some(sys));
+    }
+    assert_eq!(s.model.elements.get(floor), Some(&slab));
+    run(&mut s, "delete", json!({"ids":[pieces[0].0]}));
+    assert_eq!(laid(&s, sys)[1..], cut[2..]);
+    run(&mut s, "framing_system", json!({"id":sys,"rule":{"direction":"y","spacing":1000}}));
+    let fresh = laid(&s, sys);
+    assert_eq!(fresh.len(), 10, "seven interior axes, three crossing the opening");
+    assert!(fresh.iter().all(|(_, r)| !(1800.0..4200.0).contains(&r.start.0) || r.end.1 <= 2000.0 || r.start.1 >= 3500.0));
+    assert_eq!(s.model.elements.get(floor), Some(&slab));
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    assert_eq!(laid(&s, sys), cut);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(laid(&s, sys), before);
+}
+
 /// Where each beam of a system stands, how far it runs east and its type.
 fn state(s: &Session, system: Id) -> Vec<(f64, f64, String)> {
     let to = |x: f64| (x * 10.0).round() / 10.0;

@@ -7,11 +7,11 @@
 //!
 //! What a system lays is worked out from the model whenever it is asked for ([`laid`]). After each command the systems whose
 //! answer changed follow it ([`keep`]), whatever command changed it and in that command's undo step. Laid otherwise (another
-//! spacing, start, end, layout, direction or contour), a system lays all its beams again ([`lay`]), each keeping its id and
+//! spacing, start, end, layout, direction or outer contour), a system lays all its beams again ([`lay`]), each keeping its id and
 //! GUID while there is a place for it, so its tags and dimensions stay. Whatever else changes, its beam type, its level or
 //! where it stands, goes to the beams it has ([`follow`]): those deleted by hand stay out, and those moved, shortened or given
-//! another type by hand stay so. An opening is made that way, or by a hole drawn in the contour; those of the floor that hosts a
-//! system cut none of its beams.
+//! another type by hand stay so. Adding an inner loop cuts the beams as they stand ([`cut`]). A host floor and the system
+//! have independent openings.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -191,19 +191,23 @@ pub fn lines(ring: &[P2], holes: &[Vec<P2>], grid: &Grid) -> Result<Vec<Line>, S
 /// The stretches of `ring` the line at `station` crosses, less those inside any of `holes`: `(from, to)` along it, paired
 /// across the polygon so a concave contour leaves its gaps, and split where a hole cuts them.
 fn spans(ring: &[P2], holes: &[Vec<P2>], station: f64) -> Vec<(f64, f64)> {
-    let crossings = |ring: &[P2]| {
-        let mut hits: Vec<f64> = Vec::new();
-        for (p, q) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-            if (p.1 <= station) == (q.1 <= station) || (p.1 - q.1).abs() < 1e-9 {
-                continue;
-            }
-            hits.push(p.0 + (station - p.1) / (q.1 - p.1) * (q.0 - p.0));
+    without_holes(crossings(ring, station), holes.iter().flat_map(|h| crossings(h, station)))
+}
+
+fn crossings(ring: &[P2], station: f64) -> Vec<(f64, f64)> {
+    let mut hits: Vec<f64> = Vec::new();
+    for (p, q) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+        if (p.1 <= station) == (q.1 <= station) || (p.1 - q.1).abs() < 1e-9 {
+            continue;
         }
-        hits.sort_by(f64::total_cmp);
-        hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
-    };
-    let mut spans = crossings(ring);
-    for (a, b) in holes.iter().flat_map(|h| crossings(h)) {
+        hits.push(p.0 + (station - p.1) / (q.1 - p.1) * (q.0 - p.0));
+    }
+    hits.sort_by(f64::total_cmp);
+    hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
+}
+
+fn without_holes(mut spans: Vec<(f64, f64)>, cuts: impl Iterator<Item = (f64, f64)>) -> Vec<(f64, f64)> {
+    for (a, b) in cuts {
         spans = spans
             .into_iter()
             .flat_map(|(s, e)| if b <= s || a >= e { [Some((s, e)), None] } else { [Some((s, a.min(e))), Some((b.max(s), e))] })
@@ -236,7 +240,7 @@ pub fn contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)
 }
 
 /// What a system's beams are laid across: its contour, and the holes drawn in it. The openings of its host cut none of them.
-fn across(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
+pub(crate) fn across(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
     let drawn = sys.envelope.is_none() && sys.outline.as_ref().is_some_and(|o| o.len() >= 3);
     contour(m, sys).map(|(ring, holes)| (ring, if drawn { holes } else { Vec::new() }))
 }
@@ -431,6 +435,9 @@ pub(crate) fn follow(s: &mut Session, id: Id, was: Option<&Laid>, before: Option
     let Some(Element::FramingSystem(sys)) = m.elements.get(id) else { return Err(format!("{id} is not a framing system")) };
     let now = laid(m, sys).transpose().map_err(|e| format!("framing system {id}: {e}"))?;
     let (Some(was), Some(now)) = (was, now) else { return lay(s, id) };
+    if let Some(holes) = added_holes(was, &now) {
+        return cut(s, id, &holes, &now);
+    }
     let Some((to, places)) = carried(was, &now) else { return lay(s, id) };
     let by = now.offset - was.offset;
     let up = |z: f64| ((z + by) * 1e6).round() / 1e6 + 0.0;
@@ -469,6 +476,92 @@ pub(crate) fn follow(s: &mut Session, id: Id, was: Option<&Laid>, before: Option
     }
     let warnings: Vec<String> = now.note.into_iter().collect();
     Ok(json!({"created": 0, "updated": updated, "removed": 0, "warnings": warnings}))
+}
+
+/// Only inner loops were added. The sketch solver may change the first vertex or reverse a loop.
+fn added_holes<'a>(was: &Laid, now: &'a Laid) -> Option<Vec<&'a [P2]>> {
+    let (a, b) = (was.bay.as_ref()?, now.bay.as_ref()?);
+    if a.holes.len() >= b.holes.len()
+        || a.grid != b.grid
+        || was.beam_type != now.beam_type
+        || was.level != now.level
+        || was.offset != now.offset
+    {
+        return None;
+    }
+    let same = |p: &[P2], q: &[P2]| {
+        p.len() == q.len()
+            && q.iter().position(|x| Some(x) == p.first()).is_some_and(|i| {
+                p.iter().eq(q.iter().cycle().skip(i).take(q.len()))
+                    || p.iter().eq(q.iter().rev().cycle().skip(q.len() - 1 - i).take(q.len()))
+            })
+    };
+    if !same(&a.ring, &b.ring) {
+        return None;
+    }
+    let mut added: Vec<_> = b.holes.iter().map(Vec::as_slice).collect();
+    for old in &a.holes {
+        added.swap_remove(added.iter().position(|h| same(old, h))?);
+    }
+    Some(added)
+}
+
+/// Cut the existing beams at the new openings, including any that moved by hand. The first surviving piece retains
+/// the beam's identity. Each further piece is a separate beam of the same system. Never refill a deleted position.
+fn cut(s: &mut Session, id: Id, holes: &[&[P2]], now: &Laid) -> Result<Value, String> {
+    let m = &s.model;
+    let Some(Element::FramingSystem(sys)) = m.elements.get(id) else { return Err(format!("{id} is not a framing system")) };
+    let (mut order, mut changed, mut gone) = (Vec::new(), Vec::new(), Vec::new());
+    for beam in beams(m, sys) {
+        let Some(r) = m.elements.get(beam).and_then(Element::run) else { continue };
+        let length = r.start.dist(r.end);
+        let along = (r.end - r.start).unit();
+        let across = if along.0 < 0.0 || (along.0 == 0.0 && along.1 > 0.0) { along.perp() * -1.0 } else { along.perp() };
+        let cuts = holes.iter().flat_map(|h| {
+            let local: Vec<_> = h.iter().map(|p| P2((*p - r.start).dot(along), (*p - r.start).dot(across))).collect();
+            crossings(&local, 0.0)
+        });
+        let spans = without_holes(vec![(0.0, length)], cuts);
+        let mut kept = false;
+        for (a, b) in spans {
+            if b - a < TOL {
+                continue;
+            }
+            if order.len() >= MAX_MEMBERS {
+                return Err(format!("this opening would leave more than {MAX_MEMBERS} beams"));
+            }
+            let mut piece = r.clone();
+            let height = |d: f64| r.offset + (r.end_offset.unwrap_or(r.offset) - r.offset) * d / length;
+            if a > 0.0 {
+                piece.start = micron(r.start + along * a);
+                piece.offset = height(a);
+                piece.start_extension = 0.0;
+            }
+            if b < length {
+                piece.end = micron(r.start + along * b);
+                piece.end_offset = r.end_offset.map(|_| height(b));
+                piece.end_extension = 0.0;
+            }
+            if kept {
+                if let Some(first) = m.phases.first()
+                    && s.phase.as_ref().is_some_and(|now| now != first)
+                {
+                    piece.params.entry(CREATED.into()).or_insert_with(|| json!(first));
+                }
+                order.push(Err(piece));
+            } else {
+                if piece != *r {
+                    changed.push((beam, piece));
+                }
+                order.push(Ok(beam));
+                kept = true;
+            }
+        }
+        if !kept {
+            gone.push(beam);
+        }
+    }
+    write_beams(s, id, Some(now), order, changed, gone)
 }
 
 /// Lays system `id`'s beams, all of them and as its settings now say, whatever was changed by hand: a beam still in its place
@@ -533,10 +626,23 @@ pub(crate) fn lay(s: &mut Session, id: Id) -> Result<Value, String> {
             order.push(Ok(*beam));
         }
     }
+    write_beams(s, id, now.as_ref(), order, changed, gone)
+}
+
+/// Apply the changes and record the final member order in the same undo step.
+fn write_beams(
+    s: &mut Session,
+    id: Id,
+    now: Option<&Laid>,
+    order: Vec<Result<Id, Run>>,
+    changed: Vec<(Id, Run)>,
+    gone: Vec<Id>,
+) -> Result<Value, String> {
+    let Some(Element::FramingSystem(sys)) = s.model.elements.get(id) else { return Err(format!("{id} is not a framing system")) };
     let (updated, removed) = (changed.len(), gone.len());
     let created = order.iter().filter(|x| x.is_err()).count();
     // Where it stands, said on it from now on, so that its Properties show it.
-    let level = now.as_ref().filter(|_| sys.level.is_none() && sys.host.is_none()).map(|l| (l.level, l.offset));
+    let level = now.filter(|_| sys.level.is_none() && sys.host.is_none()).map(|l| (l.level, l.offset));
     if !gone.is_empty() {
         crate::commands::delete_ids(s, &gone)?;
     }
@@ -558,7 +664,7 @@ pub(crate) fn lay(s: &mut Session, id: Id) -> Result<Value, String> {
             (sys.level, sys.offset) = (Some(level), offset);
         }
     }
-    let warnings: Vec<String> = now.and_then(|l| l.note).into_iter().collect();
+    let warnings: Vec<String> = now.and_then(|l| l.note.clone()).into_iter().collect();
     Ok(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings}))
 }
 

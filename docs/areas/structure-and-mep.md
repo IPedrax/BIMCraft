@@ -544,8 +544,11 @@ overrides only. Its `members` point to ordinary `Element::Beam` instances that p
 
 A drawn system (`manual`) places beam tops at its `level` plus `offset`. A floor system (`joists`) places them under its host
 unless given a level (`stands_on`). Walls and rafters use Framing Rules. The beam layout follows the outer contour and any holes
-drawn in the system's own outline (`beams::lines`). Floor openings do not cut these beams or add headers. Select and delete, move
-or shorten individual beams to provide clearance.
+drawn in the system's own outline (`beams::lines`). Use **Edit Boundary** and draw a closed rectangle inside the outer loop.
+If the rectangle crosses two beams, it creates four individually editable beam segments in the same system. Adding a loop
+cuts existing beams where they stand and leaves earlier deletions intact (`beams::cut`). Changing the spacing lays the new
+axes around the same opening. Only the system is cut. The floor keeps its own openings, which never cut the system or add
+headers. You can also delete, move or shorten individual beams.
 
 After each command, `beams::keep` compares the layout before and after the edit (`beams::laid`). Changing the effective spacing
 restores all intermediate beams, even if the count stays the same. Changing the offsets, layout, direction or boundary
