@@ -42,17 +42,69 @@ pub(crate) enum Did {
     Calculated,
 }
 
-/// The heading over a group of the dialog's rows: small, with a line to the right edge.
+/// The heading over a group of the dialog's rows: strong, with a line to the right edge.
 pub(crate) fn section(ui: &mut Ui, text: &str) {
-    ui.add_space(4.0);
+    ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new(text).small().strong().color(pal().muted));
+        ui.label(RichText::new(text).strong());
         let rest = ui.available_rect_before_wrap();
         if rest.width() > 8.0 {
             ui.painter().hline(rest.x_range(), rest.center().y, Stroke::new(1.0, pal().border));
         }
     });
     ui.add_space(2.0);
+}
+
+/// A cross to press, which takes away what it stands beside; a screen reader hears `name`.
+pub(crate) fn cross(ui: &mut Ui, name: &str) -> egui::Response {
+    let (cell, x) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
+    let x = x.on_hover_text(name);
+    x.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    if x.hovered() {
+        ui.painter().rect_filled(cell, 4.0, pal().bar);
+    }
+    let ink = Stroke::new(1.4, if x.hovered() { pal().text } else { pal().muted });
+    let (c, a) = (cell.center(), 3.5);
+    ui.painter().line_segment([c + vec2(-a, -a), c + vec2(a, a)], ink);
+    ui.painter().line_segment([c + vec2(-a, a), c + vec2(a, -a)], ink);
+    x
+}
+
+/// One of a few choices as buttons in a row, each a letter (`options`: the choice, its letter, its word). `now` is the
+/// one set here, lit; with none set, `own`, what the schedule gives, is outlined faintly. A press sets a choice, and a
+/// press on the one set unsets it. `name` is what is chosen, for a screen reader: "Heading alignment: Left".
+pub(crate) fn choices<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    name: &str,
+    options: &[(T, &str, &str)],
+    now: Option<T>,
+    own: T,
+) -> Option<Option<T>> {
+    let mut chosen = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for (value, letter, word) in options {
+            let set = now == Some(*value);
+            let falls = now.is_none() && own == *value;
+            let (cell, r) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
+            let said = format!("{name}: {}", t(word));
+            r.widget_info(|| WidgetInfo::selected(Role::Button, true, set, said.as_str()));
+            let tip = if falls { format!("{} ({})", t(word), t(msg!("the schedule's setting"))) } else { t(word).to_string() };
+            let r = r.on_hover_text(tip);
+            let (fill, edge, ink) = match (set, falls, r.hovered()) {
+                (true, _, _) => (pal().accent, pal().accent, pal().on_context),
+                (false, true, _) => (pal().control, pal().accent.gamma_multiply(0.7), pal().text),
+                (false, false, true) => (pal().control, pal().border, pal().text),
+                (false, false, false) => (pal().control, pal().border, pal().muted),
+            };
+            ui.painter().rect(cell, 4.0, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+            ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, t(letter), egui::FontId::proportional(12.5), ink);
+            if r.clicked() {
+                chosen = Some(if set { None } else { Some(*value) });
+            }
+        }
+    });
+    chosen
 }
 
 /// Whether cells whose value is zero are left empty, ticked or not: what it becomes, when it is changed.
@@ -161,12 +213,23 @@ fn columns(ui: &mut Ui, m: &Model, cat: &str, fields: &[Field], picked: &mut Opt
         let across = ui.max_rect().x_range();
         for (i, f) in fields.iter().enumerate() {
             let on = *picked == Some(i);
+            let lit = ui.painter().add(egui::Shape::Noop);
             let row = ui.horizontal(|ui| {
-                let (grip, r) = ui.allocate_exact_size(vec2(12.0, 20.0), Sense::drag());
-                let r = r.on_hover_cursor(CursorIcon::Grab);
-                let ink = if r.hovered() || st.drag == Some(i) { pal().text } else { pal().muted };
-                for (dx, dy) in [(-2.5, -4.0), (2.5, -4.0), (-2.5, 0.0), (2.5, 0.0), (-2.5, 4.0), (2.5, 4.0)] {
-                    ui.painter().circle_filled(grip.center() + vec2(dx, dy), 1.1, ink);
+                // Its handle, a strip with six dots, as a wall type's layers have: the accent's on the picked column.
+                let (grip, r) = ui.allocate_exact_size(vec2(14.0, 26.0), Sense::drag());
+                r.widget_info(|| {
+                    WidgetInfo::labeled(Role::Button, true, format!("{} {}", t(msg!("Drag to Reorder")), schedfields::named(&f.name)))
+                });
+                let r = r.on_hover_cursor(CursorIcon::Grab).on_hover_text(t(msg!("Drag to move this column")));
+                let (fill, dots) = match (on, r.hovered() || st.drag == Some(i)) {
+                    (true, _) => (pal().accent, pal().on_context),
+                    (false, true) => (pal().accent.gamma_multiply(0.3), pal().text),
+                    (false, false) => (pal().bar, pal().text),
+                };
+                let strip = egui::Rect::from_center_size(grip.center(), vec2(12.0, 28.0));
+                ui.painter().rect_filled(strip, 3.5, fill);
+                for (dx, dy) in [(-2.4, -5.0), (2.4, -5.0), (-2.4, 0.0), (2.4, 0.0), (-2.4, 5.0), (2.4, 5.0)] {
+                    ui.painter().circle_filled(strip.center() + vec2(dx, dy), 1.4, dots);
                 }
                 if r.dragged() {
                     st.drag = Some(i);
@@ -197,20 +260,19 @@ fn columns(ui: &mut Ui, m: &Model, cat: &str, fields: &[Field], picked: &mut Opt
                 }
                 if on && fields.len() > 1 {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let (cell, x) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
-                        let x = x.on_hover_text(t("Remove"));
-                        x.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Remove")));
-                        let ink = Stroke::new(1.4, if x.hovered() { pal().text } else { pal().muted });
-                        let (c, a) = (cell.center(), 3.5);
-                        ui.painter().line_segment([c + vec2(-a, -a), c + vec2(a, a)], ink);
-                        ui.painter().line_segment([c + vec2(-a, a), c + vec2(a, -a)], ink);
-                        if x.clicked() {
+                        if cross(ui, t("Remove")).clicked() {
                             did = Some(Did::Removed(i));
                         }
                     });
                 }
             });
-            rows.push((row.response.rect.top(), row.response.rect.bottom()));
+            let rect = row.response.rect;
+            if on {
+                // The picked column's whole row is lit, not its name alone.
+                let band = egui::Rect::from_x_y_ranges(across, rect.y_range()).expand2(vec2(0.0, 1.0));
+                ui.painter().set(lit, egui::epaint::RectShape::filled(band, 4.0, pal().select_fill.gamma_multiply(0.45)));
+            }
+            rows.push((rect.top(), rect.bottom()));
         }
         // The column in hand: a line where it would stand, and on letting go it stands there.
         if let Some(from) = st.drag {
