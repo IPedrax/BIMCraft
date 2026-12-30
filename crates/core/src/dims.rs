@@ -705,6 +705,36 @@ pub(crate) fn renumbered(
     Ok((out != *d).then_some(out))
 }
 
+/// What the reply warns of the dimensions still there whose locks or typed texts went with an element the command deleted, which
+/// they measured to: on another view, nothing else would say it. One line, however many there are, and what `dimensions_lost` holds of
+/// each, as [`drop_lost_lines`] gives it.
+pub(crate) fn unlocked(m: &Model, before: &Model) -> (Option<String>, Vec<serde_json::Value>) {
+    use crate::model::Element;
+    let (mut locks, mut texts, mut lost) = (Vec::new(), Vec::new(), Vec::new());
+    for id in m.lookup().dimensions() {
+        let (Some(Element::Dimension(d)), Some(Element::Dimension(was))) = (m.elements.get(id), before.elements.get(id)) else { continue };
+        let (lock, text) = (d.locked.len() < was.locked.len(), d.texts.len() < was.texts.len());
+        if !(lock || text) || !was.refs.iter().any(|r| r.link.is_none() && !m.elements.contains_key(r.target())) {
+            continue;
+        }
+        let place = d.view.and_then(|v| m.view_name(v)).map(|v| format!(" in {v}")).unwrap_or_default();
+        for (_, list) in [(lock, &mut locks), (text, &mut texts)].into_iter().filter(|(went, _)| *went) {
+            list.push(format!("{id}{place}"));
+        }
+        let on: Vec<crate::model::Id> = d.refs.iter().filter_map(|r| m.elements.id(r.target())).collect();
+        lost.push(serde_json::json!({"id": id, "view": m.elements.id(d.view.unwrap_or(d.level)), "on": on, "deleted": false}));
+    }
+    let said = |list: &[String], what: &str| {
+        let more = list.len().saturating_sub(5);
+        let named = list.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+        let rest = if more > 0 { format!(" and {more} more") } else { String::new() };
+        let s = if list.len() == 1 { "" } else { "s" };
+        (!list.is_empty()).then(|| format!("dimension{s} {named}{rest} lost {what} with what it was on"))
+    };
+    let all: Vec<String> = [said(&locks, "a lock"), said(&texts, "a typed text")].into_iter().flatten().collect();
+    ((!all.is_empty()).then(|| all.join("; ")), lost)
+}
+
 /// Why dimension `id` can't keep its lock of `length`: something it measures to has come between the locked two.
 pub(crate) fn parted(id: crate::model::Id, length: f64) -> String {
     format!(
