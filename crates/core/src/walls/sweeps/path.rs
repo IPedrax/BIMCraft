@@ -88,13 +88,30 @@ impl Run {
 }
 
 pub(in crate::walls) fn run(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Option<Run> {
-    finish(m, id, w, s.face, index)
+    run_in_phase(m, id, w, s, index, None)
+}
+
+/// [`run`], along the face of the composition in force in `phase` (`None`: the last phase).
+pub(in crate::walls) fn run_in_phase(
+    m: &Model,
+    id: Id,
+    w: &Wall,
+    s: &WallSweep,
+    index: Option<&Index>,
+    phase: Option<&str>,
+) -> Option<Run> {
+    finish_in_phase(m, id, w, s.face, index, phase)
 }
 
 pub(super) fn finish(m: &Model, id: Id, w: &Wall, side: SweepFace, index: Option<&Index>) -> Option<Run> {
+    finish_in_phase(m, id, w, side, index, None)
+}
+
+/// [`finish`] in `phase` (`None`: the last phase).
+pub(super) fn finish_in_phase(m: &Model, id: Id, w: &Wall, side: SweepFace, index: Option<&Index>, phase: Option<&str>) -> Option<Run> {
     let exterior = side == SweepFace::Exterior;
     let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
-    let line = walls::face_line_in(m, id, face, 0.0, index)?;
+    let line = walls::face_line_in_phase(m, id, face, 0.0, index, phase)?;
     let (a, b) = (line.start(), line.end());
     if a.dist(b) <= TOL {
         return None;
@@ -104,7 +121,7 @@ pub(super) fn finish(m: &Model, id: Id, w: &Wall, side: SweepFace, index: Option
         let (a, b) = if ((b - a).dot(w.end - w.start) >= 0.0) == exterior { (b, a) } else { (a, b) };
         return Some(Run(Axis::new(a, b, 0.0)));
     };
-    let radius = r - sweep.signum() * walls::face_offset(m, w, face)?;
+    let radius = r - sweep.signum() * walls::face_offset_in_phase(m, w, face, phase)?;
     if radius <= TOL {
         return None;
     }

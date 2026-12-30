@@ -244,6 +244,14 @@ pub static WALL_FIELDS: &[FieldSchema] = &[
         since: "1.0",
     },
     FieldSchema {
+        name: "compositions",
+        kind: "array",
+        writable: true,
+        constraint: "its composition snapshots by project phase (the `wall_composition` command makes them); [] clears",
+        example: Some("[]"),
+        since: "1.0",
+    },
+    FieldSchema {
         name: "void_cuts",
         kind: "array",
         writable: true,

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedFilter</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4L21 4"/>
+<path d="M3 8.5L9 8.5"/>
+<path d="M3 13L9 13"/>
+<path d="M3 17.5L9 17.5"/>
+<path d="M11 9L21.4 9L17.5 14L17.5 19L14.9 21L14.9 14Z" fill="#b3b3b1"/>
+</g>
+</g>
+</svg>
