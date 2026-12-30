@@ -639,7 +639,7 @@ msgstr ""
 msgid "Down Conductor"
 msgstr ""
 
-#: crates/core/src/commands.rs:30094
+#: crates/core/src/commands.rs:30093
 msgid "Drafting"
 msgstr ""
 

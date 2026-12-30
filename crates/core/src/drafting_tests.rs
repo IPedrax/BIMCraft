@@ -41,6 +41,53 @@ fn a_drafting_view_is_made_in_its_own_coordinates() {
 }
 
 #[test]
+fn drafting_detail_lines_can_use_the_annotation_pens_at_any_scale() {
+    use crate::model::Model;
+    use crate::pen::Pen;
+    use crate::render::{Drawing, Prim, View, drafting, drafting_at, sketch};
+
+    let mut s = Session::new();
+    let view = id_of(&run(&mut s, "drafting_view", json!({"scale": 10})));
+    run(&mut s, "line_style", json!({"name": "Outline", "pen": 4}));
+    let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [400, 0], "style": "Outline"})));
+    let width = |d: &Drawing| {
+        d.prims
+            .iter()
+            .zip(&d.owners)
+            .find_map(|(prim, owner)| match prim {
+                Prim::Line { width, .. } if *owner == Some(line) => Some(*width),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let check = |m: &Model, scale: f64, annotation: bool| {
+        let mm = m.line_weights().at(scale).mm(Pen(4), annotation) as f32;
+        let canvas = View { angle: 0.0, scale: 0.5, cx: 200.0, cy: 0.0, width: 800, height: 600 };
+        let paper = View { scale: crate::sheet::DENSITY / scale, ..canvas };
+        let expected = mm * (scale * canvas.scale) as f32;
+        assert!((width(&drafting(m, view, canvas)) - expected).abs() < 1e-4);
+        assert!((width(&sketch(m, canvas, line, m.elements.get(line).unwrap())) - expected).abs() < 1e-4);
+        assert!((width(&drafting_at(m, view, paper, 1.0)) - mm * crate::sheet::DENSITY as f32).abs() < 1e-4);
+    };
+    // An existing view has no setting in its file and keeps its scale-dependent line weights.
+    let old = s.model.to_json().unwrap();
+    assert!(!old.contains("annotation_line_weights"));
+    check(&Model::from_json(&old).unwrap(), 10.0, false);
+    err(&mut s, "drafting_view", json!({"id": view, "annotation_line_weights": "yes"}));
+    run(&mut s, "drafting_view", json!({"id": view, "annotation_line_weights": true}));
+    check(&s.model, 10.0, true);
+    run(&mut s, "drafting_view", json!({"id": view, "scale": 25}));
+    check(&Model::from_json(&s.model.to_json().unwrap()).unwrap(), 25.0, true);
+    // The project's own table, including an edit made after the line was drawn.
+    run(&mut s, "line_weights", json!({"annotation": vec![0.5; 16]}));
+    check(&s.model, 25.0, true);
+    run(&mut s, "modify", json!({"id": view, "annotation_line_weights": false}));
+    check(&s.model, 25.0, false);
+    run(&mut s, "undo", json!({}));
+    check(&s.model, 25.0, true);
+}
+
+#[test]
 fn its_annotation_is_in_its_coordinates_and_draws() {
     let mut s = Session::new();
     let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));

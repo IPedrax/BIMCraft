@@ -2416,32 +2416,29 @@ pub(crate) fn projection_pen(m: &Model, owner: Id, sub: Option<&'static str>) ->
     style_of(m, Some(owner), styled).projection
 }
 
-/// Whether what `owner` is draws in the annotation's pens: a dimension, a tag, text, a spot elevation, a grid, a level, a
-/// room's tag, the mark of a section or an elevation. The rest is the model's.
+/// Whether what `owner` draws uses the scale-independent annotation pens.
+/// A detail line follows the choice of its drafting view, or the model pens in other views.
 fn annotates(m: &Model, owner: Option<Id>) -> bool {
-    // An annotation family that doesn't grow with the view is drawn in the model's line weights, as its size is the
-    // model's too; on a sheet every symbol is annotation, which the sheet's own draw says.
-    if let Some(Element::Annotation(a)) = owner.and_then(|id| m.elements.get(id)) {
-        return m.families.get(&a.family).is_none_or(|f| f.paper_scale());
+    let Some(element) = owner.and_then(|id| m.elements.get(id)) else { return false };
+    match element {
+        // A symbol drawn at model size takes the model's line weights. On a sheet every symbol is annotation.
+        Element::Annotation(a) => m.families.get(&a.family).is_none_or(|f| f.paper_scale()),
+        Element::DetailLine(line) => drafting_line_weights(m, line).unwrap_or(false),
+        Element::Dimension(_)
+        | Element::Tag(_)
+        | Element::Text(_)
+        | Element::Table(_)
+        | Element::GraphicLegend(_)
+        | Element::Spot(_)
+        | Element::NorthArrow(_)
+        | Element::Grid(_)
+        | Element::ScopeBox(_)
+        | Element::Level(_)
+        | Element::Room(_)
+        | Element::Section(_)
+        | Element::Elevation(_) => true,
+        _ => false,
     }
-    matches!(
-        owner.and_then(|id| m.elements.get(id)),
-        Some(
-            Element::Dimension(_)
-                | Element::Tag(_)
-                | Element::Text(_)
-                | Element::Table(_)
-                | Element::GraphicLegend(_)
-                | Element::Spot(_)
-                | Element::NorthArrow(_)
-                | Element::Grid(_)
-                | Element::ScopeBox(_)
-                | Element::Level(_)
-                | Element::Room(_)
-                | Element::Section(_)
-                | Element::Elevation(_)
-        )
-    )
 }
 
 /// Boxes `(lo, hi)` by cells of a grid, to find those within `past` of one another without asking each of every other.
@@ -3162,7 +3159,10 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
         _ => {}
     }
-    let annotation = on.is_some() || matches!(e, Element::Section(_) | Element::Elevation(_));
+    let annotation = match e {
+        Element::DetailLine(line) => drafting_line_weights(m, line).unwrap_or(on.is_some()),
+        _ => on.is_some() || matches!(e, Element::Section(_) | Element::Elevation(_)),
+    };
     let style = m.object_style_of(e);
     d.by_category(&m.line_patterns, |_, _| style.clone());
     d.weigh(|_| annotation);
@@ -12875,6 +12875,14 @@ pub(crate) fn cloud_tags(d: &mut Drawing, m: &Model, id: Id, shown: impl Fn(Id) 
         tag(d, m, t, &crate::rooms::Rooms::new(m), false);
     }
     d.owner = owner;
+}
+
+/// A drafting view chooses the pen table for its detail lines, including a line still being sketched.
+fn drafting_line_weights(m: &Model, line: &DetailLine) -> Option<bool> {
+    match m.elements.get(line.view) {
+        Some(Element::DraftingView(view)) => Some(view.annotation_line_weights),
+        _ => None,
+    }
 }
 
 /// A detail line, in its style's pen, colour and pattern: its dashes as long on the paper the view stands for as the

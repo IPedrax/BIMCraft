@@ -1892,6 +1892,12 @@ View**, and the browser lists it in the **Drafting Views** group. The model keep
 optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
 round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
 
+By default, a detail line uses the model pen for the view's scale. To keep its printed width constant, open the drafting
+view with nothing selected and turn on **Properties > Graphics > Annotation Line Weights**. The command equivalent is
+`drafting_view {"id": 100002, "annotation_line_weights": true}`. The view uses the project's annotation table for
+detail lines, including on sheets. The style's pen number and the other views stay as they were. Turn the option off
+to follow the model table again.
+
 The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
 annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
 plan.

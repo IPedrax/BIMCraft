@@ -926,6 +926,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             ("Identity Data", "number", "Number", Text),
             ("Dimensions", "scale", msg!("Scale 1 :"), Number),
+            ("Graphics", "annotation_line_weights", "Annotation Line Weights", Flag),
             ("Extents", "crop", "Crop View", Crop),
         ],
         "pointcloud" => &[
@@ -952,8 +953,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "scale", "Scale", Number),
             ("Graphics", "colors", "Colors", Choice(&[("preserve", "Preserve"), ("invert", "Invert"), ("black", "Black and White")])),
         ],
-        // A picture or a PDF's page placed in a plan: its file, its size (a PDF's paper and scale too), and whether it draws in
-        // front of the model.
+        // A picture or PDF page in a plan: file, size, paper, scale and whether it draws in front of the model.
         "image" => &[
             ("Constraints", "level", "Level", Level),
             ("Identity Data", "source", "File", Shown),

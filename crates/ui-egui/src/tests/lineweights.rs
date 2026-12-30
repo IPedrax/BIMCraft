@@ -9,6 +9,20 @@ fn weights(h: &Harness<BimApp>) -> bimcraft_core::pen::LineWeights {
 }
 
 #[test]
+fn a_drafting_view_chooses_its_detail_line_weights_in_properties() {
+    let mut h = app("");
+    let view = h.state_mut().run("drafting_view", json!({"scale": 10})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().open_sheet(Sheet::Drafting(view));
+    h.run();
+    let on = |h: &Harness<BimApp>| field(h, view, "annotation_line_weights").as_bool().unwrap_or(false);
+    assert!(!on(&h));
+    pick(&mut h, Role::CheckBox, "Annotation Line Weights");
+    assert!(on(&h), "{}", h.state().status.text);
+    pick(&mut h, Role::CheckBox, "Annotation Line Weights");
+    assert!(!on(&h));
+}
+
+#[test]
 fn line_weights_are_edited_by_scale_and_applied_as_one_step() {
     let mut h = app(BOX);
     press(&mut h, "Manage");

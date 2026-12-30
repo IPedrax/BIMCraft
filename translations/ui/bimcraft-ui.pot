@@ -11701,7 +11701,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30094
+#: crates/core/src/commands.rs:30093
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr ""
@@ -11967,7 +11967,7 @@ msgstr ""
 msgid "Draw the top, on the plane at the blend's Second End; then Finish Edit Mode."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:944
+#: crates/ui-egui/src/properties.rs:945
 #: crates/ui-egui/src/settings.rs:1130
 #: crates/ui-egui/src/site/flat.rs:452
 #: crates/ui-egui/src/site/toposolid.rs:439
@@ -13326,7 +13326,7 @@ msgstr ""
 msgid "Enter your name and the full path to a shared folder."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:948
+#: crates/ui-egui/src/properties.rs:949
 #: crates/ui-rune/src/props/table.rs:425
 msgid "Entities"
 msgstr ""
@@ -20403,7 +20403,7 @@ msgstr ""
 msgid "Linked 3D View: the 3D view beside this plan, cut to its level and to what it shows as it pans or changes level; again to put the 3D view back as it was"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:946
+#: crates/ui-egui/src/properties.rs:947
 #: crates/ui-egui/src/properties.rs:960
 #: crates/ui-rune/src/props/table.rs:423
 #: crates/ui-rune/src/props/table.rs:437
@@ -25452,7 +25452,7 @@ msgid "Orients to"
 msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:850
-#: crates/ui-egui/src/properties.rs:939
+#: crates/ui-egui/src/properties.rs:940
 #: crates/ui-rune/src/props/table.rs:416
 msgid "Origin"
 msgstr ""
@@ -28168,7 +28168,7 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:14
 #: crates/ui-egui/src/adaptive_editor.rs:22
-#: crates/ui-egui/src/properties.rs:950
+#: crates/ui-egui/src/properties.rs:951
 #: crates/ui-egui/src/properties.rs:970
 #: crates/ui-egui/src/properties.rs:7108
 #: crates/ui-egui/src/railingtype.rs:442
@@ -32023,7 +32023,7 @@ msgstr ""
 msgid "Scaled {}; left as they were: {}{}: {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:934
+#: crates/ui-egui/src/properties.rs:935
 #: crates/ui-rune/src/props/table.rs:413
 msgid "Scan"
 msgstr ""
@@ -39931,7 +39931,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1235
 #: crates/ui-egui/src/graphics.rs:1604
 #: crates/ui-egui/src/materials.rs:865
-#: crates/ui-egui/src/properties.rs:938
+#: crates/ui-egui/src/properties.rs:939
 msgid "Transparency"
 msgstr ""
 
@@ -41650,7 +41650,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/nested.rs:543
 #: crates/ui-egui/src/editor.rs:1937
 #: crates/ui-egui/src/editor.rs:2307
-#: crates/ui-egui/src/properties.rs:937
+#: crates/ui-egui/src/properties.rs:938
 #: crates/ui-egui/src/properties.rs:11134
 #: crates/ui-rune/src/messages.rs:387
 msgid "Visible"
