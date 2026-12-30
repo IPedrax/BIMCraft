@@ -448,27 +448,40 @@ impl Scene {
         ray.finish()
     }
 
-    /// The point of element `owner`'s own surface that pixel `at` of a section shows, of what the section keeps of it: what
-    /// [`section_pick_all`](Self::section_pick_all) finds of that one element, without going through the others.
-    pub(crate) fn section_point(
+    /// Element `owner`'s own surface that pixel `at` of a section shows, of what the section keeps of it: where
+    /// [`section_pick_all`](Self::section_pick_all) finds that one element, without going through the others; and which of its
+    /// faces that is, as paint names them ([`gpu::Hit::face`]). No face where the section cuts it: what shows there is the cut, over
+    /// the inside of a face beyond.
+    pub(crate) fn section_face(
         m: &Model,
         (solids, ranges, ..): Work<'_>,
         (cam, clip, fine): SectionView<'_>,
         look: &Look,
         owner: Id,
         at: (f64, f64),
-    ) -> Option<P3> {
-        if !look.shows(owner) || !(at.0 >= 0. && at.1 >= 0. && at.0 < f64::from(cam.width) && at.1 < f64::from(cam.height)) {
+    ) -> Option<(Surface, Option<&'static str>)> {
+        if crate::link::is_linked(owner)
+            || !look.shows(owner)
+            || !(at.0 >= 0. && at.1 >= 0. && at.0 < f64::from(cam.width) && at.1 < f64::from(cam.height))
+        {
             return None;
         }
-        let mut ray = Ray::new(cam, Some(clip), look, at, None);
+        let ray = Ray::new(cam, Some(clip), look, at, None);
         let mut components = crate::component_geometry::Components::for_section(m, fine);
         let mut tris = Vec::new();
         section_object(m, owner, ranges.get(&owner).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
-        ray.owner(owner, tris.into_iter());
+        let seen = tris.iter().filter(|t| t.seen_in(look)).filter_map(|t| Some((ray.face_depth(&t.p)?, t)));
+        let (depth, tri) = seen.max_by(|a, b| a.0.total_cmp(&b.0))?;
         // The ray goes through the pixel's middle, and the depth is that point's.
         let middle = (ray.at.0, ray.at.1);
-        ray.finish().first().map(|c| cam.point_at(middle, c.depth))
+        let on = surface_of(cam, middle, owner, &tri.p)?;
+        // Seen from inside, of an element that comes before the line: cut there. A mesh made inside out may be seen so uncut.
+        let [a, b, c] = tri.p;
+        let inside = dot(cross(sub(b, a), sub(c, a)), cam.axes().0) < 0.0;
+        let before = |t: &Tri| t.p.iter().any(|p| cam.project(*p).2 > clip.near + TOL);
+        let cut = inside && tris.iter().any(before);
+        let face = (!cut).then(|| rules_of(m, std::iter::once(owner)).get(&owner).map_or("", |r| r.face(&tri.p)));
+        Some((Surface { at: cam.point_at(middle, depth), ..on }, face))
     }
 
     pub(crate) fn section_pick_all(

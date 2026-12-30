@@ -175,6 +175,7 @@ impl BimApp {
                             DragValue::new(&mut d.t.text_size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"),
                         );
                         tb.drag(t("Text Offset"), mm(&mut d.t.text_offset));
+                        tb.check(t("Move Narrow Text Outside"), &mut d.t.auto_text_outside);
                         tb.check(t("Bold"), &mut d.t.bold);
                         tb.check(t("Italic"), &mut d.t.italic);
                         tb.check(t("Underline"), &mut d.t.underline);

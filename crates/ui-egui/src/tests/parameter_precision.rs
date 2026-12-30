@@ -308,7 +308,7 @@ units {"length":"m"}"#,
     h.state_mut().selection = ids(&h, "wall");
     h.run();
     press(&mut h, "Edit Type");
-    h.query_all_by_label("In").next().unwrap().click();
+    h.query_all_by_role_and_label(Role::Button, "Down").next().unwrap().click();
     h.run();
     press(&mut h, "Apply");
     let layers = &h.state().session.model.types.wall["Precision Wall"].layers;
