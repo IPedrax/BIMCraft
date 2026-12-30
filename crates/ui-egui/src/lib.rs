@@ -1402,6 +1402,8 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Instance Ceiling Composition, while it's open.
     ceiling_composition_dialog: Option<properties::CeilingCompositionDialog>,
+    /// Instance Wall Composition, while it's open.
+    wall_composition_dialog: Option<properties::WallCompositionDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     /// Viewport Type Properties, while it's open.
@@ -1627,7 +1629,6 @@ pub struct BimApp {
     typed_at: f64,
     pending: Option<Pending>,
     roof_slope_dialog: Option<properties::RoofSlopeDialog>,
-    wall_composition_dialog: Option<properties::WallCompositionDialog>,
     roof_edge_edit: Option<roof_edges::RoofEdgeEdit>,
     /// Whether the user chose not to save the project's changes: the next project open discards them instead of auto-saving.
     discard_open: bool,
@@ -3167,6 +3168,7 @@ impl BimApp {
             note_after: None,
             table_edit: None,
             ceiling_composition_dialog: None,
+            wall_composition_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
             text_types_dialog: None,
@@ -3293,7 +3295,6 @@ impl BimApp {
             typed_at: 0.0,
             pending: None,
             roof_slope_dialog: None,
-            wall_composition_dialog: None,
             roof_edge_edit: None,
             discard_open: false,
             deleting_rooms: None,
