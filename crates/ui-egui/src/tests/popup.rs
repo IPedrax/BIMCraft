@@ -314,3 +314,31 @@ fn type_properties_has_the_same_width_for_walls_and_floors() {
     assert!((wall_width - floor_width).abs() < 1.0, "wall width {wall_width}, floor width {floor_width}");
     assert!((wall_gap - floor_gap).abs() < 1.0, "wall gap {wall_gap}, floor gap {floor_gap}");
 }
+
+/// Compact is the square layout: a dialog drawn in the window is square there, as the cards round it are.
+#[test]
+fn a_dialog_is_square_in_the_compact_layout() {
+    let mut h = app_tall(BOX);
+    h.state_mut().compact = true;
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.state_mut().edit_type();
+    h.run();
+    let bounds = area(&h, "type-properties");
+    let chrome = corner_rects(&h.output().shapes, bounds);
+    assert_eq!(chrome.len(), 1, "{chrome:?}");
+    assert_eq!(chrome[0].corner_radius, egui::CornerRadius::ZERO);
+}
+
+/// A dialog in a window of its own on the desktop asks the system for round corners in the Floating layout and for none in
+/// Compact: the system rounds it where it can (Windows 11), and nothing is painted that needs a see-through window.
+#[test]
+fn a_window_of_the_app_s_own_asks_for_round_corners_only_in_the_floating_layout() {
+    let mut h = app_tall(BOX);
+    h.run();
+    let _ = crate::own_window::borderless(egui::ViewportBuilder::default());
+    assert!(egui_winit::rounds_borderless());
+    h.state_mut().compact = true;
+    h.run();
+    let _ = crate::own_window::borderless(egui::ViewportBuilder::default());
+    assert!(!egui_winit::rounds_borderless());
+}

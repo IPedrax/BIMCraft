@@ -42,9 +42,67 @@ pub(crate) fn level(focused: bool) -> WindowLevel {
     if focused { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal }
 }
 
+/// The desktop the app's windows open on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Desktop {
+    Windows,
+    Mac,
+    Wayland,
+    X11,
+}
+
+impl Desktop {
+    /// This system's: on Linux, Wayland where winit finds one (`WAYLAND_DISPLAY` or `WAYLAND_SOCKET`, as it looks), else X11.
+    pub fn here() -> Self {
+        let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        if cfg!(windows) {
+            Desktop::Windows
+        } else if cfg!(target_os = "macos") {
+            Desktop::Mac
+        } else if set("WAYLAND_DISPLAY") || set("WAYLAND_SOCKET") {
+            Desktop::Wayland
+        } else {
+            Desktop::X11
+        }
+    }
+}
+
+/// Whether a window of the app's own can be see-through with its ground painted round, `processor` saying the window is drawn
+/// without a graphics card: macOS and Wayland always blend a window with what is behind it. Windows rounds a window itself
+/// (`borderless`) and its usual surface has no see-through pixels; X11 may have no compositor, and the corners would be black
+/// specks; the processor's pixels have no alpha.
+pub fn paints_round(desktop: Desktop, processor: bool) -> bool {
+    !processor && matches!(desktop, Desktop::Mac | Desktop::Wayland)
+}
+
+/// Tells this frame's windows whether the desktop shows a see-through window (`BimApp::round_windows`). The main window was
+/// made see-through for its dialogs' sake (eframe gives every surface the main window's choice) and paints all of itself, so
+/// it is told once to be opaque again: the desktop then needn't blend it.
+pub(crate) fn round(ctx: &Context, on: bool) {
+    let key = Id::unique("round-windows");
+    let was = ctx.data_mut(|d| {
+        let was = d.get_temp::<bool>(key);
+        d.insert_temp(key, on);
+        was
+    });
+    if on && was.is_none() {
+        ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Transparent(false));
+    }
+}
+
+/// Whether a window made this frame is see-through with its ground painted round: where the desktop shows that, in the
+/// Floating layout.
+pub(crate) fn see_through(ctx: &Context) -> bool {
+    !crate::style::compact() && ctx.data(|d| d.get_temp::<bool>(Id::unique("round-windows"))).unwrap_or(false)
+}
+
 /// A window with no system title bar or frame, on every system. macOS's borderless windows keep their Minimize (winit leaves
 /// them miniaturizable), and the title stays the window's name in the taskbar and the window list.
+///
+/// Its corners are the layout's, where the system can round a window with no frame (Windows 11): round in Floating, square in
+/// Compact. The window stays opaque, so nothing is painted round here: the system cuts the corners.
 pub(crate) fn borderless(builder: ViewportBuilder) -> ViewportBuilder {
+    egui_winit::round_borderless(!crate::style::compact());
     builder
         .with_decorations(false)
         .with_titlebar_shown(false)
