@@ -154,7 +154,7 @@ pub fn web(y: &Symbol) -> Option<Web> {
     let along = |e: &Expr| {
         let inner = |f: &str| f.strip_prefix(PANEL_FROM)?.strip_suffix(')').filter(|f| paired(f)).map(str::to_string);
         match (e, repeat) {
-            (Expr::Formula(f), true) => inner(f).map(|f| f.trim().parse().map_or_else(|_| Expr::Formula(f), Expr::Number)),
+            (Expr::Formula(f), true) => inner(f).map(|f| f.trim().parse().map_or(Expr::Formula(f), Expr::Number)),
             (_, true) => None,
             (Expr::Formula(f), false) if f.starts_with(PANEL_FROM) => None,
             (e, false) => Some(e.clone()),

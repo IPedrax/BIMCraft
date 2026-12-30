@@ -9020,7 +9020,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/pivot.rs:326
 #: crates/ui-egui/src/editor/revision_table.rs:238
 #: crates/ui-egui/src/editor/sketch.rs:2699
-#: crates/ui-egui/src/editor/truss.rs:153
+#: crates/ui-egui/src/editor/truss.rs:152
 #: crates/ui-egui/src/editor.rs:2099
 #: crates/ui-egui/src/orbit/fascias.rs:612
 #: crates/ui-egui/src/orbit/gutters.rs:231
@@ -15794,7 +15794,7 @@ msgstr ""
 msgid "Fonts the PDF doesn't hold, drawn in a stand-in: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:159
+#: crates/ui-egui/src/editor/truss.rs:158
 msgid "Foot on Bottom Chord"
 msgstr ""
 
@@ -17199,7 +17199,7 @@ msgstr ""
 msgid "Head at the right of {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:159
+#: crates/ui-egui/src/editor/truss.rs:158
 msgid "Head on Top Chord"
 msgstr ""
 
@@ -17814,11 +17814,11 @@ msgstr ""
 msgid "How deep the stringer down the middle is."
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:155
+#: crates/ui-egui/src/editor/truss.rs:154
 msgid "How far along its panel this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2"
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:157
+#: crates/ui-egui/src/editor/truss.rs:156
 msgid "How far along the truss this end is, from its start: a number in mm, or a formula, such as Peak / 2"
 msgstr ""
 
@@ -18179,7 +18179,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/groups.rs:503
 #: crates/ui-egui/src/editor/line_tool.rs:343
 #: crates/ui-egui/src/editor/sketch.rs:2725
-#: crates/ui-egui/src/editor/truss.rs:176
+#: crates/ui-egui/src/editor/truss.rs:175
 #: crates/ui-egui/src/materials.rs:1266
 #: crates/ui-egui/src/orbit/fascias.rs:612
 #: crates/ui-egui/src/orbit/gutters.rs:238
@@ -18506,8 +18506,8 @@ msgstr ""
 msgid "In Entire Project"
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:177
-#: crates/ui-egui/src/editor/truss.rs:181
+#: crates/ui-egui/src/editor/truss.rs:176
+#: crates/ui-egui/src/editor/truss.rs:180
 msgid "In Every Panel"
 msgstr ""
 
@@ -25723,7 +25723,7 @@ msgstr ""
 msgid "On: its sheets print the standard's folding marks. Off: none."
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:180
+#: crates/ui-egui/src/editor/truss.rs:179
 msgid "On: laid in each panel of the truss, however many it has. Off: drawn once, where it is."
 msgstr ""
 
@@ -31039,7 +31039,7 @@ msgstr "Opakovaný detail: klikněte na začátek a konec; skupina z panelu Mož
 msgid "Repeating Webs"
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:274
+#: crates/ui-egui/src/editor/truss.rs:273
 msgid "Repeating Webs are drawn in one panel and laid in every panel of the truss, however many it has."
 msgstr ""
 
@@ -36407,7 +36407,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3552
 #: crates/ui-egui/src/editor/document.rs:3570
-#: crates/ui-egui/src/editor/truss.rs:264
+#: crates/ui-egui/src/editor/truss.rs:263
 msgid "Subcategory:"
 msgstr ""
 
@@ -43390,17 +43390,17 @@ msgstr ""
 msgid "Wave"
 msgstr "Vlna"
 
-#: crates/ui-egui/src/editor/truss.rs:232
+#: crates/ui-egui/src/editor/truss.rs:231
 #: crates/ui-egui/src/editor.rs:2474
 #: crates/ui-egui/src/framing_members.rs:104
 msgid "Web"
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:279
+#: crates/ui-egui/src/editor/truss.rs:278
 msgid "Web draws a web from chord to chord. Click a web to select it, and drag an end along its chord to move it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/truss.rs:231
+#: crates/ui-egui/src/editor/truss.rs:230
 msgid "Web: draw a line from chord to chord of the sample truss; its ends go to the chords and keep their share of the truss"
 msgstr ""
 
