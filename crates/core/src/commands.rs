@@ -22363,26 +22363,38 @@ fn follow_one(m: &Model, id: Id) -> Option<Result<(Element, bool), String>> {
     })
 }
 
-/// The shape of a folded roof `now` that has followed its mass from where `was` was: moved with it, or what of it lies in the new outline.
+/// The shape of a folded roof `now` that has followed its mass from where `was` was: moved, turned, mirrored or scaled in plan with
+/// it, or what of it lies in the new outline.
 fn refold(m: &Model, was: &Element, now: &mut Element) {
     let (Element::Roof(was), Element::Roof(now)) = (was, now) else { return };
     if now.shape.is_empty() || was.boundary == now.boundary {
         return;
     }
-    let (Some(a), Some(b)) = (was.boundary.first(), now.boundary.first()) else { return };
-    let by = *b - *a;
-    let moved = was.boundary.len() == now.boundary.len() && was.boundary.iter().zip(&now.boundary).all(|(p, q)| (*p + by).dist(*q) <= TOL);
-    if moved {
+    if let Some(to) = carried(&was.boundary, &now.boundary) {
         for x in &mut now.shape.points {
-            x.at = x.at + by;
+            x.at = micron(to.at(x.at));
         }
         for l in &mut now.shape.lines {
-            (l.a, l.b) = (l.a + by, l.b + by);
+            (l.a, l.b) = (micron(to.at(l.a)), micron(to.at(l.b)));
         }
     } else {
         let holes: Vec<Vec<P2>> = now.courtyards.iter().chain(&now.openings).cloned().collect();
         now.shape = shape_within(m, &m.roof_as_floor(was), &now.boundary, &holes).0;
     }
+}
+
+/// What took outline `was` to `now`, corner for corner, where its shape is kept. A mirror image runs the other way round, or, its
+/// corners listed backwards, the same way.
+fn carried(was: &[P2], now: &[P2]) -> Option<geom::Similarity> {
+    if was.len() != now.len() {
+        return None;
+    }
+    let mirror = (geom::area(was) < 0.0) != (geom::area(now) < 0.0);
+    let pairs: Vec<(P2, P2)> = was.iter().copied().zip(now.iter().copied()).collect();
+    geom::Similarity::of(&pairs, mirror, TOL).or_else(|| {
+        let backwards: Vec<(P2, P2)> = was.iter().copied().zip(now.iter().rev().copied()).collect();
+        geom::Similarity::of(&backwards, !mirror, TOL)
+    })
 }
 
 fn update_by_face(s: &mut Session, p: &Value) -> R {
