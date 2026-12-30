@@ -48,7 +48,7 @@ mod family_elevation;
 pub(crate) use family_elevation::{ElevationCapture, family_elevation};
 mod joins;
 pub mod lit;
-mod pick;
+pub(crate) mod pick;
 use dimensions::dimension;
 pub use dimensions::{DimensionLabel, TextSnap, TextSnaps, WitnessLine, witness_lines};
 

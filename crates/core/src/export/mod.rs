@@ -12,6 +12,7 @@
 //! and writes each file whole or not at all. Area: [export](../../../docs/areas/export.md).
 
 pub mod formats;
+pub mod links;
 pub mod naming;
 pub mod page;
 
@@ -154,6 +155,8 @@ pub struct Paged {
     /// The imported CAD drawings a plan shows, from their own entities in the model's mm, so a line format writes them on
     /// their own layers and their text as text rather than as what the plan draws of them. Empty for other drawings.
     pub cad: Vec<CadDrawn>,
+    /// The marks drawn that open a view and the views printed, for a format whose pages link to one another.
+    pub links: links::Links,
 }
 
 /// One entity of an imported CAD drawing as a plan shows it: on its own layer, in the model's mm.
@@ -320,6 +323,7 @@ impl Paged {
                 Some(v) => self.cad.iter().filter(|c| c.shape.within(extent_mm(&v))).cloned().collect(),
                 None => Vec::new(),
             },
+            links: self.links.clone(),
         })
     }
 
@@ -515,7 +519,8 @@ pub fn prepare_with_projection(
                 }
             }
             let categories = categories(m, &drawn);
-            Content::Drawing(Box::new(Paged { drawing, n: 1.0, own, world: None, drawn, categories, cad: Vec::new() }))
+            let links = links::Links::of(m, id, kind, &drawing, &drawn);
+            Content::Drawing(Box::new(Paged { drawing, n: 1.0, own, world: None, drawn, categories, cad: Vec::new(), links }))
         }
         (Takes::Drawing, Some(id)) => {
             // A schedule keeps its own size; a view is drawn at its scale.
@@ -533,7 +538,8 @@ pub fn prepare_with_projection(
                 (Kind::Plan, Some(v)) => cad_drawn(m, id, &drawn, Some(extent_mm(&v))),
                 _ => Vec::new(),
             };
-            Content::Drawing(Box::new(Paged { drawing, n, own: None, world, drawn, categories, cad }))
+            let links = links::Links::of(m, id, kind, &drawing, &drawn);
+            Content::Drawing(Box::new(Paged { drawing, n, own: None, world, drawn, categories, cad, links }))
         }
         (_, None) => return Err("the whole project exports only as a model (IFC, glTF, OBJ, STL)".to_string()),
     };
