@@ -780,8 +780,7 @@ impl BimApp {
     /// The title the window and its title bar give a family document: the family and its view.
     pub(crate) fn family_title(&self) -> Option<String> {
         let ed = self.active_family()?;
-        let view =
-            if ed.category.is_paper() { super::paper_view_name(ed.category).to_string() } else { super::views::view_title(ed.views.shown) };
+        let view = if ed.category.is_paper() { super::paper_view_name(ed.category).to_string() } else { ed.view_title(ed.views.shown) };
         Some(format!("{} · {}", ed.title(), view))
     }
 
@@ -2101,6 +2100,9 @@ impl BimApp {
                     let profile = self.active_family().is_some_and(FamilyEditor::is_flat);
                     let groups: Vec<(&str, Entries)> = if let Some(c) = paper {
                         vec![(super::paper_view_name(c), vec![(Some(Which::Plan), "Ref. Level")])]
+                    } else if self.active_family().is_some_and(FamilyEditor::is_truss) {
+                        // Its one view, a plan to the program, shows a truss from its side.
+                        vec![(msg!("Elevations"), vec![(Some(Which::Plan), Side::Front.name())])]
                     } else if profile {
                         vec![(msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
