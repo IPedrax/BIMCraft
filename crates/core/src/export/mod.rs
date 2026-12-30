@@ -12,6 +12,7 @@
 //! and writes each file whole or not at all. Area: [export](../../../docs/areas/export.md).
 
 pub mod formats;
+pub mod links;
 pub mod naming;
 pub mod page;
 
@@ -126,7 +127,8 @@ pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
     let Some(id) = id else { return Some(Kind::Project) };
     Some(match m.elements.get(id)? {
         Element::Level(_) | Element::PlanView(_) => Kind::Plan,
-        Element::Section(_) => Kind::Section,
+        // A reference section is a mark: what exports is the section it opens.
+        Element::Section(v) if v.target.is_none() => Kind::Section,
         Element::Elevation(_) => Kind::Elevation,
         Element::View3D(_) => Kind::View3D,
         Element::Sheet(_) => Kind::Sheet,
@@ -154,6 +156,8 @@ pub struct Paged {
     /// The imported CAD drawings a plan shows, from their own entities in the model's mm, so a line format writes them on
     /// their own layers and their text as text rather than as what the plan draws of them. Empty for other drawings.
     pub cad: Vec<CadDrawn>,
+    /// The marks drawn that open a view and the views printed, for a format whose pages link to one another.
+    pub links: links::Links,
 }
 
 /// One entity of an imported CAD drawing as a plan shows it: on its own layer, in the model's mm.
@@ -320,6 +324,7 @@ impl Paged {
                 Some(v) => self.cad.iter().filter(|c| c.shape.within(extent_mm(&v))).cloned().collect(),
                 None => Vec::new(),
             },
+            links: self.links.clone(),
         })
     }
 
@@ -349,7 +354,7 @@ pub enum Content {
     /// Boxed: a drawing's display list is far bigger than the others.
     Drawing(Box<Paged>),
     /// A schedule's table, the units its file is written in (the project's), and the photos it shows.
-    Table(crate::schedule::Table, crate::schedule::FileUnits, InTable),
+    Table(Box<crate::schedule::Table>, crate::schedule::FileUnits, InTable),
     /// The model as its links make it, and the 3D view it is seen through, if it is one's.
     Model { model: Arc<Model>, view: Option<Id> },
 }
@@ -498,7 +503,7 @@ pub fn prepare_with_projection(
             Some(Element::Schedule(sc)) => {
                 let t = crate::schedule::groups::laid_out(m, sc, crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?));
                 let photos = crate::photos::in_table(m, &t);
-                Content::Table(t, crate::schedule::FileUnits::of(m), photos)
+                Content::Table(Box::new(t), crate::schedule::FileUnits::of(m), photos)
             }
             _ => return Err(format!("{title} has no table to write")),
         },
@@ -515,7 +520,8 @@ pub fn prepare_with_projection(
                 }
             }
             let categories = categories(m, &drawn);
-            Content::Drawing(Box::new(Paged { drawing, n: 1.0, own, world: None, drawn, categories, cad: Vec::new() }))
+            let links = links::Links::of(m, id, kind, &drawing, &drawn);
+            Content::Drawing(Box::new(Paged { drawing, n: 1.0, own, world: None, drawn, categories, cad: Vec::new(), links }))
         }
         (Takes::Drawing, Some(id)) => {
             // A schedule keeps its own size; a view is drawn at its scale.
@@ -533,7 +539,8 @@ pub fn prepare_with_projection(
                 (Kind::Plan, Some(v)) => cad_drawn(m, id, &drawn, Some(extent_mm(&v))),
                 _ => Vec::new(),
             };
-            Content::Drawing(Box::new(Paged { drawing, n, own: None, world, drawn, categories, cad }))
+            let links = links::Links::of(m, id, kind, &drawing, &drawn);
+            Content::Drawing(Box::new(Paged { drawing, n, own: None, world, drawn, categories, cad, links }))
         }
         (_, None) => return Err("the whole project exports only as a model (IFC, glTF, OBJ, STL)".to_string()),
     };

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedBorders</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3L21 3L21 21L3 21Z"/>
+<path d="M12 7L12 9.5"/>
+<path d="M12 14.5L12 17"/>
+<path d="M7 12L9.5 12"/>
+<path d="M14.5 12L17 12"/>
+</g>
+</g>
+</svg>
