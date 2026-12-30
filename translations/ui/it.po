@@ -12017,6 +12017,10 @@ msgstr "Trascina per cambiare l'ordine"
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7628
+msgid "Drag to move this layer"
+msgstr ""
+
 #: crates/ui-egui/src/schedwindow.rs:294
 msgid "Drag to move this column"
 msgstr ""
@@ -69991,4 +69995,10 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:11035
 #~ msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7508
+#~ msgid "Move toward the exterior"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7509
+#~ msgid "Move toward the interior"
 #~ msgstr ""
