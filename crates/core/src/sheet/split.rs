@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,7 @@ use super::{DENSITY, Reading, Table, draw_table, table_of, table_size};
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Schedule, Viewport};
 use crate::render::Drawing;
+use crate::schedule;
 
 /// The most blocks a viewport stands side by side, and the most viewports one schedule runs on through.
 pub const MAX_BLOCKS: u32 = 50;
@@ -235,6 +237,82 @@ pub(super) fn draw(d: &mut Drawing, m: &Model, vp: &Viewport, (x, y): (f32, f32)
         draw_table(d, m, &part, (x + px, y + py));
     }
     true
+}
+
+/// A schedule as its viewport stands on its sheet, for typing in its cells there: what is drawn of it, and where each row it
+/// shows and each column are, from the same layout. Pixels are the sheet's, [`DENSITY`] to the mm, from the viewport's top left
+/// corner.
+pub struct Cells {
+    /// The schedule as this sheet lists it: what the rows are of.
+    pub table: Arc<schedule::Table>,
+    pub drawing: Arc<Drawing>,
+    /// The rows of the table this viewport shows, in order, each with its block's left edge and its own top and bottom.
+    rows: Vec<(usize, [f32; 3])>,
+    /// Each column's left edge from its block's, and the last one's right edge.
+    edges: Vec<f32>,
+    /// How tall each column's cells are lettered.
+    lettering: Vec<f32>,
+}
+
+impl Cells {
+    /// The rows of the table the viewport shows, in order.
+    pub fn rows(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        self.rows.iter().map(|(row, _)| *row)
+    }
+
+    /// Where the cell in column `c` of the `r`th row shown stands: its left, top, right and bottom.
+    pub fn cell(&self, r: usize, c: usize) -> Option<[f32; 4]> {
+        let (_, [left, top, bottom]) = self.rows.get(r)?;
+        Some([left + self.edges.get(c)?, *top, left + self.edges.get(c + 1)?, *bottom])
+    }
+
+    /// The cell at `(x, y)`: which of the rows shown, and its column. None over a heading, a total or between two blocks.
+    pub fn at(&self, x: f32, y: f32) -> Option<(usize, usize)> {
+        let r = self.rows.iter().position(|(_, [left, top, bottom])| {
+            (*top..*bottom).contains(&y) && (*left..*left + self.edges.last().copied().unwrap_or(0.0)).contains(&x)
+        })?;
+        let (_, [left, ..]) = self.rows.get(r)?;
+        Some((r, self.edges.partition_point(|e| left + e <= x).checked_sub(1)?))
+    }
+
+    /// How tall the cells of column `c` are lettered.
+    pub fn lettering(&self, c: usize) -> f32 {
+        self.lettering.get(c).copied().unwrap_or_default()
+    }
+}
+
+/// The cells of the schedule viewport `id` shows, as they stand on its sheet; none where it shows no schedule with rows of cells.
+pub fn cells(m: &Model, id: impl crate::ids::Key) -> Option<Cells> {
+    let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
+    let Some(Element::Schedule(sc)) = m.elements.get(vp.view) else { return None };
+    if sc.is_graphic() {
+        return None;
+    }
+    let table = schedule::table_kept_on(m, m.elements.id(vp.view), sc, m.elements.id(vp.sheet)).ok()?;
+    let view = super::framing_of(m, &super::Work::new(), vp)?;
+    let mut drawing = Drawing::new(view);
+    drawing.weights = m.line_weights().at(m.units.default_scale());
+    let placed = placed(m, vp, sc);
+    let mut edges = vec![0.0f32];
+    for w in &placed.table.widths {
+        edges.push(edges.last().copied().unwrap_or(0.0) + w);
+    }
+    let lettering = placed.table.cell_faces.iter().map(super::ZoneFace::text_height).collect();
+    let mut rows = Vec::new();
+    if !placed.idle(vp) {
+        for (part, (x, y)) in placed.parts() {
+            draw_table(&mut drawing, m, &part, (x, y));
+            let mut top = y + part.title_row + part.head;
+            for (height, kind) in part.row_heights.iter().zip(&part.kinds) {
+                if let Reading::Cells(row) = kind {
+                    rows.push((*row, [x, top, top + height]));
+                }
+                top += height;
+            }
+        }
+    }
+    drawing.weigh(|_| true);
+    Some(Cells { table, drawing: Arc::new(drawing), rows, edges, lettering })
 }
 
 /// What a viewport leaves of its schedule for one that carries it on.

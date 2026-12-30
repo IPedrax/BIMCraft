@@ -134,7 +134,7 @@ impl BorrowingReplica {
     /// Request the full set again after a break or a heartbeat failure. The original base still applies.
     pub fn reborrow(&mut self) -> Result<(), String> {
         self.editable()?;
-        let guids = existing_changes(&self.replica.base, &self.replica.base, self.replica.model());
+        let guids = existing_changes(&self.replica.base, &self.replica.base, self.replica.model(), &self.replica.session.along());
         if !guids.is_empty() {
             self.folder.lease_for_edit(&self.replica.author, self.replica.version, &guids)?;
         }
@@ -148,7 +148,7 @@ impl BorrowingReplica {
             return Err("retry the pending sync before releasing elements".into());
         }
         if !self.replica.lines.is_empty() {
-            let dirty = existing_changes(&self.replica.base, &self.replica.base, self.replica.model());
+            let dirty = existing_changes(&self.replica.base, &self.replica.base, self.replica.model(), &self.replica.session.along());
             let blocked = if guids.is_empty() { dirty.first() } else { guids.iter().find(|guid| dirty.contains(guid)) };
             if let Some(guid) = blocked {
                 return Err(format!("{guid} has pending edits. Sync or undo them before releasing it"));
@@ -203,9 +203,10 @@ fn escape_script_literals(params: &mut Value) {
 
 /// A locally created ID may already mean something else at the head. Only GUIDs of elements
 /// present at the original base can be borrowed. Include the old side of deletions and replacements.
-fn existing_changes(base: &Model, before: &Model, after: &Model) -> BTreeSet<Guid> {
+/// A viewport only moved `along`, for its drawing to stay still, needs no borrowing: it is nobody's edit.
+fn existing_changes(base: &Model, before: &Model, after: &Model, along: &crate::sheet::Along) -> BTreeSet<Guid> {
     let mut existing = BTreeSet::new();
-    for id in after.diff(before).0 {
+    for id in after.diff(before).0.into_iter().filter(|id| !along.only(before, after, *id)) {
         for guid in [before.elements.guid(id), after.elements.guid(id)].into_iter().flatten() {
             if base.elements.id(guid).is_some() {
                 existing.insert(guid);
@@ -216,7 +217,7 @@ fn existing_changes(base: &Model, before: &Model, after: &Model) -> BTreeSet<Gui
 }
 
 impl Replica {
-    pub(super) fn borrow_changes(&self, folder: &mut folder::Folder, before: &Model, after: &Model) -> Result<(), String> {
+    pub(super) fn borrow_changes(&self, folder: &mut folder::Folder, before: &Model, after: &Session) -> Result<(), String> {
         acquire(folder, &self.author, self.version, &self.base, before, after)
     }
 
@@ -234,7 +235,7 @@ impl Replica {
         let clipboard = self.session.clipboard.take();
         let result = self.session.transaction(label, |session| {
             let value = run(session)?;
-            acquire(folder, &self.author, self.version, &self.base, before, &session.model)?;
+            acquire(folder, &self.author, self.version, &self.base, before, session)?;
             Ok(value)
         });
         if result.is_err() || self.session.clipboard.is_none() {
@@ -244,8 +245,8 @@ impl Replica {
     }
 }
 
-fn acquire(folder: &mut folder::Folder, author: &str, version: u64, base: &Model, before: &Model, after: &Model) -> Result<(), String> {
-    let guids = existing_changes(base, before, after);
+fn acquire(folder: &mut folder::Folder, author: &str, version: u64, base: &Model, before: &Model, after: &Session) -> Result<(), String> {
+    let guids = existing_changes(base, before, &after.model, &after.along());
     // Edits under existing grants remain local, including during an outage. When a new
     // grant is needed check the whole set together. Sync always checks the actual replay.
     if guids.iter().any(|guid| !folder.owns(guid)) {
