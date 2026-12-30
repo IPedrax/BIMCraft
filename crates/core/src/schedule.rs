@@ -15,6 +15,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub use self::register::columns_of;
 use self::rows::Key;
 use crate::classification::keynotes;
 use crate::commands::{EXACT, Parts, category, element_facts_of};
@@ -39,6 +40,7 @@ mod exchange_tests;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
+pub mod register;
 pub(crate) mod rows;
 pub mod snapshot;
 #[cfg(test)]
@@ -741,6 +743,9 @@ pub struct Field {
     /// What its grouped cells say when the rows' values differ; none leaves them empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub varies: Option<Varies>,
+    /// Of a sheet list's [`register::FIELD`], what heads the column of each revision; its description without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub register: Option<register::Register>,
 }
 
 impl Field {
@@ -1128,6 +1133,14 @@ const SHARED: (&str, usize, &[Own]) = (
         REBAR_RATIO,
         (crate::type_mark::COMMENTS, Kind::Text, From::Shared),
         (FROM_LEVEL, Kind::Length, From::Shared),
+        (crate::type_mark::TYPE_MARK, Kind::Text, From::Shared),
+        (crate::type_mark::TYPE_COMMENTS, Kind::Text, From::Shared),
+        (crate::type_mark::DESCRIPTION, Kind::Text, From::Shared),
+        (crate::type_mark::MANUFACTURER, Kind::Text, From::Shared),
+        (crate::type_mark::MODEL, Kind::Text, From::Shared),
+        (crate::type_mark::URL, Kind::Text, From::Shared),
+        ("Fire Rating", Kind::Text, From::Shared),
+        ("Acoustic Rating", Kind::Text, From::Shared),
     ],
 );
 
@@ -1980,6 +1993,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
             ("Current Revision Description", Kind::Text, From::Key("current_revision_description")),
             ("Current Revision Issued To", Kind::Text, From::Key("current_revision_issued_to")),
             ("Current Revision Issued By", Kind::Text, From::Key("current_revision_issued_by")),
+            // A column for each of the project's revisions.
+            (register::FIELD, Kind::Text, From::Key("revision_register")),
             // Its sheet type's, read only: `Family: Type`, or nothing.
             (msg!("Title Block"), Kind::Text, From::Key("title_block")),
         ],
@@ -2218,7 +2233,7 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
         return true;
     }
     // Fields a multi-category schedule didn't have at first: a calculated one of the name stays.
-    if cat == MULTI && matches!(name, crate::type_mark::COMMENTS | FROM_LEVEL) {
+    if cat == MULTI && name != crate::type_mark::MARK && (name == FROM_LEVEL || crate::type_mark::named(m, name).is_some()) {
         return false;
     }
     !(matches!(cat, "door" | "window")
@@ -2570,6 +2585,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         }
         if f.over.as_ref().is_some_and(|h| h.trim().is_empty() || h.chars().count() > MAX_TEXT || h.contains(['\n', '\r'])) {
             return Err(format!("field `{}`: the heading `over` its own is one line, of up to {MAX_TEXT} characters", f.name));
+        }
+        if f.register.is_some() && !register::is(&cat, f) {
+            return Err(format!("field `{}`: `register` says what heads the columns of a sheet list's `{}`", f.name, register::FIELD));
         }
         match &f.formula {
             None if !kinds.contains_key(f.name.as_str()) => return Err(unknown(&f.name)),
@@ -3248,6 +3266,11 @@ impl Row<'_> {
     /// unrounded where `exact`, else as `elements` tells them.
     fn field_of(&self, cat: &str, name: &str, exact: bool) -> Value {
         let (m, j) = (self.m, &self.json);
+        if cat == "sheet"
+            && let Some(v) = register::value(j, name)
+        {
+            return v;
+        }
         if let Some((_, kind, from)) = own(cat).1.iter().find(|(n, _, _)| *n == name) {
             let number = |v: Option<&Value>| v.and_then(Value::as_f64).unwrap_or(0.0);
             let measured = |k: &str| match j.get(EXACT).and_then(|x| x.get(k)).and_then(Value::as_f64) {
@@ -3543,17 +3566,17 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     out
 }
 
-/// A row for each of the project's revisions, in the list's order, or of those sheet `on` has; each by its own id. A revision
+/// A row for each revision of the project's current system, in the list's order, or of those sheet `on` has; each by its own id. A revision
 /// is no element, and nothing of a row of them reads the one it comes with.
 fn revisions(m: &Model, on: Option<Id>) -> Vec<(Id, &Element, Value)> {
     let Some((_, any)) = m.elements.iter().next() else { return Vec::new() };
     let numbers = on.map_or_else(|| m.revision_numbers(), |s| m.revision_numbers_on(s));
     let on: Option<BTreeSet<usize>> = on.map(|s| m.revisions_on(s).into_iter().collect());
-    let listed = m.revisions.iter().enumerate().filter(|(i, _)| on.as_ref().is_none_or(|on| on.contains(i)));
+    let listed = m.current_revisions().filter(|(i, _)| on.as_ref().is_none_or(|on| on.contains(i)));
     listed
         .map(|(i, r)| {
             let json = serde_json::json!({
-                "sequence": i + 1, "number": numbers.get(i), "date": r.date, "description": r.description, "issued": r.issued,
+                "sequence": m.revision_sequence(i), "number": numbers.get(i), "date": r.date, "description": r.description, "issued": r.issued,
                 "issued_to": r.issued_to, "issued_by": r.issued_by,
             });
             (r.id, any, json)
@@ -3894,7 +3917,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         return Err(format!("no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
     }
     let available = fields(m, &cat);
-    let fields = chosen(sc, &cat);
+    let fields: Vec<Field> = register::columns(m, &cat, chosen(sc, &cat)).into_iter().map(|(_, f)| f).collect();
     let by = Reckoning {
         formulas: fields
             .iter()
@@ -4452,6 +4475,7 @@ pub struct CellLook {
 /// over earlier ones.
 pub fn cell_look(rules: &[ConditionalFormat], field: &str, kind: Kind, v: &Value, units: Units) -> CellLook {
     let mut look = CellLook::default();
+    let field = register::field_of(field);
     for r in rules.iter().filter(|r| r.field == field) {
         if holds(r.op, &r.value, v, Some(kind), units) {
             if let Some(color) = r.text_color {

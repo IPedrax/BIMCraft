@@ -36,7 +36,7 @@ const MAX_LINES: usize = 50_000;
 const BRIDGE: usize = 2;
 
 /// Whether material `x` draws a pattern of lines on its surface, in front or behind.
-fn patterned(m: &Model, x: &Material) -> bool {
+pub(super) fn patterned(m: &Model, x: &Material) -> bool {
     let back = x.surface_background.as_ref().and_then(|b| b.fill.as_ref());
     x.surface_image.is_none() && x.surface_pattern.iter().chain(back).any(|n| m.fill_patterns.get(n).is_some_and(|p| !p.is_solid()))
 }

@@ -644,22 +644,23 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Optio
     let behind = TOL / ray;
     // Each face's plane the ray crosses within its wall's height, from the cheap tests alone: how far along it and where.
     let mut crossed: Vec<(f64, Id, P3, bool, f64)> = Vec::new();
-    for (id, e) in m.elements.iter() {
-        let Element::Wall(w) = e else { continue };
-        if w.slant != 0.0 || w.start.dist(w.end) <= TOL || crate::curtain::pattern(m, w).is_some() || !shown(*id) {
+    let lookup = m.lookup();
+    for id in lookup.walls() {
+        let Some(w) = m.wall(id) else { continue };
+        if w.slant != 0.0 || w.start.dist(w.end) <= TOL || crate::curtain::pattern(m, w).is_some() || !shown(id) {
             continue;
         }
         if w.arc != 0.0 {
             let from = P2(a[0], a[1]);
             let delta = P2(b[0], b[1]) - from;
             for side in [SweepFace::Exterior, SweepFace::Interior] {
-                let Some(path) = path::finish(m, *id, w, side, None) else { continue };
+                let Some(path) = path::finish(m, id, w, side, None) else { continue };
                 for t in path.intersections(from, delta) {
                     let z = a[2] + (b[2] - a[2]) * t;
                     if t >= -behind && (m.base_z(w)..=m.top_z(w)).contains(&z) {
                         // A curved face's path is the face itself: no run to check, so NaN for how far along it.
                         let p = from + delta * t;
-                        crossed.push((t, *id, [p.0, p.1, z], side == SweepFace::Exterior, f64::NAN));
+                        crossed.push((t, id, [p.0, p.1, z], side == SweepFace::Exterior, f64::NAN));
                     }
                 }
             }
@@ -682,7 +683,7 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Optio
                 continue;
             }
             let at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z];
-            crossed.push((t, *id, at, exterior, sa + (sb - sa) * t));
+            crossed.push((t, id, at, exterior, sa + (sb - sa) * t));
         }
     }
     // Nearest first, the first whose face runs as far as where the ray crosses it is the one met: how far a face runs (its face

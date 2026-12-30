@@ -120,7 +120,7 @@ How do I place plants, hedges and planting areas from a plant database?
 
 How do I bring in OpenStreetMap's buildings, elevation data or a LandXML survey?
 
-- Commands: `fetch_osm`, `import_osm`, `building_shell`, `fetch_elevation`, `landxml_import`, `landxml_info`, `landxml_export`, `georeference`
+- Commands: `fetch_osm`, `import_osm`, `building_shell`, `osm_floor_plans`, `fetch_elevation`, `landxml_import`, `landxml_info`, `landxml_export`, `georeference`
 - Docs: `docs/areas/osm-import.md`, `docs/areas/geofetch.md`, `docs/areas/landxml.md`
 
 ## structure
@@ -176,7 +176,7 @@ How do I choose the building codes a project follows, read their rules and check
 
 How do I load, make and place families, by hand or by code?
 
-- Commands: `family`, `family_library`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`
+- Commands: `family`, `family_library`, `type_catalog`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`
 - Docs: `docs/areas/families.md`, `docs/areas/family-library.md`, `docs/areas/starter-library.md`, `docs/areas/model-by-code.md`
 
 ## types-and-names
@@ -246,7 +246,7 @@ How do I make sections, elevations, callouts and 3D views, and set what they sho
 
 How do I lay out sheets with their title blocks, views and revisions?
 
-- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_settings`, `print_set`
+- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_system`, `revision_settings`, `print_set`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/revisions.md`
 
 ## browser

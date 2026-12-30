@@ -15,6 +15,10 @@ impl Run {
         self.0.length()
     }
 
+    pub(in crate::walls) fn is_curved(self) -> bool {
+        self.0.arc().is_some()
+    }
+
     pub(in crate::walls) fn tangent(self, t: f64) -> P2 {
         self.0.tangent(t)
     }
@@ -59,12 +63,12 @@ impl Run {
         (self.at(t), right(self.tangent(t)))
     }
 
-    pub(super) fn stations(self, from: f64, to: f64) -> Vec<f64> {
+    pub(in crate::walls) fn stations(self, from: f64, to: f64) -> Vec<f64> {
         self.0.stations(from, to)
     }
 
     /// Intersect a plan ray with both sides of the circle, then trim to the actual arc.
-    pub(super) fn intersections(self, p: P2, d: P2) -> impl Iterator<Item = f64> {
+    pub(in crate::walls) fn intersections(self, p: P2, d: P2) -> impl Iterator<Item = f64> {
         let roots = self.0.arc().and_then(|(c, r, _, _)| {
             let l2 = d.dot(d);
             if l2 <= 1e-24 {

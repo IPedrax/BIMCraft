@@ -3212,6 +3212,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     let (detailing, mut targeted) = crate::detail_tests::sweep_payloads(&mut base);
     // A shared parameters file's actions, on files of the sweep's own (`shared_parameter_tests::sweep_payloads`).
     targeted.extend(crate::shared_parameter_tests::sweep_payloads());
+    targeted.extend(crate::type_catalog_tests::sweep_payloads());
     targeted.extend([
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
@@ -3742,6 +3743,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path: made
     // after the sweep of every command, which drawing it after each would slow by a sixth.
     targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
+    // A building from OpenStreetMap, and the payloads that make its floor plans.
+    targeted.extend(crate::osm_plans_tests::sweep_payloads(&mut base));
     // A shaped toposolid, last too, and the payloads aimed at it: its contours, its shape and its pattern frame.
     let ground = base
         .execute(
@@ -7835,8 +7838,11 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 56 the building code's guards, and more of its handrails' rules.
     // 57 a dimension to a part of a family.
     // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
-    // 59 adds wall compositions by phase.
-    assert_eq!(FORMAT, 59);
+    // 59 whether a narrow number moves outside, on the dimension type.
+    // 60 is revision systems, of which one is current, and a sheet list's Revision Register.
+    // 61 the parameters every project has from the start named before one has a value: Manufacturer, Fire Rating, a room's Department.
+    // 62 adds wall compositions by phase.
+    assert_eq!(FORMAT, 62);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -9287,4 +9293,17 @@ fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
     run(&mut t, "open", json!({"path": path}));
     assert_eq!(run(&mut t, "inspect", json!({}))["language"], "uk");
     let _ = std::fs::remove_file(path);
+}
+
+/// The views on sheets are measured, to stay still, only in a model that passes its check: a wall whose base is raised past its top
+/// is refused by name, never measured (nothing after a command's own run catches a panic).
+#[test]
+fn a_view_on_a_sheet_is_measured_only_in_a_model_that_passes() {
+    let mut s = Session::new();
+    let wall = json!({"points": [[0, 0], [8000, 0]], "height": 3000, "top_level": "Level 2"});
+    let w = s.execute("wall", &wall).unwrap()["ids"][0].clone();
+    s.execute("sheet", &json!({"number": "A1", "name": "Sheet", "title_block": "none"})).unwrap();
+    s.execute("place", &json!({"sheet": "A1", "view": "Level 1", "scale": 100, "at": [200, 150]})).unwrap();
+    let e = s.execute("modify", &json!({"id": w, "top_offset": -2999, "base_offset": 1e9})).unwrap_err();
+    assert!(e.contains("must be above its base"), "{e}");
 }
