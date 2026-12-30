@@ -7931,7 +7931,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 74 is finish layers on columns and beams by side and phase.
     // 75 is compositions of ceilings by phase.
     // 76 a layer marked new in its phase.
-    assert_eq!(FORMAT, 76);
+    // 77 a beam's finish on its top, the beam having four sides.
+    assert_eq!(FORMAT, 77);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

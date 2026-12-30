@@ -3367,7 +3367,9 @@ mod tests {
             }
             (draft, shown)
         };
-        let materials = |layers: &[Layer]| layers.iter().map(|l| l.material.as_str()).collect::<Vec<_>>();
+        fn materials(layers: &[Layer]) -> Vec<&str> {
+            layers.iter().map(|l| l.material.as_str()).collect()
+        }
         // Existing adjusted first, then the demolition marked.
         let (draft, shown) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
         assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "no brick, the structure standing: {shown:?}");
@@ -3469,9 +3471,9 @@ mod tests {
         // The mark is saved with the layer, and a file of the format before it reads
         // with no mark, the layer new by derivation alone where it is laid.
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        assert_eq!(file["format"], json!(63));
+        assert_eq!(file["format"], crate::model::FORMAT);
         assert_eq!(file["elements"][wall.to_string()]["compositions"][0]["layers"][3]["new"], json!(true));
-        file["format"] = json!(62);
+        file["format"] = json!(75);
         for layer in file["elements"][wall.to_string()]["compositions"][0]["layers"].as_array_mut().unwrap() {
             layer.as_object_mut().unwrap().remove("new");
         }
@@ -4035,9 +4037,9 @@ mod tests {
         assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Bottom), 15.0);
     }
 
-    /// A beam snapshot written before the top was a side — format 62, left and
+    /// A beam snapshot written before the top was a side — format 76, left and
     /// bottom only — reads as it stands, no migration, its top bare; and a top
-    /// finish writes its side's name into the file of format 63.
+    /// finish writes its side's name into the file of format 77.
     #[test]
     fn a_beam_snapshot_of_before_the_top_reads_as_it_stands() {
         let mut s = Session::new();
@@ -4045,8 +4047,8 @@ mod tests {
         let layers = json!([{"function": "finish", "material": "Plaster", "thickness": 15}]);
         run(&mut s, "member_composition", json!({"id": beam, "phase": "Existing", "sides": {"left": layers, "bottom": layers}}));
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        assert_eq!(file["format"], json!(63));
-        file["format"] = json!(62);
+        assert_eq!(file["format"], crate::model::FORMAT);
+        file["format"] = json!(76);
         let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
         let e = back.elements.get(beam).unwrap();
         assert_eq!(back.member_side_thickness(e, Some("Existing"), crate::model::MemberSide::Left), 15.0);
@@ -4207,7 +4209,7 @@ mod tests {
         run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "back", "layers": marked}));
         assert_eq!(statuses(&s, col, "New Construction", MemberSide::Back), [New], "marked new, it is new");
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        assert_eq!(file["format"], json!(63));
+        assert_eq!(file["format"], crate::model::FORMAT);
         let compositions = file["elements"][col.to_string()]["compositions"].as_array().unwrap();
         let back = compositions
             .iter()
@@ -4216,7 +4218,7 @@ mod tests {
             .and_then(|sides| sides.iter().find(|s| s["side"] == json!("back")))
             .expect("the back side's snapshot is written");
         assert_eq!(back["layers"][0]["new"], json!(true));
-        file["format"] = json!(61);
+        file["format"] = json!(75);
         for composition in file["elements"][col.to_string()]["compositions"].as_array_mut().unwrap() {
             for side in composition["sides"].as_array_mut().unwrap() {
                 for layer in side["layers"].as_array_mut().unwrap() {
