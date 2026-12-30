@@ -132,7 +132,21 @@ pub fn info_with_options(path: &str, include_detail: bool) -> Result<Value, Stri
             Err(e) => json!({"error": e.to_string()}),
         }
     };
+    // A family's types with what their parameters hold; one titled `TYPE CATALOG` stands for those of the `.txt` beside it.
+    let types = atom.as_ref().map(|a| a.types.as_slice()).unwrap_or_default();
+    let family = (!types.is_empty()).then(|| {
+        json!({
+            "type_catalog": types.iter().any(|t| t.name == "TYPE CATALOG"),
+            "types": types.iter().map(|t| json!({
+                "name": t.name,
+                "parameters": t.values.iter().map(|v| {
+                    json!({"name": v.name, "value": v.value, "kind": v.kind, "units": v.units, "shared": v.shared})
+                }).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+        })
+    });
     Ok(json!({
+        "family": family,
         "revit": {
             "release": basic.release,
             "build": basic.build,

@@ -170,10 +170,11 @@ mod tests {
         run(&mut s, "door", json!({"at": [4500, 0], "mark": "D3", "family": "Single Door"}));
         let t = make(&mut s, "door_schedule");
         assert_eq!(t["parameters_added"], json!(["Fire Rating", "Hardware Set"]));
-        let plain = t["elements"][0][0].clone();
-        run(&mut s, "modify", json!({"id": plain, "params": {"Fire Rating": "45 MIN"}}));
+        // The two others are of one type, whose rating it is.
+        let plain = column(&t, "Type")[0].clone();
+        run(&mut s, "type_parameter", json!({"category": "door", "type": plain, "values": {"Fire Rating": "45 MIN"}}));
         let t = run(&mut s, "schedule", json!({"category": "doors"}));
-        assert_eq!(column(&t, "Fire Rating"), [json!("45 MIN"), Value::Null, json!("20 MIN")]);
+        assert_eq!(column(&t, "Fire Rating"), [json!("45 MIN"), json!("45 MIN"), json!("20 MIN")]);
     }
 
     #[test]
@@ -219,7 +220,13 @@ mod tests {
         let door = run(&mut pt, "door", json!({"at": [3000, 0]}))["id"].clone();
         make(&mut pt, "door_schedule");
         let theirs = parameters(&pt).iter().map(ToString::to_string).collect::<Vec<_>>();
-        run(&mut pt, "modify", json!({"id": door, "params": {theirs[0].clone(): "a", theirs[1].clone(): "b"}}));
+        // The rating is the type's, the hardware each door's.
+        let ty = bimcraft_core::schedule::field_text(&pt.model, door.as_u64().unwrap(), "Type").unwrap();
+        let of_type = |n: &&String| pt.model.parameters[*n].scope == bimcraft_core::model::Scope::Type;
+        let (rating, hardware) = (theirs.iter().find(of_type).unwrap(), theirs.iter().find(|n| !of_type(n)).unwrap());
+        let (rating, hardware) = (rating.clone(), hardware.clone());
+        run(&mut pt, "type_parameter", json!({"category": "door", "type": ty, "values": {rating: "a"}}));
+        run(&mut pt, "modify", json!({"id": door, "params": {hardware: "b"}}));
         run(&mut pt, "save", json!({"path": path}));
         let mut en = Session::new();
         make(&mut en, "door_schedule");

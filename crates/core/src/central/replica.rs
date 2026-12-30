@@ -101,10 +101,12 @@ impl Replica {
 
         if let Some(folder) = borrow {
             // Undo can bring back a change that a later line cancelled and the user released.
-            self.borrow_changes(folder, &self.base, &scratch.model)?;
+            self.borrow_changes(folder, &self.base, &scratch)?;
         }
         self.session.make_in(scratch.made_in());
+        let along = scratch.along();
         self.session.adopt_shared(scratch.model);
+        self.session.along_before = along;
         self.lines.truncate(kept);
         self.replies = replies;
         if self.lines.is_empty() {

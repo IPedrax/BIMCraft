@@ -2393,6 +2393,16 @@ impl BimApp {
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
         let refs = self.dimension_refs_edit.is_some();
+        // A view edited on its sheet, in either layout: the ribbon has no pair of its own for it. What is edited in the view
+        // is finished first, by its own.
+        if self.can_finish_view() {
+            let tip = msg!("Back to the sheet. A double click outside does the same");
+            let name = if matches!(self.sheet, Sheet::Table(_)) { msg!("Finish Editing Schedule") } else { msg!("Finish Editing View") };
+            if mode_chip(ui, Icon::Check, name, name, pal().context, tip).clicked() {
+                self.leave_view();
+            }
+            ui.add_space(4.0);
+        }
         let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
         let cutting = self.tool == Tool::DormerCut;
         if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting {

@@ -59,6 +59,8 @@ form and the line; Family::check names a reading of a parameter the family hasn'
 What the params doc of `model_by_code` says, which an agent reads. Lengths are millimetres, angles degrees.
 
 - **The result** is the last line, with no `;`: a solid, a surface or a list of them (`[a, b, c]`, nested lists taken apart).
+- **Kept shapes.** A run over the same values of what the code read before gives what it made then (`family/code.rs`, `Shelf`,
+  bounded): types that differ only in what the code doesn't read, an article number, cost one run. So read only what shapes it.
 - **Profiles** (2D, u and v): `rect(w, h)` from (0, 0); `rect(x0, y0, x1, y1)`; `circle(r)` or `circle(x, y, r)`;
   `rounded_rect(w, h, r)`; `polygon([[x, y], …])` (three points or more, not crossing itself); `arc(cx, cy, r, from, to)`
   gives the points of an arc as a list, to build a polygon with (`polygon(pts + arc(…))`); `profile.hole(other)`;

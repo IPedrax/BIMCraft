@@ -35,7 +35,9 @@ impl Canvas {
             self.drag = None;
             return true;
         }
-        false
+        // A number let go of this way goes back where it was.
+        self.dimension_text_snaps = None;
+        self.dimension_text_drag.take().is_some()
     }
 }
 
@@ -223,18 +225,95 @@ impl BimApp {
         Some(found.swap_remove(i))
     }
 
-    /// A click at pixel `q` on a grip of the selected dimension, which is the grip's: on the dimension line, the witness line
-    /// goes on to the next line of what it measures ([`Model::next_reference`]). Whether there was one.
-    pub(super) fn witness_grip_click(&mut self, m: &Model, view: &View, key: Id, q: (f32, f32)) -> bool {
-        let again = self.canvas.witness_click.take().filter(|(_, _, at)| (at.0 - q.0).hypot(at.1 - q.1) <= PICK);
-        let Some((id, dim)) = self.witness_dimension(m, key) else { return false };
+    /// The grip of the selected dimension at pixel `q`: the one clicked there last, though it has gone on to its line from
+    /// under the pointer, else the nearest.
+    pub(super) fn placed_witness_at<'a>(
+        &self,
+        m: &'a Model,
+        view: &View,
+        key: Id,
+        q: (f32, f32),
+    ) -> Option<(Id, &'a Dimension, Reference, Grip)> {
+        let (id, dim) = self.witness_dimension(m, key)?;
+        let again = self.canvas.witness_click.filter(|(_, _, at)| (at.0 - q.0).hypot(at.1 - q.1) <= PICK);
         let again = again.filter(|(of, r, _)| *of == id && dim.refs.contains(r)).map(|(_, r, _)| (r, Grip::Target));
-        let Some((old, grip)) = again.or_else(|| witness_grip_at(m, view, dim, q)) else { return false };
+        let (of, grip) = again.or_else(|| witness_grip_at(m, view, dim, q))?;
+        Some((id, dim, of, grip))
+    }
+
+    /// What Tab shows for `of`'s grip of dimension `id`.
+    fn placed_step(&self, id: Id, of: Reference) -> Option<Reference> {
+        self.canvas.witness_step.filter(|(d, r, _)| *d == id && *r == of).map(|(.., to)| to)
+    }
+
+    /// Tab with the pointer at `local` on a grip shows where a click takes its witness line, and again the one after: what it
+    /// measures to stays. Off the grip, that is forgotten. Whether the Tab was a grip's.
+    pub(super) fn placed_witness_tab(&mut self, m: &Model, view: &View, key: Id, local: Option<(f32, f32)>, tabbed: bool) -> bool {
+        if self.canvas.drag.is_some() {
+            self.canvas.witness_step = None;
+            return false;
+        }
+        let on = local.and_then(|q| self.placed_witness_at(m, view, key, q)).filter(|x| x.3 == Grip::Target);
+        let Some((id, dim, of, _)) = on else {
+            // Another view of the split window may have the pointer.
+            if local.is_some() || self.canvas.witness_step.is_some_and(|(id, ..)| self.selection != [id]) {
+                self.canvas.witness_step = None;
+            }
+            return false;
+        };
+        let step = self.placed_step(id, of);
+        self.canvas.witness_step = step.map(|to| (id, of, to));
+        if !tabbed {
+            return false;
+        }
+        let Some(at) = dim.refs.iter().position(|r| *r == of) else { return true };
+        let mut shown = dim.clone();
+        if let (Some(slot), Some(to)) = (shown.refs.get_mut(at), step) {
+            *slot = to;
+        }
+        // Come round to the line it is on, there is nothing for a click to take there but the next, as before Tab.
+        let to = m.next_reference(&shown, at).map(|to| m.as_preferred(to, self.dim_prefer));
+        self.canvas.witness_step = to.filter(|to| *to != m.as_preferred(of, self.dim_prefer)).map(|to| (id, of, to));
+        true
+    }
+
+    /// The line of the grip under the pointer, or the one Tab shows for it, lit and named.
+    pub(super) fn placed_witness_named(
+        &self,
+        p: &Painter,
+        m: &Model,
+        view: &View,
+        key: Id,
+        local: Option<(f32, f32)>,
+        (d, place): (&Drawing, Place),
+    ) {
+        let Some((q, (id, _, of, Grip::Target))) = local.and_then(|q| Some((q, self.placed_witness_at(m, view, key, q)?))) else { return };
+        let r = self.placed_step(id, of).unwrap_or(of);
+        if r.point.is_some() {
+            return;
+        }
+        let min = p.clip_rect().min;
+        if !light(p, m, None, place, d, &r, self.thin, canvas_pal().hover)
+            && let Ok((a, b)) = m.reference_line(&r)
+        {
+            p.line_segment([a, b].map(|q| pos(min, view.px(q))), Stroke::new(2.0, canvas_pal().hover));
+        }
+        tag(p, pos(min, q) + vec2(14.0, -14.0), Align2::LEFT_BOTTOM, witness::reference_name(m, &r));
+    }
+
+    /// A click at pixel `q` on a grip of the selected dimension, which is the grip's: on the dimension line, the witness line
+    /// goes to what Tab shows, else on to the next line of what it measures ([`Model::next_reference`]). Whether there was one.
+    pub(super) fn witness_grip_click(&mut self, m: &Model, view: &View, key: Id, q: (f32, f32)) -> bool {
+        let on = self.placed_witness_at(m, view, key, q);
+        self.canvas.witness_click = None;
+        let Some((id, dim, old, grip)) = on else { return false };
         if matches!(grip, Grip::Gap) {
             return true;
         }
+        let step = self.placed_step(id, old);
+        self.canvas.witness_step = None;
         let Some(at) = dim.refs.iter().position(|r| *r == old) else { return true };
-        let Some(next) = m.next_reference(dim, at) else {
+        let Some(next) = step.or_else(|| m.next_reference(dim, at)).map(|to| m.as_preferred(to, self.dim_prefer)) else {
             let text = t("There is no other line here for this witness line to measure to").to_string();
             self.status = Status { text, ..Status::default() };
             return true;

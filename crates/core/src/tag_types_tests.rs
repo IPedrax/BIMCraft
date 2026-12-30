@@ -179,9 +179,9 @@ fn a_project_parameter_a_tag_type_shows_is_followed_and_kept_and_all_of_it_is_sa
     run(&mut s, "modify", json!({"id": d, "params": {"Rating": "60 MIN"}}));
     run(&mut s, "tag_type", json!({"name": "Fire", "of": "door", "parts": [{"parameter": "Rating"}]}));
     let t = placed(&mut s, d, "Fire");
-    run(&mut s, "parameter", json!({"name": "Rating", "rename": "Fire Rating"}));
+    run(&mut s, "parameter", json!({"name": "Rating", "rename": "Fire Class"}));
     assert_eq!(s.model.tag_text(&tag(&s, t)), "60 MIN");
-    let e = s.execute("parameter", &json!({"name": "Fire Rating", "delete": true})).unwrap_err();
+    let e = s.execute("parameter", &json!({"name": "Fire Class", "delete": true})).unwrap_err();
     assert!(e.contains("Fire"), "{e}");
     let path = std::env::temp_dir().join(format!("bimcraft-tag-types-{}.bimc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
