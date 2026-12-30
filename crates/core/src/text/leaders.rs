@@ -1,9 +1,10 @@
-//! Leaders belong to the note. An automatic shoulder follows the lettering, an explicit one stays with its target.
+//! Leaders belong to the note. Their targets stay put as the note alone moves, and so does an explicit elbow; an automatic
+//! shoulder follows the lettering.
 
 use serde::{Deserialize, Serialize};
 
 use crate::geom::P2;
-use crate::model::{MAX_POINTS, Note, point};
+use crate::model::{LeaderKind, MAX_POINTS, Note, point};
 
 /// Coordinates in the note's view, including paper coordinates on a sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -49,6 +50,16 @@ impl Note {
             point(&format!("{who} leader"), p)?;
         }
         Ok(())
+    }
+
+    /// Has its leaders run as `kind` says. Made straight, they lose the elbows they had; one given an elbow since keeps it.
+    pub fn set_leader_kind(&mut self, kind: LeaderKind) {
+        if kind == LeaderKind::Straight && self.leader_kind != kind {
+            for l in &mut self.leaders {
+                *l = Leader::Point(l.end());
+            }
+        }
+        self.leader_kind = kind;
     }
 
     pub(crate) fn map_leaders(&mut self, f: impl Fn(P2) -> P2) {
