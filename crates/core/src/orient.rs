@@ -87,12 +87,14 @@ pub fn targets(m: &Model, except: Option<Id>) -> Vec<(Kind, Id, String)> {
 }
 
 /// Orient to View: how a 3D view turns to look as view `to` does (with `ceiling`, a level's reflected ceiling plan), and
-/// the section box round what it shows; none where `to` is no view it can be oriented to.
-pub fn orient(m: &Model, to: impl Key, ceiling: bool) -> Option<Orient> {
+/// the section box round what it shows; none where `to` is no view it can be oriented to. `drawn` is what the views draw,
+/// `m` with its links ([`crate::engine::Session::seen`]): what a view doesn't limit reaches as far as it does, while the
+/// view's own limits are read of `m`, where a link's levels don't change a view range.
+pub fn orient(m: &Model, drawn: &Model, to: impl Key, ceiling: bool) -> Option<Orient> {
     match kind(m, to, ceiling)? {
-        Kind::FloorPlan => Some(plan(m, to, false)),
-        Kind::CeilingPlan => Some(plan(m, to, true)),
-        Kind::Elevation | Kind::Section => section(m, to),
+        Kind::FloorPlan => Some(plan(m, drawn, to, false)),
+        Kind::CeilingPlan => Some(plan(m, drawn, to, true)),
+        Kind::Elevation | Kind::Section => section(m, drawn, to),
         Kind::View3D => match m.elements.get(to)? {
             Element::View3D(v) => {
                 let (azimuth, elevation) = match v.camera {
@@ -139,9 +141,9 @@ fn boxed(lo: [f64; 3], hi: [f64; 3]) -> Option<([f64; 3], [f64; 3])> {
 /// A plan, looked at from above (or a ceiling plan from below, straight along z, facing north, as the ViewCube's
 /// Top and Bottom are): its crop, else the model's extent, from the bottom of its view range to its cut plane (a ceiling
 /// plan's from its cut plane to the top).
-fn plan(m: &Model, key: impl Key, ceiling: bool) -> Orient {
+fn plan(m: &Model, drawn: &Model, key: impl Key, ceiling: bool) -> Orient {
     let elevation = if ceiling { -STEEPEST } else { STEEPEST };
-    let all = extent(m);
+    let all = extent(drawn);
     let range = m.plan_range(key);
     let (bottom, top) = if ceiling { (range.cut, range.top) } else { (range.bottom.max(range.depth), range.cut) };
     let section_box = all.and_then(|(lo, hi)| {
@@ -158,7 +160,7 @@ fn plan(m: &Model, key: impl Key, ceiling: bool) -> Orient {
 /// A section or an elevation, looked along square to its line: its box from the line (past it by its near clip) to its
 /// far clip, along the line as far as it runs, and as high as its crop; the model's extent where it sees everything. None
 /// for one whose line has no length.
-fn section(m: &Model, key: impl Key) -> Option<Orient> {
+fn section(m: &Model, drawn: &Model, key: impl Key) -> Option<Orient> {
     let s = m.section_geometry(key)?;
     let along = s.end - s.start;
     if along.length() < 1e-9 {
@@ -168,7 +170,7 @@ fn section(m: &Model, key: impl Key) -> Option<Orient> {
     let (azimuth, elevation) = looking_from([-look.0, -look.1, 0.0])?;
     // Square to the axes, or no box: ours can't turn.
     let square = u.0.abs() < 1e-6 || u.1.abs() < 1e-6;
-    let section_box = extent(m).filter(|_| square).and_then(|(lo, hi)| {
+    let section_box = extent(drawn).filter(|_| square).and_then(|(lo, hi)| {
         let near = s.near.unwrap_or(0.0);
         // As far as the model reaches along the look, where the view has no far clip.
         let corners = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];

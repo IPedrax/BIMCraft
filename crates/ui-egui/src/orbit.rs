@@ -1227,8 +1227,8 @@ fn on_screen(cam: &Camera, rect: Rect, ppp: f32, p: [f64; 3]) -> Pos2 {
 
 /// The view house's menu in the project's 3D view `active`: whether it is in perspective, the active axonometric preset,
 /// whether it is the un-oriented default 3D view, and the views of `model` it can be oriented to (`orient::targets`), a
-/// level twice, as its floor plan and its ceiling plan, with the one it currently matches.
-fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
+/// level twice, as its floor plan and its ceiling plan, with the one it currently matches. `drawn` is `model` with its links.
+pub(crate) fn house_menu(model: &Model, drawn: &Model, active: Option<Id>) -> crate::view_house::Menu {
     use bimcraft_core::orient::{Kind, orient, targets};
     let view = active.and_then(|id| match model.elements.get(id) {
         Some(bimcraft_core::model::Element::View3D(v)) => Some(v),
@@ -1270,7 +1270,7 @@ fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
             if oblique.is_some() {
                 return false;
             }
-            let Some(o) = orient(model, id, ceiling) else { return false };
+            let Some(o) = orient(model, drawn, id, ceiling) else { return false };
             if (azimuth - o.azimuth).abs() >= 1e-6 || (elevation - o.elevation.clamp(-STEEPEST, STEEPEST)).abs() >= 1e-6 {
                 return false;
             }
@@ -2677,9 +2677,10 @@ impl BimApp {
         // The view house's menu: the project's views to orient to, and whether the view is in perspective.
         let active = self.active_3d();
         let views_model = Arc::clone(&self.session.model);
+        let drawn = self.session.seen();
         let gizmo = self.gizmos.project;
         self.orbit.gizmo = gizmo;
-        let menu = move || crate::view_house::Menu { gizmo, ..house_menu(&views_model, active) };
+        let menu = move || crate::view_house::Menu { gizmo, ..house_menu(&views_model, &drawn, active) };
         let nav = crate::view_house::Nav { canvas: rect, corner: nav_corner };
         let mut input = self.orbit.input(ui, rect, &response, nav, device, &menu);
         // The press or the wheel that made a floating 3D view the active one is its own, its widget a frame too new to be hit.

@@ -172,20 +172,20 @@ impl BimApp {
         if ui.input(|i| i.pointer.any_down() || i.smooth_scroll_delta != Vec2::ZERO) {
             return;
         }
-        if let Some(b) = plan_box(&self.session.model, key, self.canvas.view(key)) {
+        if let Some(b) = plan_box(&self.session.model, &self.session.seen(), key, self.canvas.view(key)) {
             self.temporary.entry(three_d).or_default().section_box = Some(b);
         }
     }
 }
 
 /// What plan `key` shows, as a section box: its level, from its view range's bottom (the level, unless the range says) up to
-/// its top (over the highest level, which has none, the model's top), across the part of the plan `view` shows. In usable
+/// its top (over the highest level, which has none, the top of what is `drawn`, links too), across the part of the plan `view` shows. In usable
 /// numbers, with room on each axis, so `section_box` takes it.
-fn plan_box(m: &Model, key: Id, view: Option<View>) -> Option<([f64; 3], [f64; 3])> {
+fn plan_box(m: &Model, drawn: &Model, key: Id, view: Option<View>) -> Option<([f64; 3], [f64; 3])> {
     let v = view?;
     let [a, b] = v.shown();
     let r = m.plan_range(key);
-    let top = if r.top.is_finite() { r.top } else { m.model_box().map_or(r.cut, |(_, hi)| hi[2]) };
+    let top = if r.top.is_finite() { r.top } else { drawn.model_box().map_or(r.cut, |(_, hi)| hi[2]) };
     let sides = [(a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)), (r.bottom, top)];
     if sides.iter().any(|(lo, hi)| !lo.is_finite() || !hi.is_finite()) {
         return None;
