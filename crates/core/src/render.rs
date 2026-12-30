@@ -4573,7 +4573,7 @@ pub fn section_picture_of_cancellable(
 }
 
 /// The most pixels a picture made in parts has: more than the whole of the largest custom paper, 6,096 px square.
-const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
+pub const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
 /// How far, px, a part of a picture is drawn past its own pixels, so the edges at a seam are drawn as in one picture.
 const SEAM: u32 = 8;
 
@@ -4616,6 +4616,33 @@ fn picture_parts(view: View) -> Option<Vec<PicturePart>> {
         }
     }
     Some(parts)
+}
+
+/// Render a live section at full pixel density. Each callback draws an untinted
+/// tile with a halo for hidden-line detection. Only complete frames are returned.
+pub fn tiled_section(pixels: View, mut draw: impl FnMut(View) -> Option<Image>) -> Option<Image> {
+    let parts = picture_parts(pixels)?;
+    if parts.len() == 1 {
+        return draw(pixels);
+    }
+    let mut whole = Image::blank(pixels.width, pixels.height);
+    let mut edges = vec![false; pixels.width as usize * pixels.height as usize];
+    for part in parts {
+        let tile = draw(part.view)?;
+        if (tile.width, tile.height) != (part.view.width, part.view.height) {
+            return None;
+        }
+        whole.put(&tile, part.from, part.at, part.size);
+        let src = tile.section_edges()?;
+        let n = part.size.0 as usize;
+        for row in 0..part.size.1 {
+            let a = ((part.from.1 + row) * tile.width + part.from.0) as usize;
+            let b = ((part.at.1 + row) * pixels.width + part.at.0) as usize;
+            edges[b..b + n].copy_from_slice(&src[a..a + n]);
+        }
+    }
+    whole.set_section_edges(edges);
+    Some(whole)
 }
 
 /// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
