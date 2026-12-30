@@ -76,7 +76,7 @@ fn a_system_lays_beams_of_its_types_beam_type() {
     );
     assert_eq!(made["generated"]["created"], 3, "{made}");
     let sys = id(&made);
-    // The first and the last lie half their width inside the contour, and one every metre from the first.
+    // The interior axes are one metre apart, measured from the contour.
     assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
     let level = s.model.guid(s.model.levels()[1].0);
     for (beam, r) in laid(&s, sys) {
