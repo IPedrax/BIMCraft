@@ -70,6 +70,48 @@ fn its_annotation_is_in_its_coordinates_and_draws() {
 }
 
 #[test]
+fn it_draws_in_the_annotations_pens_at_any_scale() {
+    use crate::pen::Pen;
+    use crate::render::{Drawing, Prim, View, drafting, drafting_at, sketch};
+
+    let mut s = Session::new();
+    run(&mut s, "line_style", json!({"name": "Outline", "pen": 4}));
+    let view = id_of(&run(&mut s, "drafting_view", json!({"scale": 10})));
+    let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [400, 0], "style": "Outline"})));
+    let square = json!([{"points": [[0, 100], [400, 100], [400, 300], [0, 300]], "closed": true}]);
+    let region = id_of(&run(&mut s, "filled_region", json!({"view": view, "sketch": square, "line_style": "Outline"})));
+    let width = |d: &Drawing, id: Id| {
+        let mut drawn = d.prims.iter().zip(&d.owners);
+        drawn
+            .find_map(|(p, owner)| if let (Prim::Line { width, .. }, true) = (p, *owner == Some(id)) { Some(*width) } else { None })
+            .unwrap()
+    };
+    let check = |s: &Session, scale: f64| {
+        let m = &s.model;
+        let mm = m.line_weights().at(scale).mm(Pen(4), true);
+        assert_ne!(mm, m.line_weights().at(scale).mm(Pen(4), false), "the model's pen is another width at 1 : {scale}");
+        let window = View { angle: 0.0, scale: 0.5, cx: 200.0, cy: 100.0, width: 800, height: 600 };
+        let paper = View { scale: crate::sheet::DENSITY / scale, ..window };
+        for id in [line, region] {
+            let drawn = sketch(m, window, id, m.elements.get(id).unwrap());
+            for (what, got, want) in [
+                ("in the window", width(&drafting(m, view, window), id), mm * scale * window.scale),
+                ("being drawn", width(&drawn, id), mm * scale * window.scale),
+                ("on a sheet", width(&drafting_at(m, view, paper, 1.0), id), mm * crate::sheet::DENSITY),
+            ] {
+                assert!((f64::from(got) - want).abs() < 1e-4, "{id} {what} at 1 : {scale}: {got}, not {want}");
+            }
+        }
+    };
+    check(&s, 10.0);
+    run(&mut s, "drafting_view", json!({"id": view, "scale": 25}));
+    check(&s, 25.0);
+    // The project's own annotation pens.
+    run(&mut s, "line_weights", json!({"annotation": vec![0.5; 16]}));
+    check(&s, 25.0);
+}
+
+#[test]
 fn a_drafting_view_goes_on_a_sheet_and_prints() {
     let mut s = Session::new();
     let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
