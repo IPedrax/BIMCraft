@@ -1213,3 +1213,27 @@ fn a_schedules_filter_reads_a_capacity_in_the_projects_units() {
         assert_eq!(threshold(&h), json!(watts), "{typed}");
     }
 }
+
+/// Feet and small inches are a length's alone: copied to every field, the rest of the format goes to a capacity without them.
+#[test]
+fn copying_a_lengths_formatting_leaves_feet_and_small_inches_off_a_capacity() {
+    let mut h = app(&format!("{BOX}\nunits {{\"length\": \"ft-in\"}}\n{FAN_COIL}"));
+    let format = json!({"feet_inches": true, "thousands": true});
+    let make =
+        json!({"category": "component", "name": "Units", "fields": [{"name": "Elevation from Level", "format": format}, "Capacity"]});
+    assert!(h.state_mut().run("schedule", make).is_some());
+    let id = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.get_by_label("Edit Fields").click();
+    h.run();
+    h.get_all_by_role_and_label(Role::Button, "Formatting").last().unwrap().click();
+    h.run();
+    h.get_all_by_role_and_label(Role::Button, "Elevation from Level").last().unwrap().click();
+    h.run();
+    h.get_by_label("Copy formatting to all fields").click_accesskit();
+    h.run();
+    let Some(Element::Schedule(sc)) = h.state().session.model.elements.get(id) else { panic!("schedule {id} is gone") };
+    let formats: Vec<_> = sc.fields.iter().map(|f| f.format.as_ref().map(|f| (f.feet_inches, f.thousands))).collect();
+    assert_eq!(formats, [Some((Some(true), Some(true))), Some((None, Some(true)))]);
+}

@@ -10260,6 +10260,7 @@ impl BimApp {
                                         kind_of(&fields, &f.name).numeric()
                                     };
                                     let numeric: Vec<bool> = fields.iter().map(numeric_of).collect();
+                                    let lengths: Vec<bool> = fields.iter().map(|f| kind_of(&fields, &f.name) == schedule::Kind::Length).collect();
                                     let src_numeric = numeric.get(picked).copied().unwrap_or(false);
                                     for (j, f) in fields.iter_mut().enumerate() {
                                         if j == picked {
@@ -10285,8 +10286,16 @@ impl BimApp {
                                         f.prefix = src.prefix.clone();
                                         f.suffix = src.suffix.clone();
                                         if src_numeric && numeric.get(j).copied().unwrap_or(false) {
-                                            f.format = src.format.clone();
-                                            f.total_format = src.total_format.clone();
+                                            // Feet and small inches are a length's alone: the core refuses them of another kind.
+                                            let shared = |fmt: &Option<schedule::FieldFormat>| {
+                                                let mut fmt = fmt.clone()?;
+                                                if !lengths.get(j).copied().unwrap_or(false) {
+                                                    fmt.feet_inches = None;
+                                                }
+                                                (!fmt.is_empty()).then_some(fmt)
+                                            };
+                                            f.format = shared(&src.format);
+                                            f.total_format = shared(&src.total_format);
                                         }
                                     }
                                     change = Some(json!({"fields": fields}));

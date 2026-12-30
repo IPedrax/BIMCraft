@@ -322,6 +322,19 @@ pub fn one_of_its_choices(m: &Model, id: Id, name: &str) -> bool {
     }
 }
 
+/// `text` without the commas that group its thousands, as a field that shows them writes a number (`1,200 m³/h`); none when its
+/// commas group nothing, as a decimal comma's (`600,5`).
+fn ungrouped(text: &str) -> Option<String> {
+    let text = text.trim();
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let end = digits.find(|c: char| !c.is_ascii_digit() && c != ',').unwrap_or(digits.len());
+    let mut parts = digits.get(..end)?.split(',');
+    let first = parts.next()?;
+    let rest: Vec<&str> = parts.collect();
+    let groups = (1..=3).contains(&first.len()) && !first.starts_with('0') && !rest.is_empty() && rest.iter().all(|p| p.len() == 3);
+    groups.then(|| text.replace(',', ""))
+}
+
 /// What is typed in a cell holding `kind`, as the model keeps it: a length in mm, an area in m², a yes or no. A text typed as a
 /// length is read in the project's units; null and an empty text are no value.
 pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
@@ -607,7 +620,9 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                     Some(given) if kind == Kind::Image => given.as_ref().map_err(String::clone)?,
                     _ => value,
                 };
-                let mut value = typed(m, kind, value)?;
+                let grouped = sc.fields.iter().any(|f| f.name == field && f.format.as_ref().is_some_and(|f| f.thousands == Some(true)));
+                let plain = value.as_str().filter(|_| grouped && kind.numeric()).and_then(ungrouped).map(Value::String);
+                let mut value = typed(m, kind, plain.as_ref().unwrap_or(value))?;
                 // A phase is one of the project's, a level one of its levels: said here, for the reason to be plain.
                 if at == Kept::Own("type") && value.is_null() {
                     return Err("it needs a type".into());

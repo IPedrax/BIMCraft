@@ -188,3 +188,28 @@ pub(crate) fn sweep_payloads() -> Vec<(&'static str, Value)> {
         family("airflow", json!(600)),
     ]
 }
+
+/// A field that shows 1,200 reads it back as 1200, as a cell copied and pasted has it; without grouped thousands, and where a
+/// comma groups nothing, it is a decimal comma.
+#[test]
+fn a_cell_reads_back_the_grouped_thousands_its_field_shows() {
+    let mut s = Session::new();
+    unit(&mut s);
+    let a = id(&run(&mut s, "component", json!({"family": "Fan Coil", "at": [0, 0]})));
+    let field = |name: &str, thousands: bool| json!({"name": name, "format": {"thousands": thousands}});
+    for (name, thousands) in [("Grouped", true), ("Plain", false)] {
+        run(&mut s, "schedule", json!({"category": "component", "name": name, "fields": [field("Airflow", thousands)]}));
+    }
+    for (schedule, typed, kept) in [
+        ("Grouped", "1,200 m³/h", 1200.0),
+        ("Grouped", "1,234,567", 1_234_567.0),
+        ("Grouped", "600,5 m³/h", 600.5),
+        ("Grouped", "0,125", 0.125),
+        ("Plain", "1,200 m³/h", 1.2),
+    ] {
+        let set = json!([{"id": a, "field": "Airflow", "value": typed}]);
+        let out = run(&mut s, "schedule_edit", json!({"schedule": schedule, "set": set}));
+        let t = run(&mut s, "schedule", json!({"category": "component", "fields": ["Airflow"]}));
+        assert_eq!(t["rows"], json!([[kept]]), "{schedule}: {typed}: {out}");
+    }
+}
