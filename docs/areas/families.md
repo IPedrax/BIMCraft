@@ -2122,7 +2122,7 @@ own paint, `all` or its family's) shows its material's surface pattern where it 
   material its face is painted (`Tri::paint`, one more than the material's place in the library; 0, none), set with its colour
   from the same per-face skins (`view3d::component_skins`), so the frontmost triangle says it itself, and copies, cuts and the
   scene's updates keep it with the triangle. It lies in what was `Tri`'s padding (a triangle is still 128 bytes), and the
-  card's mesh doesn't read it. A material's built-in surface hatch (no fill pattern) shows in plans only.
+  card's mesh doesn't read it. A ready-made surface pattern of lines shows there as a fill pattern does.
 - *Known limit*: a face sloped more than a degree from the view's (a roof-like top, a chamfer) shows no pattern in a plan; a 3D view's surfaces show the material's texture, not its pattern.
 
 Tests: `component_paint_tests.rs`, `component_paint_plan_tests.rs`, `tests/component_paint.rs`.

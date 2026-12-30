@@ -176,6 +176,29 @@ impl FillPattern {
     }
 }
 
+/// The lines of ready-made pattern `p`, as a plan hatches them on a surface: a model pattern, its courses and tiles their size in the
+/// building. None of one that isn't lines that repeat: a solid one, concrete's dots, insulation's zigzag.
+pub fn ready_made(p: crate::model::Pattern) -> Option<&'static FillPattern> {
+    use crate::model::Pattern;
+    static LINES: std::sync::LazyLock<BTreeMap<Pattern, FillPattern>> = std::sync::LazyLock::new(|| {
+        let (s, gap) = (HatchLine::simple, crate::render::MODULE);
+        // Joints two and a half courses apart, half that along from one course to the next.
+        let joints = HatchLine { shift: gap, dashes: vec![gap, -gap], ..s(90.0, gap * 1.25) };
+        [
+            (Pattern::Diagonal, vec![s(45.0, gap)]),
+            (Pattern::Crosshatch, vec![s(45.0, gap * 1.4), s(-45.0, gap * 1.4)]),
+            (Pattern::Horizontal, vec![s(0.0, gap)]),
+            (Pattern::Vertical, vec![s(90.0, gap)]),
+            (Pattern::Grid, vec![s(0.0, gap * 2.0), s(90.0, gap * 2.0)]),
+            (Pattern::Brick, vec![s(0.0, gap), joints]),
+        ]
+        .into_iter()
+        .map(|(p, lines)| (p, FillPattern { target: Target::Model, lines, drawn: None }))
+        .collect()
+    });
+    LINES.get(&p)
+}
+
 /// How short a dot draws, in the pattern's lengths.
 const DOT: f64 = 0.15;
 

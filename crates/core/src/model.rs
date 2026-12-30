@@ -1721,6 +1721,22 @@ impl Pattern {
         Pattern::Concrete,
         Pattern::Insulation,
     ];
+
+    /// What a command and a file call it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Pattern::None => "none",
+            Pattern::Solid => "solid",
+            Pattern::Diagonal => "diagonal",
+            Pattern::Crosshatch => "crosshatch",
+            Pattern::Horizontal => "horizontal",
+            Pattern::Vertical => "vertical",
+            Pattern::Grid => "grid",
+            Pattern::Brick => "brick",
+            Pattern::Concrete => "concrete",
+            Pattern::Insulation => "insulation",
+        }
+    }
 }
 
 /// The `anchor` a wall composition snapshot briefly carried while this was a draft: what

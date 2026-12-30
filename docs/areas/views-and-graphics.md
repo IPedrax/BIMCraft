@@ -1211,8 +1211,10 @@ through it. They are picked in a ceiling plan alone, as a floor plan draws none.
 
 Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
 its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
-component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
-built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+component's painted faces. The material's surface, or its background, must have a pattern of lines (`surfaces::of_lines`): one of the
+project's fill patterns, or a ready-made one (`Material::surface`: brick, a grid), whose lines `fills::ready_made` says as a model fill
+pattern, the ones a plan hatches. A solid one, concrete's dots, insulation's zigzag and an image fill show in plans only, and the Materials
+window warns of it (`render::pattern_shows_in_section`). Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
 fascias, framing members, curtain walls and curved faces but an upright curved wall's sides show none, nor a wall some of whose layers the view hides.
 
 - **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
