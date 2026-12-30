@@ -6442,7 +6442,7 @@ macro_rules! visit_refs {
 
 /// A framing system's type: its kind, the rule it starts from, and the section of each role's members, so switching an
 /// existing system to another type changes what it is configured to build without moving its contour. It lays beams of one of
-/// the project's beam types (`beam_type`, at its `start`, its `end` and every `spacing` between them, by its `layout` and
+/// the project's beam types (`beam_type`, every `spacing` strictly between `start` and `end`, by its `layout` and
 /// `direction`: [`crate::framing::beams`]), or it follows a Framing Rule (`framing_type`: studs, plates, headers); never both.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -6470,7 +6470,7 @@ pub struct FramingSystemType {
     /// Where the spacing of its beams is measured from; none, their first edge.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::framing::Layout>,
-    /// How far in from the edges of a system's contour the axes of its first and its last beam lie; none, just inside.
+    /// Distances from the contour to the two layout limits. Both default to zero and neither receives a beam.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6793,7 +6793,7 @@ pub struct FramingRule {
     /// Where the spacing of its beams is measured from, where it isn't as its type says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::framing::Layout>,
-    /// How far in from its contour's edges the axes of its first and its last beam lie, where it isn't as its type says.
+    /// Distances from the contour to the layout limits where these differ from the type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]

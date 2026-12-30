@@ -42,7 +42,7 @@ fn error(h: &Harness<BimApp>) -> String {
 #[test]
 fn a_system_types_beam_type_and_spacing_change_every_system_of_it_in_a_step() {
     let (mut h, id) = selected(SYSTEM);
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1020, 2020, 3020, 3980]));
+    assert_eq!(laid(&h, id), rows("Joist", &[1000, 2000, 3000]));
     let steps = h.state().session.history().len();
     press(&mut h, "Edit Type");
     // What a system of beams has, and nothing of a wall's.
@@ -59,27 +59,27 @@ fn a_system_types_beam_type_and_spacing_change_every_system_of_it_in_a_step() {
     type_in_dialog(&mut h, "Spacing", "1500");
     press(&mut h, "OK");
     assert!(h.state().type_dialog.is_none(), "{}", error(&h));
-    // 80 wide: the first at 40 and the last at 3960, 3920 apart; two between them, centred.
-    assert_eq!(laid(&h, id), rows("Wide", &[40, 500, 2000, 3500, 3960]), "{}", h.state().status.text);
+    // Three axes at 1500 mm centres leave 500 mm clear to the limits on each side.
+    assert_eq!(laid(&h, id), rows("Wide", &[500, 2000, 3500]), "{}", h.state().status.text);
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1020, 2020, 3020, 3980]));
+    assert_eq!(laid(&h, id), rows("Joist", &[1000, 2000, 3000]));
 }
 
 #[test]
-fn a_system_types_first_and_last_beams_lie_where_it_says_and_blank_is_just_inside() {
+fn a_system_types_offsets_set_the_limits_and_blank_uses_the_contour() {
     let (mut h, id) = selected(SYSTEM);
     press(&mut h, "Edit Type");
     type_in_dialog(&mut h, "Start Offset", "500");
     type_in_dialog(&mut h, "End Offset", "0");
     press(&mut h, "OK");
-    assert_eq!(laid(&h, id), rows("Joist", &[500, 1500, 2500, 3500, 4000]), "{}", error(&h));
+    assert_eq!(laid(&h, id), rows("Joist", &[1500, 2500, 3500]), "{}", error(&h));
     press(&mut h, "Edit Type");
     type_in_dialog(&mut h, "Start Offset", "");
     type_in_dialog(&mut h, "End Offset", "");
     press(&mut h, "OK");
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1020, 2020, 3020, 3980]), "{}", error(&h));
+    assert_eq!(laid(&h, id), rows("Joist", &[1000, 2000, 3000]), "{}", error(&h));
 }
 
 #[test]
@@ -89,13 +89,13 @@ fn a_beam_of_a_system_is_deleted_by_hand_and_another_spacing_brings_them_all_bac
     h.state_mut().selection = vec![beam];
     h.run();
     key(&mut h, Key::Delete);
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1020, 3020, 3980]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Joist", &[1000, 2000]), "{}", h.state().status.text);
     h.state_mut().selection = vec![id];
     h.run();
     type_role(&mut h, Role::TextInput, "Offset", "-100");
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1020, 3020, 3980]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Joist", &[1000, 2000]), "{}", h.state().status.text);
     type_role(&mut h, Role::TextInput, "Spacing", "1500");
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1520, 3020, 3980]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Joist", &[1500, 3000]), "{}", h.state().status.text);
 }
 
 #[test]
@@ -111,7 +111,7 @@ floor {"level": "Level 2", "boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 400
     press(&mut h, "OK");
     let system = ids(&h, "framingsystem");
     assert_eq!(system.len(), 1, "{}", h.state().status.text);
-    assert_eq!(laid(&h, system[0]), rows("Joist", &[20, 1020, 2020, 3020, 3980]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, system[0]), rows("Joist", &[1000, 2000, 3000]), "{}", h.state().status.text);
     assert_eq!(field(&h, system[0], "host"), json!(ids(&h, "floor")[0]));
     assert_eq!(h.state().selection, system, "the new system is ready for Edit Type");
 }
@@ -162,7 +162,7 @@ fn a_system_types_beam_type_is_edited_from_it_and_a_copy_made_there_is_the_one_i
     assert_eq!(over(&h), Some(("framingsystem", false)), "{}", error(&h));
     assert_eq!(h.state().type_dialog.as_ref().and_then(|d| d.system.as_ref()).map(|s| s.beam_type()), Some("Deep"));
     press(&mut h, "OK");
-    assert_eq!(laid(&h, id), rows("Deep", &[20, 2020, 3980]), "{}", error(&h));
+    assert_eq!(laid(&h, id), rows("Deep", &[2000]), "{}", error(&h));
     assert_eq!(h.state().session.model.types.runs["beam"]["Deep"].depth, 400.0);
 }
 
@@ -185,7 +185,7 @@ fn a_system_type_says_what_its_rows_cannot_take_and_changes_nothing() {
     type_in_dialog(&mut h, "Angle", "90");
     press(&mut h, "OK");
     assert_eq!(h.state().session.model.types.framing_system["Joists"].direction.as_deref(), Some("y"), "{}", error(&h));
-    assert_eq!(laid(&h, id).len(), 7);
+    assert_eq!(laid(&h, id).len(), 5);
 }
 
 #[test]
@@ -201,7 +201,7 @@ framing_system {"kind": "manual", "type": "Ruled", "outline": [[0, 0], [6000, 0]
     choose_in_dialog(&mut h, "Made Of", "Beams");
     choose_in_dialog(&mut h, "Beam Type", "Joist");
     press(&mut h, "OK");
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1220, 2420, 3620, 3980]), "{}", error(&h));
+    assert_eq!(laid(&h, id), rows("Joist", &[1200, 2400, 3600]), "{}", error(&h));
     assert!(ids(&h, "structuralframing").is_empty());
 }
 
@@ -219,13 +219,13 @@ type {"category": "framingsystem", "name": "Ruled", "framing_type": "Studs"}"#);
 fn a_systems_own_settings_are_its_properties_and_blank_is_by_type() {
     let (mut h, id) = selected(SYSTEM);
     type_role(&mut h, Role::TextInput, "Spacing", "2000");
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 2020, 3980]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Joist", &[2000]), "{}", h.state().status.text);
     choose(&mut h, "Beam Type", "Wide");
-    assert_eq!(laid(&h, id), rows("Wide", &[40, 2040, 3960]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Wide", &[2000]), "{}", h.state().status.text);
     type_role(&mut h, Role::TextInput, "Start Offset", "500");
-    assert_eq!(laid(&h, id), rows("Wide", &[500, 2500, 3960]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Wide", &[2500]), "{}", h.state().status.text);
     type_role(&mut h, Role::TextInput, "End Offset", "500");
-    assert_eq!(laid(&h, id), rows("Wide", &[500, 2500, 3500]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Wide", &[2500]), "{}", h.state().status.text);
     type_role(&mut h, Role::TextInput, "Offset", "-100");
     let beam = ids(&h, "beam")[0];
     assert_eq!(field(&h, beam, "offset"), json!(-100.0));
@@ -234,7 +234,7 @@ fn a_systems_own_settings_are_its_properties_and_blank_is_by_type() {
     type_role(&mut h, Role::TextInput, "Spacing", "");
     type_role(&mut h, Role::TextInput, "Start Offset", "");
     type_role(&mut h, Role::TextInput, "End Offset", "");
-    assert_eq!(laid(&h, id), rows("Joist", &[20, 1020, 2020, 3020, 3980]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Joist", &[1000, 2000, 3000]), "{}", h.state().status.text);
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn a_new_systems_beams_lie_at_the_level_of_the_plan_it_is_drawn_in() {
     let system = ids(&h, "framingsystem")[0];
     assert_eq!(field(&h, system, "level"), json!(second), "{}", h.state().status.text);
     let beams = ids(&h, "beam");
-    assert!(beams.len() > 4 && beams.iter().all(|b| field(&h, *b, "level") == json!(second)));
+    assert!(beams.len() == 3 && beams.iter().all(|b| field(&h, *b, "level") == json!(second)));
     assert!(h.state().status.text.contains(&format!("{} members", beams.len())), "{}", h.state().status.text);
 }
 
@@ -278,14 +278,14 @@ fn the_framing_system_dialog_of_a_system_of_beams_is_about_its_beams() {
     press(&mut h, "Framing System");
     assert!(h.query_all_by_label("Header Height").next().is_none(), "nothing of a wall's");
     choose_in_dialog(&mut h, "Beam Type", "Wide");
-    type_in_dialog(&mut h, "Spacing", "2000");
+    type_in_dialog(&mut h, "Spacing", "1500");
     press(&mut h, "OK");
-    assert_eq!(laid(&h, id), rows("Wide", &[40, 2040, 3960]), "{}", h.state().status.text);
+    assert_eq!(laid(&h, id), rows("Wide", &[1500, 3000]), "{}", h.state().status.text);
     // OK selects the system and shows its Modify tab. Members is on the Structure ribbon.
     assert_eq!(h.state().selection, vec![id]);
     press(&mut h, "Structure");
     press(&mut h, "Members");
-    assert!(h.query_by_label("Beams (3)").is_some(), "its beams, listed");
+    assert!(h.query_by_label("Beams (2)").is_some(), "its beams, listed");
 }
 
 #[test]
