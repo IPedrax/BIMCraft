@@ -24,6 +24,8 @@ use crate::schedule;
 mod category_tests;
 #[cfg(test)]
 mod fill_tests;
+#[cfg(test)]
+mod hidden_line_tests;
 
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
@@ -631,6 +633,9 @@ pub struct Style {
     /// In plans, suppress this style's interior paint; false explicitly restores it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_fill: Option<bool>,
+    /// In plans, a projection's: draw dashed, over what the view cuts, the lines the cut hides; false explicitly leaves them hidden.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden_lines: Option<bool>,
 }
 
 impl Style {
@@ -648,6 +653,7 @@ impl Style {
             foreground: self.foreground.clone().or_else(|| base.foreground.clone()),
             background: self.background.clone().or_else(|| base.background.clone()),
             no_fill: self.no_fill.or(base.no_fill),
+            hidden_lines: self.hidden_lines.or(base.hidden_lines),
         }
     }
 
@@ -800,6 +806,9 @@ impl Override {
     pub(crate) fn check(&self, who: &str) -> Result<(), String> {
         self.projection.check(&format!("{who} projection"))?;
         self.cut.check(&format!("{who} cut"))?;
+        if self.cut.hidden_lines.is_some() {
+            return Err(format!("{who} cut: `hidden_lines` goes in `projection`: it is what lies below the cut plane that a cut hides"));
+        }
         if self.transparency > 100 {
             return Err(format!("{who}: transparency is a percent, 0 to 100, not {}", self.transparency));
         }
@@ -1898,6 +1907,12 @@ impl Look {
     /// Whether a plan draws only the outline of this cut or projected surface.
     pub(crate) fn no_fill(&self, id: Id, cut: bool) -> bool {
         self.paint.get(&id).and_then(|o| if cut { o.cut.no_fill } else { o.projection.no_fill }) == Some(true)
+    }
+
+    /// Whether a plan draws dashed, over what it cuts, the lines of element `id` (in subcategory `sub`) that the cut hides.
+    pub(crate) fn hidden_lines(&self, id: Id, sub: Option<&'static str>) -> bool {
+        let of_sub = sub.and_then(|s| self.sub_paint.get(&(id, s)));
+        of_sub.or_else(|| self.paint.get(&id)).and_then(|o| o.projection.hidden_lines) == Some(true)
     }
 
     /// The resolved fill layers for the renderer, after category, filter and element precedence.

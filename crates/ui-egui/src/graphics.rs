@@ -1184,7 +1184,7 @@ fn paint_cell(ui: &Ui, p: &Painter, r: Rect, cell: Cell, o: &Override, ink: Colo
     let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
     match cell {
         Cell::ProjectionLines | Cell::CutLines => {
-            if style.color.is_none() && style.weight.is_none() && style.dash.is_none() {
+            if style.color.is_none() && style.weight.is_none() && style.dash.is_none() && style.hidden_lines.is_none() {
                 return;
             }
             let colour = style.color.map_or(ink, rgb);
@@ -1216,6 +1216,9 @@ fn paint_cell(ui: &Ui, p: &Painter, r: Rect, cell: Cell, o: &Override, ink: Colo
 fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
     let Some(mut e) = d.cell.take() else { return };
     let (mut ok, mut cancel) = (false, false);
+    // What a cut hides is a plan's to show, of the model: not a 3D view's, the annotation's or a family's.
+    let hidden_lines =
+        e.cell == Cell::ProjectionLines && matches!(d.tab, 0 | FILTERS_TAB | ELEMENTS_TAB) && d.family.is_none() && d.view != json!("{3D}");
     let r = Modal::new(UiId::unique("vg-cell"), t(e.cell.title()))
         .icon(crate::icons::Icon::Visibility)
         .width(if matches!(e.cell, Cell::ProjectionPatterns | Cell::CutPatterns) { 440.0 } else { 360.0 })
@@ -1226,7 +1229,12 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
                 let (section, start) = if e.cell.cut() { ("Cut", e.start.cut) } else { ("Projection", e.start.projection) };
                 let style = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
                 Grid::new("vg-cell-grid").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| match e.cell {
-                    Cell::ProjectionLines | Cell::CutLines => line_rows(ui, section, style, start),
+                    Cell::ProjectionLines | Cell::CutLines => {
+                        line_rows(ui, section, style, start);
+                        if hidden_lines {
+                            hidden_lines_row(ui, section, style);
+                        }
+                    }
                     Cell::ProjectionPatterns | Cell::CutPatterns => {
                         fill_row(ui, section, style);
                         pattern_rows(ui, section, style, model);
@@ -1254,7 +1262,7 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
                         match e.cell {
                             Cell::ProjectionLines | Cell::CutLines => {
                                 let s = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
-                                (s.color, s.weight, s.dash) = (None, None, None);
+                                (s.color, s.weight, s.dash, s.hidden_lines) = (None, None, None, None);
                             }
                             Cell::ProjectionPatterns | Cell::CutPatterns => {
                                 let s = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
@@ -1698,6 +1706,29 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
+    } else {
+        ui.label("");
+    }
+    ui.end_row();
+}
+
+/// Whether a plan shows what its cut hides of the lines below it, a grid row.
+fn hidden_lines_row(ui: &mut Ui, section: &str, s: &mut Style) {
+    let label = |shown: bool| if shown { msg!("Shown dashed") } else { msg!("Not shown") };
+    let mut on = s.hidden_lines.is_some();
+    if override_box(ui, section, msg!("Hidden lines"), &mut on) {
+        s.hidden_lines = on.then_some(true);
+    }
+    if let Some(shown) = &mut s.hidden_lines {
+        let name = format!("{}: {}", t(section), t("Hidden lines"));
+        let c = ComboBox::from_id_salt(("vg-hidden", section)).selected_text(t(label(*shown))).width(110.0).show_ui(ui, |ui| {
+            for each in [true, false] {
+                ui.selectable_value(shown, each, t(label(each)));
+            }
+        });
+        c.response
+            .on_hover_text(t("In plans: the lines of what lies below the cut plane, where what the view cuts covers them."))
+            .widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
     } else {
         ui.label("");
     }
