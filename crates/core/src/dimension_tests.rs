@@ -421,7 +421,7 @@ fn a_lower_dimension_label_keeps_the_types_gap_on_both_axes() {
         run(
             &mut s,
             "dimension_type",
-            json!({"name": "Edge size", "like": crate::dims::DIAGONAL, "font": "Arial Narrow", "text_size": 2.5,
+            json!({"name": "Edge size", "like": crate::dims::DIAGONAL, "font": crate::text::SANS, "text_size": 2.5,
                 "text_offset": 0.8, "background": "transparent", "units": "mm", "decimals": 0}),
         );
         let id = id_of(&run(
