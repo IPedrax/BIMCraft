@@ -1,0 +1,4 @@
+self-hosted-runner:
+  labels:
+    # GitHub-hosted runner label added after the actionlint version pinned in CI.
+    - windows-11-vs2026-arm
