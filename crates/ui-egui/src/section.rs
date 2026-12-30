@@ -1142,6 +1142,28 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
+        if self.tool == Tool::AlignMaterial {
+            if let Some((cam, _)) = render::section_camera(&model, id, view) {
+                let px = |at: egui::Pos2| (at.x - rect.min.x, at.y - rect.min.y);
+                // From the cut on into the view.
+                let rays = |at: egui::Pos2| {
+                    let at = (f64::from(px(at).0), f64::from(px(at).1));
+                    let (from, on) = (cam.point_at(at, 0.0), cam.point_at(at, -1.0));
+                    vec![(from, std::array::from_fn(|k| on[k] - from[k]))]
+                };
+                let screen = |q: bimcraft_core::view3d::P3| {
+                    let (x, y, _) = cam.project(q);
+                    rect.min + egui::vec2(x as f32, y as f32)
+                };
+                let under = local.and_then(|q| image_at(&self.cut, q));
+                let eyes =
+                    crate::align_material::Eyes { rays: &rays, screen: &screen, seen: &|_| crate::align_material::Seen::Only(under) };
+                self.align_material_in(ui, &response, &p, &eyes);
+            }
+            self.context_menu(&response);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
         // Paint is click after click, and each draws the picture again: a click that comes sooner waits for it.
         if !self.passive {
             let late = &mut self.cut.late;

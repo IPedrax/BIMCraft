@@ -109,8 +109,10 @@ struct Skin {
     size: vec2<f32>,
     turn: vec2<f32>,
     offset: vec2<f32>,
-    spare: vec2<f32>,
-    // The level looked up: where it starts in `texels`, its width and height (0 for no texture).
+    // The finest level: where it starts in `texels`, and its width and height, a half each.
+    finest: vec2<u32>,
+    // The level looked up: where it starts in `texels`, its width and height (0 for no texture). w: how many of the finest
+    // level's pixels a pixel covers, a float's bits.
     level: vec4<u32>,
 }
 
@@ -122,7 +124,7 @@ struct Lay {
     x: vec4<f32>,
     y: vec4<f32>,
     z: vec4<f32>,
-    // The picture turned (two rows), then moved.
+    // The picture turned (two rows), then moved (xy); z: how many times as big as it is made.
     turn: vec4<f32>,
     shift: vec4<f32>,
 }
@@ -213,11 +215,25 @@ fn laid_at(l: Lay, p: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(dot(at, l.turn.xy), dot(at, l.turn.zw)) + l.shift.xy;
 }
 
-// The texture `id` at `at`, mm across and up.
-fn skin_color(id: u32, at: vec2<f32>) -> vec3<f32> {
-    let s = skins[id];
+// The texture `id` at `at`, mm across and up, laid `scale` times as big as it is.
+fn skin_color(id: u32, at: vec2<f32>, scale: f32) -> vec3<f32> {
+    var s = skins[id];
     if s.level.y == 0u || s.level.z == 0u {
         return vec3<f32>(128.0);
+    }
+    if abs(scale - 1.0) > 0.00001 {
+        // The level as the core's `level_for` finds it, each half the one before.
+        var start = s.finest.x;
+        var w = s.finest.y & 0xffffu;
+        var h = s.finest.y >> 16u;
+        var left = u32(floor(max(log2(bitcast<f32>(s.level.w) / scale), 0.0) + 0.5));
+        while left > 0u && (w > 1u || h > 1u) {
+            start += w * h;
+            w = max(w / 2u, 1u);
+            h = max(h / 2u, 1u);
+            left -= 1u;
+        }
+        s.level = vec4<u32>(start, w, h, 0u);
     }
     let ox = at.x - s.offset.x;
     let oy = at.y - s.offset.y;
@@ -425,13 +441,13 @@ fn shaded(in: SceneOut, front: bool) -> vec3<f32> {
     var c = in.base;
     if (in.tex & LAID) != 0u {
         let l = lays[in.tex & ~LAID];
-        c = skin_color(u32(l.z.w), laid_at(l, in.laid));
+        c = skin_color(u32(l.z.w), laid_at(l, in.laid), l.shift.z);
     } else if in.tex != 0u {
         var frame = vec4<f32>(0.0);
         if in.ids.y != 0u {
             frame = owners[in.ids.y - 1u].frame;
         }
-        c = skin_color(in.tex, flat_at(in.world, in.face, frame));
+        c = skin_color(in.tex, flat_at(in.world, in.face, frame), 1.0);
     }
     return floor(c * select(in.light.y, in.light.x, front) + vec3<f32>(0.5));
 }

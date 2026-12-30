@@ -86,7 +86,31 @@ Nobody says how a texture is mapped: the 3D view tells it from the surface. A fl
   turns, and copies of a round component share their shape's.
 - Known limits: a toposolid's top keeps the plan's axes; a stretched copy (a run's tube) with a texture is drawn of its own triangles.
 
-Tests: `view3d/lay_tests.rs`; `the_card_rolls_a_picture_round_a_curved_surface_as_the_processor_does`.
+### Align Material
+
+One face can be told otherwise: where its picture and its surface pattern start, how far they are turned and how many times as big
+they are. The two share it, so bricks lined up in an elevation are lined up in the 3D view. `align_material` `{id, at, normal?,
+origin?, angle?, scale?}` tells a face, `reset: true` puts it back. In the window it is **Align Material** in the right click menu of
+what is selected (`ui-egui/src/align_material.rs`), in plans, ceiling plans, sections, elevations and the 3D view: the face under the
+cursor lights and a click takes it; then its point is dragged to where the material starts (a corner of the face draws it in, Alt
+lets it by), and the end of the line from it turns the material (Shift by 15°) and, dragged longer or shorter, scales it. The Options
+Bar takes both as numbers, and Reset. Finish (Enter) keeps it all as one undo step, Cancel (Esc) puts the face back.
+
+To run a straight wall's bricks on round a curved one, start both faces at the corner they share.
+
+- **Where it is kept** (`view3d/face_align.rs`): where a face's surface pattern always kept it, plus a scale: a wall's sides and a
+  pitched roof's slopes in `surface_patterns` (`scale`), the top of a floor, a ceiling and a toposolid in `pattern_origin`,
+  `pattern_angle` and `pattern_scale`. So Align, Rotate, Move and the padlock of patterns work on it too, and what they do shows in
+  the 3D view. Any other face (a wall's end, a column's side, a slab's edge, a face of a component) is an entry of the element's
+  `params` under `Material Alignment`: a point of the face, its normal, the start, the angle and the scale, in the element's own axes,
+  so it moves, turns and copies with the element. The entry finds its face again by that point and normal: the nearest face that looks
+  the same way. An element keeps 256 of them at most.
+- **What it costs.** A face told nothing is laid as above, and nobody asks it anything: an element is looked at once (`told`) when its
+  triangles are made, and only the faces it names are laid otherwise (`compose`), in the same `Span::laid`. An edit makes that one
+  element again.
+- **A picture at another size** looks up in the level of its pixels that suits the size it is drawn at (`Lay::scale`), in both painters.
+
+Tests: `view3d/face_align_tests.rs`, `ui-egui/src/tests/align_material.rs`; for the lays, `view3d/lay_tests.rs`; `the_card_rolls_a_picture_round_a_curved_surface_as_the_processor_does`.
 
 ## Physical properties
 

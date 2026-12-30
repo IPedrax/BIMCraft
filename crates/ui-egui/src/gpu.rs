@@ -4311,6 +4311,41 @@ mod tests {
         assert!(wrong * 200 < card.len() / 4, "{wrong} pixels of the patched picture differ");
     }
 
+    /// Faces told where their picture starts, how far it is turned and how big it is (Align Material), flat and round, of an
+    /// element of its own triangles and of one of many copies: the card draws them as the processor does, each at the level of the
+    /// picture's pixels its size asks for, close up and from afar.
+    #[test]
+    fn the_card_draws_an_aligned_face_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = Session::new();
+        s.script(
+            r##"type {"category": "wall", "name": "Brick wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}]}
+               type {"category": "floor", "name": "Brick floor", "layers": [{"material": "Brick", "thickness": 200}]}
+               @a = wall {"points": [[0, 0], [4000, 0]], "type": "Brick wall", "height": 3000}
+               @b = wall {"points": [[4000, 0], [7000, 3000]], "arc": 90, "type": "Brick wall", "height": 3000}
+               @f = floor {"boundary": [[0, -6000], [7000, -6000], [7000, -1500], [0, -1500]], "type": "Brick floor"}
+               family {"name": "Crate", "category": "generic", "types": {"A": {}}, "forms": [{"profile": [[-500, -400], [500, -400], [500, 400], [-500, 400]], "from": 0, "to": 1000, "material": "Brick"}]}
+               @c = component {"family": "Crate", "at": [9000, -2000], "angle": 20}
+               component {"family": "Crate", "at": [11000, -2000], "angle": 20}
+               component {"family": "Crate", "at": [13000, -2000]}
+               align_material {"id": "@a.ids.0", "at": [2000, -50, 1500], "normal": [0, -1, 0], "origin": [4000, -50, 0], "angle": 30, "scale": 4}
+               align_material {"id": "@b.ids.0", "at": [4000, -50, 1500], "normal": [0, -1, 0], "origin": [4000, -50, 0], "scale": 0.3}
+               align_material {"id": "@f.id", "at": [3000, -3000, 0], "normal": [0, 0, 1], "origin": [1234, -3000, 0], "angle": 45, "scale": 2.5}
+               align_material {"id": "@c.id", "at": [9137, -2376, 500], "normal": [0.34, -0.94, 0], "angle": 90, "scale": 0.5}"##,
+        )
+        .unwrap();
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let whole = Scene::new(&s.model).fit_in(AZIMUTH, ELEVATION, 640, 480, &Look::of_3d(&s.model));
+        for target in [[3500.0, -50.0, 1500.0], [3000.0, -3000.0, 0.0], [9137.0, -2376.0, 500.0]] {
+            for scale in [0.2, 0.02] {
+                draws_through(&mut gpu, &s, &[], Camera { target, scale, ..whole });
+            }
+        }
+    }
+
     /// The work plane through the box's walls (half way up them, and on Level 1, where a floor's top is) and a patch of it:
     /// the card lays them where the processor does, hidden where a wall stands in front of them and seen on the floor they
     /// lie on, from afar and from among the walls. `BIMCRAFT_P1_DUMP` (a folder) keeps the card's pictures.

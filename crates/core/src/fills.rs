@@ -179,6 +179,53 @@ impl FillPattern {
 /// How short a dot draws, in the pattern's lengths.
 const DOT: f64 = 0.15;
 
+/// How many times as big as it is made a pattern, and the picture that shares its start, is drawn on a face: 1 where nobody says.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Scale(pub f64);
+
+impl Default for Scale {
+    fn default() -> Scale {
+        Scale(1.0)
+    }
+}
+
+impl Scale {
+    pub const LEAST: f64 = 0.01;
+    pub const MOST: f64 = 100.0;
+
+    pub fn is_one(&self) -> bool {
+        self.0 == 1.0
+    }
+
+    pub(crate) fn check(self, who: &str, what: &str) -> Result<(), String> {
+        if (Scale::LEAST..=Scale::MOST).contains(&self.0) {
+            return Ok(());
+        }
+        Err(format!("{who}: `{what}` is how many times as big its patterns are, between {} and {}", Scale::LEAST, Scale::MOST))
+    }
+}
+
+/// Where a pattern starts on what it fills, how far it is turned there (degrees counter-clockwise) and how many times as big it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub at: P2,
+    pub angle: f64,
+    pub scale: f64,
+}
+
+impl From<(P2, f64)> for Placed {
+    fn from((at, angle): (P2, f64)) -> Placed {
+        Placed { at, angle, scale: 1.0 }
+    }
+}
+
+impl From<(P2, f64, Scale)> for Placed {
+    fn from((at, angle, Scale(scale)): (P2, f64, Scale)) -> Placed {
+        Placed { at, angle, scale }
+    }
+}
+
 /// As [`strokes`], the pattern started at `origin` and turned `angle` degrees counter-clockwise.
 pub fn strokes_placed(
     p: &FillPattern,

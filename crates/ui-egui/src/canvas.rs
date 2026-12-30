@@ -5166,6 +5166,18 @@ impl BimApp {
             }
         }
         self.paint_dormer_cut(&p, &|q| pos(rect.min, view.px(P2(q[0], q[1]))));
+        if self.tool == Tool::AlignMaterial {
+            // Straight down from the cut, then from over it all; up from the cut in a ceiling plan.
+            let (up, range) = (matches!(self.sheet, Sheet::Ceiling(_)), model.plan_range(key));
+            let rays = |at: Pos2| {
+                let q = view.mm((at.x - rect.min.x, at.y - rect.min.y));
+                let from = |z: f64, way: f64| ([q.0, q.1, z], [0.0, 0.0, way]);
+                if up { vec![from(range.cut, 1.0)] } else { vec![from(range.cut, -1.0), from(range.cut.max(range.top) + 1e6, -1.0)] }
+            };
+            let screen = |q: bimcraft_core::view3d::P3| pos(rect.min, view.px(P2(q[0], q[1])));
+            let eyes = crate::align_material::Eyes { rays: &rays, screen: &screen, seen: &|_| crate::align_material::Seen::Any };
+            self.align_material_in(ui, &response, &p, &eyes);
+        }
         p.extend(crop);
         p.extend(callout);
         let lit: Vec<Id> = hovered.iter().chain(&self.selection).copied().collect();
@@ -6594,7 +6606,8 @@ impl BimApp {
                 }
             }
             // Paint works in the 3D view, which it opens from a plan; the plan's tool goes back to Modify.
-            Tool::Paint | Tool::Unpaint => {}
+            // `align_material.rs` takes its own clicks.
+            Tool::Paint | Tool::Unpaint | Tool::AlignMaterial => {}
             // An endpoint or a reference under the cursor joins the dimension; a click away from them places it, laid as
             // its mode says.
             Tool::Dimension(mode, refs) => {

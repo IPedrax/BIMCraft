@@ -44,7 +44,7 @@ pub(super) fn patterned(m: &Model, x: &Material) -> bool {
 /// The material element `e`'s face `face` shows: what it is painted, else its outermost layer there. None for a face that shows
 /// no pattern: an end, a slab's edge, an opening's side; one inside where the face has no material, which a view may yet give a
 /// pattern.
-pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str) -> Option<Option<&'a str>> {
+pub(crate) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str) -> Option<Option<&'a str>> {
     let layers = match e {
         Element::Wall(w) if matches!(face, "exterior" | "interior") => {
             // A curtain wall's parts and an imported shape are in materials of their own.
@@ -214,17 +214,19 @@ struct Frame {
     /// Where across is measured from.
     side: f64,
     off: f64,
-    /// How far its pattern is turned about where it starts, degrees.
+    /// How far its pattern is turned about where it starts, degrees, and how many times as big it is.
     angle: f64,
+    scale: f64,
 }
 
-/// What a wall or a roof says of the pattern on a face of it: the point in plan and the height it starts at, either or neither, and how far
-/// it is turned, degrees.
+/// What a wall or a roof says of the pattern on a face of it: the point in plan and the height it starts at, either or neither, how far
+/// it is turned, degrees, and how many times as big it is.
 #[derive(Default)]
 struct Told {
     at: Option<P2>,
     up: Option<f64>,
     angle: f64,
+    scale: crate::fills::Scale,
 }
 
 /// What wall `w` says of the pattern on its face of `tris`.
@@ -237,7 +239,12 @@ fn told(m: &Model, w: &Wall, tris: &[[P3; 3]]) -> Told {
     // Its exterior is to its left.
     let side = if along.cross(P2(n[0], n[1])) > 0.0 { Side::Exterior } else { Side::Interior };
     let is = w.surface_patterns.of(side);
-    Told { at: is.start.0.map(|a| w.start + along * a), up: is.start.1.map(|up| crate::fills::side::height(m, w, up)), angle: is.angle }
+    Told {
+        at: is.start.0.map(|a| w.start + along * a),
+        up: is.start.1.map(|up| crate::fills::side::height(m, w, up)),
+        angle: is.angle,
+        scale: is.scale,
+    }
 }
 
 /// What a roof of slopes `slopes` says of the pattern on its face of `tris`, one of their tops: where it starts on that slope and up
@@ -247,7 +254,7 @@ fn told_slope(slopes: &[crate::fills::slope::Slope], tris: &[[P3; 3]]) -> Told {
     let on = |s: &&crate::fills::slope::Slope| tri.is_some_and(|t| t.iter().all(|p| (s.top.at(P2(p[0], p[1])) - p[2]).abs() < 0.5));
     let Some(slope) = slopes.iter().find(on) else { return Told::default() };
     let [x, y, z] = slope.starts();
-    Told { at: Some(P2(x, y)), up: Some(z), angle: slope.is.angle }
+    Told { at: Some(P2(x, y)), up: Some(z), angle: slope.is.angle, scale: slope.is.scale }
 }
 
 /// The fill pattern of lines wall `id` shows on `side`, the one in front where there are two.
@@ -276,7 +283,16 @@ impl Frame {
         let zero = if roof { tris.iter().flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min) } else { 0.0 };
         let (at, zero) = (told.at.unwrap_or(P2(0.0, 0.0)), told.up.unwrap_or(zero));
         let from = dot(up, tri[0]) - (tri[0][2] - zero) / up[2];
-        let f = Frame { across, up, normal, from, side: across[0] * at.0 + across[1] * at.1, off: dot(normal, tri[0]), angle: told.angle };
+        let f = Frame {
+            across,
+            up,
+            normal,
+            from,
+            side: across[0] * at.0 + across[1] * at.1,
+            off: dot(normal, tri[0]),
+            angle: told.angle,
+            scale: told.scale.0,
+        };
         [f.from, f.side, f.off].iter().all(|v| v.is_finite()).then_some(f)
     }
 
@@ -312,6 +328,7 @@ struct Bent {
     round: Round,
     lies: P2,
     angle: f64,
+    scale: f64,
     step: f64,
     least: f64,
     back: P2,
@@ -326,8 +343,16 @@ impl Bent {
         // Its exterior is to its left.
         let side = if walls::Axis::of(w).tangent(s).cross(P2(n[0], n[1])) > 0.0 { Side::Exterior } else { Side::Interior };
         let round = Round::of(m, w, side)?;
-        let angle = w.surface_patterns.of(side).angle;
-        Some(Bent { round, lies: side::lies(m, w, side), angle, step: 0.1, least: 0.0, back: P2(back[0], back[1]) })
+        let is = w.surface_patterns.of(side);
+        Some(Bent {
+            round,
+            lies: side::lies(m, w, side),
+            angle: is.angle,
+            scale: is.scale.0,
+            step: 0.1,
+            least: 0.0,
+            back: P2(back[0], back[1]),
+        })
     }
 
     /// The part of the side that `cam` shows, rolled out: that of the triangles in the picture, and the heights that are.
@@ -572,7 +597,10 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
             let Some(p) = m.fill_patterns.get(pattern).filter(|p| !p.is_solid()) else { continue };
             let k = match p.target {
                 crate::fills::Target::Drafting => sheet::DENSITY * f64::from(d.paper) / d.view.scale,
-                crate::fills::Target::Model => 1.0,
+                crate::fills::Target::Model => match &laid {
+                    Laid::Flat(frame) => frame.scale,
+                    Laid::Round(bent) => bent.scale,
+                },
             };
             // As close as they show, foreshortened: under a pixel apart they can't be read.
             let apart = p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * d.view.scale;

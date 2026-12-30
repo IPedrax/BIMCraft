@@ -2227,6 +2227,14 @@ impl Session {
         Mark { steps: self.undo.len(), dropped: self.dropped, resets: self.resets }
     }
 
+    /// How many undo steps were made since `mark` and are still there: none in a project opened since.
+    pub fn steps_since(&self, mark: &Mark) -> usize {
+        if self.resets != mark.resets {
+            return 0;
+        }
+        self.undo.len().saturating_sub(mark.steps.saturating_sub(self.dropped - mark.dropped))
+    }
+
     /// The undo steps made since `mark`, as one named `label`: a run of commands that came one at a time (a PyAddin's,
     /// a frame at a time in the window) and is taken back as one. Fewer than two, or a project replaced since, is left.
     pub fn squash(&mut self, mark: &Mark, label: &'static str) {

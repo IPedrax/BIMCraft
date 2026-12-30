@@ -372,7 +372,7 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "materials",
         question: "How do I set materials, colours and paint?",
-        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint"],
+        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint", "align_material"],
         docs: &["docs/areas/materials.md", "docs/areas/material-priorities.md"],
     },
     Capability {
@@ -489,6 +489,7 @@ pub static ALL: &[Capability] = &[
             "align_pattern",
             "rotate_pattern",
             "move_pattern",
+            "align_material",
             "import_fill_patterns",
             "export_fill_patterns",
         ],

@@ -12,9 +12,9 @@ use crate::model::{Element, Model};
 /// The key an element holds its paint under.
 pub const KEY: &str = "Paint";
 
-/// Whether `name` is the one an element holds its paint under: no project or family parameter may take it.
+/// Whether `name` is the one an element holds its paint under, or how its faces' materials are aligned: no project or family parameter may take it.
 pub fn reserved(name: &str) -> bool {
-    name == KEY
+    name == KEY || name == crate::view3d::face_align::KEY
 }
 
 /// Face names accepted in saved paint. Columns retain the whole-element fallback across type changes.
@@ -61,6 +61,9 @@ pub(crate) fn swap_faces(params: &mut std::collections::BTreeMap<String, Value>,
 
 /// What an element's paint says, if `key` is where it's held: faces it has, each a material of the library.
 pub(crate) fn check_value(m: &Model, who: &str, key: &str, v: &Value, e: &Element) -> Option<Result<(), String>> {
+    if key == crate::view3d::face_align::KEY {
+        return Some(crate::view3d::face_align::check_value(who, v));
+    }
     (key == KEY).then(|| {
         let Some(painted) = v.as_object() else { return Err(format!("{who}: `{KEY}` is {{face: material}}, not {v}")) };
         let faces = faces(e.category());

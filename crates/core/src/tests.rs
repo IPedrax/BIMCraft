@@ -7841,7 +7841,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 59 whether a narrow number moves outside, on the dimension type.
     // 60 is revision systems, of which one is current, and a sheet list's Revision Register.
     // 61 the parameters every project has from the start named before one has a value: Manufacturer, Fire Rating, a room's Department.
-    assert_eq!(FORMAT, 61);
+    // 62 where a face's picture and pattern start on it, how far they are turned and how many times as big they are.
+    assert_eq!(FORMAT, 62);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
