@@ -842,7 +842,7 @@ impl Model {
     }
 
     /// Everything that must hold of the list, its numberings and the clouds of group types; a cloud in a view is held to it
-    /// by [`check_cloud`](Model::check_cloud).
+    /// by [`check_cloud`](Model::check_cloud), and a sheet's by [`check_ticked`](Model::check_ticked).
     pub(crate) fn check_revisions(&self) -> Result<(), String> {
         if self.revisions.len() > MAX_REVISIONS {
             return Err(format!("the project lists {} revisions; the most is {MAX_REVISIONS}", self.revisions.len()));
@@ -895,14 +895,15 @@ impl Model {
                 }
             }
         }
-        for id in self.sheets() {
-            if let Some(s) = self.sheet(id)
-                && let Some(g) = s.revisions.iter().find(|g| !seen.contains(g))
-            {
-                return Err(format!("sheet {}: revision {g} isn't in the project's list", s.number));
-            }
-        }
         Ok(())
+    }
+
+    /// The revisions ticked for sheet `s` are of the list.
+    pub(crate) fn check_ticked(&self, s: &crate::model::Sheet) -> Result<(), String> {
+        match s.revisions.iter().find(|g| self.revision(**g).is_none()) {
+            Some(g) => Err(format!("sheet {}: revision {g} isn't in the project's list", s.number)),
+            None => Ok(()),
+        }
     }
 
     /// Detail line `who`'s revision is one of the list.
@@ -1095,18 +1096,33 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
     Ok(())
 }
 
-/// Puts cloud `l` of `from` on its revision in `to`, the project it is brought into: the same one by its GUID, or a copy of
-/// it, not issued and last in the list, of the current system. Numbers are each project's own, so one of the same number here is another revision.
-/// Returns what the list calls the copy it made, if it made one.
+/// Puts cloud `l` of `from` on its revision in `to`, the project it is brought into ([`bring_one`]). Returns what the list calls
+/// the copy it made, if it made one.
 pub(crate) fn bring(to: &mut Model, from: &Model, l: &mut DetailLine) -> Option<String> {
     let g = l.revision.as_ref().and_then(RevisionRef::guid)?;
+    let made = bring_one(to, from, g);
+    if to.revision(g).is_none() {
+        l.revision = None;
+    }
+    made
+}
+
+/// Brings the revisions ticked for a sheet of `from` along into `to`, in the order `from` lists them, as a cloud's
+/// ([`bring_one`]); one `from` doesn't list goes from the sheet. Returns what the list calls the copies it made.
+pub(crate) fn bring_ticked(to: &mut Model, from: &Model, ticked: &mut BTreeSet<Guid>) -> Vec<String> {
+    let made = from.revisions.iter().filter(|r| ticked.contains(&r.guid)).filter_map(|r| bring_one(to, from, r.guid)).collect();
+    ticked.retain(|g| to.revision(*g).is_some());
+    made
+}
+
+/// Revision `g` of `from` in `to`: the same one by its GUID, or a copy of it, not issued and last in the list, of the current
+/// system. Numbers are each project's own, so one of the same number here is another revision. Returns what the list calls the
+/// copy it made, if it made one.
+fn bring_one(to: &mut Model, from: &Model, g: Guid) -> Option<String> {
     if to.revision(g).is_some() {
         return None;
     }
-    let Some((_, r)) = from.revision(g) else {
-        l.revision = None;
-        return None;
-    };
+    let (_, r) = from.revision(g)?;
     // A number typed for it comes too, where none here has it.
     let numbers = to.revision_numbers();
     let number = r.number.clone().filter(|n| !to.current_revisions().any(|(i, _)| numbers.get(i) == Some(n)));

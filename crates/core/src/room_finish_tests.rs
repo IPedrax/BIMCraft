@@ -343,3 +343,26 @@ fn a_rooms_own_colour_from_a_file_before_room_types_becomes_a_type_of_that_colou
     assert!(again["elements"][rooms[0].to_string()].get("colour").is_none());
     assert_eq!(again["types"]["room"]["Standard #D6E5D2"]["colour"], json!([214, 229, 210]));
 }
+
+/// A composition snapshot on a room's ceiling stands while the room keeps it, and goes when the
+/// room's type gives it another ceiling type: keeping it would change what the room type means.
+#[test]
+fn changing_a_rooms_ceiling_type_clears_its_composition_snapshot() {
+    let mut s = Session::new();
+    let (_, room) = boxed(&mut s);
+    let (_, Some(ceiling)) = finishes(&s.model, room) else { panic!() };
+    let layers = json!([
+        {"function": "structure", "material": "Concrete", "thickness": 150},
+        {"function": "finish", "material": "Timber lining", "thickness": 20}
+    ]);
+    run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": layers, "bottom_offset": 2380}));
+    let compositions = |s: &Session| match s.model.elements.get(ceiling) {
+        Some(Element::Ceiling(c)) => c.compositions.len(),
+        _ => panic!("ceiling"),
+    };
+    assert_eq!(compositions(&s), 1);
+    // The room type's ceiling becomes another type: the snapshot goes with the old one.
+    run(&mut s, "type", json!({"category": "room", "name": "Finished", "ceiling": "Tile 600 x 600", "ceiling_offset": 2400}));
+    assert_eq!(finishes(&s.model, room).1, Some(ceiling), "the same ceiling, of the new type");
+    assert_eq!(compositions(&s), 0, "the snapshot belonged to the old ceiling type's build-up");
+}

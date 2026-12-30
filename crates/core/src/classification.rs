@@ -16,6 +16,7 @@
 //! parameter; a space's classification and COBie's component fields (a serial number, an installation date) are each
 //! element's.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
@@ -1495,9 +1496,10 @@ fn materials_of(m: &Model, e: &Element) -> Vec<String> {
         // A floor's materials are its last phase's composition's, where it has one.
         let layers = match e {
             Element::Floor(f) => m.floor_layers_at(f, None),
-            _ => m.type_layers(e.category(), &name),
+            Element::Ceiling(c) => m.ceiling_layers_at(c, None),
+            _ => Cow::Borrowed(m.type_layers(e.category(), &name)),
         };
-        for l in layers {
+        for l in layers.iter() {
             if !l.material.is_empty() && !out.contains(&l.material) {
                 out.push(l.material.clone());
             }
@@ -1541,13 +1543,13 @@ fn push_unique(list: &mut Vec<String>, v: Option<String>) {
 }
 
 /// The model with every type in the library, so each has its GUID: itself when it is (after any command it is), else a copy.
-fn synced(m: &Model) -> std::borrow::Cow<'_, Model> {
+fn synced(m: &Model) -> Cow<'_, Model> {
     if m.library_in_step() {
-        std::borrow::Cow::Borrowed(m)
+        Cow::Borrowed(m)
     } else {
         let mut c = m.clone();
         c.sync_library();
-        std::borrow::Cow::Owned(c)
+        Cow::Owned(c)
     }
 }
 

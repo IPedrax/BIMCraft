@@ -1363,7 +1363,9 @@ impl Model {
                 // A curved one goes on straight only so far.
                 Some(strip(if w.arc == 0.0 { axis.length() / 2.0 } else { self.thickness(w).min(axis.length() / 2.0) }, w))
             }
-            Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => Reach::of(anchor, along, self.column_outline(e)),
+            Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
+                Reach::of(anchor, along, self.column_finished_outline(e, None))
+            }
             Element::Component(c) => {
                 let family = self.families.get(&c.family)?;
                 let quick = || family.conservative_bounds(&self.component_values(family, c).ok()?);
@@ -1385,6 +1387,7 @@ impl Model {
                 })
             }
             Element::DetailLine(l) => Reach::of(anchor, along, l.curve.points()),
+            Element::Beam(_) if self.member_clad(e, None) => Reach::of(anchor, along, self.beam_finished_footprint(e, None)),
             _ => self.run_geom(e).and_then(|g| Reach::of(anchor, along, g.footprint())),
         };
         Some(reach.filter(|r| [r.lo.0, r.lo.1, r.hi.0, r.hi.1].iter().all(|v| v.is_finite())).unwrap_or(point))
