@@ -102,6 +102,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         attach_top: None,
                         attach_base: None,
                         params: Default::default(),
+                        compositions: Vec::new(),
                     },
                     fell_back,
                 ))

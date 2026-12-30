@@ -974,13 +974,15 @@ a body that fitted its rows grew over a few frames, and a click meant for one ro
 
 A layered type's Layers (`properties.rs`'s `layer_editor`; a wall's, a floor's, a roof's, a ceiling's, a hardscape's, a ramp's and a
 toposolid's). The rows run from a wall's exterior in, and from another's top down, and say so: a strip over the first row reads Exterior
-Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, Function, Material, Priority
-where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's), Framed on a structure layer alone,
-and square buttons drawn in code: an arrow up, an arrow down and a cross (called Up, Down and Delete). Insert Layer puts a finish on
+Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, a strip down its left edge with six dots (the accent's on a core row),
+Function, Material, Priority where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's),
+Framed on a structure layer alone, and a square button with a cross drawn in code (called Delete). A layer is moved by dragging
+its handle and no other way: arrows took the room a material's name needs. Framing, above the table, has a shorter picker and a
+worded button, Edit Framing Type… (`typeprops::picker_with_button`), since a square of three dots was missed. Insert Layer puts a finish on
 the outside or on top (10 mm, or half an inch where the project counts in inches); resting the pointer between two rows, before the
 first or after the last shows a line there with a plus at its start, and a click on the plus puts the layer in at that place (Insert
-Layer Here): the line itself takes no click, since the rows' boxes stand closer than it could be missed. The core's rows, the first structure layer to the last, are tinted with the accent and
-edged in it, since walls are placed and dimensioned by their core. Beside the Layers heading, where they stay in sight however many
+Layer Here): the line itself takes no click, since the rows' boxes stand closer than it could be missed. The core's rows, the first structure layer to the last, are tinted with the accent,
+their handles in it, since walls are placed and dimensioned by their core. Beside the Layers heading, where they stay in sight however many
 layers there are, stand the Total and the Core in the project's units, and the total in millimetres too where those are inches or feet. Beside the table the layers are drawn to scale in the
 rows' order (`layer_section.rs`), from the top of the Construction group, whose rows (Width, Framing) stand to its right
 (`typeprops::Table::beside`), so that the drawing is as tall as the group, and where the rows run past what the dialog shows it keeps to the part shown, the whole of it in sight while the rows scroll beside it: each in its material's colour and cut pattern, one too thin to see still a line, the core bracketed
@@ -1377,6 +1379,9 @@ the line along a straight line, wall or grid, beside it by the Offset on the sid
 and Tag on Placement, the plan's Tag as You Draw tick for that kind (`tool_tab.rs`); the dimension tools the Annotate tab's
 Dimension panel, so another kind is one click.
 
+**A schedule's contextual tab.** A view may have one too: a schedule on screen brings up Modify Schedule/Quantities, by its own rules
+([schedules](schedules.md#its-tab-on-the-ribbon)).
+
 When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
 never kept in settings or the project. A tab taken out by its box in Edit Tools (`tabs_hidden`) is none of the row's: the `•••`
 button, **More tabs**, lists only tabs scrolled out of view, and "hidden" is said only of a tab taken out. In Edit Tools the row
@@ -1576,7 +1581,11 @@ field (`canvas::dimension_highlights`), and Enter moves the selected element, th
 (`DimensionTextDialog`); a segment's Replace With Text beats its number, and an equal chain prints its type's Equality Text in every drawing while
 its EQ control appears over the middle of the chain. Selected, an aligned or linear one shows
 a padlock under each segment (open while the segment is free, shut while locked), which a click locks or unlocks, and the EQ over the chain, struck through until a click makes it
-equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it. A
+equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it.
+A lock and a segment's own text belong to the segment between the two references they were put between: `Lock::segment` and
+`SegmentText::segment` count along the string, and `dims::renumber` counts them again after each command, before the locks are kept, when
+a reference is deleted, added or moved past, or the string mirrored or turned about. With one of its two references gone, a lock or a text
+goes, and the reply's `warning` names the dimension and `dimensions_lost` lists it, for the note over the views' corner (`dims::unlocked`); a command that would bring another reference between a locked two is refused. A
 placed dimension's references are changed from the right-click menu's Edit Dimension References or the Modify tab's button (`dimension
 {id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. Each of a selected
 straight wall's temporary dimensions has a dimension-line button under its number, seen with the pointer by it, that makes it a permanent
@@ -2036,6 +2045,17 @@ operation. Escape keeps the original opening selected and changes nothing. Switc
 cancels the pending pick. A successful click returns to Modify with the same element selected and adds one Undo step.
 `tests/rehost.rs` drives discovery, clicking, cancellation and stale previews; `tests/control.rs` exercises the connected
 command and invalidation of a pending user pick. Rehosting changes the model, not the family's definition or placement defaults.
+
+One component of a work plane-based family has the same command, in plans, ceiling plans and the 3D view (disabled in sections
+and elevations, and for a pinned or grouped one). In the 3D view the pointer's face is taken: a wall's side, the top or
+underside of a floor, a ceiling or a roof, or a level by its line; the component itself and its nested parts are looked
+through to the face behind them (`Scene::surface_past`), and a shadow of its box with a mark at its insertion point shows where a
+click leaves it. In a plan it is a wall under the pointer, on the side nearer it and at the height the component has, else an
+upright reference plane, else what Place on Face takes: the highest floor or roof, or in a ceiling plan the lowest ceiling.
+With nothing there the click says so; it never puts the component on the level. The preview reads `rehost::placed`, which the
+command runs, so both agree; what only the whole model's check refuses (a locked dimension) is said on the click. Escape,
+another view, another selection and another edit give the pick up; turning a camera view, which writes its camera to the
+model, doesn't (`BimApp::write_camera`).
 
 ## Project templates
 

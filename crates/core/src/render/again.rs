@@ -411,6 +411,12 @@ fn to_draw(
     if only.iter().any(|id| m.elements.get(*id).is_some_and(together)) {
         only.extend(old.elements.iter().copied().filter(|id| m.elements.get(*id).is_some_and(together)));
     }
+    // A section's mark prints the sheet its view is on, and its number there: what a viewport or a sheet changed may say. (A
+    // reference section, which points at the section it opens, is among what points at that one.)
+    let on_paper = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Viewport(_) | Element::Sheet(_)));
+    if changed.iter().any(|&id| on_paper(m, id) || on_paper(before, id)) {
+        only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Section(_)))));
+    }
     // A reference plane's name keeps off the elevation marks and the components' lines: one changed, the planes are named again.
     let in_the_way = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));
     if only.iter().chain(changed).any(|&id| in_the_way(m, id) || in_the_way(before, id)) {

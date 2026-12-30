@@ -130,7 +130,11 @@ An element a section checks has `code_check` (in short) and `code_findings` in i
 rooms and railings (`codes/stairs.rs`, `codes/checks.rs`, `codes/guards.rs`). A room is of the first kind (`rooms.kinds`) one of whose names its name
 holds, and is held to the kind's least area, width and height and its natural light (`light_min`: the area of its windows
 over its floor's, the IBC's 8 % for a habitable room). Its windows are those in the walls the lookup finds round it whose
-middle lies on its boundary and whose height is the room's.
+middle lies on its boundary and whose height is the room's. A family window with shaped host cutters contributes
+its smallest clear cross section through the wall, measured in m². A passage must reach both wall faces.
+The check follows the face chords of an upright curved wall, accounts for straight slanted walls and wall profiles,
+and counts overlapping cutters once. Disconnected recesses contribute zero.
+Project types, families without host cutters, curved slanted walls, and cuts that exceed the geometry budget use the nominal Width × Height.
 
 The rooms section also says how its code measures a room's area (`area_measure`: `unstated`, `centre` or `finish`) and how
 it measures a wall shared by two separate units (`unit_boundary`). `code_check` returns a top-level `room_area` block with

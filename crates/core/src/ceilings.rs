@@ -106,31 +106,49 @@ impl Model {
     }
 
     pub fn ceiling_thickness(&self, c: &Ceiling) -> f64 {
-        self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness)
+        self.ceiling_thickness_at(c, None)
+    }
+
+    /// [`ceiling_thickness`](Self::ceiling_thickness) in `phase` (none: last phase).
+    pub fn ceiling_thickness_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        self.ceiling_depth_at(c, phase)
     }
 
     /// The height of ceiling `c`'s underside at the walls, from which its slopes rise.
     pub fn ceiling_base(&self, c: &Ceiling) -> f64 {
-        self.elevation(c.level) + c.offset
+        self.ceiling_base_at(c, None)
+    }
+
+    /// [`ceiling_base`](Self::ceiling_base) in `phase` (none: last phase): the finished underside
+    /// of the composition in force there.
+    pub fn ceiling_base_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        self.elevation(c.level) + self.ceiling_bottom_offset_at(c, phase)
     }
 
     /// Ceiling `c`'s slopes worked out, or why they can't be: none for a level one. Kept by what they are made of, so the
     /// check after a command, a plan's every redraw and the 3D view work them out once between them.
     pub fn ceiling_shape(&self, c: &Ceiling) -> Result<Option<Arc<Shape>>, String> {
+        self.ceiling_shape_at(c, None)
+    }
+
+    /// [`ceiling_shape`](Self::ceiling_shape) in `phase` (none: last phase): its depth and where
+    /// it goes flat are the composition in force there; the shape is kept by both.
+    pub fn ceiling_shape_at(&self, c: &Ceiling, phase: Option<&str>) -> Result<Option<Arc<Shape>>, String> {
         if !c.sloped() {
             return Ok(None);
         }
-        let thickness = self.ceiling_thickness(c);
-        let mut key: Vec<u64> = vec![thickness.to_bits(), c.flat_at.map_or(u64::MAX, |f| (f - c.offset).to_bits())];
+        let thickness = self.ceiling_thickness_at(c, phase);
+        let offset = self.ceiling_bottom_offset_at(c, phase);
+        let mut key: Vec<u64> = vec![thickness.to_bits(), c.flat_at.map_or(u64::MAX, |f| (f - offset).to_bits())];
         key.extend(c.slopes.iter().map(|s| s.to_bits()));
         for ring in std::iter::once(&c.boundary).chain(&c.openings) {
             key.push(ring.len() as u64);
             key.extend(ring.iter().flat_map(|q| [q.0.to_bits(), q.1.to_bits()]));
         }
-        self.derived.ceiling(key, || self.solve_ceiling(c, thickness)).map(Some)
+        self.derived.ceiling(key, || self.solve_ceiling(c, thickness, offset)).map(Some)
     }
 
-    fn solve_ceiling(&self, c: &Ceiling, thickness: f64) -> Result<Shape, String> {
+    fn solve_ceiling(&self, c: &Ceiling, thickness: f64, offset: f64) -> Result<Shape, String> {
         #[cfg(test)]
         SOLVED.with(|n| n.set(n.get() + 1));
         let n = c.boundary.len();
@@ -186,7 +204,7 @@ impl Model {
                     ..Roof::default()
                 };
                 let faces = self.roof_faces_by_edge(&roof)?;
-                if let Some((gap, i, j)) = widest_step(&faces, c.flat_at.map_or(f64::INFINITY, |f| f - c.offset)) {
+                if let Some((gap, i, j)) = widest_step(&faces, c.flat_at.map_or(f64::INFINITY, |f| f - offset)) {
                     let edge = |i: usize| match (ring.get(i), ring.get((i + 1) % n)) {
                         (Some(a), Some(b)) => format!("[{:.0}, {:.0}] to [{:.0}, {:.0}]", a.0, a.1, b.0, b.1),
                         _ => i.to_string(),
@@ -207,7 +225,7 @@ impl Model {
         };
         // Level from `flat_at` up: a crease ends there, and where the slopes meet the level is one of its own.
         let (mut under, mut turns) = (whole, Vec::new());
-        match c.flat_at.map(|f| f - c.offset) {
+        match c.flat_at.map(|f| f - offset) {
             None => turns.extend(creases.into_iter().map(|(e, _)| e)),
             Some(top) => {
                 turns.extend(creases.into_iter().filter_map(|(e, plane)| under_level(e, &plane, top)));
@@ -256,12 +274,22 @@ impl Model {
     /// Ceiling `c`'s solids as prisms: each piece of it in plan, its openings cut out, from its underside's plane up to its
     /// top's. A level one's where its slopes can't be found, which [`Model::check`] refuses.
     pub fn ceiling_prisms(&self, c: &Ceiling) -> Vec<(Vec<P2>, Plane, Plane)> {
-        let base = self.ceiling_base(c);
-        if let Ok(Some(shape)) = self.ceiling_shape(c) {
+        self.ceiling_prisms_at(c, None)
+    }
+
+    /// [`ceiling_prisms`](Self::ceiling_prisms) in `phase` (none: last phase).
+    pub fn ceiling_prisms_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Vec<P2>, Plane, Plane)> {
+        // Nothing standing there, no solids: a build-up demolished whole in an earlier
+        // phase is not a zero-thickness ceiling in the phases after it.
+        if !self.ceiling_standing_at(c, phase) {
+            return Vec::new();
+        }
+        let base = self.ceiling_base_at(c, phase);
+        if let Ok(Some(shape)) = self.ceiling_shape_at(c, phase) {
             let up = |p: &Plane| Plane { z: p.z + base, ..*p };
             return shape.prisms.iter().map(|(ring, bottom, top)| (ring.clone(), up(bottom), up(top))).collect();
         }
-        let (under, top) = (Plane::flat(base), Plane::flat(base + self.ceiling_thickness(c)));
+        let (under, top) = (Plane::flat(base), Plane::flat(base + self.ceiling_thickness_at(c, phase)));
         let mut ring = c.boundary.clone();
         if geom::area(&ring) < 0.0 {
             ring.reverse();
@@ -271,18 +299,31 @@ impl Model {
 
     /// The lowest and the highest ceiling `c`'s underside is.
     pub fn ceiling_heights(&self, c: &Ceiling) -> (f64, f64) {
-        let base = self.ceiling_base(c);
-        (base, base + self.ceiling_shape(c).ok().flatten().map_or(0.0, |s| s.rise))
+        self.ceiling_heights_at(c, None)
+    }
+
+    /// [`ceiling_heights`](Self::ceiling_heights) in `phase` (none: last phase).
+    pub fn ceiling_heights_at(&self, c: &Ceiling, phase: Option<&str>) -> (f64, f64) {
+        let base = self.ceiling_base_at(c, phase);
+        (base, base + self.ceiling_shape_at(c, phase).ok().flatten().map_or(0.0, |s| s.rise))
     }
 
     /// The plane of ceiling `c`'s underside over plan point `q`, or within a millimetre of it; none off it or in an opening.
     pub fn ceiling_under(&self, c: &Ceiling, q: P2) -> Option<Plane> {
+        self.ceiling_under_at(c, q, None)
+    }
+
+    /// [`ceiling_under`](Self::ceiling_under) in `phase` (none: last phase).
+    pub fn ceiling_under_at(&self, c: &Ceiling, q: P2, phase: Option<&str>) -> Option<Plane> {
+        if !self.ceiling_standing_at(c, phase) {
+            return None;
+        }
         let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
         if !near(&c.boundary) || c.openings.iter().any(|o| geom::contains(o, q)) {
             return None;
         }
-        let base = self.ceiling_base(c);
-        match self.ceiling_shape(c).ok().flatten() {
+        let base = self.ceiling_base_at(c, phase);
+        match self.ceiling_shape_at(c, phase).ok().flatten() {
             Some(shape) => shape.under.iter().find(|(r, _)| near(r)).map(|(_, p)| Plane { z: p.z + base, ..*p }),
             None => Some(Plane::flat(base)),
         }

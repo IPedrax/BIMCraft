@@ -369,6 +369,54 @@ icon_names! {
     GradedRegion,
     Toposurface,
     Tree,
+    SchedFields,
+    SchedCalculated,
+    SchedFilter,
+    SchedSorting,
+    SchedFormatting,
+    SchedFormatUnits,
+    SchedAppearance,
+    SchedInsertColumn,
+    SchedRemoveColumn,
+    SchedRename,
+    SchedMoveLeft,
+    SchedMoveRight,
+    SchedWidth,
+    SchedHide,
+    SchedUnhideAll,
+    SchedShowHidden,
+    SchedFreeze,
+    SchedTotal,
+    SchedSortAscending,
+    SchedSortDescending,
+    SchedKeepValue,
+    SchedLeaveOutValue,
+    SchedClearFilters,
+    SchedItemize,
+    SchedRooms,
+    SchedDeleteRow,
+    SchedGroupHeadings,
+    SchedUngroupHeadings,
+    SchedOnSheet,
+    SchedAlignLeft,
+    SchedAlignCenter,
+    SchedAlignRight,
+    SchedTextType,
+    SchedBorders,
+    SchedConditional,
+    SchedResetColumn,
+    SchedHighlight,
+    SchedSelectedOnly,
+    SchedSpreadsheet,
+    SchedCheck,
+    SchedCompare,
+    SchedEditGraphic,
+    SchedHeadingsSide,
+    SchedRowStyle,
+    SchedColumnStyle,
+    SchedCellStyle,
+    SchedClearStyles,
+    SchedRowNumbers,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -382,6 +430,457 @@ pub struct Outline {
 pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
     let mut g = Glyph::default();
     match icon {
+        // The schedules' Modify tab.
+        Icon::SchedFields => {
+            // The fields a schedule shows: a list of them, each ticked.
+            g.closed(&[(3.0, 3.5), (7.0, 3.5), (7.0, 7.5), (3.0, 7.5)]);
+            g.line(&[(10.0, 5.5), (21.0, 5.5)]);
+            g.closed(&[(3.0, 10.0), (7.0, 10.0), (7.0, 14.0), (3.0, 14.0)]);
+            g.line(&[(10.0, 12.0), (21.0, 12.0)]);
+            g.closed(&[(3.0, 16.5), (7.0, 16.5), (7.0, 20.5), (3.0, 20.5)]);
+            g.line(&[(10.0, 18.5), (17.0, 18.5)]);
+        }
+        Icon::SchedCalculated => {
+            // A calculated value: a cell with an equals sign, under its heading.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(8.0, 12.5), (16.0, 12.5)]);
+            g.line(&[(8.0, 16.0), (16.0, 16.0)]);
+            if !compact {
+                g.line(&[(3.0, 8.5), (21.0, 8.5)]);
+            }
+        }
+        Icon::SchedFilter => {
+            // Which rows a schedule lists: its rows, and a funnel over them.
+            g.line(&[(3.0, 4.0), (21.0, 4.0)]);
+            g.line(&[(3.0, 8.5), (9.0, 8.5)]);
+            g.line(&[(3.0, 13.0), (9.0, 13.0)]);
+            g.closed(&[(11.0, 9.0), (21.4, 9.0), (17.5, 14.0), (17.5, 19.0), (14.9, 21.0), (14.9, 14.0)]);
+            if !compact {
+                g.line(&[(3.0, 17.5), (9.0, 17.5)]);
+            }
+        }
+        Icon::SchedSorting => {
+            // Sorting and grouping: rows stepped in under their groups.
+            g.line(&[(3.0, 4.5), (16.0, 4.5)]);
+            g.line(&[(8.0, 9.0), (21.0, 9.0)]);
+            g.line(&[(3.0, 16.0), (16.0, 16.0)]);
+            g.line(&[(8.0, 20.5), (21.0, 20.5)]);
+            if !compact {
+                g.line(&[(8.0, 13.0), (21.0, 13.0)]);
+                g.line(&[(4.5, 7.0), (4.5, 11.0)]);
+            }
+        }
+        Icon::SchedFormatting => {
+            // Formatting: a table with one of its columns picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(9.0, 4.0), (15.0, 4.0), (15.0, 20.0), (9.0, 20.0)]);
+            g.line(&[(3.0, 9.0), (21.0, 9.0)]);
+        }
+        Icon::SchedFormatUnits => {
+            // The format of a column's numbers: 0.0 over a ruler.
+            g.closed(&[(3.0, 3.5), (8.5, 3.5), (8.5, 11.5), (3.0, 11.5)]);
+            g.line(&[(11.5, 11.5), (12.5, 11.5)]);
+            g.closed(&[(15.5, 3.5), (21.0, 3.5), (21.0, 11.5), (15.5, 11.5)]);
+            g.closed(&[(2.5, 15.0), (21.4, 15.0), (21.4, 20.5), (2.5, 20.5)]);
+            g.line(&[(7.0, 15.0), (7.0, 17.5)]);
+            g.line(&[(12.0, 15.0), (12.0, 17.5)]);
+            g.line(&[(17.0, 15.0), (17.0, 17.5)]);
+        }
+        Icon::SchedAppearance => {
+            // Appearance: a table and a drop of colour.
+            g.closed(&[(2.5, 3.0), (16.5, 3.0), (16.5, 14.0), (2.5, 14.0)]);
+            g.line(&[(2.5, 7.0), (16.5, 7.0)]);
+            g.closed(&[(18.0, 10.5), (21.3, 16.0), (21.0, 19.6), (18.0, 21.4), (15.0, 19.6), (14.7, 16.0)]);
+        }
+        Icon::SchedInsertColumn => {
+            // A column put in: a column and a plus beside it.
+            g.closed(&[(3.0, 3.0), (9.0, 3.0), (9.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(12.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(16.5, 7.5), (16.5, 16.5)]);
+            if !compact {
+                g.line(&[(3.0, 8.0), (9.0, 8.0)]);
+            }
+        }
+        Icon::SchedRemoveColumn => {
+            // A column taken out: a column and a cross beside it.
+            g.closed(&[(3.0, 3.0), (9.0, 3.0), (9.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(12.9, 8.4), (20.1, 15.6)]);
+            g.line(&[(20.1, 8.4), (12.9, 15.6)]);
+            if !compact {
+                g.line(&[(3.0, 8.0), (9.0, 8.0)]);
+            }
+        }
+        Icon::SchedRename => {
+            // A heading renamed: a heading with a text cursor in it.
+            g.closed(&[(2.5, 6.5), (21.4, 6.5), (21.4, 14.5), (2.5, 14.5)]);
+            g.line(&[(13.0, 3.0), (17.0, 3.0)]);
+            g.line(&[(15.0, 3.0), (15.0, 18.0)]);
+            g.line(&[(13.0, 18.0), (17.0, 18.0)]);
+            g.line(&[(5.5, 10.5), (11.0, 10.5)]);
+            if !compact {
+                g.line(&[(4.0, 21.0), (20.0, 21.0)]);
+            }
+        }
+        Icon::SchedMoveLeft => {
+            // A column moved left.
+            g.closed(&[(14.5, 3.0), (20.5, 3.0), (20.5, 21.0), (14.5, 21.0)]);
+            g.line(&[(11.5, 12.0), (3.0, 12.0)]);
+            g.line(&[(7.0, 8.0), (3.0, 12.0), (7.0, 16.0)]);
+            if !compact {
+                g.line(&[(14.5, 8.0), (20.5, 8.0)]);
+            }
+        }
+        Icon::SchedMoveRight => {
+            // A column moved right.
+            g.closed(&[(3.5, 3.0), (9.5, 3.0), (9.5, 21.0), (3.5, 21.0)]);
+            g.line(&[(12.5, 12.0), (21.0, 12.0)]);
+            g.line(&[(17.0, 8.0), (21.0, 12.0), (17.0, 16.0)]);
+            if !compact {
+                g.line(&[(3.5, 8.0), (9.5, 8.0)]);
+            }
+        }
+        Icon::SchedWidth => {
+            // A column's width: its two edges and the measure between them.
+            g.line(&[(3.5, 3.0), (3.5, 21.0)]);
+            g.line(&[(20.5, 3.0), (20.5, 21.0)]);
+            g.line(&[(6.5, 12.0), (17.5, 12.0)]);
+            g.line(&[(9.5, 9.0), (6.5, 12.0), (9.5, 15.0)]);
+            g.line(&[(14.5, 9.0), (17.5, 12.0), (14.5, 15.0)]);
+        }
+        Icon::SchedHide => {
+            // A column hidden: struck through.
+            g.closed(&[(8.0, 3.0), (16.0, 3.0), (16.0, 21.0), (8.0, 21.0)]);
+            g.line(&[(3.0, 20.5), (21.0, 3.5)]);
+            if !compact {
+                g.line(&[(8.0, 8.0), (16.0, 8.0)]);
+            }
+        }
+        Icon::SchedUnhideAll => {
+            // Every hidden column back: an eye over the columns.
+            g.closed(&[(2.5, 8.5), (6.5, 4.5), (12.0, 3.0), (17.5, 4.5), (21.4, 8.5), (17.5, 12.5), (12.0, 14.0), (6.5, 12.5)]);
+            g.circle((12.0, 8.5), 2.6);
+            g.line(&[(5.0, 17.0), (5.0, 21.0)]);
+            g.line(&[(12.0, 17.0), (12.0, 21.0)]);
+            g.line(&[(19.0, 17.0), (19.0, 21.0)]);
+        }
+        Icon::SchedShowHidden => {
+            // Hidden columns shown dimmed: a column dashed between two.
+            g.closed(&[(2.5, 4.0), (8.0, 4.0), (8.0, 20.0), (2.5, 20.0)]);
+            g.closed(&[(16.0, 4.0), (21.4, 4.0), (21.4, 20.0), (16.0, 20.0)]);
+            g.line(&[(12.0, 4.0), (12.0, 6.5)]);
+            g.line(&[(12.0, 9.0), (12.0, 11.0)]);
+            g.line(&[(12.0, 13.5), (12.0, 15.5)]);
+            g.line(&[(12.0, 18.0), (12.0, 20.0)]);
+        }
+        Icon::SchedFreeze => {
+            // Columns that stay: a filled column, and a snowflake.
+            g.closed(&[(2.5, 3.0), (7.5, 3.0), (7.5, 21.0), (2.5, 21.0)]);
+            g.line(&[(15.5, 5.0), (15.5, 19.0)]);
+            g.line(&[(9.4, 8.5), (21.4, 15.5)]);
+            g.line(&[(9.4, 15.5), (21.4, 8.5)]);
+            if !compact {
+                g.line(&[(13.5, 6.0), (15.5, 8.0), (17.5, 6.0)]);
+                g.line(&[(13.5, 18.0), (15.5, 16.0), (17.5, 18.0)]);
+            }
+        }
+        Icon::SchedTotal => {
+            // A column added up: a sum sign.
+            g.line(&[(18.5, 7.0), (18.5, 4.0), (5.5, 4.0), (12.5, 12.0), (5.5, 20.0), (18.5, 20.0), (18.5, 17.0)]);
+        }
+        Icon::SchedSortAscending => {
+            // Sorted ascending: rows that grow, and an arrow down.
+            g.line(&[(6.0, 3.5), (6.0, 20.0)]);
+            g.line(&[(2.5, 16.5), (6.0, 20.3), (9.5, 16.5)]);
+            g.line(&[(13.0, 5.0), (15.5, 5.0)]);
+            g.line(&[(13.0, 10.0), (17.5, 10.0)]);
+            g.line(&[(13.0, 15.0), (19.5, 15.0)]);
+            g.line(&[(13.0, 20.0), (21.4, 20.0)]);
+        }
+        Icon::SchedSortDescending => {
+            // Sorted descending: rows that shrink, and an arrow down.
+            g.line(&[(6.0, 3.5), (6.0, 20.0)]);
+            g.line(&[(2.5, 16.5), (6.0, 20.3), (9.5, 16.5)]);
+            g.line(&[(13.0, 5.0), (21.4, 5.0)]);
+            g.line(&[(13.0, 10.0), (19.5, 10.0)]);
+            g.line(&[(13.0, 15.0), (17.5, 15.0)]);
+            g.line(&[(13.0, 20.0), (15.5, 20.0)]);
+        }
+        Icon::SchedKeepValue => {
+            // Only the rows that hold a value: a funnel and an equals sign.
+            g.closed(&[(2.5, 4.0), (17.0, 4.0), (11.5, 10.5), (11.5, 16.0), (8.0, 18.0), (8.0, 10.5)]);
+            g.line(&[(14.5, 15.5), (21.4, 15.5)]);
+            g.line(&[(14.5, 19.5), (21.4, 19.5)]);
+        }
+        Icon::SchedLeaveOutValue => {
+            // No rows that hold a value: a funnel and a not equals sign.
+            g.closed(&[(2.5, 4.0), (17.0, 4.0), (11.5, 10.5), (11.5, 16.0), (8.0, 18.0), (8.0, 10.5)]);
+            g.line(&[(14.5, 15.5), (21.4, 15.5)]);
+            g.line(&[(14.5, 19.5), (21.4, 19.5)]);
+            g.line(&[(16.0, 21.4), (20.0, 13.0)]);
+        }
+        Icon::SchedClearFilters => {
+            // Filters taken off: a funnel and a cross.
+            g.closed(&[(2.5, 4.0), (17.0, 4.0), (11.5, 10.5), (11.5, 16.0), (8.0, 18.0), (8.0, 10.5)]);
+            g.line(&[(14.6, 13.6), (21.4, 20.4)]);
+            g.line(&[(21.4, 13.6), (14.6, 20.4)]);
+        }
+        Icon::SchedItemize => {
+            // A row for each element: one row opened into three.
+            g.closed(&[(2.5, 9.0), (8.5, 9.0), (8.5, 15.0), (2.5, 15.0)]);
+            g.line(&[(8.5, 12.0), (12.5, 12.0)]);
+            g.line(&[(14.0, 5.5), (12.5, 5.5), (12.5, 18.5), (14.0, 18.5)]);
+            g.closed(&[(15.0, 3.5), (21.4, 3.5), (21.4, 7.5), (15.0, 7.5)]);
+            g.closed(&[(15.0, 10.0), (21.4, 10.0), (21.4, 14.0), (15.0, 14.0)]);
+            g.closed(&[(15.0, 16.5), (21.4, 16.5), (21.4, 20.5), (15.0, 20.5)]);
+        }
+        Icon::SchedRooms => {
+            // The rooms a schedule lists: a room's outline over the rows.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 9.0), (13.0, 9.0), (13.0, 13.0), (3.0, 13.0)]);
+            g.line(&[(3.0, 17.0), (21.0, 17.0)]);
+            g.line(&[(3.0, 21.0), (21.0, 21.0)]);
+        }
+        Icon::SchedDeleteRow => {
+            // A row and its elements deleted: a row and a cross.
+            g.line(&[(3.0, 4.0), (21.0, 4.0)]);
+            g.closed(&[(2.5, 8.5), (13.0, 8.5), (13.0, 14.5), (2.5, 14.5)]);
+            g.line(&[(3.0, 19.0), (12.0, 19.0)]);
+            g.line(&[(14.6, 9.1), (21.4, 15.9)]);
+            g.line(&[(21.4, 9.1), (14.6, 15.9)]);
+        }
+        Icon::SchedGroupHeadings => {
+            // Headings put under one: a heading over two.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 10.0), (3.0, 10.0)]);
+            g.closed(&[(3.0, 14.0), (11.0, 14.0), (11.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(13.0, 14.0), (21.0, 14.0), (21.0, 20.0), (13.0, 20.0)]);
+            if !compact {
+                g.line(&[(7.0, 14.0), (7.0, 10.0)]);
+                g.line(&[(17.0, 14.0), (17.0, 10.0)]);
+            }
+        }
+        Icon::SchedUngroupHeadings => {
+            // The heading over others taken off: it struck out over two.
+            g.closed(&[(3.0, 14.0), (11.0, 14.0), (11.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(13.0, 14.0), (21.0, 14.0), (21.0, 20.0), (13.0, 20.0)]);
+            g.line(&[(3.0, 6.5), (7.0, 6.5)]);
+            g.line(&[(17.0, 6.5), (21.0, 6.5)]);
+            g.line(&[(8.8, 3.3), (15.2, 9.7)]);
+            g.line(&[(15.2, 3.3), (8.8, 9.7)]);
+        }
+        Icon::SchedOnSheet => {
+            // As on the sheet: a page with a table on it.
+            g.closed(&[(4.0, 2.5), (15.0, 2.5), (20.0, 7.5), (20.0, 21.4), (4.0, 21.4)]);
+            g.line(&[(15.0, 2.5), (15.0, 7.5), (20.0, 7.5)]);
+            g.closed(&[(7.0, 11.0), (17.0, 11.0), (17.0, 18.0), (7.0, 18.0)]);
+            g.line(&[(7.0, 14.5), (17.0, 14.5)]);
+            if !compact {
+                g.line(&[(12.0, 11.0), (12.0, 18.0)]);
+            }
+        }
+        Icon::SchedAlignLeft => {
+            // A column's cells against its left.
+            g.line(&[(2.5, 3.0), (2.5, 21.0)]);
+            g.line(&[(21.4, 3.0), (21.4, 21.0)]);
+            g.line(&[(5.5, 7.0), (18.5, 7.0)]);
+            g.line(&[(5.5, 12.0), (13.5, 12.0)]);
+            g.line(&[(5.5, 17.0), (17.5, 17.0)]);
+        }
+        Icon::SchedAlignCenter => {
+            // A column's cells in its middle.
+            g.line(&[(2.5, 3.0), (2.5, 21.0)]);
+            g.line(&[(21.4, 3.0), (21.4, 21.0)]);
+            g.line(&[(5.5, 7.0), (18.5, 7.0)]);
+            g.line(&[(8.0, 12.0), (16.0, 12.0)]);
+            g.line(&[(6.0, 17.0), (18.0, 17.0)]);
+        }
+        Icon::SchedAlignRight => {
+            // A column's cells against its right.
+            g.line(&[(2.5, 3.0), (2.5, 21.0)]);
+            g.line(&[(21.4, 3.0), (21.4, 21.0)]);
+            g.line(&[(5.5, 7.0), (18.5, 7.0)]);
+            g.line(&[(10.5, 12.0), (18.5, 12.0)]);
+            g.line(&[(6.5, 17.0), (18.5, 17.0)]);
+        }
+        Icon::SchedTextType => {
+            // A column's text type: a letter in a column.
+            g.line(&[(3.0, 3.0), (3.0, 21.0)]);
+            g.line(&[(21.0, 3.0), (21.0, 21.0)]);
+            g.line(&[(7.0, 18.0), (12.0, 5.0), (17.0, 18.0)]);
+            g.line(&[(8.8, 13.5), (15.2, 13.5)]);
+        }
+        Icon::SchedBorders => {
+            // A column's borders: a frame, with fainter lines in it.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(12.0, 7.0), (12.0, 9.5)]);
+            g.line(&[(12.0, 14.5), (12.0, 17.0)]);
+            g.line(&[(7.0, 12.0), (9.5, 12.0)]);
+            g.line(&[(14.5, 12.0), (17.0, 12.0)]);
+            if !compact {
+                g.closed(&[(4.6, 4.6), (19.4, 4.6), (19.4, 19.4), (4.6, 19.4)]);
+            }
+        }
+        Icon::SchedConditional => {
+            // Cells that look otherwise by what they hold: a cell filled, and a greater than sign.
+            g.closed(&[(3.0, 3.0), (13.0, 3.0), (13.0, 8.0), (3.0, 8.0)]);
+            g.closed(&[(3.0, 9.5), (13.0, 9.5), (13.0, 14.5), (3.0, 14.5)]);
+            g.closed(&[(3.0, 16.0), (13.0, 16.0), (13.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(16.0, 8.0), (21.0, 12.0), (16.0, 16.0)]);
+        }
+        Icon::SchedResetColumn => {
+            // A column's own look put back: a column and an arrow round.
+            g.closed(&[(2.5, 3.0), (8.5, 3.0), (8.5, 21.0), (2.5, 21.0)]);
+            g.line(&[
+                (12.17, 9.79),
+                (12.79, 9.17),
+                (13.5, 8.67),
+                (14.29, 8.3),
+                (15.13, 8.08),
+                (16.0, 8.0),
+                (16.87, 8.08),
+                (17.71, 8.3),
+                (18.5, 8.67),
+                (19.21, 9.17),
+                (19.83, 9.79),
+                (20.33, 10.5),
+                (20.7, 11.29),
+                (20.92, 12.13),
+                (21.0, 13.0),
+                (20.92, 13.87),
+                (20.7, 14.71),
+                (20.33, 15.5),
+                (19.83, 16.21),
+                (19.21, 16.83),
+                (18.5, 17.33),
+                (17.71, 17.7),
+                (16.87, 17.92),
+                (16.0, 18.0),
+                (15.13, 17.92),
+                (14.29, 17.7),
+                (13.5, 17.33),
+                (12.79, 16.83),
+                (12.17, 16.21),
+                (11.67, 15.5),
+            ]);
+            g.line(&[(11.6, 5.6), (12.17, 9.79), (16.3, 9.2)]);
+            if !compact {
+                g.line(&[(2.5, 8.0), (8.5, 8.0)]);
+            }
+        }
+        Icon::SchedHighlight => {
+            // A row's element shown in the model: a row and an arrow to a box.
+            g.closed(&[(2.5, 3.5), (11.5, 3.5), (11.5, 8.0), (2.5, 8.0)]);
+            g.line(&[(7.0, 8.0), (7.0, 14.5), (11.0, 14.5)]);
+            g.line(&[(8.8, 12.2), (11.1, 14.5), (8.8, 16.8)]);
+            g.closed(&[(13.5, 12.5), (17.5, 10.5), (21.4, 12.5), (21.4, 18.0), (17.5, 20.5), (13.5, 18.0)]);
+            g.line(&[(13.5, 12.5), (17.5, 14.5), (21.4, 12.5)]);
+            if !compact {
+                g.line(&[(17.5, 14.5), (17.5, 20.5)]);
+            }
+        }
+        Icon::SchedSelectedOnly => {
+            // Only the rows of what is selected: one row full, the others left out.
+            g.closed(&[(2.5, 9.0), (21.4, 9.0), (21.4, 15.0), (2.5, 15.0)]);
+            g.line(&[(3.0, 4.5), (6.0, 4.5)]);
+            g.line(&[(10.5, 4.5), (13.5, 4.5)]);
+            g.line(&[(18.0, 4.5), (21.0, 4.5)]);
+            g.line(&[(3.0, 19.5), (6.0, 19.5)]);
+            g.line(&[(10.5, 19.5), (13.5, 19.5)]);
+            g.line(&[(18.0, 19.5), (21.0, 19.5)]);
+        }
+        Icon::SchedSpreadsheet => {
+            // To a spreadsheet and back: a sheet of cells with two arrows.
+            g.closed(&[(2.5, 3.0), (13.5, 3.0), (13.5, 21.0), (2.5, 21.0)]);
+            g.line(&[(8.0, 3.0), (8.0, 21.0)]);
+            g.line(&[(2.5, 9.0), (13.5, 9.0)]);
+            g.line(&[(2.5, 15.0), (13.5, 15.0)]);
+            g.line(&[(15.5, 8.5), (21.4, 8.5)]);
+            g.line(&[(19.0, 6.0), (21.4, 8.5), (19.0, 11.0)]);
+            g.line(&[(21.4, 16.0), (15.5, 16.0)]);
+            g.line(&[(18.0, 13.5), (15.5, 16.0), (18.0, 18.5)]);
+        }
+        Icon::SchedCheck => {
+            // Its cells held to checks: a table and a tick.
+            g.closed(&[(2.5, 3.0), (17.5, 3.0), (17.5, 14.0), (2.5, 14.0)]);
+            g.line(&[(2.5, 7.0), (17.5, 7.0)]);
+            g.line(&[(11.5, 18.2), (14.8, 21.4), (21.4, 14.5)]);
+            if !compact {
+                g.line(&[(10.0, 7.0), (10.0, 14.0)]);
+            }
+        }
+        Icon::SchedCompare => {
+            // Two states of it compared: two tables, one over the other.
+            g.closed(&[(2.5, 2.5), (15.0, 2.5), (15.0, 15.0), (2.5, 15.0)]);
+            g.closed(&[(9.0, 9.0), (21.4, 9.0), (21.4, 21.4), (9.0, 21.4)]);
+            g.line(&[(9.0, 13.5), (21.4, 13.5)]);
+            if !compact {
+                g.line(&[(2.5, 6.5), (15.0, 6.5)]);
+            }
+        }
+        Icon::SchedRowNumbers => {
+            // Rows numbered: a table with a narrow first column, and its numbers.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.closed(&[(3.0, 3.0), (9.0, 3.0), (9.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(9.0, 9.0), (21.0, 9.0)]);
+            g.line(&[(9.0, 15.0), (21.0, 15.0)]);
+            g.line(&[(6.0, 5.0), (6.0, 7.0)]);
+            g.line(&[(6.0, 11.0), (6.0, 13.0)]);
+            g.line(&[(6.0, 17.0), (6.0, 19.0)]);
+        }
+        Icon::SchedRowStyle => {
+            // A row's own style: a table with one of its rows picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(3.0, 9.0), (21.0, 9.0), (21.0, 15.0), (3.0, 15.0)]);
+            g.line(&[(6.0, 12.0), (18.0, 12.0)]);
+            if !compact {
+                g.line(&[(9.0, 4.0), (9.0, 9.0)]);
+                g.line(&[(9.0, 15.0), (9.0, 20.0)]);
+            }
+        }
+        Icon::SchedColumnStyle => {
+            // A column's own style: a table with one of its columns picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(9.0, 4.0), (15.0, 4.0), (15.0, 20.0), (9.0, 20.0)]);
+            g.line(&[(12.0, 7.0), (12.0, 17.0)]);
+            if !compact {
+                g.line(&[(3.0, 9.0), (9.0, 9.0)]);
+                g.line(&[(15.0, 9.0), (21.0, 9.0)]);
+            }
+        }
+        Icon::SchedCellStyle => {
+            // A cell's own style: a table with one of its cells picked out.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(9.0, 9.0), (15.0, 9.0), (15.0, 15.0), (9.0, 15.0)]);
+            g.line(&[(3.0, 9.0), (9.0, 9.0)]);
+            g.line(&[(15.0, 15.0), (21.0, 15.0)]);
+            if !compact {
+                g.line(&[(9.0, 4.0), (9.0, 9.0)]);
+                g.line(&[(15.0, 15.0), (15.0, 20.0)]);
+            }
+        }
+        Icon::SchedClearStyles => {
+            // Styles taken away: a table and a cross at its corner.
+            g.closed(&[(2.5, 3.0), (17.0, 3.0), (17.0, 14.5), (2.5, 14.5)]);
+            g.closed(&[(2.5, 6.5), (17.0, 6.5), (17.0, 10.5), (2.5, 10.5)]);
+            g.line(&[(14.8, 14.8), (21.2, 21.2)]);
+            g.line(&[(21.2, 14.8), (14.8, 21.2)]);
+        }
+        Icon::SchedHeadingsSide => {
+            // Headings down the side: a table with its first column picked out, and its elements beside it.
+            g.closed(&[(3.0, 4.0), (10.0, 4.0), (10.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(10.0, 4.0), (21.0, 4.0), (21.0, 20.0), (10.0, 20.0)]);
+            g.line(&[(3.0, 9.5), (21.0, 9.5)]);
+            g.line(&[(3.0, 14.5), (21.0, 14.5)]);
+            if !compact {
+                g.line(&[(15.5, 4.0), (15.5, 20.0)]);
+            }
+        }
+        Icon::SchedEditGraphic => {
+            // A graphic schedule edited: a door's drawing in a table, and a pencil.
+            g.closed(&[(13.0, 20.0), (3.0, 20.0), (3.0, 4.0), (21.0, 4.0), (21.0, 9.0)]);
+            g.closed(&[(5.5, 8.0), (10.5, 8.0), (10.5, 16.5), (5.5, 16.5)]);
+            g.line(&[(3.0, 4.0), (21.0, 4.0)]);
+            g.closed(&[(13.5, 21.0), (14.2, 17.8), (19.8, 12.2), (21.4, 14.4), (16.6, 20.2)]);
+        }
+        // The end of the schedules'.
         Icon::Script => {
             // A page with a folded corner and code's angle brackets on it.
             g.closed(&[(5.0, 3.0), (15.0, 3.0), (19.0, 7.0), (19.0, 21.0), (5.0, 21.0)]);

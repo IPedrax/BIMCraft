@@ -670,11 +670,12 @@ impl<'a> Scene<'a> {
                 Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) if c.level == level => {
                     // Only the columns near the cursor are worked out: the box its type can fill, turned any way. One whose type is
                     // gone has no outline and keeps its centre, as it always had.
-                    let half = m.column_type(e).map_or(0.0, |t| t.width.hypot(t.depth) / 2.0);
+                    let half = m.column_type(e).map_or(0.0, |t| t.width.hypot(t.depth) / 2.0)
+                        + crate::model::MemberSide::COLUMN.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
                     if !near(&[c.at - P2(half, half), c.at + P2(half, half)]) {
                         continue;
                     }
-                    let outline = m.column_outline(e);
+                    let outline = m.column_finished_outline(e, None);
                     s.points.push((c.at, Kind::Centre, of));
                     if m.column_type(e).is_some_and(|t| t.round) {
                         // A round one has no corners: the 24-gon's vertices due east, north, west and south of its centre.
@@ -711,7 +712,11 @@ impl<'a> Scene<'a> {
                     // The corners of its outline as the plan fills it: mitred where it joins, so a click near a
                     // mitre lands on the corner that is there, not in the air where the rectangle was. The axis
                     // keeps its line, which is what a run is picked and turned by.
-                    s.points.extend(crate::runs::outline(m, id).into_iter().map(|q| (q, Kind::Endpoint, of)));
+                    if matches!(e, Element::Beam(_)) && m.member_clad(e, None) {
+                        s.points.extend(m.beam_finished_footprint(e, None).into_iter().map(|q| (q, Kind::Endpoint, of)));
+                    } else {
+                        s.points.extend(crate::runs::outline(m, id).into_iter().map(|q| (q, Kind::Endpoint, of)));
+                    }
                     s.lines.push((r.start, r.end, of));
                 }
                 // Its outline and symbols were added above, among the nearest; its insertion point always.
@@ -733,7 +738,7 @@ impl<'a> Scene<'a> {
                     s.points.extend(f.shape.points.iter().map(|x| (x.at, Kind::Endpoint, of)));
                     s.lines.extend(f.shape.lines.iter().map(|l| (l.a, l.b, of)));
                 }
-                Element::Ceiling(c) if c.level == level => {
+                Element::Ceiling(c) if c.level == level && m.ceiling_standing_at(c, look.phase()) => {
                     s.points.extend(ring(&c.boundary));
                     c.openings.iter().for_each(|o| s.points.extend(ring(o)));
                 }
@@ -1628,7 +1633,9 @@ fn outlines(
                 }
                 // Near an edge of its outline or of any opening: a big slab's hole in its middle is far from its outer edge.
                 Element::Floor(f) if slabs && f.level == level => Some((edges(&f.boundary, &f.openings), *id)),
-                Element::Ceiling(c) if slabs && c.level == level => Some((edges(&c.boundary, &c.openings), *id)),
+                Element::Ceiling(c) if slabs && c.level == level && m.ceiling_standing_at(c, look.phase()) => {
+                    Some((edges(&c.boundary, &c.openings), *id))
+                }
                 _ => None,
             })
             .filter(|(d, _)| *d <= window)
