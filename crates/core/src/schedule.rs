@@ -1062,8 +1062,18 @@ const FITTING: &[Own] = &[
 ];
 /// A hanger's: what it holds; its rod and whether anything holds it up are its family's parameters
 /// ([`crate::hangers`]).
-const HANGER: &[Own] =
-    &[ID, FAMILY, TYPE, LEVEL, COUNT, ("Host", Kind::Number, From::Ref("host_element")), PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION];
+const HANGER: &[Own] = &[
+    ID,
+    FAMILY,
+    TYPE,
+    LEVEL,
+    COUNT,
+    ("Host", Kind::Number, From::Ref("host_element")),
+    PHASE_CREATED,
+    PHASE_DEMOLISHED,
+    DESIGN_OPTION,
+    ("Elevation from Level", Kind::Length, From::Key("offset")),
+];
 /// What an irrigation element is in, by its zone's name.
 const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
 const SPRINKLERS: Own = (msg!("Sprinklers"), Kind::Number, From::Key("sprinklers"));

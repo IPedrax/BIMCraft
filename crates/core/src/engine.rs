@@ -2418,6 +2418,11 @@ impl Session {
                 }
             }
         }
+        // A hanger someone else made since goes with what this puts back, as after a command.
+        let hung = m.unsettled_hangers(Some(&now));
+        if !hung.is_empty() {
+            m.settle(hung);
+        }
         if let Err(e) = m.check_changed(&now) {
             let after_it: Vec<String> = self.undo[at + 1..]
                 .iter()

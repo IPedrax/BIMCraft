@@ -2502,10 +2502,6 @@ impl BimApp {
             }
             Tool::Column => self.place_column(plane.level, at, plane.offset),
             Tool::Stand(category) => self.place_stand_lifted(plane.level, at, category, plane.offset),
-            Tool::Fixture("hanger") => {
-                self.status =
-                    Status { text: t("Place hangers in a plan: click what each holds.").into(), error: true, folders: Vec::new() };
-            }
             Tool::Component | Tool::Fixture(_) => {
                 if self.placing_annotation().is_some() {
                     self.status = Status {
@@ -4240,6 +4236,9 @@ impl BimApp {
                 if let Some(route) = route {
                     self.place_routed_in_space(route, routed_to);
                 }
+            }
+            Some(_) if drawing && !self.tool_works_in(Sheet::View3D) => {
+                self.click_elsewhere(Sheet::View3D);
             }
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),

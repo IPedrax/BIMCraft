@@ -3,7 +3,7 @@
 //! length of its rod and the size of what it holds are worked out from the model after each command, never typed.
 //!
 //! **The rule.** Straight up from the hanger's point, among the floors and the roofs whose underside is over that point (an opening
-//! or a shaft there is no support) and the beams whose footprint holds it, those whose underside is at or over the top of what
+//! a shaft or what a component cuts there is no support) and the beams whose footprint holds it, those whose underside is at or over the top of what
 //! hangs are candidates, and the lowest underside is the support. The rod runs from where the family takes hold (the underside
 //! of what a trapeze carries, the top of what a clevis or a rod holds) up to it. Ceilings, walls, columns and other services never
 //! support. Where nothing does, the hanger stays, its `Supported` is no, its rod is as long as its family draws it, and the
@@ -21,9 +21,11 @@ use serde_json::{Value, json};
 
 use crate::family::{Category, Family};
 use crate::geom::{self, P2};
+use crate::hosting::{HostRef, Hosted};
 use crate::ids::{Changed, Guid, Id};
 use crate::model::{Component, Element, Model, TOL, heading};
 use crate::runs::Geom;
+use crate::view3d::P3;
 
 /// What a hanger holds and where on it. On a run, `at` is how far along its line in plan from its start and how far to its left,
 /// mm; on a component, the point in its own x and y.
@@ -62,8 +64,11 @@ struct Hold {
 
 /// The structure that may support hangers, gathered once for a pass.
 struct Structure {
-    /// Each piece of a floor or a roof: its element, the box round it, its outline and the plane of its underside.
-    slabs: Vec<(Id, [f64; 4], Vec<P2>, crate::walls::Plane)>,
+    /// Each piece of a floor or a roof, less the shafts through it: its element, the box round it, its outline and the planes
+    /// of its underside and its top.
+    slabs: Vec<(Id, [f64; 4], Vec<P2>, crate::walls::Plane, crate::walls::Plane)>,
+    /// The voids components cut those with, by the floor or roof.
+    voids: BTreeMap<Id, Vec<Vec<[P3; 3]>>>,
     /// The runs by plan tile, beams among them.
     runs: std::sync::Arc<crate::walls::Index>,
 }
@@ -74,6 +79,46 @@ fn on_run(g: &Geom, p: P2) -> [f64; 2] {
     let u = (b - a).unit();
     let d = p - a;
     [d.dot(u), d.dot(u.perp())]
+}
+
+/// How high `g`'s line is where `p` is along it, z.
+fn axis_at(g: &Geom, p: P2) -> f64 {
+    g.a[2] + (g.b[2] - g.a[2]) * on_run(g, p)[0] / g.plan_length()
+}
+
+/// The lowest and the highest that `void` reaches straight over and under plan point `at`; none where it isn't there.
+fn reach(void: &[[P3; 3]], at: P2) -> Option<(f64, f64)> {
+    let mut out: Option<(f64, f64)> = None;
+    for [a, b, c] in void {
+        let det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        // An upright face is an edge in plan: the faces over and under it say how high it goes.
+        if det.abs() < 1e-9 {
+            continue;
+        }
+        let u = ((at.0 - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (at.1 - a[1])) / det;
+        let v = ((b[0] - a[0]) * (at.1 - a[1]) - (at.0 - a[0]) * (b[1] - a[1])) / det;
+        if u < -1e-9 || v < -1e-9 || u + v > 1.0 + 1e-9 {
+            continue;
+        }
+        let z = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
+        out = Some(out.map_or((z, z), |(lo, hi)| (lo.min(z), hi.max(z))));
+    }
+    out
+}
+
+/// The underside at plan point `at` of a slab from `under` to `top` that `voids` cut: over a recess in it; none where it is cut
+/// through.
+fn cut_under(voids: &[Vec<[P3; 3]>], at: P2, under: f64, top: f64) -> Option<f64> {
+    let mut cuts: Vec<(f64, f64)> = voids.iter().filter_map(|v| reach(v, at)).collect();
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let z = cuts.into_iter().fold(under, |z, (lo, hi)| if lo <= z + TOL { z.max(hi) } else { z });
+    (z < top - TOL).then_some(z)
+}
+
+/// A point of component `c`'s own x and y as its family draws it, in its placement's axes, or back: the other way in y where it is
+/// mirrored, as its shape is.
+fn drawn(c: &Component, y: f64) -> f64 {
+    if c.mirrored { -y } else { y }
 }
 
 fn micron(x: f64) -> f64 {
@@ -122,30 +167,41 @@ impl Model {
         let runs = self.wall_index().runs_near(q, f64::NEG_INFINITY, f64::INFINITY);
         let there = runs.into_iter().filter_map(|id| {
             let g = self.run_geom(self.elements.get(id)?)?;
-            (geom::contains(&g.footprint(), q) && self.hanger_refusal(self.guid(id)).is_none() && shown(id)).then_some((id, g.z_span().1))
+            let there = geom::contains(&g.footprint(), q) && self.hanger_refusal(self.guid(id)).is_none() && shown(id);
+            there.then(|| (id, axis_at(&g, q) + g.half()))
         });
         there.max_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))).map(|(id, _)| id)
     }
 
-    /// The point `p` in plan on host `host`, as [`Hangs::at`] says it.
+    /// The point `p` in plan on host `host`, as [`Hangs::at`] says it; none on a component that stands on edge, whose x and y no
+    /// plan point tells apart.
     pub fn hanger_at(&self, host: Guid, p: P2) -> Option<[f64; 2]> {
         match self.elements.get(host)? {
             Element::Component(c) => {
-                let at = self.component_placement(c).local([p.0, p.1, self.elevation(c.level) + c.offset]);
-                Some([micron(at[0]), micron(at[1])])
+                // Where the upright line through `p` meets its plane of x and y, tilted or not.
+                let placed = self.component_placement(c);
+                let [a, b, _] = placed.axes;
+                let d = [p.0 - placed.origin[0], p.1 - placed.origin[1]];
+                let det = a[0] * b[1] - a[1] * b[0];
+                if det.abs() < 1e-6 {
+                    return None;
+                }
+                let (x, y) = ((d[0] * b[1] - d[1] * b[0]) / det, (a[0] * d[1] - a[1] * d[0]) / det);
+                Some([micron(x), micron(drawn(c, y))])
             }
             e => Some(on_run(&self.run_geom(e)?, p).map(micron)),
         }
     }
 
-    /// How long run `host` is in plan, or the corners in plan of the box round component `host`, in its own axes.
+    /// The corners in plan of the box round component `host`, as [`Hangs::at`] says them; none for a run, or one with no shape.
     pub(crate) fn hanger_corners(&self, host: Guid) -> Vec<[f64; 2]> {
         let Some(Element::Component(c)) = self.elements.get(host) else { return Vec::new() };
         let placement = self.component_placement(c);
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for p in self.component_pieces(c).iter().flat_map(|p| &p.tris).flatten() {
             let q = placement.local(*p);
-            b = [b[0].min(q[0]), b[1].min(q[1]), b[2].max(q[0]), b[3].max(q[1])];
+            let y = drawn(c, q[1]);
+            b = [b[0].min(q[0]), b[1].min(y), b[2].max(q[0]), b[3].max(y)];
         }
         if b[0] > b[2] {
             return Vec::new();
@@ -157,7 +213,7 @@ impl Model {
     fn hold(&self, h: &Hangs) -> Option<Hold> {
         match self.elements.get(h.host)? {
             Element::Component(c) => {
-                let w = self.component_placement(c).place([h.at[0], h.at[1], 0.0]);
+                let w = self.component_placement(c).place([h.at[0], drawn(c, h.at[1]), 0.0]);
                 let corners = self.hanger_corners(h.host);
                 let ([lo, _, hi, _], pieces) = (corners.try_into().ok()?, self.component_pieces(c));
                 let (lo, hi): ([f64; 2], [f64; 2]) = (lo, hi);
@@ -204,23 +260,36 @@ impl Model {
     fn structure(&self) -> Structure {
         let look = self.lookup();
         let slabs = look.rare("floor").chain(look.rare("roof")).filter_map(|id| Some((id, self.elements.get(id)?)));
-        let slabs = slabs.flat_map(|(id, e)| {
-            self.slab_pieces(e).into_iter().filter_map(move |(ring, under, _)| Some((id, boxed(ring.iter().copied())?, ring, under)))
-        });
-        Structure { slabs: slabs.collect(), runs: self.wall_index() }
+        let mut pieces = Vec::new();
+        let mut voids = BTreeMap::new();
+        for (id, e) in slabs {
+            let kept: &[Guid] = if let Element::Floor(f) = e { &f.shaft_exclusions } else { &[] };
+            for (ring, under, top) in self.slab_pieces(e) {
+                let rise = ring.iter().map(|q| top.at(*q) - under.at(*q)).fold(0.0, f64::max);
+                let rings = self.less_shafts_excluding(&under.lift(&ring), rise, None, kept).0;
+                pieces.extend(rings.into_iter().filter_map(|r| Some((id, boxed(r.iter().copied())?, r, under, top))));
+            }
+            let cuts: Vec<_> = self.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect();
+            if !cuts.is_empty() {
+                voids.insert(id, cuts);
+            }
+        }
+        Structure { slabs: pieces, voids, runs: self.wall_index() }
     }
 
     /// What is over `at` with its underside at or over `top`, the lowest: the element and the height of its underside.
     fn support(&self, s: &Structure, at: P2, top: f64) -> Option<(Id, f64)> {
         let near = |b: &[f64; 4]| at.0 >= b[0] - TOL && at.1 >= b[1] - TOL && at.0 <= b[2] + TOL && at.1 <= b[3] + TOL;
         let over = |r: &[P2]| geom::contains(r, at) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(at, a, b) <= TOL);
-        let slabs = s.slabs.iter().filter(|(_, b, ring, _)| near(b) && over(ring)).map(|(id, _, _, under)| (*id, under.at(at)));
+        let slabs = s.slabs.iter().filter(|(_, b, ring, ..)| near(b) && over(ring)).filter_map(|(id, _, _, under, top)| {
+            let (z, cuts) = (under.at(at), s.voids.get(id));
+            Some((*id, cuts.map_or(Some(z), |v| cut_under(v, at, z, top.at(at)))?))
+        });
         let runs = s.runs.runs_near(at, top - TOUCH, f64::INFINITY);
         let beams = runs.into_iter().filter_map(|id| {
             let e = self.elements.get(id).filter(|e| matches!(e, Element::Beam(_)))?;
             let g = self.run_geom(e).filter(|g| !g.vertical())?;
-            let along = on_run(&g, at)[0] / g.plan_length();
-            geom::contains(&g.footprint(), at).then(|| (id, g.a[2] + (g.b[2] - g.a[2]) * along - g.half()))
+            geom::contains(&g.footprint(), at).then(|| (id, axis_at(&g, at) - g.half()))
         });
         slabs.chain(beams).filter(|(_, z)| *z >= top - TOUCH).min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
     }
@@ -290,6 +359,23 @@ impl Model {
         c.params.get(own(self, self.families.get(&c.family)?, ROD_LENGTH)?)?.as_f64()
     }
 
+    /// The box in plan round each floor and roof component `c`, element `id`, may cut: what it is on a face of, and what names it.
+    fn slabs_cut_by(&self, id: Id, c: &Component) -> Vec<[f64; 4]> {
+        if !self.families.get(&c.family).is_some_and(|f| f.forms.iter().any(|x| x.void)) {
+            return Vec::new();
+        }
+        let on = match c.host {
+            Some(Hosted { host: HostRef::Face { element, .. }, .. }) => self.elements.id(element),
+            _ => None,
+        };
+        let named = self.elements.guid(id).map(|g| self.lookup().referrers(&g).collect::<Vec<_>>()).unwrap_or_default();
+        on.into_iter()
+            .chain(named)
+            .filter_map(|slab| self.elements.get(slab).filter(|e| matches!(e, Element::Floor(_) | Element::Roof(_))))
+            .filter_map(|e| boxed(self.slab_pieces(e).iter().flat_map(|(r, ..)| r.iter().copied())))
+            .collect()
+    }
+
     /// The hangers to work out again, each as it is to be: with `before` (the model a command started from), those the command
     /// made, moved or gave another host or type, those whose host it changed, and those near a floor, a roof or a beam it
     /// changed; without, every one. One the command moved keeps its new place on its host; one whose host moved goes with it,
@@ -318,7 +404,13 @@ impl Model {
                         made.push(id);
                     }
                     if let Some(g) = self.elements.guid(id) {
-                        out.extend(look.referrers(&g));
+                        for r in look.referrers(&g) {
+                            out.insert(r);
+                            // What it cuts, or what stands on it, may reach another height now, and what holds that with it.
+                            if matches!(self.elements.get(r), Some(Element::Component(_))) {
+                                out.extend(self.hangers_on(self.guid(r)));
+                            }
+                        }
                     }
                     for e in [b.elements.get(id).map(|e| (b, e)), self.elements.get(id).map(|e| (self, e))].into_iter().flatten() {
                         match e.1.category() {
@@ -326,7 +418,11 @@ impl Model {
                             "level" | "shaft" | "wall" => all = true,
                             "floor" | "roof" => boxes.extend(boxed(e.0.slab_pieces(e.1).iter().flat_map(|(r, ..)| r.iter().copied()))),
                             "beam" => boxes.extend(e.0.run_geom(e.1).and_then(|g| boxed(g.footprint().into_iter()))),
-                            _ => {}
+                            _ => {
+                                if let Element::Component(c) = e.1 {
+                                    boxes.extend(e.0.slabs_cut_by(id, c));
+                                }
+                            }
                         }
                     }
                 }
@@ -356,7 +452,7 @@ impl Model {
             let Some(mut h) = c.hangs else { continue };
             if let Some(b) = before {
                 let moved = match b.elements.get(id) {
-                    Some(Element::Component(p)) => p.hangs == c.hangs && p.at != c.at,
+                    Some(Element::Component(p)) => p.hangs == c.hangs && (p.at != c.at || p.mirrored != c.mirrored),
                     // One made as a copy of another: its point says where it is.
                     _ => self.hold(&h).is_some_and(|x| x.at.dist(c.at) > 1e-3),
                 };
