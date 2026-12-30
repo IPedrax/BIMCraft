@@ -22,6 +22,23 @@ pub(crate) struct Columns {
     adding: bool,
     search: String,
     drag: Option<usize>,
+    /// The columns whose ticks were taken off since the fields to add were opened, each with where it stood: a tick
+    /// put back brings its column back as it was. Forgotten at Done.
+    out: Vec<(usize, Field)>,
+}
+
+impl Columns {
+    /// Remember column `field`, taken out from place `at`.
+    pub(crate) fn keep(&mut self, at: usize, field: Field) {
+        self.out.retain(|(_, f)| f.name != field.name);
+        self.out.push((at, field));
+    }
+
+    /// The column of field `name` taken out a moment ago, and where it stood.
+    pub(crate) fn back(&mut self, name: &str) -> Option<(usize, Field)> {
+        let i = self.out.iter().position(|(_, f)| f.name == name)?;
+        Some(self.out.remove(i))
+    }
 }
 
 /// What was done in the list of columns.
@@ -232,6 +249,7 @@ pub(crate) fn list(
                 if ui.add(crate::popup::primary(t(msg!("Done")))).clicked() {
                     st.adding = false;
                     st.search.clear();
+                    st.out.clear();
                 }
             } else {
                 if ui
