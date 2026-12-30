@@ -85,6 +85,7 @@ fn a_trusses_properties_and_type_properties_change_it() {
     key(&mut h, Key::Enter);
     assert_eq!((truss(&h, id).overhang_start, truss(&h, id).overhang_end), (None, Some(250.0)), "{}", h.state().status.text);
     type_into(&mut h, "Overhang at End", "");
+    key(&mut h, Key::Backspace);
     key(&mut h, Key::Enter);
     assert_eq!(truss(&h, id).overhang_end, None, "{}", h.state().status.text);
     h.state_mut().run("modify", json!({"id": id, "attach_top": null}));
