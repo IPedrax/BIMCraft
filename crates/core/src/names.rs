@@ -15,8 +15,18 @@ use crate::library::{Kind, family_and_type, graphics_refs, option_ref, rekey_nam
 use crate::model::{ColumnType, Element, Model, OpeningType, SheetType, TitleBlockType, Types};
 use crate::phasing::Status;
 
-/// `name` while it isn't taken; else the next like it that isn't: `D-01` gives `D-02`, `Camera 1` gives `Camera 2`, and a name
-/// with no number at its end is numbered, `RP` giving `RP 2`.
+/// `name` while it isn't taken; else the next like it that isn't. A name counts on only from one or two digits after a space,
+/// `Camera 1` giving `Camera 2`: any other number says something (`Sill 900`, `Kitchen 2024`) and is kept, `Sill 900 2`.
+pub(crate) fn next_name(name: &str, taken: &std::collections::BTreeSet<String>) -> String {
+    let counts = name.rsplit_once(' ').is_some_and(|(_, n)| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()));
+    if counts || !taken.contains(name) {
+        return next_like(name, taken);
+    }
+    (2u64..).map(|n| format!("{name} {n}")).find(|n| !taken.contains(n)).unwrap_or_default()
+}
+
+/// A section's, a callout's or another number while it isn't taken; else the next that isn't: `D-01` gives `D-02`, `A` gives `A 2`.
+/// A name goes by [`next_name`].
 pub(crate) fn next_like(name: &str, taken: &std::collections::BTreeSet<String>) -> String {
     if !taken.contains(name) {
         return name.to_string();

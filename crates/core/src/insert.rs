@@ -817,9 +817,11 @@ impl Names {
         n
     }
 
-    /// `e` named or numbered apart from what's taken (a ` 2`, ` 3`… after a name that is), and its name taken.
+    /// `e` named or numbered apart from what's taken (`names::next_name`), and its name taken. A level and its plan get a ` 2`, ` 3`…
+    /// after their name: `Level 1` counted on would read as a storey up.
     fn free(&mut self, e: &mut Element, whole: bool) {
         self.free_number(e);
+        let level = matches!(e, Element::Level(_)) || matches!(e, Element::PlanView(v) if v.primary);
         let (name, taken) = match e {
             Element::Level(l) => (&mut l.name, &mut self.views),
             Element::PlanView(v) if whole || !v.primary => (&mut v.name, &mut self.views),
@@ -839,7 +841,9 @@ impl Names {
             Element::RefPlane(p) if !p.name.is_empty() => (&mut p.name, &mut self.planes),
             _ => return,
         };
-        if taken.contains(name.as_str()) {
+        if !level {
+            *name = crate::names::next_name(name, taken);
+        } else if taken.contains(name.as_str()) {
             let base = name.clone();
             *name = (2..).map(|n| format!("{base} {n}")).find(|n| !taken.contains(n)).unwrap_or_default();
         }
@@ -875,7 +879,7 @@ impl Names {
             Element::DetailView(v) if v.target.is_none() => (&mut v.name, &mut self.views),
             _ => return,
         };
-        *name = crate::names::next_like(name, taken);
+        *name = crate::names::next_name(name, taken);
         taken.insert(name.clone());
     }
 }
@@ -1206,7 +1210,7 @@ mod tests {
         let Some(Element::View3D(v)) = s.model.elements.get(here) else { panic!("the camera view came in") };
         assert_eq!(v.camera, Some(crate::model::ViewCamera { eye: [-5000.0, -4000.0, 1600.0], target: [4000.0, 3000.0, 1200.0] }));
         assert_eq!(v.perspective.filter(|p| p.on).map(|p| p.lens), Some(24.0));
-        assert!(v.name.starts_with("Camera 1") && v.name != "Camera 1", "named apart from this project's: {}", v.name);
+        assert_eq!(v.name, "Camera 2", "named apart from this project's");
         assert_eq!(s.model.check(), Ok(()));
     }
 

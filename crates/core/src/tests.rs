@@ -1092,6 +1092,45 @@ fn a_copy_of_what_has_a_name_or_a_number_of_its_own_takes_the_next() {
     assert_eq!(said(&s, &all), ["RP", "", "Camera 1", "D-01 / D-01 Corner", "1 / Section 1"]);
 }
 
+/// A number that says something isn't counted on, and Copy and Paste have one rule for it.
+#[test]
+fn a_copy_of_what_is_named_for_a_height_keeps_the_height_in_its_name() {
+    let mut s = Session::new();
+    let sill = run(&mut s, "reference_plane", json!({"start": [0, 0], "end": [6000, 0], "name": "Sill 900"}))["id"].clone();
+    let plan = run(&mut s, "camera", json!({"eye": [0, -3000, 1700], "target": [0, 0, 1700], "name": "Kitchen 2024"}))["id"].clone();
+    run(&mut s, "copy", json!({"ids": [sill, plan], "by": [0, 900]}));
+    run(&mut s, "copy_to_clipboard", json!({"ids": [sill]}));
+    run(&mut s, "paste", json!({"view": 100000, "by": [0, 1800]}));
+    let names: Vec<&str> = s
+        .model
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::RefPlane(p) => Some(p.name.as_str()),
+            Element::View3D(v) => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    for name in ["Sill 900", "Sill 900 2", "Sill 900 3", "Kitchen 2024", "Kitchen 2024 2"] {
+        assert_eq!(names.iter().filter(|n| **n == name).count(), 1, "{name} in {names:?}");
+    }
+}
+
+/// A callout that opens another view is named for that view, whatever its own number.
+#[test]
+fn a_copy_of_what_opens_another_view_keeps_that_views_name() {
+    let mut s = Session::new();
+    let eave = run(&mut s, "drafting_view", json!({"name": "D-01 Eave"}))["id"].clone();
+    let callout = run(&mut s, "detail_view", json!({"parent": 100000, "region": [[0, 0], [500, 500]], "drafting": eave}))["id"].clone();
+    let copy = run(&mut s, "copy", json!({"ids": [callout], "by": [0, 900]}))["ids"][0].as_u64().unwrap();
+    let of = |id: u64| match s.model.elements.get(id) {
+        Some(Element::DetailView(v)) => (v.number.clone(), v.name.clone()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(of(callout.as_u64().unwrap()), ("D-01".to_string(), "D-01 Eave".to_string()));
+    assert_eq!(of(copy), ("D-02".to_string(), "D-01 Eave".to_string()));
+}
+
 #[test]
 fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
     let mut s = Session::new();
