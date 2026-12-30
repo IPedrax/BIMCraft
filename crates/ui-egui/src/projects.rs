@@ -309,6 +309,12 @@ impl BimApp {
 
     /// A tab's shown name, read from its own project's model when its project isn't the active one.
     pub(crate) fn tab_caption(&self, tab: &OpenTab) -> String {
+        // A sheet's tab names the view edited on it.
+        if matches!(tab.owner, TabOwner::Project(id) if id == self.project_seq)
+            && let Some(name) = self.tab_name_through(tab.sheet)
+        {
+            return name;
+        }
         match tab.owner {
             TabOwner::Project(id) if id != self.project_seq => {
                 let Some(p) = self.projects.iter().find(|p| p.uid == id) else { return String::new() };
@@ -353,6 +359,7 @@ impl BimApp {
 
     /// Takes the active project out of the window into an [`OpenProject`], leaving a valid empty placeholder behind.
     pub(crate) fn take_active_project(&mut self) -> OpenProject {
+        self.leave_view();
         let all_views = std::mem::take(&mut self.views);
         let floating = std::mem::take(&mut self.floating);
         let views: Vec<Sheet> = all_views.into_iter().filter(|s| !matches!(s, Sheet::Family(..))).collect();
