@@ -8248,7 +8248,7 @@ impl BimApp {
                     };
                     ui.horizontal(|ui| {
                         edited |= self.filter_row(ui, key, i, f, caption, names, kind_of, units);
-                        if ui.button(t("Remove")).clicked() {
+                        if crate::schedwindow::cross(ui, t("Remove")).clicked() {
                             gone = Some(i);
                         }
                         if grouped {
@@ -8708,8 +8708,6 @@ pub(crate) struct ScheduleDialog {
     appearance_tab: usize,
     /// The lettering zone the Styles sub-tab edits: 0 title, 1 heading, 2 cells, 3 totals.
     zone: usize,
-    /// The rule the Lines sub-tab edits: 0 frame, 1 title, 2 header, 3 rows, 4 columns, 5 totals.
-    rule: usize,
     /// The named schedule style picked to apply, and the name typed to save the schedule's look under.
     style_pick: String,
     style_name: String,
@@ -8855,6 +8853,36 @@ fn opt_number(app: &mut BimApp, ui: &mut Ui, id: Id, key: &str, value: Option<f6
     let typed = app.field(ui, id, key, current, label, hint)?;
     let typed = typed.trim();
     if typed.is_empty() { Some(None) } else { typed.parse::<f64>().ok().map(Some) }
+}
+
+/// Left, centre and right as the letters on their buttons, and top, middle and bottom.
+const ACROSS: [(schedule::Alignment, &str, &str); 3] = [
+    (schedule::Alignment::Left, msg!("L"), "Left"),
+    (schedule::Alignment::Center, msg!("C"), "Center"),
+    (schedule::Alignment::Right, msg!("R"), "Right"),
+];
+const UPRIGHT: [(schedule::VerticalAlignment, &str, &str); 3] = [
+    (schedule::VerticalAlignment::Top, msg!("T"), "Top"),
+    (schedule::VerticalAlignment::Middle, msg!("M"), "Middle"),
+    (schedule::VerticalAlignment::Bottom, msg!("B"), "Bottom"),
+];
+
+/// A size on paper typed as the project writes one (inches in a project of feet or inches, else mm): none when cleared.
+#[allow(clippy::too_many_arguments)]
+fn opt_paper(
+    app: &mut BimApp,
+    ui: &mut Ui,
+    id: Id,
+    key: &str,
+    value: Option<f64>,
+    label: UiId,
+    hint: &str,
+    units: Units,
+) -> Option<Option<f64>> {
+    let current = value.map_or_else(String::new, |v| units.paper(v));
+    let typed = app.field(ui, id, key, current, label, hint)?;
+    let typed = typed.trim();
+    if typed.is_empty() { Some(None) } else { units.parse_paper(typed).filter(|v| v.is_finite() && *v >= 0.0).map(Some) }
 }
 
 /// The zone of the Appearance tab by its index: title, heading, cells, totals.
@@ -9330,7 +9358,7 @@ impl BimApp {
             ui.separator();
             // A fixed-height body keeps the dialog's height and top edge still while tabs and sub-tabs change; longer
             // content scrolls inside it and shorter content leaves room instead of shrinking the window.
-            let body_height = (crate::popup::body_room(ui) - 38.0).clamp(160.0, 560.0);
+            let body_height = (crate::popup::body_room(ui) - 38.0).clamp(160.0, 660.0);
             ScrollArea::vertical()
                 .id_salt(("schedule-tab-body", d.tab))
                 .max_height(body_height)
@@ -9544,67 +9572,24 @@ Grid::new("schedule-field-heading").num_columns(2).spacing(vec2(10.0, 6.0)).min_
                                                 change = Some(json!({"fields": fields}));
                                             }
                                             ui.end_row();
-                                            let l = ui.label(t("Alignment"));
-                                            let current = match fields[i].heading_alignment {
-                                                None => "Same as cells",
-                                                Some(schedule::Alignment::Left) => "Left",
-                                                Some(schedule::Alignment::Center) => "Center",
-                                                Some(schedule::Alignment::Right) => "Right",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-heading-alignment", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Same as cells"),
-                                                        (Some(schedule::Alignment::Left), "Left"),
-                                                        (Some(schedule::Alignment::Center), "Center"),
-                                                        (Some(schedule::Alignment::Right), "Right"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].heading_alignment == value, t(label)).clicked()
-                                                            && fields[i].heading_alignment != value
-                                                        {
-                                                            fields[i].heading_alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
-                                            ui.end_row();
-
-                                            let l = ui.label(t("Vertical alignment")).on_hover_text(t(
-                                                "Top, middle or bottom placement of this column's heading. Use schedule setting follows Heading, then Cells, vertical alignment in Appearance.",
-                                            ));
-                                            let current = match fields[i].heading_vertical_alignment {
-                                                None => "Use schedule setting",
-                                                Some(schedule::VerticalAlignment::Top) => "Top",
-                                                Some(schedule::VerticalAlignment::Middle) => "Middle",
-                                                Some(schedule::VerticalAlignment::Bottom) => "Bottom",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-heading-vertical-align", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::VerticalAlignment::Top), "Top"),
-                                                        (Some(schedule::VerticalAlignment::Middle), "Middle"),
-                                                        (Some(schedule::VerticalAlignment::Bottom), "Bottom"),
-                                                    ] {
-                                                        if ui
-                                                            .selectable_label(
-                                                                fields[i].heading_vertical_alignment == value,
-                                                                t(label),
-                                                            )
-                                                            .clicked()
-                                                            && fields[i].heading_vertical_alignment != value
-                                                        {
-                                                            fields[i].heading_vertical_alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
+                                            let l = ui.label(t("Alignment")).on_hover_text(t(msg!(
+                                                "Left, centre or right, and top, middle or bottom, for this column's heading. With none pressed it follows the schedule, whose setting is outlined.")));
+                                            let _ = l;
+                                            ui.horizontal(|ui| {
+                                                let look = &sc.appearance;
+                                                let cells = fields[i].alignment.or(look.cell.alignment).unwrap_or_default();
+                                                let own = look.heading.alignment.unwrap_or(cells);
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Heading alignment"), &ACROSS, fields[i].heading_alignment, own) {
+                                                    fields[i].heading_alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                                ui.add_space(6.0);
+                                                let own = look.heading.vertical_alignment.or(look.cell.vertical_alignment).or(look.vertical_alignment).unwrap_or_default();
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Heading vertical alignment"), &UPRIGHT, fields[i].heading_vertical_alignment, own) {
+                                                    fields[i].heading_vertical_alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                            });
                                             ui.end_row();
                                             let l = ui.label(t("Orientation")).on_hover_text(t(
                                                 "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance.",
@@ -9710,64 +9695,23 @@ Grid::new("schedule-field-heading").num_columns(2).spacing(vec2(10.0, 6.0)).min_
                                         ui.set_width(half);
                                         crate::schedwindow::section(ui, t(msg!("Cells")));
 Grid::new("schedule-field-cells").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
-                                            let l = ui.label(t("Alignment")).on_hover_text(t(
-                                                "Left, centre or right for this column's cells. Use schedule setting follows the Cells alignment in Appearance.",
-                                            ));
-                                            let current = match fields[i].alignment {
-                                                None => "Use schedule setting",
-                                                Some(schedule::Alignment::Left) => "Left",
-                                                Some(schedule::Alignment::Center) => "Center",
-                                                Some(schedule::Alignment::Right) => "Right",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-alignment", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::Alignment::Left), "Left"),
-                                                        (Some(schedule::Alignment::Center), "Center"),
-                                                        (Some(schedule::Alignment::Right), "Right"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].alignment == value, t(label)).clicked()
-                                                            && fields[i].alignment != value
-                                                        {
-                                                            fields[i].alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
-                                            ui.end_row();
-
-                                            let l = ui.label(t("Vertical alignment")).on_hover_text(t(
-                                                "Top, middle or bottom placement of this column's cell text. Use schedule setting follows the Cells vertical alignment in Appearance.",
-                                            ));
-                                            let current = match fields[i].vertical_alignment {
-                                                None => "Use schedule setting",
-                                                Some(schedule::VerticalAlignment::Top) => "Top",
-                                                Some(schedule::VerticalAlignment::Middle) => "Middle",
-                                                Some(schedule::VerticalAlignment::Bottom) => "Bottom",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-vertical-align", i))
-                                                .selected_text(t(current))
-                                                .width(150.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::VerticalAlignment::Top), "Top"),
-                                                        (Some(schedule::VerticalAlignment::Middle), "Middle"),
-                                                        (Some(schedule::VerticalAlignment::Bottom), "Bottom"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].vertical_alignment == value, t(label)).clicked()
-                                                            && fields[i].vertical_alignment != value
-                                                        {
-                                                            fields[i].vertical_alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
+                                            let l = ui.label(t("Alignment")).on_hover_text(t(msg!(
+                                                "Left, centre or right, and top, middle or bottom, for this column's cells. With none pressed it follows the schedule, whose setting is outlined.")));
+                                            let _ = l;
+                                            ui.horizontal(|ui| {
+                                                let look = &sc.appearance;
+                                                let own = look.cell.alignment.unwrap_or_default();
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Alignment"), &ACROSS, fields[i].alignment, own) {
+                                                    fields[i].alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                                ui.add_space(6.0);
+                                                let own = look.cell.vertical_alignment.or(look.vertical_alignment).unwrap_or_default();
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Vertical alignment"), &UPRIGHT, fields[i].vertical_alignment, own) {
+                                                    fields[i].vertical_alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                            });
                                             ui.end_row();
                                             let l = ui.label(t("Orientation")).on_hover_text(t(
                                                 "Vertical turns this column's cell text on its side. Use schedule setting follows the Cells orientation in Appearance.",
@@ -9891,9 +9835,9 @@ Grid::new("schedule-field-cells").num_columns(2).spacing(vec2(10.0, 6.0)).min_co
                                         ui.set_width(half);
                                         crate::schedwindow::section(ui, t(msg!("Column")));
 Grid::new("schedule-field-column").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
-                                            let l = ui.label(t("Column width (mm)"));
+                                            let l = ui.label(t(msg!("Column width")));
                                             if let Some(width) =
-                                                opt_number(self, ui, key, &format!("format-width.{i}"), fields[i].width_mm, l.id, "auto")
+                                                opt_paper(self, ui, key, &format!("format-width.{i}"), fields[i].width_mm, l.id, "auto", model.units)
                                             {
                                                 fields[i].width_mm = width;
                                                 change = Some(json!({"fields": fields}));
@@ -10122,7 +10066,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                         if ui.checkbox(&mut r.row, t(msg!("Whole row"))).changed() {
                                             edited = true;
                                         }
-                                        if ui.button(t("Remove")).clicked() {
+                                        if crate::schedwindow::cross(ui, t("Remove")).clicked() {
                                             gone = Some(ri);
                                         }
                                     });
@@ -10212,7 +10156,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                     }
                                 });
                                 c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
-                                if ui.button(t("Remove")).clicked() {
+                                if crate::schedwindow::cross(ui, t("Remove")).clicked() {
                                     gone = Some(i);
                                 }
                                 ui.end_row();
@@ -10289,6 +10233,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                         let mut border_line_style_change: Option<Option<String>> = None;
                         let mut border_width_change: Option<Option<f64>> = None;
                         let mut reset_tab: Option<usize> = None;
+                        let mut reset_zone: Option<usize> = None;
                         let mut totals_fields_changed = false;
                         let mut total_label_change: Option<Option<String>> = None;
                         // One piece of the page: 0 the named styles and the title's lines, 1 the lettering of each zone,
@@ -10355,204 +10300,114 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                     c.response.labelled_by(l.id);
                                 });
                                 ui.add_space(6.0);
-                                ui.horizontal(|ui| {
-                                    for (z, label) in [(0, "Title"), (1, "Heading"), (2, "Cells"), (3, "Totals")] {
-                                        if ui.selectable_label(d.zone == z, t(label)).clicked() {
-                                            d.zone = z;
+                                // Every zone at once, a row each: none is behind a tab.
+                                Grid::new("schedule-zones").num_columns(8).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                                    ui.label("");
+                                    for (head, tip) in [
+                                        ("Orientation", "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."),
+                                        ("Alignment", ""),
+                                        ("Vertical alignment", ""),
+                                        ("Text Type", "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour."),
+                                        ("Case", "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering."),
+                                        ("Background", ""),
+                                    ] {
+                                        let l = ui.label(RichText::new(t(head)).weak());
+                                        if !tip.is_empty() {
+                                            l.on_hover_text(t(tip));
                                         }
                                     }
-                                });
-                                let zone = schedule_zone(d.zone);
-                                if zone == schedule::Zone::Total {
-                                    ui.label(
-                                        RichText::new(t(
-                                            "The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals.",
-                                        ))
-                                        .weak(),
-                                    );
-                                }
-                                let legacy_orientation =
-                                    if zone == schedule::Zone::Heading { app.heading_orientation } else { None };
-                                let legacy_title_alignment =
-                                    if zone == schedule::Zone::Title { app.title_alignment } else { None };
-                                let legacy_vertical = if zone == schedule::Zone::Cell { app.vertical_alignment } else { None };
-                                let zone_id = match zone {
-                                    schedule::Zone::Title => 0u8,
-                                    schedule::Zone::Heading => 1,
-                                    schedule::Zone::Cell => 2,
-                                    schedule::Zone::Total => 3,
-                                };
-                                Grid::new("schedule-zone-style")
-                                    .num_columns(2)
-                                    .spacing(vec2(12.0, 6.0))
-                                    .min_col_width(140.0)
-                                    .max_col_width(230.0)
-                                    .show(ui, |ui| {
-                                        let legacy_heading_case = app.heading_case;
+                                    ui.end_row();
+                                    for z in 0..4usize {
+                                        let zone = schedule_zone(z);
+                                        let name = t(["Title", "Heading", "Cells", "Totals"][z]);
+                                        let legacy_orientation = if zone == schedule::Zone::Heading { app.heading_orientation } else { None };
+                                        let legacy_title_alignment = if zone == schedule::Zone::Title { app.title_alignment } else { None };
+                                        let legacy_vertical = if zone == schedule::Zone::Cell { app.vertical_alignment } else { None };
+                                        let legacy_case = if zone == schedule::Zone::Heading { app.heading_case } else { None };
                                         let style = app.zone_mut(zone);
-                                        let l = ui.label(t("Orientation")).on_hover_text(t(
-                                            "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top.",
-                                        ));
-                                        let current = match style.orientation.or(legacy_orientation).unwrap_or_default() {
-                                            schedule::HeadingOrientation::Horizontal => "Horizontal",
-                                            schedule::HeadingOrientation::Vertical => "Vertical",
-                                        };
-                                        let c = ComboBox::from_id_salt("schedule-zone-orientation")
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::HeadingOrientation::Horizontal, "Horizontal"),
-                                                    (schedule::HeadingOrientation::Vertical, "Vertical"),
-                                                ] {
-                                                    if ui
-                                                        .selectable_label(
-                                                            style.orientation.or(legacy_orientation).unwrap_or_default() == value,
-                                                            t(label),
-                                                        )
-                                                        .clicked()
-                                                        && style.orientation != Some(value)
-                                                    {
-                                                        style.orientation = Some(value);
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Alignment"));
-                                        let default_align = if zone == schedule::Zone::Title {
-                                            schedule::Alignment::Center
-                                        } else {
-                                            schedule::Alignment::Left
-                                        };
-                                        let effective = style.alignment.or(legacy_title_alignment).unwrap_or(default_align);
-                                        let current = match effective {
-                                            schedule::Alignment::Left => "Left",
-                                            schedule::Alignment::Center => "Center",
-                                            schedule::Alignment::Right => "Right",
-                                        };
-                                        let c = ComboBox::from_id_salt("schedule-zone-alignment")
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::Alignment::Left, "Left"),
-                                                    (schedule::Alignment::Center, "Center"),
-                                                    (schedule::Alignment::Right, "Right"),
-                                                ] {
-                                                    if ui.selectable_label(effective == value, t(label)).clicked()
-                                                        && style.alignment != Some(value)
-                                                    {
-                                                        style.alignment = Some(value);
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Vertical alignment"));
-                                        let v_effective = style.vertical_alignment.or(legacy_vertical).unwrap_or_default();
-                                        let current = match v_effective {
-                                            schedule::VerticalAlignment::Top => "Top",
-                                            schedule::VerticalAlignment::Middle => "Middle",
-                                            schedule::VerticalAlignment::Bottom => "Bottom",
-                                        };
-                                        let c = ComboBox::from_id_salt("schedule-zone-vertical-alignment")
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::VerticalAlignment::Top, "Top"),
-                                                    (schedule::VerticalAlignment::Middle, "Middle"),
-                                                    (schedule::VerticalAlignment::Bottom, "Bottom"),
-                                                ] {
-                                                    if ui.selectable_label(v_effective == value, t(label)).clicked()
-                                                        && style.vertical_alignment != Some(value)
-                                                    {
-                                                        style.vertical_alignment = Some(value);
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Text Type")).on_hover_text(t(
-                                            "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type.",
-                                        ));
-                                        let current = style
-                                            .text_type
-                                            .as_deref()
-                                            .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
-                                        let c = ComboBox::from_id_salt(("schedule-zone-text-type", zone_id))
-                                            .selected_text(current)
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                if ui
-                                                    .selectable_label(style.text_type.is_none(), t("Use schedule text type"))
-                                                    .clicked()
-                                                    && style.text_type.is_some()
-                                                {
-                                                    style.text_type = None;
+                                        let l = ui.label(RichText::new(name).strong());
+                                        if zone == schedule::Zone::Total {
+                                            l.on_hover_text(t("The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals."));
+                                        }
+                                        let turned = style.orientation.or(legacy_orientation).unwrap_or_default();
+                                        let turns = [(schedule::HeadingOrientation::Horizontal, "Horizontal"), (schedule::HeadingOrientation::Vertical, "Vertical")];
+                                        let current = turns.iter().find(|(v, _)| *v == turned).map_or("Horizontal", |(_, n)| n);
+                                        let c = ComboBox::from_id_salt(("schedule-zone-orientation", z)).selected_text(t(current)).width(110.0).show_ui(ui, |ui| {
+                                            for (value, label) in turns {
+                                                if ui.selectable_label(turned == value, t(label)).clicked() && style.orientation != Some(value) {
+                                                    style.orientation = Some(value);
                                                     app_edited = true;
                                                 }
-                                                for name in model.text_types.keys() {
-                                                    if ui
-                                                        .selectable_label(style.text_type.as_deref() == Some(name.as_str()), name)
-                                                        .clicked()
-                                                        && style.text_type.as_deref() != Some(name.as_str())
-                                                    {
-                                                        style.text_type = Some(name.clone());
-                                                        app_edited = true;
-                                                    }
+                                            }
+                                        });
+                                        let said = format!("{name}: {}", t("Orientation"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
+                                        let default_align = if zone == schedule::Zone::Title { schedule::Alignment::Center } else { schedule::Alignment::Left };
+                                        let across = style.alignment.or(legacy_title_alignment).unwrap_or(default_align);
+                                        if let Some(v) = crate::schedwindow::choices(ui, &format!("{name}: {}", t("Alignment")), &ACROSS, Some(across), default_align) {
+                                            style.alignment = v;
+                                            app_edited = true;
+                                        }
+                                        let upright = style.vertical_alignment.or(legacy_vertical).unwrap_or_default();
+                                        if let Some(v) = crate::schedwindow::choices(ui, &format!("{name}: {}", t("Vertical alignment")), &UPRIGHT, Some(upright), Default::default()) {
+                                            style.vertical_alignment = v;
+                                            app_edited = true;
+                                        }
+                                        let current = style.text_type.as_deref().map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
+                                        let c = ComboBox::from_id_salt(("schedule-zone-text-type", z)).selected_text(current).width(180.0).show_ui(ui, |ui| {
+                                            if ui.selectable_label(style.text_type.is_none(), t("Use schedule text type")).clicked() && style.text_type.is_some() {
+                                                style.text_type = None;
+                                                app_edited = true;
+                                            }
+                                            for text in model.text_types.keys() {
+                                                if ui.selectable_label(style.text_type.as_deref() == Some(text.as_str()), text).clicked()
+                                                    && style.text_type.as_deref() != Some(text.as_str())
+                                                {
+                                                    style.text_type = Some(text.clone());
+                                                    app_edited = true;
                                                 }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Case")).on_hover_text(t(
-                                            "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering.",
-                                        ));
-                                        let effective_case = style
-                                            .case
-                                            .or(if zone == schedule::Zone::Heading { legacy_heading_case } else { None })
-                                            .unwrap_or_default();
-                                        let current = match effective_case {
-                                            schedule::TextCase::AsTyped => "As typed",
-                                            schedule::TextCase::Upper => "Uppercase",
-                                            schedule::TextCase::Lower => "Lowercase",
-                                        };
-                                        let c = ComboBox::from_id_salt(("schedule-zone-case", zone_id))
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::TextCase::AsTyped, "As typed"),
-                                                    (schedule::TextCase::Upper, "Uppercase"),
-                                                    (schedule::TextCase::Lower, "Lowercase"),
-                                                ] {
-                                                    if ui.selectable_label(effective_case == value, t(label)).clicked()
-                                                        && style.case != Some(value)
-                                                    {
-                                                        style.case = Some(value);
-                                                        app_edited = true;
-                                                    }
+                                            }
+                                        });
+                                        let said = format!("{name}: {}", t("Text Type"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
+                                        let cased = style.case.or(legacy_case).unwrap_or_default();
+                                        let cases = [(schedule::TextCase::AsTyped, "As typed"), (schedule::TextCase::Upper, "Uppercase"), (schedule::TextCase::Lower, "Lowercase")];
+                                        let current = cases.iter().find(|(v, _)| *v == cased).map_or("As typed", |(_, n)| n);
+                                        let c = ComboBox::from_id_salt(("schedule-zone-case", z)).selected_text(t(current)).width(110.0).show_ui(ui, |ui| {
+                                            for (value, label) in cases {
+                                                if ui.selectable_label(cased == value, t(label)).clicked() && style.case != Some(value) {
+                                                    style.case = Some(value);
+                                                    app_edited = true;
                                                 }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        ui.label(t("Background"));
+                                            }
+                                        });
+                                        let said = format!("{name}: {}", t("Case"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
                                         let mut background = style.background;
                                         if opt_color(ui, &mut background, [255, 255, 255]) {
                                             style.background = background;
                                             app_edited = true;
                                         }
+                                        if ui
+                                            .button(t("Reset"))
+                                            .on_hover_text(t(msg!("Resets this zone only: its text type, orientation, alignment, vertical alignment, case and background.")))
+                                            .clicked()
+                                        {
+                                            reset_tab = Some(0);
+                                            reset_zone = Some(z);
+                                        }
                                         ui.end_row();
-                                    });
+                                    }
+                                });
+                                ui.add_space(6.0);
+                                // What one zone alone has: the title shown or not, the cells' wrapping and stripes, the totals' wording.
+                                ui.horizontal_top(|ui| {
+                                    for z in [0usize, 2, 3] {
+                                        let zone = schedule_zone(z);
+                                        ui.vertical(|ui| {
+                                            if z < 3 {
+                                                ui.set_width(if z == 0 { 110.0 } else { 300.0 });
+                                            }
                                 match zone {
                                     schedule::Zone::Title => {
                                         let mut show_title = app.title_visible.unwrap_or(true);
@@ -10685,6 +10540,10 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                         }
                                     }
                                 }
+                                        });
+                                        ui.add_space(12.0);
+                                    }
+                                });
                                 }
                             }
                             1 => {
@@ -10695,15 +10554,15 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                     .max_col_width(230.0)
                                     .show(ui, |ui| {
                                         for (label, key_name, value, hint) in [
-                                            ("Title height (mm)", "title-height", &mut app.title_height_mm, "auto"),
-                                            ("Heading height (mm)", "heading-height", &mut app.heading_height_mm, "auto"),
-                                            ("Row height (mm)", "row-height", &mut app.row_height_mm, "auto"),
-                                            ("Total height (mm)", "total-height", &mut app.total_height_mm, "auto"),
-                                            ("Cell padding (mm)", "cell-padding", &mut app.cell_padding_mm, "auto"),
+                                            (msg!("Title height"), "title-height", &mut app.title_height_mm, "auto"),
+                                            (msg!("Heading height"), "heading-height", &mut app.heading_height_mm, "auto"),
+                                            (msg!("Row height"), "row-height", &mut app.row_height_mm, "auto"),
+                                            (msg!("Total height"), "total-height", &mut app.total_height_mm, "auto"),
+                                            (msg!("Cell padding"), "cell-padding", &mut app.cell_padding_mm, "auto"),
                                         ] {
                                             let l = ui.label(t(label));
                                             if let Some(v) =
-                                                opt_number(self, ui, key, &format!("appearance-{key_name}"), *value, l.id, hint)
+                                                opt_paper(self, ui, key, &format!("appearance-{key_name}"), *value, l.id, hint, model.units)
                                             {
                                                 *value = v;
                                                 app_edited = true;
@@ -10768,7 +10627,15 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                         ui.end_row();
                                     });
                                 ui.add_space(6.0);
-                                ui.horizontal(|ui| {
+                                // Every line at once, a row each: its style, its weight and whether it is drawn.
+                                Grid::new("schedule-rules").num_columns(4).spacing(vec2(12.0, 6.0)).min_col_width(64.0).show(ui, |ui| {
+                                    ui.label("");
+                                    ui.label(RichText::new(t("Line Style")).weak()).on_hover_text(t(
+                                        "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above.",
+                                    ));
+                                    ui.label(RichText::new(t("Weight (mm)")).weak());
+                                    ui.label(RichText::new(t(msg!("Drawn"))).weak());
+                                    ui.end_row();
                                     for (r, label, tip) in [
                                         (
                                             0,
@@ -10789,133 +10656,88 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                             "The line above the totals row. It appears only when a field has Calculation set to Calculate totals.",
                                         ),
                                     ] {
-                                        if ui.selectable_label(d.rule == r, t(label)).on_hover_text(t(tip)).clicked() {
-                                            d.rule = r;
-                                        }
-                                    }
-                                });
-                                let description = match d.rule {
-                                    0 => "The border around the heading, cells and totals below the title. Its bottom, left and right lines can be switched on or off below; its top line is the Title's bottom line.",
-                                    1 => "The line under the title. Its top, left and right border lines can be switched off below.",
-                                    2 => "The line under the column headings.",
-                                    3 => "The lines between body rows.",
-                                    4 => "The lines between columns.",
-                                    _ => {
-                                        "The line above the totals row. It appears only when a field has Calculation set to Calculate totals."
-                                    }
-                                };
-                                ui.label(RichText::new(t(description)).weak());
-                                Grid::new("schedule-rule")
-                                    .num_columns(2)
-                                    .spacing(vec2(12.0, 6.0))
-                                    .min_col_width(140.0)
-                                    .max_col_width(230.0)
-                                    .show(ui, |ui| {
-                                        let rule = schedule_rule(&mut app.rules, d.rule);
-                                        if d.rule != 0 && d.rule != 1 {
-                                            ui.label("");
-                                            let mut visible = rule.shown(true);
-                                            if ui.checkbox(&mut visible, t("Visible")).changed() {
-                                                rule.visible = Some(visible);
-                                                app_edited = true;
-                                            }
-                                            ui.end_row();
-                                        }
-
-                                        let l = ui.label(t("Line Style")).on_hover_text(t(
-                                            "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above.",
-                                        ));
+                                        let l = ui.label(t(label)).on_hover_text(t(tip));
+                                        let rule = schedule_rule(&mut app.rules, r);
                                         let current = rule
                                             .line_style
                                             .as_deref()
                                             .map_or_else(|| t("Use all-lines style").to_string(), |n| t(n).to_string());
-                                        let c = ComboBox::from_id_salt("schedule-rule-line-style")
-                                            .selected_text(current)
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                if ui
-                                                    .selectable_label(rule.line_style.is_none(), t("Use all-lines style"))
-                                                    .clicked()
-                                                    && rule.line_style.is_some()
+                                        let c = ComboBox::from_id_salt(("schedule-rule-line-style", r)).selected_text(current).width(170.0).show_ui(ui, |ui| {
+                                            if ui.selectable_label(rule.line_style.is_none(), t("Use all-lines style")).clicked() && rule.line_style.is_some() {
+                                                rule.line_style = None;
+                                                app_edited = true;
+                                            }
+                                            for name in model.line_styles.keys() {
+                                                if ui.selectable_label(rule.line_style.as_deref() == Some(name.as_str()), t(name)).clicked()
+                                                    && rule.line_style.as_deref() != Some(name.as_str())
                                                 {
-                                                    rule.line_style = None;
+                                                    rule.line_style = Some(name.clone());
                                                     app_edited = true;
                                                 }
-                                                for name in model.line_styles.keys() {
-                                                    if ui
-                                                        .selectable_label(
-                                                            rule.line_style.as_deref() == Some(name.as_str()),
-                                                            t(name),
-                                                        )
-                                                        .clicked()
-                                                        && rule.line_style.as_deref() != Some(name.as_str())
-                                                    {
-                                                        rule.line_style = Some(name.clone());
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Weight (mm)"));
-                                        if let Some(w) = opt_number(self, ui, key, "rule-weight", rule.weight_mm, l.id, "auto") {
+                                            }
+                                        });
+                                        let said = format!("{}: {}", t(label), t("Line Style"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
+                                        if let Some(w) = opt_number(self, ui, key, &format!("rule-weight.{r}"), rule.weight_mm, l.id, "auto") {
                                             rule.weight_mm = w;
                                             app_edited = true;
                                         }
+                                        ui.horizontal(|ui| match r {
+                                            0 => {
+                                                let base = app.rules.frame.shown(true);
+                                                let mut bottom = app.rules.frame_edges.bottom_shown(base);
+                                                if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
+                                                    app.rules.frame_edges.bottom = Some(bottom);
+                                                    app_edited = true;
+                                                }
+                                                let mut left = app.rules.frame_edges.left_shown(base);
+                                                if ui.checkbox(&mut left, t("Left line")).changed() {
+                                                    app.rules.frame_edges.left = Some(left);
+                                                    app_edited = true;
+                                                }
+                                                let mut right = app.rules.frame_edges.right_shown(base);
+                                                if ui.checkbox(&mut right, t("Right line")).changed() {
+                                                    app.rules.frame_edges.right = Some(right);
+                                                    app_edited = true;
+                                                }
+                                            }
+                                            1 => {
+                                                let mut top = app.rules.title_edges.top_shown();
+                                                if ui.checkbox(&mut top, t("Top line")).changed() {
+                                                    app.rules.title_edges.top = Some(top);
+                                                    app_edited = true;
+                                                }
+                                                let mut bottom = app.rules.title.shown(true);
+                                                if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
+                                                    app.rules.title.visible = Some(bottom);
+                                                    app_edited = true;
+                                                }
+                                                let mut left = app.rules.title_edges.left_shown();
+                                                if ui.checkbox(&mut left, t("Left line")).changed() {
+                                                    app.rules.title_edges.left = Some(left);
+                                                    app_edited = true;
+                                                }
+                                                let mut right = app.rules.title_edges.right_shown();
+                                                if ui.checkbox(&mut right, t("Right line")).changed() {
+                                                    app.rules.title_edges.right = Some(right);
+                                                    app_edited = true;
+                                                }
+                                            }
+                                            _ => {
+                                                let rule = schedule_rule(&mut app.rules, r);
+                                                let mut visible = rule.shown(true);
+                                                if ui.checkbox(&mut visible, t("Visible")).changed() {
+                                                    rule.visible = Some(visible);
+                                                    app_edited = true;
+                                                }
+                                            }
+                                        });
                                         ui.end_row();
-                                    });
-                                if d.rule == 0 {
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new(t("Frame border lines")).weak());
-                                    ui.horizontal(|ui| {
-                                        let base = app.rules.frame.shown(true);
-                                        let mut bottom = app.rules.frame_edges.bottom_shown(base);
-                                        if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
-                                            app.rules.frame_edges.bottom = Some(bottom);
-                                            app_edited = true;
-                                        }
-                                        let mut left = app.rules.frame_edges.left_shown(base);
-                                        if ui.checkbox(&mut left, t("Left line")).changed() {
-                                            app.rules.frame_edges.left = Some(left);
-                                            app_edited = true;
-                                        }
-                                        let mut right = app.rules.frame_edges.right_shown(base);
-                                        if ui.checkbox(&mut right, t("Right line")).changed() {
-                                            app.rules.frame_edges.right = Some(right);
-                                            app_edited = true;
-                                        }
-                                    });
-                                }
-                                if d.rule == 1 {
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new(t("Title border lines")).weak());
-                                    ui.horizontal(|ui| {
-                                        let mut top = app.rules.title_edges.top_shown();
-                                        if ui.checkbox(&mut top, t("Top line")).changed() {
-                                            app.rules.title_edges.top = Some(top);
-                                            app_edited = true;
-                                        }
-                                        let mut bottom = app.rules.title.shown(true);
-                                        if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
-                                            app.rules.title.visible = Some(bottom);
-                                            app_edited = true;
-                                        }
-                                        let mut left = app.rules.title_edges.left_shown();
-                                        if ui.checkbox(&mut left, t("Left line")).changed() {
-                                            app.rules.title_edges.left = Some(left);
-                                            app_edited = true;
-                                        }
-                                        let mut right = app.rules.title_edges.right_shown();
-                                        if ui.checkbox(&mut right, t("Right line")).changed() {
-                                            app.rules.title_edges.right = Some(right);
-                                            app_edited = true;
-                                        }
-                                    });
-                                }
+                                    }
+                                });
                             }
                         }
-                        if piece > 0 {
+                        if piece > 1 {
                         let (reset_label, reset_tip) = match d.appearance_tab {
                             0 => (
                                 "Reset Styles",
@@ -10935,25 +10757,26 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                         };
                         crate::schedwindow::section(ui, t("Styles"));
                         piece(ui, 0);
-                        let half = ((ui.available_width() - 24.0) / 2.0).floor().clamp(380.0, 480.0);
+                        crate::schedwindow::section(ui, t(msg!("Text")));
+                        piece(ui, 1);
                         ui.horizontal_top(|ui| {
                             ui.vertical(|ui| {
-                                ui.set_width(half);
-                                crate::schedwindow::section(ui, t(msg!("Text")));
-                                piece(ui, 1);
+                                ui.set_width(290.0);
+                                crate::schedwindow::section(ui, t("Table"));
+                                piece(ui, 2);
                                 if let Some(zero) = crate::schedwindow::suppress_zero(ui, sc.suppress_zero) {
                                     change = Some(json!({"suppress_zero": zero}));
                                 }
                             });
                             ui.add_space(16.0);
                             ui.vertical(|ui| {
-                                ui.set_width(half);
-                                crate::schedwindow::section(ui, t("Table"));
-                                piece(ui, 2);
                                 crate::schedwindow::section(ui, t("Lines"));
                                 piece(ui, 3);
                             });
                         });
+                        if let Some(z) = reset_zone {
+                            d.zone = z;
+                        }
                         let mut payload = serde_json::Map::new();
                         match reset_tab {
                             Some(0) => {

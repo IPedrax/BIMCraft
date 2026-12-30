@@ -223,7 +223,7 @@ impl BimApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.label(match sc.only.len() {
-                0 => t(msg!("Not held to chosen elements")).to_string(),
+                0 => t(msg!("Lists every element")).to_string(),
                 n => tf("Only {} chosen elements", &[&n.to_string()]),
             });
             let picked = !self.selection.is_empty();

@@ -10,7 +10,7 @@ fn doors() -> Harness<'static, BimApp> {
         script += &format!("door {{\"at\": [{}, {}], \"mark\": \"{}\"}}\n", 1500 + (i % 5) * 4400, if i < 5 { 0 } else { 9000 }, 101 + i);
     }
     let mut h = app(&script);
-    let fields = json!([{"name": "Mark", "heading": "No."}, {"name": "Type"}, {"name": "Width", "heading": "W", "over": "Size"}, {"name": "Height", "heading": "H", "over": "Size"}, {"name": "Level"}, {"name": "Opening Area", "total": true}]);
+    let fields = json!([{"name": "Mark", "heading": "No."}, {"name": "Type"}, {"name": "Width", "heading": "W", "over": "Size", "width_mm": 25.4}, {"name": "Height", "heading": "H", "over": "Size"}, {"name": "Level"}, {"name": "Opening Area", "total": true}]);
     let sort = json!([{"field": "Level", "header": true, "count": true}, "Mark"]);
     let filters = json!([{"field": "Level", "op": "equals", "value": "Level 1"}, {"field": "Width", "op": "greater", "value": 700}]);
     let sc = json!({"name": "Door Schedule", "category": "door", "fields": fields, "sort": sort, "filters": filters});
@@ -108,7 +108,11 @@ fn schedule_window_shots() {
     let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
     let dark = std::env::var("LIGHT").is_err();
     let mut h = doors();
-    h.set_size(vec2(1500.0, 900.0));
+    // As the pictures' reader works: feet and inches, with a size or two set, to show how sizes on paper are written.
+    assert!(h.state_mut().run("units", json!({"length": "ft-in"})).is_some(), "{}", h.state().status.text);
+    let sized = json!({"name": "Door Schedule", "appearance": {"title_height_mm": 12.7}});
+    assert!(h.state_mut().run("schedule", sized).is_some(), "{}", h.state().status.text);
+    h.set_size(vec2(1600.0, 1000.0));
     h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
     let shot = |h: &mut Harness<'static, BimApp>, name: &str| {
         h.run_steps(4);
@@ -116,11 +120,12 @@ fn schedule_window_shots() {
     };
     for (tab, name) in [(0, "2-fields-door"), (1, "3-filter"), (2, "4-sorting"), (4, "5-appearance")] {
         h.state_mut().open_schedule_properties(tab, Some(2), Opens::Tab);
+        h.hover_at(egui::pos2(700.0, 905.0));
         h.run();
         shot(&mut h, name);
         // What is below the fold, a wheel's turn at a time.
         for turn in 1..=turns(tab) {
-            h.hover_at(if tab == 4 { egui::pos2(640.0, 640.0) } else { egui::pos2(900.0, 500.0) });
+            h.hover_at(if tab == 4 { egui::pos2(1290.0, 300.0) } else { egui::pos2(950.0, 560.0) });
             h.event(egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
                 delta: vec2(0.0, -480.0),
