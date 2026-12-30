@@ -1182,6 +1182,14 @@ impl Session {
                     {
                         o.insert("downspouts".into(), Value::Array(drained));
                     }
+                    // A truss follows its roof; the reply names the ones left with something to say, as with no room under it.
+                    let trusses = crate::truss::said(&self.model, &before);
+                    if !trusses.is_empty()
+                        && let Some(o) = v.as_object_mut()
+                        && !o.contains_key("trusses")
+                    {
+                        o.insert("trusses".into(), Value::Array(trusses));
+                    }
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.
