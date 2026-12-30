@@ -6,8 +6,8 @@
 // tags, and no copy of the raw XML kept.
 //! The Atom entry: a family's `PartAtom` stream, or a project's `ProjectInformation` (a ZIP holding the same entry).
 //!
-//! It holds the document's title, the save time, the product version and, for a family, its categories and OmniClass code
-//! (`23.40.20.14.17` is furniture). The ZIP entry's own name is a temporary path that embeds the saving user's Windows
+//! It holds the document's title, the save time, the product version and, for a family, its categories, OmniClass code
+//! (`23.40.20.14.17` is furniture) and types, each with its parameters' values. The ZIP entry's own name is a temporary path that embeds the saving user's Windows
 //! folder, so it is skipped and never returned.
 
 use std::io::Read;
@@ -30,6 +30,36 @@ pub struct Atom {
     pub omniclass: Option<String>,
     /// Every category's term, in order.
     pub categories: Vec<String>,
+    /// A family's types, in order; of a family that has a type catalog, one type that stands for the catalog's.
+    pub types: Vec<FamilyType>,
+}
+
+/// A type of a family (`<A:part>`), with what its parameters hold.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FamilyType {
+    pub name: String,
+    pub values: Vec<Held>,
+}
+
+/// What a type's parameter holds, as the entry says it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Held {
+    pub name: String,
+    pub value: String,
+    /// `typeOfParameter`, in the language of the Revit that saved the file (`Length`, `Długość`).
+    pub kind: Option<String>,
+    pub units: Option<String>,
+    /// A shared parameter's GUID.
+    pub shared: Option<String>,
+}
+
+/// The elements that hold a family's types and each type.
+const FAMILY: &str = "A:family";
+const PART: &str = "A:part";
+
+/// Whether an element straight under `parents` is a type's: its title or a parameter.
+fn in_type(parents: &[&str]) -> bool {
+    matches!(parents, [.., family, part] if *family == FAMILY && *part == PART)
 }
 
 impl Atom {
@@ -44,6 +74,8 @@ impl Atom {
         let mut text = String::new();
         let mut rest = xml;
         let mut tags = 0;
+        // The parameter of a type that is open.
+        let mut held: Option<Held> = None;
         while let Some(open) = rest.find('<') {
             text.push_str(&rest[..open]);
             rest = &rest[open..];
@@ -73,7 +105,12 @@ impl Atom {
                 if stack.pop() != Some(name) {
                     return Err(bad(&format!("closes `{name}` where it is not open")));
                 }
-                atom.element_ended(&stack, name, &decode(text.trim()));
+                let said = decode(text.trim());
+                if in_type(&stack) {
+                    atom.held(name, held.take(), said);
+                } else {
+                    atom.element_ended(&stack, name, &said);
+                }
                 text.clear();
                 continue;
             }
@@ -90,6 +127,17 @@ impl Atom {
                 if stack.len() >= MAX_DEPTH {
                     return Err(bad(&format!("nests deeper than {MAX_DEPTH} levels")));
                 }
+                if in_type(&stack) {
+                    held = Some(Held {
+                        name: attribute(body, "displayName").unwrap_or_else(|| name.to_string()),
+                        value: String::new(),
+                        kind: attribute(body, "typeOfParameter"),
+                        units: attribute(body, "units"),
+                        shared: attribute(body, "id").filter(|_| attribute(body, "type").as_deref() == Some("shared")),
+                    });
+                } else if name == PART && stack.last() == Some(&FAMILY) {
+                    atom.types.push(FamilyType::default());
+                }
                 stack.push(name);
             }
         }
@@ -97,6 +145,16 @@ impl Atom {
             return Err(bad("is cut short: an element is never closed"));
         }
         Ok(atom)
+    }
+
+    /// An element of a type ended with `text` inside it: the type's name, or a parameter with its value.
+    fn held(&mut self, name: &str, held: Option<Held>, text: String) {
+        let Some(ty) = self.types.last_mut() else { return };
+        if name == "title" {
+            ty.name = text;
+        } else if let Some(held) = held {
+            ty.values.push(Held { value: text, ..held });
+        }
     }
 
     /// An element ended with `text` inside it, under the elements in `parents`.
@@ -131,8 +189,9 @@ impl Atom {
 
 /// `name="value"` inside a tag.
 fn attribute(tag: &str, name: &str) -> Option<String> {
-    let at = tag.find(&format!("{name}="))?;
-    let rest = &tag[at + name.len() + 1..];
+    // After a space, so `id` is not found in `guid`.
+    let at = tag.find(&format!(" {name}="))?;
+    let rest = &tag[at + name.len() + 2..];
     let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
     let end = rest[1..].find(quote)?;
     Some(decode(&rest[1..1 + end]))

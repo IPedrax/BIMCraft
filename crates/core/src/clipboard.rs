@@ -376,7 +376,7 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
         ids: take.iter().copied().collect(),
     };
     let mut clip = m.clone();
-    clip.elements.retain(|id, _| keep.contains(id));
+    clip.elements.retain_ids(|id| keep.contains(id));
     for (id, n) in apart {
         if let Some(e) = clip.elements.get_mut(id) {
             *e = Element::Text(n);
