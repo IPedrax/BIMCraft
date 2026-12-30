@@ -1109,13 +1109,21 @@ the interface's thread, being one family, and kept until what they show changes 
 In a family that isn't adaptive, a click selects a form (`views::form_at`: the one nearest the eye there, highest in plan; its
 Properties and contextual tab as T11's) or a plane (Properties: its name, read-only for a datum; "Modify | Reference Planes",
 whose Delete takes away a plane of the family's own unless something is drawn on it). Planes may lie on one another (F10c: a
-window's Sill on Ref. Level, as Revit's window template has it): each is drawn, and where the pointer is over several
+window's Sill on Ref. Level): each is drawn, and where the pointer is over several
 (`Views::under`, each once, nearest first), Tab also steps through them during Aligned Dimension, Align, Pick Lines and
-the Work Plane dialog's Pick. Ref. Level is picked by its level. The
-app's Tab hook leaves Tab to the family document while it is open. The blank window (File > New > Family… > Window) has Sill: a
-plane on Ref. Level seen edge on in the elevations, Align-locked to it, so a Height dimensioned from it moves its head alone (a
-window's axes rise from its sill, so the sill's plane and Ref. Level are one; without the lock the least-change solve would
-share a Height's change between them); a door's blank has none, as Revit's door template. The selected form is outlined, the
+the Work Plane dialog's Pick. Ref. Level is picked by its level. The app's Tab hook leaves Tab to the family document while it
+is open.
+
+A new door or window has Left, Right and Head reference planes sized to its default metric or imperial type.
+Width sets the distance from Left to Right and EQ keeps them centred about Center (Left/Right). A window also has Sill
+on Ref. Level, Align-locked to it. Height measures from Sill to Head for a window and from Ref. Level to Head for a door.
+After the three solid forms, the browser lists a void extrusion on Center (Front/Back). Its four lines are locked to the
+opening's reference planes. Its Cuts setting is Host. Its ends run from `-Wall Thickness / 2 - 100` to
+`Wall Thickness / 2 + 100` mm. The 100 mm allowance on each side clears the concave face near the jambs of a 900 mm
+opening on a 2 m radius wall. A wider opening or a tighter curve can need more depth. The solid jambs follow the faces
+at the insertion point. IFC exports the authored cutter as the opening body.
+
+The selected form is outlined, the
 selected plane's trace drawn heavier. The outline is the form's own edges as the view sees them (`views::outline_edges`: each
 edge between a face toward the eye and one not, and each crease between two faces toward it, where no face of the form lies in
 front of it: an L's notch, a hole seen from above, a Blend's top, and an elevation's real silhouette; it is picked and boxed by
@@ -1646,8 +1654,9 @@ instance previewed sets, a type parameter of a family with no type (these handle
 the profile inside out, leaves it nothing or the form no depth (whatever the parameter's kind: the profile is checked, not the
 kind), one the search can't reach, and one a type that built as the drag began can't build with (which types built is read once,
 at the press). Greyed handles are the only ones never lit; the handle under the pointer that a drag takes is drawn larger in the
-hover colour (`handles3d::paint_arrow`, in every view). A lock, an Align lock or EQ holding a side or an end with no label on it
-isn't a parameter, and its handle isn't drawn.
+hover colour (`handles3d::paint_arrow`, in every view). An unlabelled lock or EQ ordinarily hides the handle of the side or end
+it holds. In a hosted opening's void, the held sides of its profile show grey handles. Trying to drag one says which constraint
+holds it. Pinning a form hides all its handles.
 
 ### Ellipses and splines
 
@@ -2844,7 +2853,8 @@ For example, a type may set `"Unit Price": "89.9500"`, while an instance supplie
 
 ## Exit test (F10)
 
-0.8's exit criterion: a parametric window drawn from blank and taken all the way through, as a user does it. Two twins build the
+0.8's exit criterion: a parametric window drawn from blank and taken all the way through, as a user does it. The desktop test removes
+the starter's three solids, void, Left, Right and Head, keeping the Sill lock before drawing its own window. Two twins build the
 same window: reference planes Left and Right (the opening's sides) and Head, and the blank's Sill, on Ref. Level and locked to it,
 since a window's axes rise from its sill; an Aligned Dimension Left to Right labelled Width with EQ about Center (Left/Right), and
 Sill to Head labelled Height (a door or window family always has Width and Height, so the labels take them); a frame extruded on
@@ -3076,6 +3086,7 @@ In `crates/ui-egui`, the Family Editor:
   Align stretching a side of it onto a line ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
 - `editor/sketch.rs`: sketch mode. `editor/path_edges.rs`: Pick Edges, a sweep's path along other forms' edges. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
+- `editor/starter.rs`: the forms, planes and dimensions of a new family.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.
 - `editor/options.rs`: the family's options (Family Category and Parameters, Properties' Other).
 - `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/sweep_profile.rs`: a sweep's profile family, picked, placed, edited and loaded. `editor/pivot.rs`: its pivots and grips.

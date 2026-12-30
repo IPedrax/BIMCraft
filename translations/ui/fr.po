@@ -17085,6 +17085,10 @@ msgstr ""
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr ""
 
+#: crates/ui-egui/src/editor/starter.rs:56
+msgid "Head"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid.rs:539
 msgid "Head Columns by Date"
 msgstr ""
