@@ -4176,9 +4176,11 @@ fn apart_family(
     if g.category.hosted() {
         super::lit3d::generic(&mut g, values)?;
     }
-    // Its symbols and nested instances are the family's, drawn as it draws them.
+    // The family draws the symbols and nested parts. Its direct cutters still shape these host forms.
     g.symbols.clear();
-    g.nested_instances.clear();
+    if !g.keep_nested_cutters() {
+        g.nested_instances.clear();
+    }
     g.prune_groups();
     // Rekey before applying the scratch flags, which are excluded from serialization.
     super::lit3d::rekey(&mut g, salt);

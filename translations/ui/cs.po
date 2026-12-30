@@ -10239,6 +10239,10 @@ msgstr ""
 msgid "Cut Geometry: click the form to cut, in the view or in the forms list. Esc cancels."
 msgstr ""
 
+#: crates/ui-egui/src/editor/nested.rs:611
+msgid "Cut Host with Voids"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:1049
 msgid "Cut Image Angle"
 msgstr ""

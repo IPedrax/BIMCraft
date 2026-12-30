@@ -736,7 +736,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 71: a text type may have an opaque background (`TextType::background`); a build that reads up to 70 would draw its text over
 /// what it hides, and lose it on save. A file of 70 needs no step: without it a text type is transparent, as it was.
-pub const FORMAT: u32 = 71;
+///
+/// 72: a nested family's voids may cut its direct host (`nested[].cut_host`). A reader through 71 would leave out the
+/// switch and draw the host whole. Older files have no switch and keep their hosts whole.
+pub const FORMAT: u32 = 72;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -11722,6 +11725,7 @@ impl Model {
                 t.posts.iter_mut().filter(|p| p.kind == PostKind::Baluster && p.family.is_some()).for_each(|p| p.grows = Grows::Top);
             }
         }
+        // To 59: a nested entry without `cut_host` defaults to false. No geometry needs converting.
         self.format = FORMAT;
     }
 

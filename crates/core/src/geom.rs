@@ -180,8 +180,13 @@ pub fn middle(ring: &[P2]) -> P2 {
 
 /// Even-odd point in ring.
 pub fn contains(ring: &[P2], p: P2) -> bool {
+    contains_edges(ring_edges(ring), p)
+}
+
+/// Even-odd containment for the edges of a closed section, in any order.
+pub(crate) fn contains_edges(edges: impl Iterator<Item = (P2, P2)>, p: P2) -> bool {
     // `(a.1 > p.1) != (b.1 > p.1)` rules out a horizontal edge, so the division is safe.
-    ring_edges(ring).filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)).count() % 2 == 1
+    edges.filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)).count() % 2 == 1
 }
 
 /// Whether the line through `a` and `b` runs the way the one through `c` and `d` does, within a

@@ -2003,8 +2003,8 @@ is found for). Where the shapes have no key, a face is `"all"`: a blend's or a s
 no top edge by place), and the faces a cutter without a GUID makes (two such cutters couldn't be told apart). A swept blend's
 `{"top_side": T}` carries no `along`: its path is one line. A piece lists only the keys its triangles use (`faces::prune`): a
 full revolve has no `"start"` or `"end"`, a flush void's face that made none of the slab's is not listed. A host's voids cut the
-host's own forms only, never a nested instance's pieces, which keep their own keys. Nothing is stored: the tags are worked out
-with the triangles and never change them, and no `FORMAT` changed.
+host's own forms. Nested pieces keep their own keys. A nested cutter's opening is keyed by the placed instance and the void
+inside it. These face tags are derived from the triangles on each build.
 
 Where they come from: `Form::loops_tagged` (and `forms::profile_loops`, `one_loop`) key each ring edge by the line it lies along
 (`faces::Traced`, by `sketch::along` on the chorded lines); a path's segments know their line (`forms::Path::lines`). The
@@ -2135,7 +2135,8 @@ out of the file (`lenient.rs`) and opens it, the family then as it was before th
 room its insertion point's, no classification). `family {name, options: {…}}` merges what it is given over what the family
 has, `null` taking one back to its default, and every reply that shows a family carries `options` with all eight, defaults
 too (`Family::options_json`); a dry run lists the ones it would change in `changes.options`. A family file holds them flat,
-as a project does, and `path` reads them back into `options`. The family document edits them (T5b, `editor/options.rs`) in Family Category and
+as a project does, and `path` reads them back into `options`. **Cut Host with Voids** belongs to a host's loaded nested entry
+(see *Nested families*). The family document edits them (T5b, `editor/options.rs`) in Family Category and
 Parameters' Family Parameters table (Parameter | Value, Revit's order, under the category list and its filter) and in
 Properties' Other group when nothing is selected, both in the draft, so the dialog's visit is one step of its history and
 Cancel puts back what it began from; it sends them back whole when it loads or saves. Room Calculation Point turned on
@@ -2156,7 +2157,8 @@ family is on a plane is refused by the project on Load into Project, said in the
   its offset, so changing it moves nothing. An adaptive one (`Model::placed_by_points`, by `component` or `adaptive_place`)
   never takes it: Revit places it by its points alone.
 - `cut_with_voids_when_loaded` (off): its components' voids that cut a host may cut a selected project element, once Cut Geometry
-  names them (*Cut Geometry in the project*, below); while it is off, the cuts made sleep.
+  names them (*Cut Geometry in the project*, below); while it is off, the cuts made sleep. The loaded-entry option
+  **Cut Host with Voids** controls nested cuts inside the family.
 - `shared` (off) makes the family a shared nested family when another nests it (*Nested families*, below).
 - `cut_in_views`: none, a section cuts the family's forms as its category says (`Category::cut`); `true` or `false`
   overrides that. `Family::cuts_in_views` is the one place that decides, for a component's solids in the 3D scene
@@ -2304,7 +2306,8 @@ rule, as a door's in its wall; `Family::face_voids`), and reaches into its host 
 there; a `forms` void cuts the family's own forms alone. Before, a `both` void listed after a solid it overlapped cut the
 face no more (T22's order rule, which F10d dropped for walls only); Place on Face came with 18, so no file needs a step.
 There is no option: any face-hosted component's such voids cut, whatever
-`cut_with_voids_when_loaded` says, which is about a component cutting what it doesn't stand on (*Cut Geometry in the project*); and a work plane-based family's
+`cut_with_voids_when_loaded` says, which permits an explicit project Cut Geometry tie to a wall. A nested family's host switch is on its loaded entry
+(*Nested families*, below); and a work plane-based family's
 void that cuts none of its forms is not warned of as cutting nothing. `Model::face_voids` gives a component's voids placed
 where it stands (mirrored, on its face's frame), `Model::hosted_voids` those of everything on a host's faces (found through
 the lookup's referrers, so an edit of the component or the host makes the other again in the 3D scene). A wall's go with its
@@ -2593,15 +2596,41 @@ instance's `params` worked out over the host's values and seeded over the type's
 instances too), then placed on its host plane's frame, flexed with the host's type, so an instance follows a plane a label moves.
 Plans, sections, the 3D view, the family's own views, `render` and IFC all read `pieces_at`, so the nested geometry is in the
 host's triangles and in its IFC body with nothing else to do; an instance standing upright on a level plane adds its plan
-symbols to the host's marks. A host's voids don't cut nested instances and a nested void cuts its own family only (Revit's
-default; a void cutting the host is T23's). `Family::check` builds every type with them and checks each definition in turn: no
+symbols to the host's marks. By default a nested family's voids cut only its own forms. `Family::check` builds every type with them and checks each definition in turn: no
 family nested in itself or in one it is nested in (`Model::check` knows the project family's name), names unique, at most
 `MAX_NESTING` (5) levels, `MAX_NESTED` (32) families and `MAX_NESTED_INSTANCES` (256) instances to a family, `MAX_NESTED_TOTAL`
 (128) definitions in a tree, and a build meter of `MAX_NESTED_BUILDS` (2048) instance builds shared by the tree, so a hostile
 file ends in an error.
 
-The `family` command: `nest {path | definition, name?, overwrite?, shared_nested?}` loads a family into the family
-(`nested::nest_into`), refused over one it nests defined otherwise unless `overwrite` says `version` (its values kept where they
+In the Family Editor's Families browser, right-click a loaded family and choose **Cut Host with Voids**. Each visible instance
+of that entry places its visible `host` and `both` voids into the direct host. Those voids cut the host's solid forms in their
+flexed positions. A child with an adaptive definition contributes no cutters, including any conventional void forms
+authored alongside that definition. A family type parameter uses the switch on the entry it actually selects.
+Enabling the switch checks the available Family Type choices at the authored placement, with the instance's parameter bindings.
+Changing a placed component checks the selected tool against that component's host geometry. If the cut fails, the error
+identifies the choice and the project retains the previous component.
+The cut is local to each direct host's conventional forms. Arrays use each placed item's position, including repeated host
+forms, repeated nested instances, and repeated voids in the child. Wall openings and project Cut Geometry apply to project
+hosts. Two host families can make different choices for the same shared definition, including after a reload.
+
+An authored invisible instance or void makes no cut. Temporary Hide/Isolate and view graphics affect the display only, so
+the hole survives them. Sections through the opening and the project's IFC body carry the same cut. Below the plan cut plane
+the existing projected outline convention still applies. In the family document, a face pick in plan or elevation can pass
+through the opening. Raw 3D geometry references can still reach the host form there. Select by ID or an existing plan symbol
+can reach a void-only nested instance. A generic void-only family checked on its own may still warn that its void cuts
+nothing because the host owns the switch. Faces made by a nested cutter carry the instance and inner void GUIDs for identification.
+These faces cannot store separate face paint.
+
+Project format 59 stores `cut_host: true` on a nested entry only when enabled. Older projects and family files omit the
+field, so the switch starts off and the geometry stays as drawn. A reader through format 58 refuses the newer project
+before it can drop the switch and rebuild the host whole. Standalone family files have no project format number.
+An older family reader rejects a file that contains the new field.
+
+The `family` command accepts `nest {name, cut_host: true | false}` to change one loaded entry. With `dry_run`,
+`changes.nested.cut_host` lists each changed entry as `{name, from, to}`. Choosing the current setting produces an empty list.
+A load can take the choice too.
+`nest {path | definition, name?, overwrite?, shared_nested?, cut_host?}` loads a family into the family
+(`nested::nest_with_instances`), refused over one it nests defined otherwise unless `overwrite` says `version` (its values kept where they
 fit, through the reload rules above) or `version_and_values`; `nested` replaces the list, `delete_nested` takes families away
 (refused while an instance places one); `nested_instance` patches one by id or GUID (none adds one; a `host` may be the Work
 Plane dialog's name), `nested_instances` replaces the list, `delete_nested_instance` takes them away; `dry_run`'s `changes` say

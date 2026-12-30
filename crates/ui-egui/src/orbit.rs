@@ -2736,6 +2736,9 @@ impl BimApp {
     /// none of its own, the whole component's, as Remove Paint took off before.
     pub(crate) fn paint_component_face(&mut self, id: bimcraft_core::model::Id, at: bimcraft_core::paint::FaceAt, remove: bool) {
         let model = Arc::clone(&self.session.model);
+        if model.component_nested_cut_face(id, &at) {
+            return;
+        }
         // An imported object's material parts can have form GUIDs after a library sync. They still
         // belong to one imported object, so a click paints the whole component as before.
         if let Some(bimcraft_core::model::Element::Component(c)) = model.elements.get(id)

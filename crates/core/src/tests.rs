@@ -7926,7 +7926,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 69 more than one kind of post in a railing type.
     // 70 is reference sections, and a section head's sheet and number there.
     // 71 a text type's opaque background.
-    assert_eq!(FORMAT, 71);
+    // 72 lets a nested family's voids cut its direct host.
+    assert_eq!(FORMAT, 72);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
