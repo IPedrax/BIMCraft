@@ -5643,7 +5643,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
     // A click on the tab closes the list.
     pick(&mut h, Role::Button, "Filter");
-    pick(&mut h, Role::RadioButton, "Everything");
+    pick(&mut h, Role::RadioButton, "Listed whatever plans show");
     assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
