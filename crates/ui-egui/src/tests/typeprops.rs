@@ -95,7 +95,7 @@ fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
         let thickness = rect(Role::TextInput, "Thickness");
         same_row(function, material);
         same_row(material, thickness);
-        same_row(thickness, button("Up"));
+        same_row(thickness, button("Delete"));
         assert!(button("Insert Layer").bottom() < function.top());
     }
 }

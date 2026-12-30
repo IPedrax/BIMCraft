@@ -188,6 +188,39 @@ impl Scene {
         Some(best)
     }
 
+    /// The surface nearest the camera at pixel `at` that is none of `skip`'s, of what `look` shows and its section box keeps: what
+    /// a pick of a new host takes when the element being moved is in front of it. A linked model's there is given as its own,
+    /// so it hides what is behind it as it does in the picture. A triangle that runs past the eye is taken where it is in front.
+    pub fn surface_past(&self, cam: &Camera, at: (f64, f64), look: &super::Look, skip: &[crate::model::Id]) -> Option<super::Surface> {
+        let cut = look.section_box().map(|b| super::Boxed::new(cam, b));
+        let k = cam.projector();
+        let depth = |i: usize| -> Option<f64> {
+            let t = self.tris.get(i).filter(|t| !skip.contains(&t.owner) && t.seen_in(look))?;
+            let (parts, count) = k.in_front(&t.p);
+            let parts = parts.iter().take(count).filter_map(|w| super::geom::depth_at(super::weighed(&t.p, w).map(|p| k.at(p)), at));
+            parts.filter(|z| cut.as_ref().is_none_or(|b| b.keeps(at.0, at.1, *z))).max_by(f64::total_cmp)
+        };
+        let mut best: Option<(f64, usize)> = None;
+        let mut take = |i: usize| {
+            if let Some(z) = depth(i).filter(|z| best.is_none_or(|(d, j)| *z > d || *z == d && i < j)) {
+                best = Some((z, i));
+            }
+            best.map_or(f64::NEG_INFINITY, |(d, _)| d)
+        };
+        match self.near() {
+            Some(near) => {
+                near.bvh.walk_nearest(&|n| (n.lo, n.hi), &|b| nearest(&k, b, at), &mut |r| {
+                    Some(near.run(r).map(&mut take).last().unwrap_or(f64::NEG_INFINITY))
+                });
+            }
+            None => (0..self.tris.len()).for_each(|i| {
+                take(i);
+            }),
+        }
+        let t = self.tris.get(best?.1)?;
+        super::surface_of(cam, at, t.owner, &t.p)
+    }
+
     /// Whether anything `look` shows at pixel `at` is nearer the camera than `limit`, as [`Scene::hit`] finding something
     /// nearer says: only the boxes that may come nearer are looked in, and the first such triangle ends it. None for a scene
     /// looked through whole.

@@ -387,7 +387,10 @@ there, in two segments (a shoulder level with the note, its lettering's height l
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
 the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
 `arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
-file leaves out. A project starts
+file leaves out. Its `background` (`dims::Background`, a dimension's: `opaque` or `transparent`, which the file leaves out)
+puts the paper behind the text of notes, viewport titles and annotation labels, out to the border where there is one
+(`render::text_background`), and a view draws such a note after the rest of its annotation (`render::opaque_note`), so it hides
+what it crosses whichever was placed first; a tag type and a dimension type have their own. A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
@@ -856,6 +859,14 @@ share one device-loss callback. It requests a repaint so even a stationary 3D vi
 BIMCraft retires the lost renderer for the session and keeps the reason on the Performance page. The window itself draws
 through the same device, so the status bar asks the user to restart BIMCraft to restore the 3D view.
 
+In the interactive project and Family Editor 3D views, visible component curves gain detail after the
+camera has been still for 200 ms. Each component uses a power-of-two tolerance based on its
+apparent size. In perspective this lets nearby copies show smoother curves than distant copies.
+The current picture stays available while a worker builds the replacement. The processor and
+graphics card pick from the geometry they display, and section box fills follow the same chord
+bands. Edits carry the bands of surviving components forward. Export and sheet scenes use the
+default chord tolerance.
+
 A 3D view's **Graphic Display Options** (Revit's GD) are `View3D::display`, a `view3d::DisplayOptions`: `edges` (on unless turned
 off; only Shaded leaves them out, as Hidden Line and Wireframe always draw them), `silhouette` (an outline that many px wide, 0 to
 `MAX_SILHOUETTE`, 10, checked in `Model::check`; 0 for none) and `ambient_shadows` (off unless turned on), set by the
@@ -1062,7 +1073,7 @@ with a name the list has; region types are edited from a region with Edit Type, 
 Manage > Annotation Settings > Text Types (`texttypes.rs`) is the project's text types in one dialog: the scrolling list
 pinned to 2.5mm, 3.5mm and 5mm first and then alphabetical, showing each type's actual font (Drawn with: where the font is
 stood in for), size, used-by count and a `(standard)` mark for a type the technical standard owns; selecting one shows its
-properties on the right in the shared `notes::text_type_fields` form (Color, Border Line Weight, Show Border, Leader/Border
+properties on the right in the shared `notes::text_type_fields` form (Color, Border Line Weight, Background, Show Border, Leader/Border
 Offset, Text Font with Search fonts and the fallback hint, Text Size, Bold, Italic, Underline, Width Factor) and a Sample
 preview drawn through the core's layout and glyph outlines with Latin and Cyrillic in both cases, digits, `mm` and `m²`, and
 the border when Show Border is on. New…, Duplicate…, Rename… and Delete run `text_type` (the names checked in the dialog for
@@ -1917,7 +1928,7 @@ shows everything again; what the copies measure, tag or group is the copy's own;
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
 when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
 replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
-other sheet, no reference callout opening it). One command is one undo step.
+other sheet, no reference callout or [reference section](#reference-sections) opening it). One command is one undo step.
 
 A **reference callout** (`detail_view {parent, region, drafting}`) is a mark on a plan, section or elevation that opens an
 existing drafting view instead of making a fragment: `DetailView::target` holds it, `render::detail_extent` gives none (it
@@ -2120,7 +2131,8 @@ A section and an elevation have a type too: `SectionType` and `ElevationType` (`
 (`circle_flag`, `arrow`, `annotation_family`, `none`), its heading and its numbering. A section may have a different
 annotation family at each end (`start_family`, `end_family`); an elevation's family is in `heading.family`. While an end's
 marker isn't `annotation_family`, its family fields are shown greyed and are not used. The heading's `label` is a template over `{number}`, `{name}`,
-`{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
+`{type}` and `{scale}`, and of a section, `{sheet}` and `{detail_number}`: the number of the sheet its view is on and its own there, nothing
+while it is on none; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
 on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
 values. The family draws the head instead of the built-in mark: its instance text parameters are bound to the view's own
 values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
@@ -2138,6 +2150,27 @@ and take both, with the finished `heading_text`.
 Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
 offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
 Heading group with the same label and text-offset fields; their families are reserved for the same family work.
+
+### Reference sections
+
+A place built as another section shows it needs that section's mark, not one more view. A **reference section** (`section {start, end,
+target}`) is that mark: `Section::target` holds the section it opens, and it is no view of its own. `Model::section`, `Model::views`
+and `Model::view_name` give none for it, so it has no row in the Project Browser, goes on no sheet and holds no annotation; a command
+that needs a drawing refuses it and names the section it opens (`Model::section_opened`). It holds its line, its type and its label's
+place, and `Model::check` refuses the rest (a number, clips, a crop, an underlay), as it does a target that isn't a section or is a
+reference section itself.
+
+Its head prints the target's values, all but `{type}` (`Model::section_values`): `{number}`, as the target's type writes it, `{name}`,
+`{sheet}` and `{detail_number}`. They are read each time it is drawn, so a section renamed, renumbered or put on another sheet is so on every
+mark that opens it. It starts of the target's type, so the two heads look alike. A project that tells them apart (a `SIM` beside the number, say)
+gives it a section type of its own, whose heading label or annotation family has the word: nothing in the program does. Deleting the mark
+leaves the section; deleting the section takes the marks that open it, as reference callouts go with their drafting view.
+
+`modify {id, target}` puts it on another section, or makes one of a section that is a view, which must have nothing drawn in it and
+be on no sheet; `target: null` makes it a view of its own again, with a name and a number as a new one takes them. In the desktop
+(`section_reference.rs`) the Section tool's Options Bar has **Reference another section** and the section to open, Properties a
+**Reference** group for a section picked on a plan, and a double click on the mark opens the target. The ends of its line move freely
+(`elevation::grips`), since it crops nothing.
 
 ## Starting view
 

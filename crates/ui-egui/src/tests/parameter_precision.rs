@@ -308,8 +308,9 @@ units {"length":"m"}"#,
     h.state_mut().selection = ids(&h, "wall");
     h.run();
     press(&mut h, "Edit Type");
-    h.query_all_by_role_and_label(Role::Button, "Down").next().unwrap().click();
-    h.run();
+    // The first layer dragged by its handle to under the second.
+    let handles: Vec<egui::Pos2> = h.query_all_by_role_and_label(Role::Button, "Drag to Reorder").map(|n| n.rect().center()).collect();
+    drag_screen(&mut h, handles[0], handles[1] + egui::vec2(0.0, 14.0), PointerButton::Primary);
     press(&mut h, "Apply");
     let layers = &h.state().session.model.types.wall["Precision Wall"].layers;
     assert_eq!(layers[0].thickness, 55.0);

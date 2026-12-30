@@ -127,6 +127,15 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   an empty or whitespace-only string omits the entry; any other string is used as given. These options also belong to
   a publishing entry's `options.pdf` and are saved only when set.
 
+  **Links between pages** (`export/links.rs`). In a file that holds several views, the head of a section's, an elevation's or
+  a callout's mark is a link to the view it opens: to that view on its sheet or, when the sheet isn't in the file, to its own
+  page; a reference callout's, to the drafting view it refers to. The reader's window comes to the view itself, not to the
+  paper's corner. A mark whose view isn't in the file is no link. `prepare` notes with the drawing which of its elements open a
+  view and which views it prints (`Links`), since a writer knows nothing of views. Where a head stands is read off its
+  primitives (`links::heads`), whatever its type or its annotation family draws; the section's line between its heads and the
+  outline of a callout's fragment stay free. A link is laid on the page as the drawing is (`Paged::place`), so it holds for pages
+  fitted, tiled, cut to a region or made pictures, and nothing is drawn for it: the file prints as it did.
+
   **Vector projected edges** (`pdf.vector_projected_edges` in `export`) traces the visible edges of sections and elevations
   placed on sheets as vector lines, details of them too (`render::section_trace`). The lines families draw over their solids
   (model lines and the symbols of `family/elevation.rs`) are lines as well, the surface patterns stay the drawing's own, and a

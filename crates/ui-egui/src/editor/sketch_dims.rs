@@ -74,7 +74,7 @@ impl FamilyEditor {
             .collect();
         let mut f = Family { dimensions: out, ..Family::default() };
         for g in gone {
-            f.forget_reference(g);
+            f.forget_geometry_reference(g);
         }
         f.dimensions
     }

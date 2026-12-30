@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedConditional</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3L13 3L13 8L3 8Z" fill="#f4f4f2"/>
+<path d="M3 9.5L13 9.5L13 14.5L3 14.5Z" fill="#b3b3b1"/>
+<path d="M3 16L13 16L13 21L3 21Z" fill="#f4f4f2"/>
+<path d="M16 8L21 12L16 16"/>
+</g>
+</g>
+</svg>
