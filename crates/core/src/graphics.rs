@@ -633,9 +633,6 @@ pub struct Style {
     /// In plans, suppress this style's interior paint; false explicitly restores it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_fill: Option<bool>,
-    /// In plans, a projection's: draw dashed, over what the view cuts, the lines the cut hides; false explicitly leaves them hidden.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hidden_lines: Option<bool>,
 }
 
 impl Style {
@@ -653,7 +650,6 @@ impl Style {
             foreground: self.foreground.clone().or_else(|| base.foreground.clone()),
             background: self.background.clone().or_else(|| base.background.clone()),
             no_fill: self.no_fill.or(base.no_fill),
-            hidden_lines: self.hidden_lines.or(base.hidden_lines),
         }
     }
 
@@ -806,9 +802,6 @@ impl Override {
     pub(crate) fn check(&self, who: &str) -> Result<(), String> {
         self.projection.check(&format!("{who} projection"))?;
         self.cut.check(&format!("{who} cut"))?;
-        if self.cut.hidden_lines.is_some() {
-            return Err(format!("{who} cut: `hidden_lines` goes in `projection`: it is what lies below the cut plane that a cut hides"));
-        }
         if self.transparency > 100 {
             return Err(format!("{who}: transparency is a percent, 0 to 100, not {}", self.transparency));
         }
@@ -869,6 +862,41 @@ impl From<Applied> for AppliedJson {
     }
 }
 
+/// Which hidden edges a floor plan shows automatically. Independent of the desktop's workspace preset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Discipline {
+    #[default]
+    Architectural,
+    Structural,
+    Mechanical,
+    Electrical,
+    Plumbing,
+    Coordination,
+}
+
+impl Discipline {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A plan can follow its discipline or explicitly show or suppress hidden edges.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShowHiddenLines {
+    #[default]
+    ByDiscipline,
+    All,
+    None,
+}
+
+impl ShowHiddenLines {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A view's visibility and graphics: overrides by category (`categories`, the category's name),
 /// by the project's view filters, and by element (`elements`, its GUID); the template it follows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -920,6 +948,10 @@ pub struct Graphics {
     /// Which north is up in a plan: project north, or true north (turned by the active location's angle to it).
     #[serde(skip_serializing_if = "Orientation::is_project")]
     pub orientation: Orientation,
+    #[serde(skip_serializing_if = "Discipline::is_default")]
+    pub discipline: Discipline,
+    #[serde(skip_serializing_if = "ShowHiddenLines::is_default")]
+    pub show_hidden_lines: ShowHiddenLines,
     /// The ground coloured by its elevation, slope or aspect, or by what grading cuts and fills: the view's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface_analysis: Option<crate::site::colours::SurfaceAnalysis>,
@@ -1019,6 +1051,15 @@ impl Graphics {
         self.scale.unwrap_or_else(|| units.default_scale())
     }
 
+    /// Apply this to the resolved settings, including any plan template.
+    pub fn shows_hidden_lines(&self) -> bool {
+        match self.show_hidden_lines {
+            ShowHiddenLines::ByDiscipline => !matches!(self.discipline, Discipline::Architectural | Discipline::Coordination),
+            ShowHiddenLines::All => true,
+            ShowHiddenLines::None => false,
+        }
+    }
+
     /// The settings in force: these, but for the groups the template followed controls, which are its.
     pub fn resolved(&self, m: &Model) -> std::borrow::Cow<'_, Graphics> {
         let Some(t) = self.template.as_ref().and_then(|n| m.view_templates.get(n)) else { return std::borrow::Cow::Borrowed(self) };
@@ -1043,6 +1084,12 @@ impl Graphics {
         }
         if t.controls.contains(&Group::Scale) {
             g.scale = t.graphics.scale;
+        }
+        if t.controls.contains(&Group::Discipline) {
+            g.discipline = t.graphics.discipline;
+        }
+        if t.controls.contains(&Group::ShowHiddenLines) {
+            g.show_hidden_lines = t.graphics.show_hidden_lines;
         }
         if t.controls.contains(&Group::Detail) {
             g.detail = t.graphics.detail;
@@ -1301,10 +1348,13 @@ pub enum Group {
     Stairs,
     /// The kinds a plan tags as they are drawn in it.
     Tags,
+    Discipline,
+    #[serde(rename = "show_hidden_lines")]
+    ShowHiddenLines,
 }
 
 impl Group {
-    pub const ALL: [Group; 11] = [
+    pub const ALL: [Group; 13] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1316,6 +1366,8 @@ impl Group {
         Group::BackgroundGrid,
         Group::Stairs,
         Group::Tags,
+        Group::Discipline,
+        Group::ShowHiddenLines,
     ];
 }
 
@@ -1353,10 +1405,20 @@ impl ViewKind {
                 !matches!(
                     (self, g),
                     (ViewKind::Plan, Group::Style)
-                        | (ViewKind::Section, Group::Range | Group::Style | Group::Stairs | Group::Tags)
+                        | (
+                            ViewKind::Section,
+                            Group::Range | Group::Style | Group::Stairs | Group::Tags | Group::Discipline | Group::ShowHiddenLines
+                        )
                         | (
                             ViewKind::ThreeD,
-                            Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid | Group::Stairs | Group::Tags
+                            Group::Range
+                                | Group::Scale
+                                | Group::Detail
+                                | Group::BackgroundGrid
+                                | Group::Stairs
+                                | Group::Tags
+                                | Group::Discipline
+                                | Group::ShowHiddenLines
                         )
                 )
             })
@@ -1465,6 +1527,8 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Phase, (&a.phase, &a.phase_filter) == (&b.phase, &b.phase_filter), "phase and phase filter")?;
     follows(Group::Options, a.options == b.options, "design options")?;
     follows(Group::Scale, a.scale == b.scale, "scale")?;
+    follows(Group::Discipline, a.discipline == b.discipline, "discipline")?;
+    follows(Group::ShowHiddenLines, a.show_hidden_lines == b.show_hidden_lines, "hidden lines")?;
     follows(Group::Detail, a.detail == b.detail, "detail level")?;
     follows(Group::Style, a.style == b.style, "visual style")?;
     follows(Group::BackgroundGrid, a.background_grid == b.background_grid, "background grids")?;
@@ -1907,12 +1971,6 @@ impl Look {
     /// Whether a plan draws only the outline of this cut or projected surface.
     pub(crate) fn no_fill(&self, id: Id, cut: bool) -> bool {
         self.paint.get(&id).and_then(|o| if cut { o.cut.no_fill } else { o.projection.no_fill }) == Some(true)
-    }
-
-    /// Whether a plan draws dashed, over what it cuts, the lines of element `id` (in subcategory `sub`) that the cut hides.
-    pub(crate) fn hidden_lines(&self, id: Id, sub: Option<&'static str>) -> bool {
-        let of_sub = sub.and_then(|s| self.sub_paint.get(&(id, s)));
-        of_sub.or_else(|| self.paint.get(&id)).and_then(|o| o.projection.hidden_lines) == Some(true)
     }
 
     /// The resolved fill layers for the renderer, after category, filter and element precedence.

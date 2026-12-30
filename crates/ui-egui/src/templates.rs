@@ -29,8 +29,8 @@ use crate::{BimApp, Sheet, Status};
 const WIDTH: f32 = 860.0;
 const LIST: f32 = 270.0;
 
-/// How tall the list and the table are.
-const BODY: f32 = 380.0;
+/// A header, one row per group and the second row for Phase.
+const BODY: f32 = (ORDER.len() + 2) as f32 * ROW;
 
 /// How tall a row of the table is.
 const ROW: f32 = 26.0;
@@ -79,9 +79,11 @@ fn listed(t: &ViewTemplate, kind: ViewKind) -> bool {
 const SET: [Group; 3] = [Group::Categories, Group::Filters, Group::Phase];
 
 /// The settings of a template, Revit's order: how it draws, what it shows, then its range and phase.
-const ORDER: [Group; 11] = [
+const ORDER: [Group; 13] = [
     Group::Scale,
     Group::Detail,
+    Group::Discipline,
+    Group::ShowHiddenLines,
     Group::Style,
     Group::Categories,
     Group::Filters,
@@ -104,6 +106,12 @@ fn patch(was: &ViewTemplate, now: &ViewTemplate) -> Option<serde_json::Map<Strin
         && let Some(n) = b.scale
     {
         p.insert("scale".into(), json!(n));
+    }
+    if a.discipline != b.discipline {
+        p.insert("discipline".into(), json!(b.discipline));
+    }
+    if a.show_hidden_lines != b.show_hidden_lines {
+        p.insert("show_hidden_lines".into(), json!(b.show_hidden_lines));
     }
     if a.detail != b.detail {
         p.insert("detail".into(), json!(b.detail.name()));
@@ -709,6 +717,22 @@ fn group_rows(rows: &mut Rows, g: Group, now: &mut ViewTemplate, m: &Model) -> O
             rows.row(t("Detail Level"), include, |ui, l| {
                 if let Some(level) = detail_combo(ui, "template-detail", l, gr.detail) {
                     gr.detail = level;
+                }
+            });
+            None
+        }
+        Group::Discipline => {
+            rows.row(t(group_name(g)), include, |ui, l| {
+                if let Some(v) = crate::graphics::discipline_combo(ui, l, gr.discipline) {
+                    gr.discipline = v;
+                }
+            });
+            None
+        }
+        Group::ShowHiddenLines => {
+            rows.row(t(group_name(g)), include, |ui, l| {
+                if let Some(v) = crate::graphics::hidden_combo(ui, l, gr.show_hidden_lines) {
+                    gr.show_hidden_lines = v;
                 }
             });
             None

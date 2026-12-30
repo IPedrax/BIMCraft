@@ -682,17 +682,31 @@ change sections or 3D. Hiding both pattern layers with null patterns is not the 
 For example, `phase {"overrides":{"demolished":{"cut":{"no_fill":true},"projection":{"no_fill":true}}}}`
 keeps the demolished line style while suppressing both fills.
 
-Set `hidden_lines: true` in a `projection` style to show, in plans, what the cut hides of an element below it: a column or a beam
-of the storey below that stands under a wall of this one. Its lines, drawn below the cut plane as ever, are drawn again over the
-cut, dashed, where what the plan cuts covers them (`render/hidden.rs`, in a pass of its own, `stage::HIDDEN`); what shows of it
-beside the cut stays solid. The projection's own colour, weight and `dash` go for them too, and halftone in the underlay. They are
-the element's lines: they follow it, pick it, and go where it goes. A line along the edge of what covers it is left to the cut's
-line, and a cut element with `no_fill` covers nothing. The plan's view range has to reach the element. The setting resolves as
-`no_fill` does (the element's own, then the filters, then the category's; `false` over an inherited `true`, `null` to inherit),
-`cut` refuses it, and the desktop has it in Visibility/Graphics' Projection Lines, as Hidden lines. A filter on the level tells
-the storey below's columns apart: `filter {"name": "Columns below", "categories": ["structuralcolumn"], "rules": [{"field": "Level",
-"op": "equals", "value": "Level 1"}]}`, then `graphics {"view": "Level 2", "filters": [{"filter": "Columns below", "projection":
-{"hidden_lines": true}}]}`. Ceiling plans, sections, elevations and 3D views don't read it.
+**Hidden edges in floor plans**
+
+In **Properties → Graphics**, set **Discipline** and **Show Hidden Lines** on the plan. A duplicate plan can show a different
+discipline on the same level. The two settings affect the drawing of hidden edges only. They leave the workspace, model and
+view range alone.
+
+| Show Hidden Lines | Result |
+| --- | --- |
+| By Discipline (default) | Architectural (default) and Coordination omit concealed edges. Structural, Mechanical, Electrical and Plumbing show them dashed. |
+| All | Show the concealed edges in any discipline. |
+| None | Omit the concealed edges in any discipline. |
+
+For example, `graphics {"view": "Level 2", "discipline": "structural", "show_hidden_lines": "by_discipline"}`.
+Use `"all"` or `"none"` to override the discipline. Pass `null` for either field to restore its default. A plan template can
+control `discipline` and `show_hidden_lines` independently. Older files use the defaults and retain their existing template controls.
+
+Only elements the view shows and its range reaches contribute edges. A wall cut above a column keeps its fill and hatching.
+The column's own projection draws over the cut where covered (`render/hidden.rs`, `stage::HIDDEN`). A line on the cut boundary
+is left to the cut. For a visible floor or roof, `render/under_roofs.rs` splits projected lines at the cover, including the
+edges of openings. Exposed portions keep their usual line style. A beam's centre mark stops at the slab. An outline-only slab
+or cut (`no_fill`) does not mask edges. Hidden lines have the same owner and take the same projection overrides as visible ones.
+
+The setting lives on the view. Filters and categories still govern visibility and line appearance. The framing system contour,
+framing-line subcategories, lines above the cut and how services cross each other (`mep_hidden`) have separate controls.
+Ceiling plans, sections, elevations and 3D views keep their existing rendering.
 
 A 3D view may be seen in perspective, as through a camera, rather than parallel (axonometric): `View3D::perspective`, a `Perspective`
 with the `lens` it is seen through (its focal length, mm on a 35 mm camera, whose 36 mm of film, `FILM`, is the picture's width; 10 to
