@@ -1942,6 +1942,96 @@ mod tests {
         crate::walls::faces_in_phase(&s.model, &wall_of(s, id), Some(phase))
     }
 
+    /// There is no right sequence for configuring the phases: a designer may adjust
+    /// the existing build-up to get the design right, then mark the demolition and
+    /// set the later phases, or visit them in any other order, applying once at the
+    /// end. Every order that adjusts Existing and marks the exterior finish
+    /// demolished in Demolition seeds New Construction's list without that finish
+    /// and with the structure standing in it, and Apply writes only the phases
+    /// edited, in phase order.
+    #[test]
+    fn a_wall_draft_seeds_the_next_phase_without_the_demolished_finish_in_any_order() {
+        use crate::model::{Function, Layer, WallComposition, WallCompositionDraft};
+
+        let mut s = Session::new();
+        let id = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let wall = wall_of(&s, id);
+        let ty = s.model.types.wall[&wall.type_name].clone();
+        let phases = s.model.phases.clone();
+        // One sitting, driven as the dialog drives it: enter a phase, leave it with
+        // the layers as they stand there. `edit` thickens the interior plaster;
+        // `demolish` marks the exterior brick; `clad` adds a ceramic finish outside;
+        // `look` changes nothing.
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = WallCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let mut layers = draft.enter(&wall, &phases, phase, &ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers.iter_mut().find(|l| l.material == "Plaster").unwrap().thickness = 12.0,
+                    "demolish" => layers.iter_mut().find(|l| l.material == "Brick").unwrap().demolished = true,
+                    "clad" => layers.insert(
+                        0,
+                        Layer { function: Function::Finish, material: "Ceramic tile".into(), thickness: 15.0, ..Default::default() },
+                    ),
+                    _ => {}
+                }
+                draft.leave(WallComposition::new((*phase).into(), layers));
+            }
+            (draft, shown)
+        };
+        let materials = |layers: &[Layer]| layers.iter().map(|l| l.material.as_str()).collect::<Vec<_>>();
+        // Existing adjusted first, then the demolition marked.
+        let (draft, shown) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "no brick, the structure standing: {shown:?}");
+        assert_eq!(
+            draft.edited_in_phase_order(&phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition"],
+            "only the phases edited are written"
+        );
+        // New Construction looked at first, before anything is edited.
+        let (_, shown) =
+            sitting(&[("New Construction", "look"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "though New Construction was looked at first");
+        // The demolition marked before the existing build-up is adjusted.
+        let (_, shown) = sitting(&[("Demolition", "demolish"), ("Existing", "edit"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "though the demolition was marked first");
+        // New Construction looked at while the brick still stands there, then marked.
+        let (_, shown) =
+            sitting(&[("Existing", "edit"), ("New Construction", "look"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "though the brick stood when looked at");
+        // Only the demolition marked, nothing else touched.
+        let (draft, shown) = sitting(&[("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "with only the demolition marked");
+        assert_eq!(draft.edited_in_phase_order(&phases).len(), 1, "only Demolition is written");
+        // A finish added in New Construction first stands as made, whichever earlier
+        // phase is edited afterwards, and the writing order is the phases' own.
+        let (draft, shown) =
+            sitting(&[("New Construction", "clad"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Ceramic tile", "Brick", "Insulation", "Concrete block", "Plaster"], "the added finish stands");
+        assert_eq!(
+            draft.edited_in_phase_order(&phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition", "New Construction"]
+        );
+        // Applying the sitting writes those phases and no other: the phase merely
+        // looked at keeps inheriting, and the demolished brick is gone from New
+        // Construction's build-up in the model, the structure standing.
+        let (draft, _) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        for c in draft.edited_in_phase_order(&phases) {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": c.phase, "layers": c.layers}));
+        }
+        let applied = wall_of(&s, id);
+        assert_eq!(
+            applied.compositions.iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition"],
+            "the looked-at phase was not written"
+        );
+        let standing = applied.composition_at(&phases, "New Construction", &ty);
+        assert_eq!(materials(&standing), ["Insulation", "Concrete block", "Plaster"], "the brick is gone, the structure stands");
+        assert_eq!(faces(&s, id, "New Construction"), (50.0, -152.0), "the wall shrinks by the brick, the plaster 2 thicker inside");
+    }
+
     /// Fabio's case, 26/12/2026: a wall drawn on its centreline gains a 15 mm interior
     /// lining in the renovation. There is no line to pick and nothing to anchor: the wall
     /// is already drawn, its structure stands where it stands, and the lining takes its

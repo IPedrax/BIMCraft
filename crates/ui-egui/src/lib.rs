@@ -1611,6 +1611,7 @@ pub struct BimApp {
     typed_at: f64,
     pending: Option<Pending>,
     roof_slope_dialog: Option<properties::RoofSlopeDialog>,
+    wall_composition_dialog: Option<properties::WallCompositionDialog>,
     roof_edge_edit: Option<roof_edges::RoofEdgeEdit>,
     /// Whether the user chose not to save the project's changes: the next project open discards them instead of auto-saving.
     discard_open: bool,
@@ -3271,6 +3272,7 @@ impl BimApp {
             typed_at: 0.0,
             pending: None,
             roof_slope_dialog: None,
+            wall_composition_dialog: None,
             roof_edge_edit: None,
             discard_open: false,
             deleting_rooms: None,

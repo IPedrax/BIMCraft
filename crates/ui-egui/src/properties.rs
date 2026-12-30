@@ -21,6 +21,7 @@ use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Flips, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea,
+    WallComposition, WallCompositionDraft,
 };
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;
@@ -57,6 +58,18 @@ pub(crate) struct RoofSlopeDialog {
     before: Arc<Model>,
     params: Value,
     all: bool,
+}
+
+/// Instance Wall Composition while it is open: the wall, the phase being shown and
+/// its build-up as it stands there, and the draft of the phases edited in this
+/// sitting. Kept in the app, not in egui's temp data: configuring the phases in any
+/// order, from whichever view the wall stands in, is one sitting, and its state
+/// must survive every frame and pass of the dialog's own window.
+pub(crate) struct WallCompositionDialog {
+    id: Id,
+    phase: String,
+    layers: Vec<Layer>,
+    draft: WallCompositionDraft,
 }
 
 use crate::icons::{self, Icon};
@@ -3731,9 +3744,11 @@ impl BimApp {
             });
         });
         if floor_id.is_some() || wall_id.is_some() {
+            // Small buttons and no space of their own under them: the row below the
+            // label must not push the property rows down over the palette's foot.
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(t("Edit Instance Composition…")).clicked() {
+                    if ui.add(Button::new(t("Edit Instance Composition…")).small()).clicked() {
                         if let Some(id) = floor_id {
                             self.open_floor_instance_composition(ui.ctx(), &model, id);
                         } else if let Some(id) = wall_id {
@@ -3741,13 +3756,14 @@ impl BimApp {
                         }
                     }
                     let can_edit = if wall_id.is_some() { self.can_edit_type() } else { self.type_subject().is_some() };
-                    if ui.add_enabled(can_edit, Button::new(t("Edit Type"))).clicked() {
+                    if ui.add_enabled(can_edit, Button::new(t("Edit Type")).small()).clicked() {
                         self.edit_type();
                     }
                 });
             });
+        } else {
+            ui.add_space(4.0);
         }
-        ui.add_space(4.0);
         if let Subject::Element(id) = subject {
             match model.elements.get(id) {
                 Some(Element::Table(table)) if table.kind == bimcraft_core::table::TableKind::GraphicSchedule => {
@@ -4304,7 +4320,7 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply"))).clicked();
                     });
                 });
             });
@@ -4332,7 +4348,7 @@ impl BimApp {
     }
 
     /// Opens the wall instance composition dialog, seeded from the effective build-up at the active phase.
-    fn open_wall_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+    fn open_wall_instance_composition(&mut self, _ctx: &Context, model: &Model, id: Id) {
         let Some(Element::Wall(wall)) = model.elements.get(id) else { return };
         let Some(wall_type) = model.types.wall.get(&wall.type_name) else { return };
         if wall_type.curtain.is_some() {
@@ -4340,12 +4356,12 @@ impl BimApp {
         }
         let phase =
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
-        let layers = wall.seeded_layers(&model.phases, &phase, wall_type);
-        ctx.data_mut(|data| {
-            data.insert_temp(UiId::unique(("wall-instance-composition-open", id)), true);
-            data.insert_temp(UiId::unique(("wall-instance-composition-phase", id)), phase);
-            data.insert_temp(UiId::unique(("wall-instance-composition-layers", id)), layers);
-        });
+        // Configuring the wall's behaviour across its phases happens in this one
+        // sitting, from whichever view the wall stands in, in whatever order the
+        // designer visits the phases; Apply writes the phases edited.
+        let mut draft = WallCompositionDraft::default();
+        let layers = draft.enter(wall, &model.phases, &phase, wall_type);
+        self.wall_composition_dialog = Some(WallCompositionDialog { id, phase, layers, draft });
     }
 
     /// A modal editor for one wall occurrence, as the floor's is: the command writes a
@@ -4361,23 +4377,18 @@ impl BimApp {
         if wall_type.curtain.is_some() {
             return;
         }
-        let open_key = UiId::unique(("wall-instance-composition-open", id));
-        let phase_key = UiId::unique(("wall-instance-composition-phase", id));
-        let layers_key = UiId::unique(("wall-instance-composition-layers", id));
-        let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
-        if !open {
-            return;
+        let Some(mut dialog) = self.wall_composition_dialog.take().filter(|d| d.id == id) else { return };
+        if !model.phases.contains(&dialog.phase) {
+            dialog.phase = model.phases.last().cloned().unwrap_or_default();
+            dialog.layers = dialog.draft.enter(wall, &model.phases, &dialog.phase.clone(), wall_type);
         }
-        let mut phase = ctx
-            .data(|data| data.get_temp::<String>(phase_key))
-            .filter(|p| model.phases.contains(p))
-            .or_else(|| model.phases.last().cloned())
-            .unwrap_or_default();
-        let seed = |phase: &str| wall.seeded_layers(&model.phases, phase, wall_type);
-        let mut layers = ctx.data(|data| data.get_temp::<Vec<Layer>>(layers_key)).unwrap_or_else(|| seed(&phase));
+        let mut phase = dialog.phase.clone();
+        let mut layers = dialog.layers.clone();
+        let mut draft = dialog.draft.clone();
         let mut apply = false;
         let mut cancel = false;
         let mut phase_changed = false;
+        let mut previous_phase = String::new();
 
         // As Type Properties, it says how strong each material is while the project goes by priorities.
         let strong = model.material_priorities;
@@ -4392,7 +4403,7 @@ impl BimApp {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label(t("Apply from phase"));
-                        let previous = phase.clone();
+                        previous_phase = phase.clone();
                         egui::ComboBox::from_id_salt(("wall-instance-composition-phase", id))
                             .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
                             .show_ui(ui, |ui| {
@@ -4400,12 +4411,20 @@ impl BimApp {
                                     ui.selectable_value(&mut phase, candidate.clone(), candidate);
                                 }
                             });
-                        phase_changed = previous != phase;
+                        phase_changed = previous_phase != phase;
                     });
                     if phase_changed {
-                        layers = seed(&phase);
+                        // Whatever order the phases are visited in: the phase left
+                        // behind is held only where the designer changed it, and the
+                        // phase entered is seeded afresh from the phases edited so
+                        // far — a finish marked demolished in an earlier one is not
+                        // in this list, and the structure stands in it.
+                        draft.leave(WallComposition::new(previous_phase.clone(), layers.clone()));
+                        layers = draft.enter(wall, &model.phases, &phase.clone(), wall_type);
                     }
-                    let is_custom = wall.snapshot_at(&model.phases, &phase).is_some();
+                    let is_custom = wall.snapshot_at(&model.phases, &phase).is_some()
+                        || draft.edited_at_or_before(&model.phases, &phase)
+                        || draft.changed(&WallComposition::new(phase.clone(), layers.clone()));
                     ui.label(
                         RichText::new(if is_custom {
                             t("Instance-specific composition")
@@ -4598,17 +4617,38 @@ impl BimApp {
         if modal.should_close() {
             cancel = true;
         }
-        open = open && !cancel;
-        ctx.data_mut(|data| {
-            data.insert_temp(open_key, open && !cancel && !apply);
-            if open && !cancel && !apply {
-                data.insert_temp(phase_key, phase.clone());
-                data.insert_temp(layers_key, layers.clone());
-            }
-        });
         if apply && !phase.is_empty() {
-            self.run("wall_composition", json!({"id": id, "phase": phase, "layers": layers}));
-            ctx.data_mut(|data| data.insert_temp(open_key, false));
+            // Every phase edited in this sitting, in phase order: the finish
+            // demolished in Demolition and the one added in New Construction land
+            // together, in whatever order they were configured. A phase merely
+            // looked at is never written; nothing edited, the phase shown is
+            // applied as before.
+            draft.leave(WallComposition::new(phase.clone(), layers.clone()));
+            let mut edited = draft.edited_in_phase_order(&model.phases);
+            if edited.is_empty() {
+                edited.push(WallComposition::new(phase.clone(), layers.clone()));
+            }
+            // A phase may be refused — its structure turned into a finish, say —
+            // and the phases before it must not land first, leaving the sitting
+            // half applied and its draft lost: every edited phase is checked
+            // before the first is written, and a refusal keeps the dialog open.
+            if let Some(why) = edited.iter().find_map(|c| wall.composition_refusal(wall_type, c)) {
+                self.status = Status { text: why, error: true, folders: Vec::new() };
+                // Back into the phase shown, its edit held and its seed restored,
+                // so the sitting goes on from where it was refused.
+                layers = draft.enter(wall, &model.phases, &phase.clone(), wall_type);
+                apply = false;
+            } else {
+                for c in &edited {
+                    self.run("wall_composition", json!({"id": id, "phase": c.phase, "layers": c.layers}));
+                }
+            }
+        }
+        if !cancel && !apply {
+            dialog.phase = phase;
+            dialog.layers = layers;
+            dialog.draft = draft;
+            self.wall_composition_dialog = Some(dialog);
         }
     }
 
