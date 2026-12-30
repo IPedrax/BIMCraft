@@ -558,7 +558,7 @@ impl<'a> Scene<'a> {
                 // as in a plan.
                 Element::Text(n) if in_either(m, e, view) => {
                     s.points.push((n.at, Kind::Anchor, of));
-                    if let Some(to) = n.leader {
+                    for to in n.leader_points() {
                         s.points.push((to, Kind::Anchor, of));
                     }
                 }

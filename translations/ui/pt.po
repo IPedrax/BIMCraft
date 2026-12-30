@@ -1649,6 +1649,10 @@ msgstr ""
 msgid "Add Layer"
 msgstr ""
 
+#: crates/ui-egui/src/notes/leaders.rs:83
+msgid "Add Leader"
+msgstr ""
+
 #: crates/ui-egui/src/asset_manager/rows.rs:143
 msgid "Add Library…"
 msgstr ""
@@ -12095,6 +12099,14 @@ msgstr "Arraste para mudar a ordem"
 
 #: crates/ui-egui/src/levelheads.rs:271
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
+msgstr ""
+
+#: crates/ui-egui/src/notes/leaders.rs:148
+msgid "Drag to move the leader elbow"
+msgstr ""
+
+#: crates/ui-egui/src/notes/leaders.rs:147
+msgid "Drag to move the leader end"
 msgstr ""
 
 #: crates/ui-egui/src/schedwindow.rs:294
@@ -28379,6 +28391,10 @@ msgstr "Posicionar no plano de trabalho"
 msgid "Place on:"
 msgstr "Colocar em:"
 
+#: crates/ui-egui/src/notes/leaders.rs:67
+msgid "Place the leader in the note's view."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11068
 msgid "Place:"
 msgstr "Colocar:"
@@ -30688,6 +30704,10 @@ msgstr ""
 
 #: crates/ui-egui/src/context.rs:212
 msgid "Remove Jog"
+msgstr ""
+
+#: crates/ui-egui/src/notes/leaders.rs:91
+msgid "Remove Leader"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:618

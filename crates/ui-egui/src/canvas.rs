@@ -5252,7 +5252,7 @@ impl BimApp {
                         Some(Element::Elevation(e)) => bimcraft_core::elevation::dragged(e, true, bimcraft_core::elevation::Part::Mark, by)
                             .ok()
                             .map(Element::Elevation),
-                        _ => None,
+                        _ => self.moving_note(&model, by),
                     },
                     _ => None,
                 };
@@ -7727,8 +7727,8 @@ impl BimApp {
     /// The Text tool's click: a note saying what the Options Bar says, its top left at `at` in
     /// view `view` (a plan's level, a section, an elevation or a sheet).
     pub(crate) fn write_note(&mut self, view: Id, at: P2) {
-        if let Some(after) = self.note_after {
-            self.place_continued(after, view, at);
+        if let Some(action) = self.note_action {
+            self.place_note_action(action, view, at);
             return;
         }
         // With Leader, the first click is the point the leader reaches, the next where the note goes.
@@ -9774,7 +9774,11 @@ impl BimApp {
             let square = ui.input(|i| i.modifiers.shift) || self.constrain;
             let by = self.dragged(m, level, v, base, q, &self.selection, square);
             let (a, b) = (v.px(base), v.px(base + by));
-            ghost(p, d.place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            if let Some(note) = self.moving_note(m, by) {
+                ghost(p, Place::at(rect.min), &render::sketch(m, *v, m.next_id, &note), &[m.next_id], &|q| q);
+            } else {
+                ghost(p, d.place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            }
             taken = true;
         } else if let (Some(Drag::Box(from)), Some(q)) = (self.canvas.drag, local) {
             p.extend(box_shapes(rect, from, q));
@@ -10527,6 +10531,14 @@ impl BimApp {
                 }));
                 return;
             }
+            Tool::Text if self.note_action.is_some() => {
+                if let Some(crate::notes::Placement::AddLeader(id)) = self.note_action
+                    && let Some(n) = crate::notes::with_leader(m, id, key, round(v.mm(q)))
+                {
+                    sketched(&Element::Text(n));
+                }
+                return;
+            }
             Tool::Text if !self.note_text.trim().is_empty() => {
                 let text = self.note_text.replace("\\n", "\n");
                 let mut n = crate::notes::NoteEdit::new(m, key, round(v.mm(q)), self.note_type()).note;
@@ -10793,8 +10805,14 @@ impl BimApp {
             return;
         }
         if let Tool::Move(Some(base)) | Tool::Copy(Some(base)) = &self.tool {
-            let delta = sc.screen(next) - sc.screen(*base);
-            ghost(&|pt| pt + delta);
+            if matches!(self.tool, Tool::Move(_))
+                && let Some(note) = self.moving_note(m, next - *base)
+            {
+                sketched(&note);
+            } else {
+                let delta = sc.screen(next) - sc.screen(*base);
+                ghost(&|pt| pt + delta);
+            }
         }
         // A line's walls are built as it goes: only the next one is to come.
         // Walls, detail lines and sketch lines a click are made as they go: only the next one is still a preview, and

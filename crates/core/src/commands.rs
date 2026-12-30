@@ -3267,15 +3267,15 @@ pub static ALL: &[Command] = &[
         "text",
         ui_msg!("Text"),
         &["TX"],
-        "{text | html | continues: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
+        "{text | html | continues: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leaders?, leader_kind?, override_format?, runs?: [{from, to, \
          bold?, italic?, underline?}, …], width?, columns?, column_gap?, column_height?, line_spacing?, paragraph_spacing?, \
          paragraphs?: [{from, to, list?, level?, start?, resume?, hanging?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
          up), or a sheet by number (`at` in paper mm). Lettered as its text `type` says (2.5mm unless told; `text_type` \
-         lists and makes them: its font, its size, its border), turned `angle` degrees counter-clockwise; with `leader`, a \
-         line to that point, `leader_kind` being how it runs there: `straight` (the default), `two_segment` (a shoulder \
-         level with the note, its lettering's height long, then to the point) or `curved` (an arc bowing from that \
-         shoulder's corner). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
+         lists and makes them: its font, size and border), turned `angle` degrees counter-clockwise. Give `leader` for one \
+         point or `leaders` for a list of [x,y] or {end:[x,y], elbow:[x,y]}; they stay put when the note alone moves. \
+         `leader_kind` is straight (default for `leader`; by the elbow if set), two_segment (default for `leaders`, a level \
+         shoulder unless set) or curved (an arc, through the elbow if set). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
          (counted in characters, a line break one) bold, italic or underlined (true), or not (false), whatever the type \
          says; they stay when the type changes, and `modify` with a new `text` alone keeps them on what didn't change. Font \
          and size are the type's. `width` (mm on paper) breaks its lines to fit; with `columns` (2 to 12) it is each column's, \
@@ -24719,15 +24719,11 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     if p.get("size").is_some() {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
-    let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"];
+    let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leaders", "leader_kind", "override_format", "runs"];
     let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues", "html"];
     only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
-    let after = match p.get("continues") {
-        v if absent(v) => None,
-        Some(v) => Some(element_id(c, m, v)?),
-        None => None,
-    };
+    let after = p.get("continues").filter(|v| !v.is_null()).map(|v| element_id(c, m, v)).transpose()?;
     if after.is_some()
         && let Some(k) = ["text", "html", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
             .into_iter()
@@ -24764,7 +24760,10 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => crate::text::default_type(&m.text_types).cloned().ok_or_else(|| bad(c, "the project has no text type; make one first"))?,
     };
+    let leaders: Vec<crate::text::leaders::Leader> =
+        shaped(c, p, "leaders", "a list of [x,y] or {end:[x,y], elbow:[x,y]}")?.unwrap_or_default();
     let leader_kind = match name_param(c, p, "leader_kind")? {
+        None if !leaders.is_empty() => LeaderKind::TwoSegment,
         None => LeaderKind::Straight,
         Some(n) => serde_json::from_value(Value::String(n.clone()))
             .map_err(|_| bad(c, format!("`leader_kind` is straight, two_segment or curved, not `{n}`")))?,
@@ -24793,6 +24792,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         ceiling: ceiling_param(c, m, p, view)?,
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         leader: point_opt(c, p, "leader")?,
+        leaders,
         leader_kind,
         override_format: flag(c, p, "override_format")? || !runs.is_empty() && html.is_some(),
         runs,
@@ -31046,9 +31046,7 @@ fn view_line(m: &mut Model, view: Id, v: Section, shift: f64) {
         match e {
             Element::Text(n) if n.view == guid => {
                 n.at.0 -= shift;
-                if let Some(l) = &mut n.leader {
-                    l.0 -= shift;
-                }
+                n.map_leaders(|p| P2(p.0 - shift, p.1));
             }
             Element::Spot(sp) if sp.view == guid => sp.at.0 -= shift,
             _ => {}
@@ -37413,6 +37411,19 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+        // Either spelling replaces the note's entire set of leaders. A list can be cleared with [].
+        if let Element::Text(n) = e {
+            if fields.contains_key("leaders") {
+                obj.remove("leader");
+            } else if fields.contains_key("leader") {
+                obj.remove("leaders");
+            } else if !n.leaders.is_empty() && fields.get("leader_kind").and_then(Value::as_str) == Some(LeaderKind::Straight.name()) {
+                // Made straight, they lose the elbows they had.
+                let mut n = n.clone();
+                n.set_leader_kind(LeaderKind::Straight);
+                obj.insert("leaders".into(), serde_json::to_value(n.leaders).map_err(|e| bad(c, e))?);
+            }
+        }
         // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
         if let Element::PropertyLine(pl) = e
             && fields.get("points").and_then(Value::as_array).is_some_and(|a| a.len() != pl.points.len())
@@ -38288,7 +38299,11 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             let (at, angle) = turned(f, n.at, n.angle);
             // A mirrored note still reads the right way round.
             (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            n.leader = n.leader.map(f);
+            // Moving a note on its own leaves its leaders' targets and explicit elbows in place. A copy, a turn, a mirror
+            // or a move with other elements takes the whole annotation.
+            if c != "move" || with.len() != 1 || !with.contains(&id) || mo.slide.is_none() {
+                n.map_leaders(f);
+            }
         }
         Element::Annotation(a) => {
             let (at, angle) = turned(f, a.at, a.angle);

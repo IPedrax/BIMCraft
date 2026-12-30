@@ -1649,6 +1649,10 @@ msgstr ""
 msgid "Add Layer"
 msgstr ""
 
+#: crates/ui-egui/src/notes/leaders.rs:83
+msgid "Add Leader"
+msgstr "Ajouter une ligne de repère"
+
 #: crates/ui-egui/src/asset_manager/rows.rs:143
 msgid "Add Library…"
 msgstr ""
@@ -7923,8 +7927,9 @@ msgid "Click where it starts: the middle of its first riser. Esc cancels."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11775
+#: crates/ui-egui/src/notes/leaders.rs:15
 msgid "Click where its leader ends. Esc cancels."
-msgstr ""
+msgstr "Cliquez sur la cible de la ligne de repère. Échap pour annuler."
 
 #: crates/ui-egui/src/adaptive_view.rs:289
 #: crates/ui-rune/src/messages.rs:83
@@ -10182,9 +10187,9 @@ msgstr ""
 msgid "Curve preview"
 msgstr "Aperçu de la courbe"
 
-#: crates/ui-egui/src/notes.rs:1144
+#: crates/ui-egui/src/notes.rs:1139
 msgid "Curved"
-msgstr ""
+msgstr "Courbe"
 
 #: crates/ui-egui/src/railingtype.rs:947
 #: crates/ui-egui/src/railingtype.rs:953
@@ -12096,6 +12101,14 @@ msgstr ""
 #: crates/ui-egui/src/levelheads.rs:271
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
+
+#: crates/ui-egui/src/notes/leaders.rs:148
+msgid "Drag to move the leader elbow"
+msgstr "Faites glisser pour déplacer le coude de la ligne de repère"
+
+#: crates/ui-egui/src/notes/leaders.rs:147
+msgid "Drag to move the leader end"
+msgstr "Faites glisser pour déplacer la pointe de la ligne de repère"
 
 #: crates/ui-egui/src/schedwindow.rs:294
 msgid "Drag to move this column"
@@ -20264,9 +20277,9 @@ msgstr "Ligne de repère"
 msgid "Leader Line Weight"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1142
+#: crates/ui-egui/src/notes.rs:1137
 msgid "Leader Type:"
-msgstr ""
+msgstr "Type de ligne de repère :"
 
 #: crates/ui-egui/src/tagcheck.rs:115
 msgid "Leader ends off what it names: {}"
@@ -28379,6 +28392,10 @@ msgstr "Placer sur le plan de travail"
 msgid "Place on:"
 msgstr ""
 
+#: crates/ui-egui/src/notes/leaders.rs:67
+msgid "Place the leader in the note's view."
+msgstr "Placez la ligne de repère dans la vue de la note."
+
 #: crates/ui-egui/src/lib.rs:11068
 msgid "Place:"
 msgstr "Placer:"
@@ -30689,6 +30706,10 @@ msgstr ""
 #: crates/ui-egui/src/context.rs:212
 msgid "Remove Jog"
 msgstr ""
+
+#: crates/ui-egui/src/notes/leaders.rs:91
+msgid "Remove Leader"
+msgstr "Supprimer une ligne de repère"
 
 #: crates/ui-egui/src/editor/document.rs:618
 #: crates/ui-egui/src/editor/document.rs:1468
@@ -41242,9 +41263,9 @@ msgstr ""
 msgid "Two Cut - Square"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1144
+#: crates/ui-egui/src/notes.rs:1139
 msgid "Two Segment"
-msgstr ""
+msgstr "Deux segments"
 
 #: crates/ui-egui/src/properties.rs:2486
 msgid "Two Studs"
