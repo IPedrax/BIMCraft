@@ -11,6 +11,7 @@
 
 use bimcraft_i18n::ui_msg;
 
+mod base_quantities;
 pub mod classes;
 mod coverings;
 mod family_metadata;
@@ -1213,13 +1214,17 @@ impl Step {
             }
             // Six attributes after the name (description to element type), then `before`, the predefined type and `after`.
             let sets = self.family_type_sets(key, family_props.as_deref().unwrap_or_default());
+            // USERDEFINED needs the type's ElementType as well as the occurrence's ObjectType.
+            let label = s(&name);
+            let element_type = if predefined == ".USERDEFINED." { label.as_str() } else { "$" };
             let predefined = if predefined.is_empty() { predefined } else { format!(",{predefined}") };
+            let type_object =
+                format!("{class}({},$,{label},$,$,{sets},$,$,{element_type}{before}{predefined}{after})", self.guid(TYPES, key));
             // IFC2x3 has no profile sets, and no type object for some classes (a roof's, a footing's): a member's material is
             // its occurrences' own there, and its section is in their bodies alone.
             if self.schema == Schema::Ifc2x3 {
                 if v2x3::has_type(&class) {
-                    let kind =
-                        self.add(format!("{class}({},$,{},$,$,{sets},$,$,${before}{predefined}{after})", self.guid(TYPES, key), s(&name)));
+                    let kind = self.add(type_object);
                     self.add(format!("IFCRELDEFINESBYTYPE({},$,$,$,({}),#{kind})", self.guid(TYPE_DEFINES, key), refs(&occurrences)));
                     if let Some(o) = omniclass {
                         self.classified.entry(o).or_default().push(kind);
@@ -1235,7 +1240,7 @@ impl Step {
                 }
                 continue;
             }
-            let kind = self.add(format!("{class}({},$,{},$,$,{sets},$,$,${before}{predefined}{after})", self.guid(TYPES, key), s(&name)));
+            let kind = self.add(type_object);
             self.add(format!("IFCRELDEFINESBYTYPE({},$,$,$,({}),#{kind})", self.guid(TYPE_DEFINES, key), refs(&occurrences)));
             if let Some(o) = omniclass {
                 self.classified.entry(o).or_default().push(kind);
@@ -1294,13 +1299,6 @@ impl Step {
         let written = self.add(format!("IFCCLASSIFICATION({source},{edition},$,{},$,$,$)", s(system)));
         self.systems.insert(system.to_string(), written);
         written
-    }
-
-    /// Quantity set `name` of `(name, kind, value)` for `ent`: kind `LENGTH` in mm, `AREA` in m², `VOLUME` in m³.
-    fn quantities(&mut self, ent: u64, name: &str, values: &[(&str, &str, f64)], key: u64) {
-        let qs: Vec<u64> = values.iter().map(|(n, kind, v)| self.add(format!("IFCQUANTITY{kind}({},$,$,{},$)", s(n), real(*v)))).collect();
-        let set = self.add(format!("IFCELEMENTQUANTITY({},$,{},$,$,({}))", self.guid(QUANTITIES, key), s(name), refs(&qs)));
-        self.add(format!("IFCRELDEFINESBYPROPERTIES({},$,$,$,(#{ent}),#{set})", self.guid(QUANTITY_DEFINES, key)));
     }
 
     /// A material by name, written once; one the library has, with its colour, for viewers to
@@ -2087,10 +2085,8 @@ fn member_quantities(
 ) -> Vec<(&'static str, &'static str, f64)> {
     let (area, perimeter) = if let Some(p) = profile {
         (p.area(width, depth), p.perimeter(width, depth))
-    } else if round {
-        (std::f64::consts::PI * width * width / 4.0, std::f64::consts::PI * width)
     } else {
-        (width * depth, 2.0 * (width + depth))
+        base_quantities::section_measures(width, depth, round)
     };
     let mut values = vec![
         ("Length", "LENGTH", length),
@@ -3107,7 +3103,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                     }
                     // A pipe, duct, conduit, tray, wire or cable: its type is of the segment class it is written as.
-                    _ => w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent),
+                    _ => {
+                        w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent);
+                        let length = path.as_deref().map_or_else(|| g.length(), crate::irrigation::follow::length);
+                        w.segment_quantities(ent, class, &g, length, id);
+                    }
                 }
                 // A beam's material is in its type's material profile set; the others' is the material itself.
                 if !t.material.is_empty() && !matches!(e, Element::Beam(_)) {
@@ -4972,6 +4972,85 @@ mod tests {
             if class == "IFCFURNITURE" {
                 assert_eq!(attrs[9], ".NOTDEFINED.", "its assembly place");
             }
+        }
+    }
+
+    #[test]
+    fn segment_quantities_follow_each_runs_axis_and_outside_section() {
+        use crate::graphics::testing::run;
+        use std::f64::consts::PI;
+
+        let mut s = Session::new();
+        // Two pipes of the same type: a 3-4-5 slope and a riser with no length in plan.
+        run(&mut s, "pipe", json!({"points": [[0, 0], [4000, 0]], "offset": 0, "end_offset": 3000, "type": "PVC 50"}));
+        run(&mut s, "pipe", json!({"points": [[0, 1000], [0, 1000]], "offset": 0, "end_offset": 2100, "type": "PVC 50"}));
+        run(&mut s, "duct", json!({"points": [[0, 2000], [2000, 2000]], "type": "Rectangular 400 x 300"}));
+        run(&mut s, "conduit", json!({"points": [[0, 3000], [3000, 3000]], "type": "PVC 25"}));
+        run(&mut s, "cable_tray", json!({"points": [[0, 4000], [4000, 4000]], "type": "Perforated 100 x 50"}));
+        run(&mut s, "wire", json!({"points": [[0, 5000], [1000, 5000]], "type": "Wire 2.5"}));
+        run(&mut s, "curb", json!({"points": [[0, 6000], [1000, 6000]]}));
+
+        for schema in [Schema::Ifc4, Schema::Ifc4x3] {
+            let f = export_as(&s.model, Origin::Internal, schema);
+            dangling(&f);
+            let pipes = of_kind(&f, "IFCPIPESEGMENT");
+            let carriers = of_kind(&f, "IFCCABLECARRIERSEGMENT");
+            let duct = of_kind(&f, "IFCDUCTSEGMENT")[0];
+            let wire = of_kind(&f, "IFCCABLESEGMENT")[0];
+            assert_eq!(of_kind(&f, "IFCELEMENTQUANTITY").len(), 6, "one per segment, none for the curb");
+            for (ent, set, section, length, area, surface) in [
+                (pipes[0], "Qto_PipeSegmentBaseQuantities", "GrossCrossSectionArea", 5000.0, PI * 0.025_f64.powi(2), PI * 0.05 * 5.0),
+                (pipes[1], "Qto_PipeSegmentBaseQuantities", "GrossCrossSectionArea", 2100.0, PI * 0.025_f64.powi(2), PI * 0.05 * 2.1),
+                (duct, "Qto_DuctSegmentBaseQuantities", "GrossCrossSectionArea", 2000.0, 0.12, 2.8),
+                (
+                    carriers[0],
+                    "Qto_CableCarrierSegmentBaseQuantities",
+                    "CrossSectionArea",
+                    3000.0,
+                    PI * 0.0125_f64.powi(2),
+                    PI * 0.025 * 3.0,
+                ),
+                (carriers[1], "Qto_CableCarrierSegmentBaseQuantities", "CrossSectionArea", 4000.0, 0.005, 1.2),
+                (wire, "Qto_CableSegmentBaseQuantities", "CrossSectionArea", 1000.0, PI * 0.002_f64.powi(2), PI * 0.004),
+            ] {
+                let q = quantities_of(&f, ent, set);
+                assert_eq!(q.len(), 3, "{set} on #{ent}: {q:?}");
+                assert_eq!(q["Length"], length);
+                assert!((q[section] - area).abs() < 1e-10, "{set} section: {q:?}");
+                assert!((q["OuterSurfaceArea"] - surface).abs() < 1e-6, "{set} sides: {q:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn pipe_quantities_measure_the_sweeps_between_fittings_and_over_a_ridge() {
+        use crate::graphics::testing::run;
+
+        let mut s = Session::new();
+        run(&mut s, "pipe", json!({"points": [[0, 0], [3000, 0], [3000, 2000]], "type": "PVC Water", "size": 50, "offset": 500}));
+        let points = json!([[0, 0, 0], [0, 10000, 0], [5000, 0, 1000], [5000, 10000, 1000], [10000, 0, 0], [10000, 10000, 0]]);
+        let boundary = json!([[0, 0], [10000, 0], [10000, 10000], [0, 10000]]);
+        let topo = run(&mut s, "toposolid", json!({"boundary": boundary, "points": points}))["id"].as_u64().unwrap();
+        let host = s.model.guid(topo).to_string();
+        run(&mut s, "irrigation_pipe", json!({"points": [[1000, 5000], [9000, 5000]], "follow": {"host": host, "depth": 300}}));
+
+        for schema in [Schema::Ifc4, Schema::Ifc4x3, Schema::Ifc2x3] {
+            let file = export_as(&s.model, Origin::Internal, schema);
+            let types = attributes_of(&file, "IFCPIPESEGMENTTYPE");
+            let (_, irrigation) = types.iter().find(|(_, a)| a[9] == ".USERDEFINED.").unwrap();
+            assert_eq!(irrigation[8], irrigation[2], "ElementType must name the user-defined pipe type");
+            assert_ne!(irrigation[8], "$");
+        }
+
+        let f = export(&s.model);
+        let pipes = of_kind(&f, "IFCPIPESEGMENT");
+        assert_eq!(pipes.len(), 3);
+        // The elbow takes 110 mm off each straight. The last pipe rises 800 mm and falls as much.
+        for (ent, length) in pipes.into_iter().zip([2890.0, 1890.0, 2.0 * 4000.0_f64.hypot(800.0)]) {
+            let q = quantities_of(&f, ent, "Qto_PipeSegmentBaseQuantities");
+            assert!((q["Length"] - length).abs() < 1e-6, "{q:?}");
+            let perimeter = 2.0 * (std::f64::consts::PI * q["GrossCrossSectionArea"]).sqrt();
+            assert!((q["OuterSurfaceArea"] - perimeter * length / 1000.0).abs() < 1e-6, "{q:?}");
         }
     }
 

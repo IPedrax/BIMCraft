@@ -61,6 +61,22 @@ Checked with IfcOpenShell 0.8.4 (`ci/validate_ifc.py`, EXPRESS rules on): a topo
 IFC2x3 and IFC4.3 give 0 problems, and both shapes build to their boxes; a site with two kerbed paths and two terraces
 gives 0 problems in IFC4.
 
+## Distribution segments
+
+Each pipe, duct, cable carrier (conduit or tray) and cable (wire, lightning or earthing conductor, or data cable)
+carries its own `Qto_PipeSegmentBaseQuantities`, `Qto_DuctSegmentBaseQuantities`,
+`Qto_CableCarrierSegmentBaseQuantities` or `Qto_CableSegmentBaseQuantities`. Two runs of the same type can have
+different lengths. IFC2x3 keeps these sets on the corresponding `IfcFlowSegment` occurrences.
+
+- `Length` follows the swept centre line in 3D, in mm. A routed run stops at its fittings' connectors. For a pipe
+  following the ground, the length includes every rise and fall along its path.
+- `GrossCrossSectionArea` for pipes and ducts includes the flow space. `CrossSectionArea` for cable carriers and
+  cables measures the exported profile, including insulation in the outside diameter of a wire.
+- `OuterSurfaceArea` is the outside perimeter times the length, excluding both end caps.
+
+Both areas are in m². The section keeps twelve decimal places so a small wire retains fractions of a square millimetre.
+The outside dimensions alone do not determine the net material area or weight.
+
 ## Framing members
 
 A materialized framing member (`Element::FramingMember`, category `structuralframing`) is written from its axis and section:
