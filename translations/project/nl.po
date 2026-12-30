@@ -255,7 +255,7 @@ msgstr ""
 msgid "Cable Tray Vertical Outside Bend"
 msgstr ""
 
-#: crates/core/src/commands.rs:13139
+#: crates/core/src/commands.rs:13138
 msgid "Camera"
 msgstr "Camera"
 
@@ -419,8 +419,8 @@ msgid "Copper"
 msgstr "Koper"
 
 #: crates/core/src/commands.rs:5320
-#: crates/core/src/commands.rs:30441
-#: crates/core/src/commands.rs:30690
+#: crates/core/src/commands.rs:30440
+#: crates/core/src/commands.rs:30689
 msgid "Copy"
 msgstr "Kopie"
 
@@ -541,7 +541,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:30485
+#: crates/core/src/commands.rs:30484
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -568,7 +568,7 @@ msgid "Desk"
 msgstr "Bureau"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:30077
+#: crates/core/src/commands.rs:30076
 msgid "Detail"
 msgstr "Detail"
 
@@ -605,7 +605,7 @@ msgstr "Verdeelinrichting"
 msgid "Distribution System"
 msgstr "Verdeelsysteem"
 
-#: crates/core/src/commands.rs:24851
+#: crates/core/src/commands.rs:24850
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 msgid "Door"
@@ -643,7 +643,7 @@ msgstr "Dubbele draaideur"
 msgid "Down Conductor"
 msgstr "Afleiding"
 
-#: crates/core/src/commands.rs:30148
+#: crates/core/src/commands.rs:30147
 msgid "Drafting"
 msgstr ""
 
@@ -691,9 +691,9 @@ msgstr "Elektrische verlichting"
 msgid "Electrical Power"
 msgstr "Elektrische voeding"
 
-#: crates/core/src/commands.rs:29787
-#: crates/core/src/commands.rs:29818
-#: crates/core/src/commands.rs:38710
+#: crates/core/src/commands.rs:29786
+#: crates/core/src/commands.rs:29817
+#: crates/core/src/commands.rs:38709
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Aanzicht"
@@ -856,14 +856,14 @@ msgstr "Glas"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:24715
-#: crates/core/src/commands.rs:24740
-#: crates/core/src/commands.rs:24743
+#: crates/core/src/commands.rs:24714
+#: crates/core/src/commands.rs:24739
+#: crates/core/src/commands.rs:24742
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:24852
+#: crates/core/src/commands.rs:24851
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1158,7 +1158,7 @@ msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:194
 #: crates/core/src/commands/osm_plans.rs:439
-#: crates/core/src/commands.rs:16333
+#: crates/core/src/commands.rs:16332
 #: crates/core/src/model.rs:10315
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -1243,7 +1243,7 @@ msgstr "Merkteken"
 msgid "Masking"
 msgstr "Maskering"
 
-#: crates/core/src/commands.rs:20844
+#: crates/core/src/commands.rs:20843
 #: crates/core/src/schedule.rs:1985
 #: crates/core/src/tag_types.rs:933
 msgid "Mass"
@@ -1301,7 +1301,7 @@ msgid "Membrane"
 msgstr "Membraan"
 
 #: crates/core/src/commands.rs:8957
-#: crates/core/src/commands.rs:35873
+#: crates/core/src/commands.rs:35872
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5572
 #: crates/core/src/model.rs:12883
@@ -1513,7 +1513,7 @@ msgstr ""
 msgid "Paste"
 msgstr "Plakken"
 
-#: crates/core/src/commands.rs:17367
+#: crates/core/src/commands.rs:17366
 msgid "Pasted picture"
 msgstr "Geplakte afbeelding"
 
@@ -1632,7 +1632,7 @@ msgstr "Oppervlakte in plattegrond"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:11471
+#: crates/core/src/commands.rs:11470
 msgid "Plant List"
 msgstr ""
 
@@ -1682,8 +1682,8 @@ msgstr ""
 msgid "Profile"
 msgstr "Profiel"
 
-#: crates/core/src/commands.rs:9723
-#: crates/core/src/commands.rs:9778
+#: crates/core/src/commands.rs:9722
+#: crates/core/src/commands.rs:9777
 #: crates/core/src/engine.rs:1932
 msgid "Project"
 msgstr "Project"
@@ -1692,7 +1692,7 @@ msgstr "Project"
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:18096
+#: crates/core/src/commands.rs:18095
 #: crates/core/src/tag_types.rs:921
 msgid "Property Line"
 msgstr "Perceelgrens"
@@ -1902,7 +1902,7 @@ msgid "Roof: Gutter"
 msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:213
-#: crates/core/src/commands.rs:22497
+#: crates/core/src/commands.rs:22496
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/tag_types.rs:908
 msgid "Room"
@@ -2028,8 +2028,8 @@ msgstr "Dekvloer"
 msgid "Seat Height"
 msgstr "Zithoogte"
 
-#: crates/core/src/commands.rs:29671
-#: crates/core/src/commands.rs:38709
+#: crates/core/src/commands.rs:29670
+#: crates/core/src/commands.rs:38708
 #: crates/core/src/schedule.rs:1954
 #: crates/core/src/schedule.rs:1982
 msgid "Section"
@@ -2372,7 +2372,7 @@ msgstr "Bovenniveau"
 msgid "Top Offset"
 msgstr "Verschuiving bovenkant"
 
-#: crates/core/src/commands.rs:18376
+#: crates/core/src/commands.rs:18375
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -2491,7 +2491,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:31110
+#: crates/core/src/commands.rs:31109
 msgid "Unnamed"
 msgstr "Naamloos"
 
@@ -2697,7 +2697,7 @@ msgstr "Breedte"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:24851
+#: crates/core/src/commands.rs:24850
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 msgid "Window"

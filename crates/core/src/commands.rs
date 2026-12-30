@@ -6403,7 +6403,7 @@ pub static ALL: &[Command] = &[
          between two joints in a howe or a pratt, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
          It is for drawing and layout, not for engineering: no loads, plates or design values. A truss its roof has no room for is \
          never refused: `notes` say what is wrong, and a later command whose roof leaves it so replies with `trusses`: [{id, note}]. \
-         `elements` gives its span, height, heels, slopes, overhangs and `cut_list`; `modify` changes any of these, and with \
+         `elements` gives its span, height, heels, slopes, `cut_list`, and as `tail_start` and `tail_end` the overhangs it has; `modify` changes any of these, and with \
          `attach_top: null` it stays as high as it was. Returns {id, start, end, level, offset, attach_top, span, height, notes}",
         truss,
     )
@@ -9594,8 +9594,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             {
                 let o = &shape.outline;
                 let ([h0, h1], [o0, o1]) = (o.heels(), o.overhangs());
-                for (key, x) in
-                    [("overall_height", o.height()), ("heel_start", h0), ("heel_end", h1), ("overhang_start", o0), ("overhang_end", o1)]
+                for (key, x) in [("overall_height", o.height()), ("heel_start", h0), ("heel_end", h1), ("tail_start", o0), ("tail_end", o1)]
                 {
                     extra.insert(key.into(), json!(hundredth(x)));
                 }

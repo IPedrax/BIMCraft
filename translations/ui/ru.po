@@ -6390,7 +6390,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Проверка обновлений…"
 
-#: crates/core/src/commands.rs:10003
+#: crates/core/src/commands.rs:10002
 #: crates/core/src/import.rs:6144
 msgid "Checking the model"
 msgstr "Проверка модели"
@@ -10841,7 +10841,7 @@ msgstr "Недопустимая плотность «{}». Введите зн�
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:30485
+#: crates/core/src/commands.rs:30484
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -10975,7 +10975,7 @@ msgstr "Отсоединить верх/основание"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Отсоединить верх и основание стен и колонн, чтобы задавать их независимо"
 
-#: crates/core/src/commands.rs:30077
+#: crates/core/src/commands.rs:30076
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11556,7 +11556,7 @@ msgid "Done."
 msgstr "Готово."
 
 #: crates/core/src/commands.rs:802
-#: crates/core/src/commands.rs:24851
+#: crates/core/src/commands.rs:24850
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
@@ -11719,7 +11719,7 @@ msgstr "Водосточные трубы, удалённые вместе с ж
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30148
+#: crates/core/src/commands.rs:30147
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Условная"
@@ -16198,9 +16198,9 @@ msgstr "Градиент"
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24715
-#: crates/core/src/commands.rs:24740
-#: crates/core/src/commands.rs:24743
+#: crates/core/src/commands.rs:24714
+#: crates/core/src/commands.rs:24739
+#: crates/core/src/commands.rs:24742
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16222,7 +16222,7 @@ msgid "Graphic Overrides"
 msgstr "Переопределения графики"
 
 #: crates/core/src/commands.rs:3305
-#: crates/core/src/commands.rs:24852
+#: crates/core/src/commands.rs:24851
 #: crates/ui-egui/src/browser.rs:2577
 #: crates/ui-egui/src/lib.rs:9291
 #: crates/ui-egui/src/table_edit.rs:433
@@ -26197,7 +26197,7 @@ msgstr "Вставить размеры на следующие виды:"
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr "Укажите место вставки копий. Esc отменяет вставку."
 
-#: crates/core/src/commands.rs:17367
+#: crates/core/src/commands.rs:17366
 msgid "Pasted picture"
 msgstr "Вставленное изображение"
 
@@ -27856,7 +27856,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:11471
+#: crates/core/src/commands.rs:11470
 msgid "Plant List"
 msgstr ""
 
@@ -28822,7 +28822,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Свойства над диспетчером проекта слева. Показать все панели и инструменты."
 
 #: crates/core/src/commands.rs:1288
-#: crates/core/src/commands.rs:18096
+#: crates/core/src/commands.rs:18095
 #: crates/core/src/tag_types.rs:921
 #: crates/ui-egui/src/site/toposolid.rs:120
 msgid "Property Line"
@@ -29335,8 +29335,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "Чтение файла IFC"
 
-#: crates/core/src/commands.rs:9935
-#: crates/core/src/commands.rs:9960
+#: crates/core/src/commands.rs:9934
+#: crates/core/src/commands.rs:9959
 msgid "Reading the file"
 msgstr "Чтение файла"
 
@@ -39895,7 +39895,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Топология: {} (треугольников: {})"
 
 #: crates/core/src/commands.rs:1345
-#: crates/core/src/commands.rs:18376
+#: crates/core/src/commands.rs:18375
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -41048,11 +41048,11 @@ msgstr "Разблокировать"
 msgid "Unlock alignment"
 msgstr "Снять фиксацию выравнивания"
 
-#: crates/core/src/commands.rs:31110
+#: crates/core/src/commands.rs:31109
 msgid "Unnamed"
 msgstr "Без имени"
 
-#: crates/core/src/commands.rs:9977
+#: crates/core/src/commands.rs:9976
 msgid "Unpacking the project"
 msgstr "Распаковка проекта"
 
@@ -42905,7 +42905,7 @@ msgid "Winders:"
 msgstr "Забежных ступеней:"
 
 #: crates/core/src/commands.rs:820
-#: crates/core/src/commands.rs:24851
+#: crates/core/src/commands.rs:24850
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 #: crates/ui-egui/src/curtain.rs:719

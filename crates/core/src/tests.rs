@@ -6050,7 +6050,9 @@ fn layers_pick_their_materials_from_the_projects_library() {
     assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Marble"], Value::Null);
     // The families use timber: it can't go, and renamed, they follow it.
     let e = s.execute("material", &json!({"name": "Timber", "delete": true})).unwrap_err();
-    assert!(e.contains("family"), "{e}");
+    assert!(e.contains("is used by"), "{e}");
+    let users = crate::assets::users_of_entry(&s.model, &crate::library::Kind::Material, "Timber");
+    assert!(users.iter().any(|u| matches!(u, crate::assets::User::Family(_))), "{users:?}");
     run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
     assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));

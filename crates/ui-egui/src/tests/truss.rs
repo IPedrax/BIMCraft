@@ -81,6 +81,7 @@ fn a_trusses_properties_and_type_properties_change_it() {
     key(&mut h, Key::Enter);
     assert_eq!(truss(&h, id).plies, 2, "{}", h.state().status.text);
     // Its tails are typed, blank for the roof's edge; its height too, once it is under no roof.
+    assert_eq!(text_field(&h, "Overhang at End").value().unwrap_or_default(), "", "none was typed");
     type_into(&mut h, "Overhang at End", "250");
     key(&mut h, Key::Enter);
     assert_eq!((truss(&h, id).overhang_start, truss(&h, id).overhang_end), (None, Some(250.0)), "{}", h.state().status.text);
