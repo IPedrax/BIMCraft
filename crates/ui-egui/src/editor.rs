@@ -50,6 +50,7 @@ pub(crate) mod tabs;
 mod temp_hide;
 mod text_box;
 pub(crate) mod text_types;
+pub(crate) mod truss;
 pub(crate) mod typed;
 mod types_dialog;
 pub(crate) mod view_graphics;
@@ -1044,7 +1045,8 @@ impl FamilyEditor {
     pub(crate) fn of(name: &str, f: &Family) -> FamilyEditor {
         // A profile family's outline is edited as its twin's one form, so the sketch tools, dimensions, Align and locks a
         // form has reach it (`Family::profile_twin`); `stored` gives it back as the outline.
-        let twin = f.profile_twin();
+        // A truss family's webs, as lines (`Family::truss_twin`).
+        let twin = f.profile_twin().or_else(|| f.truss_twin());
         let f = twin.as_ref().unwrap_or(f);
         // A column drawn before families had top levels is given its own.
         let column = (f.category == Category::Column && f.top_level().is_none()).then(|| {
@@ -1152,7 +1154,7 @@ impl FamilyEditor {
             array_asking: false,
             code: None,
         };
-        if f.category.is_paper() || f.is_profile() {
+        if f.category.is_paper() || f.is_profile() || f.is_truss() {
             // Its one view is the plan, drawn in its own millimetres; a profile's x and y are the plan's.
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
@@ -1364,6 +1366,15 @@ impl FamilyEditor {
                 // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
                 json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
                        "types": {"Standard": {}}})
+            } else if category == Category::Truss {
+                let mut f = bimcraft_core::family::truss::template();
+                // The sample truss in whole feet: 24 long and 6 high, its peak in the middle, its panels 6.
+                if feet {
+                    for (p, inches) in f.parameters.iter_mut().zip([288.0, 144.0, 72.0, 72.0]) {
+                        p.value = json!(inches * 25.4);
+                    }
+                }
+                serde_json::to_value(f).unwrap_or_default()
             } else if category == Category::Column {
                 // As tall as its levels make it: `Height` is each column's own, never a type's.
                 json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
@@ -1530,7 +1541,7 @@ impl FamilyEditor {
     /// the form it is edited as (`Family::from_profile_twin`).
     pub(crate) fn stored(&self) -> Result<Family, String> {
         let f = self.family()?;
-        Ok(if f.is_profile() { Family::from_profile_twin(f) } else { f })
+        Ok(untwinned(f))
     }
 
     /// The `family` command's parameters making the project's family what's typed: its name, its own and the type it drops.
@@ -1603,6 +1614,10 @@ impl FamilyEditor {
         {
             let m = s.model_mut();
             m.preview_library(base);
+            // Placed as a generic family, a truss family draws no type's webs here.
+            if family.is_truss() {
+                m.types.truss.clear();
+            }
             // Drawn in what it carries, its own over the project's of the same name.
             bimcraft_core::family::styles::lay_over(m, family);
             // What a ghosted form is made of.
@@ -1732,7 +1747,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 39] = [
+pub(crate) const CATEGORIES: [Category; 40] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1767,6 +1782,7 @@ pub(crate) const CATEGORIES: [Category; 39] = [
     Category::Lighting,
     Category::Generic,
     Category::Profile,
+    Category::Truss,
     Category::Door,
     Category::Window,
     Category::Baluster,
@@ -1843,6 +1859,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Annotation => msg!("Generic Annotation"),
         Category::TitleBlock => msg!("Title Blocks"),
         Category::Profile => msg!("Profiles"),
+        Category::Truss => msg!("Trusses"),
         Category::Baluster => msg!("Balusters and Newels"),
     })
     .to_string()
@@ -1954,13 +1971,26 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
 /// Whether a draft the editor holds is sound, as its family is stored: a profile family's twin, its outline edited as a form,
 /// is checked as the profile it stands for (`Family::from_profile_twin`), which a form of its own would break.
 pub(crate) fn checked(f: &Family) -> Result<(), String> {
-    if f.is_profile() { Family::from_profile_twin(f.clone()).check(&|_| true) } else { f.check(&|_| true) }
+    if f.is_profile() || f.is_truss() { untwinned(f.clone()).check(&|_| true) } else { f.check(&|_| true) }
+}
+
+/// The family a draft stands for: a profile's outline and a truss family's webs taken back from what they are edited as.
+fn untwinned(f: Family) -> Family {
+    match f.category {
+        Category::Profile => Family::from_profile_twin(f),
+        Category::Truss => Family::from_truss_twin(f),
+        _ => f,
+    }
 }
 
 /// What the editor's scratch project places of a family: a profile family, edited as its twin's one form, placed as a generic
 /// one, since a project never places a profile (`Family::profile_twin`).
 pub(crate) fn placeable(mut f: Family) -> Family {
-    if f.is_profile() {
+    if f.is_truss() {
+        // Whether a web repeats is no subcategory a component has.
+        f.symbols.iter_mut().for_each(|y| y.subcategory = None);
+    }
+    if f.is_profile() || f.is_truss() {
         f.category = Category::Generic;
     }
     f
@@ -2055,7 +2085,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         .chain(ed.subcategories.iter().map(|s| (s.name.as_str(), s.name.as_str())))
         .collect();
     let annotation = ed.category.is_paper();
-    let planes: Vec<(PlaneRef, String)> = if annotation || ed.category == Category::Profile { Vec::new() } else { ed.plane_set().listed() };
+    let planes: Vec<(PlaneRef, String)> = if annotation || ed.is_flat() { Vec::new() } else { ed.plane_set().listed() };
     // The view that shows the front of the plane it is drawn on: none of a level one, the plan's, which has no sides.
     let front = ed.symbols.get(i).and_then(|y| ed.plane_set().frame(&y.host).ok()).and_then(|f| front_in(f.z));
     let typed = ed.typed_text(i);
@@ -2416,7 +2446,7 @@ impl FamilyEditor {
         let seen = |which: bimcraft_core::family::views::Which| self.plane_set().frame(&plane).is_ok_and(|f| which.faces(f.z));
         match self.views.shown {
             Some(which @ bimcraft_core::family::views::Which::Elevation(_))
-                if !self.category.is_paper() && self.category != Category::Profile && seen(which) =>
+                if !self.category.is_paper() && !self.is_flat() && seen(which) =>
             {
                 plane
             }
@@ -2441,6 +2471,7 @@ impl FamilyEditor {
             Some(Part::Revisions) => t("Revision Table"),
             Some(Part::Flip(FlipWay::Hand)) => t("Flip Arrow, Left/Right"),
             Some(Part::Flip(FlipWay::Facing)) => t("Flip Arrow, Front/Back"),
+            _ if self.is_web(i) => t("Web"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
@@ -2454,6 +2485,7 @@ impl FamilyEditor {
         for (i, y) in self.symbols.iter().enumerate() {
             let named = |s: &str, none: &str| if s.trim().is_empty() { t(none).to_string() } else { s.to_string() };
             let key = match y.part {
+                Part::Line if self.is_truss() => t(truss::kind(y)).to_string(),
                 Part::Line | Part::Arc | Part::Curve => named(&y.style, "Thin Lines"),
                 Part::Fill if y.fill_type == bimcraft_core::fills::MASKING => t("Masking Region").to_string(),
                 Part::Fill => {

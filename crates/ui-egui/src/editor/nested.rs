@@ -123,7 +123,7 @@ impl FamilyEditor {
 
     /// The nested families an instance may be placed of: a profile is swept, never placed.
     pub(super) fn placeable(&self) -> impl Iterator<Item = &nested::NestedFamily> {
-        self.nested.iter().filter(|n| !n.family.is_profile())
+        self.nested.iter().filter(|n| !n.family.is_profile() && !n.family.is_truss())
     }
 
     /// Create > Component: the nested family and type it places, its first's first type to begin with, in a plan (from {3D},

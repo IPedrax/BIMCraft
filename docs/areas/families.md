@@ -1989,6 +1989,33 @@ a profile's own type parameter on the host (a Family Type parameter of category 
 subcategory; symbolic lines aligned and locked themselves (they follow corners and planes, as above); Arc Length
 dimensions; placing the drawing elsewhere than origin to origin from the dialog.
 
+## Truss families
+
+`family/truss.rs`. A family of category `truss` draws a truss's webs and nothing else: the roof gives a truss its outline, the truss
+type its lumber, the family where the webs go ([trusses](structure-and-mep.md#trusses)). It is never placed, swept or nested.
+
+`webs` are `[{bottom, top, repeat?}]`, parts of the library with ids and GUIDs: how far along the truss a web's foot is on the bottom
+chord and its head on the top one, each a number or a formula. How high an end is, is never said: it is where the chord is. So a web
+from one chord to itself can't be written. Without `repeat` a web is drawn once and measured from the truss's start; with it, it is laid
+in every panel and measured from the panel's lower end.
+
+Every truss family has four length parameters, which each truss sets for itself as it reads the family (`webs_drawn`) and which take no
+formula: `Span`, bearing to bearing; `Peak`, how far along the top is highest; `Height`, how high it is there; and `Panel`, the length of
+the panel being laid. That is not the truss type's Longest Panel, which is the most a panel may be. Their values in the family are the
+sample truss it is drawn against. A family's own parameters and types work as any family's do. A web that is off its truss, or its panel, at the family's own values is refused
+(`check_webs`); one that is off a truss in the project is left out of it, and the truss has a note.
+
+In the Family Editor (`editor/truss.rs`), New Family > Trusses opens the sample truss in its plan, drawn as seen from its side. The core's
+`family/truss/sketch.rs` turns the webs into lines (`truss_twin`) and back (`from_truss_twin`), as a profile's outline is. **Web** draws lines, and the Subcategory
+beside it says whether they are Webs, drawn once, or Repeating Webs. A line drawn, moved, mirrored or pasted is held to the chords
+(`settle`): each end goes to the chord it is nearer to, at its share of the stretch it is on, so a line to the middle of a slope is
+`Peak / 2` and ends there on every truss. Near a quarter, a third or a half it takes that, and near another web's end it takes that web's. A repeated web is drawn
+in the panel next to the peak, tinted, and shows pale in the others. A web's Properties are its two ends, where a number typed stays the
+number, and In Every Panel. Another Span, Peak, Height or Panel in Family Types shows the webs on another truss: a Peak equal to the Span, one slope.
+
+FORMAT 77 holds them. A truss type of a file of 76, which named one of four built-in layouts, takes the ready-made family of that
+layout. Tests: `truss_tests.rs` (which lays the old layouts beside the families), `family/truss/sketch.rs`, and the window's `tests/truss_family.rs`.
+
 ## Face tags
 
 Every triangle of a built piece knows which face of its form it is (`Piece::faces`, one per triangle, each an index into
@@ -3054,6 +3081,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 
 - `family/planes.rs`: reference planes and lines, forms' hosts.
 - `family/elevation.rs`: symbols on upright planes, which elevations and sections draw.
+- `family/truss.rs`: a truss family, its webs as formulas along the chords and their checks; `family/truss/sketch.rs`: the sample truss, and the webs as lines and back.
 - `family/host_faces.rs` resolves the implicit wall faces for dimensions of doors and windows.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
@@ -3116,7 +3144,7 @@ In `crates/ui-egui`, the Family Editor:
   Align stretching a side of it onto a line ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
 - `editor/sketch.rs`: sketch mode. `editor/path_edges.rs`: Pick Edges, a sweep's path along other forms' edges. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
-- `editor/starter.rs`: the forms, planes and dimensions of a new family.
+- `editor/starter.rs`: the forms, planes and dimensions of a new family. `editor/truss.rs`: a truss family's sample truss, its webs and their rows.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.
 - `editor/options.rs`: the family's options (Family Category and Parameters, Properties' Other).
 - `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/sweep_profile.rs`: a sweep's profile family, picked, placed, edited and loaded. `editor/pivot.rs`: its pivots and grips.

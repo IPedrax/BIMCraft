@@ -1156,7 +1156,7 @@ mod tests {
             ("modify", json!({"id": roof, "offset": -2500})),
             ("modify", json!({"id": roof, "offset": 100})),
             ("wall", json!({"points": [[30000, 0], [32000, 0]]})),
-            ("type", json!({"category": "truss", "name": "Fink 2x4", "layout": "howe", "panel": 1000})),
+            ("type", json!({"category": "truss", "name": "Fink 2x4", "family": "Howe Truss", "panel": 1000})),
             ("type", json!({"category": "truss", "name": "Fink 2x4", "web": {"width": 38, "depth": 140}})),
             ("move", json!({"ids": [trusses[1]], "by": [900, 0]})),
             ("modify", json!({"id": trusses[2], "height": 2500})),
