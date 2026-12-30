@@ -279,6 +279,25 @@ fn settle_values(
     bring_type_values(to, from, renames, only, &mut out.left_out);
 }
 
+/// Only drafting views explicitly selected in Insert from File bring their drawing. A view found later by following
+/// a note or a reference callout must not pull in its other annotations. As in Duplicate View, ownership excludes viewports.
+pub(crate) fn include_drafting_contents(from: &Model, ids: &mut Vec<Id>) {
+    let views: BTreeSet<Guid> = ids
+        .iter()
+        .copied()
+        .filter(|&id| matches!(from.elements.get(id), Some(Element::DraftingView(_))))
+        .map(|id| from.guid(id))
+        .collect();
+    if views.is_empty() {
+        return;
+    }
+    let explicit: BTreeSet<Id> = ids.iter().copied().collect();
+    ids.extend(from.elements.iter().filter_map(|(&id, e)| {
+        let owner = from.annotation_plan(e)?;
+        (views.contains(&owner) && !explicit.contains(&id)).then_some(id)
+    }));
+}
+
 /// What `e` can't be without: what it points at, but the elements its view's graphics override and what Join Geometry cuts
 /// it with (T23), which are left behind.
 fn needs(e: &Element) -> Vec<Guid> {

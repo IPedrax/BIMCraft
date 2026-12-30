@@ -1913,6 +1913,12 @@ scale (1 : n), and it prints to PNG/PDF/SVG with the sheet. IFC and glTF leave i
 copies the view and all annotation whose `view` is it, with a new number; `crop {view}` crops it or, with `region: null`,
 shows everything again; what the copies measure, tag or group is the copy's own; `scale` changes its 1 : n as a Callout's, and its viewports follow when they do.
 
+**Insert from File.** When `ids` explicitly selects a drafting view, `insert` brings its drawing in the same undo step.
+For example, `insert {"path":"details.bimc","ids":[100002]}` brings the view and its own notes, pictures, dimensions and
+detail items. The dimensions measure the imported lines, including when the source view has been inserted before.
+Sheet placements and reference callouts stay behind. Use `with_contents: false` to bring only the requested elements and
+their dependencies. Selecting a single note never selects all the other notes in its view.
+
 **Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
 when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
