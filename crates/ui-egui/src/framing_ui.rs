@@ -1181,7 +1181,7 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
             }
         }
         let made = app.run("framing_system", p).ok_or_else(|| app.status.text.clone())?;
-        app.status = generated_status(&made);
+        select_system(app, &made);
         return Ok(());
     }
     let mut rule = serde_json::Map::new();
@@ -1224,6 +1224,11 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
     // OK lays the rule out into members, as Revit's system does: a framed host's own framing, else a grid across the contour.
     p["generate"] = json!(true);
     let made = app.run("framing_system", p).ok_or_else(|| "the framing system was refused".to_string())?;
+    select_system(app, &made);
+    Ok(())
+}
+
+fn select_system(app: &mut BimApp, made: &Value) {
     if let Some(id) = made["id"].as_u64() {
         app.selection = vec![id];
         // The system is what the next action works on: show the contextual Modify tab, as finishing a floor's sketch does,
@@ -1231,8 +1236,7 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
         app.set_tool(Tool::Modify);
         app.raise_context();
     }
-    app.status = generated_status(&made);
-    Ok(())
+    app.status = generated_status(made);
 }
 
 /// The status after a system is generated: how many members it has, or the first warning that it could lay none.
