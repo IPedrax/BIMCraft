@@ -73,13 +73,25 @@ fn a_trusses_properties_and_type_properties_change_it() {
     let id = ids(&h, "truss")[0];
     h.state_mut().selection = vec![id];
     h.run();
-    for shown in ["Span", "Overall Height", "Heel at Start", "Overhang at End"] {
+    for shown in ["Span", "Truss Height", "Heel at Start", "Overhang at End"] {
         assert!(h.query_all_by_label(shown).next().is_some(), "Properties shows its {shown}");
     }
     assert_eq!(text_field(&h, "Plies").value().as_deref(), Some("1"));
     type_into(&mut h, "Plies", "2");
     key(&mut h, Key::Enter);
     assert_eq!(truss(&h, id).plies, 2, "{}", h.state().status.text);
+    // Its tails are typed, blank for the roof's edge; its height too, once it is under no roof.
+    type_into(&mut h, "Overhang at End", "250");
+    key(&mut h, Key::Enter);
+    assert_eq!((truss(&h, id).overhang_start, truss(&h, id).overhang_end), (None, Some(250.0)), "{}", h.state().status.text);
+    type_into(&mut h, "Overhang at End", "");
+    key(&mut h, Key::Enter);
+    assert_eq!(truss(&h, id).overhang_end, None, "{}", h.state().status.text);
+    h.state_mut().run("modify", json!({"id": id, "attach_top": null}));
+    h.run();
+    type_into(&mut h, "Truss Height", "1900");
+    key(&mut h, Key::Enter);
+    assert_eq!(truss(&h, id).height, 1900.0, "{}", h.state().status.text);
     let name = truss(&h, id).type_name;
     let before = h.state().session.model.types.truss[&name].clone();
     press(&mut h, "Edit Type");

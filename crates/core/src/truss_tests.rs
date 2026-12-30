@@ -171,6 +171,62 @@ fn a_truss_follows_its_roof_and_every_edit_leaves_it_worked_out_again() {
     near(x.outline.drop_at(0.0), 140.0 / 30f64.to_radians().cos());
 }
 
+/// A hip roof of 30 degrees over an `x` by 6 m house, 500 out from it all round.
+fn hip(x: f64) -> Session {
+    let mut s = Session::new();
+    let edge = json!([[-500, -500], [x + 500.0, -500], [x + 500.0, 6500], [-500, 6500]]);
+    run(&mut s, "roof", json!({"boundary": edge, "slope": 30, "level": "Level 2"}));
+    s
+}
+
+#[test]
+fn through_a_hip_roofs_peak_or_a_hair_off_it_a_truss_has_its_two_slopes() {
+    let peak = 3500.0 * 30f64.to_radians().tan();
+    // The middle of a pyramid, and each end of a long roof's ridge, where its last common truss stands.
+    for (long, x) in [(6000.0, 3000.0), (12000.0, 3000.0), (12000.0, 9000.0), (12000.0, 6000.0)] {
+        let mut s = hip(long);
+        for off in [0.0, 0.004, 0.4, -0.4, 1.0, -1.0, 20.0, -20.0] {
+            let r = run(&mut s, "truss", json!({"start": [x + off, 0], "end": [x + off, 6000]}));
+            assert_eq!(r["notes"], json!([]), "{long} at {x} and {off}: {r}");
+            let shape = worked(&s, id_of(&r));
+            sound(&shape);
+            assert_eq!((shape.layout, shape.outline.top.len()), (Layout::Fink, 3), "{long} at {x} and {off}: {:?}", shape.outline.top);
+            let height = shape.outline.height();
+            assert!(height <= peak + 0.02 && height > peak - f64::abs(off) - 0.02, "{long} at {x} and {off}: {height} of {peak}");
+            assert_eq!(shape.outline.overhangs().map(f64::round), [500.0, 500.0]);
+        }
+    }
+}
+
+#[test]
+fn along_a_ridge_a_truss_goes_up_one_hip_end_level_and_down_the_other() {
+    let mut s = hip(12000.0);
+    let r = run(&mut s, "truss", json!({"start": [0, 3000], "end": [12000, 3000]}));
+    let x = worked(&s, id_of(&r));
+    sound(&x);
+    let slopes: Vec<f64> = x.outline.slopes().into_iter().map(f64::round).collect();
+    assert_eq!((slopes, x.layout), (vec![30.0, 0.0, -30.0], Layout::Howe), "{:?}", x.outline.top);
+}
+
+#[test]
+fn an_end_past_a_wall_is_not_on_it_and_one_on_an_inside_wall_has_no_tail() {
+    let (mut s, _) = house();
+    // In line with the house's walls, 12 m off it: on nothing, at the height it is drawn at.
+    let r = run(&mut s, "truss", json!({"start": [20000, 0], "end": [20000, 6000], "level": "Level 1", "on_walls": true}));
+    assert_eq!((&r["start"], &r["end"], r["offset"].as_f64()), (&json!([20000.0, 0.0]), &json!([20000.0, 6000.0]), Some(0.0)), "{r}");
+    run(&mut s, "wall", json!({"points": [[0, 3500], [8000, 3500]], "height": 3000, "level": "Level 1"}));
+    let id = id_of(&run(&mut s, "truss", json!({"start": [4000, 0], "end": [4000, 3500], "on_walls": true})));
+    let x = worked(&s, id);
+    sound(&x);
+    assert_eq!(x.outline.overhangs().map(f64::round), [400.0, 0.0], "to the eave, and none past the inside wall");
+    assert_eq!((truss(&s.model, id).overhang_start, truss(&s.model, id).overhang_end), (None, Some(0.0)));
+    // Asked for, it has one; asked for none in particular, it goes on to the edge.
+    run(&mut s, "modify", json!({"id": id, "overhang_end": 250}));
+    assert_eq!(worked(&s, id).outline.overhangs().map(f64::round), [400.0, 250.0]);
+    run(&mut s, "modify", json!({"id": id, "overhang_end": null, "overhang_start": 0}));
+    assert_eq!(worked(&s, id).outline.overhangs().map(f64::round), [0.0, 2900.0]);
+}
+
 #[test]
 fn on_walls_attached_to_its_roof_it_bears_where_they_would_end_unattached() {
     let (mut s, roof) = house();
@@ -188,12 +244,16 @@ fn a_roof_too_low_for_it_is_never_refused_and_the_reply_says_which_truss() {
     let (mut s, roof) = house();
     let id = across(&mut s, json!({"on_walls": true}));
     let r = run(&mut s, "modify", json!({"id": roof, "offset": -200}));
-    assert!(r.get("trusses").is_none(), "a heel lower than the chord is deep is ordinary: {r}");
+    let note = r["trusses"][0]["note"].as_str().unwrap();
+    assert!(note.contains("its heel at its start is 31 mm") && note.contains("by 72 mm"), "31 of the 103 its chord takes: {note}");
     sound(&worked(&s, id));
     let r = run(&mut s, "modify", json!({"id": roof, "offset": -250}));
     assert_eq!(r["trusses"][0]["id"].as_u64(), Some(id), "{r}");
     let note = r["trusses"][0]["note"].as_str().unwrap();
-    assert!(note.contains("no heel at its start") && note.contains("19 mm under its bearing"), "250 less the 231 it had: {note}");
+    assert!(
+        note.contains("no heel at its start") && note.contains("19 mm under its bearing") && note.contains("by 122 mm"),
+        "250 less the 231 it had: {note}"
+    );
     sound(&worked(&s, id));
     // Another command says nothing of it again.
     let r = run(&mut s, "wall", json!({"points": [[20000, 0], [22000, 0]]}));
@@ -283,7 +343,7 @@ fn a_piece_by_a_bearing_keeps_its_key_when_the_truss_grows() {
 #[test]
 fn a_truss_on_no_roof_is_a_gable_as_high_as_it_is_told() {
     let mut s = Session::new();
-    let id = across(&mut s, json!({"height": 1500, "overhang": [300, 600], "level": "Level 1", "offset": 2700}));
+    let id = across(&mut s, json!({"height": 1500, "overhang_start": 300, "overhang_end": 600, "level": "Level 1", "offset": 2700}));
     let x = worked(&s, id);
     sound(&x);
     near(x.outline.height(), 1500.0);
@@ -381,7 +441,7 @@ fn a_truss_is_drawn_in_plan_and_in_3d_is_written_to_ifc_scheduled_and_read_again
     // Fine, as plans are: as wide as each ply is. Solid where the plan's cut goes through its roof.
     assert_eq!(plan(&s, 1), [false; 2], "a rectangle a ply");
     assert_eq!(plan(&s, 0), Vec::<bool>::new(), "nothing on the plan of the storey under it");
-    run(&mut s, "graphics", json!({"view": "Level 2", "detail": "coarse"}));
+    run(&mut s, "detail", json!({"view": "Level 2", "detail": "coarse"}));
     assert_eq!(plan(&s, 1), [false; 4], "a line a ply, and a tick at each bearing");
     let level = s.model.levels()[1].0;
     run(&mut s, "modify", json!({"id": level, "view_range": {"cut": 5000, "top": 6000}}));
@@ -425,8 +485,10 @@ fn what_cannot_be_a_truss_is_refused_with_what_to_fix() {
         (with("plies", json!(0)), "1 to 12"),
         (with("plies", json!(1.5)), "1 to 12"),
         (with("height", json!(-1)), "more than 0"),
-        (with("overhang", json!([-5, 0])), "0 or more"),
-        (with("overhang", json!(5)), "two lengths"),
+        (with("overhang_start", json!(-5)), "0 to 100000"),
+        (with("overhang_end", json!("far")), "overhang_end"),
+        (with("overhang", json!([5, 5])), "overhang"),
+        (with("height", json!(1e8)), "up to 100000"),
         (with("attach_top", json!(100000)), "isn't a roof"),
         (with("colour", json!("red")), "colour"),
     ] {

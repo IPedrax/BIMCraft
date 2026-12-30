@@ -183,6 +183,9 @@ fn relevant(e: &Value, key: &str) -> bool {
     match (e["shape"].as_str(), key) {
         (Some(shape), "centre_mark") => matches!(shape, "arc" | "circle"),
         (Some(_), "revision") => !e["cloud"].is_null(),
+        // A truss's height is its roof's while it is under one, and typed while it isn't.
+        (_, "overall_height") if e["category"] == "truss" => !e["attach_top"].is_null(),
+        (_, "height") if e["category"] == "truss" => e["attach_top"].is_null(),
         // A wall's Top Offset is from its top constraint: an unconnected wall stands `height` tall and has none.
         (_, "top_offset") => !e["top_level"].is_null(),
         // Opening Area is for a family that cuts its host, or a door's or a window's rectangle.
@@ -413,11 +416,12 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "note", msg!("Notes"), ShownIf),
             ("Structural", "plies", msg!("Plies"), Number),
             ("Dimensions", "length", msg!("Span"), LengthShown),
-            ("Dimensions", "overall_height", msg!("Overall Height"), LengthShown),
+            ("Dimensions", "overall_height", msg!("Truss Height"), LengthShown),
+            ("Dimensions", "height", msg!("Truss Height"), Length),
             ("Dimensions", "heel_start", msg!("Heel at Start"), LengthShown),
             ("Dimensions", "heel_end", msg!("Heel at End"), LengthShown),
-            ("Dimensions", "overhang_start", msg!("Overhang at Start"), LengthShown),
-            ("Dimensions", "overhang_end", msg!("Overhang at End"), LengthShown),
+            ("Dimensions", "overhang_start", msg!("Overhang at Start"), Limit(msg!("To the roof's edge"))),
+            ("Dimensions", "overhang_end", msg!("Overhang at End"), Limit(msg!("To the roof's edge"))),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Identity Data", "mark", "Mark", Text),
         ],

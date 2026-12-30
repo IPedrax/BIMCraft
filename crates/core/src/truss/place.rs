@@ -15,6 +15,8 @@ pub struct Place {
     pub level: Guid,
     pub offset: f64,
     pub roof: Option<Guid>,
+    /// How far its top chords run past its start and its end: 0 past one inside the roof, none, to the roof's edge.
+    pub overhangs: [Option<f64>; 2],
 }
 
 /// The place of a truss drawn from `a` to `b` on the plan of `level`: each end that is on a wall there goes to the wall's
@@ -30,22 +32,48 @@ pub fn between(m: &Model, level: Guid, a: P2, b: P2) -> Place {
     let bears = bearing(m, [first, last].map(|x| x.map(|x| x.0)), roof);
     let offset = bears.map_or(0.0, |z| ((z - elevation) * 1e3).round() / 1e3);
     let tidy = |q: P2| P2((q.0 * 1e3).round() / 1e3, (q.1 * 1e3).round() / 1e3);
-    Place { start: tidy(start), end: tidy(end), level, offset, roof }
+    let (start, end) = (tidy(start), tidy(end));
+    let held = [first, last].map(|x| x.map(|x| x.0));
+    Place { start, end, level, offset, roof, overhangs: tails(m, &walls, held, roof, start, end) }
+}
+
+/// How far a truss's top chords run past each end under `roof`: none, to its edge, where the end is at an eave; 0 where another
+/// of `walls` stands between the end and that edge, as past an inside wall, so the roof there is another truss's.
+fn tails(m: &Model, walls: &[(Id, &Wall)], held: [Option<Id>; 2], roof: Option<Guid>, start: P2, end: P2) -> [Option<f64>; 2] {
+    let reach = || {
+        let level = m.levels().first().map(|(id, _)| m.guid(*id))?;
+        let t = Truss { attach_top: Some(roof?), ..Truss::plain(level, start, end) };
+        let top = outline::under_roof(super::under(m, &t)?.as_ref().as_ref().ok()?, &t).ok()?;
+        Some([t.at(top.first()?.0, 0.0), t.at(top.last()?.0, 0.0)])
+    };
+    let Some(edges) = reach() else { return [None, None] };
+    let mut out = [None, None];
+    for (((tail, from), to), own) in out.iter_mut().zip([start, end]).zip(edges).zip(held) {
+        if walls.iter().any(|(id, w)| Some(*id) != own && geom::crossing(from, to, w.start, w.end).is_some()) {
+            *tail = Some(0.0);
+        }
+    }
+    out
 }
 
 /// The straight walls that stand at `elevation` or end there, or within a step over it.
 fn walls_at(m: &Model, elevation: f64) -> Vec<(Id, &Wall)> {
-    let near = |w: &Wall| m.base_z(w) <= elevation + 1200.0 && m.top_z(w) >= elevation - 1.0;
-    let all = m.elements.iter().filter_map(|(id, e)| if let Element::Wall(w) = e { Some((*id, w)) } else { None });
+    let (lo, hi) = (elevation - 1.0, elevation + 1200.0);
+    let near = |w: &Wall| m.base_z(w) <= hi && m.top_z(w) >= lo;
+    let all = m.lookup().walls_between(lo, hi).into_iter().filter_map(|id| Some((id, m.wall(id)?)));
     all.filter(|(_, w)| w.arc == 0.0 && near(w)).collect()
 }
 
 /// The one of `walls` that `at` is on in plan; the highest, where they stand on each other.
 fn under_end(m: &Model, walls: &[(Id, &Wall)], at: P2) -> Option<Id> {
     let holds = |w: &Wall| {
-        let (s, off) = Axis::of(w).project(at);
+        let axis = Axis::of(w);
+        // How far along its line `at` is, off either end of it too, which `project` never says.
+        let s = (at - axis.start).dot((axis.end - axis.start).unit());
         let (left, right) = walls::faces(m, w);
-        (right - 1.0..=left + 1.0).contains(&off) && (-1.0..=Axis::of(w).length() + 1.0).contains(&s)
+        // Past its end as far as a corner's mitre goes.
+        let past = (left - right).abs() + 1.0;
+        (right - 1.0..=left + 1.0).contains(&axis.project(at).1) && (-past..=axis.length() + past).contains(&s)
     };
     walls.iter().filter(|(_, w)| holds(w)).max_by(|a, b| m.top_z(a.1).total_cmp(&m.top_z(b.1))).map(|(id, _)| *id)
 }

@@ -51,6 +51,7 @@ impl BimApp {
         let mut made = Truss::plain(found.level, found.start, found.end);
         made.type_name = self.types.get("truss").cloned().or_else(|| m.default_type("truss").map(String::from))?;
         (made.offset, made.attach_top, made.plies) = (found.offset, found.roof, self.truss_plies().unwrap_or(1));
+        [made.overhang_start, made.overhang_end] = found.overhangs;
         Some(Element::Truss(made))
     }
 

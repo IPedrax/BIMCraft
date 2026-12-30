@@ -6390,14 +6390,15 @@ pub static ALL: &[Command] = &[
         "truss",
         msg!("Truss"),
         &[],
-        "{start: [x,y], end: [x,y], type?, level?, offset?, attach_top?, height?, overhang?, plies?, mark?, on_walls?} a wood truss \
+        "{start: [x,y], end: [x,y], type?, level?, offset?, attach_top?, height?, overhang_start?, overhang_end?, plies?, mark?, on_walls?} a wood truss \
          on a line in plan from bearing to bearing, its overhangs apart. Its pieces are worked out, never stored: its top chords keep \
          under the roof over it, and it changes when the roof does. `attach_top` is that roof; left out, the lowest one that covers \
          the line; null for none, and then it is a gable `height` mm from its bearing to its peak (a quarter of its span when left \
          out). `on_walls: true` takes each end that is on a wall to the wall's outside face, of its core where it has one. It bears \
          `offset` mm over `level` (the roof's when left out), at the bottom of its bottom chord; `offset` left out is the top of the \
-         walls its ends are on, else the roof's base. `overhang` is [past its start, past its end], mm; left out or null, to the \
-         roof's edge. `plies` (1 to 12) stand side by side about the line, as a girder's. A truss type (`type {category: truss, name, \
+         walls its ends are on, else the roof's base. `overhang_start` and `overhang_end` are how far its top chords run past its \
+         ends, mm; null, to the roof's edge, as when left out, but that with `on_walls` an end inside the roof, another wall \
+         between it and the edge, has none. `plies` (1 to 12) stand side by side about the line, as a girder's. A truss type (`type {category: truss, name, \
          layout: king_post|fink|howe|pratt, panel?, top_chord?, bottom_chord?, web?}`) says how its webs go, the longest a chord runs \
          between two joints in a howe or a pratt, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
          It is for drawing and layout, not for engineering: no loads, plates or design values. A truss its roof has no room for is \
@@ -40472,7 +40473,11 @@ fn downspout(s: &mut Session, p: &Value) -> R {
 fn truss(s: &mut Session, p: &Value) -> R {
     use crate::truss::{self, Truss, place};
     let c = "truss";
-    only(c, p, &["start", "end", "type", "level", "offset", "attach_top", "height", "overhang", "plies", "mark", "on_walls"])?;
+    only(
+        c,
+        p,
+        &["start", "end", "type", "level", "offset", "attach_top", "height", "overhang_start", "overhang_end", "plies", "mark", "on_walls"],
+    )?;
     // A project from before trusses has no type of them: it gets the one a new project has.
     if s.model.types.truss.is_empty() {
         let t = truss::default_type(&s.model);
@@ -40480,7 +40485,8 @@ fn truss(s: &mut Session, p: &Value) -> R {
     }
     let m = &s.model;
     let ends = |key: &str| -> Result<P2, String> {
-        p.get(key).and_then(point).ok_or_else(|| bad(c, format!("`{key}`, a point [x, y] at a bearing, is required")))
+        let said = || bad(c, format!("`{key}` is a point [x, y] at a bearing, each within {MAX_COORD} mm of the origin"));
+        p.get(key).and_then(point).ok_or_else(said)
     };
     let (start, end) = (ends("start")?, ends("end")?);
     if start.dist(end) < truss::SHORTEST {
@@ -40495,12 +40501,17 @@ fn truss(s: &mut Session, p: &Value) -> R {
     let mut t = Truss::plain(level, start, end);
     if flag(c, p, "on_walls")? {
         (t.start, t.end) = (found.start, found.end);
+        [t.overhang_start, t.overhang_end] = found.overhangs;
     }
     t.type_name = type_param(c, p, m, "truss")?;
     t.attach_top = if p.get("attach_top").is_some() { asked } else { found.roof };
     t.offset = num(c, p, "offset")?.unwrap_or(found.offset);
     t.height = num(c, p, "height")?.unwrap_or(t.span() / 4.0);
-    t.overhang = shaped(c, p, "overhang", "two lengths in mm, [past its start, past its end]")?;
+    for (key, tail) in [("overhang_start", &mut t.overhang_start), ("overhang_end", &mut t.overhang_end)] {
+        if p.get(key).is_some() {
+            *tail = num(c, p, key)?;
+        }
+    }
     if let Some(n) = num(c, p, "plies")? {
         if n.fract() != 0.0 || !(1.0..=f64::from(truss::MAX_PLIES)).contains(&n) {
             return Err(bad(c, format!("`plies` is 1 to {}, not {n}", truss::MAX_PLIES)));
@@ -40508,7 +40519,7 @@ fn truss(s: &mut Session, p: &Value) -> R {
         t.plies = n as u32;
     }
     t.mark = string(c, p, "mark")?.unwrap_or_default();
-    truss::check(m, &t, "the truss").map_err(|e| bad(c, e))?;
+    truss::check(m, &t, "it").map_err(|e| bad(c, e.trim_start_matches("it: ")))?;
     let m = s.model_mut();
     let id = m.insert(Element::Truss(t.clone()));
     let worked = truss::worked(m, id);
