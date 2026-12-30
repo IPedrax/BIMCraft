@@ -288,7 +288,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Takarmatur"
 
-#: crates/core/src/render.rs:9046
+#: crates/core/src/render.rs:9061
 msgid "Ceiling Plan"
 msgstr "Undertaksplan"
 
@@ -487,8 +487,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:11321
-#: crates/core/src/render.rs:11918
+#: crates/core/src/render.rs:11336
+#: crates/core/src/render.rs:11933
 msgid "DN"
 msgstr "NED"
 
@@ -1327,7 +1327,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8564
+#: crates/core/src/render.rs:8579
 msgid "NOT ENCLOSED"
 msgstr "EJ OMSLUTET"
 
@@ -1684,8 +1684,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8564
-#: crates/core/src/render.rs:8915
+#: crates/core/src/render.rs:8579
+#: crates/core/src/render.rs:8930
 msgid "REDUNDANT"
 msgstr "ÖVERFLÖDIGT"
 
@@ -2404,8 +2404,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11321
-#: crates/core/src/render.rs:11918
+#: crates/core/src/render.rs:11336
+#: crates/core/src/render.rs:11933
 msgid "UP"
 msgstr "UPP"
 
