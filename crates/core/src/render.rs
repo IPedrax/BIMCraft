@@ -8047,7 +8047,8 @@ fn plan_raw_with_shapes(
             continue;
         }
         // A truss: a line for each ply, tails and all, with a tick where it bears; at fine detail, as wide as it is. Dashed where
-        // it is overhead or under a roof the plan sees from above, as what is hidden is.
+        // it is overhead or under a roof the plan sees whole from above, as what is hidden is; where the plan's cut goes through its
+        // roof, solid, as a framing plan has it.
         if let Element::Truss(t) = e {
             if !truss_shows(m, id, t, level, &range) {
                 continue;

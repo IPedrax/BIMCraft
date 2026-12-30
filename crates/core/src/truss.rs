@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::framing::Role;
 use crate::geom::{self, P2};
 use crate::ids::{Guid, Id};
-use crate::model::{Element, MAX_COORD, MAX_TEXT, Model, TOL};
+use crate::model::{Element, MAX_TEXT, Model, TOL};
 use crate::view3d::P3;
 
 pub mod layout;
@@ -42,6 +42,8 @@ pub const MAX_PLIES: u32 = 12;
 pub const SIZES: (f64, f64) = (10.0, 1000.0);
 /// The shortest and the longest a chord may be asked to run between two joints, mm.
 pub const PANELS: (f64, f64) = (300.0, 20_000.0);
+/// The highest a truss with no roof may be told to stand, and the farthest its tails may go, mm.
+pub const TALLEST: f64 = 100_000.0;
 /// The shortest a truss's line may be, mm.
 pub const SHORTEST: f64 = 300.0;
 
@@ -170,9 +172,12 @@ pub struct Truss {
     pub attach_top: Option<Guid>,
     /// How high its peak stands over its bearing, mm, where it is on no roof.
     pub height: f64,
-    /// How far its top chords run past its start and its end; none, to the roof's edge, and not at all with no roof.
+    /// How far its top chords run past its start, and never past the roof's edge; none, to that edge, and not at all with no roof.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overhang: Option<[f64; 2]>,
+    pub overhang_start: Option<f64>,
+    /// The same past its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overhang_end: Option<f64>,
     /// How many alike stand side by side, as a girder's.
     #[serde(default = "one", deserialize_with = "whole", skip_serializing_if = "is_one")]
     pub plies: u32,
@@ -194,7 +199,8 @@ impl Truss {
             end,
             attach_top: None,
             height: (start.dist(end) / 4.0 * 100.0).round() / 100.0,
-            overhang: None,
+            overhang_start: None,
+            overhang_end: None,
             plies: 1,
             mark: String::new(),
             params: BTreeMap::new(),
@@ -461,7 +467,7 @@ pub(crate) fn detached(m: &Model, t: &Truss) -> Truss {
     if let Ok(shape) = shape(m, &t) {
         let round = |x: f64| (x * 100.0).round() / 100.0;
         t.height = round(shape.outline.height());
-        t.overhang = Some(shape.outline.overhangs().map(round));
+        [t.overhang_start, t.overhang_end] = shape.outline.overhangs().map(|x| Some(round(x)));
     }
     t.attach_top = None;
     t
@@ -499,13 +505,13 @@ pub(crate) fn check(m: &Model, t: &Truss, who: &str) -> Result<(), String> {
     if t.span() < SHORTEST {
         return Err(format!("{who}: it is {:.0} mm from start to end; a truss is {SHORTEST} mm or longer", t.span()));
     }
-    if !t.height.is_finite() || t.height <= TOL || t.height > MAX_COORD {
-        return Err(format!("{who}: its `height`, from its bearing to its peak, must be more than 0"));
+    if !t.height.is_finite() || t.height <= TOL || t.height > TALLEST {
+        return Err(format!("{who}: its `height`, from its bearing to its peak, must be more than 0 and up to {TALLEST} mm"));
     }
-    if let Some(ends) = t.overhang
-        && !ends.iter().all(|x| x.is_finite() && (0.0..=MAX_COORD).contains(x))
-    {
-        return Err(format!("{who}: its `overhang` is two lengths, past its start and past its end, 0 or more"));
+    for (key, x) in [("overhang_start", t.overhang_start), ("overhang_end", t.overhang_end)] {
+        if x.is_some_and(|x| !(0.0..=TALLEST).contains(&x)) {
+            return Err(format!("{who}: its `{key}` is 0 to {TALLEST} mm, or null for the roof's edge"));
+        }
     }
     if !(1..=MAX_PLIES).contains(&t.plies) {
         return Err(format!("{who}: it has 1 to {MAX_PLIES} plies, not {}", t.plies));
