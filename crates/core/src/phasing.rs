@@ -3070,6 +3070,67 @@ mod tests {
         }
     }
 
+    /// Marking a finish new, and nothing else, is a change Apply writes: the brick
+    /// marked in New Construction is still marked on reopening that phase, seeded
+    /// unmarked into a later one, and unmarking it alone writes too. Whatever order
+    /// the phases are visited in, the mark lands in its own phase.
+    #[test]
+    fn marking_a_wall_finish_new_alone_survives_apply_and_reopening() {
+        use crate::model::{WallComposition, WallCompositionDraft};
+
+        // The build-up as configured: brick over plaster over the concrete structure,
+        // on a thickness-only type, snapshot already standing in New Construction.
+        let build_up = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "substrate", "material": "Plaster", "thickness": 20},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        let sitting = |s: &mut Session, id: u64, visits: &[&str], mark: bool| {
+            let wall = wall_of(s, id);
+            let ty = s.model.types.wall[&wall.type_name].clone();
+            let phases = s.model.phases.clone();
+            let mut draft = WallCompositionDraft::default();
+            for phase in visits {
+                let mut layers = draft.enter(&wall, &phases, phase, &ty);
+                if *phase == "New Construction" {
+                    layers.iter_mut().find(|l| l.material == "Brick").unwrap().new = mark;
+                }
+                draft.leave(WallComposition::new((*phase).into(), layers));
+            }
+            for c in draft.edited_in_phase_order(&phases) {
+                run(s, "wall_composition", json!({"id": id, "phase": c.phase, "layers": c.layers}));
+            }
+        };
+        let shown_brick_new = |s: &Session, id: u64, phase: &str| {
+            let wall = wall_of(s, id);
+            let ty = s.model.types.wall[&wall.type_name].clone();
+            let mut draft = WallCompositionDraft::default();
+            draft.enter(&wall, &s.model.phases.clone(), phase, &ty).iter().find(|l| l.material == "Brick").unwrap().new
+        };
+
+        for visits in [
+            ["New Construction"].as_slice(),
+            ["Existing", "Demolition", "New Construction"].as_slice(),
+            ["Furniture", "New Construction", "Existing"].as_slice(),
+        ] {
+            let mut s = Session::new();
+            run(&mut s, "phase", json!({"name": "Furniture"}));
+            s.model_mut().types.wall.insert(
+                "Generic - 200mm".into(),
+                crate::model::WallType { thickness: 200.0, layers: Vec::new(), curtain: None, framing: None },
+            );
+            let id = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": build_up.clone()}));
+            assert!(!shown_brick_new(&s, id, "New Construction"), "unmarked as configured: {visits:?}");
+            sitting(&mut s, id, visits, true);
+            assert!(shown_brick_new(&s, id, "New Construction"), "the mark stands on reopening: {visits:?}");
+            assert!(!shown_brick_new(&s, id, "Furniture"), "seeded unmarked into the later phase: {visits:?}");
+            // Unmarking alone is a change too, and writes.
+            sitting(&mut s, id, &["New Construction"], false);
+            assert!(!shown_brick_new(&s, id, "New Construction"), "unmarked again: {visits:?}");
+        }
+    }
+
     /// A lining laid in New Construction is washed in the new-work override in plan
     /// and section and red in 3D, only that layer, and only in its phase: before it
     /// there is no lining to mark, and after it the lining stands as existing work.

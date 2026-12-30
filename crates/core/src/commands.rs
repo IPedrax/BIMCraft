@@ -20513,7 +20513,9 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
             }
         }
         // Applying what already stands there writes no snapshot: a wall that inherits its
-        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was. A
+        // `new` mark alone is a change, as a demolished mark is: marking the brick new
+        // and applying writes the snapshot the mark lives in.
         let same_layer = |a: &Layer, b: &Layer| {
             a.function == b.function
                 && a.material == b.material
@@ -20521,6 +20523,7 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
                 && a.variable == b.variable
                 && a.framed == b.framed
                 && a.demolished == b.demolished
+                && a.new == b.new
         };
         let seeded = current.seeded_layers(&s.model.phases, &phase, &wall_type);
         let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b));
@@ -20641,6 +20644,7 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
                 && a.variable == b.variable
                 && a.framed == b.framed
                 && a.demolished == b.demolished
+                && a.new == b.new
         };
         let seeded = {
             let floor_type =

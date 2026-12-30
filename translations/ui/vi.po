@@ -10832,7 +10832,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:30538
+#: crates/core/src/commands.rs:30542
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -10965,7 +10965,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:30130
+#: crates/core/src/commands.rs:30134
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11546,7 +11546,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:810
-#: crates/core/src/commands.rs:24903
+#: crates/core/src/commands.rs:24907
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
@@ -11709,7 +11709,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30201
+#: crates/core/src/commands.rs:30205
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Bản vẽ"
@@ -16183,9 +16183,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24767
-#: crates/core/src/commands.rs:24792
-#: crates/core/src/commands.rs:24795
+#: crates/core/src/commands.rs:24771
+#: crates/core/src/commands.rs:24796
+#: crates/core/src/commands.rs:24799
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16207,7 +16207,7 @@ msgid "Graphic Overrides"
 msgstr "Ghi đè đồ họa"
 
 #: crates/core/src/commands.rs:3313
-#: crates/core/src/commands.rs:24904
+#: crates/core/src/commands.rs:24908
 #: crates/ui-egui/src/browser.rs:2577
 #: crates/ui-egui/src/lib.rs:9283
 #: crates/ui-egui/src/table_edit.rs:433
@@ -40992,7 +40992,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:31163
+#: crates/core/src/commands.rs:31167
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -42844,7 +42844,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:828
-#: crates/core/src/commands.rs:24903
+#: crates/core/src/commands.rs:24907
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 #: crates/ui-egui/src/curtain.rs:719
