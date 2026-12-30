@@ -4880,7 +4880,9 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         browse_entry(&mut h, "Areas");
         missed.extend(english(&h, l));
         press(&mut h, &tr("Edit {}").replace("{}", tr("Fields")));
-        pick(&mut h, Role::Button, tr("Length"));
+        press(&mut h, tr("Add Field…"));
+        missed.extend(english(&h, l));
+        press(&mut h, tr("Done"));
         press(&mut h, tr("Calculated Value…"));
         missed.extend(english(&h, l));
         for tab in ["Filter", "Sorting/Grouping"] {
@@ -5995,8 +5997,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        58,
-        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
+        61,
+        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
@@ -6130,7 +6132,10 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::Button, "Perimeter");
     press(&mut h, "Remove");
     pick(&mut h, Role::Button, "Area");
-    pick(&mut h, Role::CheckBox, "Calculate totals");
+    h.get_by_role_and_label(Role::ComboBox, "Calculation").click_accesskit();
+    h.run();
+    h.get_all_by_label("Calculate totals").last().expect("the item").click();
+    h.run();
     press(&mut h, "Calculated Value…");
     type_role(&mut h, Role::TextInput, "Name", "Cost");
     type_role(&mut h, Role::TextInput, "Formula", "Area * 120");
@@ -6149,7 +6154,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::ComboBox, "Comparison");
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
-    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0), group: 0 }]);
+    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0), ..Default::default() }]);
     // Only what plans show: those on its sheet, or some by name, and never both.
     let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
     pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
@@ -6164,7 +6169,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
     // A click on the tab closes the list.
     pick(&mut h, Role::Button, "Filter");
-    pick(&mut h, Role::RadioButton, "Everything");
+    pick(&mut h, Role::RadioButton, "All plans");
     assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
@@ -6214,7 +6219,6 @@ fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
     h.state_mut().open_sheet(Sheet::Table(sc));
     h.run();
     press(&mut h, "Edit Fields");
-    pick(&mut h, Role::Button, "Formatting");
     // A mark has no size to write so.
     pick(&mut h, Role::Button, "Mark");
     assert!(h.query_by_label("Feet and small inches").is_none());
@@ -9096,8 +9100,14 @@ mod route_draw;
 mod routing;
 mod run_script_shortcut;
 mod scale;
+mod schedfields;
+mod schedfilters;
 mod schedgrid;
 mod schedgroups;
+mod schedpaper;
+mod schedscope;
+mod schedstyle;
+mod schedule_tab;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
@@ -10338,6 +10348,7 @@ mod multi_project;
 mod nested_families;
 mod plan_window;
 mod preview_visibility;
+mod schedule_window;
 mod select_instances;
 mod sheet_borders;
 mod sheet_fit;

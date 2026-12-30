@@ -211,7 +211,7 @@ How do I classify elements by a table such as a national one?
 
 How do I make schedules, takeoffs and key tables, edit their cells and exchange them with a spreadsheet?
 
-- Commands: `schedule`, `schedule_edit`, `schedule_export`, `schedule_import`, `schedule_check`, `schedule_snapshot`, `schedule_compare`, `takeoff`, `quantities`, `refresh_takeoff`, `key_table`, `key_table_import`, `key_table_export`, `table`, `graphic_schedule`, `legend`, `graphic_legend`, `note_block`, `refresh_table`
+- Commands: `schedule`, `schedule_edit`, `schedule_export`, `schedule_import`, `schedule_check`, `schedule_snapshot`, `schedule_compare`, `takeoff`, `quantities`, `refresh_takeoff`, `key_table`, `schedule_style`, `key_table_import`, `key_table_export`, `table`, `graphic_schedule`, `legend`, `graphic_legend`, `note_block`, `refresh_table`
 - Docs: `docs/areas/schedules.md`, `docs/areas/quantities.md`
 
 ## tags-and-keynotes

@@ -699,7 +699,34 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Manufacturer, Fire Rating, a room's Department, …) before any has a value. A build that reads up to 60 knows only Type
 /// Mark, Mark and Comments, and would refuse the whole model for a schedule of another. A file of 60 needs no step: a parameter of
 /// one of the names is the project's own, and stays as it is.
-pub const FORMAT: u32 = 61;
+///
+/// 62: a schedule reads fields of what its elements belong to (`Host: Type`, `To Room: Name`), its formulas work with text, and
+/// may be worked out from the row as shown (`Field::of_row`); a door's or a window's two rooms may be taken the other way
+/// (`Opening::swap_rooms`). A build that reads up to 61 would refuse the schedule. A file of 61 needs no step: it holds none.
+///
+/// 63: a filter is between two values or one of a list, compares with another field (`Filter::to`) or minds capitals; a sort
+/// field parts its groups by an empty line and puts values of its own first (`Sort::blank`, `order`), and a schedule lists
+/// chosen elements alone (`Schedule::only`). A build that reads up to 62 would refuse the filter and list every element. A file
+/// of 62 needs no step: it holds none.
+///
+/// 64: a schedule may be of views, of materials or of annotation symbols, and a sheet may be kept out of the sheet list
+/// (`Sheet::unlisted`). A build that reads up to 63 would refuse the schedule and list the sheet. A file of 63 needs no step.
+///
+/// 65: a schedule may keep to a phase, a phase filter and design options, list what linked models build and hold another within it
+/// (`Schedule::phase`, `phase_filter`, `options`, `linked`, `embed`). A build that reads up to 64 would list the project's elements
+/// alone, of every phase and option. A file of 64 needs no step.
+///
+/// 66: a schedule may style single rows, columns and cells (`Schedule::overrides`), have lines under its title (`title_lines`) and
+/// follow a style (`style`), a conditional format compare with a field, take the whole row and show in one place, and a project name
+/// the style new schedules take (`schedule_style`). A build that reads up to 65 would draw its schedules without them. A file of 65
+/// needs no step.
+///
+/// 67: a schedule's headings may stand at its left or its right (`Schedule::layout`). A build that reads up to 66 would draw them at
+/// the top. A file of 66 needs no step.
+///
+/// 68: a viewport may show its schedule without its title or headings, or fitted to a width (`Viewport::table`). A build that reads
+/// up to 67 would draw it otherwise, over what stands beside it. A file of 67 needs no step.
+pub const FORMAT: u32 = 68;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -2151,6 +2178,9 @@ pub struct Opening {
     /// the wall has leant to halfway up it. The wall is cut the same either way. Nothing changes in an upright wall.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slanted: bool,
+    /// Its From Room and To Room taken the other way than it opens.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_rooms: bool,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3409,6 +3439,39 @@ pub struct Schedule {
     /// Its totals row left out, where its groups' own totals (`Sort::footer`) are what it is read for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_grand_total: bool,
+    /// Whether its totals row says how many elements it is of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub grand_count: bool,
+    /// The elements it lists, and no others; every one without any. One deleted since is listed no more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<Guid>,
+    /// The phase it lists the elements of, and the phase filter that leaves some of them out, as a view's do; every phase
+    /// without either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_filter: Option<String>,
+    /// The design option it lists of each set, by set, and the primary of the sets it doesn't name; every option while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
+    /// Whether it lists what the linked models build too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked: bool,
+    /// A schedule within it: under each of its rows, the elements of another category that stand there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embed: Option<crate::schedule::embed::Embed>,
+    /// The styles of single rows, columns and cells.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<crate::schedule::overrides::Override>,
+    /// Lines of text under its title.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub title_lines: Vec<crate::schedule::titles::TitleLine>,
+    /// Where its headings stand on its sheet: over its columns, or down a side with a column for each element.
+    #[serde(default, skip_serializing_if = "crate::schedule::layout::Layout::is_default")]
+    pub layout: crate::schedule::layout::Layout,
+    /// The schedule style it follows: one saved again dresses it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
     /// Of windows: a row for each window or windows joined into one, not for each of those ([`Model::window_unit`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_unit: bool,
@@ -5136,6 +5199,9 @@ pub struct Sheet {
     /// What its Scale says in place of its views' scale, when it says anything ([`crate::sheet::scale_text`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub scale_override: String,
+    /// Kept out of the sheet list (Revit's Appears in Sheet List, off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// Its values of project parameters for sheets, by name, as an element's are: what its title block's labels of them
     /// letter.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -5344,6 +5410,13 @@ pub struct Viewport {
     /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continues: Option<Guid>,
+    /// How a schedule's table stands there: its title and headings, its width.
+    #[serde(
+        default,
+        deserialize_with = "crate::sheet::placing::or_none",
+        skip_serializing_if = "crate::sheet::placing::Placing::is_default"
+    )]
+    pub table: crate::sheet::placing::Placing,
 }
 
 impl Viewport {
@@ -5361,6 +5434,7 @@ impl Viewport {
             title_offset: P2(0.0, 0.0),
             split: None,
             continues: None,
+            table: Default::default(),
         }
     }
 }
@@ -8950,6 +9024,9 @@ pub struct Model {
     /// dress schedules alike.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
+    /// The schedule style a new schedule takes and follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_style: Option<String>,
     /// What schedules said at a time, by the name it is kept under (an issue's): what `schedule_compare` holds them to.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schedule_snapshots: BTreeMap<String, crate::shared::Shared<crate::schedule::snapshot::Snapshot>>,
@@ -9883,6 +9960,7 @@ impl Model {
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
             schedule_styles: BTreeMap::new(),
+            schedule_style: None,
             schedule_snapshots: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
@@ -17732,6 +17810,9 @@ impl Model {
         for (n, style) in &self.schedule_styles {
             crate::schedule::check_style(self, n, style)?;
         }
+        if let Some(s) = self.schedule_style.as_ref().filter(|s| !self.schedule_styles.contains_key(*s)) {
+            return Err(format!("new schedules take schedule style `{s}`, which the project doesn't have"));
+        }
         crate::key_tables::check(self)?;
         crate::schedule::snapshot::sound(self)?;
         if self.viewport_types.len() > crate::viewport::MAX_TYPES {
@@ -21218,6 +21299,7 @@ impl Model {
             view_filters,
             view_templates,
             schedule_styles,
+            schedule_style,
             schedule_snapshots,
             phases,
             phase_filters,
@@ -21313,6 +21395,7 @@ impl Model {
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
             && *schedule_styles == o.schedule_styles
+            && *schedule_style == o.schedule_style
             && *schedule_snapshots == o.schedule_snapshots
             && *phases == o.phases
             && *phase_filters == o.phase_filters
@@ -22026,6 +22109,7 @@ mod tests {
             flip_facing: false,
             flip_hand: false,
             slanted: false,
+            swap_rooms: false,
             cell: None,
         })
     }

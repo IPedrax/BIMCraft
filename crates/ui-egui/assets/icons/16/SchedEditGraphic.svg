@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedEditGraphic</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M13 20L3 20L3 4L21 4L21 9Z"/>
+<path d="M5.5 8L10.5 8L10.5 16.5L5.5 16.5Z"/>
+<path d="M3 4L21 4"/>
+<path d="M13.5 21L14.2 17.8L19.8 12.2L21.4 14.4L16.6 20.2Z"/>
+</g>
+</g>
+</svg>

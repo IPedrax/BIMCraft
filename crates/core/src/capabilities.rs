@@ -423,6 +423,7 @@ pub static ALL: &[Capability] = &[
             "quantities",
             "refresh_takeoff",
             "key_table",
+            "schedule_style",
             "key_table_import",
             "key_table_export",
             "table",

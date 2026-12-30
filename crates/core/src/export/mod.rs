@@ -349,7 +349,7 @@ pub enum Content {
     /// Boxed: a drawing's display list is far bigger than the others.
     Drawing(Box<Paged>),
     /// A schedule's table, the units its file is written in (the project's), and the photos it shows.
-    Table(crate::schedule::Table, crate::schedule::FileUnits, InTable),
+    Table(Box<crate::schedule::Table>, crate::schedule::FileUnits, InTable),
     /// The model as its links make it, and the 3D view it is seen through, if it is one's.
     Model { model: Arc<Model>, view: Option<Id> },
 }
@@ -498,7 +498,7 @@ pub fn prepare_with_projection(
             Some(Element::Schedule(sc)) => {
                 let t = crate::schedule::groups::laid_out(m, sc, crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?));
                 let photos = crate::photos::in_table(m, &t);
-                Content::Table(t, crate::schedule::FileUnits::of(m), photos)
+                Content::Table(Box::new(t), crate::schedule::FileUnits::of(m), photos)
             }
             _ => return Err(format!("{title} has no table to write")),
         },

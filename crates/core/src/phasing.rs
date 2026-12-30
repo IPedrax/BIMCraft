@@ -502,6 +502,11 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
 
+/// Each schedule of the project, to follow a phase or a design option that changes name or goes.
+fn schedules(m: &mut Model) -> impl Iterator<Item = &mut crate::model::Schedule> {
+    m.elements.values_mut().filter_map(|e| if let Element::Schedule(sc) = e { Some(sc) } else { None })
+}
+
 /// What was made, taken down and shown in phase `from` is now `to`'s (phase `from` is already out of the list or renamed):
 /// the elements, the views and the templates. Nothing is taken down before it was made.
 pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
@@ -519,6 +524,7 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             t.graphics.phase = Some(to.into());
         }
     }
+    schedules(m).filter(|sc| sc.phase.as_deref() == Some(from)).for_each(|sc| sc.phase = Some(to.into()));
     // A floor's composition snapshots follow their phase; one landing on a phase that already
     // has a snapshot replaces it, as it was the build-up in force from `from` on.
     for e in m.elements.values_mut() {
@@ -595,6 +601,11 @@ pub(crate) fn forget_option(m: &mut Model, set: &str, option: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(forget);
     m.view_templates.values_mut().for_each(|t| forget(&mut t.graphics));
+    schedules(m).for_each(|sc| {
+        if sc.options.get(set).is_some_and(|o| o == option) {
+            sc.options.remove(set);
+        }
+    });
 }
 
 /// Option `old` of set `set` is `new` now: in the set, in the elements in it and in the views that choose it.
@@ -617,6 +628,7 @@ pub(crate) fn rename_option(m: &mut Model, set: &str, old: &str, new: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(choose);
     m.view_templates.values_mut().for_each(|t| choose(&mut t.graphics));
+    schedules(m).filter_map(|sc| sc.options.get_mut(set)).filter(|o| *o == old).for_each(|o| *o = new.into());
 }
 
 /// Set `old` is `new` now: its options, the elements in them and the views that choose among them.
@@ -637,6 +649,11 @@ pub(crate) fn rename_set(m: &mut Model, old: &str, new: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(choose);
     m.view_templates.values_mut().for_each(|t| choose(&mut t.graphics));
+    schedules(m).for_each(|sc| {
+        if let Some(o) = sc.options.remove(old) {
+            sc.options.insert(new.into(), o);
+        }
+    });
 }
 
 /// Set `set` is gone: no view chooses among its options.
@@ -646,6 +663,9 @@ pub(crate) fn forget_set(m: &mut Model, set: &str) {
     });
     m.view_templates.values_mut().for_each(|t| {
         t.graphics.options.remove(set);
+    });
+    schedules(m).for_each(|sc| {
+        sc.options.remove(set);
     });
 }
 

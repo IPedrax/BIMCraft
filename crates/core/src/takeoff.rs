@@ -368,7 +368,7 @@ impl Eval {
             Value::Null,
             Value::Null,
         ]);
-        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new() }
+        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new(), groups: Vec::new() }
     }
 }
 
@@ -421,7 +421,7 @@ pub(crate) fn layer_area(net: f64, layer: &Layer, change: Option<f64>) -> f64 {
 }
 
 /// The name of what a layer does, as a takeoff shows it.
-fn function_name(f: Function) -> &'static str {
+pub(crate) fn function_name(f: Function) -> &'static str {
     match f {
         Function::Structure => "structure",
         Function::Substrate => "substrate",

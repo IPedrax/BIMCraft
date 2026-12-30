@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedGroupHeadings</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4L21 4L21 10L3 10Z" fill="#b3b3b1"/>
+<path d="M3 14L11 14L11 20L3 20Z" fill="#f4f4f2"/>
+<path d="M13 14L21 14L21 20L13 20Z" fill="#f4f4f2"/>
+<path d="M7 14L7 10"/>
+<path d="M17 14L17 10"/>
+</g>
+</g>
+</svg>

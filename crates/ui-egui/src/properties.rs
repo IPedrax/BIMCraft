@@ -5,6 +5,8 @@
 //! when it breaks a rule, and undone like any other change.
 
 use crate::popup::Modal;
+use crate::schedfields;
+use crate::schedgrid::Opens;
 
 use bimcraft_i18n::msg;
 
@@ -325,6 +327,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "flip_facing", msg!("Flip Facing"), Flag),
             ("Other", "flip_hand", msg!("Flip Hand"), Flag),
             ("Other", "slanted", msg!("Slanted with Wall"), Flag),
+            ("Other", "swap_rooms", msg!("Swap From and To Room"), Flag),
             ("Other", "code_check", msg!("Building Code"), Shown),
         ],
         "window" => &[
@@ -340,6 +343,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "flip_facing", "Flip Facing", Flag),
             ("Other", "flip_hand", "Flip Hand", Flag),
             ("Other", "slanted", "Slanted with Wall", Flag),
+            ("Other", "swap_rooms", "Swap From and To Room", Flag),
         ],
         "room" => &[
             ("Constraints", "level", "Level", Level),
@@ -661,6 +665,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "approved_by", msg!("Approved By"), Text),
             ("Identity Data", "revision", msg!("Revision"), Text),
             ("Identity Data", "revisions", msg!("Revisions on Sheet"), SheetRevisions),
+            ("Identity Data", "unlisted", msg!("Hidden from Sheet List"), Flag),
             ("Identity Data", "current_revision", msg!("Current Revision"), Shown),
             ("Identity Data", "current_revision_date", msg!("Current Revision Date"), Shown),
             ("Identity Data", "current_revision_description", msg!("Current Revision Description"), Shown),
@@ -2025,10 +2030,10 @@ fn in_place(m: &Model, name: &str) -> usize {
 }
 
 /// A field in Schedule Properties' lists: one a key table gives says so after it, weak ("from Use"), and the pick says "key".
-fn field_label(ui: &mut Ui, m: &Model, cat: &str, on: bool, name: &str) -> egui::Response {
+pub(crate) fn field_label(ui: &mut Ui, m: &Model, cat: &str, on: bool, name: &str) -> egui::Response {
     let picks = m.parameters.get(name).is_some_and(|p| p.table.is_some());
     let from = if picks { Some(t("key").to_string()) } else { core_key_tables::look(m, cat, name).map(|l| tf("from {}", &[l.pick])) };
-    let Some(from) = from else { return ui.selectable_label(on, t(name)) };
+    let Some(from) = from else { return ui.selectable_label(on, crate::schedfields::named(name)) };
     let r = ui.add(Button::selectable(on, (name, RichText::new(format!("· {from}")).color(pal().muted))));
     r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
     r
@@ -3783,6 +3788,7 @@ impl BimApp {
             ui.add_enabled_ui(held.is_none(), |ui| {
                 self.viewport_title_offset_properties(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
+                self.schedule_placing(ui, &model, &ids);
                 self.schedule_split(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
@@ -6904,7 +6910,7 @@ impl BimApp {
                 ui.label(t("Category"));
                 ui.label(RichText::new(lang::category(&sc.of, true)).color(pal().muted));
                 ui.end_row();
-                for (tab, label) in SCHEDULE_TABS.iter().enumerate() {
+                for (tab, label) in SCHEDULE_TABS {
                     ui.label(t(label));
                     let r = wide_button(ui, t("Edit…"));
                     // Named for what it edits, for screen readers.
@@ -6926,15 +6932,22 @@ impl BimApp {
             self.views.iter_mut().filter(|v| **v == was).for_each(|v| *v = Sheet::Table(id));
             self.floating.iter_mut().filter(|f| f.sheet == was).for_each(|f| f.sheet = Sheet::Table(id));
             self.sheet = Sheet::Table(id);
+            self.schedule_tab_follows(was);
         }
         if let Some(tab) = open {
             self.schedule_dialog = Some(ScheduleDialog { tab, ..ScheduleDialog::default() });
         }
     }
 
-    /// Schedule Properties of the schedule on screen, at its `tab`, with its field `field` picked.
-    pub(crate) fn open_schedule_properties(&mut self, tab: usize, field: Option<usize>) {
-        self.schedule_dialog = Some(ScheduleDialog { tab, scheduled: field, ..ScheduleDialog::default() });
+    /// Schedule Properties of the schedule on screen, at its `tab`, with its field `field` picked and `opens` of it open.
+    pub(crate) fn open_schedule_properties(&mut self, tab: usize, field: Option<usize>, opens: Opens) {
+        self.schedule_dialog = Some(ScheduleDialog {
+            tab,
+            scheduled: field,
+            calculated: (opens == Opens::Calculated).then(|| (String::new(), schedule::Kind::Number, String::new())),
+            format_open: opens == Opens::Format,
+            ..ScheduleDialog::default()
+        });
     }
 
     /// The Type Properties dialog, while it's open: the type's parameters, Duplicate, and OK,
@@ -8442,10 +8455,11 @@ impl BimApp {
                     };
                     ui.horizontal(|ui| {
                         edited |= self.filter_row(ui, key, i, f, caption, names, kind_of, units);
-                        if ui.button(t("Remove")).clicked() {
+                        if crate::schedwindow::cross(ui, t("Remove")).clicked() {
                             gone = Some(i);
                         }
                         if grouped {
+                            edited |= schedfields::filter_more(ui, f, names, kind_of);
                             let (label, tip) = if all {
                                 (msg!("+ Or"), msg!("Add another filter this one may match instead"))
                             } else {
@@ -8483,7 +8497,7 @@ impl BimApp {
             // Where any will do, one that every row matches would show them all: one there is again shows none more.
             let same = filters.iter().rev().find(|f| !all && f.group == 0).cloned();
             let op = if all || filters.is_empty() { Op::HasValue } else { Op::HasNoValue };
-            filters.push(same.unwrap_or_else(|| Filter { field: first.clone(), op, value: Value::Null, group: 0 }));
+            filters.push(same.unwrap_or_else(|| Filter { field: first.clone(), op, value: Value::Null, ..Default::default() }));
             edited = true;
         }
         edited
@@ -8512,10 +8526,10 @@ impl BimApp {
             ui.label(t(caption))
         });
         let caption = caption.inner;
-        let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(t(&f.field)).width(170.0).show_ui(ui, |ui| {
+        let c = ComboBox::from_id_salt(("filter-field", i)).selected_text(schedfields::named(&f.field)).width(170.0).show_ui(ui, |ui| {
             for n in names {
-                if ui.selectable_label(*n == f.field, t(n)).clicked() && *n != f.field {
-                    (f.field, f.op, f.value) = (n.clone(), Op::HasValue, Value::Null);
+                if ui.selectable_label(*n == f.field, schedfields::named(n)).clicked() && *n != f.field {
+                    *f = Filter { field: n.clone(), op: Op::HasValue, group: f.group, ..Filter::default() };
                     edited = true;
                 }
             }
@@ -8526,14 +8540,7 @@ impl BimApp {
             for (op, label) in ops(kind) {
                 if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
                     f.op = op;
-                    let fits = match kind {
-                        schedule::Kind::Text | schedule::Kind::Image => f.value.is_string(),
-                        schedule::Kind::YesNo => f.value.is_boolean(),
-                        _ => f.value.is_number(),
-                    };
-                    if !matches!(op, Op::HasValue | Op::HasNoValue) && !fits {
-                        f.value = blank(kind);
-                    }
+                    schedfields::fit(f, kind);
                     edited = true;
                 }
             }
@@ -8542,6 +8549,10 @@ impl BimApp {
         match (f.op, kind) {
             (Op::HasValue | Op::HasNoValue, _) => {
                 ui.allocate_space(vec2(170.0, height));
+            }
+            _ if f.to.is_some() => edited |= schedfields::compared_with(ui, i, f, kind, names, kind_of),
+            (Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf, _) => {
+                edited |= self.filter_list(ui, key, i, f, kind, units, caption.id)
             }
             (_, schedule::Kind::YesNo) => {
                 let now = if f.value.as_bool().unwrap_or(true) { "Yes" } else { "No" };
@@ -8574,6 +8585,51 @@ impl BimApp {
                     }
                 }
             }
+        }
+        edited
+    }
+
+    /// What filter `f`, of several values, compares with: two ends, or a list with `;` between its values. Whether it changed.
+    #[allow(clippy::too_many_arguments)]
+    fn filter_list(&mut self, ui: &mut Ui, key: Id, i: usize, f: &mut Filter, kind: schedule::Kind, units: Units, caption: UiId) -> bool {
+        let height = ui.spacing().interact_size.y;
+        let said = |v: &Value| match (kind, v.as_f64()) {
+            (schedule::Kind::Length, Some(x)) => units.length(x),
+            (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
+            _ => text(v),
+        };
+        let mut list = f.value.as_array().cloned().unwrap_or_default();
+        let mut edited = false;
+        let mut refused = None;
+        if matches!(f.op, Op::Between | Op::NotBetween) {
+            for (n, end) in list.iter_mut().enumerate() {
+                let id = format!("filter.{i}.{n}");
+                let typed = ui.allocate_ui(vec2(81.0, height), |ui| self.field(ui, key, &id, said(end), caption, "")).inner;
+                match typed.map(|typed| filter_value(kind, &typed, units)) {
+                    Some(Ok(v)) => (*end, edited) = (v, true),
+                    Some(Err(e)) => refused = Some(e),
+                    None => {}
+                }
+            }
+        } else {
+            let now = list.iter().map(said).collect::<Vec<_>>().join("; ");
+            let hint = t(msg!("Values, with ; between them"));
+            let typed = ui.allocate_ui(vec2(170.0, height), |ui| self.field(ui, key, &format!("filter.{i}"), now, caption, hint)).inner;
+            let read = |typed: String| {
+                let parts = typed.split(';').map(str::trim).filter(|x| !x.is_empty());
+                parts.map(|x| filter_value(kind, x, units)).collect::<Result<Vec<_>, _>>()
+            };
+            match typed.map(read) {
+                Some(Ok(new)) if !new.is_empty() => (list, edited) = (new, true),
+                Some(Err(e)) => refused = Some(e),
+                _ => {}
+            }
+        }
+        if let Some(e) = refused {
+            self.status = Status { text: e, error: true, folders: Vec::new() };
+        }
+        if edited {
+            f.value = Value::Array(list);
         }
         edited
     }
@@ -8834,43 +8890,48 @@ fn schedule_set(ui: &mut Ui, picked: &mut PickedSet) -> bool {
 }
 
 /// Schedule Properties' tabs.
-const SCHEDULE_TABS: [&str; 5] = [msg!("Fields"), "Filter", msg!("Sorting/Grouping"), msg!("Formatting"), msg!("Appearance")];
+/// How wide the Fields tab's panel of the picked column is, beside the list of columns.
+const SCHEDULE_COLUMN_PANEL: f32 = 720.0;
+
+/// Schedule Properties' tabs, each with the number it is opened by: 3, once Formatting, opens Fields, which holds it.
+const SCHEDULE_TABS: [(usize, &str); 4] = [(0, msg!("Fields")), (1, "Filter"), (2, msg!("Sorting/Grouping")), (4, msg!("Appearance"))];
 
 /// Schedule Properties, for the schedule on screen: the tab showing, the field picked in each list
 /// of the Fields tab, and a calculated field being made (its name, kind and formula).
 #[derive(Default)]
 pub(crate) struct ScheduleDialog {
     tab: usize,
-    available: Option<String>,
+    /// Whose fields the Fields tab lists: none, the category's own.
+    source: Option<schedule::belongs::Source>,
     scheduled: Option<usize>,
+    /// The list of columns: the fields to add shown in its place, their search, a column dragged.
+    columns: crate::schedwindow::Columns,
     calculated: Option<(String, schedule::Kind, String)>,
     /// Whether the Formatting tab's field format panel is open for the field picked.
     format_open: bool,
     /// The totals field picked in Appearance → Styles → Totals to edit its own totals format.
     total_field: Option<usize>,
-    /// Whether the Formatting tab's conditional formatting rules are shown.
-    conditional_open: bool,
     /// The Appearance tab's sub-tab: 0 Styles (text zones and named styles), 1 Table (sizes), 2 Lines (rules).
     appearance_tab: usize,
     /// The lettering zone the Styles sub-tab edits: 0 title, 1 heading, 2 cells, 3 totals.
     zone: usize,
-    /// The rule the Lines sub-tab edits: 0 frame, 1 title, 2 header, 3 rows, 4 columns, 5 totals.
-    rule: usize,
     /// The named schedule style picked to apply, and the name typed to save the schedule's look under.
     style_pick: String,
     style_name: String,
 }
 
 /// What a calculated field comes to, as Schedule Properties names it.
-const RESULTS: [(schedule::Kind, &str); 4] = [
+const RESULTS: [(schedule::Kind, &str); 6] = [
     (schedule::Kind::Number, "Number"),
     (schedule::Kind::Length, "Length"),
     (schedule::Kind::Area, "Area"),
+    (schedule::Kind::Volume, "Volume"),
+    (schedule::Kind::Text, "Text"),
     (schedule::Kind::YesNo, "Yes/No"),
 ];
 
 /// A filter's comparisons, as Schedule Properties says them.
-const OPS: [(Op, &str); 14] = [
+const OPS: [(Op, &str); 18] = [
     (Op::Equals, "equals"),
     (Op::NotEquals, msg!("does not equal")),
     (Op::Greater, msg!("is greater than")),
@@ -8885,6 +8946,10 @@ const OPS: [(Op, &str); 14] = [
     (Op::NotEndsWith, msg!("does not end with")),
     (Op::HasValue, msg!("has a value")),
     (Op::HasNoValue, msg!("has no value")),
+    (Op::Between, msg!("is between")),
+    (Op::NotBetween, msg!("is not between")),
+    (Op::OneOf, msg!("is one of")),
+    (Op::NotOneOf, msg!("is not one of")),
 ];
 
 /// The comparisons a field holding `kind` takes: text all of them, numbers by size, yes or no
@@ -8933,8 +8998,8 @@ fn visible_in(ui: &mut Ui, key: Id, model: &Model, cat: &str, now: Option<&sched
     // These plans, chosen before the first of them is.
     let asked = UiId::unique(("schedule-these-plans", key));
     let by_name = !picked.is_empty() || ui.data(|d| d.get_temp::<bool>(asked)).unwrap_or(false);
-    ui.label(RichText::new(t("List")).strong());
-    if ui.radio(!on_sheet && !by_name, t("Everything")).clicked() {
+    ui.label(RichText::new(t(msg!("Plans"))).strong());
+    if ui.radio(!on_sheet && !by_name, t(msg!("All plans"))).clicked() {
         ui.data_mut(|d| d.remove::<bool>(asked));
         out = now.is_some().then_some(Value::Null);
     }
@@ -8997,6 +9062,41 @@ fn opt_number(app: &mut BimApp, ui: &mut Ui, id: Id, key: &str, value: Option<f6
     if typed.is_empty() { Some(None) } else { typed.parse::<f64>().ok().map(Some) }
 }
 
+/// Left, centre and right, each with the symbol on its button, and top, middle and bottom.
+const ACROSS: [(schedule::Alignment, crate::schedwindow::Mark, &str); 3] = [
+    (schedule::Alignment::Left, crate::schedwindow::Mark::Left, "Left"),
+    (schedule::Alignment::Center, crate::schedwindow::Mark::Center, "Center"),
+    (schedule::Alignment::Right, crate::schedwindow::Mark::Right, "Right"),
+];
+const UPRIGHT: [(schedule::VerticalAlignment, crate::schedwindow::Mark, &str); 3] = [
+    (schedule::VerticalAlignment::Top, crate::schedwindow::Mark::Top, "Top"),
+    (schedule::VerticalAlignment::Middle, crate::schedwindow::Mark::Middle, "Middle"),
+    (schedule::VerticalAlignment::Bottom, crate::schedwindow::Mark::Bottom, "Bottom"),
+];
+
+/// What a drop-down says when its column sets nothing of its own: the schedule's value, marked as the schedule's.
+fn of_schedule(word: &str) -> String {
+    tf(msg!("{} (schedule)"), &[word])
+}
+
+/// A size on paper typed as the project writes one (inches in a project of feet or inches, else mm): none when cleared.
+#[allow(clippy::too_many_arguments)]
+fn opt_paper(
+    app: &mut BimApp,
+    ui: &mut Ui,
+    id: Id,
+    key: &str,
+    value: Option<f64>,
+    label: UiId,
+    hint: &str,
+    units: Units,
+) -> Option<Option<f64>> {
+    let current = value.map_or_else(String::new, |v| units.paper(v));
+    let typed = app.field(ui, id, key, current, label, hint)?;
+    let typed = typed.trim();
+    if typed.is_empty() { Some(None) } else { units.parse_paper(typed).filter(|v| v.is_finite() && *v >= 0.0).map(Some) }
+}
+
 /// The zone of the Appearance tab by its index: title, heading, cells, totals.
 fn schedule_zone(index: usize) -> schedule::Zone {
     match index {
@@ -9033,7 +9133,7 @@ fn field_border_style(ui: &mut Ui, model: &Model, field: &mut Field, i: usize, w
     let l = ui.label(t(label)).on_hover_text(t(hover));
     let current_text = current.as_deref().map_or_else(|| t("Use table lines").to_string(), |n| t(n).to_string());
     let c =
-        ComboBox::from_id_salt(("schedule-field-border-line-style", which, i)).selected_text(current_text).width(180.0).show_ui(ui, |ui| {
+        ComboBox::from_id_salt(("schedule-field-border-line-style", which, i)).selected_text(current_text).width(150.0).show_ui(ui, |ui| {
             if ui.selectable_label(current.is_none(), t("Use table lines")).clicked() && current.is_some() {
                 let old = field.border_line_style.take();
                 if which == 0 {
@@ -9074,8 +9174,13 @@ fn field_border_style(ui: &mut Ui, model: &Model, field: &mut Field, i: usize, w
     changed
 }
 
+/// Conditional format `r`'s comparison, as a filter's.
+fn as_filter(r: &schedule::ConditionalFormat) -> Filter {
+    Filter { field: r.field.clone(), op: r.op, value: r.value.clone(), to: r.to.clone(), ..Filter::default() }
+}
+
 /// A swatch for a colour that may be unset, with an × to clear it once set; whether it changed.
-fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool {
+pub(crate) fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool {
     let before = *value;
     let mut rgb = value.unwrap_or(default);
     let r = crate::colour::srgb(ui, &mut rgb);
@@ -9091,7 +9196,7 @@ fn opt_color(ui: &mut Ui, value: &mut Option<[u8; 3]>, default: [u8; 3]) -> bool
 }
 
 /// A value of a field holding `kind` that a filter can compare with, when it has none yet.
-fn blank(kind: schedule::Kind) -> Value {
+pub(crate) fn blank(kind: schedule::Kind) -> Value {
     match kind {
         schedule::Kind::Text | schedule::Kind::Image => json!(""),
         schedule::Kind::YesNo => json!(true),
@@ -9422,11 +9527,14 @@ impl BimApp {
     /// tabs have them. Each change is a `schedule` command, undone like any other.
     pub(crate) fn schedule_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.schedule_dialog.take() else { return };
+        if d.tab == 3 {
+            d.tab = 0;
+        }
         let Some((made, sc)) = self.shown_schedule() else { return };
         let model = Arc::clone(&self.session.model);
         let units = model.units;
         let cat = sc.category();
-        let available = schedule::fields(&model, &cat);
+        let available = schedule::belongs::all(&model, &cat);
         let mut fields: Vec<Field> = if sc.fields.is_empty() { schedule::defaults(&cat) } else { sc.fields.clone() };
         let kind_of = |fields: &[Field], name: &str| -> schedule::Kind {
             match fields.iter().find(|f| f.name == name && f.formula.is_some()) {
@@ -9440,11 +9548,11 @@ impl BimApp {
         let key = made.unwrap_or(0);
         let mut change: Option<Value> = None;
         let mut close = false;
-        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).icon(crate::icons::Icon::Schedule).width(760.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).icon(crate::icons::Icon::Schedule).width(990.0).show(ctx, |ui| {
             ui.add_space(6.0);
             // The tabs sit above the one scrolling body: they stay fixed and clickable whatever the tab or its scroll.
             ui.horizontal(|ui| {
-                for (i, label) in SCHEDULE_TABS.iter().enumerate() {
+                for (i, label) in SCHEDULE_TABS {
                     let r = ui
                         .push_id(("schedule-properties-tab", i), |ui| ui.selectable_label(d.tab == i, t(label)))
                         .inner;
@@ -9462,140 +9570,66 @@ impl BimApp {
             ui.separator();
             // A fixed-height body keeps the dialog's height and top edge still while tabs and sub-tabs change; longer
             // content scrolls inside it and shorter content leaves room instead of shrinking the window.
-            let body_height = (crate::popup::body_room(ui) - 38.0).clamp(160.0, 560.0);
+            let body_height = (crate::popup::body_room(ui) - 38.0).clamp(160.0, 660.0);
             ScrollArea::vertical()
                 .id_salt(("schedule-tab-body", d.tab))
                 .max_height(body_height)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                 match d.tab {
-                    0 => {
-                        let shown: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
-                        // Revit's three columns: the fields there are, what moves them, the fields shown.
+                    0 | 3 => {
+                        let list_height = (body_height - 62.0).max(120.0);
+                        let (mut add, mut drop) = (false, false);
                         ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(220.0);
-                                ui.label(RichText::new(t("Available fields:")).strong());
-                                ui.push_id("available", |ui| {
-                                    ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
-                                        ui.set_width(210.0);
-                                        for (name, _) in available.iter().filter(|(n, _)| !shown.contains(n)) {
-                                            if field_label(ui, &model, &cat, d.available.as_ref() == Some(name), name).clicked() {
-                                                d.available = Some(name.clone());
-                                            }
-                                        }
-                                    });
-                                });
-                            });
-                            ui.vertical(|ui| {
-                                ui.set_width(140.0);
-                                ui.add_space(28.0);
-                                let can_add = d.available.as_ref().is_some_and(|n| !shown.contains(n));
-                                if ui.add_enabled(can_add, Button::new(t("Add")).min_size(vec2(130.0, 0.0))).clicked()
-                                    && let Some(name) = d.available.take()
-                                {
-                                    fields.push(Field { name, ..Field::default() });
-                                    d.scheduled = Some(fields.len() - 1);
+                            let did = crate::schedwindow::list(ui, &model, &cat, &fields, &available, &mut d.scheduled, &mut d.source, &mut d.columns, list_height);
+                            match did {
+                                Some(crate::schedwindow::Did::Picked) => d.format_open = false,
+                                Some(crate::schedwindow::Did::Removed(i)) if i < fields.len() && fields.len() > 1 => {
+                                    fields.remove(i);
+                                    d.scheduled = Some(i.min(fields.len() - 1));
                                     change = Some(json!({"fields": fields}));
                                 }
-                                let picked = d.scheduled.filter(|i| *i < fields.len());
-                                if ui
-                                        .add_enabled(
-                                            picked.is_some() && fields.len() > 1,
-                                            Button::new(t("Remove")).min_size(vec2(130.0, 0.0)),
-                                        )
-                                    .clicked()
-                                    && let Some(i) = picked
-                                {
-                                    fields.remove(i);
+                                Some(crate::schedwindow::Did::Moved { from, to }) if from < fields.len() && to < fields.len() => {
+                                    let f = fields.remove(from);
+                                    fields.insert(to, f);
+                                    d.scheduled = Some(to);
+                                    change = Some(json!({"fields": fields}));
+                                }
+                                Some(crate::schedwindow::Did::Added(name)) => {
+                                    // A tick put back brings its column back as it was, where it stood.
+                                    let at = match d.columns.back(&name) {
+                                        Some((at, was)) => {
+                                            let at = at.min(fields.len());
+                                            fields.insert(at, was);
+                                            at
+                                        }
+                                        None => {
+                                            fields.push(Field { name, ..Field::default() });
+                                            fields.len() - 1
+                                        }
+                                    };
+                                    d.scheduled = Some(at);
+                                    change = Some(json!({"fields": fields}));
+                                }
+                                Some(crate::schedwindow::Did::TakenOut(name)) if fields.len() > 1 => {
+                                    if let Some(at) = fields.iter().position(|f| f.name == name) {
+                                        d.columns.keep(at, fields.remove(at));
+                                    }
                                     d.scheduled = None;
                                     change = Some(json!({"fields": fields}));
                                 }
-                                ui.add_space(12.0);
-                                if ui.add(Button::new(t("Calculated Value…")).min_size(vec2(130.0, 0.0))).clicked() {
+                                Some(crate::schedwindow::Did::Calculated) => {
                                     d.calculated = Some((String::new(), schedule::Kind::Number, String::new()));
                                 }
-                            });
-                            ui.vertical(|ui| {
-                                ui.set_width(220.0);
-                                ui.label(RichText::new(t("Scheduled fields (in order):")).strong());
-                                ui.push_id("scheduled", |ui| {
-                                    ScrollArea::vertical().max_height(190.0).min_scrolled_height(190.0).show(ui, |ui| {
-                                        ui.set_width(210.0);
-                                        for (i, f) in fields.iter().enumerate() {
-                                            if field_label(ui, &model, &cat, d.scheduled == Some(i), &f.name).clicked() {
-                                                d.scheduled = Some(i);
-                                            }
-                                        }
-                                    });
-                                });
-                                ui.horizontal(|ui| {
-                                    let picked = d.scheduled.filter(|i| *i < fields.len());
-                                    if ui.add_enabled(picked.is_some_and(|i| i > 0), Button::new(t("Move Up"))).clicked()
-                                        && let Some(i) = picked
-                                    {
-                                        fields.swap(i, i - 1);
-                                        d.scheduled = Some(i - 1);
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                        if ui
-                                            .add_enabled(picked.is_some_and(|i| i + 1 < fields.len()), Button::new(t("Move Down")))
-                                            .clicked()
-                                        && let Some(i) = picked
-                                    {
-                                        fields.swap(i, i + 1);
-                                        d.scheduled = Some(i + 1);
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                });
-                            });
-                        });
-                        // The field picked: its heading, its totals; a calculated one's formula and kind.
-                        if let Some(i) = d.scheduled.filter(|i| *i < fields.len()) {
+                                _ => {}
+                            }
                             ui.add_space(6.0);
-                            let kind = kind_of(&fields, &fields[i].name);
-                            Grid::new("schedule-field").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
-                                let l = ui.label(t("Heading"));
-                                let now = fields[i].heading.clone().unwrap_or_else(|| t(&fields[i].name).to_string());
-                                if let Some(typed) = self.field(ui, key, &format!("heading.{i}"), now, l.id, "") {
-                                    let typed = typed.trim();
-                                    fields[i].heading = (!typed.is_empty() && typed != fields[i].name).then(|| typed.to_string());
-                                    change = Some(json!({"fields": fields}));
-                                }
-                                ui.end_row();
-                                if matches!(kind, schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area) {
-                                    let l = ui.label(t("Calculate totals"));
-                                    let mut on = fields[i].total;
-                                    let r = ui.checkbox(&mut on, "");
-                                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t("Calculate totals")));
-                                    if r.labelled_by(l.id).changed() {
-                                        fields[i].total = on;
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                    ui.end_row();
-                                }
-                                if let Some(formula) = fields[i].formula.clone() {
-                                    let l = ui.label(t("Formula"));
-                                    if let Some(typed) = self.field(ui, key, &format!("formula.{i}"), formula, l.id, "") {
-                                        fields[i].formula = Some(typed.trim().to_string());
-                                        change = Some(json!({"fields": fields}));
-                                    }
-                                    ui.end_row();
-                                    // What the formula's bare numbers count, and an older one put in the project's units.
-                                    ui.label("");
-                                    ui.horizontal(|ui| {
-                                        ui.weak(counted_in(fields[i].units));
-                                        if fields[i].units.is_none() && ui.button(t("Use Project Units")).clicked() {
-                                            fields[i].units = Some(schedule::reckon::FormulaUnits::of(&model));
-                                            change = Some(json!({"fields": fields}));
-                                        }
-                                    });
-                                    ui.end_row();
-                                }
-                            });
-                        }
-                        // A calculated value being made: its name, what it comes to, its formula.
-                        let (mut add, mut drop) = (false, false);
+                            // The column picked: all that is its own, its heading and its cells side by side. It scrolls
+                            // by itself, so the list of columns stays where it is.
+                            ui.vertical(|ui| {
+                                ui.set_width(SCHEDULE_COLUMN_PANEL);
+                            ScrollArea::vertical().id_salt("schedule-column").max_height(body_height - 6.0).auto_shrink([false, false]).show(ui, |ui| {
+                                ui.set_width(SCHEDULE_COLUMN_PANEL - 14.0);
                         if let Some((name, kind, formula)) = &mut d.calculated {
                             ui.add_space(6.0);
                             ui.label(RichText::new(t("Calculated Value")).strong());
@@ -9627,230 +9661,124 @@ impl BimApp {
                                 drop = ui.button(t("Cancel")).clicked();
                             });
                         }
-                        if drop {
-                            d.calculated = None;
-                        }
-                        if add && let Some((name, kind, formula)) = d.calculated.clone() {
-                            let mut with = fields.clone();
-                            with.push(Field {
-                                name: name.trim().to_string(),
-                                formula: Some(formula.trim().to_string()),
-                                kind: Some(kind),
-                                ..Field::default()
-                            });
-                            change = Some(json!({"fields": with}));
-                        }
-                    }
-                    1 => {
-                        let mut filters: Vec<Filter> = sc.filters.clone();
-                        let mut matching = sc.matching;
-                        if self.filter_rows(ui, key, &mut filters, Some(&mut matching), &names, &|n| kind_of(&fields, n), units) {
-                            change = Some(json!({"filters": filters, "match": matching}));
-                        }
-                        if schedule::shows_in_plans(&cat) {
-                            ui.add_space(8.0);
-                            ui.separator();
-                            if let Some(v) = visible_in(ui, key, &model, &cat, sc.visible_in.as_ref()) {
-                                change = Some(json!({"visible_in": v}));
-                            }
-                        }
-                    }
-                    2 => {
-                        let mut sort: Vec<Sort> = sc.sort.clone();
-                        let mut edited = false;
-                        Grid::new("schedule-sort").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-                            let mut gone = None;
-                            for (i, s) in sort.iter_mut().enumerate() {
-                                let caption = ui.label(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") }));
-                                    let c = ComboBox::from_id_salt(("sort-field", i)).selected_text(t(&s.field)).width(170.0).show_ui(
-                                        ui,
-                                        |ui| {
-                                        for n in &names {
-                                            if ui.selectable_label(*n == s.field, t(n)).clicked() && *n != s.field {
-                                                s.field = n.clone();
-                                                edited = true;
-                                            }
-                                        }
-                                        },
-                                    );
-                                c.response.labelled_by(caption.id);
-                                let now = if s.descending { msg!("Descending") } else { msg!("Ascending") };
-                                let c = ComboBox::from_id_salt(("sort-way", i)).selected_text(t(now)).width(120.0).show_ui(ui, |ui| {
-                                    for (down, label) in [(false, "Ascending"), (true, "Descending")] {
-                                        if ui.selectable_label(s.descending == down, t(label)).clicked() && s.descending != down {
-                                            s.descending = down;
-                                            edited = true;
-                                        }
-                                    }
-                                });
-                                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
-                                if ui.button(t("Remove")).clicked() {
-                                    gone = Some(i);
+                                if d.calculated.is_some() {
+                                    return;
                                 }
-                                ui.end_row();
-                                // What its groups say: over their rows, under them, and how many elements they are of.
-                                ui.label("");
+                                if fields.is_empty() {
+                                    ui.label(t("This schedule has no fields."));
+                                    return;
+                                }
+                                let picked = d.scheduled.filter(|i| *i < fields.len()).unwrap_or(0);
+                                d.scheduled = Some(picked);
+                                let i = picked;
+                                let kind = kind_of(&fields, &fields[i].name);
+                                let numeric = matches!(
+                                    kind,
+                                    schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
+                                );
+                                let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                 ui.horizontal(|ui| {
-                                    let tip = msg!("A line over the rows that share this value, which says it.");
-                                    edited |= ui.checkbox(&mut s.header, t(msg!("Header"))).on_hover_text(t(tip)).changed();
-                                    let tip = msg!("A line under them with their totals, of the fields that are totalled.");
-                                    edited |= ui.checkbox(&mut s.footer, t(msg!("Footer"))).on_hover_text(t(tip)).changed();
-                                });
-                                ui.add_enabled_ui(s.header || s.footer, |ui| {
-                                    let tip = msg!("How many elements the group has, after its name.");
-                                    edited |= ui.checkbox(&mut s.count, t(msg!("Show count"))).on_hover_text(t(tip)).changed();
-                                });
-                                s.count &= s.header || s.footer;
-                                ui.end_row();
-                            }
-                            if let Some(i) = gone {
-                                sort.remove(i);
-                                edited = true;
-                            }
-                        });
-                        if ui.button(t("Add Sort")).clicked()
-                            && let Some(first) = fields.first()
-                        {
-                            sort.push(Sort { field: first.name.clone(), ..Sort::default() });
-                            edited = true;
-                        }
-                        if edited {
-                            change = Some(json!({"sort": sort}));
-                        }
-                        ui.add_space(6.0);
-                        let mut every = !sc.grouped;
-                        if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
-                            change = Some(json!({"grouped": !every}));
-                        }
-                        let mut grand = !sc.no_grand_total;
-                        let r = ui.checkbox(&mut grand, t(msg!("Grand totals")));
-                        if r.on_hover_text(t(msg!("The totals of every row, at the end. Fields are totalled in Formatting."))).changed() {
-                            change = Some(json!({"grand_total": grand}));
-                        }
-                        let mut shown = sc.calculate == schedule::Calculate::Shown;
-                        let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
-                        if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {
-                            change = Some(json!({"calculate": if shown { "shown" } else { "exact" }}));
-                        }
-                        if sc.category() == "window" {
-                            let mut units = sc.by_unit;
-                            if ui.checkbox(&mut units, t("One Row for Joined Windows")).on_hover_text(t("Windows joined into one are one row")).changed() {
-                                change = Some(json!({"by_unit": units}));
-                            }
-                        }
-                    }
-                    3 => {
-                        let mut app_title = sc.appearance.clone();
-                        let mut app_title_edited = false;
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(t("Title")).strong());
-                            let l = ui.label(t("Text Type")).on_hover_text(t(
-                                "The project text type the schedule title is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type.",
-                            ));
-                            let current = app_title
-                                .title
-                                .text_type
-                                .as_deref()
-                                .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
-                            let c = ComboBox::from_id_salt("format-title-text-type")
-                                .selected_text(current)
-                                .width(180.0)
-                                .show_ui(ui, |ui| {
-                                    if ui
-                                        .selectable_label(app_title.title.text_type.is_none(), t("Use schedule text type"))
-                                        .clicked()
-                                        && app_title.title.text_type.is_some()
-                                    {
-                                        app_title.title.text_type = None;
-                                        app_title_edited = true;
-                                    }
-                                    for name in model.text_types.keys() {
-                                        if ui
-                                            .selectable_label(app_title.title.text_type.as_deref() == Some(name.as_str()), name)
-                                            .clicked()
-                                            && app_title.title.text_type.as_deref() != Some(name.as_str())
-                                        {
-                                            app_title.title.text_type = Some(name.clone());
-                                            app_title_edited = true;
+                                    ui.label(RichText::new(schedfields::named(&fields[i].name)).strong().size(15.0));
+                                    ui.label(RichText::new(t(crate::schedwindow::kind_word(kind))).color(pal().muted));
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui
+                                    .button(t("Reset field"))
+                                    .on_hover_text(t(
+                                        "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept.",
+                                    ))
+                                    .clicked()
+                                {
+                                    let old = fields[picked].clone();
+                                    fields[picked] = Field { name: old.name.clone(), formula: old.formula, kind: old.kind, ..Field::default() };
+                                    let mut rules = sc.conditional.clone();
+                                    rules.retain(|r| r.field != old.name);
+                                    let mut payload = serde_json::Map::new();
+                                    payload.insert("fields".into(), json!(fields));
+                                    payload.insert("conditional".into(), json!(rules));
+                                    change = Some(Value::Object(payload));
+                                    d.format_open = false;
+                                }
+                                if ui.button(t("Copy formatting to all fields")).clicked() {
+                                    let src = fields[picked].clone();
+                                    let numeric_of = |f: &Field| {
+                                        matches!(
+                                            kind_of(&fields, &f.name),
+                                            schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
+                                        )
+                                    };
+                                    let numeric: Vec<bool> = fields.iter().map(numeric_of).collect();
+                                    let src_numeric = numeric.get(picked).copied().unwrap_or(false);
+                                    for (j, f) in fields.iter_mut().enumerate() {
+                                        if j == picked {
+                                            continue;
+                                        }
+                                        f.alignment = src.alignment;
+                                        f.heading_alignment = src.heading_alignment;
+                                        f.heading_orientation = src.heading_orientation;
+                                        f.cell_orientation = src.cell_orientation;
+                                        f.vertical_alignment = src.vertical_alignment;
+                                        f.heading_vertical_alignment = src.heading_vertical_alignment;
+                                        f.width_mm = src.width_mm;
+                                        f.text_type = src.text_type.clone();
+                                        f.heading_text_type = src.heading_text_type.clone();
+                                        f.cell_text_type = src.cell_text_type.clone();
+                                        f.heading_case = src.heading_case;
+                                        f.cell_case = src.cell_case;
+                                        f.border_line_style = src.border_line_style.clone();
+                                        f.heading_border_line_style = src.heading_border_line_style.clone();
+                                        f.cell_border_line_style = src.cell_border_line_style.clone();
+                                        f.border_pen = src.border_pen;
+                                        f.border_weight_mm = src.border_weight_mm;
+                                        f.prefix = src.prefix.clone();
+                                        f.suffix = src.suffix.clone();
+                                        if src_numeric && numeric.get(j).copied().unwrap_or(false) {
+                                            f.format = src.format.clone();
+                                            f.total_format = src.total_format.clone();
                                         }
                                     }
+                                    change = Some(json!({"fields": fields}));
+                                }
+                                    });
                                 });
-                            c.response.labelled_by(l.id);
-                            let l = ui.label(t("Case"));
-                            let current = match app_title.title.case.unwrap_or_default() {
-                                schedule::TextCase::AsTyped => "As typed",
-                                schedule::TextCase::Upper => "Uppercase",
-                                schedule::TextCase::Lower => "Lowercase",
-                            };
-                            let c = ComboBox::from_id_salt("format-title-case")
-                                .selected_text(t(current))
-                                .width(140.0)
-                                .show_ui(ui, |ui| {
-                                    for (value, label) in [
-                                        (schedule::TextCase::AsTyped, "As typed"),
-                                        (schedule::TextCase::Upper, "Uppercase"),
-                                        (schedule::TextCase::Lower, "Lowercase"),
-                                    ] {
-                                        if ui
-                                            .selectable_label(app_title.title.case.unwrap_or_default() == value, t(label))
-                                            .clicked()
-                                            && app_title.title.case != Some(value)
-                                        {
-                                            app_title.title.case = Some(value);
-                                            app_title_edited = true;
-                                        }
+                                if fields[i].formula.is_some() {
+                                    Grid::new("schedule-field-formula").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
+                                if let Some(formula) = fields[i].formula.clone() {
+                                    let l = ui.label(t("Formula"));
+                                    if let Some(typed) = self.field(ui, key, &format!("formula.{i}"), formula, l.id, "") {
+                                        fields[i].formula = Some(typed.trim().to_string());
+                                        change = Some(json!({"fields": fields}));
                                     }
-                                });
-                            c.response.labelled_by(l.id);
-                        });
-                        ui.add_space(4.0);
-                        // As Revit's Formatting tab: the schedule's fields at left; the picked field's heading, orientation,
-                        // alignment, own format, visibility, calculation, and what grouped rows that hold several values
-                        // say at right. Below, whether zero cells are empty, and the totals label when a totals row exists.
-                        if fields.is_empty() {
-                            ui.label(t("This schedule has no fields."));
-                        } else {
-                            let picked = d.scheduled.filter(|i| *i < fields.len()).unwrap_or(0);
-                            d.scheduled = Some(picked);
-                            ui.horizontal_top(|ui| {
-                                let list = ui
-                                    .vertical(|ui| {
-                                        ui.set_width(190.0);
-                                        ui.label(RichText::new(t("Fields:")).strong());
-                                        ScrollArea::vertical().id_salt("schedule-format-fields").max_height(280.0).show(ui, |ui| {
-                                            ui.set_width(180.0);
-                                            for (i, f) in fields.iter().enumerate() {
-                                                if ui.selectable_label(d.scheduled == Some(i), t(&f.name)).clicked() {
-                                                    d.scheduled = Some(i);
-                                                    d.format_open = false;
-                                                }
-                                            }
-                                        });
-                                    })
-                                    .response
-                                    .rect
-                                    .height();
-                                // A rule as tall as the list: a bare `ui.separator()` in a horizontal layout takes the whole
-                                // available height of the scrolling body, which stretched the dialog to the screen's height.
-                                let rule = ui.allocate_exact_size(vec2(13.0, list), Sense::hover()).0;
-                                ui.painter().vline(rule.center().x, rule.y_range(), Stroke::new(1.0, pal().border));
-                                ui.vertical(|ui| {
-                                    let i = picked;
-                                    let kind = kind_of(&fields, &fields[i].name);
-                                    let numeric = matches!(
-                                        kind,
-                                        schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
-                                    );
-                                    let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
-                                    let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
-                                    Grid::new("schedule-formatting-field")
-                                        .num_columns(2)
-                                        .spacing(vec2(12.0, 6.0))
-                                        .min_col_width(140.0)
-                                        .max_col_width(230.0)
-                                        .show(ui, |ui| {
+                                    ui.end_row();
+                                    if schedfields::of_row(ui, &mut fields[i]) {
+                                        change = Some(json!({"fields": fields}));
+                                    }
+                                    // What the formula's bare numbers count, and an older one put in the project's units.
+                                    ui.label("");
+                                    ui.horizontal(|ui| {
+                                        ui.weak(counted_in(fields[i].units));
+                                        if fields[i].units.is_none() && ui.button(t("Use Project Units")).clicked() {
+                                            fields[i].units = Some(schedule::reckon::FormulaUnits::of(&model));
+                                            change = Some(json!({"fields": fields}));
+                                        }
+                                    });
+                                    ui.end_row();
+                                }
+                                    });
+                                }
+                                // The column's heading and its cells can each use their own text type; the older
+                                // whole-column `text_type` is kept as a fallback for both.
+                                let legacy_tt = fields[i].text_type.clone();
+                                let heading_tt = fields[i].heading_text_type.clone().or_else(|| legacy_tt.clone());
+                                let cell_tt = fields[i].cell_text_type.clone().or_else(|| legacy_tt.clone());
+                                let half = ((SCHEDULE_COLUMN_PANEL - 14.0 - 16.0) / 2.0).floor();
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(half);
+                                        crate::schedwindow::section(ui, t("Heading"));
+Grid::new("schedule-field-heading").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
                                             let l = ui.label(t("Heading"));
-                                            let now = fields[i].heading.clone().unwrap_or_else(|| t(&fields[i].name).to_string());
+                                            let now = fields[i].heading.clone().unwrap_or_else(|| schedfields::named(&fields[i].name));
                                             if let Some(typed) = self.field(ui, key, &format!("format-heading.{i}"), now, l.id, "") {
                                                 let typed = typed.trim();
                                                 fields[i].heading =
@@ -9894,8 +9822,26 @@ impl BimApp {
                                                 change = Some(json!({"fields": fields}));
                                             }
                                             ui.end_row();
-
-                                            let l = ui.label(t("Heading orientation")).on_hover_text(t(
+                                            let l = ui.label(t("Alignment")).on_hover_text(t(msg!(
+                                                "Left, centre or right, and top, middle or bottom, for this column's heading. With none pressed it follows the schedule, whose setting is outlined.")));
+                                            let _ = l;
+                                            ui.horizontal(|ui| {
+                                                let look = &sc.appearance;
+                                                let cells = fields[i].alignment.or(look.cell.alignment).unwrap_or_default();
+                                                let own = look.heading.alignment.unwrap_or(cells);
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Heading alignment"), &ACROSS, fields[i].heading_alignment, own) {
+                                                    fields[i].heading_alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                                ui.add_space(6.0);
+                                                let own = look.heading.vertical_alignment.or(look.cell.vertical_alignment).or(look.vertical_alignment).unwrap_or_default();
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Heading vertical alignment"), &UPRIGHT, fields[i].heading_vertical_alignment, own) {
+                                                    fields[i].heading_vertical_alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                            });
+                                            ui.end_row();
+                                            let l = ui.label(t("Orientation")).on_hover_text(t(
                                                 "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance.",
                                             ));
                                             let current = match fields[i].heading_orientation {
@@ -9904,8 +9850,8 @@ impl BimApp {
                                                 Some(schedule::HeadingOrientation::Vertical) => "Vertical",
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-heading-orientation", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
+                                                .selected_text(if fields[i].heading_orientation.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.heading.orientation.or(sc.appearance.heading_orientation).unwrap_or_default() { schedule::HeadingOrientation::Horizontal => "Horizontal", schedule::HeadingOrientation::Vertical => "Vertical" })) })
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     for (value, label) in [
                                                         (None, "Use schedule setting"),
@@ -9922,50 +9868,16 @@ impl BimApp {
                                                 });
                                             c.response.labelled_by(l.id);
                                             ui.end_row();
-
-                                            let l = ui.label(t("Cell orientation")).on_hover_text(t(
-                                                "Vertical turns this column's cell text on its side. Use schedule setting follows the Cells orientation in Appearance.",
-                                            ));
-                                            let current = match fields[i].cell_orientation {
-                                                None => "Use schedule setting",
-                                                Some(schedule::HeadingOrientation::Horizontal) => "Horizontal",
-                                                Some(schedule::HeadingOrientation::Vertical) => "Vertical",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-cell-orientation", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::HeadingOrientation::Horizontal), "Horizontal"),
-                                                        (Some(schedule::HeadingOrientation::Vertical), "Vertical"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].cell_orientation == value, t(label)).clicked()
-                                                            && fields[i].cell_orientation != value
-                                                        {
-                                                            fields[i].cell_orientation = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
-                                            ui.end_row();
-
-                                            // The column's heading and its cells can each use their own text type; the older
-                                            // whole-column `text_type` is kept as a fallback for both.
-                                            let legacy_tt = fields[i].text_type.clone();
-                                            let heading_tt = fields[i].heading_text_type.clone().or_else(|| legacy_tt.clone());
-                                            let cell_tt = fields[i].cell_text_type.clone().or_else(|| legacy_tt.clone());
-
-                                            let l = ui.label(t("Heading Text Type")).on_hover_text(t(
+                                            let l = ui.label(t("Text Type")).on_hover_text(t(
                                                 "The text type this column's heading alone is lettered in. Use schedule text type follows the Heading zone Text Type in Appearance, then the schedule's Default Text Type.",
                                             ));
-                                            let current = heading_tt
-                                                .as_deref()
-                                                .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
+                                            let current = heading_tt.as_deref().map_or_else(
+                                                || of_schedule(sc.appearance.heading.text_type.as_deref().or(sc.text_type.as_deref()).map_or_else(|| t("Built-in lettering"), |n| t(n))),
+                                                |n| t(n).to_string(),
+                                            );
                                             let c = ComboBox::from_id_salt(("schedule-field-heading-text-type", i))
                                                 .selected_text(current)
-                                                .width(180.0)
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     if ui
                                                         .selectable_label(heading_tt.is_none(), t("Use schedule text type"))
@@ -9996,16 +9908,99 @@ impl BimApp {
                                                 });
                                             c.response.labelled_by(l.id);
                                             ui.end_row();
-
-                                            let l = ui.label(t("Cells Text Type")).on_hover_text(t(
+                                            let l = ui.label(t("Case")).on_hover_text(t(
+                                                "Letters this column's heading as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Heading > Case in Appearance.",
+                                            ));
+                                            let current = match fields[i].heading_case {
+                                                None => "Use schedule setting",
+                                                Some(schedule::TextCase::AsTyped) => "As typed",
+                                                Some(schedule::TextCase::Upper) => "Uppercase",
+                                                Some(schedule::TextCase::Lower) => "Lowercase",
+                                            };
+                                            let c = ComboBox::from_id_salt(("schedule-field-heading-case", i))
+                                                .selected_text(if fields[i].heading_case.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.heading.case.or(sc.appearance.heading_case).unwrap_or_default() { schedule::TextCase::AsTyped => "As typed", schedule::TextCase::Upper => "Uppercase", schedule::TextCase::Lower => "Lowercase" })) })
+                                                .width(176.0)
+                                                .show_ui(ui, |ui| {
+                                                    for (value, label) in [
+                                                        (None, "Use schedule setting"),
+                                                        (Some(schedule::TextCase::AsTyped), "As typed"),
+                                                        (Some(schedule::TextCase::Upper), "Uppercase"),
+                                                        (Some(schedule::TextCase::Lower), "Lowercase"),
+                                                    ] {
+                                                        if ui
+                                                            .selectable_label(fields[i].heading_case == value, t(label))
+                                                            .clicked()
+                                                            && fields[i].heading_case != value
+                                                        {
+                                                            fields[i].heading_case = value;
+                                                            change = Some(json!({"fields": fields}));
+                                                        }
+                                                    }
+                                                });
+                                            c.response.labelled_by(l.id);
+                                            ui.end_row();
+});
+                                    });
+                                    ui.add_space(8.0);
+                                    ui.vertical(|ui| {
+                                        ui.set_width(half);
+                                        crate::schedwindow::section(ui, t(msg!("Cells")));
+Grid::new("schedule-field-cells").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
+                                            let l = ui.label(t("Alignment")).on_hover_text(t(msg!(
+                                                "Left, centre or right, and top, middle or bottom, for this column's cells. With none pressed it follows the schedule, whose setting is outlined.")));
+                                            let _ = l;
+                                            ui.horizontal(|ui| {
+                                                let look = &sc.appearance;
+                                                let own = look.cell.alignment.unwrap_or_default();
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Alignment"), &ACROSS, fields[i].alignment, own) {
+                                                    fields[i].alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                                ui.add_space(6.0);
+                                                let own = look.cell.vertical_alignment.or(look.vertical_alignment).unwrap_or_default();
+                                                if let Some(v) = crate::schedwindow::choices(ui, t("Vertical alignment"), &UPRIGHT, fields[i].vertical_alignment, own) {
+                                                    fields[i].vertical_alignment = v;
+                                                    change = Some(json!({"fields": fields}));
+                                                }
+                                            });
+                                            ui.end_row();
+                                            let l = ui.label(t("Orientation")).on_hover_text(t(
+                                                "Vertical turns this column's cell text on its side. Use schedule setting follows the Cells orientation in Appearance.",
+                                            ));
+                                            let current = match fields[i].cell_orientation {
+                                                None => "Use schedule setting",
+                                                Some(schedule::HeadingOrientation::Horizontal) => "Horizontal",
+                                                Some(schedule::HeadingOrientation::Vertical) => "Vertical",
+                                            };
+                                            let c = ComboBox::from_id_salt(("schedule-cell-orientation", i))
+                                                .selected_text(if fields[i].cell_orientation.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.cell.orientation.unwrap_or_default() { schedule::HeadingOrientation::Horizontal => "Horizontal", schedule::HeadingOrientation::Vertical => "Vertical" })) })
+                                                .width(176.0)
+                                                .show_ui(ui, |ui| {
+                                                    for (value, label) in [
+                                                        (None, "Use schedule setting"),
+                                                        (Some(schedule::HeadingOrientation::Horizontal), "Horizontal"),
+                                                        (Some(schedule::HeadingOrientation::Vertical), "Vertical"),
+                                                    ] {
+                                                        if ui.selectable_label(fields[i].cell_orientation == value, t(label)).clicked()
+                                                            && fields[i].cell_orientation != value
+                                                        {
+                                                            fields[i].cell_orientation = value;
+                                                            change = Some(json!({"fields": fields}));
+                                                        }
+                                                    }
+                                                });
+                                            c.response.labelled_by(l.id);
+                                            ui.end_row();
+                                            let l = ui.label(t("Text Type")).on_hover_text(t(
                                                 "The text type this column's cells and totals alone are lettered in. Use schedule text type follows the Cells zone Text Type in Appearance, then the schedule's Default Text Type.",
                                             ));
-                                            let current = cell_tt
-                                                .as_deref()
-                                                .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
+                                            let current = cell_tt.as_deref().map_or_else(
+                                                || of_schedule(sc.appearance.cell.text_type.as_deref().or(sc.text_type.as_deref()).map_or_else(|| t("Built-in lettering"), |n| t(n))),
+                                                |n| t(n).to_string(),
+                                            );
                                             let c = ComboBox::from_id_salt(("schedule-field-cell-text-type", i))
                                                 .selected_text(current)
-                                                .width(180.0)
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     if ui
                                                         .selectable_label(cell_tt.is_none(), t("Use schedule text type"))
@@ -10036,40 +10031,7 @@ impl BimApp {
                                                 });
                                             c.response.labelled_by(l.id);
                                             ui.end_row();
-
-                                            let l = ui.label(t("Heading case")).on_hover_text(t(
-                                                "Letters this column's heading as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Heading > Case in Appearance.",
-                                            ));
-                                            let current = match fields[i].heading_case {
-                                                None => "Use schedule setting",
-                                                Some(schedule::TextCase::AsTyped) => "As typed",
-                                                Some(schedule::TextCase::Upper) => "Uppercase",
-                                                Some(schedule::TextCase::Lower) => "Lowercase",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-field-heading-case", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::TextCase::AsTyped), "As typed"),
-                                                        (Some(schedule::TextCase::Upper), "Uppercase"),
-                                                        (Some(schedule::TextCase::Lower), "Lowercase"),
-                                                    ] {
-                                                        if ui
-                                                            .selectable_label(fields[i].heading_case == value, t(label))
-                                                            .clicked()
-                                                            && fields[i].heading_case != value
-                                                        {
-                                                            fields[i].heading_case = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
-                                            ui.end_row();
-
-                                            let l = ui.label(t("Cells case")).on_hover_text(t(
+                                            let l = ui.label(t("Case")).on_hover_text(t(
                                                 "Letters this column's cells as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Cells > Case in Appearance.",
                                             ));
                                             let current = match fields[i].cell_case {
@@ -10079,8 +10041,8 @@ impl BimApp {
                                                 Some(schedule::TextCase::Lower) => "Lowercase",
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-field-cell-case", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
+                                                .selected_text(if fields[i].cell_case.is_some() { t(current).to_string() } else { of_schedule(t(match sc.appearance.cell.case.unwrap_or_default() { schedule::TextCase::AsTyped => "As typed", schedule::TextCase::Upper => "Uppercase", schedule::TextCase::Lower => "Lowercase" })) })
+                                                .width(176.0)
                                                 .show_ui(ui, |ui| {
                                                     for (value, label) in [
                                                         (None, "Use schedule setting"),
@@ -10098,133 +10060,36 @@ impl BimApp {
                                                 });
                                             c.response.labelled_by(l.id);
                                             ui.end_row();
-
-                                            let l = ui.label(t("Alignment")).on_hover_text(t(
-                                                "Left, centre or right for this column's cells. Use schedule setting follows the Cells alignment in Appearance.",
+                                            let l = ui.label(t("Prefix")).on_hover_text(t(
+                                                "Text put before each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included.",
                                             ));
-                                            let current = match fields[i].alignment {
-                                                None => "Use schedule setting",
-                                                Some(schedule::Alignment::Left) => "Left",
-                                                Some(schedule::Alignment::Center) => "Center",
-                                                Some(schedule::Alignment::Right) => "Right",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-alignment", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::Alignment::Left), "Left"),
-                                                        (Some(schedule::Alignment::Center), "Center"),
-                                                        (Some(schedule::Alignment::Right), "Right"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].alignment == value, t(label)).clicked()
-                                                            && fields[i].alignment != value
-                                                        {
-                                                            fields[i].alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
+                                            let current = fields[i].prefix.clone().unwrap_or_default();
+                                            if let Some(typed) = self.field(ui, key, &format!("field-prefix.{i}"), current, l.id, "") {
+                                                fields[i].prefix = (!typed.is_empty()).then_some(typed);
+                                                change = Some(json!({"fields": fields}));
+                                            }
                                             ui.end_row();
 
-                                            let l = ui.label(t("Vertical alignment")).on_hover_text(t(
-                                                "Top, middle or bottom placement of this column's cell text. Use schedule setting follows the Cells vertical alignment in Appearance.",
+                                            let l = ui.label(t("Suffix")).on_hover_text(t(
+                                                "Text put after each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included.",
                                             ));
-                                            let current = match fields[i].vertical_alignment {
-                                                None => "Use schedule setting",
-                                                Some(schedule::VerticalAlignment::Top) => "Top",
-                                                Some(schedule::VerticalAlignment::Middle) => "Middle",
-                                                Some(schedule::VerticalAlignment::Bottom) => "Bottom",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-vertical-align", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::VerticalAlignment::Top), "Top"),
-                                                        (Some(schedule::VerticalAlignment::Middle), "Middle"),
-                                                        (Some(schedule::VerticalAlignment::Bottom), "Bottom"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].vertical_alignment == value, t(label)).clicked()
-                                                            && fields[i].vertical_alignment != value
-                                                        {
-                                                            fields[i].vertical_alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
+                                            let current = fields[i].suffix.clone().unwrap_or_default();
+                                            if let Some(typed) = self.field(ui, key, &format!("field-suffix.{i}"), current, l.id, "") {
+                                                fields[i].suffix = (!typed.is_empty()).then_some(typed);
+                                                change = Some(json!({"fields": fields}));
+                                            }
                                             ui.end_row();
-
-                                            let l = ui.label(t("Heading alignment"));
-                                            let current = match fields[i].heading_alignment {
-                                                None => "Same as cells",
-                                                Some(schedule::Alignment::Left) => "Left",
-                                                Some(schedule::Alignment::Center) => "Center",
-                                                Some(schedule::Alignment::Right) => "Right",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-heading-alignment", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Same as cells"),
-                                                        (Some(schedule::Alignment::Left), "Left"),
-                                                        (Some(schedule::Alignment::Center), "Center"),
-                                                        (Some(schedule::Alignment::Right), "Right"),
-                                                    ] {
-                                                        if ui.selectable_label(fields[i].heading_alignment == value, t(label)).clicked()
-                                                            && fields[i].heading_alignment != value
-                                                        {
-                                                            fields[i].heading_alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
-                                            ui.end_row();
-
-                                            let l = ui.label(t("Heading vertical alignment")).on_hover_text(t(
-                                                "Top, middle or bottom placement of this column's heading. Use schedule setting follows Heading, then Cells, vertical alignment in Appearance.",
-                                            ));
-                                            let current = match fields[i].heading_vertical_alignment {
-                                                None => "Use schedule setting",
-                                                Some(schedule::VerticalAlignment::Top) => "Top",
-                                                Some(schedule::VerticalAlignment::Middle) => "Middle",
-                                                Some(schedule::VerticalAlignment::Bottom) => "Bottom",
-                                            };
-                                            let c = ComboBox::from_id_salt(("schedule-heading-vertical-align", i))
-                                                .selected_text(t(current))
-                                                .width(180.0)
-                                                .show_ui(ui, |ui| {
-                                                    for (value, label) in [
-                                                        (None, "Use schedule setting"),
-                                                        (Some(schedule::VerticalAlignment::Top), "Top"),
-                                                        (Some(schedule::VerticalAlignment::Middle), "Middle"),
-                                                        (Some(schedule::VerticalAlignment::Bottom), "Bottom"),
-                                                    ] {
-                                                        if ui
-                                                            .selectable_label(
-                                                                fields[i].heading_vertical_alignment == value,
-                                                                t(label),
-                                                            )
-                                                            .clicked()
-                                                            && fields[i].heading_vertical_alignment != value
-                                                        {
-                                                            fields[i].heading_vertical_alignment = value;
-                                                            change = Some(json!({"fields": fields}));
-                                                        }
-                                                    }
-                                                });
-                                            c.response.labelled_by(l.id);
-                                            ui.end_row();
-
-                                            let l = ui.label(t("Column width (mm)"));
+});
+                                    });
+                                });
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(half);
+                                        crate::schedwindow::section(ui, t(msg!("Column")));
+Grid::new("schedule-field-column").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
+                                            let l = ui.label(t(msg!("Column width")));
                                             if let Some(width) =
-                                                opt_number(self, ui, key, &format!("format-width.{i}"), fields[i].width_mm, l.id, "auto")
+                                                opt_paper(self, ui, key, &format!("format-width.{i}"), fields[i].width_mm, l.id, "auto", model.units)
                                             {
                                                 fields[i].width_mm = width;
                                                 change = Some(json!({"fields": fields}));
@@ -10280,44 +10145,27 @@ impl BimApp {
                                                 change = Some(json!({"fields": fields}));
                                             }
                                             ui.end_row();
-
+});
+                                    });
+                                    ui.add_space(8.0);
+                                    ui.vertical(|ui| {
+                                        ui.set_width(half);
+                                        crate::schedwindow::section(ui, t(msg!("Values")));
+Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_col_width(96.0).show(ui, |ui| {
                                             let l = ui
                                                 .label(t("Calculation"))
                                                 .on_hover_text(t(
                                                     "No calculation shows each row's value. Calculate totals sums this numeric field over each group and in the totals row. Calculate middle shows the arithmetic mean (average) there instead.",
                                                 ));
-                                            let selected = if fields[i].total {
-                                                "Calculate totals"
-                                            } else if fields[i].middle {
-                                                "Calculate middle"
-                                            } else {
-                                                "No calculation"
-                                            };
                                             ui.add_enabled_ui(numeric, |ui| {
-                                                let c = ComboBox::from_id_salt(("schedule-calculation", i))
-                                                    .selected_text(t(selected))
-                                                    .width(180.0)
-                                                    .show_ui(ui, |ui| {
-                                                        for (mode, label) in [
-                                                            (0, "No calculation"),
-                                                            (1, "Calculate totals"),
-                                                            (2, "Calculate middle"),
-                                                        ] {
-                                                            let chosen = match mode {
-                                                                0 => !fields[i].total && !fields[i].middle,
-                                                                1 => fields[i].total,
-                                                                _ => fields[i].middle,
-                                                            };
-                                                            if ui.selectable_label(chosen, t(label)).clicked() && !chosen {
-                                                                fields[i].total = mode == 1;
-                                                                fields[i].middle = mode == 2;
-                                                                change = Some(json!({"fields": fields}));
-                                                            }
-                                                        }
-                                                    });
-                                                c.response.labelled_by(l.id);
+                                                if schedfields::calculation(ui, i, &mut fields[i], l.id) {
+                                                    change = Some(json!({"fields": fields}));
+                                                }
                                             });
                                             ui.end_row();
+                                            if schedfields::shown_as(ui, i, &mut fields[i], kind) {
+                                                change = Some(json!({"fields": fields}));
+                                            }
 
                                             let l = ui.label(t("Multiple values indication")).on_hover_text(t(
                                                 "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element.",
@@ -10334,7 +10182,7 @@ impl BimApp {
                                             };
                                             let c = ComboBox::from_id_salt(("schedule-varies", i))
                                                 .selected_text(t(mode_label))
-                                                .width(180.0)
+                                                .width(150.0)
                                                 .show_ui(ui, |ui| {
                                                     for (m, label) in [
                                                         (0, "Use project settings"),
@@ -10368,37 +10216,6 @@ impl BimApp {
                                                 ui.end_row();
                                             }
 
-                                            if !sc.grouped {
-                                                ui.label("");
-                                                ui.label(
-                                                    RichText::new(t(
-                                                        "Shown only in grouped schedules where the group's values differ (turn off Itemize every instance in Sorting/Grouping).",
-                                                    ))
-                                                    .weak(),
-                                                );
-                                                ui.end_row();
-                                            }
-
-                                            let l = ui.label(t("Prefix")).on_hover_text(t(
-                                                "Text put before each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included.",
-                                            ));
-                                            let current = fields[i].prefix.clone().unwrap_or_default();
-                                            if let Some(typed) = self.field(ui, key, &format!("field-prefix.{i}"), current, l.id, "") {
-                                                fields[i].prefix = (!typed.is_empty()).then_some(typed);
-                                                change = Some(json!({"fields": fields}));
-                                            }
-                                            ui.end_row();
-
-                                            let l = ui.label(t("Suffix")).on_hover_text(t(
-                                                "Text put after each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included.",
-                                            ));
-                                            let current = fields[i].suffix.clone().unwrap_or_default();
-                                            if let Some(typed) = self.field(ui, key, &format!("field-suffix.{i}"), current, l.id, "") {
-                                                fields[i].suffix = (!typed.is_empty()).then_some(typed);
-                                                change = Some(json!({"fields": fields}));
-                                            }
-                                            ui.end_row();
-
                                             ui.label("");
                                             ui.add_enabled_ui(numeric, |ui| {
                                                 if ui.button(t("Field formatting…")).clicked() {
@@ -10406,7 +10223,9 @@ impl BimApp {
                                                 }
                                             });
                                             ui.end_row();
-                                        });
+});
+                                    });
+                                });
                                     if d.format_open {
                                         ui.add_space(4.0);
                                         Frame::new()
@@ -10428,79 +10247,12 @@ impl BimApp {
                                                 }
                                             });
                                     }
-                                });
-                            });
-                            ui.add_space(6.0);
-                            ui.separator();
-                            let picked = d.scheduled.filter(|i| *i < fields.len()).unwrap_or(0);
-                            ui.horizontal(|ui| {
-                                if ui.button(t("Copy formatting to all fields")).clicked() {
-                                    let src = fields[picked].clone();
-                                    let numeric_of = |f: &Field| {
-                                        matches!(
-                                            kind_of(&fields, &f.name),
-                                            schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
-                                        )
-                                    };
-                                    let numeric: Vec<bool> = fields.iter().map(numeric_of).collect();
-                                    let src_numeric = numeric.get(picked).copied().unwrap_or(false);
-                                    for (j, f) in fields.iter_mut().enumerate() {
-                                        if j == picked {
-                                            continue;
-                                        }
-                                        f.alignment = src.alignment;
-                                        f.heading_alignment = src.heading_alignment;
-                                        f.heading_orientation = src.heading_orientation;
-                                        f.cell_orientation = src.cell_orientation;
-                                        f.vertical_alignment = src.vertical_alignment;
-                                        f.heading_vertical_alignment = src.heading_vertical_alignment;
-                                        f.width_mm = src.width_mm;
-                                        f.text_type = src.text_type.clone();
-                                        f.heading_text_type = src.heading_text_type.clone();
-                                        f.cell_text_type = src.cell_text_type.clone();
-                                        f.heading_case = src.heading_case;
-                                        f.cell_case = src.cell_case;
-                                        f.border_line_style = src.border_line_style.clone();
-                                        f.heading_border_line_style = src.heading_border_line_style.clone();
-                                        f.cell_border_line_style = src.cell_border_line_style.clone();
-                                        f.border_pen = src.border_pen;
-                                        f.border_weight_mm = src.border_weight_mm;
-                                        f.prefix = src.prefix.clone();
-                                        f.suffix = src.suffix.clone();
-                                        if src_numeric && numeric.get(j).copied().unwrap_or(false) {
-                                            f.format = src.format.clone();
-                                            f.total_format = src.total_format.clone();
-                                        }
-                                    }
-                                    change = Some(json!({"fields": fields}));
-                                }
-                                if ui
-                                    .button(t("Reset field"))
-                                    .on_hover_text(t(
-                                        "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept.",
-                                    ))
-                                    .clicked()
+                                crate::schedwindow::section(ui, &tf("Conditional formats for {}", &[&fields[picked].name]));
                                 {
-                                    let old = fields[picked].clone();
-                                    fields[picked] = Field { name: old.name.clone(), formula: old.formula, kind: old.kind, ..Field::default() };
-                                    let mut rules = sc.conditional.clone();
-                                    rules.retain(|r| r.field != old.name);
-                                    let mut payload = serde_json::Map::new();
-                                    payload.insert("fields".into(), json!(fields));
-                                    payload.insert("conditional".into(), json!(rules));
-                                    change = Some(Value::Object(payload));
-                                    d.format_open = false;
-                                }
-                            });
-                            if ui.button(t("Conditional Formatting…")).clicked() {
-                                d.conditional_open = !d.conditional_open;
-                            }
-                            if d.conditional_open {
                                 let picked_name = fields[picked].name.clone();
                                 let kind = kind_of(&fields, &picked_name);
                                 let mut rules = sc.conditional.clone();
                                 let mut edited = false;
-                                ui.label(RichText::new(tf("Conditional formats for {}", &[&picked_name])).strong());
                                 let mut gone = None;
                                 for (ri, r) in rules.iter_mut().enumerate() {
                                     if r.field != picked_name {
@@ -10514,7 +10266,9 @@ impl BimApp {
                                             |ui| {
                                                 for (op, label) in ops(kind) {
                                                     if ui.selectable_label(r.op == op, t(label)).clicked() && r.op != op {
-                                                        r.op = op;
+                                                        let mut f = Filter { op, ..as_filter(r) };
+                                                        schedfields::fit(&mut f, kind);
+                                                        (r.op, r.value, r.to) = (op, f.value, f.to);
                                                         edited = true;
                                                     }
                                                 }
@@ -10522,12 +10276,21 @@ impl BimApp {
                                         );
                                         c.response.labelled_by(l.id);
                                         let l = ui.label(t("Value"));
+                                        let several = matches!(r.op, Op::Between | Op::NotBetween | Op::OneOf | Op::NotOneOf);
+                                        if several {
+                                            let mut f = as_filter(r);
+                                            if self.filter_list(ui, key, 1000 + ri, &mut f, kind, units, l.id) {
+                                                r.value = f.value;
+                                                edited = true;
+                                            }
+                                        }
                                         let current = match &r.value {
                                             Value::Null => String::new(),
                                             Value::String(s) => s.clone(),
                                             v => v.to_string(),
                                         };
-                                        if let Some(typed) = self.field(ui, key, &format!("cond-value.{ri}"), current, l.id, "")
+                                        if !several
+                                            && let Some(typed) = self.field(ui, key, &format!("cond-value.{ri}"), current, l.id, "")
                                             && let Ok(v) = filter_value(kind, &typed, units)
                                         {
                                             r.value = v;
@@ -10548,7 +10311,10 @@ impl BimApp {
                                         if ui.checkbox(&mut r.bold, t("Bold")).changed() {
                                             edited = true;
                                         }
-                                        if ui.button(t("Remove")).clicked() {
+                                        if ui.checkbox(&mut r.row, t(msg!("Whole row"))).changed() {
+                                            edited = true;
+                                        }
+                                        if crate::schedwindow::cross(ui, t("Remove")).clicked() {
                                             gone = Some(ri);
                                         }
                                     });
@@ -10562,76 +10328,181 @@ impl BimApp {
                                         field: picked_name.clone(),
                                         op: Op::Greater,
                                         value: json!(0),
-                                        text_color: None,
                                         background: Some([255, 235, 150]),
-                                        bold: false,
+                                        ..Default::default()
                                     });
                                     edited = true;
                                 }
                                 if edited {
                                     change = Some(json!({"conditional": rules}));
                                 }
-                            }
-                        }
-                        // Whether zero cells are left empty; the totals row's label and own format live in Appearance → Totals.
-                        Grid::new("schedule-formatting")
-                            .num_columns(2)
-                            .spacing(vec2(12.0, 6.0))
-                            .min_col_width(150.0)
-                            .max_col_width(230.0)
-                            .show(ui, |ui| {
-                            ui.label("");
-                            let mut suppress = sc.suppress_zero;
-                            if ui
-                                .checkbox(&mut suppress, t("Suppress zero"))
-                                .on_hover_text(t(
-                                    "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty.",
-                                ))
-                                .changed()
-                            {
-                                change = Some(json!({"suppress_zero": suppress}));
-                            }
-                            ui.end_row();
-                        });
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(t("Cells whose value is 0 are left empty.")).weak(),
-                        );
-                        if app_title_edited {
-                            match change.as_mut().and_then(Value::as_object_mut) {
-                                Some(obj) => {
-                                    obj.insert("appearance".into(), json!(app_title));
                                 }
-                                None => change = Some(json!({"appearance": app_title})),
-                            }
+                            });
+                            });
+                        });
+                        if drop {
+                            d.calculated = None;
+                        }
+                        if add && let Some((name, kind, formula)) = d.calculated.clone() {
+                            let mut with = fields.clone();
+                            with.push(Field {
+                                name: name.trim().to_string(),
+                                formula: Some(formula.trim().to_string()),
+                                kind: Some(kind),
+                                ..Field::default()
+                            });
+                            change = Some(json!({"fields": with}));
                         }
                     }
-                    _ => {
-                        // Appearance's sub-tabs: Styles (text zones and named styles), Table (sizes only) and Lines (the
-                        // table's rules and the title's border lines).
-                        ui.horizontal(|ui| {
-                            for (tab, label) in [(0, "Styles"), (1, "Table"), (2, "Lines")] {
-                                if ui.selectable_label(d.appearance_tab == tab, t(label)).clicked() {
-                                    d.appearance_tab = tab;
-                                }
+                    1 => {
+                        crate::schedwindow::section(ui, t(msg!("Filters")));
+                        let mut filters: Vec<Filter> = sc.filters.clone();
+                        let mut matching = sc.matching;
+                        if self.filter_rows(ui, key, &mut filters, Some(&mut matching), &names, &|n| kind_of(&fields, n), units) {
+                            change = Some(json!({"filters": filters, "match": matching}));
+                        }
+                        crate::schedwindow::section(ui, t(msg!("What it lists")));
+                        if let Some(v) = crate::schedscope::scope(ui, &model, &sc) {
+                            change = Some(v);
+                        }
+                        if let Some(v) = self.listed_alone(ui, &sc) {
+                            change = Some(v);
+                        }
+                        if schedule::shows_in_plans(&cat)
+                            && let Some(v) = visible_in(ui, key, &model, &cat, sc.visible_in.as_ref())
+                        {
+                            change = Some(json!({"visible_in": v}));
+                        }
+                    }
+                    2 => {
+                        let mut sort: Vec<Sort> = sc.sort.clone();
+                        let mut edited = false;
+                        crate::schedwindow::section(ui, t(msg!("Sort and group")));
+                        {
+                            // A sort is two lines: what it sorts by, which way and what its groups say; then the rarer choices.
+                            let mut gone = None;
+                            for (i, s) in sort.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    let caption = ui.add_sized(vec2(64.0, ui.spacing().interact_size.y), egui::Label::new(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") })));
+                                    let c = ComboBox::from_id_salt(("sort-field", i)).selected_text(schedfields::named(&s.field)).width(170.0).show_ui(
+                                        ui,
+                                        |ui| {
+                                        for n in &names {
+                                            if ui.selectable_label(*n == s.field, schedfields::named(n)).clicked() && *n != s.field {
+                                                s.field = n.clone();
+                                                edited = true;
+                                            }
+                                        }
+                                        },
+                                    );
+                                c.response.labelled_by(caption.id);
+                                let now = if s.descending { msg!("Descending") } else { msg!("Ascending") };
+                                let c = ComboBox::from_id_salt(("sort-way", i)).selected_text(t(now)).width(120.0).show_ui(ui, |ui| {
+                                    for (down, label) in [(false, "Ascending"), (true, "Descending")] {
+                                        if ui.selectable_label(s.descending == down, t(label)).clicked() && s.descending != down {
+                                            s.descending = down;
+                                            edited = true;
+                                        }
+                                    }
+                                });
+                                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
+                                    ui.add_space(8.0);
+                                    let tip = msg!("A line over the rows that share this value, which says it.");
+                                    edited |= ui.checkbox(&mut s.header, t(msg!("Header"))).on_hover_text(t(tip)).changed();
+                                    let tip = msg!("A line under them with their totals, of the fields that are totalled.");
+                                    edited |= ui.checkbox(&mut s.footer, t(msg!("Footer"))).on_hover_text(t(tip)).changed();
+                                    ui.add_enabled_ui(s.header || s.footer, |ui| {
+                                        let tip = msg!("How many elements the group has, after its name.");
+                                        edited |= ui.checkbox(&mut s.count, t(msg!("Show count"))).on_hover_text(t(tip)).changed();
+                                    });
+                                    s.count &= s.header || s.footer;
+                                    ui.add_space(8.0);
+                                    if crate::schedwindow::cross(ui, t("Remove")).clicked() {
+                                        gone = Some(i);
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.add_space(64.0 + ui.spacing().item_spacing.x);
+                                    edited |= self.sort_more(ui, key, i, s);
+                                });
+                                ui.add_space(6.0);
+                            }
+                            if let Some(i) = gone {
+                                sort.remove(i);
+                                edited = true;
+                            }
+                        }
+                        if ui.button(t("Add Sort")).clicked()
+                            && let Some(first) = fields.first()
+                        {
+                            sort.push(Sort { field: first.name.clone(), ..Sort::default() });
+                            edited = true;
+                        }
+                        if edited {
+                            change = Some(json!({"sort": sort}));
+                        }
+                        crate::schedwindow::section(ui, t(msg!("Rows and totals")));
+                        ui.horizontal_wrapped(|ui| {
+                        let mut every = !sc.grouped;
+                        if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
+                            change = Some(json!({"grouped": !every}));
+                        }
+                        let mut grand = !sc.no_grand_total;
+                        let r = ui.checkbox(&mut grand, t(msg!("Grand totals")));
+                        if r.on_hover_text(t(msg!("The totals of every row, at the end. Fields are totalled in Fields, by their Calculation."))).changed() {
+                            change = Some(json!({"grand_total": grand}));
+                        }
+                        ui.add_enabled_ui(!sc.no_grand_total, |ui| {
+                            let mut count = sc.grand_count;
+                            let r = ui.checkbox(&mut count, t(msg!("Grand total says how many")));
+                            if r.on_hover_text(t(msg!("How many elements the schedule lists, after the word for the total."))).changed() {
+                                change = Some(json!({"grand_count": count}));
                             }
                         });
-                        ui.separator();
+                        let mut shown = sc.calculate == schedule::Calculate::Shown;
+                        let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
+                        if r.on_hover_text(t("Totals and formulas take each number as its column shows it, so they can be checked by hand.")).changed() {
+                            change = Some(json!({"calculate": if shown { "shown" } else { "exact" }}));
+                        }
+                        if sc.category() == "window" {
+                            let mut units = sc.by_unit;
+                            if ui.checkbox(&mut units, t("One Row for Joined Windows")).on_hover_text(t("Windows joined into one are one row")).changed() {
+                                change = Some(json!({"by_unit": units}));
+                            }
+                        }
+                        });
+                    }
+                    _ => {
                         let mut app = sc.appearance.clone();
                         let mut app_edited = false;
                         let mut apply_style: Option<String> = None;
                         let mut save_style: Option<String> = None;
+                        let mut titles_change: Option<Value> = None;
                         let mut text_type_change: Option<Value> = None;
                         let mut border_line_style_change: Option<Option<String>> = None;
                         let mut border_width_change: Option<Option<f64>> = None;
                         let mut reset_tab: Option<usize> = None;
+                        let mut reset_zone: Option<usize> = None;
                         let mut totals_fields_changed = false;
                         let mut total_label_change: Option<Option<String>> = None;
+                        // One piece of the page: 0 the named styles and the title's lines, 1 the lettering of each zone,
+                        // 2 the table's sizes, 3 its lines. Each but the first ends with the button that resets it.
+                        let mut piece = |ui: &mut Ui, piece: usize| {
+                            d.appearance_tab = piece.saturating_sub(1);
+                            ui.push_id(("schedule-appearance-part", piece), |ui| {
                         match d.appearance_tab {
                             0 => {
+                                if piece == 0 {
                                 ui.horizontal(|ui| {
+                                    // The style it follows is the one picked, until another is.
+                                    if d.style_pick.is_empty()
+                                        && let Some(followed) = &sc.style
+                                    {
+                                        d.style_pick = followed.clone();
+                                    }
                                     let current = if d.style_pick.is_empty() { t("(none)").to_string() } else { d.style_pick.clone() };
-                                    ComboBox::from_id_salt("schedule-style-pick").selected_text(current).width(170.0).show_ui(
+                                    let l = ui.label(t(msg!("Style")));
+                                    let picker = ComboBox::from_id_salt("schedule-style-pick").selected_text(current).width(170.0).show_ui(
                                         ui,
                                         |ui| {
                                             for name in model.schedule_styles.keys() {
@@ -10639,22 +10510,30 @@ impl BimApp {
                                             }
                                         },
                                     );
+                                    picker.response.labelled_by(l.id);
                                     if ui.add_enabled(!d.style_pick.is_empty(), Button::new(t("Apply style"))).clicked() {
                                         apply_style = Some(d.style_pick.clone());
                                     }
+                                    self.schedule_styles(ui, &model, made, &sc, &mut d.style_pick);
                                     let l = ui.label(t("Save as"));
                                     ui.add(TextEdit::singleline(&mut d.style_name).desired_width(140.0)).labelled_by(l.id);
                                     if ui.add_enabled(!d.style_name.trim().is_empty(), Button::new(t("Save style"))).clicked() {
                                         save_style = Some(d.style_name.trim().to_string());
                                     }
                                 });
-                                ui.add_space(4.0);
+                                if let Some(lines) = crate::schedstyle::lines(ui, &sc) {
+                                    titles_change = Some(lines);
+                                }
+                                if let Some(layout) = crate::schedstyle::layout(ui, &sc) {
+                                    titles_change = Some(layout);
+                                }
+                                } else {
                                 ui.horizontal(|ui| {
                                     let default_label = t("Built-in lettering");
                                     let current =
                                         sc.text_type.as_deref().map_or_else(|| default_label.to_string(), |n| t(n).to_string());
                                     let l = ui.label(t("Default Text Type")).on_hover_text(t(
-                                        "The text type every column is lettered in unless the field sets its own Text Type in Formatting.",
+                                        "The text type every column is lettered in unless the field sets its own Text Type in Fields.",
                                     ));
                                     let c = ComboBox::from_id_salt("schedule-default-text-type")
                                         .selected_text(current)
@@ -10678,204 +10557,114 @@ impl BimApp {
                                     c.response.labelled_by(l.id);
                                 });
                                 ui.add_space(6.0);
-                                ui.horizontal(|ui| {
-                                    for (z, label) in [(0, "Title"), (1, "Heading"), (2, "Cells"), (3, "Totals")] {
-                                        if ui.selectable_label(d.zone == z, t(label)).clicked() {
-                                            d.zone = z;
+                                // Every zone at once, a row each: none is behind a tab.
+                                Grid::new("schedule-zones").num_columns(8).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                                    ui.label("");
+                                    for (head, tip) in [
+                                        ("Orientation", "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."),
+                                        ("Alignment", ""),
+                                        ("Vertical alignment", ""),
+                                        ("Text Type", "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour."),
+                                        ("Case", "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering."),
+                                        ("Background", ""),
+                                    ] {
+                                        let l = ui.label(RichText::new(t(head)).weak());
+                                        if !tip.is_empty() {
+                                            l.on_hover_text(t(tip));
                                         }
                                     }
-                                });
-                                let zone = schedule_zone(d.zone);
-                                if zone == schedule::Zone::Total {
-                                    ui.label(
-                                        RichText::new(t(
-                                            "The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals.",
-                                        ))
-                                        .weak(),
-                                    );
-                                }
-                                let legacy_orientation =
-                                    if zone == schedule::Zone::Heading { app.heading_orientation } else { None };
-                                let legacy_title_alignment =
-                                    if zone == schedule::Zone::Title { app.title_alignment } else { None };
-                                let legacy_vertical = if zone == schedule::Zone::Cell { app.vertical_alignment } else { None };
-                                let zone_id = match zone {
-                                    schedule::Zone::Title => 0u8,
-                                    schedule::Zone::Heading => 1,
-                                    schedule::Zone::Cell => 2,
-                                    schedule::Zone::Total => 3,
-                                };
-                                Grid::new("schedule-zone-style")
-                                    .num_columns(2)
-                                    .spacing(vec2(12.0, 6.0))
-                                    .min_col_width(140.0)
-                                    .max_col_width(230.0)
-                                    .show(ui, |ui| {
-                                        let legacy_heading_case = app.heading_case;
+                                    ui.end_row();
+                                    for z in 0..4usize {
+                                        let zone = schedule_zone(z);
+                                        let name = t(["Title", "Heading", "Cells", "Totals"][z]);
+                                        let legacy_orientation = if zone == schedule::Zone::Heading { app.heading_orientation } else { None };
+                                        let legacy_title_alignment = if zone == schedule::Zone::Title { app.title_alignment } else { None };
+                                        let legacy_vertical = if zone == schedule::Zone::Cell { app.vertical_alignment } else { None };
+                                        let legacy_case = if zone == schedule::Zone::Heading { app.heading_case } else { None };
                                         let style = app.zone_mut(zone);
-                                        let l = ui.label(t("Orientation")).on_hover_text(t(
-                                            "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top.",
-                                        ));
-                                        let current = match style.orientation.or(legacy_orientation).unwrap_or_default() {
-                                            schedule::HeadingOrientation::Horizontal => "Horizontal",
-                                            schedule::HeadingOrientation::Vertical => "Vertical",
-                                        };
-                                        let c = ComboBox::from_id_salt("schedule-zone-orientation")
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::HeadingOrientation::Horizontal, "Horizontal"),
-                                                    (schedule::HeadingOrientation::Vertical, "Vertical"),
-                                                ] {
-                                                    if ui
-                                                        .selectable_label(
-                                                            style.orientation.or(legacy_orientation).unwrap_or_default() == value,
-                                                            t(label),
-                                                        )
-                                                        .clicked()
-                                                        && style.orientation != Some(value)
-                                                    {
-                                                        style.orientation = Some(value);
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Alignment"));
-                                        let default_align = if zone == schedule::Zone::Title {
-                                            schedule::Alignment::Center
-                                        } else {
-                                            schedule::Alignment::Left
-                                        };
-                                        let effective = style.alignment.or(legacy_title_alignment).unwrap_or(default_align);
-                                        let current = match effective {
-                                            schedule::Alignment::Left => "Left",
-                                            schedule::Alignment::Center => "Center",
-                                            schedule::Alignment::Right => "Right",
-                                        };
-                                        let c = ComboBox::from_id_salt("schedule-zone-alignment")
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::Alignment::Left, "Left"),
-                                                    (schedule::Alignment::Center, "Center"),
-                                                    (schedule::Alignment::Right, "Right"),
-                                                ] {
-                                                    if ui.selectable_label(effective == value, t(label)).clicked()
-                                                        && style.alignment != Some(value)
-                                                    {
-                                                        style.alignment = Some(value);
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Vertical alignment"));
-                                        let v_effective = style.vertical_alignment.or(legacy_vertical).unwrap_or_default();
-                                        let current = match v_effective {
-                                            schedule::VerticalAlignment::Top => "Top",
-                                            schedule::VerticalAlignment::Middle => "Middle",
-                                            schedule::VerticalAlignment::Bottom => "Bottom",
-                                        };
-                                        let c = ComboBox::from_id_salt("schedule-zone-vertical-alignment")
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::VerticalAlignment::Top, "Top"),
-                                                    (schedule::VerticalAlignment::Middle, "Middle"),
-                                                    (schedule::VerticalAlignment::Bottom, "Bottom"),
-                                                ] {
-                                                    if ui.selectable_label(v_effective == value, t(label)).clicked()
-                                                        && style.vertical_alignment != Some(value)
-                                                    {
-                                                        style.vertical_alignment = Some(value);
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Text Type")).on_hover_text(t(
-                                            "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type.",
-                                        ));
-                                        let current = style
-                                            .text_type
-                                            .as_deref()
-                                            .map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
-                                        let c = ComboBox::from_id_salt(("schedule-zone-text-type", zone_id))
-                                            .selected_text(current)
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                if ui
-                                                    .selectable_label(style.text_type.is_none(), t("Use schedule text type"))
-                                                    .clicked()
-                                                    && style.text_type.is_some()
-                                                {
-                                                    style.text_type = None;
+                                        let l = ui.label(RichText::new(name).strong());
+                                        if zone == schedule::Zone::Total {
+                                            l.on_hover_text(t("The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals."));
+                                        }
+                                        let turned = style.orientation.or(legacy_orientation).unwrap_or_default();
+                                        let turns = [(schedule::HeadingOrientation::Horizontal, "Horizontal"), (schedule::HeadingOrientation::Vertical, "Vertical")];
+                                        let current = turns.iter().find(|(v, _)| *v == turned).map_or("Horizontal", |(_, n)| n);
+                                        let c = ComboBox::from_id_salt(("schedule-zone-orientation", z)).selected_text(t(current)).width(110.0).show_ui(ui, |ui| {
+                                            for (value, label) in turns {
+                                                if ui.selectable_label(turned == value, t(label)).clicked() && style.orientation != Some(value) {
+                                                    style.orientation = Some(value);
                                                     app_edited = true;
                                                 }
-                                                for name in model.text_types.keys() {
-                                                    if ui
-                                                        .selectable_label(style.text_type.as_deref() == Some(name.as_str()), name)
-                                                        .clicked()
-                                                        && style.text_type.as_deref() != Some(name.as_str())
-                                                    {
-                                                        style.text_type = Some(name.clone());
-                                                        app_edited = true;
-                                                    }
+                                            }
+                                        });
+                                        let said = format!("{name}: {}", t("Orientation"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
+                                        let default_align = if zone == schedule::Zone::Title { schedule::Alignment::Center } else { schedule::Alignment::Left };
+                                        let across = style.alignment.or(legacy_title_alignment).unwrap_or(default_align);
+                                        if let Some(v) = crate::schedwindow::choices(ui, &format!("{name}: {}", t("Alignment")), &ACROSS, Some(across), default_align) {
+                                            style.alignment = v;
+                                            app_edited = true;
+                                        }
+                                        let upright = style.vertical_alignment.or(legacy_vertical).unwrap_or_default();
+                                        if let Some(v) = crate::schedwindow::choices(ui, &format!("{name}: {}", t("Vertical alignment")), &UPRIGHT, Some(upright), Default::default()) {
+                                            style.vertical_alignment = v;
+                                            app_edited = true;
+                                        }
+                                        let current = style.text_type.as_deref().map_or_else(|| t("Use schedule text type").to_string(), |n| t(n).to_string());
+                                        let c = ComboBox::from_id_salt(("schedule-zone-text-type", z)).selected_text(current).width(180.0).show_ui(ui, |ui| {
+                                            if ui.selectable_label(style.text_type.is_none(), t("Use schedule text type")).clicked() && style.text_type.is_some() {
+                                                style.text_type = None;
+                                                app_edited = true;
+                                            }
+                                            for text in model.text_types.keys() {
+                                                if ui.selectable_label(style.text_type.as_deref() == Some(text.as_str()), text).clicked()
+                                                    && style.text_type.as_deref() != Some(text.as_str())
+                                                {
+                                                    style.text_type = Some(text.clone());
+                                                    app_edited = true;
                                                 }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Case")).on_hover_text(t(
-                                            "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering.",
-                                        ));
-                                        let effective_case = style
-                                            .case
-                                            .or(if zone == schedule::Zone::Heading { legacy_heading_case } else { None })
-                                            .unwrap_or_default();
-                                        let current = match effective_case {
-                                            schedule::TextCase::AsTyped => "As typed",
-                                            schedule::TextCase::Upper => "Uppercase",
-                                            schedule::TextCase::Lower => "Lowercase",
-                                        };
-                                        let c = ComboBox::from_id_salt(("schedule-zone-case", zone_id))
-                                            .selected_text(t(current))
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                for (value, label) in [
-                                                    (schedule::TextCase::AsTyped, "As typed"),
-                                                    (schedule::TextCase::Upper, "Uppercase"),
-                                                    (schedule::TextCase::Lower, "Lowercase"),
-                                                ] {
-                                                    if ui.selectable_label(effective_case == value, t(label)).clicked()
-                                                        && style.case != Some(value)
-                                                    {
-                                                        style.case = Some(value);
-                                                        app_edited = true;
-                                                    }
+                                            }
+                                        });
+                                        let said = format!("{name}: {}", t("Text Type"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
+                                        let cased = style.case.or(legacy_case).unwrap_or_default();
+                                        let cases = [(schedule::TextCase::AsTyped, "As typed"), (schedule::TextCase::Upper, "Uppercase"), (schedule::TextCase::Lower, "Lowercase")];
+                                        let current = cases.iter().find(|(v, _)| *v == cased).map_or("As typed", |(_, n)| n);
+                                        let c = ComboBox::from_id_salt(("schedule-zone-case", z)).selected_text(t(current)).width(110.0).show_ui(ui, |ui| {
+                                            for (value, label) in cases {
+                                                if ui.selectable_label(cased == value, t(label)).clicked() && style.case != Some(value) {
+                                                    style.case = Some(value);
+                                                    app_edited = true;
                                                 }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        ui.label(t("Background"));
+                                            }
+                                        });
+                                        let said = format!("{name}: {}", t("Case"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
                                         let mut background = style.background;
                                         if opt_color(ui, &mut background, [255, 255, 255]) {
                                             style.background = background;
                                             app_edited = true;
                                         }
+                                        if ui
+                                            .button(t("Reset"))
+                                            .on_hover_text(t(msg!("Resets this zone only: its text type, orientation, alignment, vertical alignment, case and background, and what it alone has below (Show title, Wrap text, the stripes).")))
+                                            .clicked()
+                                        {
+                                            reset_tab = Some(0);
+                                            reset_zone = Some(z);
+                                        }
                                         ui.end_row();
-                                    });
+                                    }
+                                });
+                                ui.add_space(6.0);
+                                // What one zone alone has: the title shown or not, the cells' wrapping and stripes, the totals' wording.
+                                ui.horizontal_top(|ui| {
+                                    for z in [0usize, 2, 3] {
+                                        let zone = schedule_zone(z);
+                                        ui.vertical(|ui| {
+                                            if z < 3 {
+                                                ui.set_width(if z == 0 { 110.0 } else { 300.0 });
+                                            }
                                 match zone {
                                     schedule::Zone::Title => {
                                         let mut show_title = app.title_visible.unwrap_or(true);
@@ -10900,6 +10689,12 @@ impl BimApp {
                                                 app.stripe = stripe;
                                                 app_edited = true;
                                             }
+                                            ui.label(t(msg!("and the rows between")));
+                                            let mut other = app.stripe_other;
+                                            if opt_color(ui, &mut other, [250, 250, 250]) {
+                                                app.stripe_other = other;
+                                                app_edited = true;
+                                            }
                                         });
                                     }
                                     schedule::Zone::Total => {
@@ -10914,7 +10709,7 @@ impl BimApp {
                                         if total_fields.is_empty() {
                                             ui.label(
                                                 RichText::new(t(
-                                                    "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting).",
+                                                    "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Fields).",
                                                 ))
                                                 .weak(),
                                             );
@@ -11002,6 +10797,11 @@ impl BimApp {
                                         }
                                     }
                                 }
+                                        });
+                                        ui.add_space(12.0);
+                                    }
+                                });
+                                }
                             }
                             1 => {
                                 Grid::new("schedule-appearance-table")
@@ -11011,15 +10811,15 @@ impl BimApp {
                                     .max_col_width(230.0)
                                     .show(ui, |ui| {
                                         for (label, key_name, value, hint) in [
-                                            ("Title height (mm)", "title-height", &mut app.title_height_mm, "auto"),
-                                            ("Heading height (mm)", "heading-height", &mut app.heading_height_mm, "auto"),
-                                            ("Row height (mm)", "row-height", &mut app.row_height_mm, "auto"),
-                                            ("Total height (mm)", "total-height", &mut app.total_height_mm, "auto"),
-                                            ("Cell padding (mm)", "cell-padding", &mut app.cell_padding_mm, "auto"),
+                                            (msg!("Title height"), "title-height", &mut app.title_height_mm, "auto"),
+                                            (msg!("Heading height"), "heading-height", &mut app.heading_height_mm, "auto"),
+                                            (msg!("Row height"), "row-height", &mut app.row_height_mm, "auto"),
+                                            (msg!("Total height"), "total-height", &mut app.total_height_mm, "auto"),
+                                            (msg!("Cell padding"), "cell-padding", &mut app.cell_padding_mm, "auto"),
                                         ] {
                                             let l = ui.label(t(label));
                                             if let Some(v) =
-                                                opt_number(self, ui, key, &format!("appearance-{key_name}"), *value, l.id, hint)
+                                                opt_paper(self, ui, key, &format!("appearance-{key_name}"), *value, l.id, hint, model.units)
                                             {
                                                 *value = v;
                                                 app_edited = true;
@@ -11084,7 +10884,15 @@ impl BimApp {
                                         ui.end_row();
                                     });
                                 ui.add_space(6.0);
-                                ui.horizontal(|ui| {
+                                // Every line at once, a row each: its style, its weight and whether it is drawn.
+                                Grid::new("schedule-rules").num_columns(4).spacing(vec2(12.0, 6.0)).min_col_width(64.0).show(ui, |ui| {
+                                    ui.label("");
+                                    ui.label(RichText::new(t("Line Style")).weak()).on_hover_text(t(
+                                        "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above.",
+                                    ));
+                                    ui.label(RichText::new(t("Weight (mm)")).weak());
+                                    ui.label(RichText::new(t(msg!("Drawn"))).weak());
+                                    ui.end_row();
                                     for (r, label, tip) in [
                                         (
                                             0,
@@ -11105,140 +10913,90 @@ impl BimApp {
                                             "The line above the totals row. It appears only when a field has Calculation set to Calculate totals.",
                                         ),
                                     ] {
-                                        if ui.selectable_label(d.rule == r, t(label)).on_hover_text(t(tip)).clicked() {
-                                            d.rule = r;
-                                        }
-                                    }
-                                });
-                                let description = match d.rule {
-                                    0 => "The border around the heading, cells and totals below the title. Its bottom, left and right lines can be switched on or off below; its top line is the Title's bottom line.",
-                                    1 => "The line under the title. Its top, left and right border lines can be switched off below.",
-                                    2 => "The line under the column headings.",
-                                    3 => "The lines between body rows.",
-                                    4 => "The lines between columns.",
-                                    _ => {
-                                        "The line above the totals row. It appears only when a field has Calculation set to Calculate totals."
-                                    }
-                                };
-                                ui.label(RichText::new(t(description)).weak());
-                                Grid::new("schedule-rule")
-                                    .num_columns(2)
-                                    .spacing(vec2(12.0, 6.0))
-                                    .min_col_width(140.0)
-                                    .max_col_width(230.0)
-                                    .show(ui, |ui| {
-                                        let rule = schedule_rule(&mut app.rules, d.rule);
-                                        if d.rule != 0 && d.rule != 1 {
-                                            ui.label("");
-                                            let mut visible = rule.shown(true);
-                                            if ui.checkbox(&mut visible, t("Visible")).changed() {
-                                                rule.visible = Some(visible);
-                                                app_edited = true;
-                                            }
-                                            ui.end_row();
-                                        }
-
-                                        let l = ui.label(t("Line Style")).on_hover_text(t(
-                                            "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above.",
-                                        ));
+                                        let l = ui.label(t(label)).on_hover_text(t(tip));
+                                        let rule = schedule_rule(&mut app.rules, r);
                                         let current = rule
                                             .line_style
                                             .as_deref()
                                             .map_or_else(|| t("Use all-lines style").to_string(), |n| t(n).to_string());
-                                        let c = ComboBox::from_id_salt("schedule-rule-line-style")
-                                            .selected_text(current)
-                                            .width(180.0)
-                                            .show_ui(ui, |ui| {
-                                                if ui
-                                                    .selectable_label(rule.line_style.is_none(), t("Use all-lines style"))
-                                                    .clicked()
-                                                    && rule.line_style.is_some()
+                                        let c = ComboBox::from_id_salt(("schedule-rule-line-style", r)).selected_text(current).width(170.0).show_ui(ui, |ui| {
+                                            if ui.selectable_label(rule.line_style.is_none(), t("Use all-lines style")).clicked() && rule.line_style.is_some() {
+                                                rule.line_style = None;
+                                                app_edited = true;
+                                            }
+                                            for name in model.line_styles.keys() {
+                                                if ui.selectable_label(rule.line_style.as_deref() == Some(name.as_str()), t(name)).clicked()
+                                                    && rule.line_style.as_deref() != Some(name.as_str())
                                                 {
-                                                    rule.line_style = None;
+                                                    rule.line_style = Some(name.clone());
                                                     app_edited = true;
                                                 }
-                                                for name in model.line_styles.keys() {
-                                                    if ui
-                                                        .selectable_label(
-                                                            rule.line_style.as_deref() == Some(name.as_str()),
-                                                            t(name),
-                                                        )
-                                                        .clicked()
-                                                        && rule.line_style.as_deref() != Some(name.as_str())
-                                                    {
-                                                        rule.line_style = Some(name.clone());
-                                                        app_edited = true;
-                                                    }
-                                                }
-                                            });
-                                        c.response.labelled_by(l.id);
-                                        ui.end_row();
-
-                                        let l = ui.label(t("Weight (mm)"));
-                                        if let Some(w) = opt_number(self, ui, key, "rule-weight", rule.weight_mm, l.id, "auto") {
+                                            }
+                                        });
+                                        let said = format!("{}: {}", t(label), t("Line Style"));
+                                        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, said.as_str()));
+                                        if let Some(w) = opt_number(self, ui, key, &format!("rule-weight.{r}"), rule.weight_mm, l.id, "auto") {
                                             rule.weight_mm = w;
                                             app_edited = true;
                                         }
+                                        ui.horizontal(|ui| match r {
+                                            0 => {
+                                                let base = app.rules.frame.shown(true);
+                                                let mut bottom = app.rules.frame_edges.bottom_shown(base);
+                                                if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
+                                                    app.rules.frame_edges.bottom = Some(bottom);
+                                                    app_edited = true;
+                                                }
+                                                let mut left = app.rules.frame_edges.left_shown(base);
+                                                if ui.checkbox(&mut left, t("Left line")).changed() {
+                                                    app.rules.frame_edges.left = Some(left);
+                                                    app_edited = true;
+                                                }
+                                                let mut right = app.rules.frame_edges.right_shown(base);
+                                                if ui.checkbox(&mut right, t("Right line")).changed() {
+                                                    app.rules.frame_edges.right = Some(right);
+                                                    app_edited = true;
+                                                }
+                                            }
+                                            1 => {
+                                                let mut top = app.rules.title_edges.top_shown();
+                                                if ui.checkbox(&mut top, t("Top line")).changed() {
+                                                    app.rules.title_edges.top = Some(top);
+                                                    app_edited = true;
+                                                }
+                                                let mut bottom = app.rules.title.shown(true);
+                                                if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
+                                                    app.rules.title.visible = Some(bottom);
+                                                    app_edited = true;
+                                                }
+                                                let mut left = app.rules.title_edges.left_shown();
+                                                if ui.checkbox(&mut left, t("Left line")).changed() {
+                                                    app.rules.title_edges.left = Some(left);
+                                                    app_edited = true;
+                                                }
+                                                let mut right = app.rules.title_edges.right_shown();
+                                                if ui.checkbox(&mut right, t("Right line")).changed() {
+                                                    app.rules.title_edges.right = Some(right);
+                                                    app_edited = true;
+                                                }
+                                            }
+                                            _ => {
+                                                let rule = schedule_rule(&mut app.rules, r);
+                                                let mut visible = rule.shown(true);
+                                                if ui.checkbox(&mut visible, t("Visible")).changed() {
+                                                    rule.visible = Some(visible);
+                                                    app_edited = true;
+                                                }
+                                            }
+                                        });
                                         ui.end_row();
-                                    });
-                                if d.rule == 0 {
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new(t("Frame border lines")).weak());
-                                    ui.horizontal(|ui| {
-                                        let base = app.rules.frame.shown(true);
-                                        let mut bottom = app.rules.frame_edges.bottom_shown(base);
-                                        if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
-                                            app.rules.frame_edges.bottom = Some(bottom);
-                                            app_edited = true;
-                                        }
-                                        let mut left = app.rules.frame_edges.left_shown(base);
-                                        if ui.checkbox(&mut left, t("Left line")).changed() {
-                                            app.rules.frame_edges.left = Some(left);
-                                            app_edited = true;
-                                        }
-                                        let mut right = app.rules.frame_edges.right_shown(base);
-                                        if ui.checkbox(&mut right, t("Right line")).changed() {
-                                            app.rules.frame_edges.right = Some(right);
-                                            app_edited = true;
-                                        }
-                                    });
-                                }
-                                if d.rule == 1 {
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new(t("Title border lines")).weak());
-                                    ui.horizontal(|ui| {
-                                        let mut top = app.rules.title_edges.top_shown();
-                                        if ui.checkbox(&mut top, t("Top line")).changed() {
-                                            app.rules.title_edges.top = Some(top);
-                                            app_edited = true;
-                                        }
-                                        let mut bottom = app.rules.title.shown(true);
-                                        if ui.checkbox(&mut bottom, t("Bottom line")).changed() {
-                                            app.rules.title.visible = Some(bottom);
-                                            app_edited = true;
-                                        }
-                                        let mut left = app.rules.title_edges.left_shown();
-                                        if ui.checkbox(&mut left, t("Left line")).changed() {
-                                            app.rules.title_edges.left = Some(left);
-                                            app_edited = true;
-                                        }
-                                        let mut right = app.rules.title_edges.right_shown();
-                                        if ui.checkbox(&mut right, t("Right line")).changed() {
-                                            app.rules.title_edges.right = Some(right);
-                                            app_edited = true;
-                                        }
-                                    });
-                                }
+                                    }
+                                });
                             }
                         }
-                        ui.add_space(6.0);
-                        ui.separator();
+                        if piece > 1 {
                         let (reset_label, reset_tip) = match d.appearance_tab {
-                            0 => (
-                                "Reset Styles",
-                                "Resets the style of the zone picked (Title, Heading, Cells or Totals) only, its text type, orientation, alignment, vertical alignment, case and background, leaving the other zones and the Default Text Type as they are.",
-                            ),
-                            1 => ("Reset Table", "Resets the five row heights and cell padding."),
+                            1 => ("Reset Table", "Resets the four row heights and cell padding."),
                             _ => (
                                 "Reset Lines",
                                 "Resets all line rules, the frame and title border lines and the fallback border line style and width.",
@@ -11246,6 +11004,31 @@ impl BimApp {
                         };
                         if ui.button(t(reset_label)).on_hover_text(t(reset_tip)).clicked() {
                             reset_tab = Some(d.appearance_tab);
+                        }
+                        }
+                            });
+                        };
+                        crate::schedwindow::section(ui, t("Styles"));
+                        piece(ui, 0);
+                        crate::schedwindow::section(ui, t(msg!("Text")));
+                        piece(ui, 1);
+                        ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(290.0);
+                                crate::schedwindow::section(ui, t("Table"));
+                                piece(ui, 2);
+                                if let Some(zero) = crate::schedwindow::suppress_zero(ui, sc.suppress_zero) {
+                                    change = Some(json!({"suppress_zero": zero}));
+                                }
+                            });
+                            ui.add_space(16.0);
+                            ui.vertical(|ui| {
+                                crate::schedwindow::section(ui, t("Lines"));
+                                piece(ui, 3);
+                            });
+                        });
+                        if let Some(z) = reset_zone {
+                            d.zone = z;
                         }
                         let mut payload = serde_json::Map::new();
                         match reset_tab {
@@ -11267,6 +11050,7 @@ impl BimApp {
                                         cleared.vertical_alignment = None;
                                         cleared.wrap = None;
                                         cleared.stripe = None;
+                                        cleared.stripe_other = None;
                                     }
                                     schedule::Zone::Total => cleared.total = schedule::TextStyle::default(),
                                 }
@@ -11315,6 +11099,9 @@ impl BimApp {
                                     payload.insert("save_style".into(), json!(name));
                                 }
                             }
+                        }
+                        if let Some(Value::Object(more)) = titles_change {
+                            payload.extend(more);
                         }
                         if !payload.is_empty() {
                             change = Some(Value::Object(payload));

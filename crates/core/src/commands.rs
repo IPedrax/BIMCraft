@@ -801,7 +801,8 @@ pub static ALL: &[Command] = &[
         "door",
         ui_msg!("Door"),
         &["DR"],
-        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} in the wall under `at`, \
+        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?, swap_rooms? (its From Room \
+         and To Room in schedules taken the other way)} in the wall under `at`, \
          or in `wall` centred `offset` mm from its start; `sill` raises it off its level and defaults to the type's \
          sill (0 if unset; a family's `Sill Height`), under the wall's top; without `level`, prefer the lowest level at or above elevation 0 \
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
@@ -819,7 +820,7 @@ pub static ALL: &[Command] = &[
         "window",
         ui_msg!("Window"),
         &["WN"],
-        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} like door; `sill` defaults to the \
+        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?, swap_rooms?} like door; `sill` defaults to the \
          type's (a family's `Sill Height`) and must be under the wall's top, while its head may rise past the top, as Revit \
          lets it (the wall is notched up to its top). In a curtain wall, `wall` with `column` and `row` fills that panel with \
          the window family, as a door does (ТЗ-082)",
@@ -2390,6 +2391,18 @@ pub static ALL: &[Command] = &[
         refresh_takeoff,
         Files::Conditional,
     ),
+    edit_files(
+        "schedule_style",
+        ui_msg!("Schedule Styles"),
+        &[],
+        "{name?, rename?, delete?: true, default?: bool | null, follow?: [schedule, …], unfollow?: [schedule, …], path?, names?} the \
+         project's named schedule styles, which `schedule {save_style}` makes: `rename` and `delete` one; `default` true makes new \
+         schedules take it and follow it (null: they take none); `follow` dresses these schedules in it and dresses them again whenever it \
+         is saved, `unfollow` leaves them as they look. `path`, another project's file, brings its styles (those of `names`, or all) with \
+         the text types and line styles they need, over ones of the same name. Returns {styles: [{name, schedules}], default}",
+        schedule::styles::schedule_style,
+        Files::Conditional,
+    ),
     edit(
         "key_table",
         ui_msg!("Key Tables"),
@@ -3818,7 +3831,7 @@ pub static ALL: &[Command] = &[
          border_offset?, border_pen?} or null, \
          title_type?: legacy text type name or null, title_text?: template, \
          title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}, \
-         split?: {height?, blocks?, gap?}, continues?: viewport id} puts the \
+         split?: {height?, blocks?, gap?}, continues?: viewport id, table?: {title?: bool, headings?: bool, width_mm?}} puts the \
          view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
@@ -3848,7 +3861,7 @@ pub static ALL: &[Command] = &[
          again: each up to `height` mm tall, title and headings with it, up to `blocks` of them, `gap` mm apart (5 by default); with \
          `blocks` alone they are as even as they come. The reply's `blocks` counts each one's lines (rows, group headings and totals). What a `height` and `blocks` leave over, `rows_left` counts, and `lines_left` with its group headings and totals; a viewport of \
          the same schedule placed with `continues`, the id of the one it carries on, shows it, on that sheet or another, in blocks as tall \
-         and as many as it takes, or as the sheet has room for, unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         and as many as it takes, or as the sheet has room for, unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). `table` hides a schedule's title or headings there, and fits its columns to `width_mm` together, its texts wrapped; `modify` takes it whole too (null: as the schedule is). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
          `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
@@ -6518,11 +6531,14 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, overrides?, override?, title_lines?, layout?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
-         stairs, ramps, railings, levels, sheets, revision clouds or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
+         stairs, ramps, railings, levels, sheets (one `modify {unlisted: true}` leaves out is not listed), `views` (a row for each, with \
+         View Name, View Type, View Scale, Sheet Number, Sheet Name, Detail Number, Associated Level, Detail Level and View Template), \
+         `annotations` (the symbols of annotation families placed), `materiallayer` (a material takeoff: a row for each layer and framing of \
+         each wall, floor, roof and ceiling, with Material, Category, Type, Function, Thickness, Area, Volume, Mass, Level, Density), revision clouds or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
          list's order; on each sheet it lists the revisions that sheet has; `sheet`, a number or \
          id, reads it as that sheet shows it); `structuralframing`, a row for each framing member a plugin materialized \
          (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
@@ -6537,8 +6553,11 @@ pub static ALL: &[Command] = &[
          category has none; `category` \
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, Revision Schedule, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
-         category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, over? (a heading over its own, shared by the columns beside it that say the same), total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
+         category's own, Count, project parameters, a component's family's parameters; and, listed by `sources`, a field of what the element belongs \
+         to, `Host: Type`, `Level: Elevation`, `From Room: Name` and `To Room: Name` of a door or a window, `Room: Number` of a \
+         component, `Project: Client Name`) or {name, formula?, kind?: \
+         number|length|area|volume|text|yesno, of_row?, heading?, over? (a heading over its own, shared by the columns beside it that say the same), total?, middle?, least?, greatest? (total sums, middle averages, least and greatest together give a range such as `2000 – 4000`; exclusive), \
+         zero?, empty? (what its cells say for zero and for no value), alignment?: left|center|right \
          (none follows the appearance's Cells alignment), \
          heading_alignment?: left|center|right (none follows Heading alignment, then the cells'), \
          heading_orientation?: horizontal|vertical (none follows the appearance's Heading orientation), \
@@ -6556,9 +6575,14 @@ pub static ALL: &[Command] = &[
          to border_line_style), border_pen?: 0..16 (legacy when no style), \
          border_weight_mm?: 0.01..20 (this column's own border width on paper, over the style's pen), prefix?: text before \
          every non-empty cell of the field, suffix?: text after it (text columns included), \
-         hidden?, format?: {decimals?: 0..6, show_units?, \
+         hidden?, format?: {decimals?: 0..6, unit?: a length's mm|cm|m|in|ft|ft-in, an area's or a volume's as in `units`, show_units?, \
          thousands?, feet_inches?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
-         calculated field worked out from the row's other fields: `roundup(Area / 150)`, `Width * Height` with kind area. A length times a length \
+         calculated field worked out from the row's other fields: `roundup(Area / 150)`, `Width * Height` with kind area. With kind text it \
+         joins text by `&`: `Mark & \" / \" & [To Room: Name]`, text in quotes (`\"\"` for one inside) and a name that has other letters in \
+         brackets; `if`, comparisons, upper, lower, trim, len, left, right, mid, contains, number and hasvalue take text too. With \
+         `of_row` it is worked out from the row as shown, a group's sums among it, over the schedule's own columns (hidden ones too) \
+         and what they add up to: `100 * Area / total(Area)`, `subtotal(Area)` over the row's group by the first sort field; nothing \
+         sorts or filters by it. A length times a length \
          is an area, and a number beside a length or an area is in the formula's `units`: {length: mm|cm|m|in|ft, area: mm2|cm2|m2|in2|ft2, \
          volume: mm3|cm3|m3|in3|ft3}, the project's when the formula is made or changed, and kept when the project's change (a field \
          told with a formula and no `units` is an old one, in mm, m² and m³); \
@@ -6584,15 +6608,23 @@ pub static ALL: &[Command] = &[
          column for each revision of the current revision system, a sheet's cell its number there, empty where the sheet hasn't it; \
          `register`: description|date says what heads them (its description without one), and its own `heading` stands over them all. \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
-         begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value, group?: 1 to 64}, …], the elements all of them \
-         keep (text in any case, numbers as the schedule shows them, an unset yes or no as no), or any of them with `match: \"any\"`. \
+         begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value|between|not-between (`value` is [from, to])|\
+         one-of|not-one-of (`value` is a list), value | to: another field of the same kind it is compared with, match_case?, group?: 1 to 64}, …], \
+         the elements all of them keep (text in any case unless `match_case`, numbers as the schedule shows them, an unset yes or no as no), or any of them with `match: \"any\"`. \
          Filters of one `group` count as one and join the other way: with `match` all, a group is any of its filters, (A or B) and C; \
-         with any, all of them, (A and B) or C. `sort`: [field or {field, descending?, header?, footer?, count?}, …], in turn (its \
+         with any, all of them, (A and B) or C. `sort`: [field or {field, descending?, header?, footer?, count?, untitled?, blank?, order?: [value]}, …], in turn (its \
          first column unless it says; Phase Created and Phase Demolished in the project's order of phases, a phase never demolished \
          after the last). With `header`, each run of rows that share its value starts under a heading that says it; with `footer`, it \
-         ends in a row of its totals, of the totalled fields and Count of those rows alone; `count` says how many elements it is of (a footer leaves it to the Count column, where one shows). Up \
+         ends in a row of its totals, of the totalled fields and Count of those rows alone; `count` says how many elements it is of (a footer leaves it to the Count column, where one shows), `untitled` leaves the footer its count and its totals alone, and `blank` \
+         puts an empty line after each run; `order` lists values that come first, whichever way it runs. Up \
          to four sort fields have them, and the reply's `groups` lists each heading and footer with the row it is `before`. \
-         `grand_total: false` leaves out the totals row at the end. \
+         `grand_total: false` leaves out the totals row at the end, and `grand_count` has it say how many elements it is of. `only` lists these \
+         elements and no others, its filters applying as well. `phase` and `phase_filter` (names, null for every phase) list what a view of \
+         them shows, and `options` ({set: option, or null}) the elements in the option chosen of each set, in its primary option \
+         otherwise, or in none. `linked` lists what loaded links build too, `Link: Name` saying whose; those cells aren't written. \
+         `embed` ({of, fields?, filters?, sort?, no_headings?}, null for none) is a schedule within one of rooms, levels or walls: under \
+         each row the elements of category `of` that stand there (components, doors and windows; of a level, any built), their fields in \
+         the columns from the second; the reply's `groups` has those lines, each with `within`. The field `Row Number` numbers the rows from 1 as they stand. \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \
          left empty unless its `varies` says `<varies>` or custom text; `by_unit`, of windows, a row for each unit of windows joined \
          into one: Count counts the unit once, `Unit Count` its windows, and a field whose values differ says `<varies>`. Each one given replaces the last; `fields: []` goes back to its category's. Its formatting: `text_type` letters its title, \
@@ -6622,7 +6654,16 @@ pub static ALL: &[Command] = &[
          and heading text to a column's own width; heights (0.5 to 500 mm), padding (0 to 50 mm) and each line's line style, pen, width \
          (0.01 to 20 mm) and colour; `border_line_style`/`border_pen`/`border_weight_mm` remain each line's fallback. `conditional`: [{field, op, \
          value, text_color?: [r,g,b], background?: [r,g,b], bold?}] colours or emboldens a shown field's cells whose value meets \
-         the rule (ops as filters; up to 32 rules). `style` names a schedule style the project keeps and applies its appearance, \
+         the rule (ops as filters; up to 32 rules); `to: field` compares it with another field shown in place of `value`, `row: true` gives \
+         the looks to the whole row, `on: sheet|screen` shows them only there. `overrides`: [{element | group, field?, text_type?, \
+         text_color?, background?, bold?, alignment?, border?, height_mm?}] styles single rows (`element`, an id whose row it is; `group`, \
+         the values of a grouped schedule's sort fields in turn), columns (`field` alone) and cells (both); `border` is a line style, \
+         `height_mm` a row's. A cell's goes over its row's, that over the conditional formats, those over its column's. `overrides` replaces \
+         them all; `override`, a list of the same, changes the places it names and with no looks takes one out. `title_lines`: \
+         [text or {text, text_type?, alignment?, background?, height_mm?}] are lines under the title, with the project's values where they \
+         say `[Project: Client Name]`. `layout`: {headings: top|left|right, column_mm?} puts the headings down a side on its sheet, each \
+         element in a column of its own, `column_mm` wide or fitted; `rows` here, the window's grid and its files stay a row for each \
+         element. `style` names a schedule style the project keeps and applies its appearance, \
          conditional formats and named fields' visual formatting; `save_style` keeps this schedule's look under that name \
          (model `schedule_styles`). `appearance`, `conditional` and `fields` each replace the last; null or [] clears. The sheet \
          and the PDF drawn from it take the lettering, weights and looks; the on-screen schedule table stays a plain table for \
@@ -9109,6 +9150,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("paper".into(), json!(m.sheet_paper(id)));
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
+            extra.insert("views".into(), json!(on.len()));
             extra.insert("viewports".into(), json!(on));
             // The last of its revisions, as its title block says it; and its Revision, that one's number or the text typed.
             for (_, key, v) in m.current_revision_said(id) {
@@ -11354,6 +11396,17 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     }
 }
 
+/// Schedule style overrides, each `element` given by its id or GUID.
+fn overrides_of(c: &str, m: &Model, v: &Value) -> Result<Vec<schedule::overrides::Override>, String> {
+    let mut v = v.clone();
+    for x in v.as_array_mut().into_iter().flatten() {
+        if let Some(e) = x.get_mut("element").filter(|e| !e.is_null()) {
+            *e = json!(m.guid(element_id(c, m, e)?));
+        }
+    }
+    serde_json::from_value(v).map_err(|e| bad(c, format!("`overrides`: {e}")))
+}
+
 /// `reply` with what the drawing could not draw as asked (`notes`), when it could not.
 fn with_notes(mut reply: Value, notes: &[String]) -> Value {
     if !notes.is_empty() {
@@ -11362,7 +11415,22 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
     reply
 }
 
+/// What of `schedule`'s changes makes its table another size on paper.
+const RESIZES: [&str; 8] = ["fields", "appearance", "layout", "override", "overrides", "title_lines", "style", "text_type"];
+
 fn schedule(s: &mut Session, p: &Value) -> R {
+    // Made wider or taller, one on a sheet keeps its top left corner there, not its middle.
+    let name = p.get("name").and_then(Value::as_str).filter(|_| RESIZES.iter().any(|k| p.get(*k).is_some()));
+    let id = name.and_then(|n| schedule::named(&s.model, n.trim()));
+    let was = id.map(|id| sheet::placing::stands(&s.model, id)).unwrap_or_default();
+    let out = schedule_as_told(s, p)?;
+    if !was.is_empty() {
+        sheet::placing::keep_corners(s.model_mut(), &was);
+    }
+    Ok(out)
+}
+
+fn schedule_as_told(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
     // A schedule of many kinds has Mark and Comments by those names, whatever the project calls the parameters.
     let multi = p.get("category").and_then(Value::as_str).is_some_and(|k| category(k) == schedule::MULTI)
@@ -11553,6 +11621,20 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(on) = optional_flag(c, p, "grand_total")? {
         (sc.no_grand_total, changed) = (!on, true);
     }
+    if let Some(on) = optional_flag(c, p, "grand_count")? {
+        (sc.grand_count, changed) = (on, true);
+    }
+    changed |= schedule::scope::take(c, p, &mut sc)?;
+    // The elements it lists, in place of every one.
+    match p.get("only") {
+        None => {}
+        Some(Value::Null) => (sc.only, changed) = (Vec::new(), true),
+        Some(Value::Array(list)) => {
+            sc.only = list.iter().map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect::<Result<_, _>>()?;
+            changed = true;
+        }
+        Some(v) => return Err(bad(c, format!("`only` is a list of elements' ids, or null for every one, not {v}"))),
+    }
     // Its formatting: a text type the project has (none, the built-in single-stroke lettering), the border's pen or
     // exact width on paper in mm (none, the standard rule pens), and whether zero cells are left empty. `show_zero`
     // is the opposite of `suppress_zero` and wins where both are given.
@@ -11615,9 +11697,53 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         }
         Some(v) => return Err(bad(c, format!("`total_label` is a word, not {v}"))),
     }
+    // The styles of single rows, columns and cells: `overrides` replaces them all, `override` changes those of its places.
+    match p.get("overrides") {
+        None => {}
+        Some(Value::Null) => (sc.overrides, changed) = (Vec::new(), true),
+        Some(v) => (sc.overrides, changed) = (overrides_of(c, m, v)?, true),
+    }
+    if let Some(v) = p.get("override").filter(|v| !v.is_null()) {
+        for o in overrides_of(c, m, v)? {
+            schedule::overrides::put(&mut sc.overrides, o);
+        }
+        changed = true;
+    }
+    match p.get("layout") {
+        None => {}
+        Some(Value::Null) => (sc.layout, changed) = (Default::default(), true),
+        Some(v) => {
+            // What it leaves out stays: a side alone, or a width alone.
+            let v = v.as_object().ok_or_else(|| bad(c, "`layout` is {headings?: top|left|right, column_mm?}"))?;
+            let mut now = serde_json::to_value(sc.layout).unwrap_or_default();
+            if let Some(now) = now.as_object_mut() {
+                now.extend(v.clone());
+                if now.get("headings").and_then(Value::as_str) == Some("top") && !v.contains_key("column_mm") {
+                    now.remove("column_mm");
+                }
+            }
+            (sc.layout, changed) = (serde_json::from_value(now).map_err(|e| bad(c, format!("`layout`: {e}")))?, true);
+        }
+    }
+    match p.get("title_lines") {
+        None => {}
+        Some(Value::Null) => (sc.title_lines, changed) = (Vec::new(), true),
+        Some(v) => {
+            let mut v = v.clone();
+            v.as_array_mut().into_iter().flatten().filter(|x| x.is_string()).for_each(|x| *x = json!({"text": x.clone()}));
+            sc.title_lines = serde_json::from_value(v).map_err(|e| bad(c, format!("`title_lines`: {e}")))?;
+            changed = true;
+        }
+    }
     // A named style dresses the schedule: its appearance, conditional formats and the visual formatting of the fields it
     // names.
-    if let Some(name) = string(c, p, "style")? {
+    let given = string(c, p, "style")?;
+    // A new schedule takes the project's own, and follows it.
+    let own = m.schedule_style.clone().filter(|_| found.is_none() && builtin.is_none() && given.is_none() && !sc.name.is_empty());
+    if own.is_some() {
+        sc.style.clone_from(&own);
+    }
+    if let Some(name) = given.or(own) {
         let style = m.schedule_styles.get(name.trim()).cloned().ok_or_else(|| {
             let there: Vec<&str> = m.schedule_styles.keys().map(String::as_str).collect();
             bad(c, format!("there's no schedule style `{name}` (there are: {})", there.join(", ")))
@@ -11654,7 +11780,8 @@ fn schedule(s: &mut Session, p: &Value) -> R {
             fields: schedule::field_styles(&sc),
         };
         schedule::check_style(&s.model, &name, &style).map_err(|e| bad(c, e))?;
-        s.model_mut().schedule_styles.insert(name, style);
+        s.model_mut().schedule_styles.insert(name.clone(), style);
+        schedule::styles::dress(s.model_mut(), &name);
     }
     let m = &s.model;
     // Sound before its table is made; and a file only for one the model keeps.
@@ -11671,6 +11798,14 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         let mut file = if metric { t.clone() } else { schedule::as_printed(m, &sc, t.clone()) };
         if sc.suppress_zero {
             file.bands.iter_mut().flat_map(|b| &mut b.cells).filter(|v| v.as_f64() == Some(0.0)).for_each(|v| *v = Value::Null);
+        }
+        // What a column says for zero and for no value.
+        for row in file.rows.iter_mut() {
+            for (v, col) in row.iter_mut().zip(&file.columns) {
+                if let Some(text) = schedule::stand_in(col, v) {
+                    *v = json!(text);
+                }
+            }
         }
         file = schedule::groups::laid_out(m, &sc, file);
         if sc.suppress_zero {
@@ -11694,6 +11829,11 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     let columns: Vec<String> = t.columns.iter().map(|col| crate::schedule::heading(Units::Millimetres, col)).collect();
     let available: Vec<String> = crate::schedule::fields(m, &category(&sc.of)).into_iter().map(|(n, _)| n).collect();
     let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available, "calculate": sc.calculate});
+    if sc.takeoff.is_none() {
+        let of = category(&sc.of);
+        let names = |s: &schedule::belongs::Source| s.fields(m, &of).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+        out["sources"] = schedule::belongs::of(&of).iter().map(|s| (s.label().to_string(), json!(names(s)))).collect();
+    }
     if category(&sc.of) == schedule::MULTI {
         out["categories"] = json!(schedule::listed(&sc));
     }
@@ -11705,6 +11845,9 @@ fn schedule(s: &mut Session, p: &Value) -> R {
             let mut told = json!({"before": b.before, "footer": b.footer, "says": schedule::groups::said(m, b), "count": b.count});
             if b.footer {
                 told["totals"] = json!(b.cells);
+            }
+            if let Some(w) = &b.within {
+                told = json!({"before": b.before, "within": b.from, "heading": w.heading, "cells": b.cells, "elements": w.of});
             }
             told
         };
@@ -13438,13 +13581,10 @@ fn view_filter(s: &mut Session, p: &Value) -> R {
                 .map(|v| {
                     let given = v.as_str().ok_or_else(|| bad(c, format!("`categories`: {v} is not a category")))?;
                     let name = category(given);
-                    if schedule::categories().contains(&name.as_str()) {
+                    if schedule::filtered().contains(&name.as_str()) {
                         Ok(name)
                     } else {
-                        Err(bad(
-                            c,
-                            format!("`{given}` isn't a category filters pick from; there are: {}", schedule::categories().join(", ")),
-                        ))
+                        Err(bad(c, format!("`{given}` isn't a category filters pick from; there are: {}", schedule::filtered().join(", "))))
                     }
                 })
                 .collect::<Result<_, _>>()?;
@@ -20356,6 +20496,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         flip_facing: flag(c, p, "flip_facing")?,
         flip_hand: flag(c, p, "flip_hand")?,
         slanted: flag(c, p, "slanted")?,
+        swap_rooms: flag(c, p, "swap_rooms")?,
         cell,
     };
     Ok(m.opening_on(
@@ -31422,6 +31563,13 @@ fn place(s: &mut Session, p: &Value) -> R {
     if let Some(split) = &split {
         split.check().map_err(|e| bad(c, e))?;
     }
+    // One that carries another on looks as that one does.
+    let table: sheet::placing::Placing = match p.get("table") {
+        None => before.as_ref().map(|(_, vp)| vp.table).unwrap_or_default(),
+        Some(Value::Null) => Default::default(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`table`: {e}")))?,
+    };
+    table.check().map_err(|e| bad(c, e))?;
     let continues = before.as_ref().map(|(g, _)| *g);
     let carried = before.as_ref().and_then(|(_, vp)| m.elements.id(vp.view)).filter(|_| p.get("view").is_none());
     let view = match p.get("view") {
@@ -31494,16 +31642,16 @@ fn place(s: &mut Session, p: &Value) -> R {
     let mut past = None;
     let mut at = at;
     if at.is_none() && continues.is_some() && p.get("split").is_none() {
-        let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+        let on = Viewport { split, continues, table, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
         if let Some((as_fits, there)) = sheet::split::fitted(&s.model, &on) {
             (split, at) = (Some(as_fits), Some(there));
         }
     }
     let at = match at {
         Some(at) => at,
-        None if split.is_some() || continues.is_some() => {
+        None if split.is_some() || continues.is_some() || !table.is_default() => {
             // As large as its blocks stand, not as its whole table does.
-            let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+            let on = Viewport { split, continues, table, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
             let taken = sheet::viewport_size(&s.model, &on).ok_or_else(|| bad(c, "it has no size on paper"))?;
             let (at, holds) = sheet::clear_spot(&s.model, sheet, taken, angle);
             past = (!holds).then(|| {
@@ -31545,6 +31693,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         title_offset,
         split,
         continues,
+        table,
     }));
     let mut out = json!({
         "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
@@ -32264,14 +32413,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         let held = model_groups.values_mut().chain(detail_groups.values_mut()).flat_map(|t| t.members.iter_mut().map(|x| &mut x.element));
         for e in elements.values_mut().chain(held) {
             if let Element::Schedule(sc) = e {
-                if gone.contains(&sc.category()) {
-                    sc.fields.retain(|f| f.name != name || f.formula.is_some());
-                    sc.filters.retain(|f| f.field != name);
-                    schedule::matching::settle(sc);
-                    sc.sort.retain(|s| s.field != name);
-                    sc.conditional.retain(|c| c.field != name);
-                    schedule::check::forget(sc, name);
-                }
+                sc.drop_parameter(name, gone);
                 continue;
             }
             let (cat, family) = (e.category(), e.family().and_then(|(f, _)| families.get(f)));
@@ -32474,23 +32616,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     t.label = Some(to.clone());
                 }
                 if let Element::Schedule(sc) = e {
-                    if param.categories.contains(&category(&sc.of)) {
-                        for f in &mut sc.fields {
-                            if let Some(text) = &mut f.formula {
-                                *text = crate::parameters::rename_in_formula(text, &name, &to);
-                            }
-                        }
-                        let swap = |n: &mut String| {
-                            if *n == name {
-                                *n = to.clone();
-                            }
-                        };
-                        sc.fields.iter_mut().filter(|f| f.formula.is_none()).for_each(|f| swap(&mut f.name));
-                        sc.filters.iter_mut().for_each(|f| swap(&mut f.field));
-                        sc.sort.iter_mut().for_each(|s| swap(&mut s.field));
-                        sc.conditional.iter_mut().for_each(|c| swap(&mut c.field));
-                        schedule::check::renamed(sc, &name, &to);
-                    }
+                    sc.rename_parameter(&name, &to, &param.categories);
                     continue;
                 }
                 let cat = e.category();
@@ -35945,6 +36071,7 @@ fn layered(
 /// The fields that put an element where it is, which `modify` does not change on a pinned element: the desktop's
 /// temporary dimensions, level and shape grips and sketch boundaries all go through it. A new placing field goes here.
 const PLACED_BY: &[&str] = &[
+    "unlisted",
     "start",
     "end",
     "at",
@@ -35988,6 +36115,7 @@ const PLACED_BY: &[&str] = &[
     "flip_facing",
     "flip_hand",
     "slanted",
+    "swap_rooms",
     "slant",
     "level",
     "top_level",
@@ -36987,15 +37115,14 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             n.width = Some((each * 2.0).ceil() / 2.0).filter(|w| crate::text::paragraphs::COLUMN_RANGE.contains(w));
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
-            // Split another way, a schedule keeps its top left corner, unless it is moved too.
-            if old.split != new.split
+            // Split or shown another way, a schedule keeps its top left corner, unless it is moved too.
+            if (old.split != new.split || old.table != new.table)
                 && !fields.contains_key("at")
                 && new.split.is_none_or(|s| s.check().is_ok())
+                && new.table.check().is_ok()
                 && let (Some(was), Some(is)) = (sheet::viewport_size(m, old), sheet::viewport_size(m, new))
             {
-                let (sin, cos) = new.angle.to_radians().sin_cos();
-                let (dx, dy) = ((is.0 - was.0) / 2.0, (was.1 - is.1) / 2.0);
-                new.at = P2(new.at.0 + dx * cos - dy * sin, new.at.1 + dx * sin + dy * cos);
+                new.at = sheet::placing::same_corner(new, was, is);
             }
             new.angle = crate::model::normalize_angle(new.angle);
             if new.follow_scale && (!old.follow_scale || fields.get("follow_scale") == Some(&Value::Bool(true))) {

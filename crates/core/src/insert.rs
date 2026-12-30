@@ -440,7 +440,7 @@ fn bring_parameters(
         });
         if let Element::Schedule(sc) = e {
             for text in sc.fields.iter().filter_map(|f| f.formula.as_ref()) {
-                used.extend(from.parameters.keys().filter(|n| crate::parameters::formula_names(text, n)).cloned());
+                used.extend(from.parameters.keys().filter(|n| crate::schedule::formula::reads(text, n)).cloned());
             }
         }
     }

@@ -7,6 +7,10 @@ msgstr "Project-Id-Version: BIMCraft\nLast-Translator: Smatli\nLanguage: cs\nMIM
 msgid "(continued)"
 msgstr "(pokračování)"
 
+#: crates/core/src/schedule/lists.rs:24
+msgid "3D View"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:77
 msgid "A short name for the type, which tags and schedules show"
 msgstr ""
@@ -88,6 +92,10 @@ msgstr "Šířka područky"
 
 #: crates/core/src/site/colours.rs:53
 msgid "Aspect"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2111
+msgid "Associated Level"
 msgstr ""
 
 #: crates/core/src/gutter/starters.rs:105
@@ -568,6 +576,18 @@ msgstr "Pracovní stůl"
 msgid "Detail"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2112
+msgid "Detail Level"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2110
+msgid "Detail Number"
+msgstr ""
+
+#: crates/core/src/schedule/lists.rs:25
+msgid "Detail View"
+msgstr ""
+
 #: crates/core/src/fills.rs:423
 msgid "Diagonal Crosshatch"
 msgstr "Úhlopříčné křížové šrafování"
@@ -641,6 +661,10 @@ msgstr "Svod hromosvodu"
 
 #: crates/core/src/commands.rs:30094
 msgid "Drafting"
+msgstr ""
+
+#: crates/core/src/schedule/lists.rs:26
+msgid "Drafting View"
 msgstr ""
 
 #: crates/core/src/irrigation/starters.rs:20
@@ -734,6 +758,10 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
+#: crates/core/src/schedule/lists.rs:139
+msgid "Finish"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:130
 msgid "Fire Rating"
 msgstr ""
@@ -765,6 +793,11 @@ msgstr ""
 
 #: crates/core/src/ready_made.rs:139
 msgid "Floor Finish Totals"
+msgstr ""
+
+#: crates/core/src/schedule/lists.rs:19
+#: crates/core/src/schedule/lists.rs:21
+msgid "Floor Plan"
 msgstr ""
 
 #: crates/core/src/schedule.rs:921
@@ -821,8 +854,16 @@ msgstr ""
 msgid "Frame Width"
 msgstr "Šířka rámu"
 
+#: crates/core/src/schedule/lists.rs:121
+msgid "Framing"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1926
 msgid "Framing Type"
+msgstr ""
+
+#: crates/core/src/schedule/belongs.rs:38
+msgid "From Room"
 msgstr ""
 
 #: crates/core/src/gutter/starters.rs:105
@@ -1165,6 +1206,10 @@ msgstr ""
 msgid "Line"
 msgstr ""
 
+#: crates/core/src/schedule/belongs.rs:43
+msgid "Link"
+msgstr ""
+
 #: crates/core/src/areas.rs:170
 msgid "Livable"
 msgstr "Obytná"
@@ -1485,6 +1530,10 @@ msgstr "PVC"
 msgid "Panel"
 msgstr ""
 
+#: crates/core/src/schedule/lists.rs:29
+msgid "Panel Schedule"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1043
 msgid "Part"
 msgstr ""
@@ -1713,6 +1762,10 @@ msgstr "Rampa"
 #: crates/core/src/tag_types.rs:934
 msgid "Rebar"
 msgstr "Výztuž"
+
+#: crates/core/src/schedule/lists.rs:30
+msgid "Rebar Detail"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1094
 msgid "Rebar Ratio"
@@ -1971,6 +2024,10 @@ msgstr ""
 msgid "Round Duct Wye"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2418
+msgid "Row Number"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1646
 msgid "Run Time per Week"
 msgstr ""
@@ -1993,6 +2050,10 @@ msgstr ""
 #: crates/core/src/model.rs:5168
 #: crates/core/src/schedule.rs:1989
 msgid "Scale Override"
+msgstr ""
+
+#: crates/core/src/schedule/lists.rs:28
+msgid "Schedule"
 msgstr ""
 
 #: crates/core/src/scope_box.rs:668
@@ -2264,8 +2325,16 @@ msgstr "Konstrukční sloup"
 msgid "Structural Column Tag"
 msgstr ""
 
+#: crates/core/src/schedule/lists.rs:135
+msgid "Structure"
+msgstr ""
+
 #: crates/core/src/site/subdivide.rs:48
 msgid "Sub-division"
+msgstr ""
+
+#: crates/core/src/schedule/lists.rs:136
+msgid "Substrate"
 msgstr ""
 
 #: crates/core/src/model.rs:8340
@@ -2298,6 +2367,10 @@ msgstr ""
 
 #: crates/core/src/site/heights.rs:295
 msgid "Terrain"
+msgstr ""
+
+#: crates/core/src/schedule/lists.rs:137
+msgid "Thermal"
 msgstr ""
 
 #: crates/core/src/type_mark.rs:169
@@ -2336,6 +2409,10 @@ msgstr "Dřevo"
 
 #: crates/core/src/schedule.rs:1999
 msgid "Title Block"
+msgstr ""
+
+#: crates/core/src/schedule/belongs.rs:39
+msgid "To Room"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1023
@@ -2479,9 +2556,29 @@ msgstr ""
 msgid "Vertical"
 msgstr "Svislá"
 
+#: crates/core/src/schedule/lists.rs:31
+msgid "View"
+msgstr ""
+
 #: crates/core/src/schedule.rs:2016
 msgid "View Name"
 msgstr "Název pohledu"
+
+#: crates/core/src/schedule.rs:2107
+msgid "View Scale"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2113
+msgid "View Template"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2106
+msgid "View Type"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2096
+msgid "Views"
+msgstr ""
 
 #: crates/core/src/fixtures.rs:478
 msgid "Voice Outlet"

@@ -222,7 +222,7 @@ impl BimApp {
                         });
                         ui.separator();
                     }
-                    if self.context().is_none() && self.tool == Tool::Modify && self.note_edit.is_none() {
+                    if (self.context().is_none() || self.table_on_screen()) && self.tool == Tool::Modify && self.note_edit.is_none() {
                         ui.label(t(if self.ac.marquee { msg!("Marquee") } else { msg!("Pointer") }));
                         ui.separator();
                         ui.label(self.view_title(self.sheet));

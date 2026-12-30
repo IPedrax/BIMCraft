@@ -249,6 +249,7 @@ impl Model {
             view_filters,
             view_templates,
             schedule_styles,
+            schedule_style: _,
             phase_overrides,
             option_sets,
             standard,

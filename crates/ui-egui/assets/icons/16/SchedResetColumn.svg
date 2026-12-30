@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedResetColumn</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 3L8.5 3L8.5 21L2.5 21Z"/>
+<path d="M12.17 9.79L12.79 9.17L13.5 8.67L14.29 8.3L15.13 8.08L16 8L16.87 8.08L17.71 8.3L18.5 8.67L19.21 9.17L19.83 9.79L20.33 10.5L20.7 11.29L20.92 12.13L21 13L20.92 13.87L20.7 14.71L20.33 15.5L19.83 16.21L19.21 16.83L18.5 17.33L17.71 17.7L16.87 17.92L16 18L15.13 17.92L14.29 17.7L13.5 17.33L12.79 16.83L12.17 16.21L11.67 15.5"/>
+<path d="M11.6 5.6L12.17 9.79L16.3 9.2"/>
+</g>
+</g>
+</svg>

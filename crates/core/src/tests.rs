@@ -1675,7 +1675,7 @@ fn calculated_fields_work_out_formulas_over_the_rows_other_fields() {
         (json!([{"name": "Area", "formula": "1"}]), "call it something else"),
         (json!([{"name": "X", "formula": "(1 + Area"}]), "isn't closed"),
         (json!([{"name": "X", "formula": "sqrt(Area, 2)"}]), "sqrt"),
-        (json!([{"name": "X", "formula": "Area", "kind": "text"}]), "number"),
+        (json!([{"name": "X", "formula": "Name", "kind": "number"}]), "comes to text"),
         (json!(["Colour"]), "Colour"),
         (json!(["Name", "Name"]), "twice"),
         (json!([{"name": "Name", "total": true}]), "total"),
@@ -7841,7 +7841,14 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 59 whether a narrow number moves outside, on the dimension type.
     // 60 is revision systems, of which one is current, and a sheet list's Revision Register.
     // 61 the parameters every project has from the start named before one has a value: Manufacturer, Fire Rating, a room's Department.
-    assert_eq!(FORMAT, 61);
+    // 62 is a schedule's fields of what its elements belong to, and formulas of text.
+    // 63 is schedules' filters of several values and against a field, and schedules of chosen elements.
+    // 64 is schedules of views, annotation symbols and materials.
+    // 65 is a schedule's phase and design options, linked elements, and a schedule within another.
+    // 66 is styles of a schedule's single rows, columns and cells, and styles schedules follow.
+    // 67 is a schedule's headings at its left or right.
+    // 68 is a schedule without its title or headings, or fitted to a width, on one sheet.
+    assert_eq!(FORMAT, 68);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
