@@ -504,6 +504,62 @@ fn a_dimension_s_own_text_goes_round_its_value_or_replaces_it() {
 }
 
 #[test]
+fn diagonal_ticks_agree_across_a_chain_and_adjacent_dimensions_but_arrows_still_face_out() {
+    use crate::pen::Pen;
+    use crate::render::{Prim, View, draw};
+
+    for (orient, along) in [("horizontal", P2(1.0, 0.0)), ("vertical", P2(0.0, 1.0))] {
+        let mut s = Session::new();
+        let refs = [0.0, 3000.0, 6000.0].map(|x| {
+            let start = along * x;
+            let id = id_of(&run(&mut s, "detail_line", json!({"start": start, "end": start + along.perp() * 500.0})));
+            json!({"id": id, "point": "start"})
+        });
+        run(&mut s, "dimension_type", json!({"name": "Ticks", "tick": "diagonal", "tick_pen": 11}));
+        // The two single dimensions share a witness line. One was picked in reverse order.
+        for (points, offset) in [(json!(refs), 1500), (json!([refs[0], refs[1]]), 1000), (json!([refs[2], refs[1]]), 1000)] {
+            run(
+                &mut s,
+                "dimension",
+                json!({"kind": "linear", "orient": orient, "refs": points,
+                "at": along.perp() * f64::from(offset), "type": "Ticks"}),
+            );
+        }
+        let view = View { angle: 0.0, scale: 0.1, cx: 2500.0, cy: 2500.0, width: 1000, height: 1000 };
+        let ticks = |s: &Session| {
+            let d = draw(&s.model, 100000, view);
+            d.prims
+                .iter()
+                .zip(&d.pens)
+                .filter_map(|(p, pen)| match p {
+                    Prim::Line { pts, .. } if *pen == Some(Pen(11)) => Some(pts.iter().map(|p| view.mm(*p)).collect::<Vec<_>>()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let slashes = ticks(&s);
+        assert_eq!(slashes.len(), 3 + 2 + 2);
+        for tick in slashes {
+            let [a, b] = tick[..] else { panic!("expected a slash, got {tick:?}") };
+            let v = (b - a).unit();
+            assert!(v.dot(along) * v.dot(along.perp()) > 0.49, "{orient}: {tick:?}");
+        }
+        run(&mut s, "dimension_type", json!({"name": "Ticks", "tick": "open_arrow"}));
+        let arrows = ticks(&s);
+        assert_eq!(arrows.len(), 4 + 2 + 2);
+        let mut directions = Vec::new();
+        for arrow in arrows {
+            let [a, tip, b] = arrow[..] else { panic!("expected an arrow, got {arrow:?}") };
+            let station = (tip.dot(along) / 3000.0).round() as i32;
+            let direction = (tip - (a + b) * 0.5).dot(along);
+            directions.push((station, direction > 0.0));
+        }
+        directions.sort_unstable();
+        assert_eq!(directions, [(0, false), (0, false), (1, false), (1, false), (1, true), (1, true), (2, true), (2, true)]);
+    }
+}
+
+#[test]
 fn a_dimension_s_type_draws_its_ticks_its_lines_and_its_strings() {
     let mut s = Session::new();
     let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 3000]})));
