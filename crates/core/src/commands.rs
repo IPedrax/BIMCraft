@@ -28528,6 +28528,20 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
     // Each part to change, by its change if it has one.
     let mut changes: Vec<usize> = Vec::new();
     for t in targets {
+        // One it has from a post of another kind that stood there: that it is taken out and moved is its own from here on.
+        let another = of.get(&t).copied().filter(|k| rl.parts.get(*k).is_some_and(|e| !e.added && e.at.name != t.name));
+        if let Some(e) = another.and_then(|k| rl.parts.get_mut(k)) {
+            let own = crate::model::RailingPartEdit {
+                id: Default::default(),
+                guid: Default::default(),
+                place: places.get(&t).copied(),
+                ..crate::railings::hand::carried(e, &t)
+            };
+            (e.excluded, e.moved) = (false, 0.0);
+            rl.parts.push(own);
+            changes.push(rl.parts.len() - 1);
+            continue;
+        }
         changes.push(match of.get(&t) {
             Some(k) => *k,
             None => {
@@ -28542,7 +28556,9 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
         let near = point_req(c, v, "at")?;
         crate::railings::reach(m, &rl, near).map_err(|e| bad(c, e))?;
         let ty = m.types.railing.get(&rl.type_name);
-        let posts = || ty.iter().flat_map(|t| &t.posts).filter(|x| x.kind == crate::model::PostKind::Post);
+        // The usual post first, whichever is listed first.
+        let kinds = || ty.iter().flat_map(|t| &t.posts).filter(|x| x.kind == crate::model::PostKind::Post);
+        let posts = || kinds().filter(|x| x.stands.is_empty()).chain(kinds().filter(|x| !x.stands.is_empty()));
         let name = match string(c, v, "name")? {
             Some(n) => posts().find(|x| x.name == n).ok_or_else(|| bad(c, format!("type `{}` has no post `{n}`", rl.type_name)))?,
             None => posts()
@@ -28623,7 +28639,11 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
     let made = crate::railings::made(&s.model, &rl);
     let listed = railing_parts_listed(&made, &rl);
     // The changes to parts there are none of now, each kept for when its part is back.
-    let on: std::collections::BTreeSet<usize> = crate::railings::hand::edits_of(&rl.parts, &made).into_values().collect();
+    let on: std::collections::BTreeSet<usize> = crate::railings::hand::edits_of(&rl.parts, &made)
+        .into_iter()
+        .filter(|(at, k)| rl.parts.get(*k).is_some_and(|e| !crate::railings::hand::waits(e, at)))
+        .map(|(_, k)| k)
+        .collect();
     let waiting: Vec<_> = rl.parts.iter().enumerate().filter(|(k, _)| !on.contains(k)).map(|(_, e)| json!(e)).collect();
     s.model_mut().elements.insert(id, Element::Railing(rl));
     let mut reply = json!({"parts": listed});
@@ -28645,7 +28665,8 @@ fn railing_parts_listed(made: &[crate::railings::Part], rl: &crate::model::Raili
     made.iter()
         .filter(|x| seen.insert(x.at.clone()))
         .map(|x| {
-            let e = of.get(&x.at).and_then(|i| rl.parts.get(*i));
+            let e = of.get(&x.at).and_then(|i| rl.parts.get(*i)).map(|e| crate::railings::hand::carried(e, &x.at));
+            let e = e.as_ref();
             let (class, kind, user) = crate::railings::ifc_class(x.at.kind);
             let mut v = json!({
                 "kind": x.at.kind, "name": x.at.name, "index": x.at.index, "category": x.at.kind.category(),
@@ -35685,7 +35706,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "posts",
                 old.posts,
-                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), grows?: bottom|top (which end of a family's baluster takes up its height over the shortest), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
+                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), stands?: [start|end|landings|corners, …] (the places this kind of post has to itself, a bigger newel at a stair's foot say; without it, the type's one usual post, wherever no other kind stands), grows?: bottom|top (which end of a family's baluster takes up its height over the shortest), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
             )?;
             let panel = part(
                 c,

@@ -97,6 +97,22 @@ msgstr ""
 msgid "({} rows not in the file will go)"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:685
+msgid "+ Add Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:689
+msgid "+ Add Panel"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:684
+msgid "+ Add Post"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:683
+msgid "+ Add Rail"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8452
 msgid "+ And"
 msgstr ""
@@ -1836,6 +1852,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8452
 msgid "Add another filter this one must also match"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:678
+msgid "Add another post, and tick where it stands"
 msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:692
@@ -13427,6 +13447,10 @@ msgstr ""
 msgid "End"
 msgstr "Koniec"
 
+#: crates/ui-egui/src/railingtype.rs:79
+msgid "End (head of the stairs)"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4368
 msgid "End Along"
 msgstr "Koniec wzdłuż"
@@ -13472,6 +13496,10 @@ msgstr "Odsunięcie końca od poziomu"
 #: crates/ui-egui/src/sectiontypes.rs:222
 msgid "End Marker"
 msgstr "Znacznik końcowy"
+
+#: crates/ui-egui/src/railingtype.rs:356
+msgid "End Newel"
+msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:451
 #: crates/ui-egui/src/properties.rs:515
@@ -14068,6 +14096,10 @@ msgstr "Wydłuż przy początku"
 #: crates/ui-egui/src/sketch.rs:2578
 msgid "Extend into wall (to core)"
 msgstr "Wydłuż w ścianę (do rdzenia)"
+
+#: crates/ui-egui/src/railingtype.rs:961
+msgid "Extended"
+msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:619
 #: crates/ui-egui/src/properties.rs:900
@@ -19218,6 +19250,10 @@ msgstr ""
 msgid "It shows a cloud of this revision"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:88
+msgid "It stands in one place at least. Remove the part to have no such post."
+msgstr ""
+
 #: crates/ui-egui/src/editor/options.rs:203
 msgid "It turns over as its flip arrows say. Delete them for a family that turns neither way."
 msgstr ""
@@ -20196,6 +20232,10 @@ msgstr "Pomiń parametr z pliku."
 msgid "Leave the word as it is until this closes"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:1386
+msgid "Leaves the plain stretch out at a break line, so the rails and the gaps show larger"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:155
 #: crates/ui-egui/src/editor/options.rs:132
 #: crates/ui-egui/src/editor/revision_table.rs:153
@@ -20495,6 +20535,10 @@ msgstr "Rodzaje poziomów"
 #: crates/ui-egui/src/section/tools.rs:200
 msgid "Level at {}"
 msgstr "Poziom na {}"
+
+#: crates/ui-egui/src/railingtype.rs:1251
+msgid "Level floor"
+msgstr ""
 
 #: crates/ui-egui/src/standards.rs:611
 msgid "Level head type name"
@@ -24595,6 +24639,10 @@ msgstr ""
 msgid "Not enclosed: the walls around it don't close."
 msgstr "Nie jest zamknięte: otaczające ściany nie tworzą zamkniętego obrysu."
 
+#: crates/ui-egui/src/railingtype.rs:961
+msgid "Not extended"
+msgstr ""
+
 #: crates/ui-egui/src/start.rs:517
 msgid "Not found"
 msgstr "Nie znaleziono"
@@ -27166,6 +27214,10 @@ msgstr "Najpierw wybierz układ mapy: szerokość i długość geograficzna są 
 #: crates/ui-rune/src/family/dialogs/param.rs:308
 msgid "Pick a parameter of the shared parameters file."
 msgstr "Wskaż parametr z pliku parametrów współdzielonych."
+
+#: crates/ui-egui/src/railingtype.rs:1195
+msgid "Pick a part on the left or in a drawing to change it."
+msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:782
 msgid "Pick a part on the left or in the picture to change it."
@@ -35423,6 +35475,10 @@ msgstr ""
 msgid "Stair Type: {}"
 msgstr "Typ schodów: {}"
 
+#: crates/ui-egui/src/railingtype.rs:1251
+msgid "Stair and landing"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/stairtype.rs:479
 msgid "Stair type list {}"
 msgstr "Lista typów schodów {}"
@@ -35495,6 +35551,10 @@ msgstr "Nazwa standardu"
 msgid "Standard rule pens"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:1004
+msgid "Stands at"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:637
 #: crates/ui-egui/src/railingtype.rs:641
 msgid "Stands on"
@@ -35508,6 +35568,10 @@ msgstr "Opiera się na"
 #: crates/ui-rune/src/ui/start.rs:156
 msgid "Start"
 msgstr "Start"
+
+#: crates/ui-egui/src/railingtype.rs:78
+msgid "Start (foot of the stairs)"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4366
 msgid "Start Along"
@@ -35550,6 +35614,10 @@ msgstr "Odsunięcie od poziomu początkowego"
 #: crates/ui-egui/src/sectiontypes.rs:218
 msgid "Start Marker"
 msgstr "Znacznik początku"
+
+#: crates/ui-egui/src/railingtype.rs:355
+msgid "Start Newel"
+msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:450
 #: crates/ui-egui/src/properties.rs:514
@@ -38977,6 +39045,10 @@ msgstr "Proporcje schodów wykraczają poza zakres dozwolony przez ich typ. Zmie
 msgid "The standing water let be is an area, in m²."
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:677
+msgid "The start, the end, the landings and the corners each have a post of their own already."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:147
 msgid "The steps are too long for a comfortable stride. Make the treads shallower, or use more risers."
 msgstr "Stopnie są zbyt długie, aby wygodnie po nich chodzić. Zmniejsz ich głębokość lub dodaj podstopnice."
@@ -39206,6 +39278,10 @@ msgstr ""
 msgid "The web page that describes it"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:1380
+msgid "The whole height, every rail in its place"
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:361
 #: crates/ui-egui/src/export/mod.rs:577
 msgid "The whole project: {}"
@@ -39416,6 +39492,10 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas/dimension_drag.rs:317
 msgid "There is no other line here for this witness line to measure to"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1388
+msgid "There is no plain stretch to leave out: something is at every height."
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:361
@@ -39796,6 +39876,10 @@ msgstr ""
 #: crates/ui-rune/src/discipline/plugins.rs:119
 msgid "This plugin asks to read and write files on your computer. Its commands reach the disk only while you allow it."
 msgstr "Ta wtyczka prosi o możliwość odczytu i zapisu plików na komputerze. Jej polecenia uzyskują dostęp do dysku tylko wtedy, gdy na to zezwolisz."
+
+#: crates/ui-egui/src/railingtype.rs:1005
+msgid "This post stands only where it is ticked. The other posts stand everywhere else."
+msgstr ""
 
 #: crates/ui-egui/src/presets.rs:483
 msgid "This preset keeps its own palettes, panels and profile"
@@ -43408,6 +43492,11 @@ msgstr ""
 msgid "Whole Project"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:668
+#: crates/ui-egui/src/railingtype.rs:1485
+msgid "Whole Railing"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:417
 msgid "Whole modules are centred on the wall, and what's left over is shared equally between its two ends."
 msgstr "Całe moduły są wyśrodkowane na ścianie, a pozostała przestrzeń jest dzielona równo między oba jej końce."
@@ -46269,6 +46358,10 @@ msgstr "{} ma to zaznaczone"
 msgid "{} hidden; edit them in Edit Tools after Use"
 msgstr "{} ukrytych; edytuj je w Narzędziach edycji po użyciu"
 
+#: crates/ui-egui/src/railingtype.rs:667
+msgid "{} high"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:168
 msgid "{} holds no parameters, so it has no phase to demolish"
 msgstr "{} nie zawiera parametrów, więc nie ma fazy, w której można go wyburzyć"
@@ -46831,6 +46924,10 @@ msgstr ""
 msgid "{} rooms on {} storeys"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:585
+msgid "{} round"
+msgstr ""
+
 #: crates/ui-egui/src/codes/tree.rs:436
 #: crates/ui-egui/src/codes/tree.rs:451
 #: crates/ui-egui/src/codes.rs:269
@@ -46904,6 +47001,10 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:11364
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:87
+msgid "{} stands there."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:638
@@ -47130,8 +47231,20 @@ msgstr ""
 msgid "{} {}, at most {}"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:590
+msgid "{} · at {}"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/reveals.rs:226
 msgid "{} · level with Wall {}"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:604
+msgid "{} · {} above the floor"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:598
+msgid "{} · {} apart"
 msgstr ""
 
 #: crates/ui-egui/src/guardcheck.rs:85
@@ -47145,6 +47258,10 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:183
 msgid "{} · {} palettes · {} panels hidden · {}"
 msgstr "{} · {} palet · {} ukrytych paneli · {}"
+
+#: crates/ui-egui/src/railingtype.rs:596
+msgid "{} · {} per tread"
+msgstr ""
 
 #: crates/ui-egui/src/asset_manager/rows.rs:177
 msgid "{} × {} px"

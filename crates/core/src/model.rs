@@ -726,7 +726,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 68: a viewport may show its schedule without its title or headings, or fitted to a width (`Viewport::table`). A build that reads
 /// up to 67 would draw it otherwise, over what stands beside it. A file of 67 needs no step.
-pub const FORMAT: u32 = 68;
+///
+/// 69: a railing type may have more than one kind of post, each but the usual one with places of its own (`PostPart::stands`):
+/// a bigger newel at a stair's foot. An older build refuses a type with two kinds. A file of before has one, the usual.
+pub const FORMAT: u32 = 69;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -8027,6 +8030,34 @@ pub enum PostKind {
     Baluster,
 }
 
+/// A place along a railing that a kind of post may have to itself ([`PostPart::stands`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PostStand {
+    /// Where the railing starts: the foot of a stair.
+    Start,
+    /// Where it ends: the head of a stair.
+    End,
+    /// Where each landing starts, turns and ends.
+    Landings,
+    /// Where the railing turns, off a stair.
+    Corners,
+}
+
+impl PostStand {
+    pub const ALL: [PostStand; 4] = [PostStand::Start, PostStand::End, PostStand::Landings, PostStand::Corners];
+
+    /// What it is called in a type's `stands`.
+    pub fn id(self) -> &'static str {
+        match self {
+            PostStand::Start => "start",
+            PostStand::End => "end",
+            PostStand::Landings => "landings",
+            PostStand::Corners => "corners",
+        }
+    }
+}
+
 /// Uprights along a railing. Posts stand on the host at its ends and corners and at most `spacing` apart between (0: at
 /// ends and corners only); balusters stand between the posts (or along the whole railing, without posts), at most
 /// `spacing` apart. Each from `bottom` (a rail's top, by name; none, the host) `bottom_offset` up, to `top` (a rail's
@@ -8049,6 +8080,10 @@ pub struct PostPart {
     pub start_family: Option<RailProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_family: Option<RailProfile>,
+    /// The places this kind of post has to itself (a post only): it stands there and nowhere else, as a bigger newel at a
+    /// stair's foot does. None: the usual post, which stands wherever no other kind does. A type has one usual post at most.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stands: Vec<PostStand>,
     /// Which end of its family takes up the height one has over the shortest (a baluster only).
     #[serde(default, skip_serializing_if = "is_default")]
     pub grows: Grows,
@@ -8139,6 +8174,7 @@ impl PostPart {
             skip_ends: _,
             skip_landings: _,
             flight_ends: _,
+            stands: _,
             justify: _,
             shift: _,
             single: _,

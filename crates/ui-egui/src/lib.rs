@@ -1196,6 +1196,8 @@ pub struct BimApp {
     light_canvas: bool,
     /// Sheets drawn dark where the canvas is dark: on screen only (`style::sheets_dark`).
     dark_sheets: bool,
+    /// Edit Railing's cut across shown in Detail, its plain stretch left out: kept in the settings.
+    railing_section_detail: bool,
     tab: Tab,
     /// Where the ribbon goes back to when the contextual tab goes.
     back: Tab,
@@ -3038,6 +3040,7 @@ impl BimApp {
             theme_wanted: None,
             light_canvas: false,
             dark_sheets: false,
+            railing_section_detail: false,
             tab: Tab::Architecture,
             back: Tab::Architecture,
             types: BTreeMap::new(),
@@ -7345,6 +7348,7 @@ impl BimApp {
         crate::shortcuts::publish(&fresh.shortcuts);
         (fresh.light_canvas, fresh.scheme, fresh.accent) = (self.light_canvas, self.scheme, self.accent);
         fresh.dark_sheets = self.dark_sheets;
+        fresh.railing_section_detail = self.railing_section_detail;
         (fresh.panel_colour, fresh.canvas_colour, fresh.text_colour) = (self.panel_colour, self.canvas_colour, self.text_colour);
         fresh.styled = self.styled;
         fresh.theme_wanted = self.theme_wanted.take();

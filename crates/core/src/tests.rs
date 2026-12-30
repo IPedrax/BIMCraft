@@ -7922,7 +7922,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 66 is styles of a schedule's single rows, columns and cells, and styles schedules follow.
     // 67 is a schedule's headings at its left or right.
     // 68 is a schedule without its title or headings, or fitted to a width, on one sheet.
-    assert_eq!(FORMAT, 68);
+    // 69 more than one kind of post in a railing type.
+    assert_eq!(FORMAT, 69);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
