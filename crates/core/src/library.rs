@@ -98,6 +98,8 @@ pub enum Kind {
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
     RevisionNumbering,
+    /// A revision system: one of the lists of revisions the project switches between.
+    RevisionSystem,
     /// A project's plant database, and a plant of one, named `database: botanical name`.
     PlantDatabase,
     Plant,
@@ -160,6 +162,7 @@ impl Kind {
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
             Kind::RevisionNumbering => ui_msg!("revision numbering").into(),
+            Kind::RevisionSystem => ui_msg!("revision system").into(),
             Kind::PlantDatabase => "plant database".into(),
             Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
@@ -217,6 +220,7 @@ impl Kind {
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
             "revision-numbering" => Kind::RevisionNumbering,
+            "revision-system" => Kind::RevisionSystem,
             "browser-scheme" => Kind::BrowserScheme,
             "plant-database" => Kind::PlantDatabase,
             "plant" => Kind::Plant,
@@ -276,6 +280,7 @@ impl fmt::Display for Kind {
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
             Kind::RevisionNumbering => f.write_str("revision-numbering"),
+            Kind::RevisionSystem => f.write_str("revision-system"),
             Kind::PlantDatabase => f.write_str("plant-database"),
             Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
@@ -1237,6 +1242,7 @@ impl Model {
             self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
         add(Kind::Plant, &mut plants.iter());
         add(Kind::RevisionNumbering, &mut self.revision_numberings.keys());
+        add(Kind::RevisionSystem, &mut self.revision_systems.keys());
         out
     }
 

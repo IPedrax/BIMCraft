@@ -387,6 +387,7 @@ pub mod nbr5410;
 pub mod nested_elements;
 pub mod network;
 pub mod ods;
+pub mod opening_heights;
 #[cfg(test)]
 mod opening_subcategory_tests;
 #[cfg(test)]
@@ -399,6 +400,8 @@ mod origin_tests;
 pub mod osm;
 #[cfg(test)]
 mod osm_import_tests;
+#[cfg(test)]
+mod osm_plans_tests;
 pub mod overlay;
 pub mod paint;
 pub mod panel_schedule;
@@ -417,6 +420,9 @@ pub mod pick_walls;
 #[cfg(test)]
 mod pick_walls_tests;
 pub mod places;
+pub mod placing;
+#[cfg(test)]
+mod placing_tests;
 #[cfg(test)]
 mod plan_index_tests;
 #[cfg(test)]
@@ -486,6 +492,8 @@ pub mod render;
 #[cfg(test)]
 mod renovation_tests;
 pub mod reservoir;
+#[cfg(test)]
+mod revision_system_tests;
 #[cfg(test)]
 mod revision_table_tests;
 #[cfg(test)]
@@ -608,6 +616,8 @@ mod title_block_sheet_tests;
 mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
+#[cfg(test)]
+mod type_catalog_tests;
 pub mod type_mark;
 #[cfg(test)]
 mod type_mark_tests;

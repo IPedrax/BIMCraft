@@ -25,6 +25,20 @@ pub use winit;
 mod macos_scroll_momentum;
 
 pub mod clipboard;
+
+/// Whether a new window with no system frame asks the system for round corners (`round_borderless`).
+static ROUND_BORDERLESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// BIMCraft's patch: from here on, a window made with no decorations asks the system to round its corners (`true`) or leaves
+/// them as the system has them (`false`). Only Windows 11 has such a setting; elsewhere this changes nothing.
+pub fn round_borderless(round: bool) {
+    ROUND_BORDERLESS.store(round, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What `round_borderless` was last told.
+pub fn rounds_borderless() -> bool {
+    ROUND_BORDERLESS.load(std::sync::atomic::Ordering::Relaxed)
+}
 #[cfg(not(target_arch = "wasm32"))]
 mod dropped_file;
 mod safe_area;
@@ -2394,6 +2408,12 @@ pub fn create_winit_window_attributes(
     if let Some(icon) = icon {
         let winit_icon = to_winit_icon(&icon);
         window_attributes = window_attributes.with_window_icon(winit_icon);
+    }
+
+    #[cfg(target_os = "windows")]
+    if decorations == Some(false) && rounds_borderless() {
+        use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows as _};
+        window_attributes = window_attributes.with_corner_preference(CornerPreference::Round);
     }
 
     #[cfg(all(feature = "wayland", target_os = "linux"))]

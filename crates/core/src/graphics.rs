@@ -1504,6 +1504,21 @@ pub fn scale_of(m: &Model, id: impl Key) -> f64 {
     graphics_of(m, id).map_or_else(|| m.units.default_scale(), |g| g.resolved(m).scale_n(m.units))
 }
 
+/// Holds view `view` of `m` at 1 : `n`, whatever its template says of its scale: for a model a front end draws, as a sheet
+/// draws a view placed at a scale of its own, never for the project's.
+pub fn hold_at_scale(m: &mut Model, view: Id, n: f64) {
+    match m.elements.get_mut(view) {
+        Some(Element::DetailView(v)) => return v.scale = n,
+        Some(Element::DraftingView(v)) => return v.scale = n,
+        _ => {}
+    }
+    let own = graphics_of(m, view).map(|g| Graphics { template: None, scale: Some(n), ..g.resolved(m).into_owned() });
+    let source = m.elements.id(m.plan_source(view)).and_then(|id| m.elements.get_mut(id));
+    if let (Some(own), Some(g)) = (own, source.and_then(graphics_mut)) {
+        *g = own;
+    }
+}
+
 /// The graphics view `view` holds, to change.
 pub fn graphics_mut(e: &mut Element) -> Option<&mut Graphics> {
     match e {

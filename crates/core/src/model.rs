@@ -47,6 +47,9 @@ pub type Line = (P2, P2);
 /// The least a section box runs on each axis, mm.
 pub const MIN_SECTION_BOX: f64 = 10.0;
 
+/// What the levels of a project of nothing stretch over ([`Model::model_extent`]).
+pub(crate) const EMPTY_LEVELS: [P2; 2] = [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)];
+
 /// Height of a plan view's cut plane above its level, unless its view range says otherwise; rooms
 /// find the walls that bound them at this height.
 pub const CUT_HEIGHT: f64 = 1200.0;
@@ -683,10 +686,24 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
 ///
-/// 59: a structural column or a beam may carry finish layers per side and phase (`MemberComposition` on
-/// `Column::compositions` / `Run::compositions`); a build that reads up to 58 would leave them out and lose them on save.
-/// A file of 58 holds none and needs no step.
-pub const FORMAT: u32 = 59;
+/// 59: a dimension type says whether its dimensions move a narrow number past their witness lines
+/// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 58 would leave the
+/// type's out and move the numbers it keeps inside, so it refuses a file of 59 as newer. An older file's types say yes, as every
+/// dimension did that didn't say no, so it needs no step.
+///
+/// 60: the project's revisions are of systems (`Model::revision_systems`, `Revision::system`), of which one is current
+/// (`Model::revision_system`), and a sheet list may have a `Revision Register` field (`Field::register`); a build that reads up
+/// to 59 would draw every system's clouds and count their revisions as one list. An older file has its revisions in one system.
+///
+/// 61: a schedule, a tag type or a filter may name the parameters every project has from the start (`type_mark::ALL`:
+/// Manufacturer, Fire Rating, a room's Department, …) before any has a value. A build that reads up to 60 knows only Type
+/// Mark, Mark and Comments, and would refuse the whole model for a schedule of another. A file of 60 needs no step: a parameter of
+/// one of the names is the project's own, and stays as it is.
+/// 62: a structural column or a beam may carry finish layers per side and phase (`MemberComposition` on
+/// `Column::compositions` / `Run::compositions`), and a layer may be marked new work in its phase
+/// (`Layer::new`); a build that reads up to 61 would leave them out and lose them on save. A file of 61
+/// holds none and needs no step.
+pub const FORMAT: u32 = 62;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1460,6 +1477,68 @@ pub struct Layer {
     /// are never demolished. Absent in files written before it, which read as not demolished.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub demolished: bool,
+    /// Marked new in the phase of the composition snapshot holding it, as `demolished` marks
+    /// one coming down there: the layer is drawn with the new-work override in that phase
+    /// and stands as existing work in the ones after. The mark is the designer's word for
+    /// the case the build-up alone cannot tell — a layer taken down and one like it laid
+    /// again without the demolition marked, or a layer adjusted in place that is in truth
+    /// replaced. Unmarked, a layer that was not standing in the phase before its snapshot
+    /// is new there all the same ([`classify_layers`]). Only meaningful in an instance
+    /// composition; a type's layers are never new. Absent in files written before it,
+    /// which read as not marked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new: bool,
+}
+
+/// What a composition snapshot's layer is in a phase, for the drawing and the counting:
+/// standing from before, laid in that phase, or marked to come down in it. The member
+/// finish is where it is read in this branch; the classification itself is of any
+/// build-up, so the other compositions take it as they come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerStatus {
+    Existing,
+    New,
+    Demolished,
+}
+
+/// Each layer of `current` classified against the build-up standing at the end of the
+/// phase before its snapshot (`previous`, demolished layers already gone from it): one
+/// marked demolished is [`LayerStatus::Demolished`], one marked new is
+/// [`LayerStatus::New`], and an unmarked one is new exactly where no like layer stood
+/// before — same function, material and thickness, each standing layer answering for
+/// one. So a finish added in a phase is new there and existing after, a finish demolished
+/// in one phase and laid again like it in the next is new there (the demolished one no
+/// longer stands to answer for it), and a build-up carried over unchanged is existing
+/// throughout, snapshot or none. What the build-up cannot tell — a layer replaced by one
+/// like it with no demolition marked — the designer's `new` mark says.
+pub fn classify_layers(current: &[Layer], previous: &[Layer]) -> Vec<LayerStatus> {
+    let mut standing: Vec<&Layer> = previous.iter().filter(|l| !l.demolished).collect();
+    current
+        .iter()
+        .map(|layer| {
+            if layer.demolished {
+                return LayerStatus::Demolished;
+            }
+            // A marked layer does not spend a standing one: the layer it replaces may
+            // still be answered for by the rest of the build-up as it stands.
+            if layer.new {
+                return LayerStatus::New;
+            }
+            match standing.iter().position(|before| {
+                before.function == layer.function
+                    && before.material == layer.material
+                    && (before.thickness - layer.thickness).abs() <= TOL
+                    && before.framed == layer.framed
+                    && before.variable == layer.variable
+            }) {
+                Some(at) => {
+                    standing.remove(at);
+                    LayerStatus::Existing
+                }
+                None => LayerStatus::New,
+            }
+        })
+        .collect()
 }
 
 /// Where a layer of a type is variable: its index, and how thick the layers above it and below it are, mm.
@@ -1761,7 +1840,8 @@ impl MemberComposition {
     }
 
     /// `side`'s layers as they stand in `phase`: the snapshot in force there, a demolished layer standing
-    /// in its own phase and gone from later ones. Empty where no snapshot applies or the side is bare.
+    /// in its own phase and gone from later ones, and a layer marked new in its snapshot's phase standing
+    /// as existing work, mark off, in later ones. Empty where no snapshot applies or the side is bare.
     pub fn layers_at<'a>(
         compositions: &'a [MemberComposition],
         phases: &[String],
@@ -1774,10 +1854,10 @@ impl MemberComposition {
         let Some(layers) = snapshot.sides.iter().find(|s| s.side == side).map(|s| &s.layers[..]) else {
             return std::borrow::Cow::Borrowed(&[]);
         };
-        if snapshot.phase == phase || !layers.iter().any(|l| l.demolished) {
+        if snapshot.phase == phase || !layers.iter().any(|l| l.demolished || l.new) {
             std::borrow::Cow::Borrowed(layers)
         } else {
-            std::borrow::Cow::Owned(layers.iter().filter(|l| !l.demolished).cloned().collect())
+            std::borrow::Cow::Owned(layers.iter().filter(|l| !l.demolished).map(|l| Layer { new: false, ..l.clone() }).collect())
         }
     }
 
@@ -2640,7 +2720,7 @@ pub struct Clearance {
 
 /// The nearest of `lines` from `at` going `toward` (a unit vector), as far as each runs; a line `at` stands on is no
 /// distance away, so the next one counts.
-fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance> {
+pub(crate) fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance> {
     lines
         .iter()
         .filter_map(|&(to, (a, b))| {
@@ -2657,7 +2737,7 @@ fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance>
 /// side of `at`, its arc through `at`. Radial: a round element's radius, its line toward `at`; diameter, across it through
 /// its centre. Arc length: how long an arc is along it, its line an arc through `at` round the same centre. It
 /// measures the model as it is, so it follows what it measures.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dimension {
     pub level: Guid,
@@ -2706,9 +2786,10 @@ pub struct Dimension {
     /// they meet and never on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alignment: bool,
-    /// Whether a number too wide for its segment moves past the outer witness line; on unless turned off.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub auto_text_outside: bool,
+    /// Whether a number too wide for its segment moves past the outer witness line, where it isn't as its type says
+    /// ([`crate::dims::DimensionType::auto_text_outside`], [`Model::text_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_text_outside: Option<bool>,
     /// A segment between two of one stair's heights or risers reads its steps too: 12 risers at 6 7/8" = 6' 10 1/2"
     /// ([`crate::stairs::measure::between`]). New in file format 46.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2730,35 +2811,6 @@ pub struct WitnessGap {
     /// Which of the dimension's references it is of.
     pub of: Reference,
     pub gap: f64,
-}
-
-impl Default for Dimension {
-    fn default() -> Dimension {
-        Dimension {
-            level: Guid::default(),
-            view: None,
-            ceiling: false,
-            kind: DimKind::default(),
-            orient: None,
-            refs: Vec::new(),
-            at: P2::default(),
-            type_name: String::new(),
-            prefix: String::new(),
-            suffix: String::new(),
-            above: String::new(),
-            below: String::new(),
-            replace: String::new(),
-            equality: false,
-            texts: Vec::new(),
-            equal: false,
-            locked: Vec::new(),
-            alignment: false,
-            auto_text_outside: true,
-            steps: false,
-            gaps: Vec::new(),
-            loose: None,
-        }
-    }
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square
@@ -3596,6 +3648,15 @@ impl Schedule {
     /// The category it's of, as elements name theirs: `room`.
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
+    }
+
+    /// Whether an element of category `kind` may be one of its rows.
+    pub(crate) fn lists(&self, kind: &str) -> bool {
+        let of = self.category();
+        if of != crate::schedule::MULTI {
+            return of == kind;
+        }
+        self.categories.is_empty() || self.categories.iter().any(|c| crate::commands::category(c) == kind)
     }
 
     /// Whether each sheet it is on has its own table of it, that sheet's revisions: so it may be on many.
@@ -9265,6 +9326,11 @@ pub struct Model {
     pub revisions: Vec<crate::revisions::Revision>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub revision_numberings: BTreeMap<String, crate::revisions::Numbering>,
+    /// The systems its revisions are of, and the current one, whose revisions, clouds and tags alone are shown. FORMAT 60's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revision_systems: BTreeMap<String, crate::revisions::System>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub revision_system: String,
     /// How long a revision cloud's arcs are on paper, mm, where the cloud doesn't say.
     #[serde(default = "crate::revisions::arc")]
     pub cloud_arc: f64,
@@ -10070,6 +10136,8 @@ impl Model {
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
             revisions: Vec::new(),
             revision_numberings: crate::revisions::numberings(language),
+            revision_systems: crate::revisions::systems(language),
+            revision_system: crate::revisions::main(language),
             cloud_arc: crate::revisions::ARC,
             revisions_by_sheet: false,
             elements: Elements::new(),
@@ -11367,6 +11435,9 @@ impl Model {
         // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
+        // 58 to 59 (dimension types' narrow numbers) has no step. 59 to 60: a file from before revision systems has all its revisions in the one a project starts with.
+        self.revisions_in_one_system();
+        // 60 to 61 (the parameters every project has from the start) has no step: one of their names is the project's own.
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
         // missing weight may have been cleared, so leave it unknown.
@@ -12039,7 +12110,7 @@ impl Model {
             Some((lo, hi)) => {
                 [crate::commands::micron(lo - P2(LEVEL_PAST, LEVEL_PAST)), crate::commands::micron(hi + P2(LEVEL_PAST, LEVEL_PAST))]
             }
-            None => [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)],
+            None => EMPTY_LEVELS,
         }
     }
 
@@ -16182,7 +16253,7 @@ impl Model {
     /// dimensions measure to. A selected wall's are found on every frame, so they are looked for among the grids and the
     /// walls whose heights may reach the plan's cut, from the lookup when it is made (not every element of a tower), in
     /// order of id as among every element.
-    fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
+    pub(crate) fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
         let line = |guid: Guid, e: &Element| match e {
             Element::Grid(g) => Some((Reference::line(guid, Face::Centre), (g.start, g.end))),
             Element::Wall(w) if self.straight_at(w, level) => {
@@ -16407,6 +16478,12 @@ impl Model {
     /// The type dimension `d` draws in: its own, else (a type deleted while a command runs) one as a project starts with.
     pub fn dimension_type(&self, d: &Dimension) -> crate::dims::DimensionType {
         self.dimension_types.get(&d.type_name).cloned().unwrap_or_default()
+    }
+
+    /// Whether dimension `d` moves a number too wide for its segment past the outer witness line: as it says itself, else as its
+    /// type does.
+    pub fn text_outside(&self, d: &Dimension) -> bool {
+        d.auto_text_outside.unwrap_or_else(|| self.dimension_type(d).auto_text_outside)
     }
 
     /// A length as a dimension of type `t` reads it ([`crate::dims::DimensionType::length`]), without zero feet where the
@@ -18917,13 +18994,14 @@ impl Model {
                 continue;
             }
             let category = self.parameter_category(e);
-            let p = self
-                .parameters
-                .get(k)
-                .filter(|p| p.categories.iter().any(|c| c == category))
-                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`"))?;
+            let the_types = || format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`");
+            // One every project has says so before any type has a value too.
+            let given = || crate::type_mark::unset_of(self, category).any(|g| g.name == k && g.scope == Scope::Type);
+            let p = self.parameters.get(k).filter(|p| p.categories.iter().any(|c| c == category)).ok_or_else(|| {
+                if given() { the_types() } else { format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`") }
+            })?;
             if p.scope == Scope::Type {
-                return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
+                return Err(the_types());
             }
             if !p.holds(v) {
                 let what = match p.kind {
@@ -21339,7 +21417,7 @@ impl Model {
         let index = self.derived.index(&self.elements, &self.types, || walls::Index::new(self), |parent, ids| parent.updated(self, ids));
         // Its twin, which tests hold it to: the index made of every element.
         #[cfg(test)]
-        assert!(index.same(&walls::Index::new(self)), "the walls' index brought up to date isn't the one made of every element");
+        index.hold(self);
         index
     }
 
@@ -21450,6 +21528,8 @@ impl Model {
             coordinates,
             revisions,
             revision_numberings,
+            revision_systems,
+            revision_system,
             cloud_arc,
             revisions_by_sheet,
             classification,
@@ -21540,6 +21620,8 @@ impl Model {
             && *coordinates == o.coordinates
             && *revisions == o.revisions
             && *revision_numberings == o.revision_numberings
+            && *revision_systems == o.revision_systems
+            && *revision_system == o.revision_system
             && *cloud_arc == o.cloud_arc
             && *revisions_by_sheet == o.revisions_by_sheet
             && *classification == o.classification

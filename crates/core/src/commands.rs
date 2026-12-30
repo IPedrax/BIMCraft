@@ -60,12 +60,15 @@ mod cut_geometry;
 mod fittings;
 mod join_geometry;
 mod model_by_code;
+mod osm_plans;
+pub(crate) use osm_plans::floor_plans_bbox;
 mod pipe_layer;
 mod quantities;
 mod rebar_detail;
 mod revisions;
 mod route;
 mod routing_display;
+mod type_catalog;
 mod work_plane;
 mod writer;
 
@@ -1158,26 +1161,48 @@ pub static ALL: &[Command] = &[
         "building_shell",
         ui_msg!("Building Shell"),
         &[],
-        "{ids: [mass, …], storeys?, storey_height?, walls?, floors?, roof?, doors?, shape?, angle?, height?, orientation?} the outer \
+        "{ids: [mass, …], storeys?, storey_height?, walls?, floors?, roof?, doors?, colours?, shape?, angle?, height?, orientation?} the outer \
          walls, the floors at each storey and the roof of each mass, as OpenStreetMap's Simple 3D Buildings describe a \
          building: a wall on each plumb edge of the footprint; a floor at the base and over each storey (`storeys` of them, \
          else the mass's `OSM Levels`, else its height over `storey_height`, 3000 mm; they are spaced `storey_height` apart, \
-         else the facade's height over their number); and a roof on top of the walls, `shape` flat, hipped, pyramidal or gabled \
+         else the facade's height over their number); and a roof on top of the walls, `shape` flat, skillion, gabled, half-hipped, \
+         hipped, pyramidal, gambrel, mansard, saltbox, round, cone, dome or onion \
          (else the mass's `OSM Roof Shape`; other shapes are made flat and said in `notes`), its slope `angle` degrees, else \
          what makes it `height` mm tall (else `OSM Roof Angle`, `OSM Roof Height`), else 30; a gabled one has its ridge along \
          the footprint's longer side, or across it with `orientation: \"across\"`, and the walls at its upright ends rise to it; \
          and a door where the mass's `OSM Entrances` says OpenStreetMap maps an entrance, of the project's door type nearest its \
-         width. `walls`, `floors`, `roof`, `doors` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
+         width. A skillion falls the way the mass's `OSM Roof Direction` says. `colours` paints the outer walls and the roof as the \
+         mass's `OSM Colour` and `OSM Roof Colour` say, else with the library's material named by `OSM Material` and `OSM Roof \
+         Material`. `walls`, `floors`, `roof`, `doors`, `colours` (all true) leave one out. Up to 1000 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
          skipped (`update_by_face` makes them follow the mass). Ordinary elements from then on, marked as the by-face ones are",
         building_shell,
+    ),
+    edit_files(
+        "osm_floor_plans",
+        ui_msg!("Floor Plans from OpenStreetMap"),
+        &[],
+        "{ids: [mass, …], path? | data?, storey_height?, type?, shell?, doors?, windows?, rooms?, replace?} the floor plans OpenStreetMap maps \
+         inside buildings `import_osm` or `fetch_osm` brought in (Simple Indoor Tagging), building by building: a level for each \
+         storey (`level`, `repeat_on`; the ground's is 0), the project's where one is at that height; a partition along each edge of an `indoor=room` \
+         and each `indoor=wall`, neighbours' shared edge once, and round corridors, with room separation lines where a corridor or an \
+         area opens on another; a column for each `indoor=column`; a door at each door node, a passage at `door=no`; a window at each `window` node, in the outer wall or partition it is on, by its \
+         `window:width`, `window:height` and `window:breast` (the sill); and a room for each, named by its `name`, else its `room`, and numbered by its `ref`. `ids` \
+         are the masses of up to 20 buildings; any piece or part of a building is the whole of it. With no `path` or `data` (as `import_osm`'s) it is fetched \
+         from Overpass, which needs a build with network access. Storeys are `storey_height` apart, else as the building's shell has \
+         them, else its height over its `OSM Levels`, else 3000 mm. `type` is the partitions' wall type, else the project's thinnest. `shell` \
+         (true) runs `building_shell` first for a building with none; partitions stop at the outer walls and never double them. A \
+         building that has floor plans already is refused unless `replace` takes them away first. Few buildings are mapped \
+         inside: one with nothing is refused, and nothing changes. Data (c) OpenStreetMap contributors, under the ODbL",
+        osm_plans::osm_floor_plans,
+        Files::Read,
     ),
     edit(
         "fetch_osm",
         ui_msg!("Fetch OpenStreetMap"),
         &[],
-        "{bbox? | radius?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} fetches the buildings of an \
+        "{bbox? | radius?, only?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} fetches the buildings of an \
          area from OpenStreetMap (Overpass) and makes them as `import_osm` does: `bbox` [south, west, north, east] degrees, or \
-         `radius` metres each way round the project's origin (1000 by default); at most 25 km². The project's site must have a \
+         `radius` metres each way round the project's origin (1000 by default); at most 25 km²; `only` (\"way/123\", \"relation/456\") makes that building alone, of all in the box. The project's site must have a \
          map system and a place (`location` with `crs`, `latitude` and `longitude`). Needs a build with network access (the desktop app has it); without one, fetch the Overpass JSON elsewhere and \
          give it to `import_osm` as `data`. The reply is `import_osm`'s, with `fetched` (the box, its area, the bytes, and whether they \
          came from the cache) and the credit OpenStreetMap's licence asks for",
@@ -1187,14 +1212,14 @@ pub static ALL: &[Command] = &[
         "import_osm",
         ui_msg!("Import OpenStreetMap"),
         &[],
-        "{path | data, bbox?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} brings the buildings of an \
+        "{path | data, bbox?, only?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} brings the buildings of an \
          OpenStreetMap file in as masses on the ground: `path` (relative to the project's folder) or `data` (the text, or Overpass's \
          JSON itself) of Overpass JSON (`[out:json]`, with `out geom;` or with `out body; >; out skel qt;`) or OSM XML. The project \
          's site must have a map system and a place first (`location` with `crs`, `latitude` and `longitude`). A mass for each closed way and multipolygon tagged `building`, from `height` (\"12\", \
          \"12 m\", \"40 ft\"), else `building:levels` times `level_height` (3000 mm), else `default_height` (6000 mm); `min_height` \
          or `building:min_level` lifts it off the ground; `building:part`s (and `man_made=column`s) come as masses of their own and an \
          outline they cover is left out (`parts: false` keeps outlines only); `roof:*` tags are kept for the shell. `bbox` [south, west, north, east] \
-         degrees keeps only buildings with a corner in it. Each stands at `level`'s elevation, so a building stays where the \
+         degrees keeps only buildings with a corner in it, and `only` (\"way/123\") one building, with its parts. Each stands at `level`'s elevation, so a building stays where the \
          level is. A building with courtyards is cut into masses that \
          leave them open. Entrances, doors and exits (`entrances`, true) are kept on the building they lie on, as `OSM Entrances`. Each keeps its `OSM Id` (way/123), `OSM Building`, `OSM Name` and `OSM Levels` as parameters; with `replace` (by \
          default) importing again updates a mass in place, keeping its id, and what you added to it. `detail` [\"way/123\", …] (up \
@@ -3457,7 +3482,8 @@ pub static ALL: &[Command] = &[
          gap_to_element|fixed (Witness Line Control), `witness_length` when fixed (5), `witness_gap` off what it measures \
          (0.6), `witness_extension` past the dimension line (0.8), `centre_mark` on radial and diameter ones. Text: `font` (as \
          text types take; Arial), `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1), `text_offset` off \
-         the line (1), `background` opaque|transparent, `read` up_then_left|up_then_right (Read Convention), `units` (mm, cm, \
+         the line (1), `auto_text_outside` (true: a number too wide for its segment moves past the outer witness line; a \
+         dimension may differ, by `modify`), `background` opaque|transparent, `read` up_then_left|up_then_right (Read Convention), `units` (mm, cm, \
          m, in, ft, ft-in; null for the project's) and `decimals` (0 to 6; null as the units show), `radius_symbol` (R), \
          `diameter_symbol` (Ø), `equality_text` (EQ). A new one starts as `like` says, else as the default. A project starts \
          with `Diagonal - 2.5mm Arial` (aligned, linear, angular and arc length dimensions start in it) and `Arrow - 2.5mm \
@@ -4358,8 +4384,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Type Parameter Values"),
         &[],
         "{category, type, values?: {parameter: value | null}, copy_to?: type} or {family, type, ...}: a type's values of the project's \
-         type parameters (scope `type`), which every element of the type reads; null takes one away. `copy_to` gives another type of \
-         the same category the values this one has. With neither, answers the values it has",
+         type parameters, which its elements read; null takes one away, `copy_to` gives another type of the category this one's. There from \
+         the start: Type Mark, Type Comments, Description, Manufacturer, Model, URL, Fire Rating. With neither, answers the values it has",
         crate::parameters::type_parameter,
     ),
     other(
@@ -4812,6 +4838,23 @@ pub static ALL: &[Command] = &[
         Files::Conditional,
     )
     .menu("Manage > Family Editor"),
+    edit_files(
+        "type_catalog",
+        ui_msg!("Load Type Catalog"),
+        &[],
+        "{path, family?, category?, kinds?: {column: length|number|integer|angle|area|volume|yesno|material|text|url}, types?: [name, …], \
+         dry_run?: true} a type catalog's rows as types of `family` (without it, the one named as the file): the `.txt` a \
+         manufacturer puts beside a Revit family, its first row `Name##KIND##UNITS` columns, then a row a type, its name first. A \
+         family the project hasn't is made, of `category` (generic), with the columns as its parameters and no shape: draw one with \
+         `model_by_code`, reading them. One it has gets the types, a type of the same name the row's values, and the parameters \
+         it lacks. `types` loads only those. Lengths come in as millimetres; a decimal comma is read. An `OTHER` column says no \
+         kind: a family's own parameter gives it, else `kinds`, else it is guessed (`guessed_kinds` in the reply: check them; \
+         `bimcraft-cli info` on the `.rfa` beside it lists the real ones). A material the project hasn't is made, in the \
+         colour its name says (`rgb 250 250 250`), else grey (`materials_plain`: give them theirs with `material`). A name a formula couldn't say \
+         (`Two-way`) loses what it can't (`renamed`). Returns `types_added`, `types_changed`, `parameters_added`, `left_out`",
+        type_catalog::type_catalog,
+        Files::Read,
+    ),
     edit_files(
         "starters",
         ui_msg!("Starter Library"),
@@ -5838,20 +5881,22 @@ pub static ALL: &[Command] = &[
     other(
         "revisions",
         ui_msg!("Revisions"),
-        "{sheet?: id, GUID or number} the project's revisions in order, as `revisions`, or those of one sheet: each its `sequence` \
-         (its place in the project's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
+        "{sheet?: id, GUID or number, system?: name} the revisions of the project's current revision system (`revision_system`) in \
+         order, as `revisions`, those of it on one sheet, or another `system`'s: each its `sequence` \
+         (its place in its system's list, from 1), `id`, `guid`, `number`, `numbering`, `date`, `description`, `issued`, \
          `issued_to`, `issued_by`, `show`, how many `clouds` it has and the `sheets` it is on (`{id, number, by}`, `by` why: \
          `cloud`, one it shows; `added`, by `add_to`; `issued`, issued with it). A sheet's are those of the clouds on it and in \
-         its views, those added to it and those it was issued with. Also `numberings` and `cloud_arc`",
+         its views, those added to it and those it was issued with. Also the `system` listed, `systems`, `numberings` and `cloud_arc`",
         revisions::revisions,
     ),
     edit(
         "revision",
         ui_msg!("Revision"),
         &[],
-        "{id?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
-         [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list; with it (an id, a GUID or a \
-         number), that one's row changed by what is given. Its `number` is worked out by its `numbering` (`revision_numbering`; \
+        "{id?, system?, number?, numbering?, date?, description?, issued?, issued_to?, issued_by?, show?: cloud_and_tag|tag|none, add_to?: \
+         [sheet, …], remove_from?: [sheet, …]} without `id`, a new revision, last in the list of the current revision system \
+         or of `system`; with it (an id, a GUID or a number of the current system), that one's row changed by what is given, `system` \
+         moving it to another. Its `number` is worked out by its `numbering` (`revision_numbering`; \
          null, none) from its place unless one is typed (null goes back; one another revision has is refused). `date` is kept as typed. `show` says what of it views \
          draw. `issued: true` keeps the sheets it is on, and from then on its row, number and clouds can't change until `issued: \
          false`. `add_to` puts it on sheets (ids or numbers) with no cloud of it, `remove_from` takes that back and, once `issued` is \
@@ -5871,7 +5916,7 @@ pub static ALL: &[Command] = &[
         "revision_move",
         ui_msg!("Move Revision"),
         &[],
-        "{id, to: place from 1} a revision moved to another place in the list, the rest closing up; their numbers follow",
+        "{id, to: place from 1} a revision moved to another place in its system's list, the rest closing up; their numbers follow",
         revisions::revision_move,
     ),
     edit(
@@ -5879,7 +5924,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Merge Revisions"),
         &[],
         "{id, into} revision `id` merged into `into` (ids, GUIDs or numbers): its clouds and sheets become `into`'s, what `into` \
-         leaves blank (date, description, issued to and by) is taken from it, and its row goes. Neither may be issued",
+         leaves blank (date, description, issued to and by) is taken from it, and its row goes. Neither may be issued, and both are of one system",
         revisions::revision_merge,
     ),
     edit(
@@ -5901,6 +5946,19 @@ pub static ALL: &[Command] = &[
          keeps what isn't given, and its `count`, which can't change once it is made; `duplicate` makes a copy of that name, with \
          what else is given changed. Without `name`, lists them. One in use isn't deleted",
         revisions::revision_numbering,
+    ),
+    edit(
+        "revision_system",
+        ui_msg!("Revision System"),
+        &[],
+        "{name?, current?: true, rename?, duplicate?, delete?: true, clouds?: true} the project's revision systems (Design, Tender, \
+         Construction), each a list of revisions of its own that counts from its first. One is current: views, sheets, title blocks \
+         and schedules show its revisions, clouds and tags alone, new ones are of it, and the other systems' are hidden, not \
+         changed. `name` makes one, or changes one there is; `current: true` switches to it. `duplicate` makes a copy of that name \
+         with the same rows, none issued or on a sheet (clouds stay with the one copied). `delete` takes one away with its \
+         revisions: not one with a revision issued, nor with clouds unless `clouds` is true, nor the only one; another becomes \
+         current. Without `name`, lists them",
+        revisions::revision_system,
     ),
     edit(
         "revision_settings",
@@ -6533,7 +6591,9 @@ pub static ALL: &[Command] = &[
          it still filters, sorts and supplies formulas (a schedule shows at least one field); `format` gives a number, length, \
          area or volume its own decimals, whether cells show their unit, a thousands separator and a prefix and suffix around each \
          value, and `feet_inches` reads a length as tags letter sizes, 3⁰ for 3'-0\", in a project in feet or inches; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
-         several values shows (the word `<varies>`, custom text, or nothing without it). \
+         several values shows (the word `<varies>`, custom text, or nothing without it). A sheet list's field `Revision Register` is a \
+         column for each revision of the current revision system, a sheet's cell its number there, empty where the sheet hasn't it; \
+         `register`: description|date says what heads them (its description without one), and its own `heading` stands over them all. \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value, group?: 1 to 64}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no), or any of them with `match: \"any\"`. \
@@ -8776,7 +8836,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Dimension(d) => {
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
-            extra.insert("auto_text_outside".into(), json!(d.auto_text_outside));
+            extra.insert("auto_text_outside".into(), json!(m.text_outside(d)));
         }
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
@@ -9066,6 +9126,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert(key.into(), json!(v));
             }
             extra.insert("revision".into(), json!(m.sheet_revision(id)));
+            // Every one it has, which a sheet list's Revision Register has a column of each of.
+            let numbers = m.revision_numbers_on(id);
+            let of = |i: usize| Some(json!({"revision": m.revisions.get(i)?.guid, "number": numbers.get(i)}));
+            extra.insert("revision_register".into(), m.revisions_on(id).into_iter().filter_map(of).collect());
         }
         Element::Viewport(v) => {
             let ty = m.viewport_types.get(&v.type_name).cloned().unwrap_or_default();
@@ -21432,9 +21496,8 @@ const MAX_SPLIT_CORNERS: usize = 200;
 /// The parameter that says which outline a building part belongs to.
 const OSM_PART_OF: &str = "OSM Part Of";
 
-/// The most masses one `building_shell` makes a shell for: a shell is about eleven elements, and every pitched roof is laid out
-/// again by each check after it.
-pub(crate) const MAX_SHELL: usize = 200;
+/// The most masses one `building_shell` makes a shell for: an old town's worth. A shell is about eleven elements.
+pub(crate) const MAX_SHELL: usize = 1000;
 
 /// The text of the file `path` names (relative to the project's folder), up to [`MAX_FILE`].
 fn read_text_file(s: &Session, c: &str, path: &str) -> Result<String, String> {
@@ -21446,9 +21509,20 @@ fn read_text_file(s: &Session, c: &str, path: &str) -> Result<String, String> {
     std::fs::read_to_string(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))
 }
 
+/// The one building `only` asks for: `way/123` or `relation/456`.
+fn osm_only(c: &str, p: &Value) -> Result<Option<String>, String> {
+    let Some(text) = string(c, p, "only")? else { return Ok(None) };
+    let id = text.strip_prefix("way/").or_else(|| text.strip_prefix("relation/"));
+    if id.is_some_and(|id| (1..=19).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())) {
+        return Ok(Some(text));
+    }
+    let text: String = text.chars().take(60).collect();
+    Err(bad(c, format!("`only` is one building's OSM id, like \"way/123\" or \"relation/456\", got `{text}`")))
+}
+
 fn import_osm(s: &mut Session, p: &Value) -> R {
     let c = "import_osm";
-    only(c, p, &["path", "data", "bbox", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
+    only(c, p, &["path", "data", "bbox", "only", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
     let text = match (p.get("path").filter(|v| !v.is_null()), p.get("data").filter(|v| !v.is_null())) {
         (Some(_), Some(_)) => return Err(bad(c, "give `path` or `data`, not both")),
         (None, None) => return Err(bad(c, "`path`, an OpenStreetMap file, or `data`, its text or Overpass's JSON, is required")),
@@ -21505,6 +21579,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
         level_height: ranged("level_height", 1000.0, 10_000.0, 3000.0)?,
         default_height: ranged("default_height", 1000.0, 1_000_000.0, 6000.0)?,
         bbox,
+        only: osm_only(c, p)?,
     };
     let replace = match p.get("replace") {
         v if absent(v) => true,
@@ -21525,6 +21600,11 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
     let level = level_param(c, m, p, "level")?;
     let osm = crate::osm::parse(&text).map_err(|why| bad(c, why))?;
     let found = crate::osm::buildings(&osm, &options);
+    // Nothing of the one asked for (an import of nothing at all is a check of what is given).
+    if let Some(one) = options.only.as_ref().filter(|_| found.buildings.is_empty() && !osm.is_empty()) {
+        let why = found.skipped.first().map_or_else(|| "it is not in what was read, or isn't a building".to_string(), |k| k.why.clone());
+        return Err(bad(c, format!("there is no building {one}: {why}")));
+    }
 
     // The parameters a building keeps what OSM said of it in, declared for masses.
     if !found.buildings.is_empty() {
@@ -21868,7 +21948,7 @@ pub(crate) fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bb
 
 fn fetch_osm(s: &mut Session, p: &Value) -> R {
     let c = "fetch_osm";
-    only(c, p, &["bbox", "radius", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
+    only(c, p, &["bbox", "radius", "only", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
     // Asking is not enough for these: neither may make this machine reach the network.
     if s.no_files || s.read_only.is_some() {
         return Err(bad(c, "a Co-Work guest and a session that may only read never fetch: the project's owner imports from OpenStreetMap"));
@@ -21882,7 +21962,7 @@ fn fetch_osm(s: &mut Session, p: &Value) -> R {
     };
     // What goes on to the import, checked now, by importing nothing: a refusal should not cost a fetch.
     let mut forward = serde_json::Map::new();
-    for key in ["level", "level_height", "default_height", "parts", "entrances", "detail", "replace"] {
+    for key in ["only", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"] {
         if let Some(v) = p.get(key).filter(|v| !v.is_null()) {
             forward.insert(key.into(), v.clone());
         }
@@ -21980,14 +22060,23 @@ fn door_type_for(m: &mut Model, width: f64, height: f64, operation: Option<crate
     name
 }
 
+/// A door OpenStreetMap maps: where, and what it says of it.
+pub(crate) struct Mapped {
+    at: P2,
+    /// What the entrance is (`main`, `exit`, `yes`); empty for a door inside.
+    kind: String,
+    width: Option<f64>,
+    height: Option<f64>,
+    /// How it opens: `hinged`, `sliding`, ...
+    opening: String,
+    mark: String,
+}
+
 /// A door cut into the wall nearest each entrance a mass holds (`OSM Entrances`, `x,y,kind,width,height,door;...`), in the walls
 /// `wall_ids` just made on it, its facade `facade` mm tall: how many were made, and a note for each that could not be.
 fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usize, Vec<String>) {
-    const REACH: f64 = 400.0;
-    const MAX_TYPES: usize = 64;
     let Some(text) = ms.params.get("OSM Entrances").and_then(Value::as_str) else { return (0, Vec::new()) };
-    let (mut made, mut notes) = (0usize, Vec::new());
-    let mut on_wall: Vec<(Id, f64, f64)> = Vec::new();
+    let (mut doors, mut notes) = (Vec::new(), Vec::new());
     for entry in text.split(';').filter(|e| !e.trim().is_empty()) {
         let f: Vec<&str> = entry.split(',').collect();
         let number = |i: usize| f.get(i).and_then(|t| t.trim().parse::<f64>().ok()).filter(|x| x.is_finite());
@@ -21998,16 +22087,33 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
         if x.abs() > MAX_COORD || y.abs() > MAX_COORD {
             continue;
         }
-        let kind = f.get(2).map(|k| k.trim()).filter(|k| !k.is_empty()).unwrap_or("yes");
-        let opening = f.get(5).map(|d| d.trim()).unwrap_or("");
-        let height = number(4).filter(|h| (1800.0..=3500.0).contains(h)).unwrap_or(2100.0);
-        let width = number(3).filter(|w| (600.0..=4000.0).contains(w)).unwrap_or(if kind == "main" { 1000.0 } else { 900.0 });
+        let kind = f.get(2).map(|k| k.trim()).filter(|k| !k.is_empty()).unwrap_or("yes").to_string();
+        let opening = f.get(5).map(|d| d.trim()).unwrap_or("").to_string();
+        doors.push(Mapped { at: P2(x, y), mark: kind.clone(), kind, width: number(3), height: number(4), opening });
+    }
+    let (made, more) = cut_doors(s, &doors, wall_ids, facade);
+    notes.extend(more);
+    (made.len(), notes)
+}
+
+/// Each door of `doors` cut into the nearest of the walls `wall_ids`, `facade` mm tall: the ones made, and a note for each that
+/// could not be.
+fn cut_doors(s: &mut Session, doors: &[Mapped], wall_ids: &[Id], facade: f64) -> (Vec<Id>, Vec<String>) {
+    const REACH: f64 = 400.0;
+    const MAX_TYPES: usize = 64;
+    let (mut made, mut notes) = (Vec::new(), Vec::new());
+    let mut on_wall: Vec<(Id, f64, f64)> = Vec::new();
+    for d in doors {
+        let (P2(x, y), kind, opening) = (d.at, d.kind.as_str(), d.opening.as_str());
+        let what = if kind.is_empty() { "door" } else { "entrance" };
+        let height = d.height.filter(|h| (1800.0..=3500.0).contains(h)).unwrap_or(2100.0);
+        let width = d.width.filter(|w| (600.0..=4000.0).contains(w)).unwrap_or(if kind == "main" { 1000.0 } else { 900.0 });
         if facade < height + 100.0 {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: the facade is lower than a door of {height:.0} mm"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: the facade is lower than a door of {height:.0} mm"));
             continue;
         }
         // The wall nearest it, within reach.
-        let at = P2(x, y);
+        let at = d.at;
         let nearest = wall_ids
             .iter()
             .filter_map(|id| match s.model.elements.get(*id) {
@@ -22017,17 +22123,17 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
             .filter(|(.., d)| *d <= REACH)
             .min_by(|a, b| a.3.total_cmp(&b.3));
         let Some((wall_id, start, end, _)) = nearest else {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: no wall near it"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: no wall near it"));
             continue;
         };
         let length = start.dist(end);
         if length < width + 100.0 {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: its wall is shorter than the door"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: its wall is shorter than the door"));
             continue;
         }
         let along = (at - start).dot((end - start).unit()).clamp(width / 2.0 + 50.0, length - width / 2.0 - 50.0);
         if on_wall.iter().any(|(id, o, w)| *id == wall_id && (o - along).abs() < (w + width) / 2.0) {
-            notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: it overlaps another on its wall"));
+            notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: it overlaps another on its wall"));
             continue;
         }
         let operation = (opening == "sliding").then_some(crate::model::Operation::Sliding);
@@ -22040,18 +22146,21 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
             break;
         }
         let type_name = door_type_for(s.model_mut(), width, height, operation);
-        match door(s, &json!({"wall": wall_id, "offset": along, "type": type_name, "mark": kind})) {
+        match door(s, &json!({"wall": wall_id, "offset": along, "type": type_name, "mark": d.mark})) {
             Ok(v) => {
-                if let Some(Element::Door(d)) = v["id"].as_u64().and_then(|id| s.model_mut().elements.get_mut(id)) {
-                    d.params.insert("OSM Entrance".into(), json!(kind));
+                let id = v["id"].as_u64();
+                if let Some(Element::Door(d)) = id.and_then(|id| s.model_mut().elements.get_mut(id)) {
+                    if !kind.is_empty() {
+                        d.params.insert("OSM Entrance".into(), json!(kind));
+                    }
                     if !opening.is_empty() {
                         d.params.insert("OSM Door".into(), json!(opening.chars().take(64).collect::<String>()));
                     }
                 }
                 on_wall.push((wall_id, along, width));
-                made += 1;
+                made.extend(id);
             }
-            Err(why) => notes.push(format!("the entrance at ({x:.0}, {y:.0}) has no door: {why}")),
+            Err(why) => notes.push(format!("the {what} at ({x:.0}, {y:.0}) has no door: {why}")),
         }
     }
     (made, notes)
@@ -22059,7 +22168,25 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
 
 fn building_shell(s: &mut Session, p: &Value) -> R {
     let c = "building_shell";
-    only(c, p, &["ids", "id", "storeys", "storey_height", "walls", "floors", "roof", "doors", "shape", "angle", "height", "orientation"])?;
+    only(
+        c,
+        p,
+        &[
+            "ids",
+            "id",
+            "storeys",
+            "storey_height",
+            "walls",
+            "floors",
+            "roof",
+            "doors",
+            "shape",
+            "angle",
+            "height",
+            "orientation",
+            "colours",
+        ],
+    )?;
     let ids = ids_param(c, &s.model, p)?;
     if ids.is_empty() {
         return Err(bad(c, "`ids` [id, …] is required: the masses to build a shell for"));
@@ -22072,6 +22199,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
     }
     let (walls, floors, roof) = (flag_or(c, p, "walls", true)?, flag_or(c, p, "floors", true)?, flag_or(c, p, "roof", true)?);
     let doors = flag_or(c, p, "doors", true)?;
+    let colours = flag_or(c, p, "colours", true)?;
     let storeys = match num(c, p, "storeys")? {
         None => None,
         Some(n) if n.fract() == 0.0 && (1.0..=massing::MAX_STOREYS as f64).contains(&n) => Some(n as usize),
@@ -22097,7 +22225,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
     // The masses that have walls, floors or a roof made by face already.
     let held: BTreeSet<Guid> = s.model.elements.values().filter_map(|e| massing::face_of(e).map(|(mass, _)| mass)).collect();
     let (mut made, mut skipped, mut notes) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut wall_count, mut floor_count, mut roof_count, mut door_count) = (0, 0, 0, 0);
+    let (mut wall_count, mut floor_count, mut roof_count, mut door_count, mut painted) = (0, 0, 0, 0, 0);
     for id in ids {
         if held.contains(&s.model.guid(id)) {
             skipped.push(
@@ -22179,7 +22307,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 ));
                 plan = crate::shell::Plan { shape: crate::shell::Shape::Flat, gables: Vec::new(), notes: plan.notes };
             }
-            let trial = |slope: f64, gables: &[usize]| Roof {
+            let trial = |slope: f64, gables: &[usize], shape: crate::model::Shape| Roof {
                 fascias: Vec::new(),
                 dormer_cuts: Vec::new(),
                 gutters: Vec::new(),
@@ -22199,7 +22327,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 extrusion: None,
                 sketch: Vec::new(),
                 params: Default::default(),
-                shape: Default::default(),
+                shape,
                 framing: None,
                 framing_edits: Vec::new(),
                 rafter_cut: Default::default(),
@@ -22210,12 +22338,13 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 void_cuts: Vec::new(),
                 joined_by: Vec::new(),
             };
+            let wanted_angle = angle.or_else(|| param_number(&ms, "OSM Roof Angle")).filter(|a| *a > 0.0 && *a < 90.0);
+            let wanted_height = height.or_else(|| param_number(&ms, "OSM Roof Height")).filter(|h| *h > 0.0);
             let mut slope = 0.0;
+            let mut half_way = 0.0;
             if plan.shape != crate::shell::Shape::Flat {
-                let wanted_angle = angle.or_else(|| param_number(&ms, "OSM Roof Angle")).filter(|a| *a > 0.0 && *a < 90.0);
-                let wanted_height = height.or_else(|| param_number(&ms, "OSM Roof Height")).filter(|h| *h > 0.0);
                 // Laid out once at 45 degrees: it shows whether the footprint takes the roof, and how high it peaks (in proportion to the slope's tangent).
-                match roof_peak(&s.model, &trial(45.0, &plan.gables)) {
+                match roof_peak(&s.model, &trial(45.0, &plan.gables, Default::default())) {
                     Ok(peak45) => {
                         slope = match (wanted_angle, wanted_height) {
                             (Some(a), _) => a,
@@ -22227,24 +22356,77 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                                 .push(format!("a roof of that height needs a slope of {slope:.0}°: cut to {}°", crate::model::MAX_SLOPE));
                             slope = crate::model::MAX_SLOPE;
                         }
+                        half_way = peak45 * slope.to_radians().tan() / 2.0;
                     }
                     Err(why) => plan.notes.push(format!("a pitched roof does not fit this footprint ({why}): a flat roof")),
                 }
             }
-            let gables = if slope > 0.0 { plan.gables.clone() } else { Vec::new() };
+            let upright = if slope > 0.0 { plan.gables.clone() } else { Vec::new() };
+            let half_hipped = slope > 0.0 && plan.shape == crate::shell::Shape::HalfHipped;
+            // A shape no slope makes: a flat roof folded.
+            let tag = tag.trim().to_lowercase();
+            let mut folded = None;
+            if crate::shell::fold::folds(&tag) {
+                plan.notes.clear();
+                let ask = crate::shell::fold::Ask {
+                    orientation: across.as_deref().unwrap_or(""),
+                    down: roof_direction(&s.model, &ms, &ring),
+                    height: wanted_height,
+                    angle: wanted_angle,
+                };
+                let made = if ms.params.contains_key("OSM Cut Edges") {
+                    Err("it is a piece of a building with a courtyard".to_string())
+                } else if ring.len() > crate::model::MAX_ROOF_POINTS {
+                    Err(format!("its footprint has {} corners, more than {}", ring.len(), crate::model::MAX_ROOF_POINTS))
+                } else {
+                    let slopes =
+                        if tag == "mansard" { hipped_slopes(&s.model, &trial(45.0, &[], Default::default())) } else { Ok(Vec::new()) };
+                    slopes.and_then(|slopes| crate::shell::fold::fold(&ring, &tag, ask, &slopes)).and_then(|f| {
+                        // Laid out once, so a shape the footprint does not take is a note and not a failure.
+                        roof_peak(&s.model, &trial(0.0, &[], f.shape.clone())).map(|_| f)
+                    })
+                };
+                match made {
+                    Ok(f) => {
+                        plan.notes.extend(f.notes);
+                        folded = Some(f.shape);
+                    }
+                    Err(why) => plan.notes.push(format!("a {tag} roof is not made here ({why}): a flat roof")),
+                }
+            }
             let mut q = json!({"boundary": ring, "level": level, "offset": offset, "slope": slope, "overhang": 0});
-            if !gables.is_empty() {
-                q["gables"] = json!(gables);
+            if half_hipped {
+                q["plate_offsets"] = json!((0..ring.len()).map(|i| if upright.contains(&i) { half_way } else { 0.0 }).collect::<Vec<_>>());
+            } else if !upright.is_empty() {
+                q["gables"] = json!(upright);
             }
             let made_roof = self::roof(s, &q)?;
+            // The edges the roof stands over higher than its eaves.
+            let raised: Vec<usize> = match &folded {
+                Some(shape) => {
+                    let high: Vec<P2> = shape.points.iter().filter(|x| x.z > 1.0).map(|x| x.at).collect();
+                    let over = |(a, b): (P2, P2)| high.iter().any(|q| geom::dist_to_segment(*q, a, b) <= TOL);
+                    geom::ring_edges(&ring).enumerate().filter(|(_, e)| over(*e)).map(|(i, _)| i).collect()
+                }
+                None => upright.clone(),
+            };
             mark(s, &made_roof["id"], massing::FACE, json!({"mass": mass, "face": "top"}));
+            let report_shape = match &folded {
+                Some(_) => tag.clone(),
+                None if slope == 0.0 => "flat".to_string(),
+                None if half_hipped => "half-hipped".to_string(),
+                None => (if upright.is_empty() { "hipped" } else { "gabled" }).to_string(),
+            };
+            if let (Some(shape), Some(id)) = (folded, made_roof["id"].as_u64()) {
+                put_shape(s, id, shape);
+            }
             // The walls at a gabled roof's upright ends rise into its gable: their tops follow the roof's underside.
-            if !gables.is_empty()
+            if !raised.is_empty()
                 && let Some(roof_id) = made_roof["id"].as_u64()
             {
                 let roof_guid = s.model.guid(roof_id);
                 for id in &wall_ids {
-                    let on_gable = matches!(s.model.elements.get(*id).and_then(massing::face_of), Some((_, massing::Face::Edge(f))) if gables.contains(&f));
+                    let on_gable = matches!(s.model.elements.get(*id).and_then(massing::face_of), Some((_, massing::Face::Edge(f))) if raised.contains(&f));
                     if on_gable && let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) {
                         w.attach_top = Some(roof_guid);
                     }
@@ -22253,22 +22435,85 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
             roof_count += 1;
             report["roof"] = made_roof["id"].clone();
             report["slope"] = json!(slope);
-            report["shape"] = json!(if slope == 0.0 {
-                "flat"
-            } else if gables.is_empty() {
-                "hipped"
-            } else {
-                "gabled"
-            });
+            report["shape"] = json!(report_shape);
             mine.extend(plan.notes);
+        }
+        if colours {
+            let roof_ids: Vec<Id> = report["roof"].as_u64().into_iter().collect();
+            for (ids, face, colour, material) in
+                [(&wall_ids, "exterior", "OSM Colour", "OSM Material"), (&roof_ids, "top", "OSM Roof Colour", "OSM Roof Material")]
+            {
+                if ids.is_empty() {
+                    continue;
+                }
+                match tagged_material(s, &ms, colour, material) {
+                    Ok(Some(name)) => {
+                        paint(s, &json!({"ids": ids, "face": face, "material": name}))?;
+                        painted += ids.len();
+                    }
+                    Ok(None) => {}
+                    Err(why) => mine.push(why),
+                }
+            }
         }
         notes.extend(mine.iter().map(|n| format!("mass {id}: {n}")));
         report["notes"] = json!(mine);
         made.push(report);
     }
     Ok(
-        json!({"shells": made, "walls": wall_count, "floors": floor_count, "roofs": roof_count, "doors": door_count, "skipped": skipped, "notes": notes}),
+        json!({"shells": made, "walls": wall_count, "floors": floor_count, "roofs": roof_count, "doors": door_count, "painted": painted, "skipped": skipped, "notes": notes}),
     )
+}
+
+/// The way down `OSM Roof Direction` gives mass `ms`'s roof over `ring`, in the plan: a bearing from true north, by the site's place
+/// on Earth where it has one, squared to the building when it is near enough.
+fn roof_direction(m: &Model, ms: &Mass, ring: &[P2]) -> Option<P2> {
+    let (bearing, slack) = crate::shell::fold::bearing(ms.params.get("OSM Roof Direction")?.as_str()?)?;
+    let (east, north) = bearing.to_radians().sin_cos();
+    let here = geom::centroid(ring);
+    let true_north = crate::geo::Projector::of(m).ok().and_then(|map| {
+        let (lon, lat) = map.lonlat(here).ok()?;
+        let up = (map.point(lon, lat + 1e-4).ok()? - map.point(lon, lat).ok()?).unit();
+        (up.0.is_finite() && up.1.is_finite() && up.dot(up) > 0.5).then_some(up)
+    });
+    let up = true_north.unwrap_or(P2(0.0, 1.0));
+    let down = up * north - up.perp() * east;
+    Some(crate::shell::fold::squared(ring, down, slack))
+}
+
+/// The slopes of hipped roof `r`, pitched at 45 degrees: each corner with how far in from the eaves it is.
+fn hipped_slopes(m: &Model, r: &Roof) -> Result<Vec<crate::shell::fold::Slope>, String> {
+    let base = m.elevation(r.level) + r.offset;
+    let faces = m.roof_faces(r)?;
+    let slopes = faces.iter().map(|(loops, plane)| match loops.as_slice() {
+        [outline] => Ok(outline.iter().map(|q| (*q, plane.at(*q) - base)).collect()),
+        _ => Err("a slope of it closes round itself".to_string()),
+    });
+    slopes.collect()
+}
+
+/// The material mass `ms`'s tag `colour` makes (added to the library if need be), else the library's own of the name its tag
+/// `material` gives; none when it says neither, and why when its colour is none.
+fn tagged_material(s: &mut Session, ms: &Mass, colour: &str, material: &str) -> Result<Option<String>, String> {
+    let text = |key: &str| ms.params.get(key).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+    let mut why = None;
+    if let Some(said) = text(colour) {
+        match crate::shell::fold::colour(said) {
+            Some((rgb, name)) => {
+                if !s.model.materials.contains_key(&name) {
+                    s.model_mut().materials.insert(name.clone(), crate::standard_colors::plain(rgb));
+                }
+                return Ok(Some(name));
+            }
+            None => why = Some(format!("{colour} `{said}` is not a colour (a CSS name, #rgb or #rrggbb): not painted")),
+        }
+    }
+    let plain = |t: &str| t.replace(['_', '-'], " ").to_lowercase();
+    let named = text(material).map(plain).and_then(|t| s.model.materials.keys().find(|k| plain(k) == t).cloned());
+    match (named, why) {
+        (None, Some(why)) => Err(why),
+        (named, _) => Ok(named),
+    }
 }
 
 /// Element `id`, made by face from a mass, as that mass has it now: what it becomes and whether that is any change; or why it cannot
@@ -22279,6 +22524,7 @@ fn follow_one(m: &Model, id: Id) -> Option<Result<(Element, bool), String>> {
     Some(match m.elements.get(mass) {
         Some(Element::Mass(ms)) => match massing::follow(&mut now, ms, m.elements.id(mass).unwrap_or_default(), face) {
             Ok(()) => {
+                refold(m, e, &mut now);
                 let changed = now != *e;
                 Ok((now, changed))
             }
@@ -22286,6 +22532,28 @@ fn follow_one(m: &Model, id: Id) -> Option<Result<(Element, bool), String>> {
         },
         _ => Err(format!("{} {id} was made from mass {mass}, which isn't there", e.category())),
     })
+}
+
+/// The shape of a folded roof `now` that has followed its mass from where `was` was: moved with it, or what of it lies in the new outline.
+fn refold(m: &Model, was: &Element, now: &mut Element) {
+    let (Element::Roof(was), Element::Roof(now)) = (was, now) else { return };
+    if now.shape.is_empty() || was.boundary == now.boundary {
+        return;
+    }
+    let (Some(a), Some(b)) = (was.boundary.first(), now.boundary.first()) else { return };
+    let by = *b - *a;
+    let moved = was.boundary.len() == now.boundary.len() && was.boundary.iter().zip(&now.boundary).all(|(p, q)| (*p + by).dist(*q) <= TOL);
+    if moved {
+        for x in &mut now.shape.points {
+            x.at = x.at + by;
+        }
+        for l in &mut now.shape.lines {
+            (l.a, l.b) = (l.a + by, l.b + by);
+        }
+    } else {
+        let holes: Vec<Vec<P2>> = now.courtyards.iter().chain(&now.openings).cloned().collect();
+        now.shape = shape_within(m, &m.roof_as_floor(was), &now.boundary, &holes).0;
+    }
 }
 
 fn update_by_face(s: &mut Session, p: &Value) -> R {
@@ -22721,11 +22989,14 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         alignment: false,
         gaps: Vec::new(),
         loose: None,
-        auto_text_outside: flag_or(c, p, "auto_text_outside", true)?,
+        auto_text_outside: None,
         steps: flag(c, p, "steps")?,
     };
+    // Its own only where it isn't as its type has it, whose changes it follows then.
+    let by_type = m.text_outside(&d);
+    let auto_text_outside = flag_or(c, p, "auto_text_outside", by_type)?;
+    let d = Dimension { auto_text_outside: Some(auto_text_outside).filter(|own| *own != by_type), ..d };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
-    let auto_text_outside = d.auto_text_outside;
     let id = s.model_mut().insert(Element::Dimension(d));
     Ok(json!({"id": id, "values": values, "auto_text_outside": auto_text_outside}))
 }
@@ -36511,6 +36782,13 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                     obj.remove("top_level");
                     obj.remove("top_offset");
                     continue;
+                }
+                // As its type has it, a dimension goes back to following the type.
+                "auto_text_outside" if matches!(e, Element::Dimension(_)) => {
+                    let Element::Dimension(d) = e else { continue };
+                    let type_name = fields.get("type").and_then(Value::as_str).unwrap_or(&d.type_name);
+                    let by_type = m.dimension_types.get(type_name).is_none_or(|t| t.auto_text_outside);
+                    if *val == json!(by_type) { Value::Null } else { val.clone() }
                 }
                 "work_plane" if matches!(e, Element::Component(_)) && json!(m.work_plane_name_of(e)) == *val => continue,
                 // One slope for every edge of a ceiling.
