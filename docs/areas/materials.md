@@ -58,6 +58,36 @@ texture. Grass has its picture as its texture in 3D, and in plan its surface pat
 read as scattered) in dark green (`GRASS_PEN`), as a site plan draws a lawn. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
 project stays small. Water is 50% transparent (`WATER_TRANSPARENCY`). The sources and licences are in that folder's README and in NOTICE. Paving is CC BY 3.0 and must stay credited.
 
+## How a picture lies on a surface
+
+Nobody says how a texture is mapped: the 3D view tells it from the surface. A flat face takes its picture across its own plane
+(`view3d::basis`). A curved one is looked at whole (`view3d/lay.rs`), and its picture rolled round it at its real size, one lay
+(`Lay`) for all its facets:
+
+| The surface | What tells it | Across | Up |
+| --- | --- | --- | --- |
+| Cylinder (a curved wall's side, a round column, a vault) | its normals are square to one axis, its corners on a circle | round it by its radius; along it where it lies | along its axis; round it where it lies |
+| Cone (a curved wall that leans) | its normals make one angle with an axis | round it by its middle radius | up its slope |
+| Sphere (a dome) | its corners are one distance from a point | round it by its radius | from its equator |
+| Extrusion of another smooth outline (a box with rounded corners) | its normals are square to one axis | along the outline | along its axis |
+| Anything else (a ring, a sweep round a bend) | none of these | as a flat face turned to the side each facet faces the most | the same |
+
+- **Where it starts.** Up is counted from the project's zero, so a curved wall's courses are level with the straight wall's beside it.
+  Round a curved wall the picture starts at the wall's middle, where its surface pattern in an elevation does (`fills/round.rs`).
+  Round anything else it starts at the middle of what there is of it; all the way round, at its front, its seam behind. The size is
+  never stretched to close on a seam. A placed component's curved surfaces are laid in its own axes, so its picture turns with it.
+  An extrusion's widest flat lies as a flat face, and the rest goes on from there.
+- **On a cone** only the middle height is true to size across: a brick is as much wider at the foot as the wall is. On a sphere
+  bricks close up toward the pole.
+- **What it costs.** It is worked out once, where an element's triangles are made, for its triangles that are textured *and* curved.
+  A round side drawn as flat facets (a round column, a slab edge along an arc) counts, told by facets that turn a little from the
+  next. An element with none is told by one look at them and holds nothing (`Span::laid`); an edit works out those it makes again, and
+  keeps the others'. A card gets the lays once with the mesh (`gpu::Lay`, a vertex naming its own with `LAID`), never as the camera
+  turns, and copies of a round component share their shape's.
+- Known limits: a toposolid's top keeps the plan's axes; a stretched copy (a run's tube) with a texture is drawn of its own triangles.
+
+Tests: `view3d/lay_tests.rs`; `the_card_rolls_a_picture_round_a_curved_surface_as_the_processor_does`.
+
 ## Physical properties
 
 Materials carry optional physical properties: `density` (kg/m³, `0..=30000`), `mass_per_m2` (kg/m², `0..=1000`, for sheet materials),

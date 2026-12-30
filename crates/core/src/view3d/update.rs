@@ -120,7 +120,9 @@ impl Scene {
                 return None;
             }
             let start = out.tris.len();
+            let mut laid = None;
             if let Some(own) = made.remove(id) {
+                laid = super::lay::laid(after, *id, &own);
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
                 let codes = Faces::from_iter(faces).0;
@@ -142,13 +144,13 @@ impl Scene {
                 for (first, copy) in self.placements.get(from..).unwrap_or_default().iter().take_while(|(first, _)| *first < at.end) {
                     out.placements.push((first - at.start + start, *copy));
                 }
-                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds });
+                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds, laid: span.laid.clone() });
                 continue;
             }
             let end = out.tris.len();
             if end > start {
                 let bounds = bounds(out.tris.get(start..end).unwrap_or_default().iter().flat_map(|t| t.p)).unwrap_or_default();
-                out.spans.push(Span { id: *id, at: start..end, bounds });
+                out.spans.push(Span { id: *id, at: start..end, bounds, laid });
             }
         }
         out.tris.shrink_to_fit();

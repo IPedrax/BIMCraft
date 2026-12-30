@@ -81,10 +81,11 @@ impl Scene {
             smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
             planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_of(t, table.assign_over_as(&self.table, t, *f))));
             let box_ = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
+            let laid = super::lay::laid(after, id, &own);
             let start = tris.len();
             tris.extend(own);
             let end = tris.len();
-            spans.push(Span { id, at: start..end, bounds: box_ });
+            spans.push(Span { id, at: start..end, bounds: box_, laid });
         }
         let frames: BTreeMap<Id, [f64; 3]> =
             gone.iter().filter_map(|&id| Some((id, super::pattern_frame(after, after.elements.get(id)?)?))).collect();

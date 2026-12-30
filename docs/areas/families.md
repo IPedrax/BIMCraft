@@ -159,7 +159,8 @@ A material's `texture` (`texture.rs`) is a pattern drawn in code or a picture of
 upright as its camera says, and is kept as a PNG or a JPEG of at most 1024 px, its header checked before the decoder makes room for it), laid on a face at its `size` in mm by the
 face's own axes (`view3d::basis`: across is level, up goes up it, east and north where it lies flat), sampled per pixel from the
 depth buffer, in the 3D view alone, from a mip chain. A triangle carries a skin (`view3d::skin`): in its low 24 bits a texture id (one more than its material's place in the
-library), in its high 8 its material's `transparency`; `Scene::new` resolves the textures. A material's `transparency` (percent,
+library), in its high 8 its material's `transparency`; `Scene::new` resolves the textures. On a curved surface the picture is
+rolled round the whole of it instead ([how a picture lies on a surface](materials.md#how-a-picture-lies-on-a-surface)). A material's `transparency` (percent,
 0 to 100, 0 opaque and not written, the starter Glass 70) is how see-through the 3D view draws what is made of it, with no view
 override: a layer's skin wins over its element's, paint gives a face its own, and a family-less window's glass takes the Glass
 material's. IFC carries it in `IFCSURFACESTYLESHADING`'s second argument (0 opaque to 1 clear, `$` for opaque), read back from a
