@@ -566,7 +566,8 @@ fn read_in(h: &mut Harness<BimApp>) {
         if h.state().cloud_reading.is_none() {
             break;
         }
-        h.run();
+        // A frame at a time: the progress bar repaints until the worker ends, past `run()`'s step cap on a slow machine.
+        h.step();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(h.state().cloud_reading.is_none(), "it was never read");
@@ -674,7 +675,11 @@ fn saved_as_with_an_index(dir: &std::path::Path, test: &str) -> (Harness<'static
 /// Presses the box's button `label`: its words are in the box's text too.
 fn press_button(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
-    h.run();
+    h.step();
+    // What starts a worker shows its progress until it ends: `read_in` waits for that.
+    if h.state().cloud_reading.is_none() {
+        h.run();
+    }
 }
 
 #[test]
