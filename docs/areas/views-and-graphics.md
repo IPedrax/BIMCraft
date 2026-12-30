@@ -1678,6 +1678,8 @@ Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+When the value and the lower text straddle a dimension line, each stands off it by the type's `text_offset` in paper mm.
+Both rows follow a dragged value. Radial and diameter labels and three-line stair labels keep their rows together beside the line.
 While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
 place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
 same way within 100 paper mm (`render::TextSnaps`, found once as the drag begins, so moving the pointer walks no model). It works in plans,
