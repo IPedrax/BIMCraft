@@ -168,12 +168,17 @@ impl BimApp {
         // Beside the style picked, in its row: whether this schedule follows it, and what is done to the style itself.
         {
             let there = m.schedule_styles.contains_key(picked.as_str());
-            let mut follows = there && sc.style.as_ref() == Some(picked);
-            let follow = ui.add_enabled(there && id.is_some(), egui::Checkbox::new(&mut follows, t(msg!("Follow it"))));
+            // A style the project has lost can still be let go of.
+            let mut follows = !picked.is_empty() && sc.style.as_ref() == Some(picked);
+            let follow = ui.add_enabled((there || follows) && id.is_some(), egui::Checkbox::new(&mut follows, t(msg!("Follow it"))));
             if follow.on_hover_text(t(msg!("Dressed again whenever the style is saved"))).changed()
                 && let Some(id) = id
             {
                 ask = Some(if follows { json!({"name": picked, "follow": [id]}) } else { json!({"name": picked, "unfollow": [id]}) });
+            }
+            // With another style picked in the list, the one it follows is still said.
+            if let Some(followed) = sc.style.as_ref().filter(|f| *f != picked) {
+                ui.label(RichText::new(crate::lang::tf(msg!("Follows {}"), &[followed])).weak());
             }
             let key = ui.scope_id().with("schedule-style-rename");
             ui.menu_button(t(msg!("Manage…")), |ui| {

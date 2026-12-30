@@ -156,3 +156,20 @@ fn schedule_window_shots() {
     h.run();
     shot(&mut h, "1-fields-level");
 }
+
+#[test]
+fn a_tick_put_back_brings_its_column_back_as_it_was() {
+    let mut h = doors();
+    h.state_mut().open_schedule_properties(0, None, Opens::Tab);
+    h.run();
+    press(&mut h, "Add Field…");
+    h.get_by_role_and_label(Role::CheckBox, "Width").click();
+    h.run();
+    assert_eq!(names(&h), ["Mark", "Type", "Height", "Level", "Opening Area"]);
+    h.get_by_role_and_label(Role::CheckBox, "Width").click();
+    h.run();
+    assert_eq!(names(&h), ["Mark", "Type", "Width", "Height", "Level", "Opening Area"]);
+    let Some(Sheet::Table(id)) = Some(h.state().sheet) else { panic!("no schedule is open") };
+    let Some(Element::Schedule(s)) = h.state().session.model.elements.get(id) else { panic!("schedule {id} is gone") };
+    assert_eq!((s.fields[2].heading.as_deref(), s.fields[2].over.as_deref()), (Some("W"), Some("Size")));
+}

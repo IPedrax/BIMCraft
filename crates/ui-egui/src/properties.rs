@@ -8792,7 +8792,7 @@ fn visible_in(ui: &mut Ui, key: Id, model: &Model, cat: &str, now: Option<&sched
     let asked = UiId::unique(("schedule-these-plans", key));
     let by_name = !picked.is_empty() || ui.data(|d| d.get_temp::<bool>(asked)).unwrap_or(false);
     ui.label(RichText::new(t(msg!("Plans"))).strong());
-    if ui.radio(!on_sheet && !by_name, t(msg!("Listed whatever plans show"))).clicked() {
+    if ui.radio(!on_sheet && !by_name, t(msg!("All plans"))).clicked() {
         ui.data_mut(|d| d.remove::<bool>(asked));
         out = now.is_some().then_some(Value::Null);
     }
@@ -9389,12 +9389,25 @@ impl BimApp {
                                     change = Some(json!({"fields": fields}));
                                 }
                                 Some(crate::schedwindow::Did::Added(name)) => {
-                                    fields.push(Field { name, ..Field::default() });
-                                    d.scheduled = Some(fields.len() - 1);
+                                    // A tick put back brings its column back as it was, where it stood.
+                                    let at = match d.columns.back(&name) {
+                                        Some((at, was)) => {
+                                            let at = at.min(fields.len());
+                                            fields.insert(at, was);
+                                            at
+                                        }
+                                        None => {
+                                            fields.push(Field { name, ..Field::default() });
+                                            fields.len() - 1
+                                        }
+                                    };
+                                    d.scheduled = Some(at);
                                     change = Some(json!({"fields": fields}));
                                 }
                                 Some(crate::schedwindow::Did::TakenOut(name)) if fields.len() > 1 => {
-                                    fields.retain(|f| f.name != name);
+                                    if let Some(at) = fields.iter().position(|f| f.name == name) {
+                                        d.columns.keep(at, fields.remove(at));
+                                    }
                                     d.scheduled = None;
                                     change = Some(json!({"fields": fields}));
                                 }
@@ -10204,7 +10217,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                         }
                         let mut grand = !sc.no_grand_total;
                         let r = ui.checkbox(&mut grand, t(msg!("Grand totals")));
-                        if r.on_hover_text(t(msg!("The totals of every row, at the end. Fields are totalled in Formatting."))).changed() {
+                        if r.on_hover_text(t(msg!("The totals of every row, at the end. Fields are totalled in Fields, by their Calculation."))).changed() {
                             change = Some(json!({"grand_total": grand}));
                         }
                         ui.add_enabled_ui(!sc.no_grand_total, |ui| {
@@ -10288,7 +10301,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                     let current =
                                         sc.text_type.as_deref().map_or_else(|| default_label.to_string(), |n| t(n).to_string());
                                     let l = ui.label(t("Default Text Type")).on_hover_text(t(
-                                        "The text type every column is lettered in unless the field sets its own Text Type in Formatting.",
+                                        "The text type every column is lettered in unless the field sets its own Text Type in Fields.",
                                     ));
                                     let c = ComboBox::from_id_salt("schedule-default-text-type")
                                         .selected_text(current)
@@ -10402,7 +10415,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                         }
                                         if ui
                                             .button(t("Reset"))
-                                            .on_hover_text(t(msg!("Resets this zone only: its text type, orientation, alignment, vertical alignment, case and background.")))
+                                            .on_hover_text(t(msg!("Resets this zone only: its text type, orientation, alignment, vertical alignment, case and background, and what it alone has below (Show title, Wrap text, the stripes).")))
                                             .clicked()
                                         {
                                             reset_tab = Some(0);
@@ -10464,7 +10477,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                                         if total_fields.is_empty() {
                                             ui.label(
                                                 RichText::new(t(
-                                                    "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting).",
+                                                    "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Fields).",
                                                 ))
                                                 .weak(),
                                             );
@@ -10751,11 +10764,7 @@ Grid::new("schedule-field-values").num_columns(2).spacing(vec2(10.0, 6.0)).min_c
                         }
                         if piece > 1 {
                         let (reset_label, reset_tip) = match d.appearance_tab {
-                            0 => (
-                                "Reset Styles",
-                                "Resets the style of the zone picked (Title, Heading, Cells or Totals) only, its text type, orientation, alignment, vertical alignment, case and background, leaving the other zones and the Default Text Type as they are.",
-                            ),
-                            1 => ("Reset Table", "Resets the five row heights and cell padding."),
+                            1 => ("Reset Table", "Resets the four row heights and cell padding."),
                             _ => (
                                 "Reset Lines",
                                 "Resets all line rules, the frame and title border lines and the fallback border line style and width.",
