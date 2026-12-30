@@ -136,8 +136,9 @@ fn on_a_dark_sheet_what_is_hovered_or_selected_is_lit_in_the_dark_palette() {
 
 #[test]
 fn a_dark_sheets_view_picture_is_made_dark_once_and_neither_drawn_nor_loaded_again_by_a_pan() {
-    // A section's edges are lines on a sheet; a 3D view is a picture.
-    let view = "visual_style {\"style\": \"hidden_line\", \"view\": \"{3D}\"}\nplace {\"sheet\": \"A101\", \"view\": \"{3D}\"}";
+    // The edges of a section and of a hidden line view are lines on a sheet; the view's shadows are a picture under them.
+    let view = "visual_style {\"style\": \"hidden_line\", \"view\": \"{3D}\"}\n\
+                graphic_display_options {\"view\": \"{3D}\", \"ambient_shadows\": true}\nplace {\"sheet\": \"A101\", \"view\": \"{3D}\"}";
     let (mut h, uploads) = app_keeping_uploads(&format!("{}\n{view}", sheet()));
     open(&mut h);
     let white = uploads.last(&h, "sheet picture").expect("the 3D view's picture");

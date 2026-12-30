@@ -409,3 +409,35 @@ fn lost_ownership_requires_reborrowing_before_sync() {
     assert_eq!(editor.replica().model().wall(wall).unwrap().start.1, 1010.0);
     assert!(editor.folder().leases().is_empty());
 }
+
+/// Two people draw past the edge of the same plan, on a sheet: its viewport, moved along for the drawing to stay still, is
+/// neither's to borrow, before or after an undo.
+#[test]
+fn a_view_kept_still_on_its_sheet_is_not_borrowed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = Session::new();
+    session.execute("wall", &json!({"points": [[0, 0], [6000, 0]]})).unwrap();
+    session.execute("sheet", &json!({"number": "A1", "name": "Plan", "title_block": "none"})).unwrap();
+    let view = session.execute("place", &json!({"sheet": "A1", "view": "Level 1", "scale": 100, "at": [200, 150]})).unwrap()["id"].clone();
+    folder::Folder::create_at(dir.path(), (*session.model).clone()).unwrap();
+    let mut ana = BorrowingReplica::open_at(dir.path(), "Ana").unwrap();
+    let mut bo = BorrowingReplica::open_at(dir.path(), "Bo").unwrap();
+    let before = ana.shared_model();
+    let id = view.as_u64().unwrap();
+    for y in [5000, 9000] {
+        ana.run("wall", &json!({"points": [[0, y], [6000, y]]})).unwrap();
+    }
+    assert_ne!(ana.shared_model().elements.get(id), before.elements.get(id), "the plan's frame grew");
+    assert!(ana.folder().leases().is_empty());
+    ana.undo_lines(1).unwrap();
+    ana.reborrow().unwrap();
+    assert!(ana.folder().leases().is_empty());
+    bo.run("move", &json!({"ids": [id], "by": [10, 0]})).unwrap();
+    assert_eq!(bo.folder().leases().len(), 1, "moved by hand, it is Bo's");
+    ana.run("wall", &json!({"points": [[0, 9000], [6000, 9000]]})).unwrap();
+    let head = ana.folder().central().head().elements.get(id).cloned();
+    ana.sync().unwrap().unwrap();
+    assert_eq!(ana.shared_model().elements.get(id).cloned(), head, "the one Bo holds is left where it stands");
+    bo.sync().unwrap().unwrap();
+    assert_ne!(bo.shared_model().elements.get(id).cloned(), head);
+}
