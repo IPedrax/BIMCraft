@@ -405,3 +405,95 @@ fn hostile_indoor_data_is_left_out_and_never_a_crash() {
         refused(&mut s, json!({"ids": [mass], "data": bad, "replace": true}));
     }
 }
+
+/// A building moved, turned, mirrored or scaled since it was imported has its rooms and its doors where it stands, and what is fetched
+/// for it is asked for where it is mapped.
+#[test]
+fn a_building_moved_since_its_import_gets_its_floor_plans_where_it_stands() {
+    use crate::geom::P2;
+    type Motion = (&'static str, Value, fn(P2) -> P2);
+    let motions: [Motion; 5] = [
+        ("move", json!({"by": [30000, -7000]}), |p| p + P2(30000.0, -7000.0)),
+        ("rotate", json!({"about": [0, 0], "angle": 90}), |p| P2(-p.1, p.0)),
+        ("rotate", json!({"about": [0, 0], "angle": 180}), |p| P2(-p.0, -p.1)),
+        ("mirror", json!({"axis": [[0, 0], [0, 1000]], "copy": false}), |p| P2(-p.0, p.1)),
+        ("scale_elements", json!({"about": [0, 0], "factor": 1.25}), |p| p * 1.25),
+    ];
+    let (mut s, mass, _) = project();
+    let mapped = crate::geo::floor_plans_bbox(&s.model, &[mass]).unwrap().as_array();
+    let made = run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": school()}));
+    let was = rooms(&s);
+    let doors = |s: &Session| -> Vec<P2> {
+        let mut all: Vec<P2> = Vec::new();
+        for e in s.model.elements.values() {
+            if let Element::Door(d) = e
+                && d.params.contains_key("OSM Floor Plan")
+            {
+                let w = s.model.wall(d.host).unwrap();
+                all.push(w.start + (w.end - w.start).unit() * d.offset);
+            }
+        }
+        all
+    };
+    let doors_were = doors(&s);
+    for (what, p, to) in motions {
+        let (mut s, mass, _) = project();
+        let mut p = p.clone();
+        p["ids"] = json!([mass]);
+        run(&mut s, what, p);
+        let asks = crate::geo::floor_plans_bbox(&s.model, &[mass]).unwrap().as_array();
+        assert!(asks.iter().zip(mapped).all(|(a, b)| (a - b).abs() < 1e-7), "{what}: {asks:?} for {mapped:?}");
+        let r = run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": school()}));
+        for k in ["rooms", "doors", "walls", "elsewhere"] {
+            assert_eq!(r[k], made[k], "{what}: {k}, {}", r["notes"]);
+        }
+        for (now, then) in rooms(&s).iter().zip(&was) {
+            assert_eq!(now.name, then.name);
+            // Its point may be any inside it: the same room is round where the old one's comes to.
+            let own = s.model.elements.values().find_map(|e| match e {
+                Element::Room(o) if o.number == now.number => Some(o),
+                _ => None,
+            });
+            let bound = s.model.room_bound(own.unwrap(), s.model.room_area).unwrap();
+            assert!(crate::geom::contains(&bound.outer, to(then.point)), "{what}: {} is at {:?}", now.name, now.point);
+        }
+        let doors_are = doors(&s);
+        for at in &doors_were {
+            let near = doors_are.iter().map(|q| q.dist(to(*at))).fold(f64::MAX, f64::min);
+            assert!(near < 60.0, "{what}: a door is {near:.0} mm off");
+        }
+        assert_eq!(s.model.check(), Ok(()));
+    }
+}
+
+#[test]
+fn where_a_changed_buildings_rooms_go_is_told_or_refused_and_one_that_says_nothing_is_where_it_is_mapped() {
+    let widen = |s: &mut Session, mass: Id, by: f64| {
+        let Some(Element::Mass(ms)) = s.model.elements.get(mass) else { panic!("a mass") };
+        // Its far end drawn out: no turn or scale of what it was.
+        let far = ms.boundary.iter().map(|p| p.0).fold(f64::MIN, f64::max);
+        let ring: Vec<[f64; 2]> = ms.boundary.iter().map(|p| [if (p.0 - far).abs() < 1000.0 { p.0 + by } else { p.0 }, p.1]).collect();
+        run(s, "modify", json!({"id": mass, "boundary": ring}));
+    };
+    // Widened where it stands, its rooms are where they were.
+    let (mut s, mass, _) = project();
+    widen(&mut s, mass, 2000.0);
+    assert_eq!(run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": school()}))["rooms"], json!(7));
+    // Moved too, there is no telling.
+    let (mut s, mass, _) = project();
+    widen(&mut s, mass, 2000.0);
+    run(&mut s, "move", json!({"ids": [mass], "by": [60000, 0]}));
+    let why = refused(&mut s, json!({"ids": [mass], "data": school()}));
+    assert!(why.contains("way/1 was moved and its footprint changed"), "{why}");
+    // Imported again, it is where it is mapped, and says so.
+    run(&mut s, "import_osm", json!({"data": school()}));
+    assert_eq!(run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": school()}))["rooms"], json!(7));
+    // One from before a mass kept its place, and one whose place no import wrote.
+    for text in [Value::Null, json!("0 1e999 2; x; 3"), json!("99999999999999999999 1 1; 1 1 1; 2 2 2"), json!("0 0 0; 1 0 0; 2 0 0")] {
+        let (mut s, mass, _) = project();
+        run(&mut s, "modify", json!({"id": mass, "params": {"OSM Place": text}}));
+        let r = s.execute("osm_floor_plans", &json!({"ids": [mass], "data": school()}));
+        assert!(r.is_ok() || r.as_ref().is_err_and(|e| e.contains("import it again")), "{text}: {r:?}");
+        run(&mut s, "mirror", json!({"ids": [mass], "axis": [[0, 0], [0, 1000]], "copy": false}));
+    }
+}

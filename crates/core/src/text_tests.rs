@@ -263,6 +263,50 @@ fn a_note_is_drawn_in_its_types_font_size_and_weight_and_its_bold_runs_draw_heav
 }
 
 #[test]
+fn an_opaque_text_type_hides_what_its_notes_cross_and_a_transparent_one_does_not() {
+    // A thick line through the note's middle, drawn before it.
+    let drawn = |types: Value| {
+        let (mut s, n) = with_note("Heavy text", "5mm", json!({}));
+        let size = render::note_layout(&s.model, &note(&s, n)).height * 100.0;
+        run(&mut s, "text_type", types);
+        run(&mut s, "detail_line", json!({"points": [[-3800, 500.0 - size / 2.0], [3800, 500.0 - size / 2.0]]}));
+        (ink(&s.model), s)
+    };
+    let (clear, s) = drawn(json!({"name": "5mm"}));
+    let kept = serde_json::to_value(&s.model.text_types["5mm"]).unwrap();
+    assert!(kept.get("background").is_none(), "transparent is left out of a file: {kept}");
+    let (opaque, s) = drawn(json!({"name": "5mm", "background": "opaque"}));
+    assert!(opaque.0 < clear.0, "the line stops at the note: {opaque:?} against {clear:?}");
+    assert_eq!((opaque.1, opaque.2), (clear.1, clear.2), "and shows on both sides of it");
+    // A file keeps it, a copy starts with it, and a wrong word is refused.
+    let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(back.text_types["5mm"].background, crate::dims::Background::Opaque);
+    let mut s = s;
+    let copy = run(&mut s, "text_type", json!({"name": "Copy", "like": "5mm"}));
+    assert_eq!(copy["type"]["background"], "opaque");
+    assert!(err(&mut s, "text_type", json!({"name": "5mm", "background": "solid"})).contains("background"));
+}
+
+#[test]
+fn an_opaque_note_on_a_sheet_hides_a_line_drawn_after_it() {
+    let mut s = Session::new();
+    run(&mut s, "sheet", json!({"number": "A1", "name": "Notes", "title_block": "none"}));
+    run(&mut s, "text_type", json!({"name": "5mm", "background": "opaque"}));
+    let n = id_of(&run(&mut s, "text", json!({"view": "A1", "text": "Heavy text", "at": [100, 100], "type": "5mm"})));
+    let line = id_of(&run(&mut s, "detail_line", json!({"view": "A1", "start": [90, 97], "end": [200, 97]})));
+    let d = crate::sheet::draw(&s.model, s.model.sheets()[0]).unwrap();
+    let at = |id: Id, paper: bool| {
+        d.prims
+            .iter()
+            .zip(&d.owners)
+            .position(|(p, o)| *o == Some(id) && matches!(p, Prim::Fill { color, .. } if *color == render::PAPER) == paper)
+    };
+    let (line, behind, text) = (at(line, false).unwrap(), at(n, true).unwrap(), at(n, false).unwrap());
+    assert!(line < behind && behind < text, "the line {line}, the note's background {behind}, its text {text}");
+}
+
+#[test]
 fn letters_no_font_has_are_question_marks_and_every_other_one_is_drawn() {
     let (hungarian, _) = with_note("őű", "5mm", json!({}));
     // Of the last private-use plane: no font has them.

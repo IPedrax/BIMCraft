@@ -136,20 +136,30 @@ fn every_handle_a_door_shows_drags_or_is_greyed_saying_why() {
     h.state_mut().new_family(bimcraft_core::family::Category::Door);
     h.run();
     view(&mut h, Some(Which::Plan));
-    let forms = editor(&h).draft_family().unwrap().forms.len();
-    for i in 0..forms {
+    let forms = editor(&h).draft_family().unwrap().forms;
+    for (i, form) in forms.iter().enumerate() {
         h.state_mut().active_family_mut().unwrap().select_form(i);
         h.run();
         h.run();
         let shown = editor(&h).views.shapes_shown.clone();
         assert!(!shown.is_empty(), "form {i} shows handles");
+        if form.void {
+            assert_eq!(shown.len(), 2, "both jamb edges of the constrained opening show in plan");
+            assert!(shown.iter().all(|(_, s)| s.blocked.is_some()), "the reference planes hold both sides");
+        }
         for (at, s) in shown {
+            let way = egui::vec2(s.way[0] as f32, -s.way[1] as f32).normalized();
+            let before = editor(&h).draft_family().unwrap();
             if let Some(why) = &s.blocked {
                 assert!(!why.is_empty(), "form {i} line {}: greyed, saying why", s.side.line);
+                if form.void {
+                    press_move(&mut h, at, at + way * 15.0);
+                    release(&mut h, at + way * 15.0);
+                    assert_eq!(status(&h), (why.clone(), true));
+                    assert_eq!(editor(&h).draft_family().unwrap(), before);
+                }
                 continue;
             }
-            let before = editor(&h).draft_family().unwrap();
-            let way = egui::vec2(s.way[0] as f32, -s.way[1] as f32).normalized();
             press_move(&mut h, at, at + way * 15.0);
             release(&mut h, at + way * 15.0);
             assert_ne!(editor(&h).draft_family().unwrap(), before, "form {i} line {}: a blue handle drags: {:?}", s.side.line, status(&h));

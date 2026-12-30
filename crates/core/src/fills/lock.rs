@@ -104,7 +104,7 @@ pub fn places(e: &Element) -> &'static [Place] {
 /// as they are turned, and without tiles from the project's zero.
 pub fn ceiling_start(m: &Model, c: &Ceiling) -> P2 {
     let zero = P2(0.0, 0.0);
-    if c.pattern_origin.is_some() || m.types.ceiling.get(&c.type_name).is_none_or(|t| t.grid <= 0.0) {
+    if c.pattern_origin.is_some() || m.ceiling_grid_at(c, None) <= 0.0 {
         return c.pattern_origin.unwrap_or(zero);
     }
     let turn = c.pattern_angle.to_radians();

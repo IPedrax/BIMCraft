@@ -76,10 +76,11 @@ impl Copies {
         new
     }
 
-    /// `r` naming the copies, where every GUID it names is copied.
-    fn reference(&self, r: DimRef) -> Option<DimRef> {
+    /// The copied witness for `r`. An implicit wall face stays with the host even if a copied form uses its GUID.
+    fn reference(&self, family: &Family, r: DimRef) -> Option<DimRef> {
         let m = |g: Guid| self.guids.get(&g).copied();
         Some(match r {
+            DimRef::Plane(g) if family.host_face(g).is_some() => return None,
             DimRef::Plane(g) => DimRef::Plane(m(g)?),
             DimRef::Form(g, e) => DimRef::Form(m(g)?, e),
             DimRef::Sketch(f, l) => DimRef::Sketch(m(f)?, m(l)?),
@@ -309,7 +310,7 @@ impl Family {
             if !(selected || d.constrains(&reporting)) {
                 continue;
             }
-            let Some(refs) = d.refs.iter().map(|r| out.reference(*r)).collect::<Option<Vec<_>>>() else { continue };
+            let Some(refs) = d.refs.iter().map(|r| out.reference(self, *r)).collect::<Option<Vec<_>>>() else { continue };
             let guid = Guid::new();
             if selected {
                 out.selected.push(guid);

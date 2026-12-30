@@ -1,6 +1,7 @@
 //! Railings in the desktop: Edit Railing (its parts, its fixed size) and the screenshots of it.
 
 use super::*;
+use bimcraft_core::model::{PostKind, PostStand};
 
 /// Edit Railing for the project's plain railing type, "Railing - 1000mm", open over its Type Properties.
 fn edit_railing(h: &mut Harness<BimApp>) {
@@ -16,19 +17,22 @@ fn window(h: &Harness<BimApp>) -> egui::Rect {
 }
 
 #[test]
-fn edit_railing_adds_parts_in_three_columns_and_keeps_its_size() {
+fn edit_railing_adds_parts_beside_each_kind_and_keeps_its_size() {
     let mut h = app(BOX);
     edit_railing(&mut h);
     let before = window(&h);
     // The older type opens as a top rail and balusters; a post added is picked, its parameters shown.
     assert!(h.query_by_label("Top Rail").is_some() && h.query_by_label("Baluster").is_some());
-    press(&mut h, "+ Post");
+    press(&mut h, "+ Add Post");
     assert!(h.query_by_label("Line up with steps").is_some(), "a post's parameters");
     assert!(h.query_by_label("Space by").is_none(), "for balusters only");
     press(&mut h, "Baluster");
     assert!(h.query_by_label("Space by").is_some());
-    press(&mut h, "+ Panel");
-    assert!(h.query_by_label("Gap at the posts").is_some(), "the panel's parameters");
+    press(&mut h, "+ Add Panel");
+    assert!(h.query_by_label("Gap at the top").is_some(), "the panel's parameters");
+    assert!(h.query_by_label("Gap at the posts").is_none(), "its sides are folded");
+    press(&mut h, "Sides");
+    assert!(h.query_by_label("Gap at the posts").is_some());
     press(&mut h, "Top Rail");
     assert!(h.query_by_label("Height of its top").is_some(), "a rail's parameters");
     assert_eq!(window(&h), before, "the window does not move or grow as parts are picked");
@@ -72,6 +76,118 @@ fn balusters_are_spaced_by_one_choice_that_shows_its_own_rows() {
     assert_eq!(baluster(&h), (0, false));
 }
 
+/// + Post again adds a second post, named as any other; it is as the usual one is, at the start, and stands where it is ticked.
+#[test]
+fn a_second_kind_of_post_is_added_at_the_start_and_stands_where_it_is_ticked() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    press(&mut h, "+ Add Post");
+    assert!(h.query_by_label("Stands at").is_none(), "the usual post stands everywhere");
+    press(&mut h, "+ Add Post");
+    assert!(h.query_by_label("Post 2").is_some() && h.query_by_label("Stands at").is_some());
+    assert!(h.query_by_label("Most space between").is_none() && h.query_by_label("Line up with steps").is_none());
+    // Its places are the first four boxes: the one it has stays, as it stands somewhere; another may be ticked.
+    let tick = |h: &mut Harness<BimApp>, k: usize| {
+        h.get_all_by_role(Role::CheckBox).filter(|c| c.accesskit_node().label().is_none()).nth(k).unwrap().click_accesskit();
+        h.run();
+    };
+    tick(&mut h, 0);
+    tick(&mut h, 2);
+    press(&mut h, "Apply");
+    let kinds = |h: &Harness<BimApp>| -> Vec<(String, Vec<PostStand>, f64)> {
+        let posts = &h.state().session.model.types.railing["Railing - 1000mm"].posts;
+        posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| (p.name.clone(), p.stands.clone(), p.spacing)).collect()
+    };
+    let first = ("Post".to_string(), vec![], 1200.0);
+    assert_eq!(kinds(&h), [first.clone(), ("Post 2".to_string(), vec![PostStand::Start, PostStand::Landings], 0.0)]);
+    // The next ones take what is left, until nothing is.
+    press(&mut h, "+ Add Post");
+    press(&mut h, "Duplicate");
+    press(&mut h, "+ Add Post");
+    press(&mut h, "Apply");
+    let all = kinds(&h);
+    assert_eq!(all.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["Post", "Post 2", "Post 3", "Post 4"]);
+}
+
+/// The drawings are made once and kept: a frame that changes nothing, or a part picked, makes none again; a part changed does.
+#[test]
+fn edit_railings_drawings_are_kept_until_the_type_being_made_changes() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    let made = |h: &Harness<BimApp>| h.state().railing_editor.as_ref().unwrap().drawings_made();
+    h.run_steps(5);
+    assert_eq!(made(&h), 1);
+    press(&mut h, "Baluster");
+    h.run_steps(3);
+    assert_eq!(made(&h), 1, "picking a part draws the kept shapes");
+    press(&mut h, "+ Add Panel");
+    h.run_steps(3);
+    assert_eq!(made(&h), 2, "a panel added is drawn at once");
+}
+
+/// A usual post's own family at the start is listed as a post standing there, since added posts say the same.
+#[test]
+fn a_start_newel_of_the_usual_post_is_listed_as_a_post_standing_at_the_start() {
+    use bimcraft_core::model::PostStand;
+    use serde_json::json;
+    let mut h = app(BOX);
+    {
+        let s = &mut h.state_mut().session;
+        let square = json!([[-45, -45], [45, -45], [45, 45], [-45, 45]]);
+        s.execute(
+            "family",
+            &json!({"name": "Newel", "category": "baluster", "parameters": [{"name": "Height", "value": 900}],
+                "types": {"Std": {}}, "forms": [{"profile": square, "from": 0, "to": "Height"}]}),
+        )
+        .unwrap();
+        let of = json!({"family": "Newel", "type": "Std"});
+        s.execute(
+            "type",
+            &json!({"category": "railing", "name": "Railing - 1000mm",
+                "rails": [{"name": "Top Rail", "width": 50, "depth": 50, "height": 1000}],
+                "posts": [{"name": "Post", "kind": "post", "width": 60, "depth": 60, "spacing": 1200, "start_family": of}]}),
+        )
+        .unwrap();
+    }
+    edit_railing(&mut h);
+    let posts = h.state().railing_editor.as_ref().unwrap().post_names();
+    assert!(posts.contains(&("Start Newel".to_string(), vec![PostStand::Start])), "{posts:?}");
+    assert!(h.query_by_label("Start Newel").is_some(), "its row in the list");
+    // Opened and saved, the type is the one it was: what was changed by hand on a first post goes by the post's name.
+    let before = h.state().session.model.types.railing["Railing - 1000mm"].clone();
+    press(&mut h, "OK");
+    h.run_steps(3);
+    assert!(h.state().railing_editor.is_none(), "OK closed the window");
+    assert_eq!(h.state().session.model.types.railing["Railing - 1000mm"], before);
+}
+
+/// A click on a part in a drawing picks it and shows its parameters.
+#[test]
+fn a_click_on_a_part_in_edit_railings_drawing_picks_it() {
+    use bimcraft_core::railings::Which;
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    assert_eq!(h.state().railing_editor.as_ref().unwrap().picked(), Some(Which::Rail(0)));
+    let at = h.state().railing_editor.as_ref().unwrap().spot(Which::Post(0)).expect("the baluster is drawn on the level floor");
+    click_at(&mut h, at);
+    assert_eq!(h.state().railing_editor.as_ref().unwrap().picked(), Some(Which::Post(0)));
+    assert!(h.query_by_label("Space by").is_some(), "the baluster's parameters");
+}
+
+/// The cut across shows the whole height until Detail is picked from its label, which the settings keep.
+#[test]
+fn edit_railings_section_is_full_until_detail_is_picked_and_the_choice_is_kept() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    assert!(!h.state().railing_section_detail);
+    h.get_by_label_contains("SECTION · Full").click();
+    h.run();
+    press(&mut h, "Detail");
+    h.run();
+    assert!(h.state().railing_section_detail);
+    assert!(h.query_by_label_contains("SECTION · Detail").is_some());
+}
+
 /// What Edit Railing looks like: `BIMCRAFT_RAILING_DUMP=<folder>` writes it with a rail, a post and a baluster picked, in
 /// the three looks.
 #[test]
@@ -84,8 +200,9 @@ fn edit_railing_screenshots() {
             h.ctx.set_theme(egui::Theme::Dark);
         }
         edit_railing(&mut h);
-        press(&mut h, "+ Post");
-        for (pick, name) in [("Top Rail", "rail"), ("Post", "post"), ("Baluster", "baluster")] {
+        press(&mut h, "+ Add Post");
+        press(&mut h, "+ Add Post");
+        for (pick, name) in [("Top Rail", "rail"), ("Post", "post"), ("Post 2", "post-2"), ("Baluster", "baluster")] {
             press(&mut h, pick);
             h.run_steps(6);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("railing-{name}-{look}.png"))).unwrap();
@@ -348,6 +465,10 @@ fn a_rail_is_made_a_handrail_on_brackets_that_runs_on_past_its_stair() {
         h.run();
     };
     let rail = |h: &Harness<BimApp>| h.state().session.model.types.railing["Railing - 1000mm"].rails[0].clone();
+    // The less common settings are folded, each a row that opens.
+    assert!(h.query_by_label("Used as").is_none() && h.query_by_label("At the stair's ends").is_none());
+    press(&mut h, "Purpose");
+    press(&mut h, "Past the Stair");
     choose(&mut h, "Neither", "Handrail");
     assert!(h.query_by_label("Bracket spacing").is_none(), "its bracket's rows once it has one");
     choose(&mut h, "No brackets", "Brackets off a wall");
@@ -577,6 +698,8 @@ fn railing_controls_shots() {
             h.state_mut().set_tool(crate::Tool::Modify);
             edit_railing(&mut h);
             press(&mut h, "Top Rail");
+            press(&mut h, "Purpose");
+            press(&mut h, "Past the Stair");
             for (from, to) in
                 [("Neither", "Handrail"), ("No brackets", "Brackets off a wall"), ("Stops with the stair", "Runs on, then into the wall")]
             {
@@ -584,15 +707,99 @@ fn railing_controls_shots() {
                 h.run();
                 press(&mut h, to);
             }
+            h.get_all_by_label("Posts").last().unwrap().click();
+            h.run();
             h.get_by_label("At the stair's ends").scroll_to_me();
             shot(&mut h, "edit-rail");
             h.get_by_label("Cap diameter").scroll_to_me();
             shot(&mut h, "edit-purpose");
-            press(&mut h, "+ Panel");
+            press(&mut h, "+ Add Panel");
             h.get_all_by_role(Role::CheckBox).next_back().unwrap().click_accesskit();
             h.run();
             h.get_by_label("Wire spacing up").scroll_to_me();
             shot(&mut h, "edit-mesh");
         }
+    }
+}
+
+/// The new Edit Railing in light and dark, drawn on the processor, for a look (not a check):
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui edit_railing_window_shots -- --ignored`. A guard with pickets and a
+/// handrail on brackets that runs on; then a glass panel; then the window on a small screen.
+#[test]
+#[ignore = "someone has to look"]
+fn edit_railing_window_shots() {
+    use bimcraft_core::model::{AtPosts, Bracket, BracketTo, PanelPart, PartShape, PostPart, RailEnd, RailPart, RailRole};
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (dark, look) in [(false, "light"), (true, "dark")] {
+        let mut h = super::software::drawn(BOX, crate::style::Profile::Rev, dark, false);
+        h.set_size(egui::vec2(1400.0, 1000.0));
+        h.state_mut().run("units", json!({"length": "ft-in"}));
+        let run_on = bimcraft_core::railings::run_on_code(&h.state().session.model, RailEnd::Open);
+        let rails = vec![
+            RailPart { name: "Top Rail".into(), width: 64.0, depth: 38.0, height: 1067.0, ..RailPart::default() },
+            RailPart {
+                name: "Handrail".into(),
+                shape: PartShape::Circle,
+                width: 38.0,
+                depth: 38.0,
+                height: 864.0,
+                offset: 76.0,
+                role: RailRole::Handrail,
+                at_posts: AtPosts::Beside,
+                bracket: Some(Bracket { to: BracketTo::Post, ..Bracket::default() }),
+                run_on: Some(run_on),
+                ..RailPart::default()
+            },
+        ];
+        let top = Some("Top Rail".to_string());
+        let posts = vec![
+            PostPart {
+                name: "Post".into(),
+                kind: PostKind::Post,
+                width: 38.0,
+                depth: 38.0,
+                spacing: 1219.0,
+                top: top.clone(),
+                ..PostPart::default()
+            },
+            PostPart {
+                name: "Picket".into(),
+                kind: PostKind::Baluster,
+                width: 19.0,
+                depth: 19.0,
+                spacing: 110.0,
+                top: top.clone(),
+                ..PostPart::default()
+            },
+        ];
+        let set = |h: &mut Harness<BimApp>, posts: &[PostPart], panel: Option<PanelPart>| {
+            let p = json!({"category": "railing", "name": "Railing - 1000mm", "rails": rails, "posts": posts, "panel": panel});
+            h.state_mut().session.execute("type", &p).unwrap();
+        };
+        let shot = |h: &mut Harness<BimApp>, name: &str| {
+            h.run_steps(6);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}-{look}.png"))).unwrap();
+        };
+        set(&mut h, &posts, None);
+        h.state_mut().open_railing_editor("Railing - 1000mm");
+        h.run();
+        press(&mut h, "Handrail");
+        press(&mut h, "Past the Stair");
+        shot(&mut h, "handrail");
+        press(&mut h, "Picket");
+        h.state_mut().railing_section_detail = true;
+        shot(&mut h, "picket-detail");
+        h.set_size(egui::vec2(1280.0, 720.0));
+        shot(&mut h, "small-screen");
+        h.set_size(egui::vec2(1400.0, 1000.0));
+        h.state_mut().railing_editor = None;
+        let glass = PanelPart { thickness: 12.7, bottom: 100.0, top: top.clone(), top_gap: 50.0, side_gap: 25.0, ..PanelPart::default() };
+        set(&mut h, &posts[..1], Some(glass));
+        h.state_mut().railing_section_detail = false;
+        h.state_mut().open_railing_editor("Railing - 1000mm");
+        h.run();
+        press(&mut h, "Panel");
+        shot(&mut h, "panel");
     }
 }

@@ -4165,6 +4165,12 @@ impl BimApp {
         // The picture: what is selected and under the pointer tinted, the work plane and a datum selected laid over it.
         let tints = ed.scene3d.as_ref().map(|s| s.tints(&ed.lit_3d())).unwrap_or_default();
         let plane_marks = ed.marks_3d(&cam);
+        let look3 = bimcraft_core::graphics::Look::of_3d(&model);
+        let boxed = look3.section_box();
+        let may_swap = !response.clicked() && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
+        ed.orbit.refine(ui.ctx(), &model, nav.settled.then_some((cam, boxed)), may_swap, &mut self.card, card_ready);
+        let Some((_, scene)) = &ed.orbit.scene else { return };
+        let scene = Arc::clone(scene);
         let mesh = match ed.orbit.card_mesh(ui.ctx(), &mut self.card, card_ready) {
             crate::orbit::OnCard::Loading => {
                 ed.orbit.wait(ui.ctx(), &p, &self.card, pane, t("Loading 3D view onto the card…"), false);
@@ -4180,8 +4186,6 @@ impl BimApp {
         // Half the pixels while the hand, the wheel or the 3D mouse move the camera, as in the project's 3D view.
         let scale = if nav.settled { bimcraft_core::view3d::PictureScale::Full } else { bimcraft_core::view3d::PictureScale::Half };
         // Selection Box: what the box cuts, filled as the project's 3D view fills it, once the worker has cut it.
-        let look3 = bimcraft_core::graphics::Look::of_3d(&model);
-        let boxed = look3.section_box();
         let caps = boxed
             .filter(|_| self.cut_fills_3d && look3.style() != bimcraft_core::graphics::VisualStyle::Wireframe)
             .and_then(|cut| ed.orbit.caps_for(ui.ctx(), &model, cut));

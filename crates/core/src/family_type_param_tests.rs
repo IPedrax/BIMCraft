@@ -5,6 +5,7 @@
 //! through a swap.
 
 mod bound_choice_tests;
+mod host_cut_choice_tests;
 
 use serde_json::{Value, json};
 
@@ -188,6 +189,28 @@ fn an_instance_specific_binding_builds_its_chosen_pull_or_reports_it_and_rolls_b
     assert_eq!(component_top(&s.model, id), 818.0);
     run(&mut s, "modify", json!({"id": id, "params": {"Handle": shallow, "Inset": 4}}));
     assert_eq!(component_top(&s.model, id), 806.0, "the same choice with a valid override");
+}
+
+#[test]
+fn nested_cut_host_keeps_the_chosen_family_type_in_a_failed_component_override() {
+    let mut s = cabinet_with_recessed_pull();
+    let placed = run(
+        &mut s,
+        "component",
+        json!({"family": "Cabinet", "type": "Small", "at": [0, 0], "params": {"Handle": choice("Pull", "Deep"), "Inset": 12}}),
+    );
+    let id = placed["id"].as_u64().unwrap();
+    let change = json!({"id": id, "params": {"Handle": choice("Pull", "Shallow")}});
+    let expected = err(&mut s, "modify", change.clone());
+    for detail in ["Handle", "Pull", "Shallow", "sweeps nothing"] {
+        assert!(expected.contains(detail), "{expected}");
+    }
+
+    run(&mut s, "family", json!({"name": "Cabinet", "nest": {"name": "Pull", "cut_host": true}}));
+    assert_eq!(err(&mut s, "modify", change), expected);
+    assert_eq!(component_top(&s.model, id), 818.0, "the failed change preserves the Deep Pull");
+    run(&mut s, "modify", json!({"id": id, "params": {"Handle": choice("Pull", "Shallow"), "Inset": 4}}));
+    assert_eq!(component_top(&s.model, id), 806.0, "the Shallow Pull still builds with a valid inset");
 }
 
 #[test]
