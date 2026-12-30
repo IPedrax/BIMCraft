@@ -1095,7 +1095,7 @@ clickable, anything else stays plain text. It is not a field and is never sent o
 The values are the user's and live in `state.json` under
 `"plugin_settings": {"<id>": {"folder": "…", "mode": "debug"}}`; the project and `settings.json` are untouched.
 With `settings` present, the host adds one **Settings** button with a gear to the plugin's ribbon (no plugin function
-is needed for it) and the same button in Manage > Plugins. A plugin whose functions are all declared `ui: "panel"`
+is needed for it) and the same button in Manage > Plugins. A plugin whose functions are all declared `ui: "panel"` or `ui: "dialog"`
 still gets a ribbon tab — with the manifest's name and icon — so the Settings button is visible; if the plugin is
 already present in another tab, a second one is not created. The window: Save/Cancel, a path check (exists, is a
 folder, can be read) and the warning "Debug scripts run as code; the folder is read-only.".
@@ -1258,7 +1258,9 @@ every call path — a ribbon button, Find, a Settings button, a panel function, 
 itself — alongside any `panel`/`report`/`next`/`refresh` the same answer carries. The host says it draws dialogs with
 `"plugin_dialogs": true` in `bimcraft.info` (see above); an older host leaves the field out, so a plugin checks it and
 keeps using its panel list fallback. The field and `dialog` are extensions of ABI 5: no new import, manifest key or
-publish step is needed.
+publish step is needed. A function declared `"ui": "dialog"` in its manifest or `describe` answer has no ribbon button
+(the four `ui` values are `ribbon`, `both`, `panel` and `dialog`); it is called from a dialog action, a panel button
+or the Settings window.
 
 ```json
 {"dialog": {

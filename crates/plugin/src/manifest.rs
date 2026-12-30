@@ -297,7 +297,7 @@ pub struct Function {
     /// Smaller comes first on the ribbon.
     #[serde(default)]
     pub order: Option<i64>,
-    /// Where the function is offered: on the ribbon, in a panel's button, or both (the default).
+    /// Where the function is offered: on the ribbon, in a panel's button, both (the default), or as a modal dialog.
     #[serde(default)]
     pub ui: FunctionUi,
     /// The button's icon: one of [`ICONS`]. None: `code`.
@@ -316,12 +316,15 @@ pub enum FunctionUi {
     Both,
     /// A panel's button or a function only a panel calls: no ribbon button.
     Panel,
+    /// A function whose answer the host draws as a modal dialog: no ribbon button; it is called from a dialog
+    /// action, a panel button or the Settings window.
+    Dialog,
 }
 
 impl FunctionUi {
     /// Whether the function has a button on the ribbon.
     pub fn on_ribbon(self) -> bool {
-        self != FunctionUi::Panel
+        matches!(self, FunctionUi::Ribbon | FunctionUi::Both)
     }
 }
 
@@ -1434,6 +1437,20 @@ mod tests {
         let m = check(v).unwrap();
         assert!(m.panels.is_empty());
         assert_eq!(m.functions[0].ui, FunctionUi::Both);
+    }
+
+    #[test]
+    fn a_function_with_ui_dialog_loads_without_a_ribbon_button() {
+        let mut v = sample();
+        v["abi"] = serde_json::json!(5);
+        v["functions"][0]["ui"] = serde_json::json!("dialog");
+        let m = check(v).unwrap();
+        assert_eq!(m.functions[0].ui, FunctionUi::Dialog);
+        assert_eq!(serde_json::from_value::<FunctionUi>(serde_json::json!("dialog")).unwrap(), FunctionUi::Dialog);
+        assert!(!m.functions[0].ui.on_ribbon());
+        assert!(FunctionUi::Ribbon.on_ribbon());
+        assert!(FunctionUi::Both.on_ribbon());
+        assert!(!FunctionUi::Panel.on_ribbon());
     }
 
     #[test]
