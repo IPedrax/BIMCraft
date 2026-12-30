@@ -758,6 +758,9 @@ impl PreparedSolids {
 
 mod caps;
 mod fragments;
+mod lay;
+#[cfg(test)]
+mod lay_tests;
 pub mod light;
 mod mend;
 mod patch;
@@ -5458,7 +5461,7 @@ impl Making {
     /// their corner normals shared as the whole scene's are, and each copy of a shape among them held once. What it does
     /// depends on what was put before, so elements are put one at a time, in their order.
     fn one(&mut self, m: &Model, ready: Ready, at: crate::family::Fineness) {
-        let Ready { id, tris: own, faces, normals, bounds, textures } = ready;
+        let Ready { id, tris: own, faces, normals, bounds, textures, laid } = ready;
         skins_of(m, &mut self.skins, &textures);
         tris::room_for(&mut self.planes, own.len());
         tris::room_for(&mut self.smooth, own.len());
@@ -5476,7 +5479,7 @@ impl Making {
         let len = own.len();
         self.tris.extend_from(&tris::Tris::compact(own, &copies, &self.shapes, &mut self.shared), 0..len);
         self.placements.extend(copies.into_iter().map(|(first, copy)| (start + first, copy)));
-        self.spans.push(Span { id, at: start..start + len, bounds });
+        self.spans.push(Span { id, at: start..start + len, bounds, laid });
     }
 }
 
@@ -5490,6 +5493,8 @@ struct Ready {
     normals: Vec<Option<[P3; 3]>>,
     bounds: [P3; 2],
     textures: BTreeSet<u32>,
+    /// How its curved textured surfaces are laid.
+    laid: Option<Arc<lay::Laid>>,
 }
 
 /// [`Ready`] of an element's triangles `own`, whose owner is `id`.
@@ -5500,7 +5505,8 @@ fn ready(m: &Model, rules: &HashMap<Id, Rule>, id: Id, mut own: Vec<Tri>) -> Rea
     let normals = corner_normal_values(&own);
     let bounds = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
     let textures = textures(&own);
-    Ready { id, tris: own, faces: Faces::from_iter(faces).0, normals, bounds, textures }
+    let laid = lay::laid(m, id, &own);
+    Ready { id, tris: own, faces: Faces::from_iter(faces).0, normals, bounds, textures, laid }
 }
 
 /// The elements of `solids`, each [`ready`], in their order: one element's triangles are those of its solids that come one
@@ -5569,7 +5575,8 @@ pub struct Scene {
     faces: Arc<Faces>,
     /// What equal copies and curves share, held once, so an edit's are shared with the rest.
     shared: tris::Shared,
-    /// Each texture the scene uses, by id. A textured triangle lies across its plane as [`basis`] says.
+    /// Each texture the scene uses, by id. A textured triangle lies across its plane as [`basis`] says, unless its element's
+    /// span lays it otherwise ([`lay`]).
     skins: Vec<Option<Sampler>>,
     /// Each element's pattern frame — where its top's model pattern starts and how far it is turned, degrees
     /// counter-clockwise — so the texture a ground shows in 3D turns with the pattern a plan draws.
@@ -5814,12 +5821,14 @@ fn projected_stroke(cam: &Camera, cut: Option<(P3, P3)>, section: Option<&Clip>,
 type Shape = Arc<[[P3; 3]]>;
 type Finer = BTreeMap<Id, crate::family::Fineness>;
 
-/// An element's triangles in a scene: where they are in its `tris`, and the box round them.
+/// An element's triangles in a scene: where they are in its `tris`, the box round them, and how its curved textured surfaces
+/// are laid ([`lay`]), none where it has none.
 #[derive(Clone, Debug, PartialEq)]
 struct Span {
     id: Id,
     at: std::ops::Range<usize>,
     bounds: [P3; 2],
+    laid: Option<Arc<lay::Laid>>,
 }
 
 /// What a shape of a scene is the shape of: a family's type, mirrored or not, with the values its family evaluates; or the
@@ -5849,7 +5858,7 @@ fn spans_of(tris: impl IntoIterator<Item = Tri>) -> Vec<Span> {
             }
             _ => {
                 if let Some((at, id, bounds)) = open.take() {
-                    out.push(Span { id, at: at..i, bounds });
+                    out.push(Span { id, at: at..i, bounds, laid: None });
                 }
                 open = Some((i, t.owner, bounds(t.p.into_iter()).unwrap_or_default()));
             }
@@ -5857,7 +5866,7 @@ fn spans_of(tris: impl IntoIterator<Item = Tri>) -> Vec<Span> {
         i += 1;
     }
     if let Some((at, id, bounds)) = open {
-        out.push(Span { id, at: at..i, bounds });
+        out.push(Span { id, at: at..i, bounds, laid: None });
     }
     out
 }
@@ -6253,7 +6262,11 @@ fn pattern_frame(m: &Model, e: &Element) -> Option<[f64; 3]> {
 /// face, a wall's, a roof's at any pitch, or a ground's past [`PAVED`], has across level (to the right of someone looking
 /// at it) and up going up it, so a hip roof's courses run along each face's own eave.
 fn basis(t: &Tri, frame: Option<f64>) -> [P3; 3] {
-    let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+    basis_of(unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]))), frame)
+}
+
+/// [`basis`] of a face whose unit normal is `n`.
+fn basis_of(n: P3, frame: Option<f64>) -> [P3; 3] {
     if let Some(turn) = frame.filter(|_| n[2] > PAVED) {
         // The plan's axes, turned by the element's pattern angle: degrees counter-clockwise, as `fill_pattern` draws it.
         let (s, c) = turn.to_radians().sin_cos();
@@ -8943,6 +8956,7 @@ impl Scene {
         // its plane, for a pixel's width of it. None for any other, or where the view colours it its own way, or in a section.
         let texturing = !flat && self.skins.iter().any(Option::is_some);
         let foot = 1.0 / cam.scale;
+        let laying = texturing && self.spans.iter().any(|s| s.laid.is_some());
         let textured = |t: usize, k: usize, z: f32| -> Option<Rgb> {
             if !texturing {
                 return None;
@@ -8952,11 +8966,16 @@ impl Scene {
             if !plain && colour(&tri) != tri.color {
                 return None;
             }
+            let (x, y) = ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
+            let at = cam.point_at((x, y), f64::from(z));
+            // A curved surface's picture is rolled round the whole of it.
+            if let Some(lay) = laying.then(|| self.lay_of(t)).flatten() {
+                let (u, v) = lay.at(at);
+                return Some(sampler.at(u, v, foot));
+            }
             let frame = self.frames.get(&tri.owner).copied();
             let [ox, oy] = frame.map_or([0.0, 0.0], |[x, y, _]| [x, y]);
             let [across, up, n] = basis(&tri, frame.map(|[_, _, turn]| turn));
-            let (x, y) = ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
-            let at = cam.point_at((x, y), f64::from(z));
             // A ground's pattern starts where a plan's does; a wall's or a roof's is anchored to the world.
             let p = if frame.is_some() && n[2] > PAVED { [at[0] - ox, at[1] - oy, at[2]] } else { at };
             Some(sampler.at(dot(p, across), dot(p, up), foot))

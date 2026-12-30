@@ -180,7 +180,7 @@ subcategories (#790, #816), the family's own styles and line and fill tools (#84
 | ~~Sections that cut family forms~~: done for doors, windows, casework, generic models, equipment, racks and pipe fittings and accessories (poché in the form's own shape, holes left open); furniture and fixtures are shown beyond the cut, as in Revit; left: a form's material's cut pattern in place of poché | S | ~~Straight wall faces free of seams around arched openings~~ (#878), ~~openings in the shape the family cuts~~ (issue #810) |
 | A starter content library: original, openly licensed (CC0 or CC-BY) doors, windows, furniture, casework, fixtures and profiles: ~~a first library~~ is in, 400 families in 27 folders, looked through as pictures in Insert > Insert Family ([family library](docs/areas/family-library.md)); it goes on growing | L (ongoing) | |
 | A curated GitHub repository of openly licensed families, browsed, previewed and loaded from inside BIMCraft (search, categories, thumbnails, versions). Clean-room content only, checked before it's accepted; the download goes through the same rules as the updater (capped, digest-checked, never run) | M | |
-| Material roughness for the 3D view (~~textures~~ are done; materials' surface and cut patterns as the project's fill patterns: done) | M | Open requests: #795 (curved walls distort textures), #796 (origin and rotation of textures and fill patterns), #787 and #788 (a material's "Seamless" option to show or hide joint lines between coplanar or tangential surfaces). ~~#896~~ (density, mass per m² and grade) is done |
+| Material roughness for the 3D view (~~textures~~ are done; materials' surface and cut patterns as the project's fill patterns: done) | M | Open requests: ~~#795~~ (textures rolled round cylinders, cones and spheres by themselves: done), #796 (origin and rotation of textures and fill patterns), #787 and #788 (a material's "Seamless" option to show or hide joint lines between coplanar or tangential surfaces). ~~#896~~ (density, mass per m² and grade) is done |
 
 **Exit criteria**: a user draws a parametric window in the family editor, places it, flexes its types, and it schedules
 and exports to IFC correctly. Met: `crates/ui-egui/src/tests/family_exit.rs` does it through the desktop UI, and
@@ -617,7 +617,7 @@ and #896~~; #758 to #761 were taken back by their author in favour of plugins.
 
 ### Modeling, families and materials
 
-- **#795** Curved walls distort their textures: 0.8's materials row.
+- ~~**#795** Curved walls distort their textures~~: done.
 - **#796** Origin and rotation of textures: ~~fill patterns are aligned, rotated and locked to a line~~; textures are left, 0.8's materials row.
 - **#787** A material's "Seamless" option, hiding the joint lines between coplanar faces of one material: 0.8's materials row; not scheduled.
 - **#788** The same for the lines between tangent curved surfaces: not scheduled.
