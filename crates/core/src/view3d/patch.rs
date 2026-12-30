@@ -32,6 +32,10 @@ pub enum Patched {
 impl Scene {
     /// The patch over this scene, `before`'s, that `after` needs.
     pub fn patch(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Patched {
+        let finer = self.finer_in(before, after);
+        if self.finer_ids_changed(before, after, &finer) {
+            return Patched::Whole;
+        }
         // Numbers past a card's planes and copies would need the whole scene numbered again.
         if self.table.next > u32::MAX as usize / 4 {
             return Patched::Whole;
@@ -126,6 +130,8 @@ impl Scene {
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),
+            finer: super::Finer::new(),
+            refinable: false,
             spans,
             table,
         };

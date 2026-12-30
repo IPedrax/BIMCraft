@@ -198,6 +198,16 @@ impl FamilyEditor {
             at["family"] = json!(own);
             let made = s.execute("component", &at)?;
             if let Some(id) = made["id"].as_u64() {
+                // Keep the part's identity across scratch models, even when visibility or ordering changes its id.
+                let guid = match p {
+                    Part::Form(i) => shown.forms[i].guid,
+                    Part::Nested(i) => shown.nested_instances[i].guid,
+                };
+                if !guid.is_nil()
+                    && let Some(element) = s.model.elements.get(id).cloned()
+                {
+                    s.model_mut().elements.insert_as(id, guid, element)?;
+                }
                 part.insert(id, p);
             }
         }

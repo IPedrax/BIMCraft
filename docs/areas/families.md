@@ -1487,11 +1487,15 @@ shorthands from before, `profile` (corners in turn), `circle` and `axis`, are re
 command, and never written; a `form` patch giving one replaces what it stands for. Built (`Form::loops`), a sketch that is one
 loop of straight lines in order, or one circle, is built as a profile always was (the same triangles and IFC:
 `family_sketch_tests` against `testdata/family_profiles.golden.json`, which the last build before sketches wrote); any other is solved as the
-project's sketches are (`sketch::solve`: every problem named, each line by its id), arcs cut into chords 32 to a turn: an outline
+project's sketches are (`sketch::solve`: every problem named, each line by its id), arcs cut into chords 32 to a turn at the default tolerance: an outline
 counter-clockwise with its holes clockwise, an island an outline again, several loops one form of several solids. A loop with holes
 is capped by the constrained triangulation (`triangulation::constrained`), every ring gets its sides, and a revolve turns them all.
 Only a lone circle is `round` in plan. `edit_work_plane`'s `keep` maps the sketch's points, a mirroring plane turning its arcs the
 other way; `rename_parameter` and `every_formula` reach its formulas; the conservative bounds box an arc by its circle.
+
+In the family's interactive 3D view, curves are refined after the camera settles. Clicking a form uses
+the geometry shown in that view. Restaging the family after an edit preserves the chord bands of
+surviving forms and nested instances.
 
 In the family document (`editor/sketch.rs`), Create > Extrusion or Revolve, or Void Forms > Void Extrusion or Void Revolve, sketch
 on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode, green and red as

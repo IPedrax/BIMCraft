@@ -769,6 +769,9 @@ mod sight;
 pub use patch::{Patch, Patched};
 pub use picking::{PickCandidate, PointerCandidate, PointerKind};
 pub use sight::Sight;
+mod refine;
+#[cfg(test)]
+mod refine_tests;
 #[cfg(test)]
 mod run_on_tests;
 mod screen;
@@ -1702,18 +1705,26 @@ fn solids_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Optio
 pub(crate) fn solids_phased(m: &Model, phased: &Phased) -> Vec<Solid> {
     let mut out = Vec::new();
     let (omitted, shafts) = (Some(&phased.omitted), Some(&phased.shafts));
-    let _ = solids_by_batch(m, None, &|| false, (omitted, Plants::Simple), shafts, phased.phase.as_deref(), |batch| out.extend(batch));
+    let _ = solids_by_batch(m, None, &|| false, (omitted, Plants::Simple, &Finer::new()), shafts, phased.phase.as_deref(), |batch| {
+        out.extend(batch)
+    });
     out
 }
 
 /// The solids left in a 3D view after its phase filter, with absent elements not cutting hosts.
 pub(crate) fn solids_cancellable_for_view(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Solid>> {
+    solids_cancellable_for_view_at(m, view, &Finer::new(), cancelled)
+}
+
+fn solids_cancellable_for_view_at(m: &Model, view: Option<Id>, finer: &Finer, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Solid>> {
     let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
     let omitted = crate::graphics::omitted_by_phase(m, &own);
     let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
     let phase = crate::graphics::phase_of(m, &own);
     let mut out = Vec::new();
-    solids_by_batch(m, None, cancelled, (Some(&omitted), Plants::Simple), Some(&shafts_not_cutting), phase, |batch| out.extend(batch))?;
+    solids_by_batch(m, None, cancelled, (Some(&omitted), Plants::Simple, finer), Some(&shafts_not_cutting), phase, |batch| {
+        out.extend(batch)
+    })?;
     Some(out)
 }
 
@@ -1725,7 +1736,7 @@ pub(crate) fn solids_among_cancellable(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Vec<Solid>> {
     let mut out = Vec::new();
-    solids_by_batch(m, among, cancelled, (None, Plants::Simple), None, None, |batch| out.extend(batch))?;
+    solids_by_batch(m, among, cancelled, (None, Plants::Simple, &Finer::new()), None, None, |batch| out.extend(batch))?;
     Some(out)
 }
 
@@ -1740,7 +1751,7 @@ fn solids_by_batch(
     m: &Model,
     among: Option<&BTreeSet<Id>>,
     cancelled: &(dyn Fn() -> bool + Sync),
-    (omitted, plants): (Option<&BTreeSet<Id>>, Plants),
+    (omitted, plants, finer): (Option<&BTreeSet<Id>>, Plants, &Finer),
     shafts_not_cutting: Option<&BTreeSet<Id>>,
     phase: Option<&str>,
     mut put: impl FnMut(Vec<Solid>),
@@ -1756,7 +1767,7 @@ fn solids_by_batch(
         return None;
     }
     let Some(pool) = (elements.len() >= 1000).then(render_pool).flatten() else {
-        put(solids_in_omitting(m, &elements, Some(&index), shafts_not_cutting, phase, plants));
+        put(solids_in_finer(m, &elements, Some(&index), shafts_not_cutting, phase, (plants, finer)));
         return Some(());
     };
     use rayon::prelude::*;
@@ -1766,7 +1777,7 @@ fn solids_by_batch(
         let parts = pool.install(|| {
             batch
                 .par_chunks(128)
-                .map(|chunk| (!cancelled()).then(|| solids_in_omitting(m, chunk, Some(&index), shafts_not_cutting, phase, plants)))
+                .map(|chunk| (!cancelled()).then(|| solids_in_finer(m, chunk, Some(&index), shafts_not_cutting, phase, (plants, finer))))
                 .collect::<Vec<_>>()
         });
         put(parts.into_iter().collect::<Option<Vec<_>>>()?.into_iter().flatten().collect());
@@ -1868,7 +1879,7 @@ fn solids_and_extremes_among(
             match e {
                 Element::Component(c) => placed.push((id, components.extremes(c))),
                 _ => {
-                    let own = solids_in_capturing(m, &[(id, e)], Some(&index), &mut components, (shafts, phase), capture);
+                    let own = solids_in_capturing(m, &[(id, e)], Some(&index), &mut components, (shafts, phase, &Finer::new()), capture);
                     if !own.is_empty() {
                         placed.push((id, extremes(own.iter().flat_map(Solid::corners))));
                     }
@@ -3368,7 +3379,7 @@ fn curtain_copies(
     id: Id,
     w: &crate::model::Wall,
     keys: &mut HashMap<ShapeKey, usize>,
-    shapes: &mut Vec<Vec<[P3; 3]>>,
+    shapes: &mut Vec<Shape>,
 ) -> Vec<(usize, crate::component_geometry::ComponentInstance)> {
     use crate::curtain;
     let l = curtain::layout(m, w);
@@ -3603,7 +3614,25 @@ fn solids_in_omitting(
     phase: Option<&str>,
     plants: Plants,
 ) -> Vec<Solid> {
-    solids_in_with(m, elements, index, &mut crate::component_geometry::Components::with_plants(m, plants), omitted, phase)
+    solids_in_finer(m, elements, index, omitted, phase, (plants, &Finer::new()))
+}
+
+fn solids_in_finer(
+    m: &Model,
+    elements: &[(Id, &Element)],
+    index: Option<&walls::Index>,
+    omitted: Option<&BTreeSet<Id>>,
+    phase: Option<&str>,
+    (plants, finer): (Plants, &Finer),
+) -> Vec<Solid> {
+    solids_in_capturing(
+        m,
+        elements,
+        index,
+        &mut crate::component_geometry::Components::with_plants(m, plants),
+        (omitted, phase, finer),
+        None,
+    )
 }
 
 /// Whether `e` is a plant or what is planted: a component of a planting family, a planting area or a hedge.
@@ -3662,7 +3691,7 @@ fn solids_in_with(
     omitted: Option<&BTreeSet<Id>>,
     phase: Option<&str>,
 ) -> Vec<Solid> {
-    solids_in_capturing(m, elements, index, components, (omitted, phase), None)
+    solids_in_capturing(m, elements, index, components, (omitted, phase, &Finer::new()), None)
 }
 
 /// [`solids_in_with`], what a door or a window is of (its form and nested path, piece by piece) kept in `capture` beside the
@@ -3672,15 +3701,15 @@ fn solids_in_capturing(
     elements: &[(Id, &Element)],
     index: Option<&walls::Index>,
     components: &mut crate::component_geometry::Components,
-    (omitted, phase): (Option<&BTreeSet<Id>>, Option<&str>),
+    (omitted, phase, finer): (Option<&BTreeSet<Id>>, Option<&str>, &Finer),
     capture: Option<&crate::render::ElevationCapture>,
 ) -> Vec<Solid> {
     if !m.material_priorities {
-        return unwoven(m, elements, index, components, (omitted, phase), capture);
+        return unwoven(m, elements, index, components, (omitted, phase, finer), capture);
     }
     let mut out = Vec::new();
     for &(id, e) in elements {
-        let own = unwoven(m, &[(id, e)], index, components, (omitted, phase), capture);
+        let own = unwoven(m, &[(id, e)], index, components, (omitted, phase, finer), capture);
         out.extend(weave::woven(m, id, e, own, (index, omitted, phase)));
     }
     out
@@ -3693,7 +3722,7 @@ fn unwoven(
     elements: &[(Id, &Element)],
     index: Option<&walls::Index>,
     components: &mut crate::component_geometry::Components,
-    (omitted, phase): (Option<&BTreeSet<Id>>, Option<&str>),
+    (omitted, phase, finer): (Option<&BTreeSet<Id>>, Option<&str>, &Finer),
     capture: Option<&crate::render::ElevationCapture>,
 ) -> Vec<Solid> {
     let mut out = Vec::new();
@@ -3975,7 +4004,7 @@ fn unwoven(
                     out.extend(solids);
                     continue;
                 }
-                out.extend(component_solids(m, id, c, components.solids(c), None));
+                out.extend(component_solids(m, id, c, components.solids_at(c, finer.get(&id).copied().unwrap_or_default()), None));
             }
             // Each tread a block from the floor up to it, each landing a slab up to its top; the last
             // riser of a run climbs onto a landing, or the floor above.
@@ -5246,7 +5275,7 @@ struct Making {
     skins: Vec<Option<Sampler>>,
     table: PlaneTable,
     keys: HashMap<ShapeKey, usize>,
-    shapes: Vec<Vec<[P3; 3]>>,
+    shapes: Vec<Shape>,
     plants: Plants,
 }
 
@@ -5264,7 +5293,7 @@ impl Making {
     /// An element's triangles made [`ready`], put after those put before: their textures found, their planes numbered and
     /// their corner normals shared as the whole scene's are, and each copy of a shape among them held once. What it does
     /// depends on what was put before, so elements are put one at a time, in their order.
-    fn one(&mut self, m: &Model, ready: Ready) {
+    fn one(&mut self, m: &Model, ready: Ready, at: crate::family::Fineness) {
         let Ready { id, tris: own, faces, normals, bounds, textures } = ready;
         skins_of(m, &mut self.skins, &textures);
         tris::room_for(&mut self.planes, own.len());
@@ -5278,7 +5307,7 @@ impl Making {
         let copies = m
             .elements
             .get(id)
-            .map(|e| update::copies_in(m, (id, e), self.plants, &own, &mut self.keys, &mut self.shapes))
+            .map(|e| update::copies_in(m, (id, e), (self.plants, at), &own, (&mut self.keys, &mut self.shapes)))
             .unwrap_or_default();
         let len = own.len();
         self.tris.extend_from(&tris::Tris::compact(own, &copies, &self.shapes, &mut self.shared), 0..len);
@@ -5358,6 +5387,10 @@ fn by_elements(solids: Vec<Solid>, n: usize) -> Vec<Vec<Solid>> {
 /// The model as triangles, each with its plane, and its corner normals where it's a curve's: what
 /// every picture of it is drawn from.
 pub struct Scene {
+    /// Requested chord bands for the scene's components.
+    finer: Finer,
+    /// Full-coordinate model scenes can be refined.
+    refinable: bool,
     /// The 3D view whose phase graphics shaped this scene.
     geometry_view: Option<Id>,
     /// Elements absent from that view's phase, omitted from joins and hosted openings too.
@@ -5399,7 +5432,7 @@ pub struct Scene {
     /// how it is placed. A card draws each shape once and places it for each copy.
     placements: Vec<(usize, crate::component_geometry::ComponentInstance)>,
     /// Each component shape's triangles in its family's own axes, in the order a copy's are in `tris`.
-    shapes: Vec<Vec<[P3; 3]>>,
+    shapes: Vec<Shape>,
     /// What each shape is the shape of, so a copy an edit makes finds its own.
     shape_keys: HashMap<ShapeKey, usize>,
     /// Each element's run of triangles and the box round them, in the elements' order: what an edit replaces.
@@ -5614,6 +5647,9 @@ fn projected_stroke(cam: &Camera, cut: Option<(P3, P3)>, section: Option<&Clip>,
     Some(((a[0], a[1], a[2]), (b[0], b[1], b[2])))
 }
 
+type Shape = Arc<[[P3; 3]]>;
+type Finer = BTreeMap<Id, crate::family::Fineness>;
+
 /// An element's triangles in a scene: where they are in its `tris`, and the box round them.
 #[derive(Clone, Debug, PartialEq)]
 struct Span {
@@ -5627,7 +5663,7 @@ struct Span {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum ShapeKey {
     /// With the colour of its system where it is a fitting between runs of one.
-    Family(crate::component_geometry::Key, Option<[u8; 3]>),
+    Family(crate::component_geometry::Key, Option<[u8; 3]>, crate::family::Fineness),
     /// Its material, the thousandths of its radius its bore is (0, solid) and its colour, a run's system's.
     Tube(String, u32, [u8; 3]),
     /// A curtain wall's box part: its material, and its size to the last bit.
@@ -6195,6 +6231,8 @@ impl Scene {
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),
+            finer: Finer::new(),
+            refinable: false,
             spans: Vec::new(),
             table: PlaneTable::default(),
         })
@@ -6207,10 +6245,14 @@ impl Scene {
 
     /// [`Scene::new_for_view`], stopping when `cancelled` says to stop.
     pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        Self::new_for_view_at(m, view, Finer::new(), cancelled)
+    }
+
+    fn new_for_view_at(m: &Model, view: Option<Id>, finer: Finer, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
         let view = view.or(m.default_3d());
         let own = view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(m, &own);
-        Self::new_among_on(m, None, cancelled, view, (Some(&omitted), own.plants), render_pool())
+        Self::new_among_on(m, None, cancelled, view, (Some(&omitted), own.plants, finer), render_pool())
     }
 
     /// The scene a section's or an elevation's whole picture is of: [`Scene::new`]'s, its plants simple whatever the default 3D
@@ -6223,7 +6265,7 @@ impl Scene {
     pub(crate) fn with_plants(m: &Model, plants: Plants) -> Scene {
         let own = m.default_3d().and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(m, &own);
-        Self::new_among_on(m, None, &|| false, m.default_3d(), (Some(&omitted), plants), render_pool())
+        Self::new_among_on(m, None, &|| false, m.default_3d(), (Some(&omitted), plants, Finer::new()), render_pool())
             .unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
@@ -6233,7 +6275,7 @@ impl Scene {
         let view = m.default_3d();
         let own = view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(m, &own);
-        Self::new_among_on(m, among, cancelled, view, (Some(&omitted), own.plants), render_pool())
+        Self::new_among_on(m, among, cancelled, view, (Some(&omitted), own.plants, Finer::new()), render_pool())
     }
 
     /// [`Scene::new_among_cancellable`], each batch's triangles made on `pool`'s threads, or on this one: the same scene, to
@@ -6243,7 +6285,7 @@ impl Scene {
         among: Option<&BTreeSet<Id>>,
         cancelled: &(dyn Fn() -> bool + Sync),
         geometry_view: Option<Id>,
-        (omitted, plants): (Option<&BTreeSet<Id>>, Plants),
+        (omitted, plants, mut finer): (Option<&BTreeSet<Id>>, Plants, Finer),
         pool: Option<&rayon::ThreadPool>,
     ) -> Option<Scene> {
         if cancelled() {
@@ -6285,10 +6327,11 @@ impl Scene {
         };
         let put = |made: &mut Making, ready: Vec<Vec<Ready>>| {
             for r in ready.into_iter().flatten() {
-                made.one(m, r);
+                let at = finer.get(&r.id).copied().unwrap_or_default();
+                made.one(m, r, at);
             }
         };
-        solids_by_batch(m, among, cancelled, (omitted, plants), Some(&shafts_not_cutting), phase, |batch| {
+        solids_by_batch(m, among, cancelled, (omitted, plants, &finer), Some(&shafts_not_cutting), phase, |batch| {
             let mut solids = std::mem::take(&mut carried);
             solids.extend(batch);
             let last = solids.last().map(Solid::owner);
@@ -6316,7 +6359,10 @@ impl Scene {
             return None;
         }
         let (masses, levels, scans) = whole_model(m, &made.spans);
+        finer.retain(|id, _| made.spans.binary_search_by_key(id, |s| s.id).is_ok());
         Some(Scene {
+            finer,
+            refinable: among.is_none(),
             geometry_view,
             omitted_by_phase: omitted.cloned().unwrap_or_default(),
             plants,
@@ -6680,6 +6726,8 @@ impl Scene {
         self.placements.clear();
         self.shapes.clear();
         self.shape_keys.clear();
+        self.finer.clear();
+        self.refinable = false;
         self.spans.clear();
         self.edges = OnceLock::new();
         self.near = OnceLock::new();
@@ -6712,6 +6760,8 @@ impl Scene {
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),
+            finer: Finer::new(),
+            refinable: false,
             spans: Vec::new(),
             table: PlaneTable::default(),
         }
@@ -13467,8 +13517,11 @@ mod tests {
         }
         let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
         for (what, s) in [("tower", &tower), ("painted", &painted)] {
-            let one = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), (None, Plants::Simple), None).unwrap();
-            let many = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), (None, Plants::Simple), Some(&pool)).unwrap();
+            let one =
+                Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), (None, Plants::Simple, Finer::new()), None).unwrap();
+            let many =
+                Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), (None, Plants::Simple, Finer::new()), Some(&pool))
+                    .unwrap();
             assert!(one.tris.len() > 1000, "{what}: {} triangles", one.tris.len());
             assert!(one.tris == many.tris, "{what}: triangles");
             assert_eq!(one.planes, many.planes, "{what}: planes");
@@ -13484,7 +13537,8 @@ mod tests {
             assert_eq!(skins(&one), skins(&many), "{what}: textures");
             assert_eq!(one.table.next, many.table.next, "{what}: planes numbered");
             assert!(
-                Scene::new_among_on(&s.model, None, &|| true, s.model.default_3d(), (None, Plants::Simple), Some(&pool)).is_none(),
+                Scene::new_among_on(&s.model, None, &|| true, s.model.default_3d(), (None, Plants::Simple, Finer::new()), Some(&pool))
+                    .is_none(),
                 "{what}: abandoned"
             );
         }
