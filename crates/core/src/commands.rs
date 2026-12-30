@@ -32439,6 +32439,9 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     };
     if flag(c, p, "delete")? {
         let Some(was) = m.parameters.get(&name).cloned() else {
+            if crate::type_mark::unmade(m, &name).is_some() {
+                return Err(bad(c, format!("nothing has a value of `{name}` in this project, so there is nothing of it to delete")));
+            }
             return Err(bad(c, format!("there's no parameter `{name}`")));
         };
         if let Some(e) = in_use(m, &name, &was.categories) {
@@ -32456,6 +32459,14 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
             clear(m, field, &was.categories);
         }
         return Ok(json!({"deleted": name}));
+    }
+    // One every project has, changed before anything has a value of it, is made first, as its first value makes it. Given
+    // categories, it is a parameter of the project's own under that name.
+    if absent(p.get("categories"))
+        && let Some(given) = crate::type_mark::unmade(m, &name)
+    {
+        let made = given.parameter(m);
+        crate::type_mark::make(m, given.name, given.guid, made).map_err(|e| bad(c, e))?;
     }
     let fields = crate::key_tables::as_they_are(m);
     // Doors and windows have a Head Height of their own: a project parameter of the name stays, but none is made anew.
@@ -38740,10 +38751,15 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     }
     let m = s.model_mut();
     let mut made = Vec::new();
+    // What must differ of a copy's names and numbers, read once and only where a copy has one.
+    let mut names: Option<crate::insert::Names> = None;
     // Each copied element's copy.
     let mut hosts = BTreeMap::new();
     for (from, mut e) in copies.into_iter().chain(hosted).chain(on_faces) {
         let door = matches!(e, Element::Door(_));
+        if matches!(e, Element::RefPlane(_) | Element::View3D(_) | Element::DetailView(_) | Element::Section(_) | Element::Elevation(_)) {
+            names.get_or_insert_with(|| crate::insert::Names::of(m, true)).next(&mut e);
+        }
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
             Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),

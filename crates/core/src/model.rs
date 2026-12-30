@@ -3661,6 +3661,18 @@ impl DraftingView {
 }
 
 impl DetailView {
+    /// Numbered `number`, in its name too where that starts with its number (`D-01 Corner`); a reference callout's name is that of
+    /// the view it opens, and stays.
+    pub(crate) fn renumber(&mut self, number: String) {
+        if self.target.is_none()
+            && !self.number.trim().is_empty()
+            && let Some(rest) = self.name.strip_prefix(self.number.as_str())
+        {
+            self.name = format!("{number}{rest}");
+        }
+        self.number = number;
+    }
+
     /// The middle of its region, in the parent's coordinates.
     pub fn middle(&self) -> P2 {
         (self.region[0] + self.region[1]) * 0.5

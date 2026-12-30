@@ -43,7 +43,8 @@ current one's.
 `revision_system` makes one, switches (`current`), renames, duplicates and deletes; it is one step of Undo. A copy has the same
 rows, none issued or on a sheet: the clouds stay with the system copied. Deleted, a system's revisions go with it, and with
 `clouds: true` their clouds and tags; one with an issued revision is refused, and so is the only one. An issued revision keeps
-its system, which may be renamed. `revision {id, system}` moves one that isn't issued. One system is current for the whole
+its system, which may be renamed. `revision {id, system}` moves one that isn't issued,
+to the end of the other's list, so the numbers of those issued there stay. One system is current for the whole
 project, not a sheet at a time.
 
 ## The Revision Register

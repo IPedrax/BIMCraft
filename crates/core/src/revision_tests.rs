@@ -746,3 +746,21 @@ fn a_cloud_hidden_by_itself_leaves_the_sheet_and_one_hidden_with_its_category_st
     assert_eq!(on(&mut s, "A1"), ["a", "b"]);
     assert!(refused(&mut s, "modify", json!({"id": one, "revision": b})).contains("issued"), "it takes no more clouds");
 }
+
+#[test]
+fn a_revision_moved_to_a_system_with_an_issued_one_goes_after_it() {
+    let (mut s, _) = sheets();
+    let [first, second] = ["D1", "D2"].map(|d| revision(&mut s, d));
+    run(&mut s, "revision_system", json!({"name": "Tender", "current": true}));
+    let issued = run(&mut s, "revision", json!({"description": "T1", "issued": true, "add_to": ["A1"]}))["id"].clone();
+    let order = |s: &Session, of: &str| -> Vec<String> { s.model.revisions_of(of).map(|(_, r)| r.description.clone()).collect() };
+    let moved = run(&mut s, "revision", json!({"id": first, "system": "Tender"}));
+    assert_eq!((moved["number"].as_str(), moved["system"].as_str()), (Some("2"), Some("Tender")), "after the one issued");
+    assert_eq!((order(&s, "Tender"), order(&s, "Main")), (vec!["T1".into(), "D1".into()], vec!["D2".to_string()]));
+    // Changed within its system, one keeps its place; one issued keeps its system.
+    run(&mut s, "revision", json!({"id": first, "description": "D1b", "system": "Tender"}));
+    run(&mut s, "revision", json!({"id": second, "system": "Tender"}));
+    assert_eq!(order(&s, "Tender"), ["T1", "D1b", "D2"]);
+    assert!(refused(&mut s, "revision", json!({"id": issued, "system": "Main"})).contains("issued"));
+    assert_eq!(s.model.check(), Ok(()));
+}
