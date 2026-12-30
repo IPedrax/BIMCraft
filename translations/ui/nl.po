@@ -6382,7 +6382,7 @@ msgid "Checking for updates…"
 msgstr "Controleren op updates…"
 
 #: crates/core/src/commands.rs:9949
-#: crates/core/src/import.rs:6144
+#: crates/core/src/import.rs:6202
 msgid "Checking the model"
 msgstr "Model wordt gecontroleerd"
 
@@ -14526,7 +14526,7 @@ msgid "Fine"
 msgstr "Fijn"
 
 #: crates/core/src/graphics.rs:266
-#: crates/core/src/import.rs:2273
+#: crates/core/src/import.rs:2309
 #: crates/ui-egui/src/generate_layout.rs:231
 #: crates/ui-egui/src/notes.rs:790
 #: crates/ui-egui/src/properties.rs:1949
@@ -18407,7 +18407,7 @@ msgstr "Er zijn instanties van {} in de familie geplaatst: verwijder die eerst."
 
 #: crates/core/src/graphics.rs:290
 #: crates/core/src/graphics.rs:291
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2308
 #: crates/ui-egui/src/draw.rs:969
 #: crates/ui-egui/src/properties.rs:7055
 msgid "Insulation"
@@ -19059,7 +19059,7 @@ msgstr ""
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:3053
+#: crates/core/src/import.rs:3089
 msgid "Joining walls"
 msgstr "Wanden verbinden"
 
@@ -21705,7 +21705,7 @@ msgid "Members: {}"
 msgstr "Elementen: {}"
 
 #: crates/core/src/graphics.rs:265
-#: crates/core/src/import.rs:2275
+#: crates/core/src/import.rs:2311
 #: crates/ui-egui/src/properties.rs:1948
 #: crates/ui-egui/src/properties.rs:4159
 #: crates/ui-egui/src/properties.rs:4169
@@ -27717,7 +27717,7 @@ msgstr "Plaatsen om een import mee te proberen"
 msgid "Placing"
 msgstr "Plaatsing"
 
-#: crates/core/src/import.rs:3058
+#: crates/core/src/import.rs:3094
 msgid "Placing walls"
 msgstr "Wanden plaatsen"
 
@@ -29192,23 +29192,23 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr "Modellenlijst van OpenRouter lezen…"
 
-#: crates/core/src/import.rs:3956
+#: crates/core/src/import.rs:3992
 msgid "Reading beams, pipes and ducts"
 msgstr "Liggers, leidingen en luchtkanalen lezen"
 
-#: crates/core/src/import.rs:3434
+#: crates/core/src/import.rs:3470
 msgid "Reading ceilings"
 msgstr "Plafonds lezen"
 
-#: crates/core/src/import.rs:3834
+#: crates/core/src/import.rs:3870
 msgid "Reading columns"
 msgstr "Kolommen lezen"
 
-#: crates/core/src/import.rs:4485
+#: crates/core/src/import.rs:4531
 msgid "Reading components"
 msgstr "Onderdelen lezen"
 
-#: crates/core/src/import.rs:5087
+#: crates/core/src/import.rs:5133
 msgid "Reading doors and windows"
 msgstr "Deuren en ramen lezen"
 
@@ -29216,39 +29216,39 @@ msgstr "Deuren en ramen lezen"
 msgid "Reading elements"
 msgstr "Elementen lezen"
 
-#: crates/core/src/import.rs:3266
+#: crates/core/src/import.rs:3302
 msgid "Reading floors"
 msgstr "Vloeren lezen"
 
-#: crates/core/src/import.rs:3774
+#: crates/core/src/import.rs:3810
 msgid "Reading masses"
 msgstr "Massa's lezen"
 
-#: crates/core/src/import.rs:3100
+#: crates/core/src/import.rs:3136
 msgid "Reading openings"
 msgstr "Openingen lezen"
 
-#: crates/core/src/import.rs:5625
+#: crates/core/src/import.rs:5671
 msgid "Reading properties"
 msgstr "Eigenschappen lezen"
 
-#: crates/core/src/import.rs:4890
+#: crates/core/src/import.rs:4936
 msgid "Reading railings"
 msgstr "Leuningen lezen"
 
-#: crates/core/src/import.rs:3497
+#: crates/core/src/import.rs:3533
 msgid "Reading roofs"
 msgstr "Daken lezen"
 
-#: crates/core/src/import.rs:5187
+#: crates/core/src/import.rs:5233
 msgid "Reading rooms"
 msgstr "Ruimten lezen"
 
-#: crates/core/src/import.rs:4691
+#: crates/core/src/import.rs:4737
 msgid "Reading stairs"
 msgstr "Trappen lezen"
 
-#: crates/core/src/import.rs:3172
+#: crates/core/src/import.rs:3208
 msgid "Reading terrain"
 msgstr ""
 
@@ -29275,7 +29275,7 @@ msgstr "De punten lezen"
 msgid "Reading the project"
 msgstr "Het project lezen"
 
-#: crates/core/src/import.rs:2932
+#: crates/core/src/import.rs:2968
 msgid "Reading walls"
 msgstr "Wanden lezen"
 
@@ -35420,7 +35420,7 @@ msgid "Subject"
 msgstr "Onderwerp"
 
 #: crates/core/src/graphics.rs:263
-#: crates/core/src/import.rs:2274
+#: crates/core/src/import.rs:2310
 #: crates/ui-egui/src/properties.rs:1946
 #: crates/ui-egui/src/properties.rs:4157
 #: crates/ui-egui/src/properties.rs:4167

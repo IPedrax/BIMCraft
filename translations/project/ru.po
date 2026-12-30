@@ -1045,7 +1045,7 @@ msgstr ""
 msgid "Inspection Box"
 msgstr "Смотровой колодец"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2308
 msgid "Insulation"
 msgstr "Изоляция"
 
@@ -1284,7 +1284,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Средние линии"
 
-#: crates/core/src/import.rs:2275
+#: crates/core/src/import.rs:2311
 msgid "Membrane"
 msgstr "Мембрана"
 
