@@ -226,6 +226,48 @@ pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Face) -> Result<(), St
     }
 }
 
+/// Whether roof `r`, on a mirrored mass, is listed the other way round, as the mass now is: a folded one, which stays where it
+/// stands, and by which Update to Face can tell a mirror image from a turn. On a rectangle the two give the same corners. One with
+/// anything that goes by the number of an edge isn't: it would be on another.
+fn turns_with_mass(r: &crate::model::Roof) -> bool {
+    !r.shape.is_empty()
+        && r.slopes.is_empty()
+        && r.plate_offsets.is_empty()
+        && r.gables.is_empty()
+        && r.fascias.is_empty()
+        && r.gutters.is_empty()
+        && r.framing_edits.is_empty()
+        && r.surface_patterns.is_empty()
+}
+
+/// What names an edge of roof `roof` by its number, its outline of `n` corners now listed the other way round, on that same edge:
+/// a soffit's lines locked to it and a dormer cut's edges.
+fn roof_reversed(m: &mut Model, roof: Id, n: usize, lookup: &crate::derived::Lookup) {
+    let Some(guid) = m.elements.guid(roof) else { return };
+    // A courtyard's edges, numbered after the outline's, keep theirs.
+    let turn = |k: &mut usize| {
+        if *k < n {
+            *k = (2 * n - 2 - *k) % n;
+        }
+    };
+    for id in lookup.referrers(&guid) {
+        // Asked before it is taken to change: what isn't changed stays shared with the model before.
+        let on = match m.elements.get(id) {
+            Some(Element::Soffit(so)) => so.locks.iter().any(|k| k.host == guid && k.edge.is_some()),
+            Some(Element::DormerCut(c)) => c.roof == guid && !c.edges.is_empty(),
+            _ => false,
+        };
+        if !on {
+            continue;
+        }
+        match m.elements.get_mut(id) {
+            Some(Element::Soffit(so)) => so.locks.iter_mut().filter(|k| k.host == guid).filter_map(|k| k.edge.as_mut()).for_each(turn),
+            Some(Element::DormerCut(c)) => c.edges.iter_mut().for_each(|e| turn(&mut e.edge)),
+            _ => {}
+        }
+    }
+}
+
 /// Renumber the walls of a mirrored mass to follow their original edges. Reversing the ring moves edge f to n - 2 - f
 /// (mod n), or n - 1 - f for a blend whose first corner stays at the start.
 pub fn mirrored(m: &mut Model, mass: Id) {
@@ -239,8 +281,23 @@ pub(crate) fn mirrored_with_lookup(m: &mut Model, mass: Id, lookup: &crate::deri
     let n = ms.boundary.len();
     let offset = if ms.top.as_ref().is_some_and(|t| t.len() != n) { 1 } else { 2 };
     for id in lookup.referrers(&guid) {
-        let Some((owner, Face::Edge(face))) = m.elements.get(id).and_then(face_of) else { continue };
-        if owner != guid || face >= n {
+        let Some((owner, on)) = m.elements.get(id).and_then(face_of) else { continue };
+        if owner != guid {
+            continue;
+        }
+        let Face::Edge(face) = on else {
+            // Asked first, as in `roof_reversed`.
+            if on == Face::Top
+                && matches!(m.elements.get(id), Some(Element::Roof(r)) if turns_with_mass(r))
+                && let Some(Element::Roof(r)) = m.elements.get_mut(id)
+            {
+                r.boundary.reverse();
+                let n = r.boundary.len();
+                roof_reversed(m, id, n, lookup);
+            }
+            continue;
+        };
+        if face >= n {
             continue;
         }
         let mirrored = (2 * n - offset - face) % n;
