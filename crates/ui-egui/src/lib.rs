@@ -64,6 +64,7 @@ mod fly;
 mod footer;
 mod framing_diagram;
 mod framing_members;
+mod framing_system_type;
 mod framing_ui;
 mod gpu;
 mod halftone;

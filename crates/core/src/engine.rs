@@ -1202,6 +1202,11 @@ impl Session {
                         _ => crate::site::curb::Change::Other,
                     };
                     crate::site::curb::follow(self, &before, change)?;
+                    // A framing system of beams lays them again where what it lays changed: its settings, its type, its contour,
+                    // the floor it is on or its level. What it laid is made in the session's phase and option, as the command's.
+                    if !REPLACES.contains(&cmd.id) && crate::framing::beams::keep(self, &before)? && cmd.id != "split" {
+                        self.stamp(first_new, COPIES.contains(&cmd.id));
+                    }
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {

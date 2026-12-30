@@ -76,6 +76,8 @@ pub(crate) struct CeilingCompositionDialog {
     draft: CeilingCompositionDraft,
 }
 
+use crate::framing_diagram::On;
+use crate::framing_system_type::{Ask, SystemRows};
 use crate::icons::{self, Icon};
 use crate::key_tables;
 use crate::lang::{self, t, tf};
@@ -189,6 +191,11 @@ enum Kind {
     ScopeBox,
     /// A percent, 0 to 100, on a slider: set once it is let go, one undo step.
     Percent,
+    /// The beam type a framing system lays: its type's (By Type), or one of the project's, a drop-down.
+    BeamType,
+    /// The way a framing system's beams run, `x`, `y` or degrees in the model: shown and typed in degrees, or blank as its
+    /// type says.
+    Bearing,
 }
 
 use Kind::*;
@@ -233,6 +240,10 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "slope" | "rafter_cut" | "fascia_depth") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
+        // What a framing system lays, of one that lays beams; and the system of a beam that one laid.
+        (_, k) if k.starts_with("beams.") => !e["beams"].is_null(),
+        (_, "framing_system") => !e["framing_system"].is_null(),
+        (_, "level" | "host") if e["category"] == "framingsystem" => !e[key].is_null(),
         // A toposolid's Cut, Fill and Net Cut/Fill are a graded region's, against the ground it was graded from.
         // Its Excavation is what its floors, walls and foundations dig out of it: a row once something does.
         (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3" | "excavation_m3") => !e[key].is_null(),
@@ -777,6 +788,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         // A beam and a strip footing are runs with their quantities too, which a pipe has none of.
         "beam" | "stripfooting" => &[
+            ("Constraints", "framing_system", "Framing System", Link),
             ("Constraints", "level", msg!("Reference Level"), Level),
             ("Constraints", "offset", msg!("Start Level Offset"), Length),
             ("Constraints", "end_offset", msg!("End Level Offset"), Limit(msg!("Same as start"))),
@@ -789,6 +801,30 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
+        ],
+        // What it lays is its type's until it says otherwise itself; blank, it is its type's again.
+        "framingsystem" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", "Offset", Length),
+            ("Constraints", "host", "Host", Link),
+            (msg!("Pattern"), "beams.beam_type", msg!("Beam Type"), BeamType),
+            ("Pattern", "beams.start", "Start Offset", Limit(msg!("By Type"))),
+            ("Pattern", "beams.spacing", "Spacing", Limit("By Type")),
+            ("Pattern", "beams.end", "End Offset", Limit("By Type")),
+            (
+                "Pattern",
+                "beams.layout",
+                "Layout",
+                Choice(&[("start", msg!("Start")), ("end", msg!("End")), ("centre", msg!("Centre")), ("", msg!("By Type"))]),
+            ),
+            ("Pattern", "beams.direction", "Direction", Bearing),
+            ("Dimensions", "count", msg!("Members"), Shown),
+            ("Identity Data", "name", "Name", Text),
+        ],
+        "structuralframing" => &[
+            ("Constraints", "system", "Framing System", Link),
+            ("Constraints", "host", "Host", Link),
+            ("Dimensions", "length", "Length", LengthShown),
         ],
         // Their system is their type's; a sloping pipe's arrow in plan is each one's own to show.
         "pipe" => &[
@@ -1726,6 +1762,10 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
         Values => each(&read_length),
+        Bearing => match v {
+            Value::String(s) => bimcraft_core::framing::beams::bearing(Some(s)).map_or_else(|_| s.clone(), |d| shown(Angle, &json!(d), f)),
+            _ => String::new(),
+        },
         _ => text(v),
     }
 }
@@ -1744,8 +1784,11 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         CloudArc if s.trim().is_empty() => Ok(json!(bimcraft_core::revisions::PAPER)),
         CloudArc => length(s).map(|x| json!(x)),
         Limit(_) => length(s).map(|x| json!(x)),
-        NumberOr(_) if s.trim().is_empty() => Ok(Value::Null),
+        NumberOr(_) | Bearing if s.trim().is_empty() => Ok(Value::Null),
         NumberOr(_) => parse(Number, s, units),
+        Bearing => bimcraft_core::framing::beams::bearing(Some(s))
+            .map(|d| json!(bimcraft_core::framing::beams::direction_name(d)))
+            .map_err(|_| tf("`{}` is not an angle", &[s.trim()])),
         AreaShown => area_parsed(s, units),
         Mm2Shown => area_mm2_parsed(s, units),
         VolumeShown => volume_parsed(s, units),
@@ -2212,7 +2255,7 @@ impl BimApp {
 /// The Type Properties dialog: a type of a category, and its parameters as typed; a layered
 /// type's layers, too.
 pub(crate) struct TypeDialog {
-    category: &'static str,
+    pub(crate) category: &'static str,
     name: String,
     /// Whether the user's setting shows units in values when this dialog was opened.
     show_units: bool,
@@ -2254,10 +2297,11 @@ pub(crate) struct TypeDialog {
     /// A sheet type's title block, "Family: Type", as picked and as it was ("" for none): every sheet of the type has it.
     pub(crate) title_block: Option<(String, String)>,
     /// A framing type's dialog opened from a wall type's Framing: that wall type, which OK frames with the type shown.
-    pub(crate) framing_for: Option<String>,
-    /// A Framing System type's own: the one Framing Rule it follows.
+    pub(crate) framing_for: Option<(&'static str, String)>,
+    /// A Framing System type's own: the beams it lays, or the one Framing Rule it follows.
     pub(crate) system: Option<SystemRows>,
-    /// A dialog opened from this one (a Framing Rule from its Framing System type): this one, to return to when it closes.
+    /// A dialog opened from this one (a beam type or a Framing Rule, from its Framing System type): this one, to return to when it
+    /// closes.
     pub(crate) back: Option<Box<TypeDialog>>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
@@ -2416,19 +2460,23 @@ impl RoomRows {
     }
 }
 
-/// The groups a framing type's parameters are under, in order: what walls, floors and roofs share, a wall's, what floors and
-/// roofs share, a floor's, a roof's, and the rest.
-const FRAMING_GROUPS: [&str; 9] = [
-    "Construction",
-    "Walls",
-    msg!("Wall Openings"),
-    msg!("Wall Joins"),
-    msg!("Floors and Roofs"),
-    msg!("Floors"),
-    msg!("Roofs"),
-    "Materials and Finishes",
-    "Other",
-];
+/// The groups a framing type's parameters are under where it frames `on`, in order: the settings that build that, and no other's.
+fn framing_groups(on: On) -> &'static [&'static str] {
+    match on {
+        On::Walls => &["Construction", "Walls", msg!("Wall Openings"), msg!("Wall Joins"), "Materials and Finishes", "Sections", "Other"],
+        On::Floors => &["Construction", msg!("Floors"), "Materials and Finishes", "Sections", "Other"],
+        On::Roofs => &["Construction", msg!("Roofs"), "Materials and Finishes", "Sections", "Other"],
+        On::Contours => &["Construction", "Materials and Finishes", "Sections"],
+    }
+}
+
+/// The group of the settings floors and roofs share, which each lists among its own.
+const FLOORS_AND_ROOFS: &str = "Floors and Roofs";
+
+/// Whether a field under `field`'s group is listed under group `shown`.
+fn framing_group(field: &str, shown: &str) -> bool {
+    field == shown || (field == FLOORS_AND_ROOFS && matches!(shown, "Floors" | "Roofs"))
+}
 
 /// What a framing type's field holds, as typed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2463,20 +2511,20 @@ const FRAMING_FIELDS: [(&str, &str, Option<usize>, &str, Typed); 20] = [
     ("Wall Openings", "window_rough", Some(1), msg!("Window Rough Opening: Added Height"), Typed::Length),
     ("Wall Openings", "door_rough", Some(0), msg!("Door Rough Opening: Added Width"), Typed::Length),
     ("Wall Openings", "door_rough", Some(1), msg!("Door Rough Opening: Added Height"), Typed::Length),
-    ("Floors and Roofs", "lap", None, msg!("Lap at Supports"), Typed::Length),
-    ("Floors and Roofs", "bridging", None, msg!("Bridging Spacing"), Typed::Length),
-    ("Floors and Roofs", "trimmers", None, msg!("Trimmer and Header Plies"), Typed::Count),
+    (FLOORS_AND_ROOFS, "lap", None, msg!("Lap at Supports"), Typed::Length),
+    (FLOORS_AND_ROOFS, "bridging", None, msg!("Bridging Spacing"), Typed::Length),
+    (FLOORS_AND_ROOFS, "trimmers", None, msg!("Trimmer and Header Plies"), Typed::Count),
     ("Other", "stock", None, msg!("Stock Lengths"), Typed::Lengths),
 ];
 
 /// A framing type's yes-or-no fields: its group, its key and its label.
 const FRAMING_FLAGS: [(&str, &str, &str); 3] = [
-    ("Floors and Roofs", "rim", msg!("Rim Joists and Eave Boards")),
+    (FLOORS_AND_ROOFS, "rim", msg!("Rim Joists and Eave Boards")),
     ("Floors", "under_partitions", msg!("Joists Under Partitions")),
     ("Roofs", "ridge", msg!("Ridge Board")),
 ];
 
-/// How wide a framing type's picture is in its Type Properties, beside the list.
+/// How wide a framing type's picture, or a Framing System type's, is in its Type Properties, beside the list.
 const FRAMING_PICTURE: f32 = 340.0;
 
 /// A framing type's choices: its key, its group, its label, and each value with its label.
@@ -2493,6 +2541,8 @@ const FRAMING_CHOICES: [FramingChoice; 3] = [
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FramingRows {
     was: Value,
+    /// What the dialog shows it framing, by its tabs: the settings and the picture of walls, of floors or of roofs.
+    pub(crate) on: On,
     /// `FRAMING_FIELDS` as shown, and as typed.
     shown: Vec<String>,
     typed: Vec<String>,
@@ -2517,7 +2567,7 @@ pub(crate) struct FramingRows {
 type HeaderRow = (String, String, String, bool, String);
 
 impl FramingRows {
-    fn new(m: &Model, name: &str) -> FramingRows {
+    fn new(m: &Model, name: &str, on: On) -> FramingRows {
         let was = json!(m.types.framing.get(name).cloned().unwrap_or_default());
         let units = m.units;
         let shown: Vec<String> = FRAMING_FIELDS
@@ -2568,6 +2618,7 @@ impl FramingRows {
             })
             .collect();
         FramingRows {
+            on,
             typed: shown.clone(),
             shown,
             picked,
@@ -2582,6 +2633,21 @@ impl FramingRows {
         }
     }
 
+    /// Walls, Floors and Roofs, over the list: what the settings and the picture under them are for.
+    fn tabs(&mut self, ui: &mut Ui) {
+        if self.on == On::Contours {
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t(msg!("Settings for:"))).color(pal().muted));
+            for (on, name) in On::TABS {
+                if ui.selectable_label(self.on == on, t(name)).clicked() && self.on != on {
+                    (self.on, self.part) = (on, None);
+                }
+            }
+        });
+    }
+
     /// The labels of the rows the member picked in the picture is built by, as the list shows them.
     pub(crate) fn lit(&self) -> Vec<String> {
         self.part.map_or_else(Vec::new, |p| p.rows().iter().map(|l| t(l).to_string()).collect())
@@ -2589,8 +2655,8 @@ impl FramingRows {
 
     /// Its rows under `group`.
     fn rows(&mut self, tb: &mut typeprops::Table, group: &str, materials: &[String], units: Units) {
-        for ((g, _, _, label, kind), typed) in FRAMING_FIELDS.iter().zip(&mut self.typed) {
-            if *g == group {
+        for ((g, key, _, label, kind), typed) in FRAMING_FIELDS.iter().zip(&mut self.typed) {
+            if framing_group(g, group) && self.on.takes(key) {
                 tb.text(t(label), typed, if matches!(kind, Typed::Count | Typed::Text) { "" } else { units.name() });
             }
         }
@@ -2606,13 +2672,13 @@ impl FramingRows {
             }
         }
         for ((g, _, label), on) in FRAMING_FLAGS.iter().zip(&mut self.flags) {
-            if *g == group {
+            if framing_group(g, group) {
                 tb.check(t(label), on);
             }
         }
         if group == "Sections" {
-            let sections = &mut self.sections;
-            tb.full(|ui| sections_editor(ui, sections, materials));
+            let (sections, on) = (&mut self.sections, self.on);
+            tb.full(|ui| sections_editor(ui, sections, materials, on));
         }
         if group == "Wall Openings" {
             let lit = self.part == Some(crate::framing_diagram::Part::Header);
@@ -2705,15 +2771,6 @@ impl FramingRows {
     }
 }
 
-/// A Framing System type's own: the one Framing Rule it follows. Every setting is that rule's, so the type adds nothing
-/// beside it; Edit, New and Delete work on the rule from here.
-pub(crate) struct SystemRows {
-    framing_type: String,
-    edit_framing: bool,
-    new_framing: bool,
-    delete_framing: bool,
-}
-
 /// One role's section in a Framing Rule, as typed.
 #[derive(Clone, Debug, PartialEq)]
 struct SectionRow {
@@ -2726,59 +2783,20 @@ struct SectionRow {
     density: String,
 }
 
-impl SystemRows {
-    fn new(m: &Model, name: &str) -> SystemRows {
-        let t = m.types.framing_system.get(name).cloned().unwrap_or_default();
-        SystemRows { framing_type: t.framing_type.unwrap_or_default(), edit_framing: false, new_framing: false, delete_framing: false }
-    }
-
-    fn rows(&mut self, tb: &mut typeprops::Table, group: &str, m: &Model, _materials: &[String]) {
-        if group != "Construction" {
-            return;
-        }
-        tb.row(t("Framing Rule"), |ui, l| {
-            let names: Vec<String> = m.types.framing.keys().cloned().collect();
-            let shown = if self.framing_type.is_empty() { t("None").to_string() } else { self.framing_type.clone() };
-            let c = ComboBox::from_id_salt("framing-system-type-framing-type").selected_text(shown).width(180.0).show_ui(ui, |ui| {
-                for name in &names {
-                    ui.selectable_value(&mut self.framing_type, name.clone(), name);
-                }
-            });
-            c.response.labelled_by(l);
-            let can_edit = !self.framing_type.is_empty();
-            if ui.add_enabled(can_edit, Button::new(t("Edit"))).clicked() {
-                self.edit_framing = true;
-            }
-            if ui.button(t("New")).clicked() {
-                self.new_framing = true;
-            }
-            if ui.add_enabled(can_edit, Button::new(t("Delete"))).clicked() {
-                self.delete_framing = true;
-            }
-        });
-    }
-
-    fn params(&self, p: &mut Value) -> Result<(), String> {
-        if self.framing_type.trim().is_empty() {
-            return Err(t("Choose a Framing Rule, or make one with New").to_string());
-        }
-        p["framing_type"] = json!(self.framing_type);
-        Ok(())
-    }
-}
-
-/// The section each role's members take, row by row: a Framing Rule's own sections.
-fn sections_editor(ui: &mut Ui, sections: &mut Vec<SectionRow>, materials: &[String]) {
+/// The section each role's members take, row by row, the roles of what the dialog shows it framing (`on`): a Framing Rule's own
+/// sections.
+fn sections_editor(ui: &mut Ui, sections: &mut Vec<SectionRow>, materials: &[String], on: On) {
     ui.label(RichText::new(t("The section each role's members take, by role.")).weak());
     let mut remove = None;
+    let here = |role: &str| on.roles().iter().any(|r| r.name() == role);
     Grid::new("framing-sections").num_columns(8).striped(true).spacing(vec2(6.0, 3.0)).show(ui, |ui| {
         for h in [msg!("Role"), msg!("Width"), msg!("Depth"), msg!("Plies"), msg!("Plies Axis"), msg!("Material"), msg!("Density"), ""] {
             ui.label(RichText::new(t(h)).small().strong());
         }
         ui.end_row();
-        for (i, row) in sections.iter_mut().enumerate() {
+        for (i, row) in sections.iter_mut().enumerate().filter(|(_, row)| here(&row.role)) {
             ComboBox::from_id_salt(("framing-section-role", i)).selected_text(&row.role).width(100.0).show_ui(ui, |ui| {
-                for role in bimcraft_core::framing::Role::ALL {
+                for role in on.roles() {
                     ui.selectable_value(&mut row.role, role.name().to_string(), role.name());
                 }
             });
@@ -2809,8 +2827,11 @@ fn sections_editor(ui: &mut Ui, sections: &mut Vec<SectionRow>, materials: &[Str
         sections.remove(i);
     }
     if ui.button(t("Insert Section")).clicked() {
+        // One of a role that has none yet, the commonest first.
+        let taken = |role: &&bimcraft_core::framing::Role| sections.iter().any(|s| s.role == role.name());
+        let role = on.roles().iter().find(|r| !taken(r)).or(on.roles().first()).map_or("stud", |r| r.name());
         sections.push(SectionRow {
-            role: "stud".into(),
+            role: role.into(),
             width: "38".into(),
             depth: "89".into(),
             plies: "1".into(),
@@ -2971,6 +2992,7 @@ impl TypeDialog {
         let project = type_values(m, category, m.library.guid(&LibKind::Type(category.to_string()), &name), show_units);
         let stair = (category == "stair").then(|| crate::stairtype::StairDraft::new(m, &name_of));
         let ramp = (category == "ramp").then(|| crate::stairtype::RampDraft::new(m, &name_of));
+        let framing = (category == "framing").then(|| FramingRows::new(m, &name_of, On::of(m, &name_of, &elements)));
         TypeDialog {
             category,
             show_units,
@@ -2992,7 +3014,7 @@ impl TypeDialog {
             shape,
             fascia_profile,
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
-            framing: (category == "framing").then(|| FramingRows::new(m, &name_of)),
+            framing,
             framing_for: None,
             system: (category == "framingsystem").then(|| SystemRows::new(m, &name_of)),
             back: None,
@@ -3037,9 +3059,13 @@ impl TypeDialog {
         let framing_for = self.framing_for.take();
         let back = self.back.take();
         let show_units = self.show_units;
+        let on = self.framing.as_ref().map(|f| f.on);
         *self = TypeDialog::new(m, self.category, name, std::mem::take(&mut self.elements), show_units);
         self.framing_for = framing_for;
         self.back = back;
+        if let (Some(f), Some(on)) = (&mut self.framing, on) {
+            f.on = on;
+        }
     }
 
     /// The type shown as the model has it now, what Edit Pattern changed among it.
@@ -3228,7 +3254,7 @@ impl TypeDialog {
             framing.params(&mut p, units)?;
         }
         if let Some(system) = &self.system {
-            system.params(&mut p)?;
+            system.params(&mut p, units)?;
         }
         if let Some(r) = &self.railing {
             p["height"] = json!(r.height);
@@ -3594,8 +3620,17 @@ impl BimApp {
             // A Framing System with no type yet (one made before types were given) takes one before its type is edited, so the
             // dialog never opens on an empty name and OK never hands `type` a nameless type.
             if category == "framingsystem" && name.trim().is_empty() {
-                let Some(sys_type) = self.ensure_system_type() else { return };
                 for id in &elements {
+                    // One that follows a Framing Rule goes on following it.
+                    let rule = match self.session.model.elements.get(*id) {
+                        Some(Element::FramingSystem(sys)) => sys.rule.framing_type.clone().filter(|r| !r.trim().is_empty()),
+                        _ => None,
+                    };
+                    let made = match rule {
+                        Some(rule) => self.system_type_of_rule(&rule),
+                        None => self.ensure_system_type(),
+                    };
+                    let Some(sys_type) = made else { return };
                     self.run("framing_system", json!({"id": id, "type": sys_type}));
                 }
                 self.edit_type();
@@ -6072,8 +6107,9 @@ impl BimApp {
                         && id_of(&first["view"])
                             .is_some_and(|v| matches!(model.elements.get(v), Some(Element::Sheet(_) | Element::DraftingView(_))));
                     let label = if on_paper { msg!("Draw in Front of Lines") } else { label };
-                    // A sub-division's offset is its own, and so is what a hedge or a planting area stands over its ground.
-                    let own_offset = matches!(first["category"].as_str(), Some("toposolid" | "hedge" | "plantingarea"));
+                    // A sub-division's offset is its own, and so is what a hedge or a planting area stands over its ground, and
+                    // a framing system under its floor.
+                    let own_offset = matches!(first["category"].as_str(), Some("toposolid" | "hedge" | "plantingarea" | "framingsystem"));
                     let kind = match kind {
                         // A sheet's Revision is its last revision's number, and typed only for a sheet that has none.
                         Text if key == "revision"
@@ -6372,6 +6408,14 @@ impl BimApp {
                                 change = Some((key, Ok(if k.is_empty() { Value::Null } else { json!(k) })));
                             }
                         }
+                        BeamType => {
+                            let by_type = t("By Type").to_string();
+                            let options: Vec<String> =
+                                std::iter::once(by_type.clone()).chain(model.type_names("beam").into_iter().map(String::from)).collect();
+                            if let Some(n) = combo(ui, (id, key), name.id, val.as_str().unwrap_or_default(), &options) {
+                                change = Some((key, Ok(if n == by_type { Value::Null } else { json!(n) })));
+                            }
+                        }
                         PlantType => {
                             let types = self.plant_types();
                             let of = |f: &str, ty: &str| (v["family"].as_str(), val.as_str()) == (Some(f), Some(ty));
@@ -6485,11 +6529,12 @@ impl BimApp {
                             }
                         }
                         Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | PaperOr(_) | Outline | Height
-                        | Limit(_) | NumberOr(_) | CloudArc => {
+                        | Limit(_) | NumberOr(_) | CloudArc | Bearing => {
                             // Blank across a selection may be values that differ, not nothing.
                             let paper_arc = crate::revisions::paper_arc(model);
                             let hint = match kind {
                                 Limit(hint) | NumberOr(hint) | PaperOr(hint) if ids.len() == 1 => t(hint),
+                                Bearing if ids.len() == 1 => t("By Type"),
                                 CloudArc if ids.len() == 1 => paper_arc.as_str(),
                                 _ => "",
                             };
@@ -6573,7 +6618,9 @@ impl BimApp {
                     }
                     (key, _) => (key, val),
                 };
-                let mut p = nested(key, val);
+                // What a framing system lays shows whether it is its type's or its own; set here, it is its own.
+                let own = key.strip_prefix("beams.").map(|k| format!("rule.{k}"));
+                let mut p = nested(own.as_deref().unwrap_or(key), val);
                 if let Some((k, v)) = also {
                     p[k] = v;
                 }
@@ -7989,8 +8036,8 @@ impl BimApp {
         let mut edit_pattern = false;
         // A wall type's framing type, opened from beside its Framing: that type's dialog in place of this one.
         let mut edit_framing_type: Option<String> = None;
-        // A framing type's dialog is wider: its picture stands beside the list.
-        let side = if d.framing.is_some() { FRAMING_PICTURE + 16.0 } else { 0.0 };
+        // A framing type's dialog, and a Framing System type's, are wider: a picture stands beside the list.
+        let side = if d.framing.is_some() || d.system.is_some() { FRAMING_PICTURE + 16.0 } else { 0.0 };
         // With priorities on, a type of layers says how strong each one's material is, in a column of its own.
         let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
         let strong = Some(&*model).filter(|m| m.material_priorities);
@@ -8029,11 +8076,10 @@ impl BimApp {
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
                     (d.room.is_some(), GRAPHICS),
-                    (d.framing.is_some(), "Sections"),
                     (d.railing.is_some(), GRAPHICS),
                 ];
                 let part = d.curtain_part();
-                let framing = d.framing.as_ref().map_or(&[][..], |_| &FRAMING_GROUPS[..]);
+                let framing = d.framing.as_ref().map_or(&[][..], |f| framing_groups(f.on));
                 for g in
                     d.fields.iter().map(|f| f.0).chain(extra.iter().filter(|(on, _)| *on).map(|(_, g)| *g)).chain(framing.iter().copied())
                 {
@@ -8071,6 +8117,9 @@ impl BimApp {
                 ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                 ui.set_width((ui.available_width() - side).max(200.0));
+                if let Some(f) = &mut d.framing {
+                    f.tabs(ui);
+                }
                 typeprops::table(ui, "type", below, |tb| {
                     // The rows the member picked in a framing type's picture is built by, lit.
                     if let Some(f) = &d.framing {
@@ -8232,7 +8281,7 @@ impl BimApp {
                             framing.rows(tb, g, &materials, model.units);
                         }
                         if let Some(system) = &mut d.system {
-                            system.rows(tb, g, &model, &materials);
+                            system.rows(tb, g, &model);
                         }
                         // A wall's, floor's or roof's framing: every element of the type framed with the type picked, in the
                         // layer marked Framed (a wall's must be marked; a floor's and a roof's fall back to the thickest).
@@ -8314,9 +8363,15 @@ impl BimApp {
                     let now = f.current(model.units);
                     ui.vertical(|ui| {
                         ui.set_width(FRAMING_PICTURE);
-                        if crate::framing_diagram::show(ui, FRAMING_PICTURE, &now, &mut f.part) {
+                        if crate::framing_diagram::show(ui, FRAMING_PICTURE, &now, f.on, &mut f.part) {
                             f.seek = true;
                         }
+                    });
+                }
+                if let Some(system) = &d.system {
+                    ui.vertical(|ui| {
+                        ui.set_width(FRAMING_PICTURE);
+                        system.picture(ui, FRAMING_PICTURE, &model);
                     });
                 }
                 });
@@ -8440,15 +8495,24 @@ impl BimApp {
                 }
             }
         }
-        // A framing type opened from a wall type's Framing: OK frames that wall type with the type shown (a copy made here too).
+        // A framing type opened from a wall, floor or roof type's Framing: OK frames that type with the one shown (a copy made
+        // here too).
         if ok
             && d.category == "framing"
-            && let Some(wt) = d.framing_for.clone()
-            && self.session.model.types.wall.get(&wt).and_then(|t| t.framing.as_deref()) != Some(d.name.as_str())
+            && let Some((category, name)) = d.framing_for.clone()
         {
-            self.run("type", json!({"category": "wall", "name": wt, "framing": d.name}));
+            let types = &self.session.model.types;
+            let now = match category {
+                "floor" => types.floor.get(&name).and_then(|t| t.framing.as_deref()),
+                "roof" => types.roof.get(&name).and_then(|t| t.framing.as_deref()),
+                _ => types.wall.get(&name).and_then(|t| t.framing.as_deref()),
+            };
+            if now != Some(d.name.as_str()) {
+                self.run("type", json!({"category": category, "name": name, "framing": d.name}));
+            }
         }
-        if ok {
+        // One opened over a Framing System type is that type's, not what is placed next.
+        if ok && d.back.is_none() {
             // The walls a framing type was opened from are framed by it; other elements are of their type.
             let key = if d.category == "framing" { "framing" } else { "type" };
             if d.elements.is_empty() {
@@ -8465,49 +8529,76 @@ impl BimApp {
                 false
             }
         });
-        // A Framing System type's Framing Rule: open it over this type, or make or delete one first.
-        if let Some(system) = &mut d.system {
-            let mut open = None;
-            if system.new_framing {
-                let mut name = "Framing Rule".to_string();
-                let mut n = 2;
-                while self.session.model.types.framing.contains_key(&name) {
-                    name = format!("Framing Rule {n}");
-                    n += 1;
+        // What a button of a Framing System type's rows asked for: the beam type or the Framing Rule it names opened over it, a
+        // rule made first, or one deleted.
+        if let Some(system) = &mut d.system
+            && let Some(ask) = system.asked()
+        {
+            let open = match ask {
+                Ask::EditBeamType => Some(("beam", system.beam_type().to_string())),
+                Ask::EditRule => Some(("framing", system.framing_type().to_string())),
+                Ask::NewRule => {
+                    let mut name = "Framing Rule".to_string();
+                    let mut n = 2;
+                    while self.session.model.types.framing.contains_key(&name) {
+                        name = format!("Framing Rule {n}");
+                        n += 1;
+                    }
+                    let made = self.run("type", json!({"category": "framing", "name": name})).is_some();
+                    if made {
+                        system.picked("framing", name.clone());
+                    }
+                    made.then_some(("framing", name))
                 }
-                self.run("type", json!({"category": "framing", "name": name}));
-                system.framing_type = name.clone();
-                system.new_framing = false;
-                open = Some(name);
-            } else if system.edit_framing && !system.framing_type.is_empty() {
-                open = Some(system.framing_type.clone());
-                system.edit_framing = false;
-            }
-            if system.delete_framing && !system.framing_type.is_empty() {
-                let name = system.framing_type.clone();
-                self.run("delete_type", json!({"category": "framing", "type": name}));
-                system.framing_type.clear();
-                system.delete_framing = false;
-                self.type_dialog = Some(d);
-                return;
-            }
-            if let Some(name) = open {
-                let mut rule = TypeDialog::new(&self.session.model, "framing", name, Vec::new(), self.show_units);
-                rule.back = Some(Box::new(d));
-                self.type_dialog = Some(rule);
-                return;
-            }
+                Ask::DeleteRule => {
+                    if self.run("delete_type", json!({"category": "framing", "type": system.framing_type()})).is_some() {
+                        system.picked("framing", String::new());
+                    }
+                    None
+                }
+            };
+            self.type_dialog = Some(match open {
+                Some((category, name)) => {
+                    let m = &self.session.model;
+                    let mut over = TypeDialog::new(m, category, name, Vec::new(), self.show_units);
+                    // A rule opened from here shows what the systems of this type frame.
+                    if let Some(f) = &mut over.framing {
+                        let of = m.elements.values().find_map(|e| match e {
+                            Element::FramingSystem(sys) if sys.type_name == d.name => Some(On::of_system(m, sys)),
+                            _ => None,
+                        });
+                        let of = of.or_else(|| m.types.framing_system.get(&d.name).map(|t| On::of_kind(t.kind)));
+                        f.on = of.unwrap_or(On::Contours);
+                    }
+                    over.back = Some(Box::new(d));
+                    over
+                }
+                None => d,
+            });
+            return;
         }
         if let Some(name) = edit_framing_type {
             let mut framing = TypeDialog::new(&self.session.model, "framing", name, Vec::new(), self.show_units);
-            framing.framing_for = Some(d.name.clone());
+            if let Some(f) = &mut framing.framing {
+                f.on = match d.category {
+                    "floor" => On::Floors,
+                    "roof" => On::Roofs,
+                    _ => On::Walls,
+                };
+            }
+            framing.framing_for = Some((d.category, d.name.clone()));
             self.type_dialog = Some(framing);
         } else if ok || cancel || r.should_close() {
-            // A Framing Rule opened from its Framing System type returns to that type when it closes.
+            // A beam type or a Framing Rule opened from its Framing System type returns to that type, as it was left, when it
+            // closes; with OK, or renamed there, it is the one picked in it.
             if let Some(back) = d.back.take() {
                 let mut back = *back;
-                let name = back.name.clone();
-                back.show(&Arc::clone(&self.session.model), name);
+                if let Some(system) = &mut back.system {
+                    let was = if d.category == "beam" { system.beam_type() } else { system.framing_type() };
+                    if ok || !self.session.model.type_names(d.category).contains(&was) {
+                        system.picked(d.category, d.name.clone());
+                    }
+                }
                 self.type_dialog = Some(back);
             }
         } else {

@@ -37,6 +37,11 @@ pub struct SystemDialog {
     units: Units,
     edits: Vec<TextEdit>,
     kind: String,
+    /// What the system says itself of the beams it lays, kept as it is.
+    beam_type: Option<String>,
+    layout: Option<bimcraft_core::framing::Layout>,
+    /// How far in from its edges the first and the last of them lie.
+    ends: [Option<f64>; 2],
     rule: String,
     material: String,
     direction: String,
@@ -72,7 +77,8 @@ impl SystemDialog {
         let rule = match sys {
             Some(s) if !s.type_name.is_empty() => {
                 let r = s.rule.clone();
-                if r.framing_type.is_some() { r } else { framing::start_rule(m, Some(&s.type_name)) }
+                let own = r.framing_type.is_some() || bimcraft_core::framing::beams::settings(m, s).is_some();
+                if own { r } else { framing::start_rule(m, Some(&s.type_name)) }
             }
             _ => framing::start_rule(m, type_name.as_deref()),
         };
@@ -107,6 +113,9 @@ impl SystemDialog {
             units,
             edits: edits(texts),
             kind: kind.name().to_string(),
+            beam_type: rule.beam_type.clone(),
+            layout: rule.layout,
+            ends: [rule.start, rule.end],
             rule: rule.framing_type.clone().unwrap_or_default(),
             material: rule.material.clone().unwrap_or_default(),
             direction: rule.direction.clone().unwrap_or_default(),
@@ -139,7 +148,14 @@ impl SystemDialog {
 
     /// The rule as the command takes it: chosen framing type and each number typed.
     fn rule_params(&self) -> Result<FramingRule, String> {
-        let mut rule = FramingRule { framing_type: (!self.rule.is_empty()).then(|| self.rule.clone()), ..FramingRule::default() };
+        let mut rule = FramingRule {
+            framing_type: (!self.rule.is_empty()).then(|| self.rule.clone()),
+            beam_type: self.beam_type.clone(),
+            layout: self.layout,
+            start: self.ends[0],
+            end: self.ends[1],
+            ..FramingRule::default()
+        };
         rule.spacing = self.length(SPACING, t("Spacing"))?;
         rule.thickness = self.length(THICKNESS, t("Thickness"))?;
         rule.depth = self.length(DEPTH, t("Depth"))?;

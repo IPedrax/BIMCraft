@@ -35,6 +35,8 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         | Element::Roof(_)
         | Element::PointCloud(_) => None,
         e if e.run().is_some() => None,
+        // One hosted on a floor lies under it.
+        Element::FramingSystem(sys) if sys.level.is_some() => None,
         Element::Component(c) if c.host.is_none() => None,
         Element::Component(_) => Some(format!("component {id} is hosted: it goes where its host goes")),
         Element::Railing(r) if r.host.is_none() => None,
@@ -68,6 +70,7 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
         Element::Component(c) => (c.level, c.offset) = (to, c.offset + by),
         Element::PointCloud(pc) => (pc.level, pc.offset) = (to, pc.offset + by),
         Element::Railing(r) => (r.level, r.base_offset) = (to, r.base_offset + by),
+        Element::FramingSystem(sys) => (sys.level, sys.offset) = (Some(to), sys.offset + by),
         // A stair's offset is how far its foot stands below its level.
         Element::Stair(st) => (st.level, st.base_offset) = (to, st.base_offset - by),
         other => {
@@ -167,6 +170,8 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Component(_)
         | Element::Railing(_) => m.level_of(e).map(|l| kept_tall(moved(e, l, dz), dz)),
         e if e.run().is_some() => m.level_of(e).map(|l| moved(e, l, dz)),
+        // One that lays beams, which are laid again as high; the members of a Framing Rule have heights of their own.
+        Element::FramingSystem(sys) if crate::framing::beams::settings(m, sys).is_some() => sys.level.map(|l| moved(e, l, dz)),
         _ => None,
     }
 }

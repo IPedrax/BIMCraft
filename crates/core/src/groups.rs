@@ -161,6 +161,11 @@ pub fn kind_of_all(m: &Model, ids: &[Id]) -> Result<Kind, String> {
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         let k = kind_of(m, e).map_err(|why| format!("{} {id} can't be grouped: {why}", e.category()))?;
+        if let Element::Beam(_) = e
+            && let Some(system) = crate::framing::beams::system_of(m, id)
+        {
+            return Err(format!("beam {id} can't be grouped: framing system {system} lays it, which no group holds"));
+        }
         match kind {
             Some((was, other)) if was != k => {
                 return Err(format!(
