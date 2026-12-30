@@ -613,7 +613,7 @@ impl BimApp {
                         ui.add_space(6.0);
                         crate::style::section(ui, t("Categories"));
                         Grid::new("view-filter-categories").num_columns(4).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
-                            for (i, cat) in schedule::categories().into_iter().enumerate() {
+                            for (i, cat) in schedule::filtered().into_iter().enumerate() {
                                 let mut on = f.categories.iter().any(|c| c == cat);
                                 if ui.checkbox(&mut on, lang::category(cat, true)).changed() {
                                     let mut list: Vec<&str> = f.categories.iter().map(String::as_str).filter(|c| *c != cat).collect();

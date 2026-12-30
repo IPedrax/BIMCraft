@@ -316,9 +316,9 @@ pub(crate) fn axis_box(w: &crate::model::Wall) -> [f64; 4] {
     }
 }
 
-/// Whether element `e` is a floor with a composition of its own in some phase.
+/// Whether element `e` has a composition of its own in some phase ([`crate::phasing::compositions`]).
 pub(crate) fn composed(e: &Element) -> bool {
-    matches!(e, Element::Floor(f) if !f.compositions.is_empty())
+    !crate::phasing::compositions(e).is_empty()
 }
 
 impl Lookup {
@@ -635,7 +635,7 @@ impl Lookup {
         self.rare.get(cat).into_iter().flat_map(|s| s.iter().copied())
     }
 
-    /// The floors with a composition of their own in some phase, by id.
+    /// The elements with a composition of their own in some phase, by id.
     pub fn composed(&self) -> impl Iterator<Item = Id> + '_ {
         self.composed.iter().copied()
     }
@@ -1081,7 +1081,7 @@ type KeptPorts = (
     Arc<crate::routing::ports::Ports>,
 );
 type Families = BTreeMap<String, crate::family::Family>;
-type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
+type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea, Option<String>), Arc<crate::rooms::Plan>>);
 type KeptOutlines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(Guid, u64), Outlines>);
 /// A level's outlines, each in stretches along its walls.
 pub(crate) type Outlines = Arc<Vec<Vec<crate::areas::Run>>>;
@@ -1319,7 +1319,7 @@ impl Derived {
     pub(crate) fn room_plan(
         &self,
         elements: &Elements,
-        key: (Guid, crate::model::RoomArea, crate::model::WallArea),
+        key: (Guid, crate::model::RoomArea, crate::model::WallArea, Option<String>),
         make: impl FnOnce() -> crate::rooms::Plan,
     ) -> Arc<crate::rooms::Plan> {
         let (token, version) = elements.state();

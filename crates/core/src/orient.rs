@@ -63,7 +63,8 @@ pub fn kind(m: &Model, id: impl Key, ceiling: bool) -> Option<Kind> {
         Element::PlanView(v) if v.ceiling || ceiling => Some(Kind::CeilingPlan),
         Element::PlanView(_) => Some(Kind::FloorPlan),
         Element::Elevation(_) => Some(Kind::Elevation),
-        Element::Section(_) => Some(Kind::Section),
+        // A reference section is a mark, no view.
+        Element::Section(v) => v.target.is_none().then_some(Kind::Section),
         Element::View3D(_) => Some(Kind::View3D),
         _ => None,
     }

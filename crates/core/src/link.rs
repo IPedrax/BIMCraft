@@ -124,7 +124,7 @@ pub fn seen(m: &Arc<Model>) -> Arc<Model> {
 pub type Origins = BTreeMap<Id, (Id, Guid)>;
 
 /// [`seen`] of `m`, and where what it brought in comes from.
-fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
+pub(crate) fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
     if m.loaded.is_empty() {
         return (Arc::clone(m), Arc::default());
     }

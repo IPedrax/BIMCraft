@@ -57,6 +57,12 @@ impl<'a, 'r> Profiles<'a, 'r> {
             .as_ref()
     }
 
+    /// The authored extrusion island that made one solid, before local cuts or array placement.
+    pub(super) fn region(&mut self, (i, nth): (usize, usize)) -> Option<(&Region, Frame, [f64; 2])> {
+        let profile = self.profile(i)?;
+        Some((profile.regions.get(nth)?, profile.frame, [profile.from, profile.to]))
+    }
+
     fn spend(&mut self, work: usize) -> Option<()> {
         self.checks = self.checks.saturating_sub(work);
         (self.checks > 0).then_some(())

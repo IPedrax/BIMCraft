@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedRowStyle</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4L21 4L21 20L3 20Z"/>
+<path d="M3 9L21 9L21 15L3 15Z"/>
+<path d="M6 12L18 12"/>
+</g>
+</g>
+</svg>

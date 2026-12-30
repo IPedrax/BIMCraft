@@ -622,3 +622,96 @@ fn a_material_tag_takes_the_librarys_material_of_that_name_and_a_colour_that_is_
     assert!(of(&s, "wall").iter().all(|(_, e)| painted(e, "exterior").is_none()));
     assert!(r["notes"].to_string().contains("not a colour"), "{r}");
 }
+
+/// A folded roof keeps its folds when its mass is turned, mirrored or scaled and Update to Face takes it there: what lay over a place
+/// in the building still lies over it, as high.
+#[test]
+fn a_folded_roof_goes_with_its_mass_turned_mirrored_and_scaled() {
+    type Motion = (&'static str, Value, fn(P2) -> P2);
+    let motions: [Motion; 6] = [
+        ("rotate", json!({"about": [0, 0], "angle": 90}), |p| P2(-p.1, p.0)),
+        ("rotate", json!({"about": [0, 0], "angle": 180}), |p| P2(-p.0, -p.1)),
+        ("rotate", json!({"about": [0, 0], "angle": 30}), |p| {
+            let (s, c) = 30f64.to_radians().sin_cos();
+            P2(p.0 * c - p.1 * s, p.0 * s + p.1 * c)
+        }),
+        ("mirror", json!({"axis": [[0, 0], [0, 1000]], "copy": false}), |p| P2(-p.0, p.1)),
+        ("mirror", json!({"axis": [[0, 0], [1000, 1000]], "copy": false}), |p| P2(p.1, p.0)),
+        ("scale_elements", json!({"about": [0, 0], "factor": 1.5}), |p| p * 1.5),
+    ];
+    let places = [P2(1000.0, 1000.0), P2(5000.0, 2000.0), P2(8700.0, 4900.0), P2(2500.0, 4500.0)];
+    for (shape, direction) in [("skillion", "NE"), ("gambrel", ""), ("saltbox", ""), ("mansard", ""), ("dome", "")] {
+        for (what, p, to) in &motions {
+            let mut s = Session::new();
+            let mut tags = vec![("OSM Roof Shape", shape), ("OSM Roof Height", "3000")];
+            if !direction.is_empty() {
+                tags.push(("OSM Roof Direction", direction));
+            }
+            let m = tagged(&mut s, &HOUSE, &tags);
+            run(&mut s, "building_shell", json!({"ids": [m]}));
+            let before = places.map(|q| rise(&s, q));
+            let creases = roof_of(&s).1.shape.lines.len();
+            let mut p = p.clone();
+            p["ids"] = json!([m]);
+            run(&mut s, what, p);
+            assert_eq!(places.map(|q| rise(&s, q)), before, "{shape}, {what}: the roof stays till it is updated");
+            run(&mut s, "update_by_face", json!({}));
+            for (q, high) in places.iter().zip(before) {
+                let now = rise(&s, to(*q));
+                assert!((now - high).abs() < 2.0, "{shape}, {what}: over {q:?} it was {high} and is {now}");
+            }
+            assert_eq!(roof_of(&s).1.shape.lines.len(), creases, "{shape}, {what}");
+            assert_eq!(s.model.check(), Ok(()));
+            assert_eq!(run(&mut s, "update_by_face", json!({}))["updated"], json!([]), "{shape}, {what}: once is enough");
+        }
+    }
+}
+
+/// A soffit picked on a folded roof's eave stays on that eave when the mass is mirrored, and goes with it to its mirror image.
+#[test]
+fn a_soffit_stays_on_its_eave_of_a_folded_roof_whose_mass_is_mirrored() {
+    let mut s = Session::new();
+    let m = tagged(&mut s, &HOUSE, &[("OSM Roof Shape", "gambrel"), ("OSM Roof Height", "3000")]);
+    run(&mut s, "building_shell", json!({"ids": [m]}));
+    let (roof, r) = roof_of(&s);
+    // The strip along the south eave, 600 wide.
+    let south = r.edges().position(|(a, b)| a.1.abs() < 1.0 && b.1.abs() < 1.0).unwrap();
+    let line = |a: [f64; 2], b: [f64; 2]| json!({"points": [a, b]});
+    let sketch = [
+        line([0.0, 0.0], [10000.0, 0.0]),
+        line([10000.0, 0.0], [10000.0, 600.0]),
+        line([10000.0, 600.0], [0.0, 600.0]),
+        line([0.0, 600.0], [0.0, 0.0]),
+    ];
+    let made = run(&mut s, "soffit", json!({"sketch": sketch, "picked": [{"line": 0, "roof": roof, "edge": south}], "offset": 2500}));
+    let id = made["id"].as_u64().or_else(|| made["ids"][0].as_u64()).unwrap();
+    let strip = |s: &Session| {
+        let Some(Element::Soffit(so)) = s.model.elements.get(id) else { panic!("{made}") };
+        let ys = so.boundary.iter().map(|p| p.1);
+        (so.locks.len(), ys.clone().fold(f64::INFINITY, f64::min).round(), ys.fold(f64::NEG_INFINITY, f64::max).round())
+    };
+    assert_eq!(strip(&s), (1, 0.0, 600.0), "{made}");
+    // Mirrored about a line along it, south to north: the roof stays till it is updated, and so does its soffit.
+    run(&mut s, "mirror", json!({"ids": [m], "axis": [[0, 0], [1000, 0]], "copy": false}));
+    assert_eq!(strip(&s), (1, 0.0, 600.0), "mirrored");
+    run(&mut s, "undo", json!({}));
+    assert_eq!(strip(&s), (1, 0.0, 600.0), "undone");
+    // Mirrored west to east, the eave is where it was, and the soffit's lock is still on it once the roof has followed.
+    run(&mut s, "mirror", json!({"ids": [m], "axis": [[5000, 0], [5000, 1000]], "copy": false}));
+    run(&mut s, "update_by_face", json!({}));
+    assert_eq!(strip(&s), (1, 0.0, 600.0), "followed");
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn a_folded_roof_mirrored_with_its_mass_is_as_its_mass_has_it() {
+    let mut s = Session::new();
+    let m = tagged(&mut s, &HOUSE, &[("OSM Roof Shape", "skillion"), ("OSM Roof Height", "2000"), ("OSM Roof Direction", "E")]);
+    run(&mut s, "building_shell", json!({"ids": [m]}));
+    let (west, east) = (rise(&s, P2(1000.0, 3000.0)), rise(&s, P2(9000.0, 3000.0)));
+    assert!(west > east + 1000.0);
+    let all: Vec<Id> = s.model.elements.iter().filter(|(_, e)| !matches!(e, Element::Level(_))).map(|(id, _)| *id).collect();
+    run(&mut s, "mirror", json!({"ids": all, "axis": [[0, 0], [0, 1000]], "copy": false}));
+    run(&mut s, "update_by_face", json!({}));
+    assert!((rise(&s, P2(-1000.0, 3000.0)) - west).abs() < 1.0 && (rise(&s, P2(-9000.0, 3000.0)) - east).abs() < 1.0);
+}

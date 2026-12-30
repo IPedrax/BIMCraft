@@ -311,7 +311,7 @@ impl FamilyEditor {
     pub(super) fn delete_model_line(&mut self, g: bimcraft_core::ids::Guid) -> Result<(), String> {
         let mut f = self.family()?;
         f.model_lines.retain(|l| l.guid != g);
-        f.forget_reference(g);
+        f.forget_geometry_reference(g);
         (self.model_lines, self.dimensions) = (f.model_lines, f.dimensions);
         self.selection.forget(Picked::ModelLine(g));
         Ok(())
