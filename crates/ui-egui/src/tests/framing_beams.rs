@@ -281,6 +281,9 @@ fn the_framing_system_dialog_of_a_system_of_beams_is_about_its_beams() {
     type_in_dialog(&mut h, "Spacing", "2000");
     press(&mut h, "OK");
     assert_eq!(laid(&h, id), rows("Wide", &[40, 2040, 3960]), "{}", h.state().status.text);
+    // OK selects the system and shows its Modify tab. Members is on the Structure ribbon.
+    assert_eq!(h.state().selection, vec![id]);
+    press(&mut h, "Structure");
     press(&mut h, "Members");
     assert!(h.query_by_label("Beams (3)").is_some(), "its beams, listed");
 }
