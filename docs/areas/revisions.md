@@ -43,7 +43,8 @@ current one's.
 `revision_system` makes one, switches (`current`), renames, duplicates and deletes; it is one step of Undo. A copy has the same
 rows, none issued or on a sheet: the clouds stay with the system copied. Deleted, a system's revisions go with it, and with
 `clouds: true` their clouds and tags; one with an issued revision is refused, and so is the only one. An issued revision keeps
-its system, which may be renamed. `revision {id, system}` moves one that isn't issued. One system is current for the whole
+its system, which may be renamed. `revision {id, system}` moves one that isn't issued,
+to the end of the other's list, so the numbers of those issued there stay. One system is current for the whole
 project, not a sheet at a time.
 
 ## The Revision Register
@@ -63,7 +64,9 @@ arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scal
 one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
 revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
 revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
-one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows.
+one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows. The
+revisions ticked for a sheet, and those of the clouds in a detail group's type, come the same way (`revisions::bring_ticked`,
+`insert::bring_group_revisions`), and a sheet's are held to the list after each command (`Model::check_ticked`).
 
 A cloud has a Mark and Comments (`DetailLine::mark`, `comments`), and its Properties show its revision's number, date and whom it
 was issued to and by. A schedule of the category `revisioncloud` lists the project's own clouds, never a linked model's, with

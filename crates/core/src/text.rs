@@ -24,6 +24,7 @@ pub mod spell;
 pub mod system;
 pub mod thai;
 
+use crate::dims::Background;
 use crate::language::Language;
 use crate::spots::Arrowhead;
 use crate::tag_types::MAX_HEAD;
@@ -37,6 +38,8 @@ pub const PLEX_MONO: &[u8] = include_bytes!("../../../assets/fonts/ibm-plex-mono
 pub const DEFAULT_SIZE: f64 = 2.5;
 /// How long the arrowhead a text type's leaders end with is unless told, mm on paper.
 pub const ARROWHEAD_SIZE: f64 = 2.0;
+/// How far an opaque background reaches past the text of a type with no border, mm on paper.
+pub const BACKGROUND_OFFSET: f64 = 0.3;
 /// Range of a text type's letter spacing, mm on paper.
 pub const LETTER_SPACING_RANGE: std::ops::RangeInclusive<f64> = -2.0..=20.0;
 /// Formatting runs one note may have.
@@ -225,6 +228,10 @@ pub struct TextType {
     pub border_offset: f64,
     #[serde(default = "default_pen")]
     pub border_pen: crate::pen::Pen,
+    /// Opaque, the paper is behind its text and hides what it crosses, out to its border where it has one. Transparent unless
+    /// told, and left out of a file then. One of FORMAT 59's.
+    #[serde(default = "transparent", skip_serializing_if = "is_transparent")]
+    pub background: Background,
     /// What its notes' leaders end with.
     #[serde(default = "wide_head", skip_serializing_if = "is_wide_head")]
     pub leader_arrowhead: Arrowhead,
@@ -233,6 +240,12 @@ pub struct TextType {
     pub arrowhead_size: f64,
 }
 
+fn transparent() -> Background {
+    Background::Transparent
+}
+fn is_transparent(b: &Background) -> bool {
+    *b == Background::Transparent
+}
 fn wide_head() -> Arrowhead {
     Arrowhead::FilledWide
 }
@@ -285,6 +298,7 @@ impl Default for TextType {
             border: false,
             border_offset: default_offset(),
             border_pen: default_pen(),
+            background: transparent(),
             leader_arrowhead: wide_head(),
             arrowhead_size: arrowhead_size(),
         }
@@ -357,6 +371,7 @@ impl TextType {
             border,
             border_offset,
             border_pen,
+            background,
             leader_arrowhead,
             arrowhead_size,
         } = self.clone();
@@ -376,9 +391,16 @@ impl TextType {
             border,
             border_offset,
             border_pen,
+            background,
             leader_arrowhead,
             arrowhead_size,
         }
+    }
+
+    /// How far out from its text its opaque background reaches, mm on paper: to its border, else a hair, as a
+    /// dimension's does.
+    pub fn background_offset(&self) -> f64 {
+        if self.border { self.border_offset } else { BACKGROUND_OFFSET }
     }
 }
 
@@ -405,6 +427,7 @@ pub enum TextTypeFieldKind {
     Border,
     BorderOffset,
     BorderPen,
+    Background,
     LeaderArrowhead,
     ArrowheadSize,
 }
@@ -444,6 +467,7 @@ impl TextTypeField {
             TextTypeFieldKind::Border => "border",
             TextTypeFieldKind::BorderOffset => "border_offset",
             TextTypeFieldKind::BorderPen => "border_pen",
+            TextTypeFieldKind::Background => "background",
             TextTypeFieldKind::LeaderArrowhead => "leader_arrowhead",
             TextTypeFieldKind::ArrowheadSize => "arrowhead_size",
         }
@@ -471,6 +495,16 @@ pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
         min: 0.0,
         max: crate::pen::MAX_PEN as f64,
         speed: 1.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Background,
+        group: "Graphics",
+        label: "Background",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
         decimals: 0,
         mm: false,
     },

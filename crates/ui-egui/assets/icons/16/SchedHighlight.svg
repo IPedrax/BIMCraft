@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedHighlight</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 3.5L11.5 3.5L11.5 8L2.5 8Z"/>
+<path d="M7 8L7 14.5L11 14.5"/>
+<path d="M8.8 12.2L11.1 14.5L8.8 16.8"/>
+<path d="M13.5 12.5L17.5 10.5L21.4 12.5L21.4 18L17.5 20.5L13.5 18Z"/>
+<path d="M13.5 12.5L17.5 14.5L21.4 12.5"/>
+</g>
+</g>
+</svg>

@@ -436,6 +436,61 @@ fn a_cloud_brought_from_another_project_brings_its_revision() {
     assert_eq!(of, Some(RevisionRef::Of(to.revisions[2].guid)));
 }
 
+/// `from`'s elements `ids` (all, where none) inserted by command into a project with a wall drawn, which must open again as it
+/// was saved.
+fn inserted(from: &mut Session, ids: Value, file: &str) -> Session {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let path = |n: &str| dir.path().join(format!("{file}-{n}.bimc")).to_string_lossy().into_owned();
+    run(from, "save", json!({"path": path("from")}));
+    let mut to = Session::new();
+    run(&mut to, "wall", json!({"points": [[0, 0], [5000, 0]]}));
+    run(&mut to, "insert", json!({"path": path("from"), "ids": ids}));
+    assert_eq!(to.model.check(), Ok(()));
+    run(&mut to, "save", json!({"path": path("to")}));
+    let mut again = Session::new();
+    run(&mut again, "open", json!({"path": path("to")}));
+    again
+}
+
+#[test]
+fn a_sheet_brought_from_another_project_brings_the_revisions_ticked_for_it() {
+    let mut from = Session::new();
+    let sheet = id_of(&run(&mut from, "sheet", json!({"name": "Plans"})));
+    let (a, _, c) = (revision(&mut from, "a"), revision(&mut from, "b"), revision(&mut from, "c"));
+    run(&mut from, "revision", json!({"id": c, "add_to": [sheet]}));
+    run(&mut from, "revision", json!({"id": a, "add_to": [sheet], "issued": true}));
+    let to = inserted(&mut from, Value::Null, "sheet");
+    // The two ticked, in the order they were listed, and the one that isn't stays behind.
+    assert_eq!(to.model.revisions.iter().map(|r| (r.description.as_str(), r.issued)).collect::<Vec<_>>(), [("a", false), ("c", false)]);
+    let ticked = to.model.sheets().into_iter().filter_map(|id| to.model.sheet(id)).flat_map(|s| s.revisions.clone());
+    assert_eq!(ticked.collect::<std::collections::BTreeSet<_>>(), to.model.revisions.iter().map(|r| r.guid).collect());
+}
+
+#[test]
+fn a_detail_group_brought_from_another_project_brings_its_clouds_revisions() {
+    let (mut from, level) = sheets();
+    revision(&mut from, "a");
+    let c = cloud(&mut from, json!(level), 0.0, 0.0, json!({}));
+    let l = id_of(&run(&mut from, "detail_line", json!({"view": level, "start": [0, 0], "end": [1000, 0]})));
+    let g = id_of(&run(&mut from, "create_group", json!({"ids": [c, l]})));
+    let to = inserted(&mut from, json!([g]), "group");
+    assert_eq!(to.model.revisions.iter().map(|r| r.description.as_str()).collect::<Vec<_>>(), ["a"]);
+    assert_eq!(to.model.clouds_of(to.model.revisions[0].guid, None).len(), 1);
+}
+
+#[test]
+fn a_command_that_leaves_a_sheet_a_revision_the_project_hasnt_is_refused() {
+    let (s, _) = sheets();
+    let before = s.model.as_ref().clone();
+    let mut after = before.clone();
+    let id = after.sheets()[0];
+    let Some(Element::Sheet(mut sh)) = after.elements.get(id).cloned() else { panic!("a sheet") };
+    sh.revisions.insert(Guid::new());
+    after.elements.insert(id, Element::Sheet(sh));
+    let e = after.check_changed(&before).expect_err("refused, as opening it would be");
+    assert!(e.contains("isn't in the project's list"), "{e}");
+}
+
 #[test]
 fn a_copied_group_adds_no_cloud_to_an_issued_revision() {
     let (mut s, level) = sheets();
@@ -690,4 +745,22 @@ fn a_cloud_hidden_by_itself_leaves_the_sheet_and_one_hidden_with_its_category_st
     run(&mut s, "graphics", json!({"view": level, "hide_elements": [two]}));
     assert_eq!(on(&mut s, "A1"), ["a", "b"]);
     assert!(refused(&mut s, "modify", json!({"id": one, "revision": b})).contains("issued"), "it takes no more clouds");
+}
+
+#[test]
+fn a_revision_moved_to_a_system_with_an_issued_one_goes_after_it() {
+    let (mut s, _) = sheets();
+    let [first, second] = ["D1", "D2"].map(|d| revision(&mut s, d));
+    run(&mut s, "revision_system", json!({"name": "Tender", "current": true}));
+    let issued = run(&mut s, "revision", json!({"description": "T1", "issued": true, "add_to": ["A1"]}))["id"].clone();
+    let order = |s: &Session, of: &str| -> Vec<String> { s.model.revisions_of(of).map(|(_, r)| r.description.clone()).collect() };
+    let moved = run(&mut s, "revision", json!({"id": first, "system": "Tender"}));
+    assert_eq!((moved["number"].as_str(), moved["system"].as_str()), (Some("2"), Some("Tender")), "after the one issued");
+    assert_eq!((order(&s, "Tender"), order(&s, "Main")), (vec!["T1".into(), "D1".into()], vec!["D2".to_string()]));
+    // Changed within its system, one keeps its place; one issued keeps its system.
+    run(&mut s, "revision", json!({"id": first, "description": "D1b", "system": "Tender"}));
+    run(&mut s, "revision", json!({"id": second, "system": "Tender"}));
+    assert_eq!(order(&s, "Tender"), ["T1", "D1b", "D2"]);
+    assert!(refused(&mut s, "revision", json!({"id": issued, "system": "Main"})).contains("issued"));
+    assert_eq!(s.model.check(), Ok(()));
 }
