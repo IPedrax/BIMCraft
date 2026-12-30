@@ -302,6 +302,8 @@ pub mod handles;
 mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]
+mod host_face_tests;
+#[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
 pub mod hydrant;
@@ -387,6 +389,7 @@ pub mod nbr5410;
 pub mod nested_elements;
 pub mod network;
 pub mod ods;
+mod opening_areas;
 pub mod opening_heights;
 #[cfg(test)]
 mod opening_subcategory_tests;
@@ -462,6 +465,8 @@ mod railing_check_tests;
 #[cfg(test)]
 mod railing_family_tests;
 #[cfg(test)]
+mod railing_posts_tests;
+#[cfg(test)]
 mod railing_profile_tests;
 #[cfg(test)]
 mod railing_starters_tests;
@@ -480,6 +485,8 @@ mod rebar_detail_tests;
 #[cfg(test)]
 mod rebar_tests;
 pub mod rehost;
+#[cfg(test)]
+mod rehost_component_tests;
 #[cfg(test)]
 mod rehost_tests;
 pub mod reinforce;
@@ -545,6 +552,8 @@ mod section_box_tests;
 mod section_dimension_tests;
 #[cfg(test)]
 mod section_fineness_tests;
+#[cfg(test)]
+mod section_reference_tests;
 pub mod selection;
 pub mod shape_change;
 #[cfg(test)]

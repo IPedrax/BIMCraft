@@ -5,6 +5,7 @@
 //! out, a slope measured along it, as TZ-031 has it), never its plan area: a takeoff counts a layer twice
 //! when a type has it twice (OSB on both faces), and nothing is deducted a second time.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_i18n::msg;
@@ -383,7 +384,7 @@ impl Eval {
             Value::Null,
             Value::Null,
         ]);
-        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new() }
+        Table { columns, rows, ids, totals: Some(totals), bands: Vec::new(), groups: Vec::new() }
     }
 }
 
@@ -416,12 +417,12 @@ pub fn check(m: &Model, t: &Takeoff) -> Result<(), String> {
 }
 
 /// The layers of a wall, a floor, a roof or a ceiling, and its type's name.
-pub(crate) fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, &'a [Layer])> {
+pub(crate) fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, Cow<'a, [Layer]>)> {
     match e {
-        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| ("wall", w.type_name.as_str(), &t.layers[..])),
+        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|_| ("wall", w.type_name.as_str(), m.wall_layers_at(w, None))), // no view: the last phase
         Element::Floor(f) => m.types.floor.get(&f.type_name).map(|_| ("floor", f.type_name.as_str(), m.floor_layers_at(f, None))), // no view: the last phase's composition
-        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), &t.layers[..])),
-        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| ("ceiling", c.type_name.as_str(), &t.layers[..])),
+        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), Cow::Borrowed(&t.layers[..]))),
+        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|_| ("ceiling", c.type_name.as_str(), m.ceiling_layers_at(c, None))), // no view: the last phase
         _ => None,
     }
 }
@@ -436,7 +437,7 @@ pub(crate) fn layer_area(net: f64, layer: &Layer, change: Option<f64>) -> f64 {
 }
 
 /// The name of what a layer does, as a takeoff shows it.
-fn function_name(f: Function) -> &'static str {
+pub(crate) fn function_name(f: Function) -> &'static str {
     match f {
         Function::Structure => "structure",
         Function::Substrate => "substrate",

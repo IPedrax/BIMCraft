@@ -4329,6 +4329,7 @@ impl BimApp {
         let grip = local.and_then(|q| self.placed_witness_at(&model, &view, key, q)).map(|(.., of, which)| (of, which));
         // So over a temporary dimension's, and while a witness line is dragged: the line it goes to is lit then.
         let on_grip = grip.is_some() || self.tool == Tool::Modify && local.is_some_and(|q| self.canvas.witnesses.on_grip(pos(rect.min, q)));
+        let rehosting = self.rehosting_component();
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -4389,7 +4390,13 @@ impl BimApp {
                 Tool::TrimTo { boundary: Some(first), .. } => {
                     d.pick_all(q, PICK).into_iter().find(|id| id != first && (model.wall(*id).is_some() || draw::drafted(&model, *id)))
                 }
-                Tool::PickNewHost => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()),
+                // A component's new host: a wall, else an upright reference plane; with neither, the face under the point.
+                Tool::PickNewHost => {
+                    let under = d.pick_all(q, PICK);
+                    let plane = |id: &Id| matches!(model.elements.get(id), Some(Element::RefPlane(p)) if p.upright());
+                    let wall = under.iter().copied().find(|id| model.wall(*id).is_some());
+                    wall.or_else(|| under.into_iter().find(|id| rehosting && plane(id)))
+                }
                 Tool::Door | Tool::Window => d.pick(q, PICK).filter(|id| model.wall(*id).is_some()),
                 Tool::Demolish | Tool::Linework => d.pick(q, PICK),
                 // Search all candidates: a non-alignable annotation must not hide a model edge.
@@ -4723,7 +4730,8 @@ impl BimApp {
         }
         let double_clicked = !from_reference && response.double_clicked();
         // A double click on a section's or an elevation's mark opens its view, as in Revit; on a note, writes in it.
-        if double_clicked && let Some(id) = hovered.filter(|id| model.section(*id).is_some()) {
+        // A reference section's mark opens the section it refers to.
+        if double_clicked && let Some(id) = hovered.and_then(|id| model.section_opened(id)) {
             self.open_sheet(Sheet::Section(id));
             return;
         }
@@ -4829,7 +4837,7 @@ impl BimApp {
                 // A dimension's control keeps a click over it (its number, EQ, padlock or text button), but a mark that
                 // opens a view or a note, or is written in, is the click's: a double click there must not be held back.
                 let opens = found.is_some_and(|id| {
-                    model.section(id).is_some()
+                    model.section_opened(id).is_some()
                         || matches!(model.elements.get(id), Some(Element::View3D(_)))
                         || crate::notes::is_note(&model, id)
                 });
@@ -6070,7 +6078,8 @@ impl BimApp {
         } else {
             self.selection = found;
         }
-        if !self.selection.is_empty() {
+        // Rows picked in a schedule leave the ribbon as it is: its tab came up with it.
+        if !self.selection.is_empty() && !self.table_on_screen() {
             self.raise_context();
         }
     }
@@ -7914,9 +7923,7 @@ impl BimApp {
             },
             Tool::Section(start) => match start.take() {
                 None => *start = Some(p),
-                Some(a) if a.dist(p) > TOL => {
-                    self.run("section", json!({"start": point(a), "end": point(p)}));
-                }
+                Some(a) if a.dist(p) > TOL => self.make_section(a, p),
                 Some(a) => *start = Some(a),
             },
             Tool::Camera(start) => match start.take() {
@@ -8457,7 +8464,7 @@ impl BimApp {
     fn view_extent_overlay(&self, ui: &Ui, m: &Model, view: &View, rect: Rect) {
         use bimcraft_core::elevation;
         let Some((id, v, is_elevation)) = self.view_gripped() else { return };
-        if m.section(id).is_none() {
+        if m.section_opened(id).is_none() {
             return;
         }
         let v = match (self.canvas.view_grip, ui.input(|i| i.pointer.latest_pos())) {
@@ -9813,6 +9820,13 @@ impl BimApp {
             },
         };
         let chain = match &self.tool {
+            Tool::PickNewHost if self.rehosting_component() => {
+                match self.rehost_in_plan(hovered, v.mm(q)).and_then(|params| self.rehost_ghost(&params)) {
+                    Ok(ghost) => sketched(&Element::Component(ghost.component)),
+                    Err(error) => label(cursor, error),
+                }
+                return;
+            }
             Tool::PickNewHost => {
                 match self.rehost_params(hovered, v.mm(q), SNAP / v.scale).and_then(|params| self.rehost_preview(&params)) {
                     Ok(scratch) => {
@@ -10077,6 +10091,7 @@ impl BimApp {
                     underlay: None,
                     scope_box: None,
                     label_offset: [0.0, 0.0],
+                    target: None,
                 }));
                 return;
             }
@@ -10107,6 +10122,7 @@ impl BimApp {
                         underlay: None,
                         scope_box: None,
                         label_offset: [0.0, 0.0],
+                        target: None,
                     }));
                 }
                 return;

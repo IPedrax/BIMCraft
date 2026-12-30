@@ -6,6 +6,7 @@
 //! cut ([`crate::view3d::weave`]) is drawn from what is left of each layer ([`Bands`]), and has the same line between it and
 //! what it meets.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::{Drawing, INK, Part, cut_layer, edge_pieces, style_of};
@@ -77,21 +78,22 @@ impl Layers {
         owner: Id,
         cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>,
         phase: Option<&str>,
-    ) -> Vec<(&'a str, &'a [P2])> {
-        let own: Vec<(&str, &[P2])> =
-            self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (mat.as_str(), r.as_slice())).collect();
+    ) -> Vec<(Cow<'a, str>, &'a [P2])> {
+        let own: Vec<(Cow<'a, str>, &[P2])> =
+            self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (Cow::Borrowed(mat.as_str()), r.as_slice())).collect();
         if !own.is_empty() {
             return own;
         }
         let layers = match m.elements.get(owner) {
-            Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
+            Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
             Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-            Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-            Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
-            _ => &[],
+            Some(Element::Roof(r)) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
+            _ => Cow::Borrowed(&[][..]),
         };
-        let material = layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or("", |l| l.material.as_str());
-        cuts.get(&owner).into_iter().flatten().map(|r| (material, r.as_slice())).collect()
+        let material =
+            layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or_else(String::new, |l| l.material.clone());
+        cuts.get(&owner).into_iter().flatten().map(|r| (Cow::Owned(material.clone()), r.as_slice())).collect()
     }
 }
 
@@ -125,7 +127,7 @@ pub(super) fn seams(
         let rings: Vec<&[P2]> = theirs.iter().map(|(_, r)| *r).collect();
         let mut runs: Vec<Vec<P2>> = Vec::new();
         for (material, ring) in layers.of_owner(m, a, cuts, phase) {
-            runs.extend(against(ring, &rings, |k| theirs.get(k).is_some_and(|(other, _)| !alike(m, (a, material), (b, other)))));
+            runs.extend(against(ring, &rings, |k| theirs.get(k).is_some_and(|(other, _)| !alike(m, (a, &material), (b, other)))));
         }
         if runs.is_empty() {
             continue;

@@ -11,6 +11,7 @@ use crate::materials;
 use crate::model::{Element, Layer, Model, Tag};
 use crate::view3d;
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// The kind of a tag type for materials.
 pub const KIND: &str = materials::CATEGORY;
@@ -72,13 +73,13 @@ fn phase_in(m: &Model, view: Guid) -> Option<&str> {
 }
 
 /// The layers of what an element is built of in `phase` (none, the last): a floor's composition's then; none for one of no layers.
-pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> &'a [Layer] {
+pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> Cow<'a, [Layer]> {
     match e {
-        Element::Wall(w) => m.type_layers("wall", &w.type_name),
+        Element::Wall(w) => m.wall_layers_at(w, phase),
         Element::Floor(f) => m.floor_layers_at(f, phase),
-        Element::Roof(r) => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) => m.type_layers("ceiling", &c.type_name),
-        _ => &[],
+        Element::Roof(r) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
+        _ => Cow::Borrowed(&[]),
     }
 }
 
@@ -306,7 +307,7 @@ impl Model {
         if let Some(part) = at.and_then(|at| self.part_at(id, view, at)) {
             return Ok((Some(part), at));
         }
-        let of = self.elements.get(id).map_or(&[][..], |e| layers(self, e, phase_in(self, view)));
+        let of = self.elements.get(id).map_or(Cow::Borrowed(&[][..]), |e| layers(self, e, phase_in(self, view)));
         let reach = REACH * crate::graphics::scale_of(self, view);
         let mut cut = at.or_else(|| self.tag_anchor(tag)).and_then(|p| Some((p, across(self, id, view, p)?)));
         // Just past the end of what a section cuts (over a wall's top, off a floor's edge) is on it still.
@@ -376,14 +377,14 @@ impl Model {
     }
 
     /// The layer tag `t` names, of its host's type as it is now; none when it names none, or one that is gone.
-    pub fn tagged_layer(&self, t: &Tag) -> Option<&Layer> {
+    pub fn tagged_layer(&self, t: &Tag) -> Option<Layer> {
         let part = t.part?;
-        layers(self, self.elements.get(t.host)?, self.tag_phase(t)).iter().find(|l| l.guid == part)
+        layers(self, self.elements.get(t.host)?, self.tag_phase(t)).iter().find(|l| l.guid == part).cloned()
     }
 
     /// The layer tag `t` names and how far through its host it is.
     pub(crate) fn placed_layer(&self, t: &Tag) -> Option<Placed> {
-        placed(layers(self, self.elements.get(t.host)?, self.tag_phase(t)), t.part?)
+        placed(&layers(self, self.elements.get(t.host)?, self.tag_phase(t)), t.part?)
     }
 
     /// The part of element `id` that `said` is the id or the GUID of: a layer of it as view `view` shows it, or a trim's GUID.
@@ -526,7 +527,7 @@ fn same((layer, far): &Placed, now: &[Layer]) -> Option<Guid> {
 /// The layer of element `id`, as view `view` shows it, that is the same as `layer`, of another's type ([`same`]).
 pub(crate) fn layer_like(m: &Model, id: Id, view: Option<Guid>, layer: &Placed) -> Option<Guid> {
     let now = layers(m, m.elements.get(id)?, view.and_then(|v| phase_in(m, v)));
-    now.iter().find(|l| l.guid == layer.0.guid).map(|l| l.guid).or_else(|| same(layer, now))
+    now.iter().find(|l| l.guid == layer.0.guid).map(|l| l.guid).or_else(|| same(layer, &now))
 }
 
 /// A tag whose words the command changed by giving it another layer to name, and what it says now; none, nothing: its layer is gone.
@@ -564,11 +565,11 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Vec<Named>
             continue;
         }
         // One lost already stays so, unless its layer comes back.
-        let Some(was) = before.elements.get(old.host).and_then(|e| placed(layers(before, e, before.tag_phase(old)), t.part?)) else {
+        let Some(was) = before.elements.get(old.host).and_then(|e| placed(&layers(before, e, before.tag_phase(old)), t.part?)) else {
             continue;
         };
-        let now = m.elements.get(t.host).map_or(&[][..], |e| layers(m, e, m.tag_phase(t)));
-        let to = same(&was, now);
+        let now = m.elements.get(t.host).map_or(Cow::Borrowed(&[][..]), |e| layers(m, e, m.tag_phase(t)));
+        let to = same(&was, &now);
         let says = to.and_then(|g| now.iter().find(|l| l.guid == g)).map(|l| l.material.clone());
         if to.is_none() || says.as_ref() != Some(&was.0.material) {
             moved.push((id, to, Named { tag: id, now: says }));

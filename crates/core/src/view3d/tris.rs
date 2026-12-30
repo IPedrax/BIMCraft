@@ -88,16 +88,11 @@ pub(crate) struct Tris {
 /// the bit), so nothing it gives back differs from what was made.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shared {
-    points: QuickMap<usize, Arc<[[P3; 3]]>>,
     looks: QuickMap<Arc<[Look]>, ()>,
     normals: QuickMap<[u64; 9], Arc<[P3; 3]>>,
 }
 
 impl Shared {
-    fn points(&mut self, shape: usize, local: &[[P3; 3]]) -> Arc<[[P3; 3]]> {
-        Arc::clone(self.points.entry(shape).or_insert_with(|| local.into()))
-    }
-
     fn looks(&mut self, looks: Vec<Look>) -> Arc<[Look]> {
         if let Some((held, ())) = self.looks.get_key_value(looks.as_slice()) {
             return Arc::clone(held);
@@ -140,7 +135,12 @@ impl Tris {
     /// `tris` with each of `placements` (where a copy's first triangle is, and the copy of which of `shapes`) held once,
     /// where its triangles are, to the bit, the shape placed and each is what its shape's others are: a copy that isn't
     /// stays as its triangles. `placements` are in the order of their first triangles, apart.
-    pub(crate) fn compact(tris: Vec<Tri>, placements: &[(usize, ComponentInstance)], shapes: &[Vec<[P3; 3]>], shared: &mut Shared) -> Tris {
+    pub(crate) fn compact(
+        tris: Vec<Tri>,
+        placements: &[(usize, ComponentInstance)],
+        shapes: &[Arc<[[P3; 3]]>],
+        shared: &mut Shared,
+    ) -> Tris {
         let mut out = Tris::default();
         let mut at = 0;
         let mut before = 0;
@@ -154,7 +154,7 @@ impl Tris {
             };
             out.extend(tris.get(at..*first).unwrap_or_default().iter().copied());
             let looks = shared.looks(looks);
-            let points = shared.points(place.shape, local);
+            let points = Arc::clone(local);
             out.push_copy(Copied { start: *first, before, place: *place, points, looks });
             before += local.len();
             at = end;
@@ -163,6 +163,22 @@ impl Tris {
         out.own.shrink_to_fit();
         out.slots.shrink_to_fit();
         out
+    }
+
+    /// Update the copy indices and release interned data from shapes the scene has dropped.
+    pub(super) fn retain_shared(&mut self, to: Option<&[usize]>, smooth: &[Option<Arc<[P3; 3]>>], shared: &mut Shared) {
+        let mut kept = Shared::default();
+        for c in &mut self.copies {
+            if let Some(to) = to {
+                c.place.shape = to[c.place.shape];
+            }
+            kept.looks.insert(Arc::clone(&c.looks), ());
+        }
+        for normal in smooth.iter().flatten() {
+            let key = std::array::from_fn(|k| normal[k / 3][k % 3].to_bits());
+            kept.normals.entry(key).or_insert_with(|| Arc::clone(normal));
+        }
+        *shared = kept;
     }
 
     /// `c` put after these triangles, where it starts.
@@ -446,7 +462,7 @@ mod tests {
         if let Some(t) = tris.get_mut(placements[2].0) {
             t.color = Rgb(77, 0, 0);
         }
-        let made = Tris::compact(tris.clone(), &placements, &[shape], &mut Shared::default());
+        let made = Tris::compact(tris.clone(), &placements, &[shape.into()], &mut Shared::default());
         assert_eq!(made.len(), tris.len());
         assert_eq!(made.copied(), 6, "every copy held once, the one that differs too: its looks are its own");
         assert_eq!(made.iter().collect::<Vec<_>>(), tris);

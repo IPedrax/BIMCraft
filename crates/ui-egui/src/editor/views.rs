@@ -682,6 +682,10 @@ pub(super) struct Tile3d {
 
 #[cfg(test)]
 impl FamilyEditor {
+    pub(crate) fn view_model(&self) -> Option<&Model> {
+        Some(&self.views.cache.as_ref()?.staged.model)
+    }
+
     /// The view shown's pixels, as its drawing paints over its picture: what a test reads where the painted vectors are.
     pub(crate) fn view_pixels(&self) -> Option<ColorImage> {
         let c = self.views.cache.as_ref()?;
@@ -922,7 +926,7 @@ impl FamilyEditor {
 
     /// Plane `g` of the family's own taken away; refused, saying why, while a form or a line is drawn on it or for a datum.
     pub(crate) fn delete_plane(&mut self, g: Guid) -> Result<(), String> {
-        let f = self.family()?;
+        let mut f = self.family()?;
         if self.planes.iter().any(|p| p.guid == g && p.datum()) {
             return Err(t("a datum stays: it can't be deleted").to_string());
         }
@@ -937,7 +941,8 @@ impl FamilyEditor {
             return Err(tf("the plane can't go while {} is drawn on it", &[&on.join(", ")]));
         }
         self.planes.retain(|p| p.guid != g);
-        self.forget_reference(g);
+        f.forget_reference(g);
+        self.dimensions = f.dimensions;
         self.selection.forget(Picked::Plane(g));
         Ok(())
     }
@@ -987,18 +992,18 @@ impl FamilyEditor {
             }
         }
         let mut extra: Vec<(String, Family, Override)> = Vec::new();
-        if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i]) {
+        if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i])? {
             extra.push((format!("{} {GHOST}", self.name.trim()), super::placeable(g), Override { halftone: true, ..Default::default() }));
         }
         // What is drawn where no item of its array stands, but for a form being sketched again.
         if !self.document.preview_visibility
-            && let Some(g) = super::lit3d::drawn_apart(&shown, &values, extra.len() as u64 + 1)
+            && let Some(g) = super::lit3d::drawn_apart(&shown, &values, extra.len() as u64 + 1)?
         {
             let halftone = Override { halftone: true, ..Default::default() };
             extra.push((format!("{} (drawn)", self.name.trim()), super::placeable(g), halftone));
         }
         for (i, o) in &apart {
-            if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i) {
+            if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i)? {
                 extra.push((format!("{} (form {})", self.name.trim(), i + 1), super::placeable(g), o.clone()));
             }
         }
@@ -4163,24 +4168,19 @@ fn apart_family(
     values: &BTreeMap<String, bimcraft_core::family::Val>,
     salt: u64,
     on: impl Fn(usize) -> bool,
-) -> Option<Family> {
+) -> Result<Option<Family>, String> {
     if !f.forms.iter().enumerate().any(|(i, form)| !form.void && on(i)) {
-        return None;
+        return Ok(None);
     }
     let mut g = f.clone();
     if g.category.hosted() {
-        let wall = match values.get(bimcraft_core::family::WALL) {
-            Some(bimcraft_core::family::Val::Number(t)) => *t,
-            _ => bimcraft_core::family::DEFAULT_WALL,
-        };
-        let p = serde_json::from_value(json!({"name": bimcraft_core::family::WALL, "value": wall})).ok()?;
-        g.parameters.push(p);
-        g.category = Category::Generic;
-        g.operation = None;
+        super::lit3d::generic(&mut g, values)?;
     }
-    // Its symbols and nested instances are the family's, drawn as it draws them.
+    // The family draws the symbols and nested parts. Its direct cutters still shape these host forms.
     g.symbols.clear();
-    g.nested_instances.clear();
+    if !g.keep_nested_cutters() {
+        g.nested_instances.clear();
+    }
     g.prune_groups();
     // Rekey before applying the scratch flags, which are excluded from serialization.
     super::lit3d::rekey(&mut g, salt);
@@ -4190,7 +4190,7 @@ fn apart_family(
             form.visibility = None;
         }
     }
-    Some(g)
+    Ok(Some(g))
 }
 
 /// What the ghost family is called beside the family in a view's scratch model.
