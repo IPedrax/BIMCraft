@@ -241,6 +241,7 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
         // What a framing system lays, of one that lays beams; and the system of a beam that one laid.
+        (_, "beams.layout") => !e["beams"].is_null() && e["beams"]["spacing_rule"] != "maximum",
         (_, k) if k.starts_with("beams.") => !e["beams"].is_null(),
         (_, "framing_system") => !e["framing_system"].is_null(),
         (_, "level" | "host") if e["category"] == "framingsystem" => !e[key].is_null(),
@@ -809,7 +810,14 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "host", "Host", Link),
             (msg!("Pattern"), "beams.beam_type", msg!("Beam Type"), BeamType),
             ("Pattern", "beams.start", "Start Offset", Limit(msg!("By Type"))),
+            (
+                "Pattern",
+                "beams.spacing_rule",
+                msg!("Spacing Rule"),
+                Choice(&[("fixed", msg!("Fixed")), ("maximum", msg!("Maximum")), ("", msg!("By Type"))]),
+            ),
             ("Pattern", "beams.spacing", "Spacing", Limit("By Type")),
+            ("Pattern", "beams.actual_spacing", msg!("Actual Spacing"), LengthShown),
             ("Pattern", "beams.end", "End Offset", Limit("By Type")),
             (
                 "Pattern",

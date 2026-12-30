@@ -90,7 +90,7 @@ fn a_system_lays_beams_of_its_types_beam_type() {
     assert_eq!(list.len(), 3, "{listed}");
     assert!(list.iter().all(|e| e["type"] == "Joist" && e["framing_system"] == json!(sys)), "{listed}");
     let said = run(&mut s, "elements", json!({"category": "framingsystem"}))["elements"][0].clone();
-    let lays = json!({"beam_type": "Joist", "start": null, "spacing": 1000.0, "end": null, "layout": "start", "direction": "x"});
+    let lays = json!({"beam_type": "Joist", "start": null, "spacing": 1000.0, "spacing_rule":"fixed", "end": null, "layout": "start", "direction": "x"});
     assert_eq!(said["beams"], lays, "{said}");
 }
 
@@ -136,6 +136,30 @@ fn spacing_is_measured_from_the_start_the_end_or_the_middle() {
         assert_eq!(rows(&s, sys), want, "{layout}");
     }
     assert_eq!(ids(&s, sys), was);
+}
+
+#[test]
+fn maximum_spacing_divides_the_clear_span_equally_without_edge_beams() {
+    let mut s = project();
+    let sys = system(&mut s);
+    let change = |rule: &str| json!({"category":"framingsystem","name":"Joists","spacing":1500,"spacing_rule":rule});
+    run(&mut s, "type", change("fixed"));
+    assert_eq!(rows(&s, sys), [1500.0, 3000.0]);
+    run(&mut s, "type", change("maximum"));
+    assert_eq!(rows(&s, sys), [1333.3, 2666.7]);
+    let info = run(&mut s, "elements", json!({"category":"framingsystem"}));
+    let effective = &info["elements"][0]["beams"];
+    assert_eq!(effective["spacing_rule"], "maximum");
+    assert!((effective["actual_spacing"].as_f64().unwrap() - 4000.0 / 3.0).abs() < 1e-6);
+    for layout in ["start", "centre", "end"] {
+        run(&mut s, "framing_system", json!({"id": sys, "rule":{"start":200,"end":500,"layout":layout}}));
+        assert_eq!(rows(&s, sys), [1300.0, 2400.0]);
+    }
+    run(&mut s, "framing_system", json!({"id":sys,"rule":{"spacing_rule":"fixed"}}));
+    assert_eq!(rows(&s, sys), [1500.0, 3000.0]);
+    run(&mut s, "framing_system", json!({"id":sys,"rule":{"spacing_rule":null,"spacing":1000}}));
+    assert_eq!(rows(&s, sys), [1000.0, 2000.0, 3000.0]);
+    assert!(fails(&mut s, "type", change("other")).contains("spacing_rule"));
 }
 
 #[test]

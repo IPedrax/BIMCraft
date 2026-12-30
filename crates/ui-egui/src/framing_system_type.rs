@@ -4,6 +4,7 @@
 //! in section as typed so far. One that follows a Framing Rule instead has that rule, whose members are in the same picture, and
 //! can be made to lay beams.
 
+use bimcraft_core::framing::beams::SpacingRule;
 use bimcraft_core::framing::{Layout, beams};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::Model;
@@ -36,6 +37,7 @@ enum Way {
 
 const WAYS: [(Way, &str); 3] =
     [(Way::Horizontal, msg!("Horizontal")), (Way::Vertical, msg!("Vertical")), (Way::Angle, msg!("At an Angle"))];
+pub(crate) const SPACING_RULES: [(SpacingRule, &str); 2] = [(SpacingRule::Fixed, msg!("Fixed")), (SpacingRule::Maximum, msg!("Maximum"))];
 const LAYOUTS: [(Layout, &str); 3] = [(Layout::Start, msg!("Start")), (Layout::End, msg!("End")), (Layout::Centre, msg!("Centre"))];
 /// What the systems of a type that follows a Framing Rule may be made of: beams (true), or that rule's members.
 const MADE_OF: [(bool, &str); 2] = [(true, msg!("Beams")), (false, msg!("Framing Rule"))];
@@ -78,6 +80,7 @@ pub(crate) struct SystemRows {
     end: Length,
     spacing: Length,
     layout: Layout,
+    spacing_rule: SpacingRule,
     way: Way,
     angle: String,
     framing_type: String,
@@ -112,6 +115,7 @@ impl SystemRows {
                 .or_else(|| m.default_type("beam").map(String::from))
                 .unwrap_or_default(),
             layout: ty.layout.unwrap_or_default(),
+            spacing_rule: ty.spacing_rule.unwrap_or_default(),
             way: match beams::direction_name(degrees).as_str() {
                 "x" => Way::Horizontal,
                 "y" => Way::Vertical,
@@ -148,9 +152,12 @@ impl SystemRows {
             }
         });
         tb.text(t("Start Offset"), &mut self.start.typed, m.units.name());
+        pick(tb, t(msg!("Spacing Rule")), &mut self.spacing_rule, &SPACING_RULES);
         tb.text(t("Spacing"), &mut self.spacing.typed, m.units.name());
         tb.text(t("End Offset"), &mut self.end.typed, m.units.name());
-        pick(tb, t("Layout"), &mut self.layout, &LAYOUTS);
+        if self.spacing_rule == SpacingRule::Fixed {
+            pick(tb, t("Layout"), &mut self.layout, &LAYOUTS);
+        }
         pick(tb, t("Direction"), &mut self.way, &WAYS);
         if self.way == Way::Angle {
             tb.text(t("Angle"), &mut self.angle, "°");
@@ -214,6 +221,7 @@ impl SystemRows {
         p["spacing"] = json!(self.spacing(units)?);
         p["end"] = json!(self.end.read("End Offset", units)?);
         p["layout"] = json!(self.layout);
+        p["spacing_rule"] = json!(self.spacing_rule);
         p["direction"] = json!(beams::direction_name(self.degrees()?));
         Ok(())
     }
@@ -251,6 +259,7 @@ impl SystemRows {
                 section,
                 grid: beams::Grid {
                     include_edges: false,
+                    spacing_rule: self.spacing_rule,
                     width: ty.width,
                     spacing: self.spacing(m.units).ok().filter(sound).or(self.spacing.was.filter(sound)).unwrap_or(beams::SPACING),
                     layout: self.layout,
@@ -267,6 +276,7 @@ impl SystemRows {
             section: vec![block(rule.thickness, rule.depth)],
             grid: beams::Grid {
                 include_edges: true,
+                spacing_rule: SpacingRule::Fixed,
                 width: rule.thickness,
                 spacing: rule.spacing,
                 layout: rule.layout,
@@ -364,13 +374,15 @@ impl Bay {
             }
         }
         // The spacing, between the two nearest the middle that stand one apart.
-        let apart = laid.windows(2).enumerate().filter(|(_, w)| (w[1].station - w[0].station - self.grid.spacing).abs() < 1.0);
+        let apart = laid.windows(2).enumerate().filter(|(_, w)| {
+            self.grid.spacing_rule == SpacingRule::Maximum || (w[1].station - w[0].station - self.grid.spacing).abs() < 1.0
+        });
         let middle = laid.len() / 2;
         if let Some((_, w)) = apart.min_by_key(|(i, _)| i.abs_diff(middle)) {
             let from = w[0].start + (w[0].end - w[0].start) * 0.5;
             let across = (w[0].end - w[0].start).unit().perp();
             let to = from + across * (w[1].start - w[0].start).dot(across);
-            dimension(&p, at(from), at(to), self.grid.spacing, m);
+            dimension(&p, at(from), at(to), w[1].station - w[0].station, m);
         }
         laid.iter().map(|l| l.station).collect()
     }
@@ -402,10 +414,10 @@ impl Bay {
         }
         let foot = top + (depth * k) as f32 / 2.0;
         let gap = (wide / 2.0 * k) as f32 + 2.0;
-        if let Some(w) = stations.windows(2).find(|w| (w[1] - w[0] - spacing).abs() < 1.0)
+        if let Some(w) = stations.windows(2).find(|w| self.grid.spacing_rule == SpacingRule::Maximum || (w[1] - w[0] - spacing).abs() < 1.0)
             && middle(w[1]) - middle(w[0]) > 2.0 * gap + 24.0
         {
-            dimension(&p, pos2(middle(w[0]), foot), pos2(middle(w[1]), foot), spacing, m);
+            dimension(&p, pos2(middle(w[0]), foot), pos2(middle(w[1]), foot), w[1] - w[0], m);
         }
         let size = tf("{} x {}", &[&m.length(self.grid.width), &m.length(self.depth)]);
         // A name that says its size already (`Beam 200 x 500`) says it once.

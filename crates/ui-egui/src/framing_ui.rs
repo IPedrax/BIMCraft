@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use bimcraft_core::framing::beams::SpacingRule;
 use bimcraft_core::framing::{Layout as Measured, Role, beams};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, FramingMember, FramingSystem, FramingSystemType, Id, Model};
@@ -11,6 +12,7 @@ use bimcraft_i18n::msg;
 use egui::{ComboBox, Context, Grid, Layout, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 
+use crate::framing_system_type::SPACING_RULES;
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
 use crate::{BimApp, Sheet, Status, Tool};
@@ -77,6 +79,7 @@ pub(crate) struct SystemDraft {
     beams: bool,
     beam_type: String,
     layout: String,
+    spacing_rule: Option<SpacingRule>,
     start: String,
     end: String,
     kind: String,
@@ -264,6 +267,7 @@ impl BimApp {
             beams: false,
             beam_type: String::new(),
             layout: String::new(),
+            spacing_rule: None,
             start: String::new(),
             end: String::new(),
             kind: "manual".into(),
@@ -286,6 +290,7 @@ impl BimApp {
             draft.name = sys.name.clone();
             draft.beams = beams::settings(m, sys).is_some();
             draft.beam_type = sys.rule.beam_type.clone().unwrap_or_default();
+            draft.spacing_rule = sys.rule.spacing_rule;
             draft.layout = sys.rule.layout.map_or_else(String::new, |l| layout_name(l).into());
             draft.kind = sys.kind.name().into();
             draft.host = sys.host.and_then(|g| m.elements.id(g));
@@ -808,18 +813,34 @@ fn beam_system_fields(ui: &mut Ui, model: &Model, d: &mut SystemDraft) {
             c.response.labelled_by(l);
         });
         row(ui, "Start Offset", &mut |ui, l| typed(&mut d.start, by_type, ui, l));
-        row(ui, "Spacing", &mut |ui, l| typed(&mut d.spacing, by_type, ui, l));
-        row(ui, "End Offset", &mut |ui, l| typed(&mut d.end, by_type, ui, l));
-        row(ui, "Layout", &mut |ui, l| {
-            let now = LAYOUTS.iter().find(|(_, name, _)| *name == d.layout).map_or(by_type, |(_, _, shown)| t(shown));
-            let c = ComboBox::from_id_salt("framing-system-layout").selected_text(now).width(200.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut d.layout, String::new(), by_type);
-                for (_, name, shown) in LAYOUTS {
-                    ui.selectable_value(&mut d.layout, name.to_string(), t(shown));
+        row(ui, msg!("Spacing Rule"), &mut |ui, l| {
+            let now = SPACING_RULES.iter().find(|(rule, _)| Some(*rule) == d.spacing_rule).map_or(by_type, |(_, shown)| t(shown));
+            let c = ComboBox::from_id_salt("framing-system-spacing-rule").selected_text(now).width(200.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.spacing_rule, None, by_type);
+                for (rule, shown) in SPACING_RULES {
+                    ui.selectable_value(&mut d.spacing_rule, Some(rule), t(shown));
                 }
             });
             c.response.labelled_by(l);
         });
+        row(ui, "Spacing", &mut |ui, l| typed(&mut d.spacing, by_type, ui, l));
+        row(ui, "End Offset", &mut |ui, l| typed(&mut d.end, by_type, ui, l));
+        let inherited = d.id.and_then(|id| match model.elements.get(id)? {
+            Element::FramingSystem(sys) => model.types.framing_system.get(&sys.type_name)?.spacing_rule,
+            _ => None,
+        });
+        if d.spacing_rule.or(inherited).unwrap_or_default() == SpacingRule::Fixed {
+            row(ui, "Layout", &mut |ui, l| {
+                let now = LAYOUTS.iter().find(|(_, name, _)| *name == d.layout).map_or(by_type, |(_, _, shown)| t(shown));
+                let c = ComboBox::from_id_salt("framing-system-layout").selected_text(now).width(200.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut d.layout, String::new(), by_type);
+                    for (_, name, shown) in LAYOUTS {
+                        ui.selectable_value(&mut d.layout, name.to_string(), t(shown));
+                    }
+                });
+                c.response.labelled_by(l);
+            });
+        }
         row(ui, "Direction", &mut |ui, l| typed(&mut d.direction, by_type, ui, l));
     });
     ui.add_space(4.0);
@@ -928,13 +949,20 @@ fn system_report(m: &Model, id: Id, sys: &FramingSystem) -> ReportDraft {
         summary.push((t("Framing Rule").to_string(), rule.clone()));
     }
     if let Some(set) = beams::settings(m, sys) {
+        let rule = SPACING_RULES.iter().find(|(rule, _)| *rule == set.spacing_rule).map_or("", |(_, name)| t(name));
         let layout = LAYOUTS.iter().find(|(l, _, _)| *l == set.layout).map_or("", |(_, _, shown)| t(shown));
+        let actual = beams::actual_spacing(m, sys, &set);
         summary.extend([
             (t("Beam Type").to_string(), set.beam_type),
+            (t("Spacing Rule").to_string(), rule.to_string()),
             (t("Spacing").to_string(), m.field(set.spacing)),
-            (t("Layout").to_string(), layout.to_string()),
             (t("Direction").to_string(), format!("{}°", set.direction)),
         ]);
+        if set.spacing_rule == SpacingRule::Fixed {
+            summary.push((t("Layout").to_string(), layout.to_string()));
+        } else if let Some(actual) = actual {
+            summary.push((t("Actual Spacing").to_string(), m.field(actual)));
+        }
         let rows: Vec<Vec<String>> = beams::beams(m, sys)
             .into_iter()
             .filter_map(|id| m.elements.get(id)?.run().map(|r| vec![m.shown(id), r.type_name.clone(), m.field(r.start.dist(r.end))]))
@@ -1165,7 +1193,7 @@ fn beam_system_params(model: &Model, d: &SystemDraft) -> Result<Value, String> {
     let own = |text: &str| (!text.trim().is_empty()).then(|| text.trim().to_string());
     let rule = json!({
         "beam_type": own(&d.beam_type), "start": parse_len(model, &d.start)?, "spacing": parse_len(model, &d.spacing)?,
-        "end": parse_len(model, &d.end)?, "layout": own(&d.layout), "direction": direction,
+        "end": parse_len(model, &d.end)?, "layout": own(&d.layout), "spacing_rule": d.spacing_rule, "direction": direction,
     });
     Ok(json!({"id": d.id, "name": d.name, "rule": rule}))
 }

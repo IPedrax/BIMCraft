@@ -40,6 +40,7 @@ pub struct SystemDialog {
     /// What the system says itself of the beams it lays, kept as it is.
     beam_type: Option<String>,
     layout: Option<bimcraft_core::framing::Layout>,
+    spacing_rule: Option<bimcraft_core::framing::beams::SpacingRule>,
     /// Distances from the contour to the two limits of the layout.
     ends: [Option<f64>; 2],
     rule: String,
@@ -115,6 +116,7 @@ impl SystemDialog {
             kind: kind.name().to_string(),
             beam_type: rule.beam_type.clone(),
             layout: rule.layout,
+            spacing_rule: rule.spacing_rule,
             ends: [rule.start, rule.end],
             rule: rule.framing_type.clone().unwrap_or_default(),
             material: rule.material.clone().unwrap_or_default(),
@@ -152,6 +154,7 @@ impl SystemDialog {
             framing_type: (!self.rule.is_empty()).then(|| self.rule.clone()),
             beam_type: self.beam_type.clone(),
             layout: self.layout,
+            spacing_rule: self.spacing_rule,
             start: self.ends[0],
             end: self.ends[1],
             ..FramingRule::default()

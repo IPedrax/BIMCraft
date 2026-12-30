@@ -68,6 +68,21 @@ fn a_system_types_beam_type_and_spacing_change_every_system_of_it_in_a_step() {
 }
 
 #[test]
+fn the_spacing_rule_can_be_changed_by_type_or_for_just_one_system() {
+    let (mut h, id) = selected(SYSTEM);
+    press(&mut h, "Edit Type");
+    choose_in_dialog(&mut h, "Spacing Rule", "Maximum");
+    type_in_dialog(&mut h, "Spacing", "1500");
+    press(&mut h, "OK");
+    assert_eq!(laid(&h, id), rows("Joist", &[1333, 2667]), "{}", error(&h));
+    assert!(h.query_all_by_label("Actual Spacing").next().is_some());
+    choose(&mut h, "Spacing Rule", "Fixed");
+    assert_eq!(laid(&h, id), rows("Joist", &[1500, 3000]), "{}", error(&h));
+    choose(&mut h, "Spacing Rule", "By Type");
+    assert_eq!(laid(&h, id), rows("Joist", &[1333, 2667]), "{}", error(&h));
+}
+
+#[test]
 fn a_system_types_offsets_set_the_limits_and_blank_uses_the_contour() {
     let (mut h, id) = selected(SYSTEM);
     press(&mut h, "Edit Type");
@@ -262,6 +277,7 @@ framing_system {"type":"Floor Beams","level":"Level 1","outline":[[0,0],[7200,0]
     h.state_mut().selection = vec![sys];
     h.run();
     assert_eq!(ids(&h, "beam").len(), 5);
+    press(&mut h, "Modify | Framing Systems");
     press(&mut h, "Edit Boundary");
     press(&mut h, "Rectangle");
     click(&mut h, P2(1800.0, 2100.0));

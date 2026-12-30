@@ -4075,10 +4075,10 @@ pub static ALL: &[Command] = &[
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | beam_type?, \
-         framing_type?, start?, spacing?, end?, layout?, direction?} creates the type, or changes it everywhere it's used. \
+         framing_type?, start?, spacing?, spacing_rule?, end?, layout?, direction?} creates the type, or changes it everywhere it's used. \
          A Framing System type (`framingsystem`) has a `beam_type` (one of the project's beam types, or of the steel catalogue), which \
          its systems lay only inside the limits `start` and `end` mm from the edges (null means zero), every `spacing` mm \
-         between them (1200), measured from their `layout` (start | end | centre), along `direction` (x | y | degrees from east), its \
+         between them (1200). `spacing_rule` is fixed (from `layout`) or maximum (equal spaces up to that limit). Along `direction` (x | y | degrees from east), its \
          systems laid again as it changes; or a `framing_type`, a Framing Rule its systems follow. Giving one takes the other away. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
          has, and so its paper: changing it swaps the title block on each. \
@@ -6467,7 +6467,7 @@ pub static ALL: &[Command] = &[
          beams: a host's openings cut none. They stay so while the system moves or takes another level or beam type; another spacing, \
          start, end, layout, direction or contour, or `generate: true`, lays them all again, a beam keeping its id while there is a \
          place for it. In its `rule`, `beam_type` (one of the project's, or of the steel catalogue), `start` and `end` (how far in from \
-         its edges the two limits lie, both left free), `spacing`, `layout` (start | end | centre: where the spacing is measured \
+         its edges the two limits lie, both left free), `spacing`, `spacing_rule` (fixed | maximum), `layout` (start | end | centre: where the spacing is measured \
          from) and `direction` (x | y | degrees from east) are its own over its type's. For the others `rule` is what the framing is \
          made to (`framing_type`, `spacing`, `thickness`, \
          `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
@@ -9677,10 +9677,15 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert(
                     "beams".into(),
                     json!({
-                        "beam_type": set.beam_type, "start": set.start, "spacing": set.spacing, "end": set.end, "layout": set.layout,
+                        "beam_type": set.beam_type, "start": set.start, "spacing": set.spacing, "spacing_rule": set.spacing_rule, "end": set.end, "layout": set.layout,
                         "direction": crate::framing::beams::direction_name(set.direction),
                     }),
                 );
+                if set.spacing_rule == crate::framing::beams::SpacingRule::Maximum
+                    && let Some(info) = extra.get_mut("beams")
+                {
+                    info["actual_spacing"] = json!(crate::framing::beams::actual_spacing(m, sys, &set));
+                }
             }
             extra.insert("members".into(), json!(sys.members));
             extra.insert("count".into(), json!(sys.members.len()));
@@ -27835,7 +27840,16 @@ fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMem
     let inset = Some(width / 2.0 + sys.rule.offset.unwrap_or(0.0).max(0.0));
     // Its Framing Rule says where the spacing is measured from, as it does in a wall, a floor or a roof.
     let layout = sys.rule.framing_type.as_deref().and_then(|n| m.types.framing.get(n)).map(|t| t.layout).unwrap_or_default();
-    let grid = crate::framing::beams::Grid { include_edges: true, width, spacing, layout, direction, start: inset, end: inset };
+    let grid = crate::framing::beams::Grid {
+        include_edges: true,
+        spacing_rule: Default::default(),
+        width,
+        spacing,
+        layout,
+        direction,
+        start: inset,
+        end: inset,
+    };
     let lines = match crate::framing::beams::lines(&poly, &holes, &grid) {
         Ok(lines) => lines,
         Err(e) => {
@@ -35767,13 +35781,17 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         spacing: t.spacing,
                         direction: t.direction,
                         layout: t.layout,
+                        spacing_rule: t.spacing_rule,
                         start: t.start,
                         end: t.end,
                         ..Default::default()
                     };
                 }
-                (None, Some(rule)) => (t.framing_type, t.beam_type, t.start, t.end) = (Some(rule), None, None, None),
+                (None, Some(rule)) => (t.framing_type, t.beam_type, t.start, t.end, t.spacing_rule) = (Some(rule), None, None, None, None),
                 (None, None) => {}
+            }
+            if let Some(v) = p.get("spacing_rule") {
+                t.spacing_rule = serde_json::from_value(v.clone()).map_err(|_| bad(c, "`spacing_rule` is fixed or maximum"))?;
             }
             // Null returns the layout limits to the contour.
             for (key, slot) in [("start", &mut t.start), ("end", &mut t.end)] {

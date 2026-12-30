@@ -539,7 +539,11 @@ and its members' system to each other, and `delete` on a system or its host take
 only the intermediate beams. Draw the two edge beams separately with Beam. They never belong to the system and remain in
 place when it is regenerated or deleted. `start` and `end` measure the insets from the contour in mm. Both default to zero.
 Neither limit receives a beam. For a 7200 mm span with the default 1200 mm spacing, the five axes run from 1200 to 6000 mm.
-`layout` measures from the start, end or centre, and `direction` is `x`, `y` or degrees from east. An instance's `rule` stores
+With `spacing_rule` set to `fixed` (the default), `layout` measures the specified spacing from the start, end or centre.
+With `maximum`, the distance between the two limits is divided into the fewest equal spaces that satisfy the limit. A
+7200 mm span at a maximum of 1500 mm gives five spaces of 1440 mm and four intermediate beams. Properties shows the
+result as **Actual Spacing**. Holes leave this distribution unchanged.
+The `direction` is `x`, `y` or degrees from east. An instance's `rule` stores
 overrides only. Its `members` point to ordinary `Element::Beam` instances that participate in tags, schedules, quantities, views and IFC.
 
 A drawn system (`manual`) places beam tops at its `level` plus `offset`. A floor system (`joists`) places them under its host

@@ -31,6 +31,30 @@ pub const SPACING: f64 = 1200.0;
 /// How far apart two points may be and still be one, mm: what rounding leaves of a contour that was turned.
 const SAME: f64 = 0.1;
 
+/// How to use the spacing across a bay. Fixed centres start at the chosen reference. A maximum divides the
+/// distance between the two limits into equal spaces, including the spaces next to those limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpacingRule {
+    #[default]
+    Fixed,
+    Maximum,
+}
+
+impl SpacingRule {
+    fn pitch(self, span: f64, spacing: f64) -> f64 {
+        match self {
+            Self::Fixed => spacing,
+            Self::Maximum => {
+                let count = span / spacing;
+                // Unit conversions can put a whole number of spaces just above an integer.
+                let n = if (count.round() - count).abs() < 1e-9 { count.round() } else { count.ceil() };
+                span / n.max(1.0)
+            }
+        }
+    }
+}
+
 /// What a system of beams lays: its beam type, how far apart its beams stand and what that is measured from, the way they
 /// run, in degrees from east, 0 up to 180, and the two limits of the layout measured from the contour
 /// ([`Grid`]).
@@ -39,6 +63,7 @@ pub struct Settings {
     pub beam_type: String,
     pub spacing: f64,
     pub layout: Layout,
+    pub spacing_rule: SpacingRule,
     pub direction: f64,
     pub start: Option<f64>,
     pub end: Option<f64>,
@@ -54,11 +79,21 @@ pub fn settings(m: &Model, sys: &FramingSystem) -> Option<Settings> {
     Some(Settings {
         beam_type,
         spacing: sys.rule.spacing.or_else(|| t.and_then(|t| t.spacing)).unwrap_or(SPACING),
+        spacing_rule: sys.rule.spacing_rule.or_else(|| t.and_then(|t| t.spacing_rule)).unwrap_or_default(),
         layout: sys.rule.layout.or_else(|| t.and_then(|t| t.layout)).unwrap_or_default(),
         direction: bearing(direction).unwrap_or(0.0),
         start: sys.rule.start.or_else(|| t.and_then(|t| t.start)),
         end: sys.rule.end.or_else(|| t.and_then(|t| t.end)),
     })
+}
+
+/// The centres resulting from a maximum, independent of any holes or beams edited individually.
+pub fn actual_spacing(m: &Model, sys: &FramingSystem, set: &Settings) -> Option<f64> {
+    let (ring, _) = across(m, sys)?;
+    let (_, normal) = axes(set.direction);
+    let (lo, hi) = ring.iter().map(|p| p.dot(normal)).fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+    let span = hi - lo - set.start.unwrap_or(0.0) - set.end.unwrap_or(0.0);
+    (span > 0.01).then(|| set.spacing_rule.pitch(span, set.spacing))
 }
 
 /// The degrees from east, 0 up to 180, of a direction as a type or a system gives it: `x` (east, as none), `y` (north) or a
@@ -111,6 +146,7 @@ pub struct Grid {
     pub width: f64,
     pub spacing: f64,
     pub layout: Layout,
+    pub spacing_rule: SpacingRule,
     pub direction: f64,
     pub start: Option<f64>,
     pub end: Option<f64>,
@@ -152,19 +188,20 @@ pub fn lines(ring: &[P2], holes: &[Vec<P2>], grid: &Grid) -> Result<Vec<Line>, S
     let over = || format!("its contour needs more than {MAX_MEMBERS} members: use a wider spacing");
     let mut stations = if grid.include_edges { vec![first] } else { Vec::new() };
     if last - first > 0.01 {
-        let fit = (last - first) / grid.spacing;
+        let spacing = grid.spacing_rule.pitch(last - first, grid.spacing);
+        let fit = (last - first) / spacing;
         if fit > (MAX_MEMBERS + 1) as f64 {
             return Err(over());
         }
         // Treat an integral number of spaces as such even after a rotation or a unit conversion.
         let between = if (fit.round() - fit).abs() < 1e-9 { fit.round() } else { fit.floor() };
-        let rest = (last - first) - between * grid.spacing;
+        let rest = (last - first) - between * spacing;
         let lead = match grid.layout {
             Layout::Start => 0.0,
             Layout::End => rest,
             Layout::Centre => rest / 2.0,
         };
-        let inner = (0..=between as usize).map(|k| first + lead + k as f64 * grid.spacing);
+        let inner = (0..=between as usize).map(|k| first + lead + k as f64 * spacing);
         stations.extend(inner.filter(|s| *s > first + 0.01 && *s < last - 0.01));
         if grid.include_edges {
             stations.push(last);
@@ -312,8 +349,8 @@ pub fn laid(m: &Model, sys: &FramingSystem) -> Option<Result<Laid, String>> {
             .ok_or_else(|| format!("there's no beam type `{}`", set.beam_type))?;
         let (level, offset) = stands_on(m, sys).ok_or("the project has no level to lay its beams on")?;
         let bay = across(m, sys).map(|(ring, holes)| {
-            let Settings { spacing, layout, direction, start, end, .. } = set;
-            Bay { ring, holes, grid: Grid { include_edges: false, width: t.width, spacing, layout, direction, start, end } }
+            let Settings { spacing, layout, spacing_rule, direction, start, end, .. } = set;
+            Bay { ring, holes, grid: Grid { include_edges: false, width: t.width, spacing, layout, spacing_rule, direction, start, end } }
         });
         let lines = bay.as_ref().map_or_else(|| Ok(Vec::new()), |b| lines(&b.ring, &b.holes, &b.grid))?;
         let note = match &bay {
