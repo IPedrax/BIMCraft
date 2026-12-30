@@ -16,7 +16,8 @@
 //!
 //! Refused, the draft as it was and the status bar saying why: a value that turns the profile inside out, leaves it nothing or
 //! the form no depth (whatever the parameter's kind), one the drag can't reach, and one a type that built can't build with. A
-//! lock, an Align lock or EQ holding a side or an end with no label is no parameter: its handle isn't drawn.
+//! lock, an Align lock or EQ holding a side or an end with no label normally hides its handle. A hosted opening's
+//! void keeps the held sides of its profile visible in grey and explains what holds them.
 use super::document::Draft;
 use super::sketch::reader;
 use super::*;
@@ -269,6 +270,9 @@ impl FamilyEditor {
         };
         let (names, label) = match held {
             Some(Held::Label(p)) => (vec![p.clone()], Some(p)),
+            Some(held) if drawn.category.hosted() && form.void && form.cuts().host() && matches!(target, Target::Edge(..)) => {
+                return Drive::Refused(super::shape_handles::held_said(&held, false));
+            }
             Some(Held::Locked | Held::Equal) => return Drive::Hidden,
             None => (named(drawn, &formulas(exprs)), None),
         };

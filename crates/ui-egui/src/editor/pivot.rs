@@ -216,7 +216,7 @@ impl FamilyEditor {
         }
         f.lines.retain(|l| l.guid != g);
         f.forget_pivots(g);
-        f.forget_reference(g);
+        f.forget_geometry_reference(g);
         (self.lines, self.planes, self.dimensions) = (f.lines, f.planes, f.dimensions);
         self.selection.forget(super::select_box::Picked::Line(g));
         Ok(())

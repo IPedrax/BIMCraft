@@ -302,33 +302,7 @@ fn components_work_plane(s: &mut Session, p: &Value) -> R {
             let what = m.elements.get(id).map_or("nothing", Element::category);
             return Err(bad(c, format!("{what} {id} isn't a component: only a component's work plane changes here")));
         };
-        let mut cp = old.clone();
-        let w = [cp.at.0, cp.at.1, m.elevation(cp.level) + cp.offset];
-        match given {
-            // On a level, at its plan point, on the level.
-            Given::Level(l) => (cp.host, cp.level, cp.offset) = (None, l, 0.0),
-            Given::Plane(g) => {
-                let host = HostRef::Plane(g);
-                let frame = m.host_frame(&host).ok_or_else(|| bad(c, "`host`: no such reference plane"))?;
-                // From a plane, its Offset from Host kept; from a level, on the plane.
-                let offset = old.host.map_or(0.0, |h| h.offset);
-                let upright = frame.z[2].abs() < 1e-9;
-                let uv = Model::hosted_uv(&frame, if upright { w } else { [w[0], w[1], 0.0] }, if upright { offset } else { 0.0 });
-                let hosted = Hosted { host, uv, offset };
-                let at = Model::hosted_point(&frame, uv, offset);
-                (cp.at, cp.offset, cp.host) = (P2(at[0], at[1]), at[2] - m.elevation(cp.level), Some(hosted));
-            }
-            Given::Face(element, face) => {
-                // Taken onto the face (on a wall's side, its nearest point), its Offset from Host kept from a plane or a face.
-                let offset = old.host.map_or(0.0, |h| h.offset);
-                let probe = Hosted { host: HostRef::Face { element, face }, uv: [0.0, 0.0], offset };
-                let uv = m.host_uv(&probe, w).ok_or_else(|| bad(c, "`host`: no such face"))?;
-                let hosted = Hosted { uv, ..probe };
-                let at = m.host_at(&hosted).ok_or_else(|| bad(c, "`host`: no such face"))?.lifted(offset);
-                (cp.at, cp.offset, cp.host) = (P2(at[0], at[1]), at[2] - m.elevation(cp.level), Some(hosted));
-            }
-        }
-        changed.push((id, cp));
+        changed.push((id, rehosted(c, m, old, &given, None)?));
     }
     let model = s.model_mut();
     for (id, cp) in &changed {
@@ -337,6 +311,88 @@ fn components_work_plane(s: &mut Session, p: &Value) -> R {
         }
     }
     Ok(json!({"ids": changed.iter().map(|(id, _)| *id).collect::<Vec<_>>()}))
+}
+
+/// Component `old` put on `given`, all else of it kept: at the point given there (`at`, as [`point2or3`] reads it), or with
+/// none where it stands now, taken onto it. On a level it stands on it; on a plane or a face it keeps its Offset from Host from
+/// the one it was on, and from a level has none.
+fn rehosted(c: &str, m: &Model, old: &Component, given: &Given, at: Option<(bool, P3)>) -> Result<Component, String> {
+    let mut cp = old.clone();
+    let w = [cp.at.0, cp.at.1, m.elevation(cp.level) + cp.offset];
+    let offset = old.host.map_or(0.0, |h| h.offset);
+    match *given {
+        // On a level, at its plan point, on the level.
+        Given::Level(l) => {
+            (cp.host, cp.level, cp.offset) = (None, l, 0.0);
+            match at {
+                Some((true, _)) => return Err(bad(c, "on a level `at` is a point in plan, [x, y]")),
+                Some((false, q)) => cp.at = P2(q[0], q[1]),
+                None => {}
+            }
+        }
+        Given::Plane(g) => {
+            let host = HostRef::Plane(g);
+            let frame = m.host_frame(&host).ok_or_else(|| bad(c, "`host`: no such reference plane"))?;
+            // From a plane, its Offset from Host kept; from a level, on the plane.
+            let upright = frame.z[2].abs() < 1e-9;
+            let uv = match at {
+                Some(at) => on_plane(c, &frame, at)?,
+                None => Model::hosted_uv(&frame, if upright { w } else { [w[0], w[1], 0.0] }, if upright { offset } else { 0.0 }),
+            };
+            let hosted = Hosted { host, uv, offset };
+            let at = Model::hosted_point(&frame, uv, offset);
+            (cp.at, cp.offset, cp.host) = (P2(at[0], at[1]), at[2] - m.elevation(cp.level), Some(hosted));
+        }
+        Given::Face(element, face) => {
+            // Taken onto the face (on a wall's side, its nearest point), its Offset from Host kept from a plane or a face.
+            let probe = Hosted { host: HostRef::Face { element, face }, uv: [0.0, 0.0], offset };
+            let uv = match at {
+                Some(at) => on_face(c, m, element, face, at)?,
+                None => match old.host.filter(|h| h.host == probe.host) {
+                    // The face it is on: where it is.
+                    Some(h) => h.uv,
+                    None => m.host_uv(&probe, w).ok_or_else(|| bad(c, "`host`: no such face"))?,
+                },
+            };
+            let hosted = Hosted { uv, ..probe };
+            let at = m.host_at(&hosted).ok_or_else(|| bad(c, "`host`: no such face"))?.lifted(offset);
+            (cp.at, cp.offset, cp.host) = (P2(at[0], at[1]), at[2] - m.elevation(cp.level), Some(hosted));
+        }
+    }
+    Ok(cp)
+}
+
+/// What `pick_new_host {id, host, at?}` makes of its component: `crate::rehost::placed`, which the command and the desktop's
+/// preview both read.
+pub(crate) fn pick_component(m: &Model, p: &Value) -> Result<(Id, Component), String> {
+    let c = "pick_new_host";
+    only(c, p, &["id", "host", "at"])?;
+    let id = element_id(c, m, p.get("id").ok_or_else(|| bad(c, "`id` is required"))?)?;
+    let old = crate::rehost::component(m, id).map_err(|e| bad(c, e))?;
+    let given = host_param(c, m, p)?.ok_or_else(|| bad(c, "`host` {\"level\": …}, {\"plane\": …} or {\"face\": …} is required"))?;
+    if let Given::Plane(g) | Given::Face(g, _) = given {
+        crate::rehost::component_target(m, g).map_err(|e| bad(c, e))?;
+    }
+    let mut next = rehosted(c, m, old, &given, point2or3(c, p, "at", 0.0)?)?;
+    if let Some(h) = next.host {
+        // The same place on the same host: as it is, to the last bit.
+        if old.host == Some(h) {
+            return Ok((id, old.clone()));
+        }
+        // A work plane tilts what stands on it itself.
+        next.tilt = None;
+        if m.host_at(&h).is_none_or(|a| !a.on) {
+            return Err(bad(
+                c,
+                format!(
+                    "Pick New Host: that point is off the face of {} (past its end or its height, outside its outline or in an \
+                     opening); pick a point on the face",
+                    m.shown(h.host.guid())
+                ),
+            ));
+        }
+    }
+    Ok((id, next))
 }
 
 /// A plane of family `f` by name (a datum's too), as the Work Plane dialog lists it (`"Reference Line 1 : Vertical"`), or

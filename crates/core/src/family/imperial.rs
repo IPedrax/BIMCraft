@@ -210,6 +210,7 @@ impl Say<'_> {
         match n {
             Node::Number(_, 0) => None,
             Node::Number(_, d) => Some(i32::from(*d)),
+            Node::Text(_) => None,
             Node::Name(name) => (self.of)(name).map(power),
             Node::Minus(a) => self.power(a),
             Node::Chain(first, rest) if sums(rest) => shared(terms(first, rest).map(|(_, n)| self.power(n))),
@@ -267,7 +268,7 @@ impl Say<'_> {
                 }
                 self.next += 1;
             }
-            Node::Name(_) => {}
+            Node::Name(_) | Node::Text(_) => {}
             Node::Minus(a) => self.walk(a, want),
             Node::Chain(first, rest) if sums(rest) => {
                 let want = self.power(n).unwrap_or(want);
@@ -385,7 +386,7 @@ impl Wanted<'_> {
                 }
                 self.next += 1;
             }
-            Node::Name(_) => {}
+            Node::Name(_) | Node::Text(_) => {}
             Node::Minus(a) => self.give(a),
             Node::Chain(first, rest) => {
                 self.give(first);

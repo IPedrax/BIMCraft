@@ -382,6 +382,7 @@ fn beam(
         join: true,
         system: String::new(),
         params: Default::default(),
+        compositions: Vec::new(),
     };
     let Some(made) = Element::of_run("beam", run) else { return };
     let id = cx.model.insert(made);
@@ -467,6 +468,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             attach_top: None,
             attach_base: None,
             params: Default::default(),
+            compositions: Vec::new(),
         };
         let id = cx.model.insert(Element::Footing(footing));
         cx.from.insert(id, format!("Structural foundation {}", r.id));
