@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::engine::{Session, UNDO_LIMIT, commands};
 use crate::geom::P2;
-use crate::model::{Facing, Model};
+use crate::model::{Element, Facing, Model};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -1055,6 +1055,41 @@ fn move_and_copy_refuse_levels_and_what_breaks_the_model() {
     assert!(s.execute("copy", &json!({"ids": [door], "by": [300, 0]})).unwrap_err().contains("overlap"));
     assert!(s.execute("move", &json!({"ids": [ids[0]], "by": [1e300, 0]})).is_err());
     assert!(s.execute("move", &json!({"ids": [ids[0]]})).unwrap_err().contains("by"));
+}
+
+#[test]
+fn a_copy_of_what_has_a_name_or_a_number_of_its_own_takes_the_next() {
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}))["ids"][0].clone();
+    let made = |s: &mut Session, c: &str, p: Value| run(s, c, p)["id"].clone();
+    let plane = made(&mut s, "reference_plane", json!({"start": [0, 0], "end": [6000, 0], "name": "RP"}));
+    let bare = made(&mut s, "reference_plane", json!({"start": [0, 90], "end": [6000, 90]}));
+    let camera = made(&mut s, "camera", json!({"eye": [0, -3000, 1700], "target": [0, 0, 1700]}));
+    let callout = made(&mut s, "detail_view", json!({"parent": 100000, "region": [[0, 0], [500, 500]], "name": "Corner"}));
+    let section = made(&mut s, "section", json!({"start": [2000, -2000], "end": [2000, 2000], "number": "1"}));
+    let steps = s.history().len();
+    let said = |s: &Session, ids: &Value| -> Vec<String> {
+        let of = |e: &Element| match e {
+            Element::RefPlane(p) => Some(p.name.clone()),
+            Element::View3D(v) => Some(v.name.clone()),
+            Element::DetailView(v) => Some(format!("{} / {}", v.number, v.name)),
+            Element::Section(v) => Some(format!("{} / {}", v.number.clone().unwrap_or_default(), v.name)),
+            _ => None,
+        };
+        ids.as_array().unwrap().iter().filter_map(|id| s.model.elements.get(id.as_u64().unwrap()).and_then(of)).collect()
+    };
+    // With a wall in the selection too, which the names used to hold back.
+    let all = json!([wall, plane, bare, camera, callout, section]);
+    let first = run(&mut s, "copy", json!({"ids": all, "by": [0, 900]}));
+    assert_eq!(said(&s, &first["ids"]), ["RP 2", "", "Camera 2", "D-02 / D-02 Corner", "2 / Section 2"]);
+    assert_eq!(first["ids"].as_array().unwrap().len(), 6);
+    let second = run(&mut s, "copy", json!({"ids": all, "by": [0, 1800]}));
+    assert_eq!(said(&s, &second["ids"]), ["RP 3", "", "Camera 3", "D-03 / D-03 Corner", "3 / Section 3"]);
+    assert_eq!(s.history().len(), steps + 2);
+    assert_eq!(s.model.check(), Ok(()));
+    // Moved, each keeps its own.
+    run(&mut s, "move", json!({"ids": all, "by": [0, 50]}));
+    assert_eq!(said(&s, &all), ["RP", "", "Camera 1", "D-01 / D-01 Corner", "1 / Section 1"]);
 }
 
 #[test]

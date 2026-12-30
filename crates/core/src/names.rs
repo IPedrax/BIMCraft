@@ -15,6 +15,21 @@ use crate::library::{Kind, family_and_type, graphics_refs, option_ref, rekey_nam
 use crate::model::{ColumnType, Element, Model, OpeningType, SheetType, TitleBlockType, Types};
 use crate::phasing::Status;
 
+/// `name` while it isn't taken; else the next like it that isn't: `D-01` gives `D-02`, `Camera 1` gives `Camera 2`, and a name
+/// with no number at its end is numbered, `RP` giving `RP 2`.
+pub(crate) fn next_like(name: &str, taken: &std::collections::BTreeSet<String>) -> String {
+    if !taken.contains(name) {
+        return name.to_string();
+    }
+    let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = name.get(stem.len()..).unwrap_or_default();
+    // A long run of digits is somebody's code, and no count.
+    let count = digits.parse::<u64>().ok().filter(|_| digits.len() <= 9);
+    let (first, wide) = (count.map_or(2, |n| n + 1), digits.len());
+    let numbered = |n: u64| if count.is_some() { format!("{stem}{n:0wide$}") } else { format!("{name} {n}") };
+    (first..).map(numbered).find(|n| !taken.contains(n)).unwrap_or_default()
+}
+
 /// How a project file holds a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Written {
