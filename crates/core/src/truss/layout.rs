@@ -135,7 +135,11 @@ pub fn lay(ty: &TrussType, family: &Family, o: &Outline) -> Laid {
         }
     }
     if odd && family.has_webs(false) {
-        notes.push(format!("its roof has no peak over it, so the webs of `{}` go by where it is highest", ty.family));
+        notes.push(format!(
+            "its roof has no peak over it, so the webs of `{}` go by where it is highest; a family with repeating webs, such as a Howe truss's, \
+             suits a level top better",
+            ty.family
+        ));
     }
     let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
     let mut webs: Vec<(String, f64, f64)> = Vec::new();
