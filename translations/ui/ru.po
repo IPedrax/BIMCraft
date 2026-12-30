@@ -10824,7 +10824,7 @@ msgstr "Недопустимая плотность «{}». Введите зн�
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:30431
+#: crates/core/src/commands.rs:30447
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -10957,7 +10957,7 @@ msgstr "Отсоединить верх/основание"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Отсоединить верх и основание стен и колонн, чтобы задавать их независимо"
 
-#: crates/core/src/commands.rs:30023
+#: crates/core/src/commands.rs:30039
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11538,7 +11538,7 @@ msgid "Done."
 msgstr "Готово."
 
 #: crates/core/src/commands.rs:802
-#: crates/core/src/commands.rs:24797
+#: crates/core/src/commands.rs:24813
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
@@ -11701,7 +11701,7 @@ msgstr "Водосточные трубы, удалённые вместе с ж
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30094
+#: crates/core/src/commands.rs:30110
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Условная"
@@ -16171,9 +16171,9 @@ msgstr "Градиент"
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24661
-#: crates/core/src/commands.rs:24686
-#: crates/core/src/commands.rs:24689
+#: crates/core/src/commands.rs:24677
+#: crates/core/src/commands.rs:24702
+#: crates/core/src/commands.rs:24705
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16195,7 +16195,7 @@ msgid "Graphic Overrides"
 msgstr "Переопределения графики"
 
 #: crates/core/src/commands.rs:3305
-#: crates/core/src/commands.rs:24798
+#: crates/core/src/commands.rs:24814
 #: crates/ui-egui/src/browser.rs:2577
 #: crates/ui-egui/src/lib.rs:9281
 #: crates/ui-egui/src/table_edit.rs:433
@@ -40922,7 +40922,7 @@ msgstr "Разблокировать"
 msgid "Unlock alignment"
 msgstr "Снять фиксацию выравнивания"
 
-#: crates/core/src/commands.rs:31056
+#: crates/core/src/commands.rs:31072
 msgid "Unnamed"
 msgstr "Без имени"
 
@@ -42766,7 +42766,7 @@ msgid "Winders:"
 msgstr "Забежных ступеней:"
 
 #: crates/core/src/commands.rs:820
-#: crates/core/src/commands.rs:24797
+#: crates/core/src/commands.rs:24813
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 #: crates/ui-egui/src/curtain.rs:719

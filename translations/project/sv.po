@@ -62,7 +62,7 @@ msgstr ""
 msgid "Arc"
 msgstr ""
 
-#: crates/core/src/commands/osm_plans.rs:212
+#: crates/core/src/commands/osm_plans.rs:250
 #: crates/core/src/schedule.rs:1025
 #: crates/core/src/schedule.rs:1118
 #: crates/core/src/tag_types.rs:909
@@ -415,8 +415,8 @@ msgid "Copper"
 msgstr "Koppar"
 
 #: crates/core/src/commands.rs:5319
-#: crates/core/src/commands.rs:30387
-#: crates/core/src/commands.rs:30636
+#: crates/core/src/commands.rs:30403
+#: crates/core/src/commands.rs:30652
 msgid "Copy"
 msgstr "Kopiera"
 
@@ -424,7 +424,7 @@ msgstr "Kopiera"
 msgid "Copy to Clipboard"
 msgstr ""
 
-#: crates/core/src/commands/osm_plans.rs:211
+#: crates/core/src/commands/osm_plans.rs:249
 msgid "Corridor"
 msgstr "Korridor"
 
@@ -537,7 +537,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:30431
+#: crates/core/src/commands.rs:30447
 msgid "Dependent"
 msgstr "Beroende"
 
@@ -564,7 +564,7 @@ msgid "Desk"
 msgstr "Skrivbord"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:30023
+#: crates/core/src/commands.rs:30039
 msgid "Detail"
 msgstr ""
 
@@ -601,7 +601,7 @@ msgstr "Elcentral"
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/commands.rs:24797
+#: crates/core/src/commands.rs:24813
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 msgid "Door"
@@ -639,7 +639,7 @@ msgstr "Dubbelslag"
 msgid "Down Conductor"
 msgstr ""
 
-#: crates/core/src/commands.rs:30094
+#: crates/core/src/commands.rs:30110
 msgid "Drafting"
 msgstr ""
 
@@ -687,9 +687,9 @@ msgstr "Elbelysning"
 msgid "Electrical Power"
 msgstr "Elkraft"
 
-#: crates/core/src/commands.rs:29733
-#: crates/core/src/commands.rs:29764
-#: crates/core/src/commands.rs:38624
+#: crates/core/src/commands.rs:29749
+#: crates/core/src/commands.rs:29780
+#: crates/core/src/commands.rs:38652
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Fasad"
@@ -852,14 +852,14 @@ msgstr "Glas"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:24661
-#: crates/core/src/commands.rs:24686
-#: crates/core/src/commands.rs:24689
+#: crates/core/src/commands.rs:24677
+#: crates/core/src/commands.rs:24702
+#: crates/core/src/commands.rs:24705
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:24798
+#: crates/core/src/commands.rs:24814
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1144,8 +1144,8 @@ msgstr "Längd"
 msgid "Letters"
 msgstr ""
 
-#: crates/core/src/commands/osm_plans.rs:194
-#: crates/core/src/commands/osm_plans.rs:439
+#: crates/core/src/commands/osm_plans.rs:232
+#: crates/core/src/commands/osm_plans.rs:483
 #: crates/core/src/commands.rs:16279
 #: crates/core/src/model.rs:10298
 #: crates/core/src/takeoff.rs:314
@@ -1289,7 +1289,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:8932
-#: crates/core/src/commands.rs:35795
+#: crates/core/src/commands.rs:35811
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5572
 #: crates/core/src/model.rs:12862
@@ -1880,8 +1880,8 @@ msgstr ""
 msgid "Roof: Gutter"
 msgstr ""
 
-#: crates/core/src/commands/osm_plans.rs:213
-#: crates/core/src/commands.rs:22443
+#: crates/core/src/commands/osm_plans.rs:251
+#: crates/core/src/commands.rs:22459
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/tag_types.rs:908
 msgid "Room"
@@ -2007,8 +2007,8 @@ msgstr "Avjämningsmassa"
 msgid "Seat Height"
 msgstr "Sitthöjd"
 
-#: crates/core/src/commands.rs:29617
-#: crates/core/src/commands.rs:38623
+#: crates/core/src/commands.rs:29633
+#: crates/core/src/commands.rs:38651
 #: crates/core/src/schedule.rs:1928
 #: crates/core/src/schedule.rs:1956
 msgid "Section"
@@ -2232,7 +2232,7 @@ msgstr ""
 msgid "Stair Schedule"
 msgstr ""
 
-#: crates/core/src/commands/osm_plans.rs:210
+#: crates/core/src/commands/osm_plans.rs:248
 msgid "Stairs"
 msgstr "Trappa"
 
@@ -2453,7 +2453,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:31056
+#: crates/core/src/commands.rs:31072
 msgid "Unnamed"
 msgstr "Namnlös"
 
@@ -2659,7 +2659,7 @@ msgstr "Bredd"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:24797
+#: crates/core/src/commands.rs:24813
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 msgid "Window"
