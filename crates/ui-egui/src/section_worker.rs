@@ -26,6 +26,20 @@ pub(super) struct Device {
     pub loss: crate::gpu::DeviceLoss,
 }
 
+/// How many pixels a point a picture `width` by `height` points is drawn at on a screen of `ppp`: the screen's own, or as many
+/// as keep its longer side within the largest picture. One for both ways and for the scale: cut short on one side alone, the
+/// picture would be stretched over the view, off the lines drawn over it.
+pub(crate) fn density(ppp: f64, width: f64, height: f64) -> f64 {
+    ppp.min(f64::from(MAX_SIDE) / width.max(height).max(1.0))
+}
+
+/// The picture of `view`, which is in points, on a screen of `ppp` pixels a point.
+pub(super) fn pixels(view: View, ppp: f64) -> View {
+    let k = density(ppp, f64::from(view.width), f64::from(view.height));
+    let side = |v: u32| ((f64::from(v) * k).round().max(1.0) as u32).min(MAX_SIDE);
+    View { scale: view.scale * k, width: side(view.width), height: side(view.height), ..view }
+}
+
 impl Request {
     pub fn same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.model, &other.model)
@@ -225,8 +239,7 @@ impl Renderer {
         if cancelled() {
             return None;
         }
-        let side = |v: u32| ((f64::from(v) * request.ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let pixels = View { scale: view.scale * request.ppp, width: side(view.width), height: side(view.height), ..view };
+        let pixels = pixels(view, request.ppp);
         let rebuilt = !self.base.as_ref().is_some_and(|(id, old, p, ..)| *id == request.id && *old == view && *p == pixels);
         if rebuilt {
             self.base = None;
@@ -303,6 +316,7 @@ impl Renderer {
 mod tests {
     use super::*;
     use bimcraft_core::engine::Session;
+    use bimcraft_core::geom::P2;
     use serde_json::json;
 
     fn request() -> Request {
@@ -323,6 +337,25 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
         .unwrap();
         let id = s.execute("section", &json!({"start": [-1000,-1000], "end": [9000,-1000]})).unwrap()["id"].as_u64().unwrap();
         Request { model: s.model, id, view: None, size: [400, 300], fit_height: 280, ppp: 1.0, tints: Vec::new(), card: None }
+    }
+
+    #[test]
+    fn a_view_wider_than_the_largest_picture_keeps_its_picture_under_its_lines() {
+        // 5112 x 1934 pixels at two a point, as wide a drawing area as an ultrawide screen gives.
+        for (width, height) in [(2556, 967), (967, 2556), (1000, 700)] {
+            let mut r = request();
+            (r.size, r.fit_height, r.ppp) = ([width, height], height - 20, 2.0);
+            let frame = Renderer::default().render_while(r, &|| false).unwrap();
+            let (view, pixels) = (frame.view, frame.pixels);
+            assert!(pixels.width.max(pixels.height) <= MAX_SIDE);
+            // Any point of the section is as far across the picture as it is across the view the picture fills.
+            for at in [P2(0.0, 0.0), P2(1000.0, 3000.0), P2(9000.0, 500.0)] {
+                let (on, off) = (view.px(at), pixels.px(at));
+                let across = |v: f32, of: u32, by: u32| f64::from(v) / f64::from(of) * f64::from(by);
+                let (x, y) = (across(off.0, pixels.width, view.width), across(off.1, pixels.height, view.height));
+                assert!((x - f64::from(on.0)).abs() < 0.5 && (y - f64::from(on.1)).abs() < 0.5, "{at:?}: {on:?}, not {x}, {y}");
+            }
+        }
     }
 
     fn assert_fresh(frame: &Frame) {

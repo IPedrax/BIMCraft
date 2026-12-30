@@ -2228,7 +2228,7 @@ msgstr "Ausgerichtete Bemaßung (DI): parallele Wandflächen, Wandenden, Türen,
 msgid "Aligned Dimension in 3D"
 msgstr "Ausgerichtete Bemaßung in 3D"
 
-#: crates/ui-egui/src/orbit.rs:2624
+#: crates/ui-egui/src/orbit.rs:2639
 msgid "Aligned dimension: {}"
 msgstr "Ausgerichtete Bemaßung: {}"
 
@@ -2277,7 +2277,7 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3933
+#: crates/ui-egui/src/orbit.rs:3948
 msgid "Aligned to wall"
 msgstr ""
 
@@ -2887,7 +2887,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "Beschriftungsstift {}"
 
-#: crates/ui-egui/src/orbit.rs:2578
+#: crates/ui-egui/src/orbit.rs:2593
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -3263,7 +3263,7 @@ msgstr ""
 msgid "Area on the slope"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1153
+#: crates/ui-egui/src/orbit.rs:1156
 msgid "Area {}"
 msgstr ""
 
@@ -4819,7 +4819,7 @@ msgid "Building"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3896
-#: crates/ui-egui/src/orbit.rs:2896
+#: crates/ui-egui/src/orbit.rs:2911
 msgid "Building 3D view…"
 msgstr ""
 
@@ -9261,7 +9261,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3900
-#: crates/ui-egui/src/orbit.rs:2900
+#: crates/ui-egui/src/orbit.rs:2915
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
@@ -11042,7 +11042,7 @@ msgstr "Detaillinie (DL): jeder Klick erzeugt eine Linie ab der vorigen, im Lini
 msgid "Detail elements only ({})"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2584
+#: crates/ui-egui/src/orbit.rs:2599
 msgid "Detail items go in a plan, a section, an elevation or a callout: open one from the Project Browser."
 msgstr ""
 
@@ -17127,7 +17127,7 @@ msgid "Home"
 msgstr "Start"
 
 #: crates/ui-egui/src/footer.rs:409
-#: crates/ui-egui/src/orbit.rs:4639
+#: crates/ui-egui/src/orbit.rs:4654
 msgid "Home View"
 msgstr "Startansicht"
 
@@ -20686,7 +20686,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:4170
-#: crates/ui-egui/src/orbit.rs:3290
+#: crates/ui-egui/src/orbit.rs:3305
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
@@ -23433,7 +23433,7 @@ msgstr ""
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1155
+#: crates/ui-egui/src/orbit.rs:1158
 msgid "No area: its points aren't in one plane"
 msgstr ""
 
@@ -25786,11 +25786,11 @@ msgstr "Streichen (PT): Material samt Textur auf die in der 3D-Ansicht angeklick
 msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view, a section or an elevation"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2511
+#: crates/ui-egui/src/orbit.rs:2526
 msgid "Painted with {}."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2514
+#: crates/ui-egui/src/orbit.rs:2529
 msgid "Painted with {}. It has no surface pattern, which is all this view shows of a material: a 3D view shows its color."
 msgstr ""
 
@@ -26560,11 +26560,11 @@ msgstr "Einen Kreis oder einen Bogen wählen, dann an die Stelle der Bemaßung k
 msgid "Pick a colour"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2629
+#: crates/ui-egui/src/orbit.rs:2644
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Eine Ecke, eine Kante oder eine Fläche des Modells zum Bemaßen wählen."
 
-#: crates/ui-egui/src/orbit.rs:4356
+#: crates/ui-egui/src/orbit.rs:4371
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -26573,7 +26573,7 @@ msgid "Pick a curved wall or an arc."
 msgstr "Eine gekrümmte Wand oder einen Bogen wählen."
 
 #: crates/ui-egui/src/orbit/by_camera.rs:212
-#: crates/ui-egui/src/orbit.rs:4283
+#: crates/ui-egui/src/orbit.rs:4298
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Fläche einer Wand, eines Bodens, einer Decke oder eines Dachs wählen, um es darauf zu platzieren."
 
@@ -27324,12 +27324,12 @@ msgid "Place Centre"
 msgstr "Mittelpunkt platzieren"
 
 #: crates/ui-egui/src/lib.rs:3802
-#: crates/ui-egui/src/orbit.rs:2647
+#: crates/ui-egui/src/orbit.rs:2662
 msgid "Place Column"
 msgstr "Stütze platzieren"
 
 #: crates/ui-egui/src/lib.rs:3806
-#: crates/ui-egui/src/orbit.rs:2649
+#: crates/ui-egui/src/orbit.rs:2664
 msgid "Place Component"
 msgstr "Bauteil platzieren"
 
@@ -27564,7 +27564,7 @@ msgid "Place Voice Outlet"
 msgstr "Sprachauslass platzieren"
 
 #: crates/ui-egui/src/lib.rs:3745
-#: crates/ui-egui/src/orbit.rs:2646
+#: crates/ui-egui/src/orbit.rs:2661
 msgid "Place Wall"
 msgstr "Wand platzieren"
 
@@ -37608,7 +37608,7 @@ msgstr ""
 msgid "The page, the colours and the format's own settings"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2509
+#: crates/ui-egui/src/orbit.rs:2524
 msgid "The paint is off that face."
 msgstr ""
 
@@ -38168,7 +38168,7 @@ msgstr ""
 msgid "The section box is a 3D view's: open one first."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2495
+#: crates/ui-egui/src/orbit.rs:2510
 msgid "The section cuts it there, and a cut has no face to paint: click a face it shows beyond the line."
 msgstr ""
 
@@ -38468,7 +38468,7 @@ msgstr "Die Ansicht blickt genau an der Skizzenebene entlang: drehen, um darauf 
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2611
+#: crates/ui-egui/src/orbit.rs:2626
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Die Ansicht blickt entlang der Bemaßung: drehen, um ihre Linie zu platzieren."
 
@@ -39865,7 +39865,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "Ausgewählte Elemente gesamt: {}"
 
-#: crates/ui-egui/src/orbit.rs:1146
+#: crates/ui-egui/src/orbit.rs:1149
 #: crates/ui-egui/src/properties.rs:7533
 msgid "Total {}"
 msgstr ""
@@ -42007,7 +42007,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3932
+#: crates/ui-egui/src/orbit.rs:3947
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -43396,7 +43396,7 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:5588
 #: crates/ui-egui/src/editor/document.rs:2427
 #: crates/ui-egui/src/footer.rs:418
-#: crates/ui-egui/src/orbit.rs:4642
+#: crates/ui-egui/src/orbit.rs:4657
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -43885,7 +43885,7 @@ msgid "circle"
 msgstr "Kreis"
 
 #: crates/ui-egui/src/clipboard.rs:622
-#: crates/ui-egui/src/section.rs:1216
+#: crates/ui-egui/src/section.rs:1215
 msgid "click a level line"
 msgstr ""
 
@@ -43905,11 +43905,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4468
+#: crates/ui-egui/src/orbit.rs:4483
 msgid "click on the floor's top"
 msgstr "auf die Oberseite des Bodens klicken"
 
-#: crates/ui-egui/src/orbit.rs:4328
+#: crates/ui-egui/src/orbit.rs:4343
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -44816,7 +44816,7 @@ msgstr "es gibt noch keine Detailgruppe: Detaillinien auswählen und Gruppe erst
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:2478
+#: crates/ui-egui/src/orbit.rs:2493
 msgid "there's no face to paint there"
 msgstr "dort gibt es keine Fläche zum Anstreichen"
 
@@ -45866,7 +45866,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:11176
 #: crates/ui-egui/src/orbit/gutters.rs:161
-#: crates/ui-egui/src/orbit.rs:4004
+#: crates/ui-egui/src/orbit.rs:4019
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} von {} {}"
@@ -46593,11 +46593,11 @@ msgstr ""
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2661
+#: crates/ui-egui/src/orbit.rs:2676
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level) or on a toposolid: point at one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2656
+#: crates/ui-egui/src/orbit.rs:2671
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: in der 3D-Ansicht liegen die Punkte des Elements auf einer waagerechten Fläche (der Oberseite eines Bodens, einer Stütze, eines Flachdachs oder eines Geschosses): auf eine zeigen"
 
