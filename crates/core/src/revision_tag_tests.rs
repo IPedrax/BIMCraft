@@ -169,6 +169,50 @@ fn a_family_draws_any_kinds_tags_and_reads_its_fields() {
 }
 
 #[test]
+fn a_line_a_tags_family_draws_shows_where_a_view_zoomed_in_far_from_its_head_looks_at_it() {
+    use crate::render::{self, Drawing, Prim, View};
+    let mut s = Session::new();
+    let level = s.model.view_named("Level 1").expect("a level");
+    run(&mut s, "scale", json!({"view": level, "scale": 48}));
+    let b = run(&mut s, "beam", json!({"points": [[0, 0], [9600, 0]], "level": level, "offset": 300, "justify": "bottom"}));
+    let beam = id_of(b["ids"].get(0).unwrap_or(&b["id"]));
+    // A span line as long as the beam: 200 mm on paper about the beam's middle, 9.6 m at 1 : 48.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Span", "category": "annotation", "types": {"Standard": {}}, "parameters": [
+        {"name": "Mark", "kind": "text", "instance": true, "value": ""}],
+        "symbols": [{"line": [[-100, 0], [100, 0]]}, {"text": {"at": [0, 5], "height": 2.5, "value": "{Mark}"}}]}),
+    );
+    run(&mut s, "tag_type", json!({"name": "Span", "of": "beam", "family": "Span"}));
+    let t = id_of(&run(&mut s, "tag", json!({"ids": [beam], "type": "Span"}))["ids"][0]);
+    let (_, head) = s.model.tag_head(&tag(&s, t)).expect("a head");
+    // Beside it, one that draws its words alone.
+    let b = run(&mut s, "beam", json!({"points": [[0, 6000], [9600, 6000]], "level": level, "offset": 300, "justify": "bottom"}));
+    let beside = id_of(b["ids"].get(0).unwrap_or(&b["id"]));
+    let words = id_of(&run(&mut s, "tag", json!({"ids": [beside], "type": null}))["ids"][0]);
+    // Its line's right end in the model, and how long it is.
+    let line = |d: &Drawing| {
+        let xs = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(t)).filter_map(|(p, _)| match p {
+            Prim::Line { pts, .. } if pts.len() == 2 => Some([d.view.mm(pts[0]).0, d.view.mm(pts[1]).0]),
+            _ => None,
+        });
+        xs.max_by(|a, b| (a[1] - a[0]).abs().total_cmp(&(b[1] - b[0]).abs())).map(|[a, b]| (a.max(b), (b - a).abs()))
+    };
+    // From the whole beam to a few centimetres about the line's end, 4.8 m from the tag's own point.
+    for zoom in [0.1, 1.0, 5.0, 20.0] {
+        let view = View { angle: 0.0, scale: zoom, cx: head.0 + 4800.0, cy: head.1, width: 1000, height: 800 };
+        let d = render::draw_near(&s.model, level, view);
+        let (end, long) = line(&d).unwrap_or_else(|| panic!("no line at {zoom} px to the mm"));
+        assert_eq!(d.owners.contains(&Some(words)), zoom < 1.0, "the words beside, at {zoom} px to the mm");
+        assert!((end - head.0 - 4800.0).abs() < 1.0 && (long - 9600.0).abs() < 1.0, "to {end}, {long} long at {zoom} px to the mm");
+    }
+    // A tag no sheet that size would hold beside it is left out still.
+    let far = View { angle: 0.0, scale: 20.0, cx: head.0 + 50_000.0, cy: head.1, width: 1000, height: 800 };
+    assert!(line(&render::draw_near(&s.model, level, far)).is_none());
+}
+
+#[test]
 fn a_duplicated_view_has_its_clouds_tags_on_its_own_clouds() {
     let mut s = Session::new();
     let (c, _) = cloud(&mut s, "Level 1");
