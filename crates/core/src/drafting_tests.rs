@@ -118,6 +118,55 @@ fn a_reference_callout_opens_a_drafting_view() {
 }
 
 #[test]
+fn insert_takes_the_selected_drafting_views_own_drawing_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("details.bimc");
+    let mut bank = Session::new();
+    let view = id_of(&run(&mut bank, "drafting_view", json!({"name": "Edge"})));
+    let line = id_of(&run(&mut bank, "detail_line", json!({"view": view, "start": [0, 0], "end": [400, 0]})));
+    let note = id_of(&run(&mut bank, "text", json!({"view": view, "at": [0, 100], "text": "Edge flashing"})));
+    let refs = json!([{"id": line, "point": "start"}, {"id": line, "point": "end"}]);
+    let params = json!({"view": view, "kind": "linear", "orient": "horizontal", "at": [200, -100], "refs": refs});
+    let dim = id_of(&run(&mut bank, "dimension", params));
+    let other = id_of(&run(&mut bank, "drafting_view", json!({"name": "Base"})));
+    run(&mut bank, "text", json!({"view": other, "at": [0, 0], "text": "Not part of Edge"}));
+    let sheet = id_of(&run(&mut bank, "sheet", json!({"number": "A101"})));
+    run(&mut bank, "place", json!({"sheet": sheet, "view": view}));
+    run(&mut bank, "save", json!({"path": path}));
+
+    let mut s = Session::new();
+    let first = run(&mut s, "insert", json!({"path": path, "ids": [view]}));
+    let again = run(&mut s, "insert", json!({"path": path, "ids": [view, line], "with_contents": true}));
+    for result in [&first, &again] {
+        let ids = &result["ids"];
+        assert_eq!(ids.as_object().unwrap().len(), 4, "{result}");
+        let here = |id: Id| ids[id.to_string()].as_u64().unwrap();
+        for child in [line, note, dim] {
+            let e = s.model.elements.get(here(child)).unwrap();
+            assert_eq!(s.model.annotation_plan(e), Some(s.model.guid(here(view))));
+        }
+        let Some(Element::Dimension(d)) = s.model.elements.get(here(dim)) else { panic!() };
+        assert_eq!(d.refs.len(), 2);
+        assert!(d.refs.iter().all(|r| r.id == s.model.guid(here(line))));
+    }
+    assert_eq!(again["copies"].as_array().unwrap().len(), 4);
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.contains_key(bank.model.guid(note)));
+    assert!(!s.model.elements.contains_key(again["ids"][view.to_string()].as_u64().unwrap()));
+    run(&mut s, "undo", json!({}));
+    assert!(!s.model.elements.contains_key(bank.model.guid(view)));
+
+    // Following one annotation's reference to its owner must never select the rest of the drawing.
+    let single = run(&mut s, "insert", json!({"path": path, "ids": [note]}));
+    assert_eq!(single["ids"].as_object().unwrap().len(), 2);
+    assert!(single["ids"][view.to_string()].is_number());
+    run(&mut s, "undo", json!({}));
+    let empty = run(&mut s, "insert", json!({"path": path, "ids": [view], "with_contents": false}));
+    assert_eq!(empty["ids"].as_object().unwrap().len(), 1);
+    err(&mut s, "insert", json!({"path": path, "ids": [view], "with_contents": "yes"}));
+}
+
+#[test]
 fn its_duplicate_brings_its_annotation() {
     let mut s = Session::new();
     let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
