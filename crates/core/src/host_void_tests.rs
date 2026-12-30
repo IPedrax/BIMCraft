@@ -3,6 +3,8 @@
 //! plane passes through it, and as the body of the IFC opening, in place of the rectangle of its width and height. A family
 //! with no such void still cuts the rectangle.
 
+mod daylight_extents;
+pub(crate) mod daylight_fixtures;
 mod offset_origin;
 
 use serde_json::{Value, json};
