@@ -68,9 +68,9 @@ mod tests {
         let before = save(&mut s, "before.json");
         let omitted = export(&mut s, dir, "omitted", "pdf", "A101", None, false);
         // FNV-1a of the same command on the version before this feature: without the option the file is byte for byte the same.
-        // A change meant to alter how a sheet is written changes it.
+        // A change meant to alter how a sheet is written changes it: last, the links of the section's mark on the plan.
         let hash = omitted.iter().fold(0xcbf29ce484222325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3));
-        assert_eq!(hash, 0x06a0_cbb6_35a7_5df7);
+        assert_eq!(hash, 0x2b11_22d1_0592_b009);
         assert!(omitted == export(&mut s, dir, "off", "pdf", "A101", Some(false), false));
         let on = export(&mut s, dir, "on", "pdf", "A101", Some(true), false);
         let legacy = stroke_widths_mm(omitted);
