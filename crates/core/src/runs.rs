@@ -875,6 +875,7 @@ mod tests {
             join: true,
             system: String::new(),
             params: Default::default(),
+            compositions: Vec::new(),
         }
     }
 

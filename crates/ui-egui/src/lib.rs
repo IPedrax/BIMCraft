@@ -160,12 +160,18 @@ mod roof_edges;
 mod route_draw;
 mod routing;
 mod scale;
+mod schedfields;
 mod schedgrid;
+mod schedpaper;
+mod schedscope;
+mod schedstyle;
+mod schedwindow;
 mod scope_box;
 mod script;
 mod scrolling;
 mod section;
 mod section_box;
+mod section_reference;
 mod section_worker;
 mod sectiontypes;
 mod select_title_block;
@@ -223,7 +229,9 @@ use bimcraft_core::dims::Placing as DimMode;
 use bimcraft_core::engine::{self, Session};
 use bimcraft_core::files;
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{CEILING_HEIGHT, DimKind, Element, Id, Justify, LeaderKind, Location, Model, Reference, RoomArea, STAIR_WIDTH};
+use bimcraft_core::model::{
+    CEILING_HEIGHT, DimKind, Element, Id, Justify, LeaderKind, Location, MemberSide, Model, Reference, RoomArea, STAIR_WIDTH,
+};
 use bimcraft_core::snap::{Kind as Snap, Snaps};
 use bimcraft_core::units::Units;
 use bimcraft_core::{element_json, render, schedule, stairs};
@@ -1191,6 +1199,8 @@ pub struct BimApp {
     light_canvas: bool,
     /// Sheets drawn dark where the canvas is dark: on screen only (`style::sheets_dark`).
     dark_sheets: bool,
+    /// Edit Railing's cut across shown in Detail, its plain stretch left out: kept in the settings.
+    railing_section_detail: bool,
     tab: Tab,
     /// Where the ribbon goes back to when the contextual tab goes.
     back: Tab,
@@ -1390,6 +1400,8 @@ pub struct BimApp {
     pub(crate) note_after: Option<Id>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
+    /// Instance Ceiling Composition, while it's open.
+    ceiling_composition_dialog: Option<properties::CeilingCompositionDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     /// Viewport Type Properties, while it's open.
@@ -1466,6 +1478,10 @@ pub struct BimApp {
     framing_member: Option<(Id, String)>,
     /// The framing member a Tab would go to next, under the cursor.
     framing_aim: Option<(Id, String)>,
+    /// The column or beam side whose finish is being set in its composition dialog, and the
+    /// phase it is set from: that face is lit and named in the view while the dialog stands,
+    /// so which face is which is seen, not remembered.
+    member_face_lit: Option<(Id, MemberSide, String)>,
     /// The stretch of a grid line Add/Remove Segments would take off or put back.
     curtain_segment_hover: Option<(Id, bimcraft_core::curtain::Address)>,
     /// The layout of the curtain wall a frame works with, kept while the model is the same.
@@ -1708,6 +1724,8 @@ pub struct BimApp {
     schedule_text: Option<schedgrid::exchange::TextFile>,
     schedule_review: Option<schedgrid::exchange::Review>,
     schedule_dialogs: schedgrid::checks::Dialogs,
+    /// When a schedule's contextual tab came up, and whether the user left it.
+    schedule_tab: schedgrid::ribbon::TabState,
     /// The unplaced room the Room tool's next click places; none, a new one.
     room_to_place: Option<Id>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
@@ -3032,6 +3050,7 @@ impl BimApp {
             theme_wanted: None,
             light_canvas: false,
             dark_sheets: false,
+            railing_section_detail: false,
             tab: Tab::Architecture,
             back: Tab::Architecture,
             types: BTreeMap::new(),
@@ -3147,6 +3166,7 @@ impl BimApp {
             note_model: None,
             note_after: None,
             table_edit: None,
+            ceiling_composition_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
             text_types_dialog: None,
@@ -3186,6 +3206,7 @@ impl BimApp {
             curtain_aim: None,
             framing_member: None,
             framing_aim: None,
+            member_face_lit: None,
             curtain_segment_hover: None,
             curtain_laid: Default::default(),
             curtain_seen: None,
@@ -3332,6 +3353,7 @@ impl BimApp {
             schedule_text: None,
             schedule_review: None,
             schedule_dialogs: Default::default(),
+            schedule_tab: Default::default(),
             room_to_place: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
@@ -3830,6 +3852,10 @@ impl BimApp {
         let place = self.place_title(&self.tool);
         if let Some(what) = place {
             return Some(format!("{} | {}", t("Modify"), t(what)));
+        }
+        // Over a schedule it is the schedule's, whatever its rows pick.
+        if self.schedule_context() {
+            return Some(t(schedgrid::ribbon::TAB).to_string());
         }
         if self.sweep_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Wall Sweeps")));
@@ -4559,6 +4585,7 @@ impl BimApp {
         }
         // A split without a window on an edge, or fewer than two views, is the tabbed view again.
         self.settle_arrange();
+        self.follow_schedule_tab();
         if self.tab == Tab::Context && self.context_tab().is_none() {
             self.tab = self.back;
         }
@@ -6808,7 +6835,8 @@ impl BimApp {
 
     /// The first section (or elevation) in id order in a tab: whether there is one.
     pub(crate) fn open_first_section(&mut self, elevation: bool) -> bool {
-        let found = self.session.model.rare(if elevation { "elevation" } else { "section" }).first().copied();
+        let m = &self.session.model;
+        let found = m.rare(if elevation { "elevation" } else { "section" }).into_iter().find(|id| m.section(*id).is_some());
         found.inspect(|id| self.open_sheet(Sheet::Section(*id))).is_some()
     }
 
@@ -6970,7 +6998,8 @@ impl BimApp {
             own.chain(m.plan_views(id).into_iter().map(|(v, pv)| (json!(v), tf("Floor Plan: {}", &[&pv.name]), pv.name.as_str())))
         });
         let cuts = m.elements.iter().filter_map(|(id, e)| match e {
-            Element::Section(v) => Some((json!(id), tf("Section: {}", &[&v.name]), v.name.as_str())),
+            // A reference section is a mark, and no view to place.
+            Element::Section(v) if v.target.is_none() => Some((json!(id), tf("Section: {}", &[&v.name]), v.name.as_str())),
             Element::Elevation(v) => Some((json!(id), tf("Elevation: {}", &[&v.name]), v.name.as_str())),
             _ => None,
         });
@@ -7334,6 +7363,7 @@ impl BimApp {
         crate::shortcuts::publish(&fresh.shortcuts);
         (fresh.light_canvas, fresh.scheme, fresh.accent) = (self.light_canvas, self.scheme, self.accent);
         fresh.dark_sheets = self.dark_sheets;
+        fresh.railing_section_detail = self.railing_section_detail;
         (fresh.panel_colour, fresh.canvas_colour, fresh.text_colour) = (self.panel_colour, self.canvas_colour, self.text_colour);
         fresh.styled = self.styled;
         fresh.theme_wanted = self.theme_wanted.take();
@@ -8104,7 +8134,7 @@ impl BimApp {
     /// The panels of `tab`: on the ribbon side by side, in the Tools palette as rows.
     fn tab_content(&mut self, ui: &mut Ui, tab: Tab) {
         // The panels' keys: `tab:<tab>/<panel>`, a plugin's `tab:plugin:<name>/<panel>`, a contextual tab's `tab:Modify/…`.
-        let name = self.tab_name(tab);
+        let name = self.panels_name(tab);
         ribbon::set_tab(&name);
         ribbon::begin_tab();
         // A drafting view shows no model: the tabs that build one have nothing to draw in, and are greyed as North Arrow is
@@ -8139,6 +8169,14 @@ impl BimApp {
         }
     }
 
+    /// The name `tab`'s panels' keys carry now: its own ([`Self::tab_name`]), or a schedule's tab's, whose panels are others.
+    fn panels_name(&self, tab: Tab) -> String {
+        if matches!(tab, Tab::Modify | Tab::Context) && self.schedule_context() {
+            return schedgrid::ribbon::KEY.to_string();
+        }
+        self.tab_name(tab)
+    }
+
     /// The name a tab's panels' keys carry: its English name, `plugin:<name>` for a plugin's tab, `Modify` for the contextual
     /// tab, which the same panels draw.
     fn tab_name(&self, tab: Tab) -> String {
@@ -8164,6 +8202,9 @@ impl BimApp {
             for panel in panels {
                 add_panel(&mut groups, &mut seen, &name, panel);
             }
+        }
+        for panel in schedgrid::ribbon::panel_titles() {
+            add_panel(&mut groups, &mut seen, schedgrid::ribbon::KEY, panel);
         }
         for tab in &self.plugin_tabs {
             // The manifest's name, never translated: a key reads the same in every language.
@@ -8195,7 +8236,7 @@ impl BimApp {
     pub(crate) fn tool_column(&mut self, ui: &mut Ui) {
         let open = if self.tab == Tab::Context { self.back } else { self.tab };
         // The Select panel belongs to the open tab: its key, and the tab's panels' keys, follow it.
-        ribbon::set_tab(&self.tab_name(open));
+        ribbon::set_tab(&self.panels_name(open));
         // The rail and the rows side by side, each in a rect of its own: what is wider than the rows' is cut, never widens the column.
         let all = ui.available_rect_before_wrap();
         // In Edit Tools each tab has its box beside it.
@@ -8235,7 +8276,7 @@ impl BimApp {
                 if let Some(name) = &context {
                     ui.add_space(8.0);
                     ui.label(RichText::new(name).color(pal().context).strong());
-                    ribbon::set_tab("Modify");
+                    ribbon::set_tab(&self.panels_name(Tab::Context));
                     ribbon::rows(ui, |ui| self.modify_tab(ui));
                 }
                 // The Modify tab is what the contextual rows already are.
@@ -9742,6 +9783,28 @@ impl BimApp {
         !self.selection.is_empty() && self.selection.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Image(_))))
     }
 
+    /// Properties and Type Properties, of what is selected or on screen.
+    fn properties_panel(&mut self, ui: &mut Ui) {
+        panel(ui, "Properties", |ui| {
+            let shown = self.docking.shown(dock::Palette::Properties);
+            if big_button(ui, Icon::Properties, "Properties", shown, "Properties (PP): show or hide the palette").clicked() {
+                self.toggle_properties();
+            }
+            // Over a table the palette's Edit Type says it of the row picked; here it would nearly always be grey.
+            if self.table_on_screen() && self.tool == Tool::Modify {
+                return;
+            }
+            let typed = self.can_edit_type();
+            if ui
+                .add_enabled_ui(typed, |ui| big_button(ui, Icon::TypeProperties, "Type Properties", false, "Edit the type"))
+                .inner
+                .clicked()
+            {
+                self.edit_type();
+            }
+        });
+    }
+
     fn modify_tab(&mut self, ui: &mut Ui) {
         self.select_panel(ui);
         if self.sketch.is_some() {
@@ -9761,6 +9824,11 @@ impl BimApp {
             }
             return;
         }
+        // Over a table nothing is drawn, moved or trimmed: a schedule's tab has what is done to schedules.
+        if self.tool == Tool::Modify && self.table_on_screen() {
+            self.schedule_tab_panels(ui);
+            return;
+        }
         self.sketch_starters(ui);
         // Down the Tools palette, and in a list, the tool's own choices come first: at the end they would be out of sight.
         if ribbon::listing() {
@@ -9768,9 +9836,10 @@ impl BimApp {
         }
         if self.rehost_selected() {
             panel(ui, msg!("Host"), |ui| {
-                let tip = msg!(
+                let opening = msg!(
                     "Pick New Host: move this opening to another straight wall on the same level and base, keeping its sill and interior/exterior orientation. In plans only; no grouped or curtain hosts."
                 );
+                let tip = if self.rehost_component_selected() { msg!("Pick New Host") } else { opening };
                 if ui
                     .add_enabled_ui(self.rehost_available(), |ui| {
                         big_button(ui, Icon::Wall, "Pick New Host", self.tool == Tool::PickNewHost, tip)
@@ -9782,21 +9851,7 @@ impl BimApp {
                 }
             });
         }
-        panel(ui, "Properties", |ui| {
-            let shown = self.docking.shown(dock::Palette::Properties);
-            if big_button(ui, Icon::Properties, "Properties", shown, "Properties (PP): show or hide the palette").clicked() {
-                self.toggle_properties();
-            }
-            let typed = self.can_edit_type();
-            if ui
-                .add_enabled_ui(typed, |ui| big_button(ui, Icon::TypeProperties, "Type Properties", false, "Edit the type"))
-                .inner
-                .clicked()
-            {
-                self.edit_type();
-            }
-        });
-        self.schedule_panel(ui);
+        self.properties_panel(ui);
         self.clipboard_panel(ui);
         // Create Group, and with a group or a member selected, Revit's Group panel.
         self.group_panels(ui);
@@ -10963,6 +11018,7 @@ impl BimApp {
                         .labelled_by(l.id);
                     }
                 }
+                Tool::Section(_) => self.section_options(ui),
                 Tool::DetailView(_) => {
                     ui.checkbox(&mut self.drawing.detail_reference, t("Reference a drafting view"));
                     if self.drawing.detail_reference {
@@ -11654,6 +11710,7 @@ impl BimApp {
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
             Tool::JoinRoofs => msg!("Click the roof this one runs into. Esc cancels."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
+            Tool::PickNewHost if self.rehosting_component() => rehost::PICK_A_FACE,
             Tool::PickNewHost => msg!("Pick another straight wall on the same level and base. Click to place; Esc cancels."),
             Tool::Door if !self.picked_flips(true).hand => {
                 msg!("Click a wall to place the door; the pointer's side of the wall sets which side it opens to.")

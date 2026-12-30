@@ -103,7 +103,7 @@ impl BimApp {
         let selected: HashSet<Id> = self.selection.iter().copied().collect();
         let marks = checks::Marks::default();
         let shown = Shown { m: &model, sc: &sc, table, fields: &[], of: &[], rows: &rows, selected: &selected, open: false, marks: &marks };
-        let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: false };
+        let reads = Reads { m: &model, sc: &sc, count: table.ids.iter().map(Vec::len).sum(), show_units: self.show_units, cased: false };
         let key = self.tab_sheet();
         let mut view = self.schedule_views.remove(&key).unwrap_or_default();
         view.catch_up(&shown);

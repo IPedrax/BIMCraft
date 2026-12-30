@@ -9,11 +9,11 @@
 //! up the wall, as Revit's does; an edited profile's too, each stretch between its edges' planes.
 
 use super::{
-    Axis, Bound, Hole, Index, Plane, arms, boundaries_at, bounds, cap_heights, cap_with, faces_at_in_phase, hole_in_phase, lean,
-    openings_of, profile,
+    Axis, Bound, Index, OpeningCuts, Plane, arms, boundaries_at, bounds, cap_heights, cap_with, faces_at_in_phase, lean, prism_stations,
+    profile,
 };
 use crate::geom::{self, P2};
-use crate::model::{Element, Id, Model};
+use crate::model::{Id, Model};
 
 /// A point in space, mm.
 type P3 = [f64; 3];
@@ -51,62 +51,43 @@ pub(crate) fn pieces(m: &Model, id: Id, openings: bool, index: Option<&Index>) -
 
 /// [`pieces`], the wall as the composition in force in `phase` has it (`None`: the last phase).
 pub(crate) fn pieces_in_phase(m: &Model, id: Id, openings: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
-    pieces_holed(m, id, openings, true, index, &[], phase)
+    let cuts = if openings { OpeningCuts::ExceptVoids } else { OpeningCuts::None };
+    pieces_holed(m, id, cuts, index, &[], phase)
 }
 
 /// [`pieces`] with its openings, cut across at `between` too ([`super::between_voids`]), in `phase` (`None`: the last phase).
 pub(crate) fn pieces_apart_in_phase(m: &Model, id: Id, index: Option<&Index>, between: &[f64], phase: Option<&str>) -> Vec<Piece> {
-    pieces_holed(m, id, true, true, index, between, phase)
+    pieces_holed(m, id, OpeningCuts::ExceptVoids, index, between, phase)
 }
 
 /// [`pieces`] with every opening its rectangle, voids or none: what stands where cutting by the voids fails, in `phase` (`None`: the last phase).
 pub(crate) fn pieces_rect_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
-    pieces_holed(m, id, true, false, index, &[], phase)
+    pieces_holed(m, id, OpeningCuts::Rectangles, index, &[], phase)
 }
 
-fn pieces_holed(
-    m: &Model,
-    id: Id,
-    openings: bool,
-    voided: bool,
-    index: Option<&Index>,
-    between: &[f64],
-    phase: Option<&str>,
-) -> Vec<Piece> {
+/// The uncut solid, with the same lofts as the displayed slanted wall.
+pub(crate) fn envelope(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
+    pieces_holed(m, id, OpeningCuts::Envelope, index, &[], None)
+}
+
+fn pieces_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>, between: &[f64], phase: Option<&str>) -> Vec<Piece> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if !lofted_in_phase(m, id, index, phase) {
         return Vec::new();
     }
-    let guid = m.guid(id);
     let axis = Axis::of(w);
     let len = axis.length();
-    let holes: Vec<Hole> = if openings {
-        openings_of(m, id, index)
-            .filter_map(|e| match e {
-                Element::Door(o) | Element::Window(o) if o.host == guid => {
-                    if voided && !m.opening_voids_local_in_phase(e, phase).is_empty() {
-                        return None;
-                    }
-                    hole_in_phase(m, w, e, o, phase)
-                }
-                _ => None,
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
     let (base, top) = bounds(m, w);
     let attached = w.attach_base.is_some() || w.attach_top.is_some();
-    let mut cuts = axis.stations(0.0, len);
+    let mut additional = between.to_vec();
     if attached {
         let n = (len / STEP).ceil().clamp(1.0, 400.0) as usize;
-        cuts.extend((1..n).map(|i| len * i as f64 / n as f64));
+        additional.extend((1..n).map(|i| len * i as f64 / n as f64));
     }
-    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).chain(between.iter().copied()).filter(|s| *s > 0.0 && *s < len));
-    // An edited profile turns at its corners.
-    cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
-    cuts.sort_by(f64::total_cmp);
-    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    let (mut holes, cuts) = prism_stations(m, id, w, openings, index, &additional, phase);
+    if openings == OpeningCuts::Envelope {
+        holes.clear();
+    }
     let bands = cap_heights(m, id, index);
     let mut out = Vec::new();
     for pair in cuts.windows(2) {

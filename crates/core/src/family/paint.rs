@@ -221,6 +221,23 @@ impl Family {
 }
 
 impl crate::model::Model {
+    /// Whether the clicked face belongs to a nested cutter. Each labelled placement follows the family and type
+    /// selected by this component, including parameter bindings on the way down to the face.
+    pub fn component_nested_cut_face(&self, id: crate::model::Id, at: &crate::paint::FaceAt) -> bool {
+        if !matches!(at.face, FormFace::Cut { .. }) {
+            return false;
+        }
+        let Some(crate::model::Element::Component(c)) = self.elements.get(id) else { return false };
+        let Some(host) = self.families.get(&c.family) else { return false };
+        if at.nested.is_empty() {
+            return host.nested_cut_face(&at.face);
+        }
+        host.values(&c.type_name, &c.params)
+            .ok()
+            .and_then(|values| host.nested_values(&at.nested, &values))
+            .is_some_and(|(family, _)| family.nested_cut_face(&at.face))
+    }
+
     /// The face of component `id`'s form a point `at` on its surface lies on, seen along `normal` (either way): the key of its
     /// nearest triangle that faces that way ([`FormFace`]), with its form's GUID and the nested instances down to it
     ///, what Paint clicks name. None where `id` is no component or no triangle of it is within a millimetre.

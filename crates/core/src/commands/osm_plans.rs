@@ -8,10 +8,11 @@ use super::{
     ids_param, json, level, num, only, param_number, read_text_file, room, room_separator, string, wall, window,
 };
 use crate::geo::{Bbox, MAX_PLANNED, Projector};
-use crate::geom::{self, P2, Region};
+use crate::geom::{self, P2, Region, Similarity};
 use crate::massing::{self, Face};
 use crate::model::{Element, Guid, Id, MAX_COORD, Mass, Model};
 use crate::osm::indoor::{self, Indoor, Kind, Space, Standing};
+use crate::osm::place;
 
 /// The most elements one command makes.
 const MAX_MADE: usize = 20_000;
@@ -42,9 +43,43 @@ struct Building {
     osm_id: String,
     name: String,
     masses: Vec<(Id, Mass)>,
+    /// What took it from where it is mapped to where it stands: nothing, until it is moved.
+    to: Similarity,
 }
 
 impl Building {
+    /// Where the building stands, by the corners its masses keep of where they are mapped ([`place`]). Why it can't be told: its
+    /// masses are apart, or its outline is neither where it was nor what it was.
+    fn stand(&mut self, map: &Projector) -> Result<(), String> {
+        const SAME: f64 = 20.0;
+        let all: Vec<place::Stands> = self.masses.iter().filter_map(|(_, ms)| place::stands(map, &ms.params, &ms.footprint())).collect();
+        let still = |k: &place::Stands| k.to.is_some_and(|to| k.mapped.iter().all(|p| to.at(*p).dist(*p) <= SAME));
+        // One that says nothing was imported before it was kept, and is taken to stand where it is mapped.
+        if all.is_empty() || all.iter().any(still) {
+            return Ok(());
+        }
+        let Some(to) = all.iter().find_map(|k| k.to) else {
+            // Its outline was edited. Over where it was mapped, that is all that was done to it.
+            let there = |k: &place::Stands| self.holds(k.mapped.iter().fold(P2(0.0, 0.0), |a, p| a + *p * (1.0 / k.mapped.len() as f64)));
+            if all.iter().any(there) {
+                return Ok(());
+            }
+            return Err(format!(
+                "{} was moved and its footprint changed since it was imported, so where its rooms go can't be told: import it again",
+                self.osm_id
+            ));
+        };
+        let together = |k: &place::Stands| k.to.is_none_or(|own| k.mapped.iter().all(|p| own.at(*p).dist(to.at(*p)) <= SAME));
+        if !all.iter().all(together) {
+            return Err(format!(
+                "the masses of {} were moved apart since they were imported, so where its rooms go can't be told: import it again",
+                self.osm_id
+            ));
+        }
+        self.to = to;
+        Ok(())
+    }
+
     fn holds(&self, p: P2) -> bool {
         self.masses.iter().any(|(_, ms)| geom::contains(&ms.footprint(), p))
     }
@@ -99,16 +134,16 @@ fn buildings(c: &str, m: &Model, ids: &[Id]) -> Result<Vec<Building>, String> {
             // The biggest first: it says how high the storeys are.
             masses.sort_by(|a, b| geom::area(&b.1.footprint()).total_cmp(&geom::area(&a.1.footprint())));
             let name = masses.iter().find_map(|(_, ms)| ms.params.get("OSM Name")?.as_str().filter(|n| !n.is_empty()).map(str::to_string));
-            Building { name: name.unwrap_or_else(|| osm_id.clone()), osm_id, masses }
+            Building { name: name.unwrap_or_else(|| osm_id.clone()), osm_id, masses, to: Similarity::STILL }
         })
         .collect())
 }
 
-/// The box round `buildings`, degrees.
-fn box_round(m: &Model, buildings: &[Building]) -> Result<Bbox, String> {
-    let map = Projector::of(m)?;
+/// The box round where `buildings` are mapped, degrees.
+fn box_round(map: &Projector, buildings: &[Building]) -> Result<Bbox, String> {
     let (mut s, mut w, mut n, mut e) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for p in buildings.iter().flat_map(|b| &b.masses).flat_map(|(_, ms)| ms.footprint()) {
+    let mapped = |b: &Building| -> Vec<P2> { b.masses.iter().flat_map(|(_, ms)| ms.footprint()).map(|p| b.to.back(p)).collect() };
+    for p in buildings.iter().flat_map(mapped) {
         let (lon, lat) = map.lonlat(p)?;
         (s, w, n, e) = (s.min(lat), w.min(lon), n.max(lat), e.max(lon));
     }
@@ -119,7 +154,10 @@ fn box_round(m: &Model, buildings: &[Building]) -> Result<Bbox, String> {
 
 /// The box `osm_floor_plans` fetches for the masses `ids`: what a front end that fetches ahead of the command asks for.
 pub(crate) fn floor_plans_bbox(m: &Model, ids: &[Id]) -> Result<Bbox, String> {
-    buildings("osm_floor_plans", m, ids).and_then(|b| box_round(m, &b))
+    let mut all = buildings("osm_floor_plans", m, ids)?;
+    let map = Projector::of(m)?;
+    all.iter_mut().try_for_each(|b| b.stand(&map))?;
+    box_round(&map, &all)
 }
 
 /// How high a building's storeys are: as told, else as its shell has them, else its height over its levels, else 3 m.
@@ -229,7 +267,7 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
     let c = "osm_floor_plans";
     only(c, p, &["ids", "id", "path", "data", "storey_height", "type", "shell", "doors", "windows", "rooms", "replace"])?;
     let ids = ids_param(c, &s.model, p)?;
-    let all = buildings(c, &s.model, &ids)?;
+    let mut all = buildings(c, &s.model, &ids)?;
     let told = match num(c, p, "storey_height")? {
         Some(h) if !(1000.0..=20_000.0).contains(&h) => return Err(bad(c, format!("`storey_height` is 1000 to 20000 mm, not {h}"))),
         other => other,
@@ -246,7 +284,8 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("{} has floor plans already: `replace: true` takes them away and makes them again", b.osm_id)));
     }
     let map = Projector::of(&s.model).map_err(|why| bad(c, why))?;
-    let bbox = box_round(&s.model, &all).map_err(|why| bad(c, why))?;
+    all.iter_mut().try_for_each(|b| b.stand(&map)).map_err(|why| bad(c, why))?;
+    let bbox = box_round(&map, &all).map_err(|why| bad(c, why))?;
 
     // What is mapped: given, else fetched.
     let mut fetched = None;
@@ -283,12 +322,13 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
     let options = crate::osm::Options { bbox: Some(bbox.as_array()), ..Default::default() };
     let indoor = indoor::read(&osm, &options);
 
-    // Each thing in the plan, by the building it is in.
-    let point = |q: &(f64, f64)| map.point(q.0, q.1).ok().filter(|p| p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD);
-    let ring = |r: &[(f64, f64)]| r.iter().map(point).collect::<Option<Vec<P2>>>();
-    let place = |space: &'_ Space| -> Option<(Vec<P2>, Vec<Vec<P2>>, P2)> {
-        let outer = ring(&space.outer)?;
-        let holes = space.holes.iter().map(|h| ring(h)).collect::<Option<Vec<_>>>()?;
+    // Each thing in the plan, by the building it is in: where that stands, which may not be where it is mapped.
+    let within = |p: &P2| p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD;
+    let point = |b: &Building, q: &(f64, f64)| map.point(q.0, q.1).ok().map(|p| b.to.at(p)).filter(within);
+    let ring = |b: &Building, r: &[(f64, f64)]| r.iter().map(|q| point(b, q)).collect::<Option<Vec<P2>>>();
+    let placed = |b: &Building, space: &'_ Space| -> Option<(Vec<P2>, Vec<Vec<P2>>, P2)> {
+        let outer = ring(b, &space.outer)?;
+        let holes = space.holes.iter().map(|h| ring(b, h)).collect::<Option<Vec<_>>>()?;
         let inside = match (space.kind, outer.as_slice()) {
             (_, [at]) => *at,
             (Kind::Wall, line) => {
@@ -297,14 +337,13 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
             }
             _ => geom::inner_point(&Region { outer: outer.clone(), holes: holes.clone() })?,
         };
-        Some((outer, holes, inside))
+        b.holds(inside).then_some((outer, holes, inside))
     };
     let mut inside: Vec<Vec<Placed>> = all.iter().map(|_| Vec::new()).collect();
     let mut elsewhere = 0usize;
     for space in &indoor.spaces {
-        let placed = place(space).and_then(|(outer, holes, at)| Some((all.iter().position(|b| b.holds(at))?, outer, holes, at)));
-        match placed {
-            Some((i, outer, holes, at)) => {
+        match all.iter().enumerate().find_map(|(i, b)| Some((i, placed(b, space)?))) {
+            Some((i, (outer, holes, at))) => {
                 if let Some(list) = inside.get_mut(i) {
                     list.push(Placed { space, outer, holes, inside: at });
                 }
@@ -315,10 +354,15 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
     // A window is of the building it is in, else of the one whose outline it is on.
     let mut glazed: Vec<Vec<(&indoor::Window, P2)>> = all.iter().map(|_| Vec::new()).collect();
     for w in indoor.windows.iter().filter(|_| windows) {
-        let Some(at) = point(&w.at) else { continue };
-        let on = || all.iter().map(|b| b.off(at)).enumerate().filter(|(_, d)| *d <= DOOR_REACH).min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some(list) = all.iter().position(|b| b.holds(at)).or_else(|| on().map(|(i, _)| i)).and_then(|i| glazed.get_mut(i)) {
-            list.push((w, at));
+        // Of each building, as if it were its own.
+        let at: Vec<(usize, &Building, P2)> = all.iter().enumerate().filter_map(|(i, b)| Some((i, b, point(b, &w.at)?))).collect();
+        let on = || {
+            let off = at.iter().map(|(i, b, p)| (*i, *p, b.off(*p))).filter(|(.., d)| *d <= DOOR_REACH);
+            off.min_by(|a, b| a.2.total_cmp(&b.2)).map(|(i, p, _)| (i, p))
+        };
+        let found = at.iter().find(|(_, b, p)| b.holds(*p)).map(|(i, _, p)| (*i, *p)).or_else(on);
+        if let Some((list, p)) = found.and_then(|(i, p)| Some((glazed.get_mut(i)?, p))) {
+            list.push((w, p));
         }
     }
     if glazed.iter().flatten().map(|(w, _)| w.levels.len()).sum::<usize>() > MAX_MADE {
@@ -430,7 +474,7 @@ fn plan_building(
         let z = ground + n * rise;
         // Its name, or what signs call it, by the storey's outline; else what signs call it by what is on that storey alone.
         let outline = indoor.storeys.iter().filter(|k| k.levels == [n]).find(|k| {
-            let corner = k.outer.first().and_then(|q| map.point(q.0, q.1).ok());
+            let corner = k.outer.first().and_then(|q| map.point(q.0, q.1).ok()).map(|q| b.to.at(q));
             corner.is_some_and(|q| q.0 >= within[0] && q.1 >= within[1] && q.0 <= within[2] && q.1 <= within[3])
         });
         let sign = || spaces.iter().map(|p| p.space).filter(|k| k.levels == [n]).chain(outline).rev().find(|k| !k.storey.is_empty());
@@ -625,7 +669,7 @@ fn doors_on(
     let mut asked: Vec<(Mapped, &str)> = Vec::new();
     let mut ways: BTreeMap<Id, Vec<(P2, f64)>> = BTreeMap::new();
     for d in indoor.doors.iter().filter(|d| d.levels.is_empty() || d.levels.contains(&n)) {
-        let Ok(at) = map.point(d.at.0, d.at.1) else { continue };
+        let Ok(at) = map.point(d.at.0, d.at.1).map(|p| b.to.at(p)) else { continue };
         let nearest = walls
             .iter()
             .filter_map(|id| match s.model.elements.get(*id) {

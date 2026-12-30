@@ -10,6 +10,7 @@ pub(crate) mod exchange;
 mod groups;
 pub(crate) mod photos;
 mod placed;
+pub(crate) mod ribbon;
 mod rooms;
 
 use std::collections::HashSet;
@@ -27,10 +28,9 @@ use egui::{
 use serde_json::{Value, json};
 
 use crate::context;
-use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, canvas};
+use crate::{BimApp, canvas, schedstyle};
 
 /// A row's and the headings' height, a cell's margin at each side, and the row numbers' width, at zoom 1.
 const ROW: f32 = 23.0;
@@ -165,6 +165,8 @@ struct Asked {
     pick: Option<(Vec<Id>, Modifiers)>,
     /// Schedule Properties at this tab, with this field picked.
     dialog: Option<(usize, Option<usize>)>,
+    /// What of that tab is open.
+    opens: Opens,
     action: Option<context::Action>,
     /// Cells to write.
     set: Vec<edit::Set>,
@@ -176,12 +178,36 @@ struct Asked {
     said: Option<String>,
     /// Turn what is found into what is typed beside it, throughout.
     replace: bool,
+    /// What else is done, once the schedule is drawn.
+    then: Option<Then>,
+}
+
+type Then = Box<dyn FnOnce(&mut BimApp)>;
+
+/// What Schedule Properties opens with, on the tab asked for.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum Opens {
+    #[default]
+    Tab,
+    /// A calculated value to write.
+    Calculated,
+    /// The picked field's format.
+    Format,
+    /// The picked field's conditional formats.
+    Conditional,
+}
+
+/// The table of schedule `sc`, with the columns it hides or without.
+fn look(m: &Model, id: Option<Id>, sc: &Schedule, hidden: bool) -> Result<Arc<Table>, String> {
+    if hidden { schedule::table_with_hidden(m, id, sc) } else { schedule::table_kept(m, id, sc) }
 }
 
 /// How a cell's value reads: in the project's units, or the field's own, with its prefix and suffix.
 struct Reads<'a> {
     m: &'a Model,
     sc: &'a Schedule,
+    /// How many elements it lists.
+    count: usize,
     show_units: bool,
     /// In the letter case its sheet writes it in.
     cased: bool,
@@ -207,18 +233,24 @@ impl Reads<'_> {
     }
 
     fn cell(&self, c: &Column, v: &Value) -> String {
+        if let Some(text) = schedule::stand_in(c, v) {
+            return text.to_string();
+        }
         let text = schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), self.value(c, c.format.as_ref(), v));
         if self.cased { schedule::in_case(&text, c.cell_case) } else { text }
     }
 
     fn total(&self, i: usize, c: &Column, v: &Value) -> String {
         if v.is_null() && i == 0 {
-            return self.sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(self.sc)).to_string());
+            return schedule::total_label(self.sc, self.count, &|w| t(w).to_string());
         }
         self.total_of(c, v)
     }
 
     fn total_of(&self, c: &Column, v: &Value) -> String {
+        if let Some(text) = schedule::stand_in(c, v).filter(|_| v.is_number()) {
+            return text.to_string();
+        }
         let text = self.value(c, c.total_format.as_ref().or(c.format.as_ref()), v);
         // A label isn't a sum: it takes no prefix, as on the sheet.
         let text = if v.is_string() { text } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text) };
@@ -226,7 +258,7 @@ impl Reads<'_> {
     }
 
     fn heading(&self, c: &Column) -> String {
-        let named = Column { heading: t(&c.heading).to_string(), ..c.clone() };
+        let named = Column { heading: crate::schedfields::named(&c.heading), ..c.clone() };
         let show = schedule::unit_show(&self.m.display, self.show_units, c.kind, c.format.as_ref());
         let case = if self.cased { c.heading_case } else { schedule::TextCase::AsTyped };
         schedule::heading_shown(self.m.units, &self.m.display, show, case, &named)
@@ -462,6 +494,12 @@ fn ink(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
+/// Black or white, whichever reads on a cell filled with `c`.
+fn legible(c: [u8; 3]) -> Color32 {
+    let [r, g, b] = c.map(f32::from);
+    if 0.299 * r + 0.587 * g + 0.114 * b > 140.0 { Color32::BLACK } else { Color32::WHITE }
+}
+
 /// Each column's width at zoom 1: its own on paper, or fitted to its heading and the longest of its cells.
 fn widths(ui: &Ui, view: &mut View, table: &Arc<Table>, reads: &Reads) -> Vec<f32> {
     let fresh = view.fitted.as_ref().is_some_and(|(of, units, _)| Arc::ptr_eq(of, table) && *units == reads.show_units);
@@ -549,7 +587,7 @@ fn filter_by(field: &str, v: &Value, keep: bool) -> Filter {
         (false, true) => (Op::Equals, v.clone()),
         (false, false) => (Op::NotEquals, v.clone()),
     };
-    Filter { field: field.to_string(), op, value, group: 0 }
+    Filter { field: field.to_string(), op, value, ..Default::default() }
 }
 
 /// The schedule as the grid draws it.
@@ -604,11 +642,65 @@ impl Shown<'_> {
         Some(json!({"fields": fields}))
     }
 
+    /// Which way the rows are sorted by column `c`, first or within their groups: descending or not.
+    fn sorts(&self, c: usize) -> Option<bool> {
+        let (_, f) = self.field(c)?;
+        let first = self.sc.sort.iter().find(|s| s.field == f.name || !(s.header || s.footer))?;
+        (first.field == f.name).then_some(first.descending)
+    }
+
+    /// Sorted first by column `c`, or first within the groups its rows stand in; the ones it sorted by before come after it.
+    fn sorted(&self, c: usize, descending: bool) -> Option<Value> {
+        let (_, f) = self.field(c)?;
+        let (mut sort, rest): (Vec<Sort>, Vec<Sort>) = self.sc.sort.iter().cloned().partition(|s| s.header || s.footer);
+        match sort.iter_mut().find(|s| s.field == f.name) {
+            Some(group) => group.descending = descending,
+            None => sort.push(Sort { field: f.name.clone(), descending, ..Sort::default() }),
+        }
+        sort.extend(rest.into_iter().filter(|s| s.field != f.name));
+        sort.truncate(schedule::MAX_FIELDS);
+        Some(json!({"sort": sort}))
+    }
+
+    /// Filtered to the rows that say what the cell at `r`, `c` does, or to the rest.
+    fn filtered(&self, r: usize, c: usize, keep: bool) -> Option<Value> {
+        let ((_, f), v) = (self.field(c)?, self.value(r, c)?);
+        let filters = self.sc.matching.narrowed(&self.sc.filters, &filter_by(&f.name, v, keep));
+        Some(json!({"filters": filters}))
+    }
+
+    /// Whether column `c` is one revision's, of a Revision Register: headed by it, and not filtered by.
+    fn registers(&self, c: usize) -> bool {
+        self.field(c).is_some_and(|(_, f)| schedule::register::is(&self.sc.category(), f))
+    }
+
+    /// Column `c`'s heading written where it stands.
+    fn rename(&self, c: usize, view: &mut View) {
+        view.rename = self.field(c).map(|(_, f)| (c, f.heading.clone().unwrap_or_else(|| t(&f.name).to_string())));
+    }
+
+    /// The fields it doesn't show yet: one picked goes in as its field `at`.
+    fn insert_list(&self, ui: &mut Ui, at: usize, asked: &mut Asked) {
+        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+            let there: HashSet<&str> = self.fields.iter().map(|f| f.name.as_str()).collect();
+            for (name, _) in schedule::fields(self.m, &self.sc.category()) {
+                if there.contains(name.as_str()) {
+                    continue;
+                }
+                if ui.button(t(&name)).clicked() {
+                    let mut fields = self.fields.to_vec();
+                    fields.insert(at.min(fields.len()), Field { name: name.clone(), ..Field::default() });
+                    asked.change = Some(json!({"fields": fields}));
+                    ui.close();
+                }
+            }
+        });
+    }
+
     /// What a right click on column `c`'s heading, or its button, offers.
     fn heading_menu(&self, ui: &mut Ui, c: usize, view: &mut View, asked: &mut Asked) {
         let Some((i, f)) = self.field(c) else { return };
-        let sorted =
-            self.sc.sort.iter().find(|s| s.field == f.name || !(s.header || s.footer)).filter(|s| s.field == f.name).map(|s| s.descending);
+        let sorted = self.sorts(c);
         let item = |ui: &mut Ui, on: bool, enabled: bool, label: &str| {
             let hit = ui.add_enabled(enabled, egui::Button::new(t(label)).selected(on)).clicked();
             if hit {
@@ -616,22 +708,11 @@ impl Shown<'_> {
             }
             hit
         };
-        // First by this field, or first within the groups its rows stand in; the ones it sorted by before come after it.
-        let sort = |descending: bool| {
-            let (mut sort, rest): (Vec<Sort>, Vec<Sort>) = self.sc.sort.iter().cloned().partition(|s| s.header || s.footer);
-            match sort.iter_mut().find(|s| s.field == f.name) {
-                Some(group) => group.descending = descending,
-                None => sort.push(Sort { field: f.name.clone(), descending, ..Sort::default() }),
-            }
-            sort.extend(rest.into_iter().filter(|s| s.field != f.name));
-            sort.truncate(schedule::MAX_FIELDS);
-            json!({"sort": sort})
-        };
         if item(ui, sorted == Some(false), self.open, msg!("Sort Ascending")) {
-            asked.change = Some(sort(false));
+            asked.change = self.sorted(c, false);
         }
         if item(ui, sorted == Some(true), self.open, msg!("Sort Descending")) {
-            asked.change = Some(sort(true));
+            asked.change = self.sorted(c, true);
         }
         let filtered = self.sc.filters.iter().any(|x| x.field == f.name);
         if item(ui, false, self.open && filtered, msg!("Clear This Field's Filters")) {
@@ -641,9 +722,9 @@ impl Shown<'_> {
         }
         ui.separator();
         // A register's columns are headed by their revisions; Heading Above is over them all.
-        let register = schedule::register::is(&self.sc.category(), f);
+        let register = self.registers(c);
         if item(ui, false, self.open && !register, msg!("Rename Heading")) {
-            view.rename = Some((c, f.heading.clone().unwrap_or_else(|| t(&f.name).to_string())));
+            self.rename(c, view);
         }
         if item(ui, false, self.open, msg!("Heading Above…")) {
             view.above = Some(groups::over(self, view, c));
@@ -669,20 +750,7 @@ impl Shown<'_> {
         ui.separator();
         ui.add_enabled_ui(self.open, |ui| {
             ui.menu_button(t(msg!("Insert Field")), |ui| {
-                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    let there: HashSet<&str> = self.fields.iter().map(|f| f.name.as_str()).collect();
-                    for (name, _) in schedule::fields(self.m, &self.sc.category()) {
-                        if there.contains(name.as_str()) {
-                            continue;
-                        }
-                        if ui.button(t(&name)).clicked() {
-                            let mut fields = self.fields.to_vec();
-                            fields.insert(i + 1, Field { name: name.clone(), ..Field::default() });
-                            asked.change = Some(json!({"fields": fields}));
-                            ui.close();
-                        }
-                    }
-                });
+                self.insert_list(ui, i + 1, asked);
             });
         });
         let photos = self.open && bimcraft_core::photos::column(self.m, self.sc, i + 1).is_some();
@@ -709,6 +777,17 @@ impl Shown<'_> {
         }
     }
 
+    /// Row `r` and the column of `field`, as a style is given to them.
+    fn place<'s>(&self, r: usize, field: &'s str) -> schedstyle::Place<'s>
+    where
+        Self: 's,
+    {
+        let group = self.rows.get(r).and_then(|r| self.table.groups.get(*r)).cloned().unwrap_or_default();
+        // A grouped row is its group's; another, its element's.
+        let element = self.ids(r).first().filter(|id| group.is_empty() && self.m.elements.contains_key(**id)).map(|id| self.m.guid(*id));
+        schedstyle::Place { element, group, field }
+    }
+
     /// What a right click on a photo's cell offers of it.
     fn photo_menu(&self, ui: &mut Ui, (r, c): (usize, usize), asked: &mut Asked) {
         let Some(v) = self.value(r, c) else { return };
@@ -728,14 +807,20 @@ impl Shown<'_> {
     /// What a right click on a cell offers of the schedule, before what it offers of the row's elements.
     fn cell_menu(&self, ui: &mut Ui, view: &View, asked: &mut Asked) {
         let Some((r, c)) = view.menu_at else { return };
+        if self.value(r, c).is_none() {
+            return;
+        }
         self.photo_menu(ui, (r, c), asked);
-        let (Some((_, f)), Some(v)) = (self.field(c), self.value(r, c)) else { return };
+        if self.open
+            && let Some((_, f)) = self.field(c)
+            && let Some(change) = schedstyle::menu(ui, self.m, self.sc, &self.place(r, &f.name))
+        {
+            asked.change = Some(change);
+        }
         for (label, keep) in [(msg!("Filter by This Value"), true), (msg!("Leave Out This Value"), false)] {
             // A register's cell is one revision's number, and its field all the sheet's.
-            let own = !schedule::register::is(&self.sc.category(), f);
-            if ui.add_enabled(self.open && own, egui::Button::new(t(label))).clicked() {
-                let filters = self.sc.matching.narrowed(&self.sc.filters, &filter_by(&f.name, v, keep));
-                asked.change = Some(json!({"filters": filters}));
+            if ui.add_enabled(self.open && !self.registers(c), egui::Button::new(t(label))).clicked() {
+                asked.change = self.filtered(r, c, keep);
                 ui.close();
             }
         }
@@ -797,10 +882,7 @@ impl BimApp {
         let Some((id, sc)) = self.shown_schedule() else { return };
         let mut view = self.schedule_views.remove(&self.sheet).unwrap_or_default();
         let model = Arc::clone(&self.session.model);
-        let look = |m: &Model, sc: &Schedule, hidden: bool| {
-            if hidden { schedule::table_with_hidden(m, id, sc) } else { schedule::table_kept(m, id, sc) }
-        };
-        let made = look(&model, &sc, view.hidden);
+        let made = look(&model, id, &sc, view.hidden);
         let (groups, lists) = (self.context_items(), self.menu_lists());
         let mut asked = Asked::default();
         Frame::new().fill(pal().surface).inner_margin(egui::Margin { left: 12, right: 6, top: 10, bottom: 4 }).show(ui, |ui| {
@@ -829,7 +911,7 @@ impl BimApp {
             let (model, sc, made) = match added {
                 Some((_, sc)) => {
                     let model = Arc::clone(&self.session.model);
-                    let made = look(&model, &sc, view.hidden);
+                    let made = look(&model, id, &sc, view.hidden);
                     (model, sc, made)
                 }
                 None => (Arc::clone(&model), sc.clone(), made),
@@ -844,25 +926,10 @@ impl BimApp {
                     ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
                 }
                 Some(table) => {
-                    let selected: HashSet<Id> = self.selection.iter().copied().collect();
-                    let rows: Vec<usize> = (0..table.rows.len())
-                        .filter(|r| !view.selected_only || table.ids.get(*r).is_some_and(|ids| ids.iter().any(|id| selected.contains(id))))
-                        .collect();
-                    let open = sc.takeoff.is_none();
-                    let fields = if open { schedule::fields_of(&sc) } else { Vec::new() };
-                    let of = if open { schedule::columns_of(&model, &sc, view.hidden) } else { Vec::new() };
-                    let shown = Shown {
-                        m: &model,
-                        sc: &sc,
-                        table: &table,
-                        fields: &fields,
-                        of: &of,
-                        rows: &rows,
-                        selected: &selected,
-                        open,
-                        marks: &marks,
-                    };
-                    let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: view.dressed };
+                    let held = ribbon::Held::new(Arc::clone(&model), sc.clone(), table, marks, &view, &self.selection);
+                    let shown = held.shown();
+                    let count = shown.table.ids.iter().map(Vec::len).sum();
+                    let reads = Reads { m: &model, sc: &sc, count, show_units: self.show_units, cased: view.dressed };
                     view.catch_up(&shown);
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
@@ -890,24 +957,29 @@ impl BimApp {
             }
         });
         self.schedule_views.insert(self.sheet, view);
+        self.schedule_asked(ui.ctx(), asked);
+    }
+
+    /// Does what was asked of the schedule on screen, in its grid or on the ribbon.
+    fn schedule_asked(&mut self, ctx: &egui::Context, asked: Asked) {
         if let Some(pick) = asked.pick {
             self.pending_pick = Some(pick);
         }
         if let Some((tab, field)) = asked.dialog {
-            self.open_schedule_properties(tab, field);
+            self.open_schedule_properties(tab, field, asked.opens);
         }
         if let Some(change) = asked.change
             && self.change_schedule(change)
         {
-            ui.ctx().request_repaint();
+            ctx.request_repaint();
         }
         if let Some(at) = asked.photo_column {
             self.add_photo_column(at);
-            ui.ctx().request_repaint();
+            ctx.request_repaint();
         }
         if !asked.set.is_empty() {
             self.write_cells(&asked.set);
-            ui.ctx().request_repaint();
+            ctx.request_repaint();
         }
         if let Some(said) = asked.said {
             self.status = crate::Status { text: said, error: false, folders: Vec::new() };
@@ -915,36 +987,18 @@ impl BimApp {
         if let Some(action) = asked.action {
             self.act(action);
         }
+        if let Some(then) = asked.then {
+            then(self);
+        }
     }
 
-    /// The schedule's name, and what is done to the whole of it.
+    /// The schedule's name, what its checks and its snapshot say, and Find; what is done to it is on its tab ([`ribbon`]).
     fn schedule_bar(&mut self, ui: &mut Ui, sc: &Schedule, view: &mut View, table: Option<&Table>, asked: &mut Asked) {
         let name = self.view_name(self.sheet);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&name).heading());
             ui.add_space(12.0);
-            if ui.button(t(msg!("Fields…"))).on_hover_text(t(msg!("Schedule Properties: the fields it shows"))).clicked() {
-                asked.dialog = Some((0, None));
-            }
-            let toggle = |ui: &mut Ui, on: &mut bool, label: &str, tip: &str| {
-                if ui.add(egui::Button::new(t(label)).selected(*on)).on_hover_text(t(tip)).clicked() {
-                    *on = !*on;
-                }
-            };
-            toggle(ui, &mut view.dressed, msg!("As on Sheet"), msg!("Show the fills, colours and letter case the sheet has"));
-            if sc.fields.iter().any(|f| f.hidden) {
-                toggle(ui, &mut view.hidden, msg!("Hidden Columns"), msg!("Show the columns it hides, dimmed; a sheet never has them"));
-            }
-            let tip = msg!("Show only the rows of what is selected in the model");
-            toggle(ui, &mut view.selected_only, msg!("Selected Only"), tip);
-            let picked = !self.selection.is_empty();
-            let tip = t(msg!("Show the selected elements in a view of the model"));
-            if ui.add_enabled(picked, egui::Button::new(t(msg!("Highlight in Model")))).on_hover_text(tip).clicked() {
-                self.highlight_in_model();
-            }
-            self.spreadsheet_menu(ui, &name);
-            self.rooms_menu(ui, sc, asked);
-            self.check_menus(ui, sc, view, table, asked);
+            self.check_status(ui, sc, view, table, asked);
             let find = UiId::unique("schedule-find");
             let typed = ui.add(TextEdit::singleline(&mut view.find).id(find).desired_width(150.0).hint_text(t(msg!("Find in schedule"))));
             typed.widget_info(|| WidgetInfo {
@@ -954,7 +1008,7 @@ impl BimApp {
             let again = typed.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if again && let Some(table) = table {
                 let model = Arc::clone(&self.session.model);
-                let reads = Reads { m: &model, sc, show_units: self.show_units, cased: false };
+                let reads = Reads { m: &model, sc, count: table.ids.iter().map(Vec::len).sum(), show_units: self.show_units, cased: false };
                 let back = ui.input(|i| i.modifiers.shift);
                 if let Some(at) = next_match(table, &reads, &view.find, view.at, back) {
                     view.selected_only = false;
@@ -975,26 +1029,6 @@ impl BimApp {
             ui.label(RichText::new(format!("{:.0} %", view.zoom * 100.0)).color(pal().muted));
         });
         ui.add_space(6.0);
-    }
-
-    /// The Modify tab's Schedule panel, with a schedule on screen: Schedule Properties at each of its tabs.
-    pub(crate) fn schedule_panel(&mut self, ui: &mut Ui) {
-        if self.shown_schedule().is_none_or(|(_, sc)| sc.takeoff.is_some()) {
-            return;
-        }
-        crate::ribbon::panel(ui, msg!("Schedule"), |ui| {
-            for (tab, icon, label, tip) in [
-                (0, Icon::Schedule, msg!("Schedule Fields"), msg!("The fields the schedule shows, and their order")),
-                (1, Icon::Filter, msg!("Schedule Filter"), msg!("Which elements the schedule lists")),
-                (2, Icon::Schedule, msg!("Schedule Sorting"), msg!("How its rows are sorted and grouped, and its totals")),
-                (3, Icon::Properties, msg!("Schedule Formatting"), msg!("Each column's heading, alignment, units and conditional formats")),
-                (4, Icon::TypeProperties, msg!("Schedule Appearance"), msg!("Its text, lines, fills and stripes on a sheet")),
-            ] {
-                if crate::small_button(ui, icon, label, false, tip).clicked() {
-                    self.open_schedule_properties(tab, None);
-                }
-            }
-        });
     }
 
     /// Opens the plan the selected elements are in, zoomed to them.
@@ -1121,6 +1155,9 @@ impl BimApp {
         let range = view.range();
         let find = view.find.trim().to_lowercase();
         let edge = (lay.clip.left() + lay.gutter + lay.width()).min(lay.clip.right());
+        // What single rows, columns and cells are styled as shows however the grid is drawn; the formats as on its sheet.
+        let dress = schedule::overrides::Dress::of(shown.m, shown.sc, schedule::overrides::On::Screen);
+        let dress = if view.dressed { dress } else { dress.plain() };
         let hovered = ui.input(|i| i.pointer.hover_pos()).filter(|p| lay.clip.contains(*p) && p.y > lay.clip.top() + lay.head);
         // The columns that stay are drawn last, over the ones that scroll under them.
         for r in lay.in_sight() {
@@ -1133,6 +1170,7 @@ impl BimApp {
             if !band.is_positive() {
                 continue;
             }
+            let looks = shown.rows.get(r).map(|r| dress.row(table, *r, row)).unwrap_or_default();
             for &c in columns.iter().rev() {
                 let (Some(column), Some(v)) = (table.columns.get(c), row.get(c)) else { continue };
                 let (cell, sight) = (lay.cell(r, c), lay.seen(c, true));
@@ -1141,13 +1179,12 @@ impl BimApp {
                     continue;
                 }
                 let hidden = shown.field(c).is_some_and(|(_, f)| f.hidden);
-                let look = view.dressed.then(|| schedule::cell_look(&shown.sc.conditional, &column.field, column.kind, v, shown.m.units));
-                let look = look.unwrap_or_default();
+                let look = looks.get(c).cloned().unwrap_or_default();
                 let fill = if view.dressed {
-                    let stripe = app.stripe.filter(|_| r % 2 == 1);
+                    let stripe = if r % 2 == 1 { app.stripe } else { app.stripe_other };
                     look.background.or(stripe).or(app.cell.background).map_or(ground, ink)
                 } else {
-                    ground
+                    look.background.map_or(ground, ink)
                 };
                 let painter = ui.painter();
                 painter.rect_filled(area, 0.0, fill);
@@ -1170,16 +1207,21 @@ impl BimApp {
                 if !find.is_empty() && said.to_lowercase().contains(&find) {
                     painter.rect_filled(area.shrink(1.0), 2.0, Color32::from_rgb(255, 214, 64).gamma_multiply(0.45));
                 }
-                let color = if hidden { dim } else { look.text_color.map_or(text, ink) };
+                let color = if hidden {
+                    dim
+                } else {
+                    look.text_color.map_or_else(|| if view.dressed { text } else { look.background.map_or(text, legible) }, ink)
+                };
+                let alignment = look.alignment.unwrap_or(column.alignment);
                 let can = shown.can(r, c);
                 let color = if can.is_err() && !view.dressed { edit::muted(color) } else { color };
                 let photo = if column.kind == Kind::Image { bimcraft_core::photos::of_row(shown.m, ids, &column.field) } else { None };
                 let whole = match photo {
                     Some((_, photo)) => {
-                        photos::draw(&mut self.pictures, ui, photo, cell, area, column.alignment, k);
+                        photos::draw(&mut self.pictures, ui, photo, cell, area, alignment, k);
                         false
                     }
-                    None => write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked),
+                    None => write(ui, cell, sight, &said, size, color, alignment, look.bold || picked),
                 };
                 let empty = column.kind == Kind::Image && photo.is_none() && can.is_ok() && !self.passive;
                 if empty && view.at.is_some() && view.to == (r, c) {
@@ -1343,7 +1385,10 @@ impl BimApp {
             }
             grab.context_menu(|ui| shown.heading_menu(ui, c, view, asked));
             if grab.clicked() {
-                (view.at, view.to) = (Some((0, c)), (last, c));
+                // With Shift, every column from the one picked before; the arrows go on from there.
+                let from = view.at.filter(|_| ui.input(|i| i.modifiers.shift)).map_or(c, |(_, from)| from);
+                (view.at, view.to) = (Some((0, from)), (last, c));
+                view.back = true;
             }
             if grab.dragged() && shown.open {
                 ui.ctx().set_cursor_icon(CursorIcon::Grabbing);

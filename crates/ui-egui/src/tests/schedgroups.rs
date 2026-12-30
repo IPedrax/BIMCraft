@@ -65,7 +65,7 @@ fn groups_stand_between_the_rows_and_are_no_row_to_pick() {
 fn schedule_properties_gives_a_sort_field_its_header_its_footer_and_its_count() {
     let mut h = grouped();
     h.state_mut().run("schedule", json!({"name": "Doors", "sort": ["Comments"]}));
-    h.state_mut().open_schedule_properties(2, None);
+    h.state_mut().open_schedule_properties(2, None, Default::default());
     h.run();
     for label in ["Header", "Footer", "Show count"] {
         h.get_by_label(label).click();
@@ -270,7 +270,7 @@ fn schedule_group_shots() {
         h.state_mut().open_sheet(Sheet::Table(id));
         h.run_steps(3);
         h.render().unwrap().save(format!("{folder}/grid-{theme}.png")).unwrap();
-        h.state_mut().open_schedule_properties(2, None);
+        h.state_mut().open_schedule_properties(2, None, Default::default());
         h.run_steps(3);
         h.render().unwrap().save(format!("{folder}/properties-{theme}.png")).unwrap();
         h.key_press(Key::Escape);

@@ -82,17 +82,17 @@ fn the_browsers_menu_moves_a_form_down_and_up_deletes_it_and_edits_its_sketch() 
     let mut h = document(Category::Door);
     let guids = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().forms.iter().map(|f| f.guid).collect::<Vec<_>>();
     let before = guids(&h);
-    assert_eq!(before.len(), 3);
+    assert_eq!(before.len(), 4);
     // Move Down: the first goes second (a void cuts the forms listed above it).
     browser_menu(&mut h, "1. Extrusion", "Move Down");
-    assert_eq!(guids(&h), [before[1], before[0], before[2]]);
+    assert_eq!(guids(&h), [before[1], before[0], before[2], before[3]]);
     browser_menu(&mut h, "2. Extrusion", "Move Up");
     assert_eq!(guids(&h), before);
     // Select, then Delete.
     browser_menu(&mut h, "3. Extrusion", "Select");
     assert_eq!(editor(&h).selected_form(), Some(2));
     browser_menu(&mut h, "3. Extrusion", "Delete");
-    assert_eq!(guids(&h), before[..2]);
+    assert_eq!(guids(&h), [before[0], before[1], before[3]]);
     // Edit Extrusion: its sketch again, sketch mode on.
     browser_menu(&mut h, "1. Extrusion", "Edit Extrusion");
     assert!(editor(&h).sketching(), "{}", h.state().status.text);

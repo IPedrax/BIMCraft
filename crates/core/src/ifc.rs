@@ -10,6 +10,7 @@
 //! the project's phases and design option sets in one on the project.
 
 use bimcraft_i18n::ui_msg;
+use std::borrow::Cow;
 
 pub mod classes;
 mod coverings;
@@ -2785,7 +2786,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.solid(&breps, &[])
                 } else {
                     let profile = w.profile(&c.boundary, &c.openings);
-                    w.body(profile, c.offset, m.ceiling_thickness(c), &[])
+                    w.body(profile, m.ceiling_bottom_offset_at(c, None), m.ceiling_thickness(c), &[])
                 };
                 let ent = w.add(format!(
                     "IFCCOVERING({},$,{},$,{},#{at},#{shape},'{id}',.CEILING.)",
@@ -2798,10 +2799,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 w.typed("IFCCOVERINGTYPE", ".CEILING.", &c.type_name, ent);
                 hosts.insert(id, (ent, at, m.elevation(c.level)));
                 let areas = m.areas(id).unwrap_or_default();
+                let volume = m.quantities(id).map_or(0.0, |q| q.volume);
                 let values = [
                     ("Width", "LENGTH", m.ceiling_thickness(c)),
                     ("GrossArea", "AREA", if c.sloped() { areas.net + areas.openings } else { geom::area(&c.boundary).abs() } / 1e6),
                     ("NetArea", "AREA", areas.net / 1e6),
+                    ("NetVolume", "VOLUME", volume / 1e9),
                 ];
                 w.quantities(ent, "Qto_CoveringBaseQuantities", &values, id);
             }
@@ -4051,14 +4054,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 real(m.floor_top_at(f, None).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
                 m.floor_layers_at(f, None),
             ),
-            Some(Element::Roof(r)) => {
-                ("roof", r.type_name.as_str(), String::new(), std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)))
-            }
-            Some(Element::Ceiling(c)) => {
-                ("ceiling", c.type_name.as_str(), String::new(), std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)))
-            }
+            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("roof", &r.type_name))),
+            Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new(), m.ceiling_layers_at(c, None)),
             Some(Element::Soffit(so)) => {
-                ("soffit", so.type_name.as_str(), String::new(), std::borrow::Cow::Borrowed(m.type_layers("soffit", &so.type_name)))
+                ("soffit", so.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("soffit", &so.type_name)))
             }
             _ => continue,
         };

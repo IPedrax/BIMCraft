@@ -6,6 +6,7 @@
 //! cut ([`crate::view3d::weave`]) is drawn from what is left of each layer ([`Bands`]), and has the same line between it and
 //! what it meets.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::{Drawing, INK, Part, cut_layer, edge_pieces, status_band, style_of};
@@ -78,26 +79,22 @@ impl Layers {
         owner: Id,
         cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>,
         phase: Option<&str>,
-    ) -> Vec<(std::borrow::Cow<'a, str>, &'a [P2])> {
-        let own: Vec<(std::borrow::Cow<'a, str>, &[P2])> = self
-            .rings
-            .iter()
-            .filter(|(o, ..)| *o == owner)
-            .map(|(_, mat, r)| (std::borrow::Cow::Borrowed(mat.as_str()), r.as_slice()))
-            .collect();
+    ) -> Vec<(Cow<'a, str>, &'a [P2])> {
+        let own: Vec<(Cow<'a, str>, &[P2])> =
+            self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (Cow::Borrowed(mat.as_str()), r.as_slice())).collect();
         if !own.is_empty() {
             return own;
         }
         let layers = match m.elements.get(owner) {
             Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
             Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-            Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
-            Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
-            _ => std::borrow::Cow::Borrowed(&[][..]),
+            Some(Element::Roof(r)) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
+            _ => Cow::Borrowed(&[][..]),
         };
         let material =
             layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or_else(String::new, |l| l.material.clone());
-        cuts.get(&owner).into_iter().flatten().map(|r| (std::borrow::Cow::Owned(material.clone()), r.as_slice())).collect()
+        cuts.get(&owner).into_iter().flatten().map(|r| (Cow::Owned(material.clone()), r.as_slice())).collect()
     }
 }
 
@@ -197,17 +194,17 @@ impl Bands {
                 let pieces = holes.iter().fold(vec![ring], |pieces, hole| crate::walls::minus(&pieces, hole));
                 pieces.into_iter().map(move |r| (layer, r))
             };
+            let layers = weave::layers(m, e, phase);
             let statuses = match e {
                 Element::Wall(w) => m.wall_layer_statuses_at(w, phase),
                 _ => Vec::new(),
             };
             for (layer, ring) in rings.into_iter().flat_map(solid) {
-                let layers = weave::layers(m, e, phase);
                 let of = layer.and_then(|k| layers.get(k));
                 out.bands.push(Band {
                     owner,
                     layer,
-                    material: weave::material(m, e, layer, phase).to_string(),
+                    material: weave::material(m, e, layer, phase).into_owned(),
                     function: of.map_or(Function::Structure, |l| l.function),
                     thickness: of.map(|l| l.thickness),
                     status: layer.and_then(|k| statuses.get(k)).copied(),
@@ -242,12 +239,12 @@ impl Bands {
             return;
         }
         let member = crate::family::visibility::framing(s.vis()) == Some(true);
+        let layers = weave::layers(m, e, phase);
         let statuses = match e {
             Element::Wall(w) => m.wall_layer_statuses_at(w, phase),
             _ => Vec::new(),
         };
         for (piece, layer) in view3d::layered_with_at(m, s.clone(), phase) {
-            let layers = weave::layers(m, e, phase);
             let of = layer.and_then(|k| layers.get(k));
             let framing = if member { framing_material(m, e, phase) } else { None };
             let material = framing.map_or_else(|| weave::material(m, e, layer, phase).into_owned(), str::to_string);
