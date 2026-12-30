@@ -844,7 +844,7 @@ msgstr "Schuifafsluiter"
 #: crates/core/src/family.rs:5572
 #: crates/core/src/model.rs:7650
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4278
+#: crates/core/src/view3d.rs:4295
 msgid "Glass"
 msgstr "Glas"
 
@@ -1045,7 +1045,7 @@ msgstr ""
 msgid "Inspection Box"
 msgstr "Controleputje"
 
-#: crates/core/src/import.rs:2272
+#: crates/core/src/import.rs:2273
 msgid "Insulation"
 msgstr "Isolatie"
 
@@ -1284,7 +1284,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Middeldikke lijnen"
 
-#: crates/core/src/import.rs:2275
+#: crates/core/src/import.rs:2276
 msgid "Membrane"
 msgstr "Membraan"
 

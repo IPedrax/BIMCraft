@@ -14,7 +14,7 @@ its plan projection.
 | Key | Meaning |
 |---|---|
 | `area_m2` | net surface: a wall's one face, a floor's, ceiling's or roof's surface by its slope |
-| `openings_area_m2` | what its openings take from that surface: a wall's doors, windows and the voids their families cut; a slab's or roof's own openings and the shafts through it |
+| `openings_area_m2` | what its openings take from that surface: a wall's doors, windows and hosted voids; a slab's or roof's own openings and the shafts through it |
 | `plan_area_m2` | a floor's or a roof's net plan projection; a flat floor's equals its `area_m2` |
 | `volume_m3` | net volume, less openings and shafts |
 
@@ -26,10 +26,11 @@ heading alike (`Volume`, `12.34`). A field explicitly set to Hide units keeps th
 symbol as in the project whatever the heading's case) and leaves the cell a number. Exports keep numbers as numbers and the
 unit in the heading, so a sum still adds them.
 
-A wall's net side is its net volume over its thickness (`view3d::wall_volume`: its prisms, or its lofted pieces where it leans or
-meets a wall that does, so a slanted wall is measured along its slope), so an arched window cuts
-its arc, not its bounding rectangle; a wall of no known thickness has no area (null, not 0) and `Model::warnings` says
-which wall and why. A ceiling is flat, so its surface and plan are the same. A roof whose faces can't be found has no
+A wall's net side area is its net volume divided by its thickness. `view3d::wall_volume` measures prisms for upright
+walls and lofted pieces where a wall leans or meets one that does. This measures a slanted wall along its slope.
+For hosted voids it measures the cut body. Overlapping cuts remove their common volume once. A recess contributes
+the volume it removes divided by the wall thickness. A wall of unknown thickness has no area (null), and
+`Model::warnings` says which wall and why. A ceiling is flat, so its surface and plan are the same. A roof whose faces can't be found has no
 area, and a warning says so. The gross areas are not exposed: they are only what the two numbers above are worked out
 from.
 

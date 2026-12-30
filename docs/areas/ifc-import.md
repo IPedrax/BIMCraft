@@ -56,6 +56,16 @@ underside's lowest, and from which it rises square to the edge, slopes; the heig
 makes is worked out (`Model::ceiling_shape`) and has to be the file's underside, to a millimetre or so, or the ceiling is left
 out and the reason listed. A level top over a sloped underside still comes in as a level ceiling.
 
+An unfilled `IfcOpeningElement` or `IfcOpeningStandardCase` related to a wall by `IfcRelVoidsElement` comes in as a void
+on that wall's face. The opening follows its wall and keeps the depth and outline of its body. A door or window related
+by `IfcRelFillsElement` still cuts its own opening once. The wall is rebuilt from its axis and extents, so a hole already
+present in the source wall mesh needs the same opening relationship.
+
+For these cuts the reader accepts solid extrusions of a rectangle, circle, ellipse or closed outline, blocks, and closed
+triangle meshes, simple polygonal face sets and faceted B-reps. A preview box or the first operand of a Boolean operation
+could remove too much material. The reader lists unsupported shapes, incomplete solids and openings that cannot cut
+their wall in `skipped`, with the opening's STEP number.
+
 An `IfcOpeningElement` through a slab, a covering or a roof comes in as a shaft over its body's height, which cuts every floor,
 ceiling and roof it passes through. When its host is a roof (an `IfcRoof`, a roof slab, or a part of an `IfcRoof`), the shaft
 reaches no higher or lower than that roof and its parts, because an exporter's opening often runs on past the roof it voids,
