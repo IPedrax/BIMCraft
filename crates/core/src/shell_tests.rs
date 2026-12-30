@@ -627,7 +627,8 @@ fn a_material_tag_takes_the_librarys_material_of_that_name_and_a_colour_that_is_
 /// in the building still lies over it, as high.
 #[test]
 fn a_folded_roof_goes_with_its_mass_turned_mirrored_and_scaled() {
-    let motions: [(&str, Value, fn(P2) -> P2); 6] = [
+    type Motion = (&'static str, Value, fn(P2) -> P2);
+    let motions: [Motion; 6] = [
         ("rotate", json!({"about": [0, 0], "angle": 90}), |p| P2(-p.1, p.0)),
         ("rotate", json!({"about": [0, 0], "angle": 180}), |p| P2(-p.0, -p.1)),
         ("rotate", json!({"about": [0, 0], "angle": 30}), |p| {
@@ -643,7 +644,9 @@ fn a_folded_roof_goes_with_its_mass_turned_mirrored_and_scaled() {
         for (what, p, to) in &motions {
             let mut s = Session::new();
             let mut tags = vec![("OSM Roof Shape", shape), ("OSM Roof Height", "3000")];
-            tags.extend(Some(("OSM Roof Direction", direction)).filter(|_| !direction.is_empty()));
+            if !direction.is_empty() {
+                tags.push(("OSM Roof Direction", direction));
+            }
             let m = tagged(&mut s, &HOUSE, &tags);
             run(&mut s, "building_shell", json!({"ids": [m]}));
             let before = places.map(|q| rise(&s, q));
