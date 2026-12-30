@@ -2014,7 +2014,8 @@ in the panel next to the peak, tinted, and shows pale in the others. A web's Pro
 number, and In Every Panel. Another Span, Peak, Height or Panel in Family Types shows the webs on another truss: a Peak equal to the Span, one slope.
 
 FORMAT 77 holds them. A truss type of a file of 76, which named one of four built-in layouts, takes the ready-made family of that
-layout. Tests: `truss_tests.rs` (which lays the old layouts beside the families), `family/truss/sketch.rs`, and the window's `tests/truss_family.rs`.
+layout, and its project is given all four. They lay what the layouts did, but for a Fink or a King Post where the roof has no single peak (a level
+top, a hip end): the layouts drew a Howe there, and the families go by where the top is highest, with a note. Tests: `truss_tests.rs` (which lays the old layouts beside the families), `family/truss/sketch.rs`, and the window's `tests/truss_family.rs`.
 
 ## Face tags
 

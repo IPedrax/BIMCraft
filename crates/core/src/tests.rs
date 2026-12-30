@@ -2451,13 +2451,14 @@ fn a_new_project_comes_with_a_library_of_families() {
         assert_eq!(
             names.len(),
             10 + 6
+                + 4
                 + crate::fixtures::library(language).len()
                 + 1
                 + 1
                 + 2
                 + crate::routing::starters::library(language).len()
                 + crate::irrigation::starters::library(language).len(),
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' \
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, four trusses' webs, the tabs' fixtures, the plant family, the fascias' \
              profile, the gutters' two, the built-in fittings and the irrigation's"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
@@ -2473,7 +2474,7 @@ fn a_new_project_comes_with_a_library_of_families() {
                 let (pieces, strokes) = s.model.opening_local(&s.model.elements[&id]).unwrap_or_else(|| panic!("{family}: {t}"));
                 assert!(!pieces.is_empty() && (f.category != crate::family::Category::Door || !strokes.is_empty()), "{family}: {t}");
             }
-            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile()) {
+            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile() && !f.is_truss()) {
                 let id = run(&mut s, "component", json!({"family": family, "type": t, "at": [0, 0]}))["id"].as_u64().unwrap();
                 let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("no component") };
                 assert!(!s.model.component_pieces(c).is_empty(), "{family}: {t}");

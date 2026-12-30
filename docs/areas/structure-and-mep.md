@@ -879,7 +879,7 @@ have a note that says what is wrong, and a command that leaves one so replies wi
 status bar shows. When its roof is deleted, or `attach_top` is cleared, a truss keeps the height and the overhangs it had.
 
 A truss type (`type {category: truss}`) names a truss family and one of its types (`family`, `family_type`), and has a `panel`, the longest a repeated web's panel is, and a section each for its top chords, bottom chord and webs:
-`width`, `depth`, `size` (what a plan calls it), `material`, `species`, `grade` and `density`. New projects have one, `Fink 2x4`, and four families, `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss` (`truss/starters.rs`).
+`width`, `depth`, `size` (what a plan calls it), `material`, `species`, `grade` and `density`. New projects have one, `Fink 2x4`, and four families, `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss` (`truss/starters.rs`); a project from before trusses is given them with its first truss.
 
 Plans of its level draw each ply, its overhangs too, at its real width at the Fine detail level and as a line with a tick at
 each bearing at Coarse and Medium: dashed where it is over the plan's cut, or under a roof the plan sees from above. The 3D view and sections draw its pieces. What is worked out is kept
