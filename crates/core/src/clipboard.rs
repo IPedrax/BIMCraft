@@ -48,7 +48,7 @@ impl Frame {
         Some(match m.elements.get(key)? {
             Element::Level(l) => Frame::Plan { level: m.elements.guid(key)?, elevation: l.elevation },
             Element::PlanView(v) => Frame::Plan { level: v.level, elevation: m.elevation(v.level) },
-            Element::Section(v) | Element::Elevation(v) => Frame::Section { start: v.start, end: v.end },
+            Element::Section(v) | Element::Elevation(v) if v.target.is_none() => Frame::Section { start: v.start, end: v.end },
             Element::Sheet(_) => Frame::Sheet,
             Element::DraftingView(_) => Frame::Drafting,
             Element::View3D(_) => Frame::ThreeD,

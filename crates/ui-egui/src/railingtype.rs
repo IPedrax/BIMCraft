@@ -1,7 +1,11 @@
-//! Edit Railing: a railing type's rails, posts, balusters and panel, in three columns. On the left the parts, added with
-//! the buttons over them and listed by kind; in the middle the picked part's parameters, by section (shape, bottom, top,
-//! placing, material); on the right a preview, a side view of two bays and a cut across them, where a click picks a part.
-//! OK or Apply puts them on the type (`type`). Also Edit Hosts and Edit Path, for one railing selected.
+//! Edit Railing: a railing type's rails, posts, balusters and panel. Across the top the type as it is being made, drawn
+//! from its real pieces and kept between frames (`railingtype/drawn.rs`): on a level floor, up a stair with a landing, and
+//! cut across at a larger scale, the whole height or, where the person asks for Detail, with its plain stretch left out. A
+//! click on a part picks it. Under them the parts by kind on the left, added beside each kind's heading, and the picked
+//! part's parameters on the right: the common ones in one column, the rest folded beside them, each fold saying what it is
+//! set to. OK or Apply puts them on the type (`type`). Also Edit Hosts and Edit Path, for one railing selected.
+
+mod drawn;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
@@ -10,8 +14,8 @@ use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
     AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, MAX_COORD, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape,
-    Placing, PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition,
-    WireMesh,
+    Placing, PostKind, PostPart, PostStand, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope,
+    Transition, WireMesh,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -28,12 +32,19 @@ use crate::popup::Modal;
 use crate::style::{canvas_pal, pal};
 use crate::typeprops;
 
-/// The window's size: fixed, so it does not move as parts are picked; its columns are as tall as it is.
-const WIDTH: f32 = 1160.0;
-const HEIGHT: f32 = 600.0;
-/// The parts' column and the parameters' column; the preview has the rest.
-const PARTS: f32 = 250.0;
-const PARAMETERS: f32 = 390.0;
+/// The window's width, and how tall its form is at most and at least: it is as tall as the main window has room for, so
+/// its buttons are never off a small screen, and the drawings give up their height first.
+const WIDTH: f32 = 1140.0;
+const TALLEST: f32 = 740.0;
+const LOWEST: f32 = 470.0;
+/// How tall the parts and the parameters are under the drawings, and the least the drawings have.
+const LOWER: f32 = 370.0;
+const DRAWINGS: f32 = 130.0;
+/// The parts' column and the common parameters' column; the folded ones have the rest.
+const PARTS: f32 = 300.0;
+const PARAMETERS: f32 = 370.0;
+/// How tall a row of the parts' list is.
+const ROW: f32 = 28.0;
 
 /// Edit Railing: one railing type's parts as they are being made, which OK or Apply puts on the type.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,12 +57,46 @@ pub(crate) struct RailingEditor {
     transition: Transition,
     /// The part picked; none, the whole railing's settings.
     selected: Option<Which>,
+    /// The part whose row the pointer is over, lit in the drawings.
+    hovered: Option<Which>,
     error: Option<String>,
+    /// The drawings of the type as it is now, kept.
+    kept: drawn::Kept,
+    /// Where each part was last drawn on the level floor, on the screen: its first shape's middle.
+    spots: Vec<(Which, egui::Pos2)>,
 }
 
-/// How long the preview's side view is, mm: two bays of the posts' spacing, or 2.4 m.
-fn sample_length(posts: &[PostPart]) -> f64 {
-    posts.iter().filter(|p| p.kind == PostKind::Post && p.spacing > 0.0).map(|p| p.spacing * 2.0).reduce(f64::min).unwrap_or(2400.0)
+/// Whether `p` is the type's usual post, wherever no other kind stands.
+fn usual(p: &PostPart) -> bool {
+    p.kind == PostKind::Post && p.stands.is_empty()
+}
+
+/// The places a kind of post has to itself, ticked: never none, and not one another kind has (`taken`: its name).
+fn stands_at(ui: &mut Ui, stands: &mut Vec<PostStand>, taken: &dyn Fn(PostStand) -> Option<String>) {
+    for x in PostStand::ALL {
+        let label = match x {
+            PostStand::Start => msg!("Start (foot of the stairs)"),
+            PostStand::End => msg!("End (head of the stairs)"),
+            PostStand::Landings => msg!("Landings"),
+            PostStand::Corners => msg!("Corners"),
+        };
+        row(ui, label, |ui| {
+            let mut on = stands.contains(&x);
+            let other = taken(x);
+            let tip = match &other {
+                Some(name) => tf("{} stands there.", &[name]),
+                None => t("It stands in one place at least. Remove the part to have no such post.").to_string(),
+            };
+            let free = other.is_none() && !(on && stands.len() == 1);
+            if ui.add_enabled(free, egui::Checkbox::without_text(&mut on)).on_disabled_hover_text(tip).changed() {
+                stands.retain(|y| *y != x);
+                if on {
+                    stands.push(x);
+                }
+                stands.sort();
+            }
+        });
+    }
 }
 
 /// The landings a railing crosses, kept while it is looked at: worked out again only when the model changed.
@@ -74,44 +119,145 @@ fn length(ui: &mut Ui, v: &mut f64) {
 fn number(ui: &mut Ui, field: DragValue) {
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.x = FIELD;
-        ui.add(field);
+        let r = ui.add(field);
+        named(ui, r);
     });
 }
 
 /// A drop-down of `options`, by what each reads as.
 fn pick<T: Clone + PartialEq>(ui: &mut Ui, salt: &str, value: &mut T, options: &[(T, String)]) {
     let now = options.iter().find(|(v, _)| v == value).map(|(_, l)| l.clone()).unwrap_or_default();
-    egui::ComboBox::from_id_salt(("railing-edit", salt)).selected_text(now).width(190.0).show_ui(ui, |ui| {
+    let r = egui::ComboBox::from_id_salt(("railing-edit", salt)).selected_text(now).width(190.0).show_ui(ui, |ui| {
         for (v, l) in options {
             if ui.selectable_label(v == value, l).clicked() {
                 *value = v.clone();
             }
         }
     });
+    named(ui, r.response);
+}
+
+/// Which of a part's parameters are being laid out: all of them one under the other (a part's Properties), or, in Edit
+/// Railing, the common ones in one column and then the folded ones in the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pass {
+    All,
+    Common,
+    Folded,
+}
+
+fn pass(ui: &Ui) -> Pass {
+    ui.data(|d| d.get_temp(UiId::unique("railing-pass"))).unwrap_or(Pass::All)
+}
+
+fn set_pass(ui: &Ui, to: Pass) {
+    ui.data_mut(|d| d.insert_temp(UiId::unique("railing-pass"), to));
+}
+
+/// Whether the section before this one showed its rows: its line of help shows with them.
+fn shown(ui: &Ui, now: bool) {
+    ui.data_mut(|d| d.insert_temp(UiId::unique("railing-shown"), now));
 }
 
 /// A section of the parameters: its name over a grid of rows.
 fn section(ui: &mut Ui, title: &str, rows: impl FnOnce(&mut Ui)) {
+    let here = pass(ui) != Pass::Folded;
+    shown(ui, here);
+    if !here {
+        return;
+    }
     ui.add_space(6.0);
     ui.label(RichText::new(t(title)).strong());
     ui.separator();
-    grid(ui, title, rows);
+    rows_of(ui, title, rows);
 }
 
-/// Rows that need no name over them; `id` tells them from the other sections'.
+/// A section less often needed. In Edit Railing it is folded to one row, its name and `says` (what it is set to), and a
+/// click opens it; elsewhere it is a section as any.
+fn folded(ui: &mut Ui, title: &str, says: &str, rows: impl FnOnce(&mut Ui)) {
+    match pass(ui) {
+        Pass::All => section(ui, title, rows),
+        Pass::Common => shown(ui, false),
+        Pass::Folded => {
+            let id = UiId::unique(("railing-fold", title));
+            let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+            let name = t(title).to_string();
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
+            if r.clicked() {
+                open = !open;
+                ui.data_mut(|d| d.insert_temp(id, open));
+            }
+            let p = ui.painter_at(rect);
+            if r.hovered() {
+                p.rect_filled(rect, 4.0, pal().hover_fill);
+            }
+            let middle = rect.center().y;
+            let font = egui::FontId::proportional(13.0);
+            arrow(&p, pos2(rect.left() + 10.0, middle), open, pal().muted);
+            let named = p.text(pos2(rect.left() + 22.0, middle), egui::Align2::LEFT_CENTER, &name, font.clone(), pal().text);
+            // What it is set to, in what room its name leaves.
+            let room = rect.right() - 6.0 - named.right() - 12.0;
+            let said = p.layout_no_wrap(t(says).to_string(), egui::FontId::proportional(12.0), pal().muted);
+            if !says.is_empty() && said.size().x <= room {
+                p.galley(pos2(rect.right() - 6.0 - said.size().x, middle - said.size().y / 2.0), said, pal().muted);
+            }
+            p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, pal().border));
+            shown(ui, open);
+            if open {
+                ui.add_space(4.0);
+                rows_of(ui, title, rows);
+                ui.add_space(4.0);
+            }
+        }
+    }
+}
+
+/// A small arrow at `c`: down for what is open or drops down, to the right for what is folded.
+fn arrow(p: &egui::Painter, c: egui::Pos2, down: bool, colour: Color32) {
+    let points = if down {
+        vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)]
+    } else {
+        vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)]
+    };
+    p.add(egui::Shape::convex_polygon(points, colour, Stroke::NONE));
+}
+
+/// Rows that need no name over them, with the common parameters; `id` tells them from the other sections'.
 fn grid(ui: &mut Ui, id: &str, rows: impl FnOnce(&mut Ui)) {
+    let here = pass(ui) != Pass::Folded;
+    shown(ui, here);
+    if here {
+        ui.add_space(6.0);
+        rows_of(ui, id, rows);
+    }
+}
+
+fn rows_of(ui: &mut Ui, id: &str, rows: impl FnOnce(&mut Ui)) {
     Grid::new(("railing-section", id)).num_columns(2).min_col_width(150.0).spacing(vec2(10.0, 6.0)).show(ui, rows);
 }
 
 /// A row of a section: its label, and what it holds.
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
-    ui.label(t(label));
+    let l = ui.label(t(label));
+    ui.data_mut(|d| d.insert_temp(UiId::unique("railing-row"), l.id));
     add(ui);
     ui.end_row();
 }
 
+/// A field named by its row's label, for a screen reader.
+fn named(ui: &Ui, field: egui::Response) -> egui::Response {
+    match ui.data(|d| d.get_temp::<UiId>(UiId::unique("railing-row"))) {
+        Some(label) => field.labelled_by(label),
+        None => field,
+    }
+}
+
 /// A line of help under a section, in small grey letters.
 fn hint(ui: &mut Ui, text: &str) {
+    if !ui.data(|d| d.get_temp::<bool>(UiId::unique("railing-shown"))).unwrap_or(true) {
+        return;
+    }
     ui.add(egui::Label::new(RichText::new(t(text)).small().color(pal().muted)).wrap());
 }
 
@@ -166,17 +312,10 @@ impl SpaceBy {
     }
 }
 
-/// A profile's outline `ring` filled with `colour`, each point of it where `at` puts it.
-fn filled(ring: &[(f64, f64)], colour: Color32, at: impl Fn(f64, f64) -> egui::Pos2) -> egui::Mesh {
-    let mut mesh = egui::Mesh::default();
-    for &(a, b) in ring {
-        mesh.colored_vertex(at(a, b), colour);
-    }
-    let plan: Vec<P2> = ring.iter().map(|&(a, b)| P2(a, b)).collect();
-    for [a, b, c] in bimcraft_core::geom::triangulate(&plan) {
-        mesh.add_triangle(a as u32, b as u32, c as u32);
-    }
-    mesh
+/// Colour `a` part of the way (`k` of it) to `b`.
+fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+    let at = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * k).round() as u8;
+    Color32::from_rgb(at(a.r(), b.r()), at(a.g(), b.g()), at(a.b(), b.b()))
 }
 
 impl RailingEditor {
@@ -184,7 +323,121 @@ impl RailingEditor {
         let t = m.types.railing.get(name)?;
         let (rails, posts, panel) = railings::stack(t);
         let selected = (!rails.is_empty()).then_some(Which::Rail(0));
-        Some(RailingEditor { name: name.to_string(), rails, posts, panel, transition: t.transition, selected, error: None })
+        let mut d = RailingEditor {
+            name: name.to_string(),
+            rails,
+            posts,
+            panel,
+            transition: t.transition,
+            selected,
+            hovered: None,
+            error: None,
+            kept: drawn::Kept::default(),
+            spots: Vec::new(),
+        };
+        d.newels_as_posts();
+        Some(d)
+    }
+
+    /// A newel the usual post names for the start or the end, as a post of its own that stands there: the same railing, said
+    /// the one way this window says it.
+    fn newels_as_posts(&mut self) {
+        let picked = self.selected;
+        for at in [PostStand::Start, PostStand::End] {
+            let has = self.posts.iter().find(|p| usual(p)).is_some_and(|q| match at {
+                PostStand::Start => q.start_family.is_some(),
+                _ => q.end_family.is_some(),
+            });
+            let ends = self.posts.iter().find(|p| usual(p)).is_some_and(|q| !q.skip_ends);
+            if has && ends && self.posts.iter().all(|p| !p.stands.contains(&at)) {
+                let Some(q) = self.posts.iter().find(|p| usual(p)).cloned() else { return };
+                let (name, own) = match at {
+                    PostStand::Start => (msg!("Start Newel"), q.start_family.clone()),
+                    _ => (msg!("End Newel"), q.end_family.clone()),
+                };
+                let name = Self::fresh(name, self.posts.iter().map(|p| p.name.clone()));
+                self.posts.push(Self::newel(&q, at, name, own));
+            }
+        }
+        let placed: Vec<PostStand> = self.posts.iter().flat_map(|p| p.stands.iter().copied()).collect();
+        if let Some(q) = self.posts.iter_mut().find(|p| usual(p)) {
+            if placed.contains(&PostStand::Start) {
+                q.start_family = None;
+            }
+            if placed.contains(&PostStand::End) {
+                q.end_family = None;
+            }
+        }
+        self.selected = picked;
+    }
+
+    /// How many times the drawings were made, and where a part is drawn on the level floor: what the tests ask.
+    #[cfg(test)]
+    pub(crate) fn drawings_made(&self) -> usize {
+        self.kept.made
+    }
+
+    #[cfg(test)]
+    pub(crate) fn spot(&self, w: Which) -> Option<egui::Pos2> {
+        self.spots.iter().find(|(x, _)| *x == w).map(|(_, at)| *at)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn picked(&self) -> Option<Which> {
+        self.selected
+    }
+
+    #[cfg(test)]
+    pub(crate) fn post_names(&self) -> Vec<(String, Vec<PostStand>)> {
+        self.posts.iter().map(|p| (p.name.clone(), p.stands.clone())).collect()
+    }
+
+    /// The usual post `q` standing at `at` alone, as a post of its own with this name and family.
+    fn newel(q: &PostPart, at: PostStand, name: String, family: Option<RailProfile>) -> PostPart {
+        PostPart {
+            name,
+            stands: vec![at],
+            family,
+            start_family: None,
+            end_family: None,
+            spacing: 0.0,
+            steps: 0,
+            skip_ends: false,
+            skip_landings: false,
+            flight_ends: false,
+            ..q.clone()
+        }
+    }
+
+    /// The posts as the type keeps them: a post standing at the start or the end alone that is the usual post but for
+    /// its name and family goes back into the usual post's own start or end family, as it was before the window showed
+    /// it as a post. So a type opened and saved is the same type, and what was changed by hand on a railing's first
+    /// post, which goes by the post's name, stays on it.
+    fn saved_posts(&self) -> Vec<PostPart> {
+        let mut posts = self.posts.clone();
+        for at in [PostStand::Start, PostStand::End] {
+            let Some(q) = posts.iter().find(|p| usual(p)).cloned() else { break };
+            let free = match at {
+                PostStand::Start => q.start_family.is_none(),
+                _ => q.end_family.is_none(),
+            };
+            if !free || q.skip_ends {
+                continue;
+            }
+            let found = posts
+                .iter()
+                .position(|p| p.stands == [at] && p.family.is_some() && *p == Self::newel(&q, at, p.name.clone(), p.family.clone()));
+            if let Some(i) = found {
+                let p = posts.remove(i);
+                if let Some(q) = posts.iter_mut().find(|p| usual(p)) {
+                    match at {
+                        PostStand::Start => q.start_family = p.family,
+                        _ => q.end_family = p.family,
+                    }
+                }
+            }
+        }
+        posts
     }
 
     /// The type as it is being made.
@@ -219,6 +472,39 @@ impl RailingEditor {
             PostKind::Post => PostPart { name, kind, width: 60.0, depth: 60.0, spacing: 1200.0, top, ..PostPart::default() },
             PostKind::Baluster => PostPart { name, kind, width: 20.0, depth: 20.0, spacing: 120.0, top, ..PostPart::default() },
         };
+        if kind == PostKind::Post && self.posts.iter().any(usual) {
+            self.add_kind();
+            return;
+        }
+        self.posts.push(p);
+        self.selected = Some(Which::Post(self.posts.len() - 1));
+    }
+
+    /// One more kind of post: the usual one again, at the first place no kind has to itself yet, to be made other than it.
+    fn add_kind(&mut self) {
+        let (Some(at), Some(q)) = (railings::posts::free(&self.posts).first().copied(), self.posts.iter_mut().find(|p| usual(p))) else {
+            return;
+        };
+        // A newel the usual post has there is this one's now.
+        let own = match at {
+            PostStand::Start => q.start_family.take(),
+            PostStand::End => q.end_family.take(),
+            PostStand::Landings | PostStand::Corners => None,
+        };
+        let mut p = PostPart {
+            stands: vec![at],
+            family: own.or(q.family.clone()),
+            start_family: None,
+            end_family: None,
+            spacing: 0.0,
+            steps: 0,
+            skip_ends: false,
+            skip_landings: false,
+            flight_ends: false,
+            ..q.clone()
+        };
+        // Named as any post is, not after its place: that is ticked, and may be ticked otherwise.
+        p.name = Self::fresh(&p.name, self.posts.iter().map(|p| p.name.clone()));
         self.posts.push(p);
         self.selected = Some(Which::Post(self.posts.len() - 1));
     }
@@ -238,6 +524,7 @@ impl RailingEditor {
                 self.rails.push(r);
                 self.selected = Some(Which::Rail(self.rails.len() - 1));
             }
+            Some(Which::Post(i)) if self.posts.get(i).is_some_and(|p| p.kind == PostKind::Post) => self.add_kind(),
             Some(Which::Post(i)) => {
                 let Some(mut p) = self.posts.get(i).cloned() else { return };
                 p.name = Self::fresh(&p.name, self.posts.iter().map(|p| p.name.clone()));
@@ -291,81 +578,163 @@ impl RailingEditor {
         if w == Which::Panel { base.gamma_multiply(0.55) } else { base }
     }
 
-    /// The left column: the Add buttons, and the parts by kind, each with a button to remove it.
-    fn parts(&mut self, ui: &mut Ui) {
-        Grid::new("railing-add").num_columns(2).spacing(vec2(6.0, 6.0)).show(ui, |ui| {
-            let wide = vec2((PARTS - 14.0) / 2.0, 24.0);
-            if ui.add_sized(wide, egui::Button::new(t("+ Rail"))).on_hover_text(t("Add a rail")).clicked() {
-                self.add_rail();
-            }
-            let one = self.posts.iter().any(|p| p.kind == PostKind::Post);
-            let post = ui.add_enabled_ui(!one, |ui| ui.add_sized(wide, egui::Button::new(t("+ Post"))));
-            let tip = if one { t("A railing has one kind of post. Change the one it has.") } else { t("Add posts") };
-            if post.inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
-                self.add_post(PostKind::Post);
-            }
-            ui.end_row();
-            if ui.add_sized(wide, egui::Button::new(t("+ Baluster"))).on_hover_text(t("Add balusters")).clicked() {
-                self.add_post(PostKind::Baluster);
-            }
-            let panel = ui.add_enabled_ui(self.panel.is_none(), |ui| ui.add_sized(wide, egui::Button::new(t("+ Panel"))));
-            if panel
-                .inner
-                .on_hover_text(t("Add a panel between the posts"))
-                .on_disabled_hover_text(t("A railing has one panel between each pair of posts."))
-                .clicked()
-            {
-                self.add_panel();
-            }
-            ui.end_row();
-        });
-        ui.add_space(6.0);
-        let mut gone = None;
-        let room = (ui.available_height() - 40.0).max(120.0);
-        ScrollArea::vertical().id_salt("railing-parts").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
+    /// What a row of the parts' list says of its part, beside its name.
+    fn says(&self, m: &Model, w: Which) -> String {
+        let shaped = |shape: PartShape, of: Option<&RailProfile>, width: f64, depth: f64| match (of, shape) {
+            (Some(f), _) => f.type_name.clone(),
+            (None, PartShape::Circle) => tf("{} round", &[&m.length(width)]),
+            (None, PartShape::Rectangle) => format!("{} × {}", m.length(width), m.length(depth)),
+        };
+        match w {
+            Which::Rail(i) => self.rails.get(i).map_or_else(String::new, |r| {
+                tf("{} · at {}", &[&shaped(r.shape, r.profile.as_ref(), r.width, r.depth), &m.length(r.height)])
+            }),
+            Which::Post(i) => self.posts.get(i).map_or_else(String::new, |q| {
+                let shape = shaped(q.shape, q.family.as_ref(), q.width, q.depth);
+                match SpaceBy::of(q) {
+                    _ if !q.stands.is_empty() => shape,
+                    SpaceBy::PerTread => tf("{} · {} per tread", &[&shape, &q.per_tread.to_string()]),
+                    SpaceBy::One => shape,
+                    SpaceBy::Distance => tf("{} · {} apart", &[&shape, &m.length(q.spacing)]),
+                }
+            }),
+            Which::Panel => self
+                .panel
+                .as_ref()
+                .map_or_else(String::new, |pn| tf("{} · {} above the floor", &[&m.length(pn.thickness), &m.length(pn.bottom)])),
+        }
+    }
+
+    /// One row of the parts' list: the part's name and what it is, picked by a click; at its end Duplicate, on the row
+    /// picked, and the button that removes it. None is the whole railing's row.
+    fn part_row(&mut self, ui: &mut Ui, w: Option<Which>, name: &str, says: &str, gone: &mut Option<Which>, copy: &mut bool) {
+        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+        let picked = self.selected == w;
+        let label = if name.is_empty() { t("(no name)").to_string() } else { name.to_string() };
+        r.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, &label));
+        if r.clicked() {
+            self.selected = w;
+        }
+        if r.hovered() && w.is_some() {
+            self.hovered = w;
+        }
+        let p = ui.painter_at(rect);
+        if picked {
+            p.rect_filled(rect, 4.0, pal().select_fill);
+            p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 1.0, pal().accent);
+        } else if r.hovered() {
+            p.rect_filled(rect, 4.0, pal().hover_fill);
+        }
+        // The buttons first, so the words know what room they leave.
+        let copies = picked && matches!(w, Some(Which::Rail(_) | Which::Post(_)));
+        let buttons = if w.is_none() {
+            0.0
+        } else if copies {
+            56.0
+        } else {
+            30.0
+        };
+        if let Some(w) = w {
+            let at = Rect::from_min_max(pos2(rect.right() - buttons, rect.top()), rect.max);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(Layout::right_to_left(egui::Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if crate::icon_button(ui, crate::icons::Icon::Close, &tf("Remove {}", &[&label])).clicked() {
+                    *gone = Some(w);
+                }
+                if copies && crate::icon_button(ui, crate::icons::Icon::Copy, msg!("Duplicate")).clicked() {
+                    *copy = true;
+                }
+            });
+        }
+        let middle = rect.center().y;
+        let named =
+            p.text(pos2(rect.left() + 12.0, middle), egui::Align2::LEFT_CENTER, &label, egui::FontId::proportional(13.0), pal().text);
+        let room = rect.right() - buttons - 6.0 - named.right() - 10.0;
+        if room > 40.0 && !says.is_empty() {
+            let mut job = egui::text::LayoutJob::simple_singleline(says.to_string(), egui::FontId::proportional(12.0), pal().muted);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+            let said = p.layout_job(job);
+            p.galley(pos2(named.right() + 10.0, middle - said.size().y / 2.0), said, pal().muted);
+        }
+    }
+
+    /// The parts by kind, the whole railing first: each kind's heading with its Add at the end, and a row for each part.
+    fn parts(&mut self, ui: &mut Ui, m: &Model) {
+        self.hovered = None;
+        let (mut gone, mut copy) = (None, false);
+        ScrollArea::vertical().id_salt("railing-parts").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let high = tf("{} high", &[&m.length(railings::built_height(m, &self.draft()))]);
+            self.part_row(ui, None, t("Whole Railing"), &high, &mut gone, &mut copy);
             let rails: Vec<(Which, String)> = self.rails.iter().enumerate().map(|(i, r)| (Which::Rail(i), r.name.clone())).collect();
             let of = |kind: PostKind| -> Vec<(Which, String)> {
                 self.posts.iter().enumerate().filter(|(_, p)| p.kind == kind).map(|(i, p)| (Which::Post(i), p.name.clone())).collect()
             };
             let panel: Vec<(Which, String)> = self.panel.iter().map(|_| (Which::Panel, t("Panel").to_string())).collect();
-            for (title, items) in [
-                (msg!("Rails"), rails),
-                (msg!("Posts"), of(PostKind::Post)),
-                (msg!("Balusters"), of(PostKind::Baluster)),
-                (msg!("Panel"), panel),
-            ] {
-                ui.label(RichText::new(format!("{} ({})", t(title), items.len())).strong());
+            let one = self.posts.iter().any(usual);
+            let full = one && railings::posts::free(&self.posts).is_empty();
+            let post_tip = match (full, one) {
+                (true, _) => msg!("The start, the end, the landings and the corners each have a post of their own already."),
+                (false, true) => msg!("Add another post, and tick where it stands"),
+                (false, false) => msg!("Add posts"),
+            };
+            let has_panel = self.panel.is_some();
+            let kinds = [
+                (msg!("Rails"), rails, msg!("+ Add Rail"), true, msg!("Add a rail"), 0),
+                (msg!("Posts"), of(PostKind::Post), msg!("+ Add Post"), !full, post_tip, 1),
+                (msg!("Balusters"), of(PostKind::Baluster), msg!("+ Add Baluster"), true, msg!("Add balusters"), 2),
+                (
+                    msg!("Panel"),
+                    panel,
+                    msg!("+ Add Panel"),
+                    !has_panel,
+                    if has_panel {
+                        msg!("A railing has one panel between each pair of posts.")
+                    } else {
+                        msg!("Add a panel between the posts")
+                    },
+                    3,
+                ),
+            ];
+            for (title, items, add, can, tip, what) in kinds {
+                ui.add_space(4.0);
+                let (band, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                ui.painter().rect_filled(band, 4.0, pal().bar);
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(band.shrink2(vec2(10.0, 0.0))).layout(Layout::left_to_right(egui::Align::Center)),
+                    |ui| {
+                        ui.label(RichText::new(t(title)).small().strong().color(pal().muted));
+                        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                            let link = egui::Button::new(RichText::new(t(add)).color(pal().accent_ink)).frame(false);
+                            if ui.add_enabled(can, link).on_hover_text(t(tip)).on_disabled_hover_text(t(tip)).clicked() {
+                                match what {
+                                    0 => self.add_rail(),
+                                    1 => self.add_post(PostKind::Post),
+                                    2 => self.add_post(PostKind::Baluster),
+                                    _ => self.add_panel(),
+                                }
+                            }
+                        });
+                    },
+                );
                 if items.is_empty() {
-                    ui.label(RichText::new(t("None")).color(pal().muted));
-                }
-                for (w, name) in items {
                     ui.horizontal(|ui| {
-                        if crate::icon_button(ui, crate::icons::Icon::Close, &tf("Remove {}", &[&name])).clicked() {
-                            gone = Some(w);
-                        }
-                        let label = if name.is_empty() { t("(no name)").to_string() } else { name };
-                        if ui.selectable_label(self.selected == Some(w), label).clicked() {
-                            self.selected = Some(w);
-                        }
+                        ui.add_space(12.0);
+                        ui.label(RichText::new(t("None")).color(pal().muted));
                     });
                 }
-                ui.add_space(6.0);
+                for (w, name) in items {
+                    let says = self.says(m, w);
+                    self.part_row(ui, Some(w), &name, &says, &mut gone, &mut copy);
+                }
             }
         });
+        if copy {
+            self.duplicate();
+        }
         if let Some(w) = gone {
             self.remove(w);
         }
-        ui.horizontal(|ui| {
-            let copyable = matches!(self.selected, Some(Which::Rail(_) | Which::Post(_)));
-            if ui.add_enabled(copyable, egui::Button::new(t("Duplicate"))).clicked() {
-                self.duplicate();
-            }
-            if ui.add_enabled(self.selected.is_some(), egui::Button::new(t("Remove"))).clicked()
-                && let Some(w) = self.selected
-            {
-                self.remove(w);
-            }
-        });
     }
 
     /// The middle column: the picked part's parameters, by section.
@@ -405,11 +774,11 @@ impl RailingEditor {
             Some(Which::Rail(i)) => {
                 let has_posts = self.posts.iter().any(|p| p.kind == PostKind::Post);
                 let Some(r) = self.rails.get_mut(i) else { return };
-                ui.heading(tf("Rail: {}", &[&r.name]));
                 let was = r.name.clone();
                 section(ui, msg!("General"), |ui| {
                     row(ui, msg!("Name"), |ui| {
-                        if ui.add(TextEdit::singleline(&mut r.name).desired_width(190.0)).lost_focus() && r.name != was {
+                        let field = ui.add(TextEdit::singleline(&mut r.name).desired_width(190.0));
+                        if named(ui, field).lost_focus() && r.name != was {
                             renamed = Some((was.clone(), r.name.clone()));
                         }
                     });
@@ -454,7 +823,12 @@ impl RailingEditor {
                 grid(ui, "Material", |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "rail-material", &mut r.material, &materials));
                 });
-                section(ui, msg!("Posts"), |ui| {
+                let says = match r.at_posts {
+                    AtPosts::Over => msg!("Runs over"),
+                    AtPosts::Stops => msg!("Stops at"),
+                    AtPosts::Beside => msg!("Passes beside"),
+                };
+                folded(ui, msg!("Posts"), says, |ui| {
                     let ways = [
                         (AtPosts::Over, t("Runs over").to_string()),
                         (AtPosts::Stops, t("Stops at").to_string()),
@@ -470,7 +844,15 @@ impl RailingEditor {
                     });
                 });
                 hint(ui, msg!("A cap is the rail widened to a circle over each post it runs over, where it is level. 0 makes none."));
-                section(ui, msg!("Purpose"), |ui| {
+                let says = match (r.role, r.bracket.as_ref().map(|b| b.to)) {
+                    (_, Some(BracketTo::Post)) => msg!("Brackets off the posts"),
+                    (_, Some(BracketTo::Wall)) => msg!("Brackets off a wall"),
+                    (RailRole::None, None) => msg!("Neither"),
+                    (RailRole::Guard, None) => msg!("Guard"),
+                    (RailRole::Handrail, None) => msg!("Handrail"),
+                    (RailRole::Both, None) => msg!("Guard and handrail"),
+                };
+                folded(ui, msg!("Purpose"), says, |ui| {
                     let roles = [
                         (RailRole::None, t("Neither").to_string()),
                         (RailRole::Guard, t("Guard").to_string()),
@@ -513,7 +895,14 @@ impl RailingEditor {
                         "Spacing 0 puts a bracket at each post. The wall is to the left of the railing, or to its right when it is flipped."
                     ),
                 );
-                section(ui, msg!("Past the Stair"), |ui| {
+                let says = match r.run_on.as_ref().map(|x| x.ends) {
+                    None => msg!("Stops with the stair"),
+                    Some(RailEnd::Open) => msg!("Runs on"),
+                    Some(RailEnd::Wall) => msg!("Runs on, then into the wall"),
+                    Some(RailEnd::Guard) => msg!("Runs on, then back to the guard"),
+                    Some(RailEnd::Floor) => msg!("Runs on, then down to the floor"),
+                };
+                folded(ui, msg!("Past the Stair"), says, |ui| {
                     // Where it can end: in its wall, or in the guard it stands beside, only where it has one.
                     let walled = r.bracket.as_ref().is_some_and(|b| b.to == BracketTo::Wall);
                     let beside = r.offset.abs() > r.width;
@@ -553,7 +942,12 @@ impl RailingEditor {
                         });
                     }
                 });
-                section(ui, msg!("Connections"), |ui| {
+                let says = match r.fitting {
+                    Fitting::Usual => msg!("As the connection says"),
+                    Fitting::Eased => msg!("Curved fitting"),
+                    Fitting::Mitred => msg!("Mitered"),
+                };
+                folded(ui, msg!("Connections"), says, |ui| {
                     let bends = [
                         (Fitting::Usual, t("As the connection says").to_string()),
                         (Fitting::Eased, t("Curved fitting").to_string()),
@@ -564,7 +958,8 @@ impl RailingEditor {
                     row(ui, msg!("Round at corners"), |ui| length(ui, &mut r.corner));
                 });
                 hint(ui, msg!("The radius of the curve. 0 makes a sharp corner."));
-                section(ui, msg!("Ends"), |ui| {
+                let says = if r.extend_start == 0.0 && r.extend_end == 0.0 { msg!("Not extended") } else { msg!("Extended") };
+                folded(ui, msg!("Ends"), says, |ui| {
                     row(ui, msg!("Extend at the start"), |ui| length(ui, &mut r.extend_start));
                     row(ui, msg!("Extend at the end"), |ui| length(ui, &mut r.extend_end));
                 });
@@ -573,12 +968,20 @@ impl RailingEditor {
             }
             Some(Which::Post(i)) => {
                 let another_post = self.posts.iter().enumerate().any(|(k, p)| k != i && p.kind == PostKind::Post);
+                let others: Vec<(PostStand, String)> = self
+                    .posts
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| *k != i)
+                    .flat_map(|(_, p)| p.stands.iter().map(|x| (*x, p.name.clone())))
+                    .collect();
+                let taken = |x: PostStand| others.iter().find(|(y, _)| *y == x).map(|(_, name)| name.clone());
                 let Some(q) = self.posts.get_mut(i) else { return };
                 let post = q.kind == PostKind::Post;
-                ui.heading(if post { tf("Post: {}", &[&q.name]) } else { tf("Baluster: {}", &[&q.name]) });
                 section(ui, msg!("General"), |ui| {
                     row(ui, msg!("Name"), |ui| {
-                        ui.add(TextEdit::singleline(&mut q.name).desired_width(190.0));
+                        let field = ui.add(TextEdit::singleline(&mut q.name).desired_width(190.0));
+                        named(ui, field);
                     });
                     let kinds = [(PostKind::Post, t("Post").to_string()), (PostKind::Baluster, t("Baluster").to_string())];
                     if post || !another_post {
@@ -587,9 +990,20 @@ impl RailingEditor {
                     // A post is no row of balusters: neither way of spacing one is a post's.
                     if q.kind == PostKind::Post {
                         (q.per_tread, q.single) = (0, false);
+                    } else {
+                        if !q.stands.is_empty() && q.spacing == 0.0 {
+                            q.spacing = 120.0;
+                        }
+                        q.stands.clear();
                     }
                 });
                 hint(ui, msg!("A post always stands on the floor or the stair. A baluster can also stand on a rail."));
+                // Whether it has places of its own, not every place no other kind has.
+                let placed = !q.stands.is_empty();
+                if placed {
+                    section(ui, msg!("Stands at"), |ui| stands_at(ui, &mut q.stands, &taken));
+                    hint(ui, msg!("This post stands only where it is ticked. The other posts stand everywhere else."));
+                }
                 section(ui, msg!("Shape"), |ui| {
                     let mut now = (if q.family.is_some() { PartShape::Rectangle } else { q.shape }, q.family.clone());
                     row(ui, msg!("Shape"), |ui| pick(ui, "post-shape", &mut now, &uprights));
@@ -613,25 +1027,18 @@ impl RailingEditor {
                     );
                 }
                 if q.kind == PostKind::Baluster && q.family.is_some() {
-                    section(ui, msg!("On a tread"), |ui| {
+                    let says = if q.grows == Grows::Top { msg!("Top block") } else { msg!("Bottom block") };
+                    folded(ui, msg!("On a tread"), says, |ui| {
                         let ends = [(Grows::Bottom, t("Bottom block").to_string()), (Grows::Top, t("Top block").to_string())];
                         row(ui, msg!("Longer balusters grow at"), |ui| pick(ui, "baluster-grows", &mut q.grows, &ends));
                     });
                 }
-                if q.kind == PostKind::Post {
-                    let others: Vec<(Option<RailProfile>, String)> = std::iter::once((None, t("Same as posts").to_string()))
-                        .chain(uprights.iter().filter(|((_, f), _)| f.is_some()).map(|((_, f), label)| (f.clone(), label.clone())))
-                        .collect();
-                    if others.len() > 1 {
-                        section(ui, msg!("Newels"), |ui| {
-                            row(ui, msg!("Start newel"), |ui| pick(ui, "post-start", &mut q.start_family, &others));
-                            row(ui, msg!("End newel"), |ui| pick(ui, "post-end", &mut q.end_family, &others));
-                        });
-                    }
-                } else {
+                // A newel at the start or the end is a post of its own, ticked to stand there.
+                if q.kind != PostKind::Post {
                     (q.start_family, q.end_family) = (None, None);
                 }
-                section(ui, msg!("Bottom"), |ui| {
+                let says = q.bottom.clone().unwrap_or_else(|| msg!("Floor or stair").to_string());
+                folded(ui, msg!("Bottom"), &says, |ui| {
                     if q.kind == PostKind::Post {
                         q.bottom = None;
                         row(ui, msg!("Stands on"), |ui| {
@@ -642,7 +1049,8 @@ impl RailingEditor {
                     }
                     row(ui, msg!("Bottom offset"), |ui| length(ui, &mut q.bottom_offset));
                 });
-                section(ui, msg!("Top"), |ui| {
+                let says = q.top.clone().unwrap_or_else(|| msg!("Top of the railing").to_string());
+                folded(ui, msg!("Top"), &says, |ui| {
                     row(ui, msg!("Goes up to"), |ui| pick(ui, "post-top", &mut q.top, &refs(msg!("Top of the railing"))));
                     row(ui, msg!("Top offset"), |ui| length(ui, &mut q.top_offset));
                     // How far a newel runs past the rails that end in it.
@@ -672,7 +1080,8 @@ impl RailingEditor {
                     let by = SpaceBy::of(q);
                     if !post && by == SpaceBy::PerTread {
                         row(ui, msg!("Balusters per tread"), |ui| {
-                            ui.add(DragValue::new(&mut q.per_tread).range(1..=bimcraft_core::railings::MAX_PER_TREAD));
+                            let field = ui.add(DragValue::new(&mut q.per_tread).range(1..=bimcraft_core::railings::MAX_PER_TREAD));
+                            named(ui, field);
                         });
                     } else if !post {
                         let places = [
@@ -687,6 +1096,7 @@ impl RailingEditor {
                         }
                     }
                     let label = match by {
+                        _ if placed => None,
                         _ if post => Some(msg!("Most space between")),
                         SpaceBy::Distance => Some(msg!("Space between")),
                         SpaceBy::PerTread => Some(msg!("Space between on landings")),
@@ -695,7 +1105,7 @@ impl RailingEditor {
                     if let Some(label) = label {
                         row(ui, label, |ui| length(ui, &mut q.spacing));
                     }
-                    if post {
+                    if post && !placed {
                         let mut ends = !q.skip_ends;
                         row(ui, msg!("At the start and end"), |ui| {
                             if ui.checkbox(&mut ends, "").changed() {
@@ -716,7 +1126,8 @@ impl RailingEditor {
                         });
                         if on {
                             row(ui, msg!("On every … step"), |ui| {
-                                ui.add(DragValue::new(&mut q.steps).range(1..=50));
+                                let field = ui.add(DragValue::new(&mut q.steps).range(1..=50));
+                                named(ui, field);
                             });
                             row(ui, msg!("On the first and last step of each flight"), |ui| {
                                 ui.checkbox(&mut q.flight_ends, "");
@@ -725,14 +1136,14 @@ impl RailingEditor {
                     }
                     row(ui, msg!("Side offset"), |ui| length(ui, &mut q.offset));
                 });
-                if post {
+                if post && !placed {
                     hint(
                         ui,
                         msg!(
                             "Posts go at the ends, at corners and where landings start, turn and end. Between them they are no more than this far apart. On a stair they can stand on every few steps instead: the count starts again after each post."
                         ),
                     );
-                } else {
+                } else if !post {
                     hint(ui, SpaceBy::of(q).about());
                 }
                 ui.add_space(6.0);
@@ -743,7 +1154,6 @@ impl RailingEditor {
             }
             Some(Which::Panel) => {
                 let Some(pn) = &mut self.panel else { return };
-                ui.heading(t("Panel"));
                 section(ui, msg!("Shape"), |ui| {
                     row(ui, msg!("Thickness"), |ui| length(ui, &mut pn.thickness));
                     let mut welded = pn.mesh.is_some();
@@ -766,7 +1176,7 @@ impl RailingEditor {
                     row(ui, msg!("Goes up to"), |ui| pick(ui, "panel-top", &mut pn.top, &refs(msg!("Top of the railing"))));
                     row(ui, msg!("Gap at the top"), |ui| length(ui, &mut pn.top_gap));
                 });
-                section(ui, msg!("Sides"), |ui| {
+                folded(ui, msg!("Sides"), "", |ui| {
                     row(ui, msg!("Gap at the posts"), |ui| length(ui, &mut pn.side_gap));
                     row(ui, msg!("Side offset"), |ui| length(ui, &mut pn.offset));
                 });
@@ -777,11 +1187,15 @@ impl RailingEditor {
                 });
                 part_params(ui, m, "railingpanel", Scope::Type, &mut pn.params);
             }
-            None => {
-                ui.add_space(20.0);
-                ui.label(t("Pick a part on the left or in the picture to change it."));
+            None if pass(ui) != Pass::Folded => {
+                shown(ui, true);
+                ui.add_space(6.0);
+                ui.label(tf("Railing height: {}", &[&m.length(railings::built_height(m, &self.draft()))]));
+                ui.add_space(6.0);
+                ui.label(t("Pick a part on the left or in a drawing to change it."));
                 hint(ui, msg!("How the rails connect at a landing, and how the railing shows on plans, are in Type Properties."));
             }
+            None => {}
         }
         // A rail renamed keeps what stands on it and goes up to it.
         if let Some((from, to)) = renamed {
@@ -800,188 +1214,227 @@ impl RailingEditor {
         }
     }
 
-    /// The right column: a side view of two bays and a cut across them; a click on a part picks it.
-    fn preview(&mut self, ui: &mut Ui, m: &Model, size: egui::Vec2) {
+    /// The colour a part shows in, in the drawings: the one picked in the accent, the one whose row is under the pointer
+    /// part of the way to it.
+    fn ink(&self, m: &Model, w: Which) -> Color32 {
+        let c = self.colour(m, w);
+        if self.hovered == Some(w) && self.selected != Some(w) { mix(c, canvas_pal().accent, 0.55) } else { c }
+    }
+
+    /// The drawings: the railing on a level floor, up a stair with a landing, and cut across, the first two at one scale and
+    /// the cut at a larger one of its own. A click on a part picks it. `detail` is whether the cut leaves its plain stretch
+    /// out, which its label's menu sets.
+    fn preview(&mut self, ui: &mut Ui, m: &Arc<Model>, size: egui::Vec2, detail: &mut bool) {
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let d = self.kept.of(m, &self.draft());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
-        p.rect_stroke(rect, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
-        let (t, sections) = railings::profiled(m, &self.draft());
-        let along = sample_length(&self.posts);
-        let pieces = railings::build(
-            m,
-            &t,
-            &sections,
-            vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)],
-            &railings::Ground::none(),
-            false,
-            railings::Hand::default(),
-        )
-        .0;
-        let top = railings::built_height(m, &self.draft()).max(100.0);
-        let across = 400.0;
-        let room = Rect::from_min_max(rect.min + vec2(24.0, 30.0), rect.max - vec2(24.0, 30.0));
-        let k = ((room.width() as f64 - 40.0) / (along + across)).min(room.height() as f64 / (top * 1.1));
-        // Its ground under the middle of the room, the drawing as high as it needs.
-        let ground = (room.center().y + (top * 1.1 * k) as f32 / 2.0).min(room.bottom());
-        let ex = |s: f64| room.left() + (s * k) as f32;
-        let sx = |o: f64| room.right() - (across / 2.0 * k) as f32 - (o * k) as f32;
-        let z = |h: f64| ground - (h * k) as f32;
-        let line = Stroke::new(1.0, canvas_pal().border);
-        p.line_segment([pos2(ex(0.0) - 10.0, ground), pos2(ex(along) + 10.0, ground)], line);
-        p.line_segment([pos2(sx(across / 2.0), ground), pos2(sx(-across / 2.0), ground)], line);
+        p.rect_filled(rect, 6.0, crate::canvas::color(bimcraft_core::render::PAPER));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
+        // Under each drawing its name; over them all, the railing's height.
+        let (caption, head, pad) = (24.0, 22.0, 16.0);
+        let room = Rect::from_min_max(rect.min + vec2(pad, head), rect.max - vec2(pad, caption));
+        let cut_wide = (room.width() * 0.2).clamp(150.0, 230.0);
+        let sides = Rect::from_min_max(room.min, pos2(room.right() - cut_wide - pad, room.bottom()));
+        let cut = Rect::from_min_max(pos2(room.right() - cut_wide, room.top()), room.max);
+        let ground_ink = Stroke::new(1.0, canvas_pal().border);
+        let ground_fill = mix(crate::canvas::color(bimcraft_core::render::PAPER), canvas_pal().border, 0.35);
         let font = egui::FontId::proportional(11.0);
-        let label = |at: f32, text: &str| {
-            p.text(pos2(at, ground + 4.0), egui::Align2::CENTER_TOP, crate::lang::t(text), font.clone(), canvas_pal().muted)
-        };
-        label(ex(along / 2.0), msg!("Side view"));
-        label(sx(0.0), msg!("Cut across"));
-        let mut hits: Vec<(Rect, Which)> = Vec::new();
-        let mut draw = |r: Rect, w: Which, round: bool| {
-            let c = self.colour(m, w);
-            if round && r.width() > 2.0 {
-                p.circle_filled(r.center(), r.width() / 2.0, c);
+        // The two side views at one scale, each on the bottom of its half of the room.
+        let wide = |v: &drawn::View| v.max[0] - v.min[0];
+        let high = |v: &drawn::View| v.max[1] - v.min[1].min(0.0) + 150.0;
+        let gap = 40.0;
+        let k = (f64::from(sides.width() - gap) / (wide(&d.level) + wide(&d.stair)).max(1.0))
+            .min(f64::from(sides.height()) / high(&d.level).max(high(&d.stair)).max(1.0));
+        let free = sides.width() - gap - ((wide(&d.level) + wide(&d.stair)) * k) as f32;
+        let mut hits: Vec<(Rect, &drawn::View, egui::Pos2, f64)> = Vec::new();
+        let mut left = sides.left() + free / 3.0;
+        for (v, name) in [(&d.level, msg!("Level floor")), (&d.stair, msg!("Stair and landing"))] {
+            let w = (wide(v) * k) as f32;
+            let lowest = v.min[1].min(0.0) - 150.0;
+            let origin = pos2(left - (v.min[0] * k) as f32, sides.bottom() + (lowest * k) as f32);
+            let at = |q: drawn::Q| pos2(origin.x + (q[0] * k) as f32, origin.y - (q[1] * k) as f32);
+            // What it stands on, down to the drawing's foot.
+            let mut under: Vec<egui::Pos2> = v.ground.iter().map(|&q| at(q)).collect();
+            if let (Some(first), Some(last)) = (under.first().copied(), under.last().copied()) {
+                under.extend([pos2(last.x, sides.bottom()), pos2(first.x, sides.bottom())]);
+                let mut mesh = egui::Mesh::default();
+                let plan: Vec<P2> = under.iter().map(|q| P2(f64::from(q.x), f64::from(q.y))).collect();
+                for q in &under {
+                    mesh.colored_vertex(*q, ground_fill);
+                }
+                for [a, b, c] in bimcraft_core::geom::triangulate(&plan) {
+                    mesh.add_triangle(a as u32, b as u32, c as u32);
+                }
+                p.add(egui::Shape::mesh(mesh));
+                p.add(egui::Shape::closed_line(under, ground_ink));
+            }
+            self.paint(&p, m, v, &at, k);
+            if name == "Level floor" {
+                self.spots.clear();
+                for s in &v.shapes {
+                    if self.spots.iter().all(|(w, _)| *w != s.which) {
+                        let (lo, hi) = s.form.bounds();
+                        self.spots.push((s.which, at([(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0])));
+                    }
+                }
+            }
+            let area = Rect::from_min_max(pos2(left - 8.0, sides.top()), pos2(left + w + 8.0, sides.bottom()));
+            hits.push((area, v, origin, k));
+            p.text(
+                pos2(left + w / 2.0, room.bottom() + 6.0),
+                egui::Align2::CENTER_TOP,
+                t(name).to_uppercase(),
+                font.clone(),
+                canvas_pal().muted,
+            );
+            left += w + gap + free / 3.0;
+        }
+        // The cut: the whole height, or with its plain stretch left out, so what is left is larger.
+        let v = &d.section;
+        let left_out = d.plain.filter(|_| *detail);
+        let (lo, hi) = left_out.unwrap_or((0.0, 0.0));
+        let lowest = -180.0;
+        let seen_high = v.max[1].max(d.top) - (hi - lo) - lowest;
+        let across = (v.max[0] - v.min[0]).max(300.0);
+        let broken = if left_out.is_some() { 16.0 } else { 0.0 };
+        let ks = (f64::from(cut.height() - broken) / (seen_high * 1.04)).min(f64::from(cut.width() - 60.0) / across);
+        let middle = cut.center().x - (((v.max[0] + v.min[0]) / 2.0) * ks) as f32;
+        let foot = cut.bottom() + (lowest * ks) as f32;
+        // A height on the screen: under the break as it is, over it moved down by what is left out.
+        let up = |z: f64| {
+            if left_out.is_none() || z <= lo {
+                foot - (z * ks) as f32
+            } else if z >= hi {
+                foot - ((z - (hi - lo)) * ks) as f32 - broken
             } else {
-                p.rect_filled(r, 0.0, c);
+                foot - (lo * ks) as f32 - (((z - lo) / (hi - lo)) as f32) * broken
             }
-            hits.push((r.expand(2.0), w));
         };
-        // A family's form as its triangles, flat, each point where `at` puts it.
-        let flat = |u: &railings::uprights::Upright, w: Which, at: &dyn Fn([f64; 3]) -> egui::Pos2| {
-            let colour = self.colour(m, w);
-            let mut mesh = egui::Mesh::default();
-            for t in u.mesh().0 {
-                let first = mesh.vertices.len() as u32;
-                for q in t {
-                    mesh.colored_vertex(at(q), colour);
-                }
-                mesh.add_triangle(first, first + 1, first + 2);
-            }
-            let bounds = mesh.calc_bounds();
-            p.add(egui::Shape::mesh(mesh));
-            bounds
-        };
-        let mut formed: Vec<(Rect, Which)> = Vec::new();
-        for part in &pieces {
-            let (s0, s1, z0, z1) = match &part.piece {
-                Piece::Upright(u) => {
-                    formed.push((flat(u, part.which, &|q| pos2(ex(q[0]), z(q[2]))).expand(2.0), part.which));
-                    continue;
-                }
-                Piece::Tube(g) => {
-                    let r = g.width / 2.0;
-                    (g.a[0].min(g.b[0]) - r, g.a[0].max(g.b[0]) + r, g.a[2].min(g.b[2]) - r, g.a[2].max(g.b[2]) + r)
-                }
-                Piece::Sweep { path, depth, .. } => {
-                    let (lo, hi) = path.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[0]), hi.max(q[0])));
-                    let (zl, zh) = path.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
-                    (lo, hi, zl - depth / 2.0, zh + depth / 2.0)
-                }
-                Piece::Mesh { wires, .. } => {
-                    for (ring, bottom, top) in wires {
-                        let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
-                        draw(Rect::from_min_max(pos2(ex(lo), z(top.z)), pos2(ex(hi), z(bottom.z))), part.which, false);
-                    }
-                    continue;
-                }
-                Piece::Prism(ring, bottom, top) => {
-                    let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
-                    (lo, hi, bottom.z, top.z)
-                }
-            };
-            draw(Rect::from_min_max(pos2(ex(s0), z(z1)), pos2(ex(s1), z(z0))), part.which, false);
-        }
-        let mut shaped: Vec<(Rect, Which)> = Vec::new();
-        for (i, r) in t.rails.iter().enumerate() {
-            let d = railings::rail_depth(r);
-            let middle = r.offset + sections.get(i).and_then(Option::as_ref).map_or(0.0, |s| s.across);
-            let rc = Rect::from_min_max(pos2(sx(middle + r.width / 2.0), z(r.height)), pos2(sx(middle - r.width / 2.0), z(r.height - d)));
-            match sections.get(i).and_then(Option::as_ref) {
-                // A profile's outlines as it is drawn, looking along the railing (its left on the cut's left).
-                Some(sec) => {
-                    let colour = self.colour(m, Which::Rail(i));
-                    for ring in &sec.rings {
-                        let at = |a: f64, b: f64| pos2(sx(middle + a), z(r.height - d / 2.0 + b));
-                        p.add(egui::Shape::mesh(filled(ring, colour, at)));
-                    }
-                    shaped.push((rc.expand(2.0), Which::Rail(i)));
-                }
-                None => draw(rc, Which::Rail(i), r.shape == PartShape::Circle),
+        let at = |q: drawn::Q| pos2(middle + (q[0] * ks) as f32, up(q[1]));
+        let slab = Rect::from_min_max(pos2(cut.left() + 10.0, foot), pos2(cut.right() - 30.0, cut.bottom()));
+        p.rect_filled(slab, 0.0, ground_fill);
+        p.rect_stroke(slab, 0.0, ground_ink, egui::StrokeKind::Inside);
+        self.paint(&p, m, v, &at, ks);
+        if left_out.is_some() {
+            // The break: the stretch between its two marks is paper, and each mark a line with a kink in it.
+            let (x0, x1) = (at([v.min[0], 0.0]).x - 14.0, at([v.max[0], 0.0]).x + 14.0);
+            let (top, bottom) = (up(hi), up(lo));
+            p.rect_filled(
+                Rect::from_min_max(pos2(x0, top + 1.0), pos2(x1, bottom - 1.0)),
+                0.0,
+                crate::canvas::color(bimcraft_core::render::PAPER),
+            );
+            for y in [top, bottom] {
+                let c = (x0 + x1) / 2.0;
+                let kink =
+                    vec![pos2(x0, y), pos2(c - 7.0, y), pos2(c - 2.5, y - 5.0), pos2(c + 2.5, y + 5.0), pos2(c + 7.0, y), pos2(x1, y)];
+                p.add(egui::Shape::line(kink, Stroke::new(1.2, canvas_pal().muted)));
             }
         }
-        let rail_named = |n: &Option<String>| n.as_ref().and_then(|n| t.rails.iter().find(|r| &r.name == n));
-        for (i, q) in t.posts.iter().enumerate() {
-            // The first of a family's, as it stands, looking along the railing.
-            let first = pieces.iter().find(|p| p.which == Which::Post(i) && matches!(p.piece, Piece::Upright(_))).map(|p| &p.at);
-            if let Some(first) = first {
-                for part in pieces.iter().filter(|p| p.at == *first) {
-                    if let Piece::Upright(u) = &part.piece {
-                        formed.push((flat(u, part.which, &|q| pos2(sx(q[1]), z(q[2]))).expand(2.0), part.which));
-                    }
-                }
-                continue;
-            }
-            let bottom = match (q.kind, rail_named(&q.bottom)) {
-                (PostKind::Baluster, Some(r)) => r.height + q.bottom_offset,
-                _ => q.bottom_offset,
-            };
-            let up = rail_named(&q.top).map_or(top + q.top_offset, |r| r.height - railings::rail_depth(r) + q.top_offset);
-            let rc = Rect::from_min_max(pos2(sx(q.offset + q.width / 2.0), z(up)), pos2(sx(q.offset - q.width / 2.0), z(bottom)));
-            draw(rc, Which::Post(i), false);
+        // The railing's height, measured beside the cut.
+        let x = cut.right() - 16.0;
+        let dim = Stroke::new(1.0, canvas_pal().muted);
+        p.line_segment([pos2(x, up(0.0)), pos2(x, up(d.top))], dim);
+        for y in [up(0.0), up(d.top)] {
+            p.line_segment([pos2(x - 4.0, y), pos2(x + 4.0, y)], dim);
         }
-        if let Some(pn) = &self.panel {
-            let up = rail_named(&pn.top).map_or(top, |r| r.height - railings::rail_depth(r)) - pn.top_gap;
-            let rc =
-                Rect::from_min_max(pos2(sx(pn.offset + pn.thickness / 2.0), z(up)), pos2(sx(pn.offset - pn.thickness / 2.0), z(pn.bottom)));
-            draw(rc, Which::Panel, false);
-        }
-        hits.extend(shaped);
-        hits.extend(formed);
-        // The picked rail's profile large, or the first there is: the cut is too small to tell its shape by.
-        let picked = match self.selected {
-            Some(Which::Rail(i)) => Some(i),
-            _ => None,
-        };
-        let large = picked.into_iter().chain(0..t.rails.len()).find_map(|i| Some((t.rails.get(i)?, i, sections.get(i)?.as_ref()?)));
-        if let Some((r, i, sec)) = large {
-            let d = railings::rail_depth(r);
-            let area = Rect::from_min_size(pos2(rect.right() - 170.0, rect.top() + 30.0), vec2(150.0, 130.0));
-            // No nearer the drawing than its text.
-            let area = Rect::from_min_max(area.min, pos2(area.right(), area.bottom().min(z(top) - 24.0)));
-            if area.height() > 40.0 && r.width > 0.0 && d > 0.0 {
-                let k = (f64::from(area.width()) / r.width).min(f64::from(area.height()) / d);
-                let at = |a: f64, b: f64| pos2(area.center().x - (a * k) as f32, area.center().y - (b * k) as f32);
-                let colour = self.colour(m, Which::Rail(i));
-                for ring in &sec.rings {
-                    p.add(egui::Shape::mesh(filled(ring, colour, at)));
-                }
-                // Its origin, which the height and the offset place.
-                let origin = at(-sec.across, d / 2.0 - sec.top);
-                let ink = Stroke::new(1.5, canvas_pal().text);
-                p.line_segment([origin - vec2(6.0, 0.0), origin + vec2(6.0, 0.0)], ink);
-                p.line_segment([origin - vec2(0.0, 6.0), origin + vec2(0.0, 6.0)], ink);
-                p.text(pos2(area.center().x, area.bottom() + 4.0), egui::Align2::CENTER_TOP, &r.name, font.clone(), canvas_pal().muted);
-            }
-        }
+        let said = p.layout_no_wrap(m.length(d.top), font.clone(), canvas_pal().muted);
+        let middle_y = (up(0.0) + up(d.top)) / 2.0;
+        let mut text = egui::epaint::TextShape::new(pos2(x + 4.0, middle_y + said.size().x / 2.0), said, canvas_pal().muted);
+        text.angle = -std::f32::consts::FRAC_PI_2;
+        p.add(text);
+        hits.push((cut, v, pos2(middle, foot), ks));
         p.text(
-            pos2(rect.left() + 10.0, rect.top() + 8.0),
+            pos2(rect.left() + pad, rect.top() + 6.0),
             egui::Align2::LEFT_TOP,
-            tf("Railing height: {}", &[&m.length(railings::built_height(m, &self.draft()))]),
+            tf("Railing height: {}", &[&m.length(d.top)]),
             egui::FontId::proportional(12.0),
             canvas_pal().text,
         );
-        // Picks: the smallest under the click, so a baluster in front of a panel is the baluster's.
+        // Picks: the smallest part under the click, so a baluster in front of a panel is the baluster's.
         let response = ui.interact(rect, UiId::unique("railing-preview"), Sense::click());
         response.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, "Railing preview"));
         if response.clicked()
-            && let Some(at) = response.interact_pointer_pos()
+            && let Some(click) = response.interact_pointer_pos()
+            && let Some((area, v, origin, k)) = hits.iter().find(|(area, ..)| area.contains(click))
         {
-            self.selected = hits
-                .iter()
-                .filter(|(r, _)| r.contains(at))
-                .min_by(|a, b| a.0.area().total_cmp(&b.0.area()))
-                .map(|(_, w)| *w)
-                .or(self.selected);
+            let cut_view = area == &cut;
+            let x = f64::from(click.x - origin.x) / k;
+            // A height in the cut, back through the break.
+            let z = if !cut_view || left_out.is_none() || click.y >= up(lo) {
+                f64::from(origin.y - click.y) / k
+            } else if click.y <= up(hi) {
+                f64::from(origin.y - broken - click.y) / k + (hi - lo)
+            } else {
+                (lo + hi) / 2.0
+            };
+            self.selected = v.pick([x, z], 3.0 / k).or(self.selected);
+        }
+        // The cut's name, and with it how much of it shows: a quiet choice, kept from one railing to the next.
+        let label = Rect::from_min_max(pos2(cut.left() - pad, room.bottom() + 1.0), pos2(cut.right(), rect.bottom() - 1.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(label).layout(Layout::top_down(egui::Align::Center)), |ui| {
+            let now = if left_out.is_some() { msg!("Detail") } else { msg!("Full") };
+            let words = format!("{} · {}", t("Section").to_uppercase(), t(now));
+            let quiet = egui::Button::new(RichText::new(words).size(11.0).color(canvas_pal().muted)).frame(false);
+            let button = egui::containers::menu::MenuButton::from_button(quiet).ui(ui, |ui| {
+                if ui.radio(!*detail, t("Full")).on_hover_text(t("The whole height, every rail in its place")).clicked() {
+                    *detail = false;
+                    ui.close();
+                }
+                let can = d.plain.is_some();
+                let tip = if can {
+                    t("Leaves the plain stretch out at a break line, so the rails and the gaps show larger")
+                } else {
+                    t("There is no plain stretch to leave out: something is at every height.")
+                };
+                if ui
+                    .add_enabled(can, egui::RadioButton::new(*detail, t("Detail")))
+                    .on_hover_text(tip)
+                    .on_disabled_hover_text(tip)
+                    .clicked()
+                {
+                    *detail = true;
+                    ui.close();
+                }
+            });
+            let at = button.0.rect;
+            arrow(ui.painter(), pos2(at.right() + 8.0, at.center().y), true, canvas_pal().muted);
+        });
+    }
+
+    /// One drawing's shapes painted, each point where `at` puts it, `k` pixels to the millimetre.
+    fn paint(&self, p: &egui::Painter, m: &Model, v: &drawn::View, at: &dyn Fn(drawn::Q) -> egui::Pos2, k: f64) {
+        for s in &v.shapes {
+            let c = self.ink(m, s.which);
+            match &s.form {
+                drawn::Form::Poly(ps) => {
+                    let ps: Vec<egui::Pos2> = ps.iter().map(|&q| at(q)).collect();
+                    // Thin things keep a pixel and a half, so a baluster shows at any scale.
+                    let b = Rect::from_points(&ps);
+                    if b.width() < 1.5 || b.height() < 1.5 {
+                        p.rect_filled(Rect::from_center_size(b.center(), b.size().max(vec2(1.5, 1.5))), 0.0, c);
+                    } else {
+                        p.add(egui::Shape::convex_polygon(ps, c, Stroke::NONE));
+                    }
+                }
+                drawn::Form::Line(ps, w) => {
+                    p.add(egui::Shape::line(ps.iter().map(|&q| at(q)).collect(), Stroke::new(((w * k) as f32).max(1.5), c)));
+                }
+                drawn::Form::Tris(ts) => {
+                    let mut mesh = egui::Mesh::default();
+                    for t in ts {
+                        let first = mesh.vertices.len() as u32;
+                        for &q in t {
+                            mesh.colored_vertex(at(q), c);
+                        }
+                        mesh.add_triangle(first, first + 1, first + 2);
+                    }
+                    p.add(egui::Shape::mesh(mesh));
+                }
+                drawn::Form::Disc(q, r) => {
+                    p.circle_filled(at(*q), ((r * k) as f32).max(1.5), c);
+                }
+            }
         }
     }
 }
@@ -991,43 +1444,84 @@ impl BimApp {
         self.railing_editor = RailingEditor::new(&self.session.model, name);
     }
 
-    /// Edit Railing, while it's open: three columns of one fixed size.
+    /// Edit Railing, while it's open: the drawings over the parts and the picked part's parameters.
     pub(crate) fn railing_editor_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.railing_editor.take() else { return };
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
+        let mut detail = self.railing_section_detail;
         let title = tf("Edit Railing: {}", &[&d.name]);
+        // As tall as the main window has room for: the drawings take what the parts and the parameters leave.
+        let tall = (crate::popup::room(ctx).y - 190.0).clamp(LOWEST, TALLEST);
+        let lower = LOWER.min(tall - DRAWINGS);
         let r = Modal::new(UiId::unique("railing-structure"), &title)
             .icon(crate::icons::Icon::Railing)
             .width(WIDTH)
-            .min_height(HEIGHT + 90.0)
+            .min_height(tall + 90.0)
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
-                    // As tall as the window has room for, less the error line: the same whatever is picked.
-                    let tall = (ui.available_height() - 30.0).max(HEIGHT);
+                    let wide = ui.available_width();
+                    d.preview(ui, &model, vec2(wide, tall - lower - 8.0), &mut detail);
+                    ui.add_space(8.0);
                     ui.horizontal_top(|ui| {
                         let column = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
-                            ui.allocate_ui_with_layout(vec2(width, tall), Layout::top_down(egui::Align::Min), |ui| {
-                                ui.set_min_size(vec2(width, tall));
-                                ui.set_max_size(vec2(width, tall));
+                            ui.allocate_ui_with_layout(vec2(width, lower), Layout::top_down(egui::Align::Min), |ui| {
+                                ui.set_min_size(vec2(width, lower));
+                                ui.set_max_size(vec2(width, lower));
                                 add(ui);
                             });
                         };
-                        column(ui, PARTS, &mut |ui| d.parts(ui));
+                        column(ui, PARTS, &mut |ui| d.parts(ui, &model));
                         ui.separator();
-                        column(ui, PARAMETERS, &mut |ui| {
-                            ScrollArea::vertical().id_salt("railing-parameters").max_height(tall).auto_shrink([false, false]).show(
-                                ui,
-                                |ui| {
-                                    d.parameters(ui, &model);
-                                },
-                            );
-                        });
-                        ui.separator();
-                        let rest = (ui.available_width() - 4.0).max(200.0);
+                        let rest = (ui.available_width() - 4.0).max(300.0);
                         column(ui, rest, &mut |ui| {
-                            d.preview(ui, &model, vec2(rest, tall - 30.0));
-                            ui.label(RichText::new(t("Click a part in the picture to change it.")).small().color(pal().muted));
+                            let (name, kind) = match d.selected {
+                                Some(Which::Rail(i)) => (d.rails.get(i).map(|r| r.name.clone()), msg!("Rail")),
+                                Some(Which::Post(i)) => (
+                                    d.posts.get(i).map(|q| q.name.clone()),
+                                    if d.posts.get(i).is_some_and(|q| q.kind == PostKind::Post) { msg!("Post") } else { msg!("Baluster") },
+                                ),
+                                Some(Which::Panel) => (None, msg!("Panel")),
+                                None => (None, msg!("Whole Railing")),
+                            };
+                            // The part's name and its kind, painted: its row in the list is what carries its name.
+                            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+                            let named = ui.painter().text(
+                                line.left_center(),
+                                egui::Align2::LEFT_CENTER,
+                                name.unwrap_or_else(|| t(kind).to_string()),
+                                egui::FontId::proportional(17.0),
+                                pal().text,
+                            );
+                            if d.selected.is_some() && d.selected != Some(Which::Panel) {
+                                ui.painter().text(
+                                    pos2(named.right() + 10.0, line.center().y + 1.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    t(kind).to_uppercase(),
+                                    egui::FontId::proportional(10.5),
+                                    pal().accent_ink,
+                                );
+                            }
+                            let under = (lower - 26.0 - 8.0).max(120.0);
+                            ui.horizontal_top(|ui| {
+                                for (to, width, salt) in
+                                    [(Pass::Common, PARAMETERS, "railing-parameters"), (Pass::Folded, 0.0, "railing-folded")]
+                                {
+                                    let width = if width > 0.0 { width } else { (ui.available_width() - 4.0).max(200.0) };
+                                    ui.allocate_ui_with_layout(vec2(width, under), Layout::top_down(egui::Align::Min), |ui| {
+                                        ui.set_min_size(vec2(width, under));
+                                        ui.set_max_size(vec2(width, under));
+                                        ScrollArea::vertical().id_salt(salt).max_height(under).auto_shrink([false, false]).show(ui, |ui| {
+                                            set_pass(ui, to);
+                                            d.parameters(ui, &model);
+                                            set_pass(ui, Pass::All);
+                                        });
+                                    });
+                                    if to == Pass::Common {
+                                        ui.add_space(10.0);
+                                    }
+                                }
+                            });
                         });
                     });
                     typeprops::error(ui, d.error.as_deref());
@@ -1036,8 +1530,9 @@ impl BimApp {
                     (ok, cancel, apply) = typeprops::foot(ui);
                 });
             });
+        self.railing_section_detail = detail;
         if ok || apply {
-            let params = json!({"category": "railing", "name": d.name, "rails": d.rails, "posts": d.posts, "panel": d.panel});
+            let params = json!({"category": "railing", "name": d.name, "rails": d.rails, "posts": d.saved_posts(), "panel": d.panel});
             let done = self.run_for_type("type", params, &mut d.error);
             ok &= done;
             if done && let Some(open) = &mut self.type_dialog {
@@ -1175,7 +1670,7 @@ pub(crate) fn part_params(ui: &mut Ui, m: &Model, category: &str, scope: Scope, 
         return false;
     }
     let mut changed = false;
-    section(ui, msg!("Parameters"), |ui| {
+    folded(ui, msg!("Parameters"), "", |ui| {
         for (name, p) in list {
             row(ui, name, |ui| {
                 let now = values.get(name.as_str()).cloned();
@@ -1466,7 +1961,11 @@ impl BimApp {
         };
         let Some(Element::Railing(rl)) = m.elements.get(id) else { return };
         let made = railings::made(m, rl);
-        let edit = railings::hand::edits_of(&rl.parts, &made).get(&at).and_then(|i| rl.parts.get(*i)).cloned().unwrap_or_default();
+        let edit = railings::hand::edits_of(&rl.parts, &made)
+            .get(&at)
+            .and_then(|i| rl.parts.get(*i))
+            .map(|e| railings::hand::carried(e, &at))
+            .unwrap_or_default();
         let Some(piece) = railings::parts(m, rl).into_iter().find(|p| p.at == at) else { return };
         ui.label(RichText::new(part_title(&at)).strong());
         let sub = bimcraft_core::graphics::sub(at.kind.category()).map_or(at.kind.category(), |x| x.name);

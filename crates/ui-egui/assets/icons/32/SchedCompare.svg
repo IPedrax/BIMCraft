@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedCompare</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 2.5L15 2.5L15 15L2.5 15Z" fill="#f4f4f2"/>
+<path d="M9 9L21.4 9L21.4 21.4L9 21.4Z" fill="#b3b3b1"/>
+<path d="M2.5 6.5L15 6.5"/>
+<path d="M9 13.5L21.4 13.5"/>
+</g>
+</g>
+</svg>

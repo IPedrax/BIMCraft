@@ -28,7 +28,10 @@ ceiling plan, a section, an elevation, a 3D view; in this project, or in another
   target at that place, else refused. A tag or a dimension comes with what it names or measures, else it is left out.
 - A group is pasted as a group, its members placed anew from its type (copied with their group, they are not pasted on their own); a
   curtain wall comes with the walls in its cells and their doors, as the Copy tool takes them.
-- Names and numbers that are taken get the next (`Wall 2`, room `102`, door mark `D3`); types, materials and families the target
+- Names and numbers that are taken get the next (`Wall 2`, room `102`, door mark `D3`), and so do a copy's, made
+  with Copy, Array or Mirror (a named reference plane, a camera, a callout, a numbered section or elevation). A name counts on from one or two digits
+  after a space, `Camera 1` to `Camera 2`, and else gets a ` 2`: `Sill 900` is a height, not a count (`names::next_name`); a number counts
+  on (`names::next_like`); a level pasted or inserted gets a ` 2`. Types, materials and families the target
   hasn't come with the elements (the target's own, by name, where it has them).
 
 ## Between views of other orientations

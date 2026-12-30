@@ -3,11 +3,9 @@
 //! its segments labelled with a length parameter, locked (Revit's padlock) or kept equal (EQ); and the lock Align leaves, a
 //! dimension of one segment locked at 0. Flexing a type solves them ([`Family::solve`]): each plane a constraint touches may
 //! move along its own normal, each extrusion end one touches may move along its host's, and they take the least change from
-//! where they are drawn that holds every constraint. The rows are linear with coefficients that never depend on the values,
-//! so a constraint that adds nothing to those before it is refused for every type alike (over-constrained), and a family
-//! that is accepted solves for any values but those that can't stand (a labelled length of 0 or less). Nothing solved is
-//! stored: [`Family::flexed`] works it out from the values each time the family is built, so a type's geometry depends on
-//! its values alone, never on the type flexed before it.
+//! where they are drawn that holds every constraint. In a hosted family a wall face contributes a fixed position for the
+//! actual thickness. An otherwise solvable family can collapse in a thinner wall. [`Family::flexed`] computes the
+//! solution from the current values each time the family is built.
 
 use super::profile::PROFILE_SKETCH;
 use super::sketch::{FormCurve, FormLine};
@@ -1154,6 +1152,8 @@ fn symbol_edge(f: &Family, g: Guid, line: Option<Guid>, edge: usize) -> Option<(
 /// linearised about), and the sketches its references name, read for the type.
 struct Problem<'f> {
     family: &'f Family,
+    wall: f64,
+    drawn_offsets: BTreeMap<(usize, usize), f64>,
     unknowns: Vec<Unknown>,
     x0: Vec<f64>,
     at: Vec<f64>,
@@ -1167,6 +1167,8 @@ const TIED: f64 = 1e-5;
 /// How deep reference lines drawn on reference lines are followed.
 const DEPTH: usize = planes::MAX_LINES + 1;
 
+const FIXED_WALL_FACE: &str = "the wall's faces stay where the wall is: pick the face first, then what aligns to it";
+
 /// What measures an ellipse, and a spline, said where a dimension asks for a straight line or a radius.
 const OVAL: &str = "an ellipse; it is measured by its centre, its ends or the ends of its axes (q0, q90, q180, q270)";
 const SPLINE: &str = "a spline; it is measured by its ends";
@@ -1178,7 +1180,16 @@ const ANGULAR_REFS: &str =
 impl<'f> Problem<'f> {
     /// Nothing to move yet, and nothing read: what only reads where things are drawn works from it.
     fn bare(family: &'f Family) -> Problem<'f> {
-        Problem { family, unknowns: Vec::new(), x0: Vec::new(), at: Vec::new(), layouts: BTreeMap::new(), symbol_edges: HashMap::new() }
+        Problem {
+            family,
+            wall: DEFAULT_WALL,
+            drawn_offsets: BTreeMap::new(),
+            unknowns: Vec::new(),
+            x0: Vec::new(),
+            at: Vec::new(),
+            layouts: BTreeMap::new(),
+            symbol_edges: HashMap::new(),
+        }
     }
 
     /// Nothing to move yet; the sketches `refs` name read for `values`.
@@ -1215,11 +1226,83 @@ impl<'f> Problem<'f> {
                 problem.layouts.insert(i, layout(family, form, values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
             }
         }
+        problem.wall = wall_of(values);
         Ok(problem)
     }
 
     fn symbol_line(&self, r: &DimRef) -> Result<(P2, P2), String> {
         self.symbol_edges.get(r).copied().ok_or_else(|| format!("{r}: the edge no longer exists"))
+    }
+
+    /// Signs of offsets from an implicit face in the family's standard authoring wall. The drawing or a
+    /// wall-driven formula can put the other witness on either side of that face. Only the sign comes from
+    /// this wall: the constraint itself is solved against the face of the actual wall.
+    fn drawn_offsets(
+        &self,
+        dims: &[(usize, &FamilyDimension)],
+        values: &BTreeMap<String, Val>,
+        meter: &mut Meter,
+    ) -> Result<BTreeMap<(usize, usize), f64>, String> {
+        let mut sides = BTreeMap::new();
+        if self.wall == DEFAULT_WALL || !self.family.category.hosted() {
+            return Ok(sides);
+        }
+        let implicit = |r: &DimRef| matches!(r, DimRef::Plane(g) if self.family.host_face(*g).is_some());
+        let mut offsets = Vec::new();
+        for &(k, d) in dims {
+            // EQ couples all consecutive segments. Mixing the drawn order at the wall with the
+            // order of formula-driven intermediate witnesses at another thickness can fold the chain.
+            let wall_eq = d.equal && d.kind.is_aligned() && d.refs.iter().any(implicit);
+            for (i, pair) in d.refs.windows(2).enumerate() {
+                let wall_offset = implicit(&pair[0]) != implicit(&pair[1])
+                    && (d.label.is_some() || d.locked.iter().any(|l| l.segment == i && l.length > 0.0));
+                if wall_eq || wall_offset {
+                    offsets.push((k, d, i));
+                }
+            }
+        }
+        if offsets.is_empty() {
+            return Ok(sides);
+        }
+        let mut inputs = values.clone();
+        inputs.insert(WALL.to_string(), Val::Number(DEFAULT_WALL));
+        for p in &self.family.parameters {
+            if p.formula.is_some() || p.reporting {
+                inputs.remove(&p.name);
+            }
+        }
+        let drawn = self.family.resolved_values(&BTreeMap::new(), &BTreeMap::new(), inputs)?;
+        let mut read = HashMap::new();
+        let refs = offsets.iter().flat_map(|(_, d, i)| d.refs[*i..*i + 2].iter().copied());
+        let preview = Problem::new(self.family, refs, &drawn, &mut read, meter)?;
+        for (k, d, i) in offsets {
+            let turning = d.refs.iter().find_map(|r| match r {
+                DimRef::Plane(g) => self.turning_plane(*g),
+                _ => None,
+            });
+            let axis = match turning {
+                Some(index) => self.family.planes[index].frame().z,
+                None => self.way(d)?,
+            };
+            let a = preview.position(&d.refs[i], axis, &drawn, &mut read)?.at(&[]);
+            let b = preview.position(&d.refs[i + 1], axis, &drawn, &mut read)?.at(&[]);
+            sides.insert((k, i), if b - a < -1e-9 { -1.0 } else { 1.0 });
+        }
+        Ok(sides)
+    }
+
+    fn aligned_segments(&self, k: usize, stations: &[Lin], memo: &mut Memo) -> Result<Vec<Lin>, String> {
+        let lengths: Vec<_> = stations.windows(2).map(|w| w[1].clone().minus(&w[0])).collect();
+        let signs = memo.take(|| {
+            Ok(lengths
+                .iter()
+                .enumerate()
+                .map(|(i, len)| {
+                    self.drawn_offsets.get(&(k, i)).copied().unwrap_or_else(|| if len.at(&self.at) < -1e-9 { -1.0 } else { 1.0 })
+                })
+                .collect())
+        })?;
+        Ok(lengths.into_iter().zip(signs).map(|(length, sign)| length.scaled(sign)).collect())
     }
 
     fn unknown(&self, u: Unknown) -> Option<usize> {
@@ -1238,12 +1321,17 @@ impl<'f> Problem<'f> {
 
     /// Plane `g`'s place in `planes`, and its normal and offset as drawn (a datum's are its own, whether listed or not).
     fn plane(&self, g: Guid) -> Result<(Option<usize>, P3, f64), String> {
+        if let Some(face) = self.family.host_face(g) {
+            let frame = face.frame(self.family.origin()[1], self.wall);
+            return Ok((None, frame.z, dot(frame.origin, frame.z)));
+        }
         match self.family.planes.iter().position(|p| p.guid == g) {
             Some(i) => {
                 let p = &self.family.planes[i];
                 let z = p.frame().z;
                 Ok((Some(i), z, if p.datum() { 0.0 } else { dot(p.start, z) }))
             }
+            None if matches!(g, HOST_EXTERIOR | HOST_INTERIOR) => Err("the wall's faces belong to a door or window family".into()),
             None => datums()
                 .into_iter()
                 .find(|d| d.guid == g)
@@ -1268,6 +1356,10 @@ impl<'f> Problem<'f> {
             PlaneRef::Plane(g) => {
                 if let Some(i) = self.turning_plane(g) {
                     return self.plane_frame_ad(i, depth);
+                }
+                if let Some(face) = self.family.host_face(g) {
+                    let fr = face.frame(self.family.origin()[1], self.wall);
+                    return Ok(AdFrame { origin: v3(fr.origin), x: v3(fr.x), y: v3(fr.y), z: v3(fr.z) });
                 }
                 let fr = self.family.frame(host)?;
                 let (z, lin) = self.plane_pos(g)?;
@@ -2128,6 +2220,9 @@ impl Family {
     /// extrusion's end on a plane, a straight line of a sketch drawn on a plane (a circle, for a radial or diameter one), a
     /// line's end or a circle's centre, a reference line's face.
     fn reference_ok(&self, r: &DimRef, kind: DimKind) -> Result<(), String> {
+        if kind == DimKind::Angular && matches!(r, DimRef::Plane(g) if self.host_face(*g).is_some()) {
+            return Err("an angular dimension doesn't measure to the wall's faces".into());
+        }
         let line = |g: Guid, l: Guid| -> Result<(usize, usize, &FormLine), String> {
             let (i, form, _, _) = sketched(self, g)?;
             let (k, line) = sketch_line(form, i, l)?;
@@ -2432,6 +2527,7 @@ impl Family {
         }
         (problem.unknowns, problem.x0) = (unknowns, x0);
         problem.at = problem.x0.clone();
+        problem.drawn_offsets = problem.drawn_offsets(&constraining, values, meter)?;
         // Lines and arcs read through sines, and angles between sketch lines through their vertices: non-linear (F7c).
         let turns = problem.unknowns.iter().any(Unknown::turns)
             || constraining.iter().any(|(_, d)| d.kind == DimKind::Angular && d.refs.iter().any(|r| matches!(r, DimRef::Sketch(..))));
@@ -2748,15 +2844,7 @@ impl Family {
             let segments: Vec<Lin> = if let Some(Some(g)) = turning {
                 // An aligned dimension to a plane a pivot turns measures along its normal as it turns (F7d).
                 let stations = problem.turned_stations(d, g, values, read, &mut turned_soft).map_err(at)?;
-                let flips = memo
-                    .take(|| {
-                        Ok(stations
-                            .windows(2)
-                            .map(|w| if w[1].clone().minus(&w[0]).at(&problem.at) < -1e-9 { -1.0 } else { 1.0 })
-                            .collect())
-                    })
-                    .map_err(at)?;
-                stations.windows(2).zip(flips).map(|(w, f)| w[1].clone().minus(&w[0]).scaled(f)).collect()
+                problem.aligned_segments(k, &stations, memo).map_err(at)?
             } else if d.kind.is_aligned() {
                 let m = problem.way(d).map_err(at)?;
                 let mut stations: Vec<Lin> = Vec::new();
@@ -2775,15 +2863,7 @@ impl Family {
                         keep.push(i);
                     }
                 }
-                let flips = memo
-                    .take(|| {
-                        Ok(stations
-                            .windows(2)
-                            .map(|w| if w[1].clone().minus(&w[0]).at(&problem.at) < -1e-9 { -1.0 } else { 1.0 })
-                            .collect())
-                    })
-                    .map_err(at)?;
-                stations.windows(2).zip(flips).map(|(w, f)| w[1].clone().minus(&w[0]).scaled(f)).collect()
+                problem.aligned_segments(k, &stations, memo).map_err(at)?
             } else if angular {
                 let n = d.refs.len();
                 let saved = memo
@@ -3187,6 +3267,9 @@ impl Family {
     /// its parameter changed for the type; the plane and what the constraints move with it go where the solve puts them;
     /// one the constraints hold where it is can't move, and says which hold it.
     pub fn drag_plane(&self, values: &BTreeMap<String, Val>, g: Guid, to: f64) -> Result<Vec<Edit>, Unsat> {
+        if self.host_face(g).is_some() {
+            return Err(FIXED_WALL_FACE.to_owned().into());
+        }
         // From where the type has them, not where they are drawn: what the drag doesn't move stays where it is seen.
         self.flexed(values)?.drag_from(values, g, to)
     }
@@ -3361,7 +3444,7 @@ impl Family {
             .enumerate()
             .filter(|(_, d)| {
                 d.refs.iter().any(|r| match *r {
-                    DimRef::Plane(g) => !self.planes.iter().any(|p| p.guid == g) && !DATUMS.contains(&g),
+                    DimRef::Plane(g) => !self.planes.iter().any(|p| p.guid == g) && !DATUMS.contains(&g) && self.host_face(g).is_none(),
                     DimRef::Form(g, _) => !self.forms.iter().any(|f| f.guid == g),
                     DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => !line(g, l),
                     DimRef::Line(g, _) | DimRef::LinePoint(g, _) => !self.lines.iter().any(|x| x.guid == g),
@@ -3380,9 +3463,18 @@ impl Family {
     /// measuring to it loses it (its locks renumbered, its label and equality kept while it still has segments), and one left
     /// with too few references goes. How many went.
     pub fn forget_reference(&mut self, gone: Guid) -> usize {
+        self.forget_witnesses(|_| true, |r| r.names(gone))
+    }
+
+    /// Removing a form or line affects witnesses of that geometry. A wall's implicit plane may share its GUID.
+    pub fn forget_geometry_reference(&mut self, gone: Guid) -> usize {
+        self.forget_witnesses(|_| true, |r| !matches!(r, DimRef::Plane(_)) && r.names(gone))
+    }
+
+    pub(super) fn forget_witnesses(&mut self, applies: impl Fn(&FamilyDimension) -> bool, gone: impl Fn(&DimRef) -> bool) -> usize {
         let before = self.dimensions.len();
-        for d in &mut self.dimensions {
-            while let Some(at) = d.refs.iter().position(|r| r.names(gone)) {
+        for d in self.dimensions.iter_mut().filter(|d| applies(d)) {
+            while let Some(at) = d.refs.iter().position(&gone) {
                 d.refs.remove(at);
                 // The segments either side of it become one: a lock on either goes, those after move down.
                 d.locked.retain(|l| l.segment + 1 != at && l.segment != at);
@@ -3406,7 +3498,7 @@ impl Family {
         gone.into_iter()
             .map(|g| {
                 self.forget_pivots(g);
-                self.forget_reference(g)
+                self.forget_geometry_reference(g)
             })
             .sum()
     }
@@ -3425,8 +3517,9 @@ impl Family {
     }
 
     /// Each dimension's reference given as an id (as a command may) given as the GUID of the plane, form, sketch line or
-    /// reference line of that id; a part given another GUID (`moved`: from, to) followed.
-    pub(crate) fn resolve_dimension_refs(&mut self, moved: &[(Guid, Guid)]) {
+    /// reference line of that id. A plane witness follows a rekeyed plane. A form or line rekeyed from an implicit
+    /// wall face's GUID cannot change that witness.
+    pub(crate) fn resolve_dimension_refs(&mut self, planes: &[(Guid, Guid)], parts: &[(Guid, Guid)]) {
         let ids = |it: &mut dyn Iterator<Item = (Id, Guid)>| -> Vec<(Id, Guid)> { it.collect() };
         let plane_ids = ids(&mut self.planes.iter().map(|p| (p.id, p.guid)));
         let form_ids = ids(&mut self.forms.iter().map(|f| (f.id, f.guid)));
@@ -3445,7 +3538,7 @@ impl Family {
                 *g = *found;
             }
         };
-        let follow = |g: &mut Guid| {
+        let follow = |moved: &[(Guid, Guid)], g: &mut Guid| {
             if let Some((_, to)) = moved.iter().find(|(from, _)| from == g) {
                 *g = *to;
             }
@@ -3457,31 +3550,31 @@ impl Family {
                 PivotPoint::Crossing(a, b) => {
                     for g in [a, b] {
                         pick(&plane_ids, g);
-                        follow(g);
+                        follow(planes, g);
                     }
                 }
                 PivotPoint::LineEnd(g, _) => {
                     pick(&line_ids, g);
-                    follow(g);
+                    follow(parts, g);
                 }
                 PivotPoint::Sketch(g, l, _) => {
                     pick(&form_ids, g);
                     if let Some((_, lines)) = sketch_ids.iter().find(|(f, _)| f == g) {
                         pick(lines, l);
                     }
-                    follow(g);
-                    follow(l);
+                    follow(parts, g);
+                    follow(parts, l);
                 }
                 PivotPoint::Fixed(_) => {}
             }
             match &mut piv.from {
                 PivotFrom::Plane(g) => {
                     pick(&plane_ids, g);
-                    follow(g);
+                    follow(planes, g);
                 }
                 PivotFrom::Line(g) => {
                     pick(&line_ids, g);
-                    follow(g);
+                    follow(parts, g);
                 }
                 PivotFrom::Drawn => {}
             }
@@ -3502,16 +3595,16 @@ impl Family {
                 }
             }
             match r {
-                DimRef::Plane(g)
-                | DimRef::Form(g, _)
+                DimRef::Plane(g) => follow(planes, g),
+                DimRef::Form(g, _)
                 | DimRef::Line(g, _)
                 | DimRef::LinePoint(g, _)
                 | DimRef::ModelLine(g)
                 | DimRef::ModelLinePoint(g, _)
-                | DimRef::Symbol(g, ..) => follow(g),
+                | DimRef::Symbol(g, ..) => follow(parts, g),
                 DimRef::Sketch(g, l) | DimRef::Point(g, l, _) => {
-                    follow(g);
-                    follow(l);
+                    follow(parts, g);
+                    follow(parts, l);
                 }
             }
         }
@@ -4141,6 +4234,9 @@ pub fn align_ref_3d_flexed(
 pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, target: &DimRef) -> Result<Vec<Edit>, Unsat> {
     if let Some(twin) = f.profile_twin() {
         return align(&twin, values, reference, target).map_err(Unsat::profile_said);
+    }
+    if matches!(target, DimRef::Plane(g) if f.host_face(*g).is_some()) {
+        return Err(FIXED_WALL_FACE.to_owned().into());
     }
     let flexed = f.flexed(values)?;
     let (a, b) = (direction(&flexed, reference, values).map_err(Unsat::from)?, direction(&flexed, target, values).map_err(Unsat::from)?);

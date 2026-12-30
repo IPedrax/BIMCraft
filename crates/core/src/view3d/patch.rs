@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::tris;
 use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_of, rules_of, skins_for};
-use crate::model::{Element, Id, Model};
+use crate::model::{Id, Model};
 
 /// What an edit changed of a scene.
 pub struct Patch {
@@ -32,6 +32,10 @@ pub enum Patched {
 impl Scene {
     /// The patch over this scene, `before`'s, that `after` needs.
     pub fn patch(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Patched {
+        let finer = self.finer_in(before, after);
+        if self.finer_ids_changed(before, after, &finer) {
+            return Patched::Whole;
+        }
         // Numbers past a card's planes and copies would need the whole scene numbered again.
         if self.table.next > u32::MAX as usize / 4 {
             return Patched::Whole;
@@ -43,9 +47,7 @@ impl Scene {
         if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase
             || crate::graphics::shafts_not_cutting(after, &own) != self.shafts_not_cutting
             || (crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
-                && [before, after]
-                    .iter()
-                    .any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty()))))
+                && [before, after].iter().any(|m| !m.composed_elements().is_empty()))
             || own.plants != self.plants
         {
             return Patched::Whole;
@@ -126,6 +128,8 @@ impl Scene {
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),
+            finer: super::Finer::new(),
+            refinable: false,
             spans,
             table,
         };

@@ -3,7 +3,7 @@
 
 use super::{Stretch, section, uprights};
 use crate::geom::P2;
-use crate::model::{Element, Model, NewelSeat, PostKind, Railing, RailingType};
+use crate::model::{Element, Model, NewelSeat, Railing, RailingType};
 
 /// The floor the newel at the foot of railing `rl`'s stair stands on, and how deep half of that newel is; none where it stands
 /// on the first tread, the railing goes along no stair's side, or its type `t` has no post at its start.
@@ -13,14 +13,12 @@ pub(super) fn floor(m: &Model, rl: &Railing, t: &RailingType) -> Option<(f64, f6
     }
     rl.host.and_then(|h| m.elements.get(h)).filter(|e| matches!(e, Element::Stair(_)))?;
     let posts = super::stack(t).1;
-    let half = posts
-        .iter()
-        .filter(|p| p.kind == PostKind::Post && !p.skip_ends)
+    let half = super::posts::at_start(&posts)
         .map(|p| {
             let shaped = p.start_family.as_ref().or(p.family.as_ref()).and_then(|f| uprights::size(m, f)).map(|(_, along)| along);
             shaped.unwrap_or_else(|| section(p.shape, p.width, p.depth)) / 2.0
         })
-        .fold(0.0, f64::max);
+        .unwrap_or(0.0);
     let foot = crate::stairs::railing_layout(m, rl)?.walk.first()?.1;
     (half > 0.0).then_some((foot + rl.base_offset, half))
 }

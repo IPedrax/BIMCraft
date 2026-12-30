@@ -114,39 +114,37 @@ fn lines(report: &Value) -> Vec<Line<'_>> {
 
 impl BimApp {
     /// The bar's Spreadsheet menu.
-    pub(super) fn spreadsheet_menu(&mut self, ui: &mut Ui, name: &str) {
-        ui.menu_button(t(msg!("Spreadsheet")), |ui| {
-            let ctx = ui.ctx().clone();
-            let excel = || rfd::AsyncFileDialog::new().add_filter(t("Excel workbook"), &["xlsx"]);
-            if ui.button(t(msg!("Export to Excel…"))).on_hover_text(t(msg!("A workbook to type in and import again"))).clicked() {
-                ui.close();
-                let schedule = json!(name);
-                let dialog = excel().set_file_name(file_name(name, "xlsx"));
-                self.ask_file(&ctx, dialog, true, move |app, path| app.export_schedules(&path, json!({"schedules": schedule})));
+    pub(super) fn spreadsheet_items(&mut self, ui: &mut Ui, name: &str) {
+        let ctx = ui.ctx().clone();
+        let excel = || rfd::AsyncFileDialog::new().add_filter(t("Excel workbook"), &["xlsx"]);
+        if ui.button(t(msg!("Export to Excel…"))).on_hover_text(t(msg!("A workbook to type in and import again"))).clicked() {
+            ui.close();
+            let schedule = json!(name);
+            let dialog = excel().set_file_name(file_name(name, "xlsx"));
+            self.ask_file(&ctx, dialog, true, move |app, path| app.export_schedules(&path, json!({"schedules": schedule})));
+        }
+        if ui.button(t(msg!("Export All Schedules to Excel…"))).on_hover_text(t(msg!("One workbook, a sheet for each"))).clicked() {
+            ui.close();
+            let of = |(id, e): (&u64, &Element)| matches!(e, Element::Schedule(_)).then_some(*id);
+            let mut all: Vec<Value> = self.session.model.elements.iter().filter_map(of).map(|id| json!(id)).collect();
+            if all.is_empty() {
+                all.push(json!(name));
             }
-            if ui.button(t(msg!("Export All Schedules to Excel…"))).on_hover_text(t(msg!("One workbook, a sheet for each"))).clicked() {
-                ui.close();
-                let of = |(id, e): (&u64, &Element)| matches!(e, Element::Schedule(_)).then_some(*id);
-                let mut all: Vec<Value> = self.session.model.elements.iter().filter_map(of).map(|id| json!(id)).collect();
-                if all.is_empty() {
-                    all.push(json!(name));
-                }
-                let dialog = excel().set_file_name(file_name(t(msg!("Schedules")), "xlsx"));
-                self.ask_file(&ctx, dialog, true, move |app, path| app.export_schedules(&path, json!({"schedules": all})));
-            }
-            if ui.button(t(msg!("Export as Text…"))).on_hover_text(t(msg!("CSV or TXT, with a separator of your choice"))).clicked() {
-                ui.close();
-                self.schedule_text = Some(TextFile::new(name.to_string()));
-            }
-            ui.separator();
-            let tip = msg!("Bring back what was typed in an exported file; you see every change before it is made");
-            if ui.button(t(msg!("Import…"))).on_hover_text(t(tip)).clicked() {
-                ui.close();
-                let dialog = rfd::AsyncFileDialog::new().add_filter(t("Spreadsheets"), &["xlsx", "csv", "txt"]);
-                let name = name.to_string();
-                self.ask_file(&ctx, dialog, false, move |app, path| app.review_schedules(&path, &name));
-            }
-        });
+            let dialog = excel().set_file_name(file_name(t(msg!("Schedules")), "xlsx"));
+            self.ask_file(&ctx, dialog, true, move |app, path| app.export_schedules(&path, json!({"schedules": all})));
+        }
+        if ui.button(t(msg!("Export as Text…"))).on_hover_text(t(msg!("CSV or TXT, with a separator of your choice"))).clicked() {
+            ui.close();
+            self.schedule_text = Some(TextFile::new(name.to_string()));
+        }
+        ui.separator();
+        let tip = msg!("Bring back what was typed in an exported file; you see every change before it is made");
+        if ui.button(t(msg!("Import…"))).on_hover_text(t(tip)).clicked() {
+            ui.close();
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Spreadsheets"), &["xlsx", "csv", "txt"]);
+            let name = name.to_string();
+            self.ask_file(&ctx, dialog, false, move |app, path| app.review_schedules(&path, &name));
+        }
     }
 
     /// Writes schedules to the file at `path`, as `p` says.

@@ -10,10 +10,13 @@ use std::sync::{Arc, Mutex};
 use rayon::prelude::*;
 use serde_json::Value;
 
+use super::belongs::{Above, Belongs};
 use super::depends::{self, Reach};
 use super::matching::Match;
 use super::reckon::FormulaUnits;
-use super::{Calculate, Field, FieldFormat, Filter, Kind, MULTI, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources};
+use super::{
+    Calculate, Field, FieldFormat, Filter, Kind, MULTI, Op, Reckoning, Row, Table, TableKey, alike, keeps, listed, sorts_as, sources,
+};
 use crate::classification::keynotes::KEYNOTE;
 use crate::commands::{Parts, category, element_facts_of};
 use crate::model::{Element, Id, Model, Schedule};
@@ -23,6 +26,8 @@ use crate::rooms::Rooms;
 /// in any case first, the numbers in it by value too (`Stair 2` before `Stair 10`).
 #[derive(Clone, Debug)]
 pub(super) struct Key {
+    /// Its place among the values its sort field puts first.
+    pub(super) first: Option<usize>,
     number: Option<f64>,
     lower: String,
     /// What the row says of it.
@@ -33,10 +38,22 @@ impl Key {
     pub(super) fn of(v: &Value) -> Key {
         let text = super::cell(v);
         let number = text.trim().parse::<f64>().ok();
-        Key { number, lower: if number.is_some() { String::new() } else { text.to_lowercase() }, text }
+        Key { first: None, number, lower: if number.is_some() { String::new() } else { text.to_lowercase() }, text }
     }
 
     pub(super) fn order(&self, other: &Key) -> Ordering {
+        self.leads(other).then_with(|| self.by_value(other))
+    }
+
+    /// Those its sort field puts first, in its order, before the rest.
+    fn leads(&self, other: &Key) -> Ordering {
+        match (self.first, other.first) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (a, b) => b.is_some().cmp(&a.is_some()),
+        }
+    }
+
+    fn by_value(&self, other: &Key) -> Ordering {
         match (self.number, other.number) {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (Some(_), None) => Ordering::Less,
@@ -109,6 +126,8 @@ pub(super) struct Maker<'a> {
     pub(super) by: &'a Reckoning<'a>,
     /// Its sort fields, each with whether it runs down.
     pub(super) sort: &'a [(&'a str, bool)],
+    /// The link each element that is not the project's own comes from, by its name.
+    pub(super) links: Option<&'a BTreeMap<Id, String>>,
 }
 
 /// Whether each row of a schedule of `cat` is one element's.
@@ -125,6 +144,8 @@ fn plain(cat: &str) -> bool {
             | "irrigationzone"
             | "massfloor"
             | "stairstorey"
+            | "view"
+            | "materiallayer"
             | KEYNOTE
             | crate::revisions::LIST
     )
@@ -140,12 +161,17 @@ pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
         return m.elements.iter().filter(|(_, e)| cats.iter().any(|c| m.filed_under(e, c))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat) && of_system(m, e)).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat) && in_list(m, e)).map(|(id, _)| *id).collect()
 }
 
-/// Whether element `e` is listed as far as revision systems go: a cloud of another than the current one isn't.
-fn of_system(m: &Model, e: &Element) -> bool {
-    !matches!(e, Element::DetailLine(l) if l.cloud.is_some() && !m.cloud_is_current(l))
+/// Whether a schedule of its category lists `e`: a sheet may be kept out of the sheet list, and a cloud of another revision system
+/// than the current one isn't listed.
+fn in_list(m: &Model, e: &Element) -> bool {
+    match e {
+        Element::Sheet(s) => !s.unlisted,
+        Element::DetailLine(l) => l.cloud.is_none() || m.cloud_is_current(l),
+        _ => true,
+    }
 }
 
 /// How many elements' rows a core makes at a time; fewer than this are made on one.
@@ -159,15 +185,20 @@ impl Maker<'_> {
 
     /// Every field it reads: its columns', its filters' and its sort's, and those its formulas read.
     fn names(&self) -> BTreeSet<String> {
-        let read = self.by.formulas.values().flat_map(|f| crate::family::names(f.text).unwrap_or_default());
-        let own = self.fields.iter().map(|f| f.name.clone()).chain(self.sc.filters.iter().map(|f| f.field.clone()));
+        let read = self.by.formulas.values().flat_map(|f| super::formula::names(f.text).unwrap_or_default());
+        let own = self
+            .fields
+            .iter()
+            .filter(|f| !f.of_row)
+            .map(|f| f.name.clone())
+            .chain(self.sc.filters.iter().flat_map(|f| std::iter::once(&f.field).chain(&f.to).cloned()));
         let sorted = self.sort.iter().map(|(n, _)| n.to_string());
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
 
-    /// Whether its groups say what they share.
+    /// Whether its rows keep what they share with those they are grouped with: a heading says it, and a grouped row is known by it.
     fn headed(&self) -> bool {
-        super::groups::any(&self.sc.sort)
+        self.sc.grouped || super::groups::any(&self.sc.sort)
     }
 
     pub(super) fn kind(&self, name: &str) -> Option<Kind> {
@@ -175,12 +206,23 @@ impl Maker<'_> {
     }
 
     /// Element `e`'s row, unless a filter leaves it out.
-    fn row(&self, id: Id, e: &Element, json: Value) -> Option<Made> {
-        let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, done: BTreeMap::new() };
-        if !self.sc.matching.keeps(&self.sc.filters, |f| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units)) {
+    fn row(&self, id: Id, e: &Element, mut json: Value, belongs: &dyn Above) -> Option<Made> {
+        if let (Some(link), Some(o)) = (self.links.and_then(|l| l.get(&id)), json.as_object_mut()) {
+            o.insert("link".into(), Value::String(link.clone()));
+        }
+        let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, belongs, done: BTreeMap::new() };
+        if !self.sc.matching.keeps(&self.sc.filters, |f| {
+            let (v, kind) = (row.get(&f.field), self.kind(&f.field));
+            match f.to.as_ref().map(|to| row.get(to)) {
+                // With nothing to compare it with, it differs.
+                Some(Value::Null) => matches!(f.op, Op::NotEquals | Op::NotContains | Op::NotBeginsWith | Op::NotEndsWith),
+                Some(value) => super::holds_as(f.op, &value, &v, kind, self.m.units, f.match_case),
+                None => keeps(f, &v, kind, self.m.units),
+            }
+        }) {
             return None;
         }
-        let mut cells: Vec<Value> = self.fields.iter().map(|f| row.get(&f.name)).collect();
+        let mut cells: Vec<Value> = self.fields.iter().map(|f| if f.of_row { Value::Null } else { row.get(&f.name) }).collect();
         // An area with no loop round it says so, and so does each total it would be in. A second area in a loop counts nothing.
         if matches!(e, Element::Area(_)) && row.json.get("shares_loop_with").is_none() {
             for (f, v) in self.fields.iter().zip(&mut cells) {
@@ -189,7 +231,15 @@ impl Maker<'_> {
                 }
             }
         }
-        let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
+        let key = |(i, (n, _)): (usize, &(&str, bool))| {
+            let v = row.get(n);
+            let first = self.sc.sort.get(i).filter(|s| s.field == *n && !s.order.is_empty()).and_then(|s| {
+                let said = super::cell(&v).to_lowercase();
+                s.order.iter().position(|o| o.to_lowercase() == said)
+            });
+            Key { first, ..Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, v))) }
+        };
+        let keys = self.sort.iter().enumerate().map(key).collect();
         let heads = if self.headed() { self.sort.iter().map(|(n, _)| row.get(n)).collect() } else { Vec::new() };
         Some(Made { id, with: Vec::new(), cells, keys, heads })
     }
@@ -205,9 +255,10 @@ impl Maker<'_> {
         };
         let some = |ids: &[Id]| -> Vec<Arc<Made>> {
             let rooms = Rooms::new(self.m);
+            let belongs = Belongs::new(self.m, &rooms);
             ids.iter()
                 .filter_map(|id| Some((*id, self.m.elements.get(*id)?)))
-                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts)).map(Arc::new))
+                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts), &belongs).map(Arc::new))
                 .collect()
         };
         if ids.len() < SPREAD {
@@ -226,13 +277,21 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        if self.cat == MULTI { listed(self.sc).iter().any(|c| self.m.filed_under(e, c)) } else { self.m.filed_under(e, self.cat) }
+        if self.cat == MULTI {
+            listed(self.sc).iter().any(|c| self.m.filed_under(e, c))
+        } else {
+            self.m.filed_under(e, self.cat) && in_list(self.m, e)
+        }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.
     pub(super) fn order(&self, a: &Made, b: &Made) -> Ordering {
         for ((_, down), (x, y)) in self.sort.iter().zip(a.keys.iter().zip(&b.keys)) {
-            let o = x.order(y);
+            let first = x.leads(y);
+            if first != Ordering::Equal {
+                return first;
+            }
+            let o = x.by_value(y);
             if o != Ordering::Equal {
                 return if *down { o.reverse() } else { o };
             }
@@ -245,7 +304,10 @@ impl Maker<'_> {
         let mut rows = if self.plain() {
             self.of(&self.elements())
         } else {
-            sources(self.m, self.cat, self.on).into_iter().filter_map(|(id, e, json)| self.row(id, e, json).map(Arc::new)).collect()
+            let rooms = Rooms::new(self.m);
+            let belongs = Belongs::new(self.m, &rooms);
+            let made = |(id, e, json): (Id, _, Value)| self.row(id, e, json, &belongs).map(Arc::new);
+            sources(self.m, self.cat, self.on).into_iter().filter_map(made).collect()
         };
         rows.sort_by(|a, b| self.order(a, b));
         rows
@@ -263,7 +325,7 @@ impl Maker<'_> {
 
 /// What of a field its cells are made by: its name, its formula, what that gives and the units it was written in, and, where
 /// the schedule calculates with the numbers it shows, its format.
-type Defined = (String, Option<String>, Option<Kind>, Option<FormulaUnits>, Option<FieldFormat>);
+type Defined = (String, Option<String>, Option<Kind>, Option<FormulaUnits>, Option<FieldFormat>, bool);
 
 /// What a schedule's rows are made by: with the same, of the same model, they are the same rows.
 #[derive(Clone, Debug, PartialEq)]
@@ -275,6 +337,7 @@ struct Definition {
     filters: Vec<Filter>,
     matching: Match,
     sort: Vec<(String, bool)>,
+    order: Vec<Vec<String>>,
     headed: bool,
 }
 
@@ -326,9 +389,9 @@ fn changed(m: &Model, before: &Model) -> BTreeSet<Id> {
 /// [`depends::reached`], of a schedule of `cat`: a keynote legend says which of its elements are tagged, so a tag reaches it too.
 fn still(m: &Model, before: &Model, cat: &str, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
     let tag = |id: &Id| [before, m].into_iter().any(|m| matches!(m.elements.get(*id), Some(Element::Tag(_))));
-    // A sheet's scale is its viewports', and its revisions are those of the clouds it shows: anything drawn may reach a schedule
+    // A view may be of any kind and stand on any sheet. A sheet's scale is its viewports', and its revisions are those of the clouds it shows: anything drawn may reach a schedule
     // of sheets, of clouds or of revisions.
-    if matches!(cat, "sheet" | crate::revisions::CLOUD | crate::revisions::LIST) && !changed.is_empty() {
+    if matches!(cat, "sheet" | "view" | crate::revisions::CLOUD | crate::revisions::LIST) && !changed.is_empty() {
         return None;
     }
     if cat == KEYNOTE && changed.iter().any(tag) {
@@ -389,9 +452,9 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
     let mut keep = None;
     let defined = |f: &Field| -> Defined {
         let format = f.format.clone().filter(|_| sc.calculate == Calculate::Shown);
-        (f.name.clone(), f.formula.clone(), f.kind, f.units, format)
+        (f.name.clone(), f.formula.clone(), f.kind, f.units, format, f.of_row)
     };
-    let made = super::table_of(m, sc, on, &mut |maker| {
+    let made = super::table_of(m, sc, on, None, &mut |maker| {
         let definition = Definition {
             cat: maker.cat.to_string(),
             categories: sc.categories.clone(),
@@ -400,6 +463,7 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
             filters: sc.filters.clone(),
             matching: sc.matching,
             sort: maker.sort.iter().map(|(n, down)| (n.to_string(), *down)).collect(),
+            order: sc.sort.iter().map(|s| s.order.clone()).collect(),
             headed: maker.headed(),
         };
         // Taken out while it is worked on, so no other table waits for this one.
