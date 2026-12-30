@@ -7927,7 +7927,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 70 is reference sections, and a section head's sheet and number there.
     // 71 a text type's opaque background.
     // 72 lets a nested family's voids cut its direct host.
-    assert_eq!(FORMAT, 72);
+    // 73 adds wall compositions by phase.
+    assert_eq!(FORMAT, 73);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

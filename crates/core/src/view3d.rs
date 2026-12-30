@@ -2174,15 +2174,15 @@ fn imported_color(e: &Element) -> Rgb {
     }
 }
 
-fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
-    let body = match wall_body(m, id, index) {
+fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<Solid> {
+    let body = match wall_body(m, id, index, phase) {
         Ok(body) => body,
         Err(lofted) => return lofted,
     };
     // Its reveals last, by themselves: grooves that can't be cut are left out, and the wall keeps its openings and niches.
     let body = grooved(m, id, &body, index).unwrap_or(body);
     let mut out = framed(m, id, body, index);
-    out.extend(sweep_solids(m, id, index));
+    out.extend(sweep_solids(m, id, index, phase));
     out
 }
 
@@ -2200,12 +2200,12 @@ fn grooved(m: &Model, id: Id, body: &[Solid], index: Option<&walls::Index>) -> O
 /// Whether cutting wall `id`'s reveals fails, so that it is drawn without them ([`wall_solids`]).
 pub(crate) fn grooves_fail(m: &Model, id: Id, index: &walls::Index) -> bool {
     !walls::sweeps::reveals::meshes(m, id, Some(index)).is_empty()
-        && wall_body(m, id, Some(index)).is_ok_and(|body| grooved(m, id, &body, Some(index)).is_none())
+        && wall_body(m, id, Some(index), None).is_ok_and(|body| grooved(m, id, &body, Some(index)).is_none())
 }
 
 /// Wall `id`'s own solids with its openings, niches and joins cut out, before its reveals and its framing; as an error those of
 /// a wall that leans, or meets one that does, whole as they are drawn.
-fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>) -> Result<Vec<Solid>, Vec<Solid>> {
+fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Result<Vec<Solid>, Vec<Solid>> {
     let prism = |p: walls::Prism| Solid::Prism {
         owner: id,
         color: WALL,
@@ -2217,12 +2217,16 @@ fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>) -> Result<Vec<Soli
         part: 0,
         vis: 0,
     };
-    let mut voids = walls::host_voids_in(m, id, index);
+    let mut voids = walls::host_voids_in_phase(m, id, index, phase);
     voids.extend(join_voids(m, id, index));
     let between = walls::between_voids(m, id, &voids);
     // Lofted pieces, cut as a section cuts any mesh.
     let leaning = |voided: bool| -> Vec<Solid> {
-        let pieces = if voided { walls::slant::pieces_apart(m, id, index, &between) } else { walls::slant::pieces_rect(m, id, index) };
+        let pieces = if voided {
+            walls::slant::pieces_apart_in_phase(m, id, index, &between, phase)
+        } else {
+            walls::slant::pieces_rect_in_phase(m, id, index, phase)
+        };
         pieces
             .into_iter()
             .map(|tris| Solid::Mesh {
@@ -2242,16 +2246,17 @@ fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>) -> Result<Vec<Soli
             .collect()
     };
     // Slanted, or joined to a slanted wall at an end: its ends move as it rises.
-    if walls::slant::lofted(m, id, index) {
+    if walls::slant::lofted_in_phase(m, id, index, phase) {
         let solids = leaning(true);
         let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
         return Err(solids.into_iter().map(|s| shared_faces(m, s)).collect());
     }
-    let prisms = walls::prisms_apart(m, id, index, &between).into_iter().map(prism).collect();
+    let prisms = walls::prisms_apart_in_phase(m, id, index, &between, phase).into_iter().map(prism).collect();
     Ok(if voids.is_empty() {
         prisms
     } else {
-        cut_by_voids(m, id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
+        cut_by_voids(m, id, WALL, prisms, &voids)
+            .unwrap_or_else(|| walls::prisms_rect_in_phase(m, id, index, phase).into_iter().map(prism).collect())
     })
 }
 
@@ -2303,8 +2308,8 @@ fn downspout_solid(m: &Model, id: Id, d: &crate::downspout::Downspout) -> Option
 
 /// Wall `id`'s sweeps ([`walls::sweeps`]), each a mesh in its material's colour (none, the wall's), with the circular
 /// geometry retained for section cuts.
-fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
-    walls::sweeps::built(m, id, index)
+fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<Solid> {
+    walls::sweeps::built_in_phase(m, id, index, phase)
         .into_iter()
         .map(|walls::sweeps::Built { tris, material, arc, .. }| {
             let color = m.materials.get(&material).map_or(WALL, |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -2700,7 +2705,7 @@ fn measured_wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
 /// The volume of what wall `id` is drawn as, mm³, its reveals cut and its sweeps left out.
 #[cfg(test)]
 pub(crate) fn drawn_wall_volume(m: &Model, id: Id) -> f64 {
-    let own = wall_solids(m, id, None);
+    let own = wall_solids(m, id, None, None);
     let mesh = |s: &Solid| {
         let mut made = Vec::new();
         s.tris(&mut made);
@@ -2790,10 +2795,10 @@ fn own_meshes_apart(m: &Model, id: Id, index: Option<&walls::Index>, between: &[
     }
     let valid = |v: &Vec<[P3; 3]>| !v.is_empty() && v.iter().flatten().all(|p| p.iter().all(|x| x.is_finite()));
     let solids: Vec<Solid> = match m.elements.get(id) {
-        Some(Element::Wall(_)) if walls::slant::lofted(m, id, index) => {
-            return walls::slant::pieces_apart(m, id, index, between).into_iter().filter(valid).collect();
+        Some(Element::Wall(_)) if walls::slant::lofted_in_phase(m, id, index, None) => {
+            return walls::slant::pieces_apart_in_phase(m, id, index, between, None).into_iter().filter(valid).collect();
         }
-        Some(Element::Wall(_)) => walls::prisms_apart(m, id, index, between)
+        Some(Element::Wall(_)) => walls::prisms_apart_in_phase(m, id, index, between, None)
             .into_iter()
             .map(|p| Solid::Prism {
                 owner: id,
@@ -3748,7 +3753,7 @@ fn unwoven(
             out.extend(solids);
             // A wall's sweeps and a roof's fascias are this project's own, on whatever drew the wall or the roof.
             if matches!(e, Element::Wall(_)) {
-                out.extend(sweep_solids(m, id, index));
+                out.extend(sweep_solids(m, id, index, phase));
             }
             if matches!(e, Element::Roof(_)) {
                 out.extend(fascia_solids(m, id));
@@ -3757,7 +3762,7 @@ fn unwoven(
         }
         match e {
             Element::Wall(w) if crate::curtain::pattern(m, w).is_some() => curtain_solids(&mut out, m, id, w),
-            Element::Wall(_) => out.extend(wall_solids(m, id, index)),
+            Element::Wall(_) => out.extend(wall_solids(m, id, index, phase)),
             Element::Floor(_) => out.extend(framed_floor(m, id, host_slab_solids(m, id, e, index, omitted, phase), phase)),
             Element::Roof(_) => {
                 out.extend(framed_roof(m, id, host_slab_solids(m, id, e, index, omitted, phase)));
@@ -4287,14 +4292,14 @@ fn unwoven(
             }
             // Of a family: each form in its material's colour, cut where a section's line passes through it. Else a door's leaf or a window's glass: a 50 mm panel in the middle of the wall, square to it.
             Element::Door(o) | Element::Window(o) => {
-                let pieces = m.opening_pieces(e);
+                let pieces = m.opening_pieces_in_phase(e, phase);
                 if let Some(capture) = capture {
                     capture.identify_opening(id, &pieces);
                 }
                 if o.family.is_some() || !pieces.is_empty() {
                     let fallback = if matches!(e, Element::Door(_)) { DOOR } else { GLASS };
                     let cut = o.family.as_ref().and_then(|f| m.families.get(f)).is_none_or(crate::family::Family::cuts_in_views);
-                    let x = m.opening_frame(o).map_or(P2(1.0, 0.0), |(_, u, _)| u);
+                    let x = m.opening_frame_in_phase(o, phase).map_or(P2(1.0, 0.0), |(_, u, _)| u);
                     for piece in pieces {
                         let color = m.materials.get(&piece.material).map_or(fallback, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                         let tex = skin(m, &piece.material);
@@ -4315,18 +4320,19 @@ fn unwoven(
                         });
                     }
                 } else if let Some(w) = m.wall(o.host)
-                    && let Some(h) = walls::hole(m, w, e, o)
+                    && let Some(h) = walls::hole_in_phase(m, w, e, o, phase)
                 {
                     let color = if matches!(e, Element::Door(_)) { DOOR } else { GLASS };
                     let tex = if matches!(e, Element::Door(_)) { 0 } else { skin(m, m.language.word("Glass")) & !TEXTURE };
                     let axis = Axis::of(w);
                     let u = axis.tangent(o.offset);
-                    let at = m.opening_frame(o).map_or_else(|| axis.at(o.offset, walls::centre(m, w)), |f| f.0);
+                    let at =
+                        m.opening_frame_in_phase(o, phase).map_or_else(|| axis.at(o.offset, walls::centre_in_phase(m, w, phase)), |f| f.0);
                     let frame = Frame { o: at, u, n: u.perp() };
                     let a = (h.s0 - o.offset, h.s1 - o.offset);
                     if o.slanted && w.slant != 0.0 {
                         // Slanted in a slanted wall, it leans with it, staying in the wall all the way up.
-                        let frame = Frame { o: axis.at(o.offset, walls::centre(m, w)), ..frame };
+                        let frame = Frame { o: axis.at(o.offset, walls::centre_in_phase(m, w, phase)), ..frame };
                         let at = |x: f64, c: f64, z: f64| {
                             let q = frame.o + frame.u * x + frame.n * (c + walls::lean(m, w, z));
                             [q.0, q.1, z]
@@ -4747,7 +4753,7 @@ pub(crate) fn layered_with_omitting(
     phase: Option<&str>,
 ) -> Vec<(Solid, Option<usize>)> {
     let Some(Element::Wall(w)) = m.elements.get(s.owner()) else { return layers_of_omitting(m, s, shafts_not_cutting, phase) };
-    let layers = m.type_layers("wall", &w.type_name);
+    let layers = m.wall_layers_at(w, phase);
     let member = crate::family::visibility::framing(s.vis()) == Some(true);
     let mut out = layers_of_omitting(m, s, shafts_not_cutting, phase);
     for (solid, k) in out.iter_mut().filter(|_| !member) {
@@ -4760,12 +4766,17 @@ pub(crate) fn layered_with_omitting(
 
 fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<Id>>, phase: Option<&str>) -> Vec<(Solid, Option<usize>)> {
     let mut out = layers_of_omitting_inner(m, s, shafts_not_cutting, phase);
-    // A floor layer marked demolished in this phase carries the mark on its own solids alone,
-    // so 3D paints that layer with the demolished override and the rest of the floor as it
-    // stands. The split above already cut the floor at its layers; only the marked layer's
-    // pieces are tagged, at their real thickness and level.
-    if let Some(Element::Floor(f)) = out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
-        let layers = m.floor_layers_at(f, phase);
+    // A layer marked demolished in this phase carries the mark on its own solids alone,
+    // so 3D paints that layer with the demolished override and the rest of the element as
+    // it stands. The split above already cut it at its layers; only the marked layer's
+    // pieces are tagged, at their real thickness. A floor's and a wall's alike.
+    let demolished_layers = match out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
+        Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
+        Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
+        _ => std::borrow::Cow::Borrowed(&[][..]),
+    };
+    {
+        let layers = &demolished_layers;
         if layers.iter().any(|l| l.demolished) {
             for (solid, k) in &mut out {
                 if k.and_then(|k| layers.get(k)).is_some_and(|l| l.demolished) {
@@ -4797,12 +4808,12 @@ fn layers_of_omitting_inner(
     }
     let layers = match m.elements.get(s.owner()) {
         // A wall drawn in its imported shape is in that shape's materials already.
-        Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => &[],
-        Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
+        Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => std::borrow::Cow::Borrowed(&[][..]),
+        Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-        Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-        Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
-        _ => &[],
+        Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+        _ => std::borrow::Cow::Borrowed(&[][..]),
     };
     let total: f64 = layers.iter().map(|l| l.thickness).sum();
     if total <= 0.0 {
@@ -4839,7 +4850,7 @@ fn layers_of_omitting_inner(
         // its top, those below it level over its underside, and the variable one between.
         Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis } if let Some(v) = m.variable_under(owner) => {
             let depth = top.z - bottom.z;
-            let b = crate::model::Variable::bounds(Some(v), layers, depth);
+            let b = crate::model::Variable::bounds(Some(v), &layers, depth);
             // Where layer `k` starts, from the top down: over the variable layer, under the top; under it, over the bottom.
             let at = |k: usize| {
                 let from_top = b.get(k).copied().unwrap_or(depth);
@@ -4917,8 +4928,8 @@ fn layers_of_omitting_inner(
         Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, details, .. }
             if matches!(m.elements.get(owner), Some(Element::Wall(_))) =>
         {
-            let lofted = walls::slant::lofted(m, owner, None);
-            let lines = if lofted { Vec::new() } else { walls::layer_lines(m, owner) };
+            let lofted = walls::slant::lofted_in_phase(m, owner, None, phase);
+            let lines = if lofted { Vec::new() } else { walls::layer_geometry_in_phase(m, owner, None, phase).lines };
             let tags = curves_of(details.as_deref());
             let bend = m.wall(owner).filter(|_| !tags.is_empty()).and_then(|w| Axis::of(w).centre());
             let (lo, hi) = tri_box(&tris);
@@ -4926,7 +4937,7 @@ fn layers_of_omitting_inner(
             let mut out = Vec::new();
             for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
                 let (slab, marks): Tagged = if lofted {
-                    let Some(slab) = walls::slant::layer_slab(m, owner, k, [lo, hi]) else { continue };
+                    let Some(slab) = walls::slant::layer_slab_in_phase(m, owner, k, [lo, hi], phase) else { continue };
                     (slab, Vec::new())
                 } else {
                     let (Some(a), Some(b)) = (lines.get(k), lines.get(k + 1)) else { continue };
@@ -5090,7 +5101,7 @@ fn layers_of_omitting_inner(
             let Some(w) = m.wall(owner) else {
                 return vec![(Solid::Prism { owner, color, tex, ring, bottom, top, curve, part: tag, vis }, None)];
             };
-            let (axis, b) = (Axis::of(w), walls::boundaries(m, w));
+            let (axis, b) = (Axis::of(w), walls::boundaries_at(m, w, phase));
             let off = |q: P2| axis.project(q).1;
             let n = layers.len();
             layers

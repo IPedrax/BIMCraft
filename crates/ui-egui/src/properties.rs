@@ -37,6 +37,24 @@ use egui::{
 };
 use serde_json::{Value, json};
 
+/// Whether a composition dialog's action may run in this frame, recording that it
+/// did. egui may discard a pass and run the dialog again in the same frame with the
+/// same click — a grid whose rows just swapped is exactly what asks for that — and
+/// an unguarded swap then runs twice and undoes itself, which is how a finish moved
+/// above the structure stayed where it was. One click, one action.
+fn composition_act_once(ctx: &Context, dialog: &'static str, id: Id) -> bool {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| {
+        let key = UiId::unique((dialog, id));
+        if data.get_temp::<u64>(key) == Some(frame) {
+            false
+        } else {
+            data.insert_temp(key, frame);
+            true
+        }
+    })
+}
+
 pub(crate) struct RoofSlopeDialog {
     before: Arc<Model>,
     params: Value,
@@ -3680,9 +3698,16 @@ impl BimApp {
         };
         let categories = self.selection_categories();
         // A floor's two buttons don't fit beside the filter label: they go on the line below it,
-        // where they cover nothing. Every other subject keeps its buttons on the label's line.
+        // where they cover nothing. A wall's likewise, unless it is a curtain wall: it has no
+        // layers to version. Every other subject keeps its buttons on the label's line.
         let floor_id = match subject {
             Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_))) => Some(id),
+            _ => None,
+        };
+        let wall_id = match subject {
+            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Wall(w)) if !curtain_type(&model, &w.type_name)) => {
+                Some(id)
+            }
             _ => None,
         };
         ui.horizontal(|ui| {
@@ -3690,7 +3715,7 @@ impl BimApp {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if floor_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if floor_id.is_none() && wall_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3721,13 +3746,18 @@ impl BimApp {
                 }
             });
         });
-        if let Some(id) = floor_id {
+        if floor_id.is_some() || wall_id.is_some() {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(t("Edit Instance Composition…")).clicked() {
-                        self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        if let Some(id) = floor_id {
+                            self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        } else if let Some(id) = wall_id {
+                            self.open_wall_instance_composition(ui.ctx(), &model, id);
+                        }
                     }
-                    if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
+                    let can_edit = if wall_id.is_some() { self.can_edit_type() } else { self.type_subject().is_some() };
+                    if ui.add_enabled(can_edit, Button::new(t("Edit Type"))).clicked() {
                         self.edit_type();
                     }
                 });
@@ -3839,6 +3869,11 @@ impl BimApp {
             && matches!(model.elements.get(id), Some(Element::Floor(_)))
         {
             self.floor_instance_composition_dialog(ui.ctx(), &model, id);
+        }
+        if let Subject::Element(id) = subject
+            && matches!(model.elements.get(id), Some(Element::Wall(_)))
+        {
+            self.wall_instance_composition_dialog(ui.ctx(), &model, id);
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
@@ -4041,6 +4076,7 @@ impl BimApp {
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
         let layers = floor.seeded_layers(&model.phases, &phase, floor_type);
         let top_offset = floor.snapshot_at(&model.phases, &phase).and_then(|c| c.top_offset);
+        let effective_top = model.floor_top_offset_at(floor, Some(&phase));
         let open_key = UiId::unique(("floor-instance-composition-open", id));
         let phase_key = UiId::unique(("floor-instance-composition-phase", id));
         let layers_key = UiId::unique(("floor-instance-composition-layers", id));
@@ -4049,7 +4085,7 @@ impl BimApp {
             data.insert_temp(open_key, true);
             data.insert_temp(phase_key, phase);
             data.insert_temp(layers_key, layers);
-            data.insert_temp(top_key, (top_offset.is_some(), top_offset.unwrap_or(floor.offset)));
+            data.insert_temp(top_key, (top_offset.is_some() || effective_top != floor.offset, effective_top));
         });
     }
 
@@ -4076,7 +4112,8 @@ impl BimApp {
             .unwrap_or_else(|| floor.seeded_layers(&model.phases, &phase, floor_type));
         let seed_top = |phase: &str| {
             let top = floor.snapshot_at(&model.phases, phase).and_then(|c| c.top_offset);
-            (top.is_some(), top.unwrap_or(floor.offset))
+            let effective = model.floor_top_offset_at(floor, Some(phase));
+            (top.is_some() || effective != floor.offset, effective)
         };
         let mut top = ctx.data(|data| data.get_temp::<(bool, f64)>(top_key)).unwrap_or_else(|| seed_top(&phase));
         let mut apply = false;
@@ -4245,21 +4282,27 @@ impl BimApp {
                                 }
                             });
                     });
-                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
-                        layers.remove(index);
-                    }
-                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
-                        layers.swap(index, index - 1);
-                    }
-                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
-                        layers.swap(index, index + 1);
+                    if (remove.is_some() || move_up.is_some() || move_down.is_some())
+                        && composition_act_once(ui.ctx(), "floor-composition-acted", id)
+                    {
+                        if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                            layers.remove(index);
+                        }
+                        if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                            layers.swap(index, index - 1);
+                        }
+                        if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                            layers.swap(index, index + 1);
+                        }
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(t("Add Layer")).clicked() {
+                        if ui.button(t("Add Layer")).clicked() && composition_act_once(ui.ctx(), "floor-composition-acted", id) {
                             let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
                             layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
                         }
-                        if ui.button(t("Restore Floor Type composition")).clicked() {
+                        if ui.button(t("Restore Floor Type composition")).clicked()
+                            && composition_act_once(ui.ctx(), "floor-composition-acted", id)
+                        {
                             // The type's build-up as the editor seeds it, implicit structure and all.
                             layers = if floor_type.layers.is_empty() {
                                 vec![Layer {
@@ -4301,6 +4344,287 @@ impl BimApp {
         if apply && !phase.is_empty() {
             let top_offset = if top.0 { json!(top.1) } else { json!(null) };
             self.run("floor_composition", json!({"id": id, "phase": phase, "layers": layers, "top_offset": top_offset}));
+            ctx.data_mut(|data| data.insert_temp(open_key, false));
+        }
+    }
+
+    /// Opens the wall instance composition dialog, seeded from the effective build-up at the active phase.
+    fn open_wall_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(Element::Wall(wall)) = model.elements.get(id) else { return };
+        let Some(wall_type) = model.types.wall.get(&wall.type_name) else { return };
+        if wall_type.curtain.is_some() {
+            return;
+        }
+        let phase =
+            self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
+        let layers = wall.seeded_layers(&model.phases, &phase, wall_type);
+        ctx.data_mut(|data| {
+            data.insert_temp(UiId::unique(("wall-instance-composition-open", id)), true);
+            data.insert_temp(UiId::unique(("wall-instance-composition-phase", id)), phase);
+            data.insert_temp(UiId::unique(("wall-instance-composition-layers", id)), layers);
+        });
+    }
+
+    /// A modal editor for one wall occurrence, as the floor's is: the command writes a
+    /// phase snapshot to this wall only, leaving the shared WallType untouched. Only
+    /// the finishes vary and the structure may be thickened, as a retrofit does; only
+    /// demolishing it is refused, as that demolishes the wall whole, which phases
+    /// already say of the element itself. There is no line to pick: the wall is already
+    /// drawn, its structure stands where it stands, and a new finish accommodates
+    /// itself around it, growing to its own side.
+    fn wall_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(Element::Wall(wall)) = model.elements.get(id) else { return };
+        let Some(wall_type) = model.types.wall.get(&wall.type_name) else { return };
+        if wall_type.curtain.is_some() {
+            return;
+        }
+        let open_key = UiId::unique(("wall-instance-composition-open", id));
+        let phase_key = UiId::unique(("wall-instance-composition-phase", id));
+        let layers_key = UiId::unique(("wall-instance-composition-layers", id));
+        let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
+        if !open {
+            return;
+        }
+        let mut phase = ctx
+            .data(|data| data.get_temp::<String>(phase_key))
+            .filter(|p| model.phases.contains(p))
+            .or_else(|| model.phases.last().cloned())
+            .unwrap_or_default();
+        let seed = |phase: &str| wall.seeded_layers(&model.phases, phase, wall_type);
+        let mut layers = ctx.data(|data| data.get_temp::<Vec<Layer>>(layers_key)).unwrap_or_else(|| seed(&phase));
+        let mut apply = false;
+        let mut cancel = false;
+        let mut phase_changed = false;
+
+        // As Type Properties, it says how strong each material is while the project goes by priorities.
+        let strong = model.material_priorities;
+        // Modal, as Type Properties is: nothing outside it takes a click until it closes.
+        let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Composition"))
+            .icon(Icon::Wall)
+            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(tf("Wall ID: {}", &[&id.to_string()])).strong());
+                    ui.label(tf("Type: {} (shared type is not modified)", &[&wall.type_name]));
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(t("Apply from phase"));
+                        let previous = phase.clone();
+                        egui::ComboBox::from_id_salt(("wall-instance-composition-phase", id))
+                            .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
+                            .show_ui(ui, |ui| {
+                                for candidate in &model.phases {
+                                    ui.selectable_value(&mut phase, candidate.clone(), candidate);
+                                }
+                            });
+                        phase_changed = previous != phase;
+                    });
+                    if phase_changed {
+                        layers = seed(&phase);
+                    }
+                    let is_custom = wall.snapshot_at(&model.phases, &phase).is_some();
+                    ui.label(
+                        RichText::new(if is_custom {
+                            t("Instance-specific composition")
+                        } else {
+                            t("Inherited from Wall Type until applied")
+                        })
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.separator();
+                    ui.label(
+                        RichText::new(t(
+                            "Layers run from the exterior face in. The wall stands where it was drawn: a new finish grows to its own side, and the structure may be thickened but not demolished.",
+                        ))
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.separator();
+                    if layers.is_empty() {
+                        ui.label(t("No layers. Add a layer to define this wall build-up."));
+                    }
+                    let mut remove = None;
+                    let mut move_up = None;
+                    let mut move_down = None;
+                    let last = layers.len().saturating_sub(1);
+                    ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        egui::Grid::new(("instance-wall-layers", id))
+                            .num_columns(if strong { 6 } else { 5 })
+                            .striped(true)
+                            .spacing(vec2(8.0, 4.0))
+                            .show(ui, |ui| {
+                                let function = ui.label(RichText::new(t("Function")).color(pal().muted));
+                                let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                                if strong {
+                                    ui.label(RichText::new(t("Priority")).color(pal().muted));
+                                }
+                                let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("Demolish")).color(pal().muted));
+                                ui.label("");
+                                ui.end_row();
+                                ui.label(RichText::new(t("Exterior")).small().color(pal().muted));
+                                ui.label("");
+                                if strong {
+                                    ui.label("");
+                                }
+                                ui.label("");
+                                ui.label("");
+                                ui.label("");
+                                ui.end_row();
+                            let structure_flags: Vec<bool> =
+                                layers.iter().map(|layer| layer.function == Function::Structure).collect();
+                            for (index, layer) in layers.iter_mut().enumerate() {
+                                let structure = structure_flags[index];
+                                {
+                                    // Every layer's function, material and thickness are
+                                    // editable, the structure's included, as a retrofit
+                                    // adjusts them; only Demolish and Remove are
+                                    // disabled on the structure, below.
+                                    let c = egui::ComboBox::from_id_salt(("instance-wall-function", id, index))
+                                        .selected_text(match layer.function {
+                                            Function::Structure => t("Structure"),
+                                            Function::Substrate => t("Substrate"),
+                                            Function::Thermal => t("Thermal"),
+                                            Function::Membrane => t("Membrane"),
+                                            Function::Finish => t("Finish"),
+                                        })
+                                        .width(110.0)
+                                        .show_ui(ui, |ui| {
+                                            for function in Function::ALL {
+                                                let label = match function {
+                                                    Function::Structure => t("Structure"),
+                                                    Function::Substrate => t("Substrate"),
+                                                    Function::Thermal => t("Thermal"),
+                                                    Function::Membrane => t("Membrane"),
+                                                    Function::Finish => t("Finish"),
+                                                };
+                                                ui.selectable_value(&mut layer.function, function, label);
+                                            }
+                                        });
+                                    c.response.labelled_by(function.id);
+                                }
+                                {
+                                    let c = egui::ComboBox::from_id_salt(("instance-wall-material", id, index))
+                                        .selected_text(if layer.material.is_empty() { t("(none)") } else { layer.material.as_str() })
+                                        .width(150.0)
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(&mut layer.material, String::new(), t("(none)"));
+                                            for material in model.materials.keys() {
+                                                ui.selectable_value(&mut layer.material, material.clone(), material);
+                                            }
+                                        });
+                                    c.response.labelled_by(material.id);
+                                }
+                                if strong {
+                                    typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
+                                }
+                                ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
+                                    .labelled_by(thickness.id);
+                                let demolish = if layer.demolished {
+                                    RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
+                                } else {
+                                    RichText::new(t("Demolish")).color(pal().muted)
+                                };
+                                if structure {
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Checkbox::new(&mut layer.demolished, RichText::new(t("Demolish")).color(pal().muted)),
+                                    )
+                                    .on_disabled_hover_text(t(
+                                        "The structure cannot be demolished in a phase; demolishing it demolishes the wall whole",
+                                    ));
+                                } else {
+                                    ui.push_id(("instance-wall-demolish", id, index), |ui| ui.checkbox(&mut layer.demolished, demolish))
+                                        .inner
+                                        .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
+                                }
+                                ui.horizontal(|ui| {
+                                    // The positioning arrows stay enabled on every row,
+                                    // the structure's included: where a layer sits in
+                                    // the build-up is the project's to arrange.
+                                    let can_up = index > 0;
+                                    let can_down = index < last;
+                                    if ui.add_enabled(can_up, egui::Button::new("↑").small()).on_hover_text(t("Move layer up")).clicked() {
+                                        move_up = Some(index);
+                                    }
+                                    if ui.add_enabled(can_down, egui::Button::new("↓").small()).on_hover_text(t("Move layer down")).clicked()
+                                    {
+                                        move_down = Some(index);
+                                    }
+                                    let remove_button = ui.add_enabled(last > 0 && !structure, egui::Button::new(t("Remove")).small());
+                                    if structure {
+                                        remove_button.on_disabled_hover_text(t(
+                                            "The structure cannot be removed in a phase; demolishing it demolishes the wall whole",
+                                        ));
+                                    } else if remove_button.clicked() {
+                                        remove = Some(index);
+                                    }
+                                });
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    if (remove.is_some() || move_up.is_some() || move_down.is_some())
+                        && composition_act_once(ui.ctx(), "wall-composition-acted", id)
+                    {
+                        if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                            layers.remove(index);
+                        }
+                        if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                            layers.swap(index, index - 1);
+                        }
+                        if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                            layers.swap(index, index + 1);
+                        }
+                    }
+                    ui.label(RichText::new(t("Interior")).small().color(pal().muted));
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Add Layer")).clicked() && composition_act_once(ui.ctx(), "wall-composition-acted", id) {
+                            // A new finish is a cladding on the outside until the
+                            // project says otherwise: it enters on the exterior side
+                            // of the structure, not at the interior end of the list,
+                            // where it silently lined the inside of the wall instead.
+                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                            let at = layers.iter().position(|layer| layer.function == Function::Structure).unwrap_or(layers.len());
+                            layers.insert(at, Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                        }
+                        if ui.button(t("Restore Wall Type composition")).clicked()
+                            && composition_act_once(ui.ctx(), "wall-composition-acted", id)
+                        {
+                            layers = if wall_type.layers.is_empty() {
+                                vec![Layer {
+                                    function: Function::Structure,
+                                    material: String::new(),
+                                    thickness: wall_type.thickness,
+                                    ..Default::default()
+                                }]
+                            } else {
+                                wall_type.layers.clone()
+                            };
+                        }
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                    });
+                });
+            });
+        if modal.should_close() {
+            cancel = true;
+        }
+        open = open && !cancel;
+        ctx.data_mut(|data| {
+            data.insert_temp(open_key, open && !cancel && !apply);
+            if open && !cancel && !apply {
+                data.insert_temp(phase_key, phase.clone());
+                data.insert_temp(layers_key, layers.clone());
+            }
+        });
+        if apply && !phase.is_empty() {
+            self.run("wall_composition", json!({"id": id, "phase": phase, "layers": layers}));
             ctx.data_mut(|data| data.insert_temp(open_key, false));
         }
     }

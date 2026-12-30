@@ -3122,6 +3122,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
+            compositions: Vec::new(),
             reveals: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));

@@ -77,21 +77,26 @@ impl Layers {
         owner: Id,
         cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>,
         phase: Option<&str>,
-    ) -> Vec<(&'a str, &'a [P2])> {
-        let own: Vec<(&str, &[P2])> =
-            self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (mat.as_str(), r.as_slice())).collect();
+    ) -> Vec<(std::borrow::Cow<'a, str>, &'a [P2])> {
+        let own: Vec<(std::borrow::Cow<'a, str>, &[P2])> = self
+            .rings
+            .iter()
+            .filter(|(o, ..)| *o == owner)
+            .map(|(_, mat, r)| (std::borrow::Cow::Borrowed(mat.as_str()), r.as_slice()))
+            .collect();
         if !own.is_empty() {
             return own;
         }
         let layers = match m.elements.get(owner) {
-            Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
+            Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
             Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-            Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-            Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
-            _ => &[],
+            Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+            _ => std::borrow::Cow::Borrowed(&[][..]),
         };
-        let material = layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or("", |l| l.material.as_str());
-        cuts.get(&owner).into_iter().flatten().map(|r| (material, r.as_slice())).collect()
+        let material =
+            layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or_else(String::new, |l| l.material.clone());
+        cuts.get(&owner).into_iter().flatten().map(|r| (std::borrow::Cow::Owned(material.clone()), r.as_slice())).collect()
     }
 }
 
@@ -125,7 +130,7 @@ pub(super) fn seams(
         let rings: Vec<&[P2]> = theirs.iter().map(|(_, r)| *r).collect();
         let mut runs: Vec<Vec<P2>> = Vec::new();
         for (material, ring) in layers.of_owner(m, a, cuts, phase) {
-            runs.extend(against(ring, &rings, |k| theirs.get(k).is_some_and(|(other, _)| !alike(m, (a, material), (b, other)))));
+            runs.extend(against(ring, &rings, |k| theirs.get(k).is_some_and(|(other, _)| !alike(m, (a, &material), (b, other)))));
         }
         if runs.is_empty() {
             continue;
@@ -188,7 +193,8 @@ impl Bands {
                 pieces.into_iter().map(move |r| (layer, r))
             };
             for (layer, ring) in rings.into_iter().flat_map(solid) {
-                let of = layer.and_then(|k| weave::layers(m, e, phase).get(k));
+                let layers = weave::layers(m, e, phase);
+                let of = layer.and_then(|k| layers.get(k));
                 out.bands.push(Band {
                     owner,
                     layer,
@@ -227,9 +233,10 @@ impl Bands {
         }
         let member = crate::family::visibility::framing(s.vis()) == Some(true);
         for (piece, layer) in view3d::layered_with_at(m, s.clone(), phase) {
-            let of = layer.and_then(|k| weave::layers(m, e, phase).get(k));
+            let layers = weave::layers(m, e, phase);
+            let of = layer.and_then(|k| layers.get(k));
             let framing = if member { framing_material(m, e, phase) } else { None };
-            let material = framing.unwrap_or_else(|| weave::material(m, e, layer, phase)).to_string();
+            let material = framing.map_or_else(|| weave::material(m, e, layer, phase).into_owned(), str::to_string);
             for ring in cut(&piece).into_iter().filter(|r| r.len() >= 3) {
                 self.bands.push(Band {
                     owner,

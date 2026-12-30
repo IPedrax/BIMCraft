@@ -2621,8 +2621,8 @@ can reach a void-only nested instance. A generic void-only family checked on its
 nothing because the host owns the switch. Faces made by a nested cutter carry the instance and inner void GUIDs for identification.
 These faces cannot store separate face paint.
 
-Project format 59 stores `cut_host: true` on a nested entry only when enabled. Older projects and family files omit the
-field, so the switch starts off and the geometry stays as drawn. A reader through format 58 refuses the newer project
+Project format 72 stores `cut_host: true` on a nested entry only when enabled. Older projects and family files omit the
+field, so the switch starts off and the geometry stays as drawn. A reader through format 71 refuses the newer project
 before it can drop the switch and rebuild the host whole. Standalone family files have no project format number.
 An older family reader rejects a file that contains the new field.
 

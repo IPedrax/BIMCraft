@@ -75,21 +75,21 @@ pub(crate) fn kind(m: &Model, id: Id, e: &Element) -> Option<u8> {
 }
 
 /// The layers of `e` in `phase`: none where it is of one material, or of none.
-pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> &'a [Layer] {
+pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> std::borrow::Cow<'a, [Layer]> {
     match e {
-        Element::Wall(w) => m.type_layers("wall", &w.type_name),
+        Element::Wall(w) => m.wall_layers_at(w, phase),
         Element::Floor(f) => m.floor_layers_at(f, phase),
-        Element::Roof(r) => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) => m.type_layers("ceiling", &c.type_name),
-        _ => &[],
+        Element::Roof(r) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+        _ => std::borrow::Cow::Borrowed(&[]),
     }
 }
 
 /// What skin `layer` of `e` is made of: empty, it doesn't say.
-pub(crate) fn material<'a>(m: &'a Model, e: &'a Element, layer: Option<usize>, phase: Option<&str>) -> &'a str {
+pub(crate) fn material<'a>(m: &'a Model, e: &'a Element, layer: Option<usize>, phase: Option<&str>) -> std::borrow::Cow<'a, str> {
     match layer {
-        Some(k) => layers(m, e, phase).get(k).map_or("", |l| l.material.as_str()),
-        None => priority::whole(m, e).unwrap_or_default(),
+        Some(k) => layers(m, e, phase).get(k).map_or(std::borrow::Cow::Borrowed(""), |l| std::borrow::Cow::Owned(l.material.clone())),
+        None => std::borrow::Cow::Borrowed(priority::whole(m, e).unwrap_or_default()),
     }
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn rank(m: &Model, id: Id, e: &Element, layer: Option<usize>, phase: 
 pub(crate) fn strength(m: &Model, id: Id, e: &Element, layer: Option<usize>, phase: Option<&str>) -> Option<u16> {
     let kind = kind(m, id, e)?;
     let of = material(m, e, layer, phase);
-    Some(if of.is_empty() && kind >= 5 { priority::CARRIES } else { priority::of(m, of) })
+    Some(if of.is_empty() && kind >= 5 { priority::CARRIES } else { priority::of(m, &of) })
 }
 
 /// Whether Join Geometry has a say between `a` and `b`: theirs is what it says, whatever they are made of.
@@ -190,7 +190,7 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
             tall(grown(crate::derived::axis_box(w), 4.0 * widest + 10.0), plain.then(|| walls::heights(m, w)))
         }
         Element::Floor(f) => {
-            let t = thick(m.floor_layers_at(f, None), m.types.floor.get(&f.type_name).map(|t| t.thickness));
+            let t = thick(&m.floor_layers_at(f, None), m.types.floor.get(&f.type_name).map(|t| t.thickness));
             let level = f.slope == 0.0 && f.arrow.is_none() && f.shape == Default::default() && f.compositions.is_empty();
             let z = m.elevation(f.level) + f.offset;
             tall(ring(&f.boundary), level.then_some((z - t, z + t)))
@@ -251,7 +251,7 @@ fn made(m: &Model, id: Id, e: &Element, view: In) -> Vec<Skin> {
             continue;
         }
         for (s, layer) in layered_with_omitting(m, s, shafts, phase) {
-            if layer.and_then(|k| layers(m, e, phase).get(k)).is_some_and(|l| l.demolished) {
+            if layer.and_then(|k| layers(m, e, phase).get(k).map(|l| l.demolished)).unwrap_or(false) {
                 continue;
             }
             let Some(rank) = rank(m, id, e, layer, phase) else { continue };

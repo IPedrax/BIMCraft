@@ -9,7 +9,7 @@
 //! up the wall, as Revit's does; an edited profile's too, each stretch between its edges' planes.
 
 use super::{
-    Axis, Bound, Index, OpeningCuts, Plane, arms, boundaries, bounds, cap_heights, cap_with, faces_at, lean, prism_stations, profile,
+    Axis, Bound, Index, OpeningCuts, Plane, arms, boundaries_at, bounds, cap_heights, cap_with, faces_at_in_phase, lean, prism_stations, profile,
 };
 use crate::geom::{self, P2};
 use crate::model::{Id, Model};
@@ -26,6 +26,11 @@ const STEP: f64 = 500.0;
 /// Whether wall `id` is lofted rather than a stack of prisms: it leans, or a wall it joins at an end does, so its ends move as
 /// it rises.
 pub(crate) fn lofted(m: &Model, id: Id, index: Option<&Index>) -> bool {
+    lofted_in_phase(m, id, index, None)
+}
+
+/// [`lofted`], its joins resolved in `phase` (`None`: the last phase).
+pub(crate) fn lofted_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> bool {
     let Some(w) = m.wall(id) else { return false };
     if w.slant != 0.0 && w.slant.is_finite() {
         return true;
@@ -33,35 +38,47 @@ pub(crate) fn lofted(m: &Model, id: Id, index: Option<&Index>) -> bool {
     if !w.join || w.panel_of.is_some() || crate::curtain::pattern(m, w).is_some() {
         return false;
     }
-    [false, true].into_iter().any(|at_end| arms(m, id, at_end, index, &|_| true, true, None).0.iter().any(|a| a.id != id && a.leans))
+    [false, true].into_iter().any(|at_end| arms(m, id, at_end, index, &|_| true, true, None, phase).0.iter().any(|a| a.id != id && a.leans))
 }
 
 /// Wall `id`'s solid, lofted: closed pieces, round its doors and windows (with `openings`), but those whose families cut it with
 /// voids of their own, which the voids cut (as [`super::prisms`] leaves them). Nothing for a wall that isn't ([`lofted`]): its
 /// prisms are its solid.
 pub(crate) fn pieces(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Piece> {
+    pieces_in_phase(m, id, openings, index, None)
+}
+
+/// [`pieces`], the wall as the composition in force in `phase` has it (`None`: the last phase).
+pub(crate) fn pieces_in_phase(m: &Model, id: Id, openings: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
     let cuts = if openings { OpeningCuts::ExceptVoids } else { OpeningCuts::None };
-    pieces_holed(m, id, cuts, index, &[])
+    pieces_holed(m, id, cuts, index, &[], phase)
 }
 
-/// [`pieces`] with its openings, cut across at `between` too ([`super::between_voids`]).
-pub(crate) fn pieces_apart(m: &Model, id: Id, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
-    pieces_holed(m, id, OpeningCuts::ExceptVoids, index, between)
+/// [`pieces`] with its openings, cut across at `between` too ([`super::between_voids`]), in `phase` (`None`: the last phase).
+pub(crate) fn pieces_apart_in_phase(m: &Model, id: Id, index: Option<&Index>, between: &[f64], phase: Option<&str>) -> Vec<Piece> {
+    pieces_holed(m, id, OpeningCuts::ExceptVoids, index, between, phase)
 }
 
-/// [`pieces`] with every opening its rectangle, voids or none: what stands where cutting by the voids fails.
-pub(crate) fn pieces_rect(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
-    pieces_holed(m, id, OpeningCuts::Rectangles, index, &[])
+/// [`pieces`] with every opening its rectangle, voids or none: what stands where cutting by the voids fails, in `phase` (`None`: the last phase).
+pub(crate) fn pieces_rect_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
+    pieces_holed(m, id, OpeningCuts::Rectangles, index, &[], phase)
 }
 
 /// The uncut solid, with the same lofts as the displayed slanted wall.
 pub(crate) fn envelope(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
-    pieces_holed(m, id, OpeningCuts::Envelope, index, &[])
+    pieces_holed(m, id, OpeningCuts::Envelope, index, &[], None)
 }
 
-fn pieces_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
+fn pieces_holed(
+    m: &Model,
+    id: Id,
+    openings: OpeningCuts,
+    index: Option<&Index>,
+    between: &[f64],
+    phase: Option<&str>,
+) -> Vec<Piece> {
     let Some(w) = m.wall(id) else { return Vec::new() };
-    if !lofted(m, id, index) {
+    if !lofted_in_phase(m, id, index, phase) {
         return Vec::new();
     }
     let axis = Axis::of(w);
@@ -73,7 +90,7 @@ fn pieces_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>,
         let n = (len / STEP).ceil().clamp(1.0, 400.0) as usize;
         additional.extend((1..n).map(|i| len * i as f64 / n as f64));
     }
-    let (mut holes, cuts) = prism_stations(m, id, w, openings, index, &additional);
+    let (mut holes, cuts) = prism_stations(m, id, w, openings, index, &additional, phase);
     if openings == OpeningCuts::Envelope {
         holes.clear();
     }
@@ -83,9 +100,9 @@ fn pieces_holed(m: &Model, id: Id, openings: OpeningCuts, index: Option<&Index>,
         let &[a, b] = pair else { continue };
         // The piece's outline in plan at height `z`, joined to what stands at `standing`.
         let ring = |z: f64, standing: f64| {
-            let (ext, int) = faces_at(m, w, Some(z));
-            let mut r = if a <= 0.0 { cap_with(m, id, false, index, z, standing) } else { vec![axis.at(a, int), axis.at(a, ext)] };
-            r.extend(if b >= len { cap_with(m, id, true, index, z, standing) } else { vec![axis.at(b, ext), axis.at(b, int)] });
+            let (ext, int) = faces_at_in_phase(m, w, Some(z), phase);
+            let mut r = if a <= 0.0 { cap_with(m, id, false, index, z, standing, phase) } else { vec![axis.at(a, int), axis.at(a, ext)] };
+            r.extend(if b >= len { cap_with(m, id, true, index, z, standing, phase) } else { vec![axis.at(b, ext), axis.at(b, int)] });
             r.dedup_by(|p, q| p.dist(*q) < 1e-6);
             if r.len() > 2 && r.first().zip(r.last()).is_some_and(|(p, q)| p.dist(*q) < 1e-6) {
                 r.pop();
@@ -205,14 +222,15 @@ fn loft(ring: &impl Fn(f64, f64) -> Vec<P2>, (under, over): (&Level, &Level), wi
 /// height between the layer's two boundaries ([`boundaries`]) as they lean and widen there ([`faces_at`]), run on past the
 /// wall's ends, and an outer layer past its face, so the part of the piece within it is that layer's, its mitred ends included.
 /// None where `k` is no layer.
-pub(crate) fn layer_slab(m: &Model, id: Id, k: usize, [lo, hi]: [P3; 2]) -> Option<Piece> {
+/// The same, of the composition in force in `phase` (`None`: the last phase).
+pub(crate) fn layer_slab_in_phase(m: &Model, id: Id, k: usize, [lo, hi]: [P3; 2], phase: Option<&str>) -> Option<Piece> {
     let w = m.wall(id)?;
-    let b = boundaries(m, w);
+    let b = boundaries_at(m, w, phase);
     let (&outer, &inner) = (b.get(k)?, b.get(k + 1)?);
     let last = b.len().saturating_sub(2);
     let slant = if w.slant.is_finite() { w.slant.clamp(-super::MAX_SLANT, super::MAX_SLANT) } else { 0.0 };
     let wide = 1.0 / slant.to_radians().cos();
-    let thick = m.thickness(w).abs() * wide + 1.0;
+    let thick = m.wall_thickness_at(w, phase).abs() * wide + 1.0;
     let axis = Axis::of(w);
     let len = axis.length();
     // Past its ends as far as the piece reaches, no farther round an arc than its radius.

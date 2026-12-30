@@ -18635,6 +18635,10 @@ msgstr ""
 msgid "Inherited from Floor Type until applied"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4408
+msgid "Inherited from Wall Type until applied"
+msgstr ""
+
 #: crates/ui-egui/src/editor/selection.rs:404
 #: crates/ui-egui/src/lib.rs:9698
 #: crates/ui-rune/src/messages.rs:178
@@ -18822,6 +18826,10 @@ msgstr "Örnek (z), sonra Taşıyıcı (xy)"
 
 #: crates/ui-egui/src/properties.rs:4072
 msgid "Instance Floor Composition"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4381
+msgid "Instance Wall Composition"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1125
@@ -20100,6 +20108,10 @@ msgstr "Katman {}"
 #: crates/ui-rune/src/messages.rs:196
 msgid "Layers"
 msgstr "Katmanlar"
+
+#: crates/ui-egui/src/properties.rs:4416
+msgid "Layers run from the exterior face in. The wall stands where it was drawn: a new finish grows to its own side, and the structure may be thickened but not demolished."
+msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1518
 msgid "Layers this view shows of each drawing"
@@ -24146,6 +24158,10 @@ msgstr "Sahanlık gerekmiyor: her kol yönetmeliğin izin verdiği sınırlar i�
 
 #: crates/ui-egui/src/properties.rs:4124
 msgid "No layers. Add a layer to define this floor build-up."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4423
+msgid "No layers. Add a layer to define this wall build-up."
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:571
@@ -31167,6 +31183,10 @@ msgstr ""
 #: crates/core/src/commands.rs:1137
 #: crates/ui-egui/src/properties.rs:3620
 msgid "Restore Panel"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4557
+msgid "Restore Wall Type composition"
 msgstr ""
 
 #: crates/ui-egui/src/dock.rs:1587
@@ -39101,6 +39121,14 @@ msgstr "Basamaklar rahat bir adım için çok kısa. Basamak derinliklerini art�
 msgid "The stronger material keeps the volume where elements overlap."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4500
+msgid "The structure cannot be demolished in a phase; demolishing it demolishes the wall whole"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4523
+msgid "The structure cannot be removed in a phase; demolishing it demolishes the wall whole"
+msgstr ""
+
 #: crates/ui-egui/src/display.rs:286
 msgid "The sun as it stands at the project's place on a date, at a time"
 msgstr ""
@@ -42787,6 +42815,10 @@ msgstr "Duvar Orta Çizgisi"
 msgid "Wall Component:"
 msgstr "Duvar Bileşeni:"
 
+#: crates/core/src/commands.rs:755
+msgid "Wall Composition"
+msgstr ""
+
 #: crates/ui-egui/src/canvas/witness.rs:304
 msgid "Wall Face"
 msgstr ""
@@ -42812,6 +42844,10 @@ msgstr "Sürekli Temel"
 #: crates/ui-egui/src/structure.rs:196
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "Sürekli Temel (FW): bir duvarın altına, başına ve sonuna veya bir tıklama zincirine tıklayın"
+
+#: crates/ui-egui/src/properties.rs:4385
+msgid "Wall ID: {}"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2383
 msgid "Wall Joins"

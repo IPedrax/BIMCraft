@@ -154,8 +154,8 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
     let Some(run) = sweeps::run(m, id, w, s, index) else { return Vec::new() };
     let length = run.length();
     let z = m.base_z(w) + s.height;
-    let before = sweeps::meeting(m, id, s, z, run.at(0.0), true, index);
-    let after = sweeps::meeting(m, id, s, z, run.at(length), false, index);
+    let before = sweeps::meeting(m, id, s, z, run.at(0.0), true, index, None);
+    let after = sweeps::meeting(m, id, s, z, run.at(length), false, index, None);
     // The run's start is the wall's end on the exterior face, its start on the interior.
     let (kind_a, kind_b) = match s.face {
         SweepFace::Exterior => (EndKind::End, EndKind::Start),
