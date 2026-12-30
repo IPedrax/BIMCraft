@@ -6470,6 +6470,9 @@ pub struct FramingSystemType {
     /// Where the spacing of its beams is measured from; none, their first edge.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::framing::Layout>,
+    /// Fixed centres or equally divided spaces no wider than the specified spacing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spacing_rule: Option<crate::framing::beams::SpacingRule>,
     /// Distances from the contour to the two layout limits. Both default to zero and neither receives a beam.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
@@ -6494,6 +6497,7 @@ impl Default for FramingSystemType {
             density: None,
             direction: None,
             layout: None,
+            spacing_rule: None,
             start: None,
             end: None,
             sections: BTreeMap::new(),
@@ -6516,6 +6520,7 @@ impl FramingSystemType {
             density: _,
             direction: _,
             layout: _,
+            spacing_rule: _,
             start: _,
             end: _,
             sections,
@@ -6548,6 +6553,7 @@ impl FramingSystemType {
             density: self.density,
             beam_type: None,
             layout: None,
+            spacing_rule: None,
             start: None,
             end: None,
         }
@@ -6793,6 +6799,9 @@ pub struct FramingRule {
     /// Where the spacing of its beams is measured from, where it isn't as its type says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::framing::Layout>,
+    /// Fixed centres or equally divided spaces no wider than the specified spacing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spacing_rule: Option<crate::framing::beams::SpacingRule>,
     /// Distances from the contour to the layout limits where these differ from the type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start: Option<f64>,
@@ -6817,6 +6826,7 @@ impl FramingRule {
             density: _,
             beam_type,
             layout: _,
+            spacing_rule: _,
             start: _,
             end: _,
         } = self;
