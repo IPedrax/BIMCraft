@@ -18510,7 +18510,7 @@ msgstr "Во всём проекте"
 
 #: crates/ui-egui/src/editor/truss.rs:182
 #: crates/ui-egui/src/editor/truss.rs:186
-#: crates/ui-egui/src/editor/truss.rs:265
+#: crates/ui-egui/src/editor/truss.rs:266
 msgid "In Every Panel"
 msgstr "В каждой панели"
 
@@ -43394,7 +43394,7 @@ msgstr "Волна"
 msgid "Web"
 msgstr "Элемент решётки"
 
-#: crates/ui-egui/src/editor/truss.rs:273
+#: crates/ui-egui/src/editor/truss.rs:274
 msgid "Web draws a web from chord to chord. Click a web to select it, and drag an end along its chord to move it."
 msgstr "«Элемент решётки» чертит элемент от пояса до пояса. Щёлкните элемент, чтобы выбрать его, и тяните конец вдоль пояса, чтобы переместить."
 

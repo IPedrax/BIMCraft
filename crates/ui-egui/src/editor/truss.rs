@@ -252,6 +252,7 @@ pub(super) fn webs_kind_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     let kind = if all(true) { Some(true) } else { all(false).then_some(false) };
     let mut to = None;
     crate::ribbon::kept(ui, ONCE, |ui| {
+        crate::ribbon::full_height(ui);
         crate::stacked(ui, |ui| in_every_panel(ui, kind, &mut |on| to = Some(on)));
     });
     if let Some(on) = to {
