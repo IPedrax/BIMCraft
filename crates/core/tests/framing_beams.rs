@@ -365,6 +365,43 @@ fn what_was_changed_by_hand_stays_until_the_beams_are_laid_otherwise() {
 }
 
 #[test]
+fn a_new_spacing_restores_the_edges_even_if_no_inner_beam_fits() {
+    let mut s = project();
+    let sys = id(&run(&mut s, "framing_system", json!({"type": "Joists", "outline": [[0, 0], [6000, 0], [6000, 800], [0, 800]]})));
+    let was = ids(&s, sys);
+    run(&mut s, "delete", json!({"ids": [was[0]]}));
+    run(&mut s, "move", json!({"ids": [was[1]], "by": [0, -100]}));
+    run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 1000}));
+    assert_eq!(rows(&s, sys), [680.0]);
+    run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 1500}));
+    assert_eq!(rows(&s, sys), [20.0, 780.0]);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(rows(&s, sys), [680.0]);
+    run(&mut s, "framing_system", json!({"id": sys, "rule": {"spacing": 1200}}));
+    assert_eq!(rows(&s, sys), [20.0, 780.0]);
+}
+
+#[test]
+fn a_section_that_changes_the_number_of_slots_preserves_manual_edits() {
+    let mut s = project();
+    let bay = json!({"type": "Joists", "outline": [[0, 0], [6000, 0], [6000, 4200], [0, 4200]]});
+    let edited = id(&run(&mut s, "framing_system", bay.clone()));
+    let plain = id(&run(&mut s, "framing_system", bay));
+    let was = ids(&s, edited);
+    run(&mut s, "delete", json!({"ids": [was[2]]}));
+    run(&mut s, "move", json!({"ids": [was[3]], "by": [0, 200]}));
+    let kept = ids(&s, edited);
+    run(&mut s, "type", json!({"category": "beam", "name": "Wide", "width": 300, "depth": 400}));
+    run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "beam_type": "Wide"}));
+    assert_eq!(rows(&s, plain), [150.0, 1150.0, 2150.0, 3150.0, 4050.0]);
+    assert_eq!(ids(&s, edited), kept);
+    assert_eq!(rows(&s, edited), [20.0, 1020.0, 3220.0, 4020.0, 4180.0]);
+    assert!(laid(&s, edited).iter().all(|(_, r)| r.type_name == "Wide"));
+    run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "spacing": 1300}));
+    assert_eq!(rows(&s, edited), [150.0, 1450.0, 2750.0, 4050.0]);
+}
+
+#[test]
 fn a_system_is_laid_afresh_when_asked_or_when_its_contour_is_drawn_again() {
     let mut s = project();
     let sys = system(&mut s);
