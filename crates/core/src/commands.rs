@@ -264,12 +264,10 @@ pub static ALL: &[Command] = &[
          elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
          Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
-         copied whole). What they point at among themselves follows them. A name or a number taken here gets ` 2`, ` 3`…; \
-         types, families, materials and parameters this project hasn't come by name, and so do the line styles (with their line \
-         patterns), fill patterns, filled region types and detail groups a detail line, a filled region or a group uses. \
-         A selection of drafting views and their annotation brings only the library entries they use, including what their \
-         families and styles use. Omit `ids` for the whole file and its library. Returns `ids` {there: here}, \
-         `copies`, `library`, `left_out`",
+         copied whole). References follow the copies. A name or number in use gets a suffix like ` 2`. Missing types, families, materials, \
+         parameters, styles, patterns, filled region types and detail groups come by name. A selection of just drafting views and \
+         their annotations brings only the definitions they use, including dependencies of families and styles. Omit `ids` for \
+         the whole file and its library. Returns `ids` {there: here}, `copies`, `library`, `left_out`",
         insert_from,
         Files::Read,
     ),

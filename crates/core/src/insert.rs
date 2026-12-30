@@ -277,7 +277,9 @@ fn drawing_library(to: &Model, from: &Model, take: &BTreeSet<Id>) -> Option<(Wan
     // A photo in a type parameter belongs to that type. Walking the entire parameter would bring every type's photos.
     for p in from.parameters.values() {
         for (g, v) in &p.type_values {
-            if types.contains(g) && let Some(id) = crate::photos::id_of(v) {
+            if types.contains(g)
+                && let Some(id) = crate::photos::id_of(v)
+            {
                 wanted.entries.insert((Kind::Picture, id.to_owned()));
             }
         }
