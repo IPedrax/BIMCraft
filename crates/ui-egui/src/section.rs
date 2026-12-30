@@ -136,6 +136,11 @@ impl Default for Mode {
 }
 
 impl Cut {
+    /// Another view's, with nothing drawn yet: made where this one's is, on a worker or in the frame.
+    pub(crate) fn fresh(&self) -> Cut {
+        Cut { mode: Mode(self.mode.0), ..Cut::default() }
+    }
+
     /// The elements this frame showed moving (Move or Copy, once its base point is picked), from the picture or the drawing
     /// over it.
     #[cfg(test)]
@@ -1421,6 +1426,49 @@ mod worker_tests {
         harness.state_mut().open_sheet(Sheet::Plan(100000));
         assert!(harness.state().cut.worker.is_none(), "closing a section must cancel its worker");
     }
+
+    /// Three sections side by side, two of them never opened, so fitted where they stand: each worker's picture comes and
+    /// stays. Sharing one worker, each cancelled the others' at every frame, and none ever came.
+    #[test]
+    fn sections_side_by_side_each_get_their_picture_and_then_nothing_is_made() {
+        let (mut harness, id) = harness();
+        let mut beside = Vec::new();
+        for y in [1500, 4500] {
+            let made = harness.state_mut().session.execute("section", &json!({"start": [-1000, y], "end": [9000, y]})).unwrap();
+            beside.push(Sheet::Section(made["id"].as_u64().unwrap()));
+        }
+        let app = harness.state_mut();
+        app.views.extend(beside.iter().copied());
+        app.tile_views();
+        let generations = |app: &BimApp| -> Vec<u64> {
+            let made = |s: &Sheet| app.panes.get(s).filter(|p| p.cut.texture.is_some()).map_or(0, |p| p.cut.generation);
+            beside.iter().map(made).chain([app.cut.generation]).collect()
+        };
+        let still = |harness: &mut egui_kittest::Harness<BimApp>| {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let (mut quiet, mut last) = (0, Vec::new());
+            while quiet < 20 {
+                harness.step();
+                let now = generations(harness.state());
+                quiet = if harness.state().settled() && !now.contains(&0) && now == last { quiet + 1 } else { 0 };
+                last = now;
+                assert!(Instant::now() < deadline, "the sections never stand still: {last:?}");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            last
+        };
+        let drawn = still(&mut harness);
+        for sheet in &beside {
+            let Sheet::Section(section) = sheet else { panic!("a section") };
+            assert!(harness.state().canvas.has_view(*section), "fitted once, and kept");
+        }
+        // The active one zoomed: its picture alone is made again.
+        harness.state_mut().canvas.zoom(id, 1.5);
+        let zoomed = still(&mut harness);
+        assert_eq!(zoomed[..2], drawn[..2]);
+        assert!(zoomed[2] > drawn[2]);
+    }
+
     #[test]
     fn a_click_of_paint_before_the_picture_shows_the_last_one_waits_for_it() {
         let (mut harness, id) = harness();
