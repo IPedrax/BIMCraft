@@ -91,7 +91,11 @@ fn a_web_is_dragged_by_its_end_typed_in_properties_and_made_to_repeat() {
     assert!(status(&h).contains("head") && status(&h).contains("9000"), "{}", status(&h));
     // In every panel: where it is drawn, from 1800 to 3600, is the panel next to the peak.
     typed(&mut h, "Foot", "Peak / 2");
-    h.get_by_role_and_label(Role::CheckBox, "In Every Panel").click();
+    // The ribbon's and Properties' do the same.
+    let boxes = h.query_all_by_role_and_label(Role::CheckBox, "In Every Panel").collect::<Vec<_>>();
+    assert_eq!(boxes.len(), 2);
+    boxes[1].click();
+    drop(boxes);
     h.run();
     h.run();
     assert_eq!(webs(&h), [web("0", "Panel", true)], "{}", status(&h));
