@@ -689,7 +689,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:29733
 #: crates/core/src/commands.rs:29764
-#: crates/core/src/commands.rs:38624
+#: crates/core/src/commands.rs:38651
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr ""
@@ -1289,7 +1289,7 @@ msgid "Membrane"
 msgstr ""
 
 #: crates/core/src/commands.rs:8932
-#: crates/core/src/commands.rs:35795
+#: crates/core/src/commands.rs:35822
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5572
 #: crates/core/src/model.rs:12862
@@ -2008,7 +2008,7 @@ msgid "Seat Height"
 msgstr ""
 
 #: crates/core/src/commands.rs:29617
-#: crates/core/src/commands.rs:38623
+#: crates/core/src/commands.rs:38650
 #: crates/core/src/schedule.rs:1928
 #: crates/core/src/schedule.rs:1956
 msgid "Section"
