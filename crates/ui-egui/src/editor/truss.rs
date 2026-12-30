@@ -113,9 +113,8 @@ impl FamilyEditor {
         let pal = crate::style::pal();
         if let Ok(f) = self.stored() {
             let (once, repeated) = (f.webs_for(&values, false).0, f.webs_for(&values, true).0);
-            let line = |from: f64, w: &bimcraft_core::family::truss::Drawn| {
-                [P2(from + w.bottom, 0.0), P2(from + w.top, s.top(from + w.top))]
-            };
+            let line =
+                |from: f64, w: &bimcraft_core::family::truss::Drawn| [P2(from + w.bottom, 0.0), P2(from + w.top, s.top(from + w.top))];
             let drawn = once.iter().map(|w| line(0.0, w)).chain(repeated.iter().map(|w| line(s.peak - s.panel, w)));
             for [a, b] in drawn.chain(s.repeats(&repeated)) {
                 painter.line_segment([screen(a), screen(b)], Stroke::new(1.0, pal.text));
