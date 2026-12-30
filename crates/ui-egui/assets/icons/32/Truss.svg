@@ -3,8 +3,8 @@
 <g fill="none" stroke="#353535" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M8.6 17L11.6 23M11.6 23L16 11M16 11L20.4 23M20.4 23L23.4 17" stroke-width="3.6" stroke-linecap="butt"/>
 <path d="M8.6 17L11.6 23M11.6 23L16 11M16 11L20.4 23M20.4 23L23.4 17" stroke="#dededc" stroke-width="1.5" stroke-linecap="butt"/>
-<path d="M4.6 21.4H27.4V24.8H4.6Z" fill="#b3b3b1"/>
-<path d="M16 7.2L30.6 21.8L28.2 24.4L16 12.2L3.8 24.4L1.4 21.8Z" fill="#f4f4f2"/>
-<path d="M16 7.2V12.2"/>
+<path d="M5 21.4H27V24.6H5Z" fill="#b3b3b1"/>
+<path d="M16 7.6L30 21.6L27.6 24.2L16 12.6L4.4 24.2L2 21.6Z" fill="#f4f4f2"/>
+<path d="M16 7.6V12.6"/>
 </g>
 </svg>

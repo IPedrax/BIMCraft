@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <title>Truss</title>
 <g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
-<path d="M1.4 12.5L8 4.2L14.6 12.5Z"/>
-<path d="M4.7 8.4L6 12.4L8 4.4L10 12.4L11.3 8.4" stroke-width="1"/>
+<path d="M2.1 12.5L8 4.6L13.9 12.5Z"/>
+<path d="M5.1 8.6L6.2 12.4L8 4.8L9.8 12.4L10.9 8.6" stroke-width="1"/>
 </g>
 </svg>

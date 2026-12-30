@@ -210,6 +210,11 @@ fn folded(mut top: Vec<P2>, deep: f64) -> Vec<P2> {
     while let Some((i, q)) = top.windows(4).enumerate().find_map(|(i, w)| fold(w).map(|q| (i, q))) {
         top.splice(i + 1..i + 3, [q]);
     }
+    // A bend of no more than a cut's own rounding is none.
+    let straight = |w: &[P2]| matches!(w, [a, b, c] if (on(&[*a, *c], b.0) - b.1).abs() < 0.05);
+    while let Some(i) = top.windows(3).position(straight) {
+        top.remove(i + 1);
+    }
     top
 }
 
