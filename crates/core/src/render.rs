@@ -5273,6 +5273,7 @@ fn section_base_cancellable(
             continue;
         }
         let layers = m.wall_layers_at(w, look.phase());
+        let statuses = m.wall_layer_statuses_at(w, look.phase());
         if layers.is_empty() || !look.shows(wall) || d.detail == Detail::Coarse || bands.has(wall) {
             continue;
         }
@@ -5280,7 +5281,7 @@ fn section_base_cancellable(
         // A slanted wall's layers lean across the section with it.
         if w.slant != 0.0 && w.slant.is_finite() {
             let cut = cuts.get(&wall).map_or(&[][..], Vec::as_slice);
-            leaning_layers(&mut d, m, (wall, w), &layers, (v.start, u), cut, look.phase());
+            leaning_layers(&mut d, m, (wall, w), &layers, (v.start, u), cut, &look);
             continue;
         }
         let geometry = walls::layer_geometry_in_phase(m, wall, None, look.phase());
@@ -5336,8 +5337,10 @@ fn section_base_cancellable(
                     if part.len() >= 3 {
                         let room = (s1 - s0) * d.view.scale;
                         cut_layer(&mut d, m, layer, &part, P2(1.0, 0.0), room);
-                        if layer.demolished {
-                            demolished_band(&mut d, &look, &part);
+                        match statuses.get(k) {
+                            Some(crate::model::LayerStatus::Demolished) => demolished_band(&mut d, &look, &part),
+                            Some(crate::model::LayerStatus::New) => new_band(&mut d, &look, &part),
+                            _ => {}
                         }
                         joined.add(wall, &layer.material, &part);
                     }
@@ -5424,7 +5427,7 @@ fn section_base_cancellable(
             return None;
         }
         if bands.has(owner) {
-            bands.draw(&mut d, m, owner, &mut joined);
+            bands.draw(&mut d, m, owner, &mut joined, &look);
             continue;
         }
         // A framed floor's: its members in their material, and its other pieces' layers where they lie.
@@ -8424,7 +8427,58 @@ fn plan_raw_with_shapes(
         if bands.has(id) {
             if d.detail != Detail::Coarse && !look.no_fill(id, true) {
                 d.drawing(Some(id));
-                bands.draw(&mut d, m, id, &mut joined);
+                bands.draw(&mut d, m, id, &mut joined, &look);
+            }
+            continue;
+        }
+        if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
+            if d.detail == Detail::Coarse || look.no_fill(id, true) || !shown(id) {
+                continue;
+            }
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            for band in m.member_bands(id, look.phase()) {
+                if look.hides_layer(band.layer.function) {
+                    continue;
+                }
+                let room = band.layer.thickness * d.view.scale;
+                for piece in &band.pieces {
+                    match piece {
+                        crate::member_finish::Piece::Column { ring, bottom, top } => {
+                            let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
+                            if bottom.at(c) <= range.cut && range.cut < top.at(c) {
+                                cut_layer(&mut d, m, &band.layer, ring, P2(1.0, 0.0), room);
+                                d.part(Part::Pattern);
+                                d.line(ring, Pen::PROJECTION, INK, true);
+                                d.part(Part::Cut);
+                            }
+                        }
+                        crate::member_finish::Piece::Beam { section, from, to } => {
+                            // Only a side band the cut plane passes through: the soffit's
+                            // finish is under the beam, not in its cut.
+                            if band.side == crate::model::MemberSide::Bottom {
+                                continue;
+                            }
+                            let Some(g) = m.run_geom(e) else { continue };
+                            let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+                            let way = (b - a).unit();
+                            let n = way.perp();
+                            let z = g.z_span();
+                            if !(z.0 <= range.cut && range.cut < z.1) {
+                                continue;
+                            }
+                            let xs: Vec<f64> = section.iter().map(|q| q.0).collect();
+                            let (lo, hi) =
+                                (xs.iter().fold(f64::INFINITY, |x, y| x.min(*y)), xs.iter().fold(f64::NEG_INFINITY, |x, y| x.max(*y)));
+                            let ring =
+                                vec![a + way * *from + n * lo, a + way * *to + n * lo, a + way * *to + n * hi, a + way * *from + n * hi];
+                            cut_layer(&mut d, m, &band.layer, &ring, way, room);
+                            d.part(Part::Pattern);
+                            d.line(&ring, Pen::PROJECTION, INK, true);
+                            d.part(Part::Cut);
+                        }
+                    }
+                }
             }
             continue;
         }
@@ -8493,6 +8547,7 @@ fn plan_raw_with_shapes(
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         let layers = m.wall_layers_at(w, look.phase());
+        let statuses = m.wall_layer_statuses_at(w, look.phase());
         if layers.is_empty() || !m.spans(w, range.cut) || !shown(id) || d.detail == Detail::Coarse || look.no_fill(id, true) {
             continue;
         }
@@ -8531,8 +8586,10 @@ fn plan_raw_with_shapes(
             }
             for piece in outside_columns(rings, &columns) {
                 cut_layer(&mut d, m, layer, &piece, along, room);
-                if layer.demolished {
-                    demolished_band(&mut d, &look, &piece);
+                match statuses.get(k) {
+                    Some(crate::model::LayerStatus::Demolished) => demolished_band(&mut d, &look, &piece),
+                    Some(crate::model::LayerStatus::New) => new_band(&mut d, &look, &piece),
+                    _ => {}
                 }
             }
         }
@@ -9933,8 +9990,10 @@ fn leaning_layers(
     layers: &[Layer],
     (start, u): (P2, P2),
     cut: &[Vec<P2>],
-    phase: Option<&str>,
+    look: &Look,
 ) {
+    let phase = look.phase();
+    let statuses = m.wall_layer_statuses_at(w, phase);
     let (foot, head) = (m.base_z(w), m.top_z(w));
     if !(head - foot).is_finite() || head - foot <= 1e-6 {
         return;
@@ -10012,6 +10071,11 @@ fn leaning_layers(
                     let part = geom::clip(&geom::clip(r, within_outer), within_inner);
                     if part.len() >= 3 && geom::area(&part).abs() > 1e-6 {
                         cut_layer(d, m, layer, &part, P2(1.0, 0.0), room);
+                        match statuses.get(k) {
+                            Some(crate::model::LayerStatus::Demolished) => demolished_band(d, look, &part),
+                            Some(crate::model::LayerStatus::New) => new_band(d, look, &part),
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -10035,7 +10099,19 @@ fn leaning_layers(
 /// band and outlined in it, as a demolished element's cut is drawn. Only an override
 /// that says something draws it; by category it would look as the layer already does.
 fn demolished_band(d: &mut Drawing, look: &Look, ring: &[P2]) {
-    let Some(style) = look.demolished().map(|o| &o.cut).filter(|s| !s.is_empty()) else { return };
+    status_band(d, look.demolished(), ring);
+}
+
+/// A wall layer new in the view's phase, washed in the new-work override over its band
+/// and outlined in it, as a new element's cut is drawn.
+fn new_band(d: &mut Drawing, look: &Look, ring: &[P2]) {
+    status_band(d, look.new_work(), ring);
+}
+
+/// `ring` washed in `over`'s cut style and outlined in it, where the override says
+/// something; by category it would look as the layer already does.
+pub(super) fn status_band(d: &mut Drawing, over: Option<&crate::graphics::Override>, ring: &[P2]) {
+    let Some(style) = over.map(|o| &o.cut).filter(|s| !s.is_empty()) else { return };
     let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
     let pen = style.weight.unwrap_or(Pen::CUT);
     let wash = Rgb(
@@ -10103,27 +10179,9 @@ fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len)
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
 /// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
 /// (which stays poché), lighter.
-/// `ring` washed in `over`'s cut style and outlined in it, where the override says
-/// something; by category it would look as the layer already does. A member finish
-/// layer new or demolished in the view's phase is banded so, as a new or demolished
-/// element's cut is drawn.
-pub(super) fn status_band(d: &mut Drawing, over: Option<&crate::graphics::Override>, ring: &[P2]) {
-    let Some(style) = over.map(|o| &o.cut).filter(|s| !s.is_empty()) else { return };
-    let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
-    let pen = style.weight.unwrap_or(Pen::CUT);
-    let wash = Rgb(
-        ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
-        ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
-        ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
-    );
-    d.fill(&[ring.to_vec()], wash);
-    if style.dash.is_some() {
-        d.dashed(ring, pen, color, true);
-    } else {
-        d.line(ring, pen, color, true);
-    }
-}
-
+/// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
+/// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
+/// (which stays poché), lighter.
 fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room: f64) {
     let over = pattern_style(d, true);
     // The paper's pixels: the layer as wide on it, and the pattern's lines as far apart, however near the view is.

@@ -289,19 +289,14 @@ impl CapSource {
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
                     // A layer marked demolished in the view's phase is capped in the demolished
                     // override's cut colour, as a section bands it; the rest of the floor as it stands.
+                    // A wall layer new in the view's phase is capped in the new-work override's alike.
                     let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
-                    // A member finish layer new or demolished in the view's phase is capped
-                    // in that status override's cut colour alike; its layer index is its
-                    // place among the member's layers in side order.
-                    let member_status = match m.elements.get(owner) {
-                        Some(e @ (Element::StructuralColumn(_) | Element::Beam(_))) => p.layer.and_then(|k| {
-                            m.member_sides(e).iter().flat_map(|side| m.member_layer_statuses_at(e, look.phase(), *side)).nth(k)
-                        }),
-                        _ => None,
-                    };
-                    let status = if demolished || member_status == Some(crate::model::LayerStatus::Demolished) {
+                    let new = matches!(m.elements.get(owner), Some(Element::Wall(w))
+                        if p.layer.and_then(|k| m.wall_layer_statuses_at(w, look.phase()).get(k).copied())
+                            == Some(crate::model::LayerStatus::New));
+                    let status = if demolished {
                         look.demolished()
-                    } else if member_status == Some(crate::model::LayerStatus::New) {
+                    } else if new {
                         look.new_work()
                     } else {
                         None

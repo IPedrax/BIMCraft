@@ -2928,7 +2928,8 @@ pub(crate) fn meets(m: &Model, a: Id, b: Id, index: Option<&walls::Index>) -> bo
 /// [`crate::derived::Derived::grooved`] keeps its answers for a wall by `solids`, `voids` and whether the wall is straight: whatever
 /// else it comes to read of the model goes into what that compares.
 fn cut_by_voids(m: &Model, owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[Vec<[P3; 3]>]) -> Option<Vec<Solid>> {
-    let shared = m.wall(owner).is_some_and(|w| w.arc == 0.0);
+    let shared =
+        m.wall(owner).is_some_and(|w| w.arc == 0.0) || solids.iter().any(|s| matches!(s, Solid::Mesh { shared: true, round: false, .. }));
     let boxes: Vec<(P3, P3)> = voids.iter().map(|v| tri_box(v)).collect();
     let of_curve = |s: &Solid| match s {
         Solid::Prism { curve, .. } => curve.is_some(),
@@ -3814,7 +3815,10 @@ fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> 
                 tris,
                 caps,
                 round: false,
-                shared: false,
+                // Shared, as a straight wall's pieces are: its flat faces are numbered by
+                // plane, so a finish face lying in a wall's or the core's plane is one
+                // surface with it and no black line runs down the junction in 3D.
+                shared: true,
                 cut: true,
                 vis,
                 part: 0,
@@ -4871,11 +4875,19 @@ pub(crate) fn layered_with_omitting(
 ) -> Vec<(Solid, Option<usize>)> {
     let Some(Element::Wall(w)) = m.elements.get(s.owner()) else { return layers_of_omitting(m, s, shafts_not_cutting, phase) };
     let layers = m.wall_layers_at(w, phase);
+    let statuses = m.wall_layer_statuses_at(w, phase);
     let member = crate::family::visibility::framing(s.vis()) == Some(true);
     let mut out = layers_of_omitting(m, s, shafts_not_cutting, phase);
     for (solid, k) in out.iter_mut().filter(|_| !member) {
         if let (Some(l), Solid::Mesh { vis, .. } | Solid::Prism { vis, .. }) = (k.and_then(|k| layers.get(k)), solid) {
             *vis = crate::family::visibility::with_layer(*vis, l.function);
+            // A layer new in this phase carries the mark on its own solids alone, as a
+            // demolished one does, so 3D paints it with the new-work override.
+            if k.and_then(|k| statuses.get(k)) == Some(&crate::model::LayerStatus::New) {
+                *vis |= crate::family::visibility::NEW_LAYER;
+            } else {
+                *vis &= !crate::family::visibility::NEW_LAYER;
+            }
         }
     }
     out
@@ -11654,6 +11666,39 @@ mod tests {
         assert!(ids.iter().take(200).all(|id| *id == ids[0]), "one plane");
         let degenerate: std::collections::BTreeSet<usize> = ids.iter().skip(200).copied().collect();
         assert_eq!(degenerate.len(), 20_000);
+    }
+
+    #[test]
+    fn a_member_finish_face_in_a_walls_plane_shares_it_and_draws_no_junction_line() {
+        // Fabio's CasaV2 in the main, 30/12/2026: black lines down the junctions of
+        // clad columns and beams, which walls do not draw. A finish face lying in a
+        // wall's plane is one surface with it: one plane number, so the edge rule
+        // draws nothing where they meet, while a face turned from it keeps its own.
+        let mut s = crate::engine::Session::new();
+        let run = |s: &mut crate::engine::Session, name: &str, p: serde_json::Value| s.execute(name, &p).unwrap();
+        let col =
+            run(&mut s, "structural_column", serde_json::json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        // The column's back finish stands at y = 170; the wall's near face is there too.
+        run(
+            &mut s,
+            "member_composition",
+            serde_json::json!({"id": col, "phase": "Existing", "side": "back",
+                "layers": [{"function": "finish", "material": "Brick", "thickness": 20}]}),
+        );
+        let wall =
+            run(&mut s, "wall", serde_json::json!({"points": [[-2000, 270], [2000, 270]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let scene = Scene::new(&s.model);
+        let in_plane: Vec<(Id, u32)> = scene
+            .tris
+            .iter()
+            .zip(&scene.planes)
+            .filter(|(t, _)| t.p.iter().all(|p| (p[1] - 170.0).abs() < 1e-6))
+            .map(|(t, plane)| (t.owner, *plane))
+            .collect();
+        assert!(in_plane.iter().any(|(owner, _)| *owner == col), "the finish face stands in the plane: {in_plane:?}");
+        assert!(in_plane.iter().any(|(owner, _)| *owner == wall), "the wall face stands in the plane: {in_plane:?}");
+        let planes: std::collections::BTreeSet<u32> = in_plane.iter().map(|(_, plane)| *plane).collect();
+        assert_eq!(planes.len(), 1, "one plane, no junction line: {in_plane:?}");
     }
 
     /// A cylinder of `n` sides standing on the origin, turned out: its `n` top triangles, its `n`

@@ -1402,6 +1402,9 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Instance Ceiling Composition, while it's open.
     ceiling_composition_dialog: Option<properties::CeilingCompositionDialog>,
+    /// Instance Wall Composition, while it's open.
+    wall_composition_dialog: Option<properties::WallCompositionDialog>,
+    member_composition_dialog: Option<properties::MemberCompositionDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     /// Viewport Type Properties, while it's open.
@@ -1482,8 +1485,6 @@ pub struct BimApp {
     /// phase it is set from: that face is lit and named in the view while the dialog stands,
     /// so which face is which is seen, not remembered.
     member_face_lit: Option<(Id, MemberSide, String)>,
-    /// The member finish editor's sitting, while it stands open.
-    member_composition_dialog: Option<properties::MemberCompositionDialog>,
     /// The stretch of a grid line Add/Remove Segments would take off or put back.
     curtain_segment_hover: Option<(Id, bimcraft_core::curtain::Address)>,
     /// The layout of the curtain wall a frame works with, kept while the model is the same.
@@ -3168,6 +3169,8 @@ impl BimApp {
             note_after: None,
             table_edit: None,
             ceiling_composition_dialog: None,
+            wall_composition_dialog: None,
+            member_composition_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
             text_types_dialog: None,
@@ -3208,7 +3211,6 @@ impl BimApp {
             framing_member: None,
             framing_aim: None,
             member_face_lit: None,
-            member_composition_dialog: None,
             curtain_segment_hover: None,
             curtain_laid: Default::default(),
             curtain_seen: None,

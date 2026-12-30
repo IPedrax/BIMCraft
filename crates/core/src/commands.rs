@@ -766,7 +766,7 @@ pub static ALL: &[Command] = &[
         "wall_composition",
         ui_msg!("Wall Composition"),
         &[],
-        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
+        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole, and the structure is never marked new. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a finish replaced by one like it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
         wall_composition,
     )
     .menu("Architecture > Wall"),
@@ -20723,7 +20723,9 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
             }
         }
         // Applying what already stands there writes no snapshot: a wall that inherits its
-        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was. A
+        // `new` mark alone is a change, as a demolished mark is: marking the brick new
+        // and applying writes the snapshot the mark lives in.
         let same_layer = |a: &Layer, b: &Layer| {
             a.function == b.function
                 && a.material == b.material
@@ -20731,6 +20733,7 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
                 && a.variable == b.variable
                 && a.framed == b.framed
                 && a.demolished == b.demolished
+                && a.new == b.new
         };
         let seeded = current.seeded_layers(&s.model.phases, &phase, &wall_type);
         let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b));
@@ -20851,6 +20854,7 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
                 && a.variable == b.variable
                 && a.framed == b.framed
                 && a.demolished == b.demolished
+                && a.new == b.new
         };
         let seeded = {
             let floor_type =
