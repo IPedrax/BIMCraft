@@ -952,10 +952,25 @@ stands at the railing's start and end (unless `skip_ends`), at corners of 30 deg
 pieces), where each landing starts, turns and ends (unless `skip_landings`; one only on a landing too short for both, at
 its corner), on each flight's first and last step with `flight_ends`, and with `steps` on every so many steps, the count
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
-the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
+the nosing line, not the rail's (which runs higher where it joins two heights). A type has one usual kind of
+post, and others with places of their own (`PostPart.stands`: `start`, `end`, `landings`, `corners`; `railings/posts.rs`), a
+bigger newel at a stair's foot say: each place is one kind's, the usual one stands wherever no other does and alone has a
+spacing, and of two that would run into each other the one at the railing's start or end stays,
+else the one listed first. A post taken out or moved by hand stays so when another kind takes its place (`railings::hand::carried`);
+its height, material and values wait for its own kind. Balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
 (`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
-`SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
+`SpaceBy`), and shows only the rows of the one picked. Edit Railing draws the type being made across its top, from the
+engine itself (`railings/sample.rs`: the type's parts on a sample stair of two flights and a landing, in a scratch model with
+the project's families and materials): the railing on a level floor, on the stair and its landing at the same scale, and
+its section at a larger one of its own. The drawings are kept and made again only when the type being made or the project
+changes (`railingtype/drawn.rs`), so each change shows at once and a redraw builds nothing; a click on a part in any of them picks
+it, as its row in the list does. The section is labelled Section · Full, the whole height; its menu's Detail leaves the
+longest plain stretch out at a break line so the rails show larger, offered only where a third of the height or more has
+nothing in it, and the choice is the desktop's, kept from one railing to the next (`railing_section_detail`). Under the
+drawings the parts are listed by kind, each kind with its Add button, and the picked part's settings stand in two columns:
+the common ones, and the rest folded under headings that say their value. The drawings shrink before the window outgrows the
+screen. A usual post's start and end families are shown as posts of their own, standing at the start and the end. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
 plane in the type's visible line style; over it only the rails, in its hidden one, and each rail filled white over what
 is under it, as its `plan` says on the level below, its own
 and the level above (the stair's ways). Each rail is solved, then swept (`railings/path.rs`): the solver keeps the points where the line

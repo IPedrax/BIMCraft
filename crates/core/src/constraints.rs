@@ -5,13 +5,14 @@
 //! it, and the rest follows; an equal string with nothing locked keeps its two ends, its inner references spread evenly.
 //! An element is moved as the `move` command moves it (joined walls stretch, doors slide along their walls), and a
 //! dimension solved may move what another measures, so they are solved again, a few times, until all hold. Where they
-//! can't, the command is refused and the project is as it was.
+//! can't, the command is refused and the project is as it was. A lock is on the segment between its two references
+//! (`dims::renumber`), not on the second or the third of the string.
 
 use std::collections::BTreeMap;
 
 use crate::engine::Session;
 use crate::ids::{Guid, Key};
-use crate::model::{DimKind, Dimension, Element, Id, Model};
+use crate::model::{DimKind, Dimension, Element, Id, Model, Reference};
 
 /// How far a station may be from where its constraint puts it, mm.
 const SLACK: f64 = 0.01;
@@ -115,6 +116,8 @@ pub(crate) fn keep(s: &mut Session, before: &Model) -> Result<(), String> {
 
 /// [`keep`], with `also` staying where it is as the command's own changes do: the ends of an equal dimension it spreads.
 pub(crate) fn keep_more(s: &mut Session, before: &Model, also: &[Guid]) -> Result<(), String> {
+    // First each lock is on the segment between the two it was put between, wherever that comes in its string now.
+    crate::dims::renumber(s, before)?;
     let lookup = s.model.lookup();
     let dims: Vec<Id> =
         lookup.dimensions().filter(|id| matches!(s.model.elements.get(*id), Some(Element::Dimension(d)) if constrained(d))).collect();
@@ -133,10 +136,21 @@ pub(crate) fn keep_more(s: &mut Session, before: &Model, also: &[Guid]) -> Resul
         }
     };
     stays.extend_from_slice(also);
+    // What each measures to, along it, as its locks are numbered: what keeping one moves can pass what another measures to.
+    let mut runs: BTreeMap<Id, Vec<Reference>> = BTreeMap::new();
     for _ in 0..PASSES {
         let mut moved = false;
         for &id in &dims {
-            let Some(Element::Dimension(d)) = s.model.elements.get(id).cloned() else { continue };
+            let Some(Element::Dimension(mut d)) = s.model.elements.get(id).cloned() else { continue };
+            let stations = s.model.stations(&d).1;
+            if let Some(was) = runs.get(&id)
+                && let Some(other) =
+                    crate::dims::renumbered(&s.model, &d, was, &stations, false).map_err(|length| crate::dims::parted(id, length))?
+            {
+                d = other;
+                s.model_mut().elements.insert(id, Element::Dimension(d.clone()));
+            }
+            runs.insert(id, crate::dims::order(&stations));
             let held = stays.clone();
             let fixed = |g: Guid| held.contains(&g);
             let by = moves(&s.model, &d, &fixed).map_err(|e| format!("dimension {id}'s constraints can't be kept: {e}"))?;

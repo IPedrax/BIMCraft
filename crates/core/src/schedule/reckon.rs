@@ -98,6 +98,7 @@ fn dimension(n: &Node, get: &dyn Fn(&str) -> i32) -> Result<i32, String> {
     };
     match n {
         Node::Number(_, d) => Ok(i32::from(*d)),
+        Node::Text(s) => Err(format!("\"{s}\" isn't a number")),
         Node::Name(name) => Ok(get(name)),
         Node::Minus(a) => dimension(a, get),
         Node::Chain(first, rest) => rest.iter().try_fold(dimension(first, get)?, |d, (op, n)| {
@@ -169,6 +170,7 @@ impl Reckoner<'_> {
         let truth = |b: bool| (f64::from(u8::from(b)), 0);
         Ok(match n {
             Node::Number(x, d) => (*x, i32::from(*d)),
+            Node::Text(s) => return Err(format!("\"{s}\" isn't a number")),
             Node::Name(name) => (get(name)?, (self.dim)(name)),
             Node::Minus(a) => {
                 let (x, d) = self.value(a, get)?;
@@ -258,10 +260,14 @@ impl Reckoner<'_> {
     }
 }
 
-/// Why `formula` can't come to `kind`, its fields' kinds from `kinds`; none when it can.
-pub(super) fn check(formula: &str, kind: Kind, kinds: &dyn Fn(&str) -> Kind) -> Result<(), String> {
-    let node = crate::family::parse(formula)?;
-    let d = dimension(&node, &|n| held(kinds(n)).map_or(0, |(d, _)| d))?;
+/// Why the piece `node` of a formula comes to nothing a field could hold: a length and an area added, a length to the power 5.
+pub(super) fn dimensions(node: &Node, kinds: &dyn Fn(&str) -> Kind) -> Result<(), String> {
+    check(node, Kind::Number, kinds)
+}
+
+/// Why the formula `node` can't come to `kind`, its fields' kinds from `kinds`; none when it can.
+pub(super) fn check(node: &Node, kind: Kind, kinds: &dyn Fn(&str) -> Kind) -> Result<(), String> {
+    let d = dimension(node, &|n| held(kinds(n)).map_or(0, |(d, _)| d))?;
     match (kind, held(kind)) {
         (Kind::YesNo, _) => Ok(()),
         (Kind::Number, _) if !(0..=3).contains(&d) => {
@@ -273,19 +279,18 @@ pub(super) fn check(formula: &str, kind: Kind, kinds: &dyn Fn(&str) -> Kind) -> 
     }
 }
 
-/// `formula` worked out in `units` as a field holding `kind` keeps it (mm, m², m³, or 1 and 0 for yes and no), its fields'
+/// The formula `node` worked out in `units` as a field holding `kind` keeps it (mm, m², m³, or 1 and 0 for yes and no), its fields'
 /// values from `get`, each as its own field keeps it.
 pub(super) fn eval(
-    formula: &str,
+    node: &Node,
     units: FormulaUnits,
     kind: Kind,
     kinds: &dyn Fn(&str) -> Kind,
     get: &mut dyn FnMut(&str) -> Result<f64, String>,
 ) -> Result<f64, String> {
     let of = |n: &str| held(kinds(n)).unwrap_or((0, 1.0));
-    let node = crate::family::parse(formula)?;
     let r = Reckoner { units, dim: &|n| of(n).0 };
-    let (x, d) = r.value(&node, &mut |n| Ok(get(n)? * of(n).1))?;
+    let (x, d) = r.value(node, &mut |n| Ok(get(n)? * of(n).1))?;
     let x = match (kind, held(kind)) {
         (Kind::YesNo, _) => x,
         // A number: how many of the formula's unit of what it comes to.
@@ -302,6 +307,20 @@ mod tests {
 
     const FEET: FormulaUnits = FormulaUnits { length: Units::Feet, area: AreaUnit::SquareFeet, volume: VolumeUnit::CubicFeet };
     const METRIC: FormulaUnits = FormulaUnits { length: Units::Millimetres, area: AreaUnit::SquareMetres, volume: VolumeUnit::CubicMetres };
+
+    fn check(formula: &str, kind: Kind, kinds: &dyn Fn(&str) -> Kind) -> Result<(), String> {
+        super::check(&crate::family::parse(formula)?, kind, kinds)
+    }
+
+    fn eval(
+        formula: &str,
+        units: FormulaUnits,
+        kind: Kind,
+        kinds: &dyn Fn(&str) -> Kind,
+        get: &mut dyn FnMut(&str) -> Result<f64, String>,
+    ) -> Result<f64, String> {
+        super::eval(&crate::family::parse(formula)?, units, kind, kinds, get)
+    }
 
     fn kinds(n: &str) -> Kind {
         match n {

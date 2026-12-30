@@ -138,6 +138,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 join: true,
                 system: String::new(),
                 params: Default::default(),
+                compositions: Vec::new(),
             })
         })();
         match made {

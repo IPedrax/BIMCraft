@@ -5,8 +5,8 @@
 use crate::geom::{self, P2};
 use crate::model::{
     AtPosts, BracketTo, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, PlaceOn, Placing,
-    PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType,
-    RunOn, Transition,
+    PostKind, PostPart, PostStand, RailEnd, RailPart, RailProfile, RailRole, Railing, RailingPartEdit, RailingPartKind, RailingPlace,
+    RailingType, RunOn, Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
@@ -20,6 +20,8 @@ pub mod hand;
 pub mod junction;
 mod mesh;
 pub mod path;
+pub mod posts;
+pub mod sample;
 pub(crate) mod seat;
 pub mod sides;
 pub mod starters;
@@ -482,11 +484,8 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
         return plain_ones;
     }
     // Each change on the part that is where it was made.
-    let edits: Vec<RailingPartEdit> = hand::resolved(edits, &hand::listed(parts))
-        .into_iter()
-        .zip(edits)
-        .filter_map(|(at, e)| Some(RailingPartEdit { at: at?, ..e.clone() }))
-        .collect();
+    let edits: Vec<RailingPartEdit> =
+        hand::resolved(edits, &hand::listed(parts)).into_iter().zip(edits).filter_map(|(at, e)| Some(hand::carried(e, &at?))).collect();
     parts.retain(|p| !p.gone && !edits.iter().any(|e| e.excluded && e.at == p.at));
     // A family's upright of another height is built again at that height, so its turning keeps its shape.
     for e in edits.iter().filter(|e| !e.excluded) {
@@ -818,24 +817,38 @@ pub fn build(
         let r = RailPart { fitting: ways.fitting(s).unwrap_or(r.fitting), ..r.clone() };
         fitting_of(ways.transition(s), &r, carried) == Fitting::Eased
     };
-    let names: Vec<&str> = posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| p.name.as_str()).collect();
+    // The usual post first: it takes the posts put by hand of kinds the type no longer has.
+    let mut names: Vec<(bool, &str)> =
+        posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| (!p.stands.is_empty(), p.name.as_str())).collect();
+    names.sort_by_key(|x| x.0);
+    let names: Vec<&str> = names.into_iter().map(|x| x.1).collect();
     let mut uprights: Vec<(usize, &PostPart, hand::Stand)> = Vec::new();
-    for (pi, p) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Post) {
-        let depth = section(p.shape, p.width, p.depth);
-        let places = post_places(p, depth, &line, &stations, &stretches);
-        // Under one cap where two would run into each other, as round a narrow well.
+    let cap = |p: &PostPart| {
         let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
-        let cap = over.filter(|r| r.at_posts == AtPosts::Over).map_or(0.0, |r| r.cap);
-        let rule = cap::shared(places, cap, len);
-        uprights.extend(hand::posts(hand.parts, (&p.name, &names), &rule, &stretches, len).into_iter().map(|x| (pi, p, x)));
+        over.filter(|r| r.at_posts == AtPosts::Over).map_or(0.0, |r| r.cap)
+    };
+    let kinds: Vec<(usize, &PostPart, Vec<f64>)> = posts::places(&posts, &cap, &line, &stations, &stretches)
+        .into_iter()
+        .filter_map(|(pi, rule)| Some((pi, posts.get(pi)?, rule)))
+        .collect();
+    let rules: Vec<(&str, Vec<f64>)> = kinds.iter().map(|(_, p, rule)| (p.name.as_str(), rule.clone())).collect();
+    for ((pi, p, _), stands) in kinds.iter().zip(hand::posts(hand.parts, &rules, &names, &stretches, len)) {
+        uprights.extend(stands.into_iter().map(|x| (*pi, *p, x)));
     }
     let mut at_posts: Vec<f64> = uprights.iter().filter(|(_, _, x)| !x.gone).map(|(_, _, x)| x.s).collect();
     at_posts.sort_by(f64::total_cmp);
     at_posts.dedup_by(|a, b| (*a - *b).abs() < 1.0);
     // The bays between posts; without any, the stretches between the ends and corners.
     let posted = !at_posts.is_empty();
+    // With no usual post, a kind at places of its own leaves the rest without: they end at the line's ends and corners there.
+    let bare = posted && posts::usual(&posts).is_none();
+    let mut edges = at_posts.clone();
+    if bare {
+        edges.extend(stations.iter().filter(|s| at_posts.iter().all(|p| (*p - **s).abs() >= 1.0)));
+        edges.sort_by(f64::total_cmp);
+    }
     let bays: Vec<(f64, f64)> = if posted {
-        at_posts.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect()
+        edges.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect()
     } else {
         stations.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect()
     };
@@ -1003,8 +1016,9 @@ pub fn build(
             continue;
         }
         let spread = b.justify == Placing::Spread && !b.single;
-        if !posted && spread {
-            uprights.extend(stations.iter().map(|s| (bi, b, row(*s))));
+        if (!posted || bare) && spread {
+            let free = stations.iter().filter(|s| at_posts.iter().all(|p| (*p - **s).abs() >= 1.0));
+            uprights.extend(free.map(|s| (bi, b, row(*s))));
         }
         // How far in from a bay's end a baluster's middle may be: clear of the post there.
         let clear = |s: f64| if posted { post_half(s) + along / 2.0 } else { 0.0 };
@@ -1296,25 +1310,40 @@ fn nosing_line<'a>(line: &'a Line, stretches: &'a [Stretch]) -> impl Fn(f64) -> 
 }
 
 /// Where along `line` post `p` (`depth` along it) stands: at the line's ends; at its corners; where each landing starts,
-/// turns and ends; on the first and last step of each flight; on every so many steps, counted again from each post; and
+/// turns and ends, all of these but the `taken`, which other kinds of post have; on the first and last step of each flight; on every so many steps, counted again from each post; and
 /// between, where the line is not on steps lined up with, at most its spacing apart. Two closer than the post is deep
-/// are one.
-fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretches: &[Stretch]) -> Vec<f64> {
+/// are one. `others`: where posts of other kinds stand already and how near one of `p` may be to each, which it counts and spaces from.
+fn post_places(
+    p: &PostPart,
+    depth: f64,
+    line: &Line,
+    stations: &[f64],
+    stretches: &[Stretch],
+    (taken, others): (&[PostStand], &[(f64, f64)]),
+) -> Vec<f64> {
     let len = line.length();
     let half = depth / 2.0;
     let over = |s: f64| stretches.iter().find(|x| s >= x.from - 1e-6 && s <= x.to + 1e-6);
     let mut fixed: Vec<f64> = Vec::new();
-    if !p.skip_ends {
-        fixed.extend([0.0, len]);
-    }
+    let has = |x: PostStand| {
+        let skipped = match x {
+            PostStand::Start | PostStand::End => p.skip_ends,
+            PostStand::Landings => p.skip_landings,
+            PostStand::Corners => false,
+        };
+        !skipped && !taken.contains(&x)
+    };
+    fixed.extend([(PostStand::Start, 0.0), (PostStand::End, len)].into_iter().filter(|(x, _)| has(*x)).map(|(_, s)| s));
     for &c in stations.iter().filter(|c| **c > 1e-6 && **c < len - 1e-6) {
         match over(c) {
-            Some(x) if x.landing() && p.skip_landings => {}
+            Some(x) if x.landing() && !has(PostStand::Landings) => {}
             Some(x) if x.step() => {}
+            Some(x) if !x.landing() && !has(PostStand::Corners) => {}
+            None if !has(PostStand::Corners) => {}
             _ => fixed.push(c),
         }
     }
-    if !p.skip_landings {
+    if has(PostStand::Landings) {
         for x in stretches.iter().filter(|x| x.landing()) {
             if x.to - x.from <= 2.0 * depth + 20.0 {
                 // Too short for one at each end: one, at its corner if it turns there (an inside corner), else its middle.
@@ -1346,8 +1375,12 @@ fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretche
             fixed.extend(f.last());
         }
     }
+    let clear = |s: &f64| others.iter().all(|(at, near)| (at - s).abs() >= near.max(1.0));
+    fixed.retain(clear);
     fixed.sort_by(f64::total_cmp);
     fixed.dedup_by(|a, b| (*a - *b).abs() < depth.max(1.0));
+    fixed.extend(others.iter().map(|x| x.0));
+    fixed.sort_by(f64::total_cmp);
     let mut here = fixed.clone();
     if p.steps > 0 {
         // Counted from each post: a post on the step that is the so-manyth since the last.
@@ -1374,7 +1407,9 @@ fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretche
         }
     }
     here.sort_by(f64::total_cmp);
-    here.dedup_by(|a, b| (*a - *b).abs() < depth.max(1.0));
+    // Those of other kinds stay, to space from.
+    let other = |s: f64| others.iter().any(|x| (x.0 - s).abs() < 1e-9);
+    here.dedup_by(|a, b| (*a - *b).abs() < depth.max(1.0) && !other(*a) && !other(*b));
     // Between, at most their spacing apart: off steps the posts are lined up with.
     let mut filled = here.clone();
     for w in here.windows(2) {
@@ -1385,7 +1420,7 @@ fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretche
         filled.extend(inside(a, b, p.spacing));
     }
     filled.sort_by(f64::total_cmp);
-    filled.into_iter().filter(|s| *s >= -1e-6 && *s <= len + 1e-6).collect()
+    filled.into_iter().filter(|s| *s >= -1e-6 && *s <= len + 1e-6 && clear(s)).collect()
 }
 
 /// A host a railing's heights follow: a stair (its flights' runs, its landings and winders, and how high a riser is), a
@@ -1999,9 +2034,7 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
             return Err(format!("{who}: {k} {v} mm; it is 0 or more"));
         }
     }
-    if t.posts.iter().filter(|p| p.kind == PostKind::Post).count() > 1 {
-        return Err(format!("{who}: it has more than one kind of post; a railing type has one, and balusters as many as you like"));
-    }
+    posts::check(&who, t)?;
     let mut names = std::collections::BTreeSet::new();
     for r in &t.rails {
         let what = format!("{who} rail `{}`", r.name);
@@ -3245,9 +3278,9 @@ mod tests {
         assert_eq!(rail_y(&s), 100.0);
         run(&mut s, "modify", json!({"id": id, "flip": true}));
         assert_eq!(rail_y(&s), -100.0);
-        // One kind of post only.
+        // One usual kind of post only.
         let two = json!({"category": "railing", "name": "B", "posts": [{"name": "A", "width": 40}, {"name": "C", "width": 40}]});
-        assert!(s.execute("type", &two).unwrap_err().contains("more than one kind of post"));
+        assert!(s.execute("type", &two).unwrap_err().contains("both its usual post"));
     }
 
     #[test]

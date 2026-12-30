@@ -35,6 +35,7 @@ pub mod faces;
 pub mod forms;
 pub mod groups;
 pub mod handles;
+mod host_faces;
 mod imperial;
 pub(crate) mod kernel;
 #[cfg(test)]
@@ -76,12 +77,47 @@ pub use constraints::{
     Pivoted, Spot, Unsat,
 };
 pub use faces::FormFace;
+pub use host_faces::{HOST_EXTERIOR, HOST_INTERIOR, HostFace};
 pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
 pub use paint::unread_paint;
 pub use profile::{PROFILE_SKETCH, PROFILE_TEMPLATES};
 pub use visibility::Visibility;
+
+/// A nested cutter that reaches any copy makes the co-repeated implicit cuts use the mesh path.
+fn nested_reaches_body(
+    solid: &Piece,
+    form: (usize, usize),
+    repeat: Option<&groups::Repeat>,
+    nested: &[nested::HostCutter],
+    profiles: &mut drill::Profiles<'_, '_>,
+    cuts: &mut csg::Meter,
+) -> Result<bool, String> {
+    if nested.is_empty() {
+        return Ok(false);
+    }
+    let Some(profile) = profiles.region(form) else { return Ok(false) };
+    let mut profile = nested::HostProfile::new(Some(profile));
+    cuts.spend(solid.tris.len() * 3)?;
+    let bounds = csg::bounds(&solid.tris);
+    let places = repeat.map_or(&[groups::Item::ONLY][..], |repeat| repeat.items.as_slice());
+    for place in places {
+        let moved = if repeat.is_some() {
+            cuts.spend(8)?;
+            place.place.bounds(bounds)
+        } else {
+            bounds
+        };
+        cuts.spend(nested.len())?;
+        for tool in nested {
+            if !csg::bounds_miss(moved, tool.mesh.bounds) && profile.reaches(tool, Some(&place.place), cuts)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
 
 /// A resolved model line and its project subcategory.
 pub type TaggedModelLine = ([[f64; 3]; 2], Option<&'static str>);
@@ -1999,7 +2035,7 @@ pub struct Family {
     /// placed at when it is given none.
     #[serde(default, skip_serializing_if = "options::is_zero")]
     pub default_elevation: f64,
-    /// Revit's Cut with Voids When Loaded: kept for a project's voids cutting it (not read yet).
+    /// A project component of this family may cut a selected project element through Cut Geometry.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_with_voids_when_loaded: bool,
     /// Revit's Shared, for nested families: kept (not read yet).
@@ -2339,6 +2375,11 @@ impl Shape {
         (0..3).all(|k| self.min[k] < other.max[k] && other.min[k] < self.max[k])
     }
 
+    /// Whether this form crosses into a host wall centred at the family's insertion point in local y.
+    fn reaches_wall(&self, origin_y: f64, thickness: f64) -> bool {
+        self.max[1] > origin_y - thickness / 2.0 && self.min[1] < origin_y + thickness / 2.0
+    }
+
     /// Whether it lies wholly outside `x` wide each way and `z` tall from `low` up: the box a door's
     /// or a window's opening fills.
     pub fn outside(&self, half_width: f64, low: f64, high: f64) -> bool {
@@ -2403,9 +2444,12 @@ fn unit_word(chars: &[char]) -> Option<usize> {
 }
 
 /// A formula, read.
+#[derive(Clone)]
 pub(crate) enum Node {
     /// A number, and what its unit makes it: 0 none, 1 a length, 2 an area, 3 a volume.
     Number(f64, u8),
+    /// Text in quotes, which only a schedule's formula holds ([`parse_text`]).
+    Text(String),
     Name(String),
     Minus(Box<Node>),
     /// A sum's or a product's first term, then each operator and term after it: flat, so a long one
@@ -2422,11 +2466,13 @@ struct Reader {
     depth: usize,
     /// Where each number read ends, in order; none for one that says its unit.
     numbers: Vec<Option<usize>>,
+    /// Whether it reads text in quotes, `&` and names in brackets too, as a schedule's formulas have.
+    text: bool,
 }
 
 impl Reader {
     fn new(formula: &str) -> Reader {
-        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new() }
+        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new(), text: false }
     }
 
     /// The formula from its first character to its last; or why it doesn't read, with where it stopped: a character of it
@@ -2505,7 +2551,7 @@ impl Reader {
 
     fn compare(&mut self) -> Result<Node, String> {
         self.deeper()?;
-        let a = self.sum()?;
+        let a = self.joined()?;
         let op = match self.peek() {
             Some('<') => {
                 self.at += 1;
@@ -2524,9 +2570,36 @@ impl Reader {
                 return Ok(a);
             }
         };
-        let b = self.sum()?;
+        let b = self.joined()?;
         self.depth -= 1;
         Ok(Node::Op(op, Box::new(a), Box::new(b)))
+    }
+
+    /// Sums joined into one text by `&`, where text is read.
+    fn joined(&mut self) -> Result<Node, String> {
+        let first = self.sum()?;
+        let mut rest = Vec::new();
+        while self.text && self.eat('&') {
+            rest.push(('&', self.sum()?));
+        }
+        Ok(if rest.is_empty() { first } else { Node::Chain(Box::new(first), rest) })
+    }
+
+    /// Everything up to `end`, which is doubled where it is meant itself.
+    fn quoted(&mut self, end: char) -> Result<String, String> {
+        let mut out = String::new();
+        loop {
+            let Some(&c) = self.chars.get(self.at) else { return Err(format!("a `{end}` is missing at its end")) };
+            self.at += 1;
+            if c != end {
+                out.push(c);
+            } else if self.chars.get(self.at) == Some(&end) {
+                self.at += 1;
+                out.push(end);
+            } else {
+                return Ok(out);
+            }
+        }
     }
 
     fn sum(&mut self) -> Result<Node, String> {
@@ -2575,6 +2648,14 @@ impl Reader {
 
     fn atom(&mut self) -> Result<Node, String> {
         match self.peek() {
+            Some('"') if self.text => {
+                self.at += 1;
+                self.quoted('"').map(Node::Text)
+            }
+            Some('[') if self.text => {
+                self.at += 1;
+                self.quoted(']').map(|n| Node::Name(n.trim().to_string()))
+            }
             Some('(') => {
                 self.at += 1;
                 let a = self.compare()?;
@@ -2641,6 +2722,7 @@ fn truth(b: bool) -> f64 {
 fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
     Ok(match n {
         Node::Number(x, _) => *x,
+        Node::Text(s) => return Err(format!("\"{s}\" isn't a number")),
         Node::Name(name) => get(name)?,
         Node::Minus(a) => -value(a, get)?,
         Node::Chain(first, rest) => {
@@ -2728,12 +2810,25 @@ fn rounded(x: f64, way: fn(f64) -> f64) -> f64 {
 const FUNCTIONS: &str =
     "if, and, or, not, min, max, abs, sqrt, round, roundup, rounddown, sin, cos, tan, asin, acos, atan, exp, ln, log and pi()";
 
+/// Whether function `f` is one there is and takes `n` values; or why not.
+pub(crate) fn takes(f: &str, n: usize) -> Result<(), String> {
+    let fits = match f.to_lowercase().as_str() {
+        "if" => n == 3,
+        "and" | "or" | "min" | "max" => n > 0,
+        "pi" => n == 0,
+        "not" | "abs" | "sqrt" | "round" | "roundup" | "rounddown" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "exp" | "ln"
+        | "log" => n == 1,
+        _ => return Err(format!("`{f}` isn't a function: there are {FUNCTIONS}")),
+    };
+    if fits { Ok(()) } else { Err(format!("`{f}` doesn't take {n} values")) }
+}
+
 /// The names `formula` reads, in every branch of its `if`s; or why it can't be worked out: it
 /// doesn't read, or calls a function there isn't or with the wrong number of values.
 pub fn names(formula: &str) -> Result<Vec<String>, String> {
     fn walk(n: &Node, out: &mut Vec<String>) -> Result<(), String> {
         match n {
-            Node::Number(..) => {}
+            Node::Number(..) | Node::Text(_) => {}
             Node::Name(name) if !out.contains(name) => out.push(name.clone()),
             Node::Name(_) => {}
             Node::Minus(a) => walk(a, out)?,
@@ -2748,17 +2843,7 @@ pub fn names(formula: &str) -> Result<Vec<String>, String> {
                 walk(b, out)?;
             }
             Node::Call(f, args) => {
-                let fits = match f.to_lowercase().as_str() {
-                    "if" => args.len() == 3,
-                    "and" | "or" | "min" | "max" => !args.is_empty(),
-                    "pi" => args.is_empty(),
-                    "not" | "abs" | "sqrt" | "round" | "roundup" | "rounddown" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan"
-                    | "exp" | "ln" | "log" => args.len() == 1,
-                    _ => return Err(format!("`{f}` isn't a function: there are {FUNCTIONS}")),
-                };
-                if !fits {
-                    return Err(format!("`{f}` doesn't take {} values", args.len()));
-                }
+                takes(f, args.len())?;
                 for a in args {
                     walk(a, out)?;
                 }
@@ -2788,6 +2873,21 @@ pub(crate) fn parse(formula: &str) -> Result<Node, String> {
         return Err("a formula is empty".into());
     }
     Reader::new(formula).whole().map_err(|e| format!("formula `{formula}`: {e}"))
+}
+
+/// `formula`, read as a schedule's is: a family's with text in quotes (`"` doubled inside it), joined by `&`, and names in
+/// brackets, which may hold any letter.
+pub(crate) fn parse_text(formula: &str) -> Result<Node, String> {
+    if formula.trim().is_empty() {
+        return Err("a formula is empty".into());
+    }
+    Reader { text: true, ..Reader::new(formula) }.whole().map_err(|e| format!("formula `{formula}`: {e}"))
+}
+
+/// `node` worked out as a family's formula is, its names' values from `get`.
+pub(crate) fn worked_node(node: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
+    let x = value(node, get)?;
+    if x.is_finite() { Ok(x) } else { Err(format!("it comes to {x}, which isn't a number")) }
 }
 
 /// `formula`, read as `node`, worked out: a number, or why it isn't one.
@@ -3300,12 +3400,21 @@ impl Family {
             let names: Vec<&str> = self.types.keys().map(String::as_str).collect();
             format!("type `{type_name}` doesn't exist (there are: {})", names.join(", "))
         })?;
-        let mut done = BTreeMap::new();
+        let mut inputs = BTreeMap::new();
         if self.category.hosted() {
-            done.insert(WALL.to_string(), Val::Number(wall));
+            inputs.insert(WALL.to_string(), Val::Number(wall));
         }
-        done.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
-        let seeded = done.clone();
+        inputs.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self.resolved_values(set, instance, inputs)
+    }
+
+    fn resolved_values(
+        &self,
+        set: &BTreeMap<String, Value>,
+        instance: &BTreeMap<String, Value>,
+        inputs: BTreeMap<String, Val>,
+    ) -> Result<BTreeMap<String, Val>, String> {
+        let mut done = inputs.clone();
         for p in &self.parameters {
             self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
         }
@@ -3313,7 +3422,7 @@ impl Family {
         // over it; no label reads one (`check_dimensions`), so the dimensions come out the same.
         let reported = self.reported(&done);
         if !reported.is_empty() {
-            done = seeded;
+            done = inputs;
             done.extend(reported.into_iter().map(|(name, v)| (name, Val::Number(v))));
             for p in &self.parameters {
                 self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
@@ -3768,7 +3877,8 @@ impl Family {
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
         let mut solving = constraints::Meter::default();
         let mut meter = nested::Meter::default();
-        let has_bindings = self.nested_instances.iter().any(|instance| !instance.params.is_empty());
+        let has_choice_trials = self.nested_instances.iter().any(|instance| !instance.params.is_empty())
+            || (self.has_nested_cutters() && self.nested_instances.iter().any(|instance| instance.label.is_some()));
         let mut choice_triangles = HashMap::new();
         for (t, set) in &self.types {
             let pieces = self
@@ -3783,7 +3893,7 @@ impl Family {
                     self.check_pivot_values(&v)?;
                     // Its dimensions solved for the type: what they hold built where they put it.
                     let flexed = self.flexed_with(&v, &mut solving).map_err(|e| e.to_string())?;
-                    if has_bindings {
+                    if has_choice_trials {
                         // A trial reads the type's authored inputs again with a different choice selected. Formula outputs
                         // can change with that choice. An omitted input and its explicit default describe the same trial.
                         let inputs: Vec<_> = self
@@ -3810,16 +3920,8 @@ impl Family {
                         }
                     }
                     let mut pieces = match flexed {
-                        Cow::Borrowed(_) => {
-                            let mut p = self.build(&MeshKernel, &v, &mut read, &mut cuts)?;
-                            p.extend(self.nested_pieces(&v, &mut meter)?);
-                            p
-                        }
-                        Cow::Owned(f) => {
-                            let mut p = f.build(&MeshKernel, &v, &mut HashMap::new(), &mut cuts)?;
-                            p.extend(f.nested_pieces(&v, &mut meter)?);
-                            p
-                        }
+                        Cow::Borrowed(_) => self.build_with_nested(&v, &mut read, &mut cuts, &mut meter)?,
+                        Cow::Owned(f) => f.build_with_nested(&v, &mut HashMap::new(), &mut cuts, &mut meter)?,
                     };
                     pieces.shrink_to_fit();
                     // What a form's code names its shapes' materials by is the library's, as a form's own is.
@@ -4068,6 +4170,28 @@ impl Family {
         Ok(out)
     }
 
+    fn has_nested_cutters(&self) -> bool {
+        !self.nested_instances.is_empty()
+            && self.nested.iter().any(NestedFamily::can_cut_host)
+            && self.forms.iter().any(|form| !form.void && !form.cutting_only)
+    }
+
+    /// The flexed host's own solids followed by the visible pieces of its nested instances.
+    pub(crate) fn build_with_nested<'a>(
+        &'a self,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+        meter: &mut nested::Meter,
+    ) -> Result<Vec<Piece>, String> {
+        if self.has_nested_cutters() {
+            return self.build_cut_by_nested(values, read, cuts, meter);
+        }
+        let mut pieces = self.build(&MeshKernel, values, read, cuts)?;
+        pieces.extend(self.nested_pieces(values, meter)?);
+        Ok(pieces)
+    }
+
     /// Its visible forms' solids, sized by `values`, less what its voids cut.
     pub fn pieces(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>, String> {
         self.pieces_at(values, None)
@@ -4093,8 +4217,7 @@ impl Family {
         meter: &mut nested::Meter,
     ) -> Result<Vec<Piece>, String> {
         let flexed = self.flexed(values).map_err(|e| e.to_string())?;
-        let mut pieces = flexed.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default())?;
-        pieces.extend(flexed.nested_pieces(values, meter)?);
+        let mut pieces = flexed.build_with_nested(values, &mut HashMap::new(), &mut csg::Meter::default(), meter)?;
         if let Some(definition) = &self.adaptive {
             pieces.extend(definition.evaluate(values, placement.unwrap_or(&definition.preview)).pieces());
         }
@@ -4402,7 +4525,7 @@ impl Family {
     /// read already, and `cuts`, what the cutting may still cost.
     fn build<'a>(
         &'a self,
-        kernel: &impl FormKernel,
+        kernel: &MeshKernel,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
@@ -4411,18 +4534,32 @@ impl Family {
     }
 
     /// The remaining solids and the positions of their forms, preserving indices when a cut consumes a form.
-    fn build_indexed<'a, K: FormKernel>(
+    fn build_indexed<'a>(
+        &'a self,
+        kernel: &MeshKernel,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+    ) -> Result<Vec<(usize, Piece)>, String> {
+        if self.has_nested_cutters() {
+            return self.host_pieces(values, read, cuts);
+        }
+        self.build_indexed_with_cutters(kernel, values, read, cuts, &self.repeats(values)?, &[])
+    }
+
+    fn build_indexed_with_cutters<'a, K: FormKernel<Solid = Piece, Cutter = kernel::MeshCutter>>(
         &'a self,
         kernel: &K,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
+        repeats: &groups::Repeats,
+        nested: &[nested::HostCutter],
     ) -> Result<Vec<(usize, Piece)>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
         let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
         let mut cutters = HashMap::new();
         let mut indices = HashMap::new();
-        let repeats = self.repeats(values)?;
         let array = |i: usize| repeats.get(&self.forms[i].guid).map(|r| r.array);
         for (i, form) in self.forms.iter().enumerate() {
             let named = explicit.contains(&form.guid);
@@ -4468,8 +4605,8 @@ impl Family {
         };
         // A form an array repeats is cut once by what is repeated with it, and moved to each item; what isn't repeated with it
         // cuts it where each item stands, and a cutter another array repeats cuts at each of that one's.
-        let mut placed: Vec<(usize, K::Solid)> = Vec::new();
-        let mut moved: HashMap<usize, Vec<K::Cutter>> = HashMap::new();
+        let mut placed = Vec::new();
+        let mut moved = HashMap::new();
         let mut tries = 0usize;
         let mut profiles = drill::Profiles::new(self, values, read);
         // Which of its form's solids each is: a form's stand together, in the order it makes them.
@@ -4483,7 +4620,10 @@ impl Family {
             let implicit = |i: usize| self.forms[i].void && i > target;
             let by = own.iter().filter(|i| implicit(**i));
             let by = by.flat_map(|i| cutters.get(i).into_iter().flatten().map(move |cutter| (*i, cutter)));
-            if own.iter().any(|i| implicit(*i)) && kernel.drill(&mut solid, (target, nth), by, &mut profiles) {
+            let form_repeats = repeats.get(&self.forms[target].guid);
+            let drillable =
+                own.iter().any(|i| implicit(*i)) && !nested_reaches_body(&solid, (target, nth), form_repeats, nested, &mut profiles, cuts)?;
+            if drillable && kernel.drill(&mut solid, (target, nth), by, &mut profiles) {
                 own.retain(|i| !implicit(*i));
             }
             for i in own {
@@ -4491,7 +4631,7 @@ impl Family {
                     kernel.cut(&mut solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
                 }
             }
-            let mut items = match repeats.get(&self.forms[target].guid) {
+            let mut items = match form_repeats {
                 Some(r) => kernel.copies(vec![solid], &r.items).map_err(|e| format!("form {}: {e}", target + 1))?,
                 None => vec![solid],
             };
@@ -4513,12 +4653,37 @@ impl Family {
                     }
                 }
             }
+            if !nested.is_empty() {
+                let mut profile = nested::HostProfile::new(profiles.region((target, nth)));
+                for (i, item) in items.iter_mut().enumerate() {
+                    let place = form_repeats.map(|repeat| &repeat.items[i].place);
+                    if item.tris.is_empty() {
+                        continue;
+                    }
+                    cuts.spend(item.tris.len() * 3 + nested.len())?;
+                    let mut bounds = csg::bounds(&item.tris);
+                    for (at, tool) in nested.iter().enumerate() {
+                        if csg::bounds_miss(bounds, tool.mesh.bounds) || !profile.reaches(tool, place, cuts)? {
+                            continue;
+                        }
+                        kernel
+                            .cut(item, &tool.mesh, cuts)
+                            .map_err(|e| self.instance_error(tool.instance, values, format!("form {}: {e}", tool.form + 1)))?;
+                        if item.tris.is_empty() {
+                            break;
+                        }
+                        if at + 1 < nested.len() {
+                            cuts.spend(item.tris.len() * 3)?;
+                            bounds = csg::bounds(&item.tris);
+                        }
+                    }
+                }
+            }
             placed.extend(items.into_iter().map(|solid| (target, solid)));
         }
         let solids = placed;
         // Resolve paint against the face keys that survived all cuts.
-        let pieces = solids.into_iter().filter_map(|(i, solid)| {
-            let mut piece: Piece = solid.into();
+        let pieces = solids.into_iter().filter_map(|(i, mut piece)| {
             (!piece.tris.is_empty()).then(|| {
                 piece.paint = self.paint_of(i, &piece.keys, values);
                 (i, piece)
@@ -4809,7 +4974,7 @@ impl Family {
     }
 
     /// The voids a door's or a window's family cuts its wall with, sized by `values`, in its own axes: each void that reaches
-    /// across into the wall (its `Wall Thickness` about y = 0) and cuts the host ([`Cuts::host`]: unless it says `forms`),
+    /// across into the wall (its `Wall Thickness` about the family's insertion point in y) and cuts the host ([`Cuts::host`]: unless it says `forms`),
     /// whatever its place in the list, as Revit's do (F10d; before, only a void that cut none of the forms listed before it
     /// did). They are the opening's shape in the wall, in place of the rectangle of its `Width` and `Height`; none, of another
     /// category, or of a family with none, and the rectangle stands. A void that cuts the forms alone (a sash's light) cuts
@@ -4819,14 +4984,14 @@ impl Family {
             return Ok(Vec::new());
         }
         // Across the wall it stands in: one that doesn't reach the wall cuts nothing, and leaves the rectangle.
-        let wall = wall_of(values);
+        let (origin_y, wall) = (self.origin()[1], wall_of(values));
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
         let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
             for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
-                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
+                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.reaches_wall(origin_y, wall)) {
                     out.push(piece.tris);
                 }
             }
@@ -4872,7 +5037,7 @@ impl Family {
     /// reaches into the wall and cuts none of the solid forms listed before it, by their boxes. The forms' places in its
     /// list, for [`Family::pin_cuts`].
     fn voids_before_cuts(&self, values: &BTreeMap<String, Val>) -> Result<Vec<usize>, String> {
-        let wall = wall_of(values);
+        let (origin_y, wall) = (self.origin()[1], wall_of(values));
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let (mut solids, mut out): (Vec<Shape>, Vec<usize>) = (Vec::new(), Vec::new());
@@ -4883,7 +5048,7 @@ impl Family {
             let Some(shape) = Shape::of(i, f.forms[i].void, &piece.tris) else { continue };
             if !shape.void {
                 solids.push(shape);
-            } else if !solids.iter().any(|solid| shape.over(solid)) && shape.max[1] > -wall / 2.0 && shape.min[1] < wall / 2.0 {
+            } else if !solids.iter().any(|solid| shape.over(solid)) && shape.reaches_wall(origin_y, wall) {
                 out.push(i);
             }
         }
@@ -4905,7 +5070,7 @@ impl Family {
         }
         let sets: Vec<BTreeMap<String, Val>> = self.types.keys().filter_map(|t| self.values(t, &BTreeMap::new()).ok()).collect();
         let wall_of_type = |values: &BTreeMap<String, Val>| {
-            let wall = wall_of(values);
+            let (origin_y, wall) = (self.origin()[1], wall_of(values));
             let f = self.flexed(values).ok()?;
             let mut read = HashMap::new();
             let reach: Vec<usize> = (0..f.forms.len())
@@ -4915,7 +5080,7 @@ impl Family {
                         .ok()
                         .flatten()
                         .and_then(|p| Shape::of(*i, true, &p.tris))
-                        .is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0)
+                        .is_some_and(|s| s.reaches_wall(origin_y, wall))
                 })
                 .collect();
             Some((reach, self.voids_before_cuts(values).ok()?))
@@ -4937,7 +5102,7 @@ impl Family {
     /// each void that cuts the host ([`Cuts::host`]: `both` or `host`), whatever its place in the list, as a door's cuts its
     /// wall ([`Family::host_voids`], F10d); never one that cuts the forms alone. Whether one reaches its host is for where it
     /// stands to say: one that doesn't cuts nothing. Revit's face-based families always cut their host with such voids,
-    /// whatever `cut_with_voids_when_loaded` says (that is the project's voids cutting it). Before, a `both` void listed after
+    /// whatever `cut_with_voids_when_loaded` says (that permission applies to explicit project cuts). Before, a `both` void listed after
     /// a solid it overlapped, by their boxes, cut the face no more: a face-hosted component came only with 19, so no file
     /// holds one placed by that rule, and none needs a step.
     pub fn face_voids(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Vec<[P3; 3]>>, String> {
