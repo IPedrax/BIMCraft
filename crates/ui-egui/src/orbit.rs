@@ -4092,6 +4092,16 @@ impl BimApp {
                 crate::framing_members::mark_edges(&p, &edges, picked);
             }
         }
+        // The column or beam side whose finish is being set in its dialog: that face lit and
+        // named in 3D, as on the plan.
+        if let Some((id, side, phase)) = &self.member_face_lit
+            && let Some(e) = model.elements.get(*id)
+            && let Some(face) = model.member_side_face(e, Some(phase), *side)
+        {
+            let ring: Vec<egui::Pos2> = face.quad.iter().map(|q| screen(*q)).collect();
+            let mid = ring.iter().fold(egui::Vec2::ZERO, |a, q| a + q.to_vec2()) / ring.len() as f32;
+            crate::properties::mark_member_face(&p, ring, *side, egui::pos2(mid.x, mid.y));
+        }
         // The part of a railing Tab has picked.
         crate::railingtype::mark_part(&p, &model, self.railing_part.as_ref(), &self.selection, |q| {
             let at = screen(q);

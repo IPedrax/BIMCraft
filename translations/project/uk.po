@@ -2182,6 +2182,10 @@ msgstr "Показана висота"
 msgid "Shown Spread"
 msgstr "Показана ширина крони"
 
+#: crates/core/src/takeoff.rs:324
+msgid "Side"
+msgstr ""
+
 #: crates/core/src/routing/starters.rs:743
 msgid "Side Angle"
 msgstr "Кут бокових сторін"

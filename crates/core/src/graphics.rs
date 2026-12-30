@@ -1632,8 +1632,8 @@ pub(crate) struct Phased {
     pub(crate) omitted: BTreeSet<Id>,
     /// The shafts that cut nothing in it ([`shafts_not_cutting`]).
     pub(crate) shafts: BTreeSet<Id>,
-    /// The phase its floors' and walls' compositions are read in: the last at or before the view's in which any of them
-    /// changes, so that views of phases between two changes share. None where neither has one of its own.
+    /// The phase its elements' compositions are read in (floors', walls', columns' and beams'): the last at or before the view's
+    /// in which any of them changes, so that views of phases between two changes share. None where none has one of its own.
     pub(crate) phase: Option<String>,
 }
 
@@ -1657,26 +1657,22 @@ impl Phased {
 
 /// [`Phased::phase`] of a view of graphics `own`.
 fn composed_phase(m: &Model, own: &Graphics) -> Option<String> {
-    // Walls as well as floors: a wall's finish read in the last phase shows in
-    // every view, so a project whose compositions change only on walls — or
-    // whose floors change in earlier phases than its walls — had the new
-    // finish standing in the existing view, a strip of it along the floor's
-    // edge where it should not be yet.
-    let floor_changes = m.composed_floors().into_iter().filter_map(|id| match m.elements.get(id) {
-        Some(Element::Floor(f)) => Some(f.compositions.iter().map(|c| &c.phase).collect::<Vec<_>>()),
-        _ => None,
-    });
-    let wall_changes = m.elements.values().filter_map(|e| match e {
-        Element::Wall(w) => Some(w.compositions.iter().map(|c| &c.phase).collect::<Vec<_>>()),
-        _ => None,
-    });
-    let changes: BTreeSet<usize> =
-        floor_changes.chain(wall_changes).flatten().filter_map(|phase| crate::phasing::index(m, phase)).collect();
+    let mut changes: BTreeSet<usize> = BTreeSet::new();
+    for id in m.composed_elements() {
+        for (phase, demolishes) in m.elements.get(id).map(crate::phasing::compositions).unwrap_or_default() {
+            let Some(at) = crate::phasing::index(m, phase) else { continue };
+            changes.insert(at);
+            // A layer demolished in a phase is gone in the next, with no composition of its own written there.
+            if demolishes {
+                changes.insert(at + 1);
+            }
+        }
+    }
     if changes.is_empty() {
         return None;
     }
     let at = phase_of(m, own).and_then(|n| crate::phasing::index(m, n))?;
-    // Before the first change every floor is its type's, as in the first phase (none would read the last).
+    // Before the first change every element is its type's, as in the first phase (none would read the last).
     m.phases.get(changes.range(..=at).next_back().copied().unwrap_or(0)).cloned()
 }
 

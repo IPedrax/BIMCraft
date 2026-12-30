@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::tris;
 use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_of, rules_of, skins_for};
-use crate::model::{Element, Id, Model};
+use crate::model::{Id, Model};
 
 /// What an edit changed of a scene.
 pub struct Patch {
@@ -47,12 +47,7 @@ impl Scene {
         if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase
             || crate::graphics::shafts_not_cutting(after, &own) != self.shafts_not_cutting
             || (crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
-                && [before, after].iter().any(|m| {
-                    m.elements.values().any(|e| {
-                        matches!(e, Element::Floor(f) if !f.compositions.is_empty())
-                            || matches!(e, Element::Wall(w) if !w.compositions.is_empty())
-                    })
-                }))
+                && [before, after].iter().any(|m| !m.composed_elements().is_empty()))
             || own.plants != self.plants
         {
             return Patched::Whole;

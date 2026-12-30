@@ -2182,6 +2182,10 @@ msgstr ""
 msgid "Shown Spread"
 msgstr ""
 
+#: crates/core/src/takeoff.rs:324
+msgid "Side"
+msgstr ""
+
 #: crates/core/src/routing/starters.rs:743
 msgid "Side Angle"
 msgstr "Ângulo Lateral"

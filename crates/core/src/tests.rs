@@ -7928,7 +7928,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 71 a text type's opaque background.
     // 72 lets a nested family's voids cut its direct host.
     // 73 adds wall compositions by phase.
-    assert_eq!(FORMAT, 73);
+    // 74 is finish layers on columns and beams by side and phase.
+    assert_eq!(FORMAT, 74);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

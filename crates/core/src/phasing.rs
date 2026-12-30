@@ -497,10 +497,7 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || !holders(m, DEMOLISHED, name).is_empty()
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
-        || m.elements.values().any(|e| {
-            matches!(e, Element::Floor(f) if f.compositions.iter().any(|c| c.phase == name))
-                || m.elements.values().any(|e| matches!(e, Element::Wall(w) if w.compositions.iter().any(|c| c.phase == name)))
-        })
+        || m.composed_elements().into_iter().filter_map(|id| m.elements.get(id)).any(|e| compositions(e).iter().any(|(p, _)| *p == name))
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
@@ -508,6 +505,24 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
 /// Each schedule of the project, to follow a phase or a design option that changes name or goes.
 fn schedules(m: &mut Model) -> impl Iterator<Item = &mut crate::model::Schedule> {
     m.elements.values_mut().filter_map(|e| if let Element::Schedule(sc) = e { Some(sc) } else { None })
+}
+
+/// The phases element `e` has a composition of its own in (a floor's, a wall's, a column's or a beam's), in the order it keeps them,
+/// each with whether that one demolishes a layer. None for an element as its type has it.
+pub(crate) fn compositions(e: &Element) -> Vec<(&str, bool)> {
+    fn of<'a>(phase: &'a str, layers: &[crate::model::Layer]) -> (&'a str, bool) {
+        (phase, layers.iter().any(|l| l.demolished))
+    }
+    fn member(all: &[crate::model::MemberComposition]) -> Vec<(&str, bool)> {
+        all.iter().map(|c| (c.phase.as_str(), c.sides.iter().flat_map(|s| &s.layers).any(|l| l.demolished))).collect()
+    }
+    match e {
+        Element::Floor(f) => f.compositions.iter().map(|c| of(&c.phase, &c.layers)).collect(),
+        Element::Wall(w) => w.compositions.iter().map(|c| of(&c.phase, &c.layers)).collect(),
+        Element::StructuralColumn(c) => member(&c.compositions),
+        Element::Beam(r) => member(&r.compositions),
+        _ => Vec::new(),
+    }
 }
 
 /// What was made, taken down and shown in phase `from` is now `to`'s (phase `from` is already out of the list or renamed):
@@ -551,6 +566,22 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             }
             let phases = m.phases.clone();
             f.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+        }
+    }
+    // A member's finish snapshots follow their phase the same way.
+    for e in m.elements.values_mut() {
+        let compositions = match e {
+            Element::StructuralColumn(c) => &mut c.compositions,
+            Element::Beam(r) => &mut r.compositions,
+            _ => continue,
+        };
+        if compositions.iter().any(|c| c.phase == from) {
+            compositions.retain(|c| c.phase != to);
+            for c in compositions.iter_mut().filter(|c| c.phase == from) {
+                c.phase = to.into();
+            }
+            let phases = m.phases.clone();
+            compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
         }
     }
     rename_in_rules(m, CREATED, from, to);
@@ -2973,5 +3004,147 @@ mod tests {
         let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
         let Some(Element::Wall(w)) = back.elements.get(wall) else { panic!("wall") };
         assert!(w.compositions.is_empty());
+    }
+
+    #[test]
+    fn a_columns_finish_is_per_side_by_phase_and_the_core_stands() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let e = s.model.elements.get(col).unwrap().clone();
+        // No snapshot: exactly the bare member.
+        assert!(s.model.member_bands(col, None).is_empty());
+        assert_eq!(s.model.column_finished_outline(&e, None), s.model.column_outline(&e));
+        let bare = run(&mut s, "quantities", json!({"ids": [col]}));
+        assert_eq!(bare["finishes"], json!([]));
+
+        let brick = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let plaster = json!([{"material": "Plaster", "thickness": 30}]);
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "right", "layers": brick}));
+        // Inherited forward, and setting another side later keeps the first.
+        let read = run(&mut s, "member_composition", json!({"id": col, "phase": "Demolition"}));
+        assert_eq!(read["sides"]["right"][0]["material"], json!("Brick"));
+        run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "back", "layers": plaster}));
+        let e = s.model.elements.get(col).unwrap().clone();
+        assert_eq!(s.model.member_side_thickness(&e, Some("Existing"), crate::model::MemberSide::Back), 0.0);
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Right), 20.0);
+        // The finished outline grows only where clad; the core outline is untouched.
+        let finished = s.model.column_finished_outline(&e, Some("New Construction"));
+        let (x1, y1) = finished.iter().fold((f64::NEG_INFINITY, f64::NEG_INFINITY), |(x, y), q| (x.max(q.0), y.max(q.1)));
+        assert_eq!((x1, y1), (170.0, 180.0));
+        // The two sides meet at the corner with no overlap and no gap: together they are
+        // exactly the finished rectangle less the core, by the height.
+        let volume: f64 = s.model.member_bands(col, Some("New Construction")).iter().map(|b| b.volume(&s.model, &e)).sum();
+        assert!((volume - (320.0 * 330.0 - 300.0 * 300.0) * 3000.0).abs() < 1.0, "{volume}");
+        // The face an editor lights while a side is being set: the finished face itself,
+        // run to the finished corners, facing out, over the column's height.
+        let face = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Right).unwrap();
+        assert_eq!(face.plan.len(), 2);
+        assert!(face.plan.iter().all(|q| q.0 == 170.0), "{:?}", face.plan);
+        assert_eq!((face.plan[0].1, face.plan[1].1), (-150.0, 180.0));
+        assert_eq!(face.outward, crate::geom::P2(1.0, 0.0));
+        assert_eq!(face.quad.len(), 4);
+        assert!(face.quad.iter().all(|q| q[0] == 170.0));
+        assert_eq!((face.quad[0][2], face.quad[2][2]), (0.0, 3000.0));
+        assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Bottom).is_none());
+        // Room bounding follows the finished face.
+        let level = s.model.levels()[0].0;
+        assert!(s.model.bounding_columns(level).iter().any(|o| crate::geom::area(o).abs() > 100_000.0));
+        // The concrete is the core's alone; finishes are their own items per face.
+        let q = run(&mut s, "quantities", json!({"ids": [col]}));
+        assert_eq!(q["total"]["volume_m3"], bare["total"]["volume_m3"]);
+        assert_eq!(q["finishes"].as_array().map(Vec::len), Some(2));
+        assert!(q["finishes"].as_array().unwrap().iter().any(|f| f["side"] == json!("right") && f["material"] == json!("Brick")));
+        let takeoff = run(&mut s, "takeoff", json!({"categories": ["structuralcolumn"], "by": "layer"}));
+        assert!(takeoff["rows"].as_array().unwrap().iter().any(|r| r["side"] == json!("back") && r["material"] == json!("Plaster")));
+        // A finish layer never inherits the core's priority strength.
+        run(&mut s, "material", json!({"name": "Concrete", "priority": 900}));
+        let core = crate::view3d::weave::strength(&s.model, col, &e, None, Some("New Construction")).unwrap();
+        let finish = crate::view3d::weave::strength(&s.model, col, &e, Some(0), Some("New Construction")).unwrap();
+        assert!(finish < core && finish != crate::priority::CARRIES, "core {core}, finish {finish}");
+        // Renaming a phase carries its snapshot; clearing removes it.
+        run(&mut s, "phase", json!({"name": "New Construction", "rename": "Renovation"}));
+        assert!(s.model.member_compositions(&s.model.elements.get(col).unwrap().clone()).iter().any(|c| c.phase == "Renovation"));
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Renovation", "clear": true}));
+        let e = s.model.elements.get(col).unwrap().clone();
+        assert_eq!(s.model.member_side_thickness(&e, Some("Renovation"), crate::model::MemberSide::Back), 0.0);
+    }
+
+    #[test]
+    fn a_demolished_finish_stands_in_its_phase_and_is_gone_from_the_next() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let standing = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let coming_down = json!([{"function": "finish", "material": "Brick", "thickness": 20, "demolished": true}]);
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "left", "layers": standing}));
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Demolition", "side": "left", "layers": coming_down}));
+        let e = s.model.elements.get(col).unwrap().clone();
+        assert_eq!(s.model.member_layers_at(&e, Some("Demolition"), crate::model::MemberSide::Left).len(), 1);
+        assert!(s.model.member_layers_at(&e, Some("New Construction"), crate::model::MemberSide::Left).is_empty());
+        assert!(!s.model.member_clad(&e, Some("New Construction")));
+    }
+
+    #[test]
+    fn a_held_face_takes_no_finish_until_what_holds_it_is_demolished() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let wall = run(&mut s, "wall", json!({"points": [[150, -2000], [150, 2000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let layers = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let refused = s.execute("member_composition", &json!({"id": col, "phase": "Existing", "side": "right", "layers": layers}));
+        assert!(refused.unwrap_err().contains("held"), "a held face is refused");
+        run(&mut s, "modify", json!({"id": wall, "params": {"Phase Demolished": "Demolition"}}));
+        // It still stands in its demolition phase, so the face is free only from the next.
+        assert!(s.execute("member_composition", &json!({"id": col, "phase": "Demolition", "side": "right", "layers": layers})).is_err());
+        run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "right", "layers": layers}));
+    }
+
+    #[test]
+    fn a_finish_stops_at_an_obstacle_and_a_beam_clads_left_right_and_bottom_never_top() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        run(&mut s, "structural_column", json!({"at": [400, 0], "level": "Level 1", "height": 3000}));
+        let thick = json!([{"function": "finish", "material": "Brick", "thickness": 200}]);
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "right", "layers": thick}));
+        for band in s.model.member_bands(col, Some("Existing")) {
+            for piece in &band.pieces {
+                if let crate::member_finish::Piece::Column { ring, .. } = piece {
+                    assert!(ring.iter().all(|q| q.0 <= 250.0 + 1e-6), "stops at the neighbour's face: {ring:?}");
+                }
+            }
+        }
+        let beam = run(&mut s, "beam", json!({"points": [[0, 5000], [4000, 5000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let layers = json!([{"function": "finish", "material": "Plaster", "thickness": 15}]);
+        assert!(s.execute("member_composition", &json!({"id": beam, "side": "top", "layers": layers})).is_err());
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "New Construction", "sides": {"left": layers, "bottom": layers}}));
+        let e = s.model.elements.get(beam).unwrap().clone();
+        let width = s.model.run_geom(&e).unwrap().width;
+        let footprint = s.model.beam_finished_footprint(&e, Some("New Construction"));
+        let north = footprint.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
+        assert!((north - (5000.0 + width / 2.0 + 15.0)).abs() < 1e-6, "left is north of a beam running east: {north}");
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Bottom), 15.0);
+        // The faces an editor lights: left is the north face, grown by its finish; the
+        // soffit is the footprint in plan and a quad under the beam, facing down.
+        let left = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Left).unwrap();
+        assert!(left.plan.iter().all(|q| (q.1 - north).abs() < 1e-6), "{:?}", left.plan);
+        assert_eq!(left.outward, crate::geom::P2(0.0, 1.0));
+        let bottom = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Bottom).unwrap();
+        assert_eq!(bottom.plan.len(), 4);
+        assert_eq!(bottom.outward, crate::geom::P2(0.0, 0.0));
+        assert!(bottom.quad.iter().all(|q| q[2] == bottom.quad[0][2]));
+        assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Front).is_none());
+    }
+
+    #[test]
+    fn what_takes_no_finish_in_this_version_says_why() {
+        let mut s = Session::new();
+        let layers = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let architectural = run(&mut s, "column", json!({"at": [0, 0], "level": "Level 1"}))["id"].as_u64().unwrap();
+        let why = s.execute("member_composition", &json!({"id": architectural, "side": "left", "layers": layers})).unwrap_err();
+        assert!(why.contains("architectural"), "{why}");
+        let footing = run(&mut s, "footing", json!({"at": [3000, 0], "level": "Level 1"}))["id"].as_u64().unwrap();
+        assert!(s.execute("member_composition", &json!({"id": footing, "side": "left", "layers": layers})).is_err());
+        let col = run(&mut s, "structural_column", json!({"at": [6000, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let structure = json!([{"function": "structure", "material": "Concrete", "thickness": 20}]);
+        let why = s.execute("member_composition", &json!({"id": col, "side": "left", "layers": structure})).unwrap_err();
+        assert!(why.contains("finishes only"), "{why}");
     }
 }

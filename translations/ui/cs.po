@@ -3154,6 +3154,10 @@ msgstr ""
 msgid "Apply to all defining edges"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4555
+msgid "Apply to all sides"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4264
 msgid "Apply to this phase"
 msgstr ""
@@ -4329,6 +4333,10 @@ msgstr "Průvlak (BM): klikněte na jeho počátek a konec; řetězec kliknutí 
 
 #: crates/core/src/tag_types.rs:1517
 msgid "Beam Tag"
+msgstr ""
+
+#: crates/core/src/commands.rs:2720
+msgid "Beam and Column Composition"
 msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1843
@@ -6814,6 +6822,10 @@ msgstr ""
 #: crates/ui-egui/src/browser.rs:682
 msgid "Clear the Search"
 msgstr "Vymazat hledání"
+
+#: crates/ui-egui/src/properties.rs:4548
+msgid "Clear this side"
+msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:543
 #: crates/ui-rune/src/messages.rs:66
@@ -16234,6 +16246,10 @@ msgstr ""
 msgid "From: {}"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4377
+msgid "Front"
+msgstr ""
+
 #: crates/core/src/gutter/starters.rs:105
 msgid "Front Height"
 msgstr ""
@@ -17367,6 +17383,10 @@ msgstr "Výška:"
 #: crates/ui-egui/src/properties.rs:5657
 msgid "Held by Dimensions"
 msgstr "Držené kótami"
+
+#: crates/ui-egui/src/properties.rs:4558
+msgid "Held sides are skipped: they take no finish in this phase."
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1210
 msgid "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools."
@@ -18634,6 +18654,10 @@ msgstr ""
 msgid "Inherited from Floor Type until applied"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4435
+msgid "Inherited from an earlier phase until applied"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4408
 msgid "Inherited from Wall Type until applied"
 msgstr ""
@@ -18821,6 +18845,14 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:262
 msgid "Instance (z) then Host (xy)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4371
+msgid "Instance Beam Composition"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4370
+msgid "Instance Column Composition"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4072
@@ -20107,6 +20139,10 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:196
 msgid "Layers"
 msgstr "Vrstvy"
+
+#: crates/ui-egui/src/properties.rs:4441
+msgid "Layers from the structural face outward. The section is the structure and is not adjusted."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4416
 msgid "Layers run from the exterior face in. The wall stands where it was drawn: a new finish grows to its own side, and the structure may be thickened but not demolished."
@@ -22216,6 +22252,10 @@ msgstr "Střední čáry"
 msgid "Medium Vegetation"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4390
+msgid "Member ID: {}"
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:847
 #: crates/ui-egui/src/structure.rs:186
 #: crates/ui-rune/src/props/table.rs:110
@@ -24096,6 +24136,10 @@ msgstr "Nejsou použity žádné filtry."
 #: crates/ui-egui/src/graphics.rs:654
 msgid "No filters yet: New makes one."
 msgstr "Dosud žádné filtry: tlačítkem Nový vytvoříte nový."
+
+#: crates/ui-egui/src/properties.rs:4447
+msgid "No finish layers on this side. Add a layer to clad it."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:425
 msgid "No flat top"
@@ -30657,6 +30701,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:325
 msgid "Remove this band"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4551
+msgid "Remove this phase's snapshot"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1339
@@ -39899,6 +39947,10 @@ msgstr "Tento konec je svázán s parametrem nebo vypočten vzorcem: změňte je
 msgid "This end mitres with the same sweep on the next wall; only a free end returns or cuts straight."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4424
+msgid "This face is held against a wall or a floor in this phase and takes no finish here. Demolish what holds it and set the finish in the phase the face stands free."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:153
 msgid "This flight is too tall without a landing. Add a landing. Add Landings Due in Properties can do it for you."
 msgstr ""
@@ -45131,6 +45183,10 @@ msgstr "má hodnotu"
 #: crates/ui-egui/src/properties.rs:8887
 msgid "has no value"
 msgstr "nemá hodnotu"
+
+#: crates/ui-egui/src/properties.rs:4411
+msgid "held"
+msgstr ""
 
 #: crates/core/src/codes.rs:124
 msgid "historical"

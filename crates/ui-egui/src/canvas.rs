@@ -5006,6 +5006,24 @@ impl BimApp {
                 p.add(Shape::line(line, Stroke::new(7.0, canvas_pal().accent.gamma_multiply(0.35))));
             }
         }
+        // The column or beam side whose finish is being set in its dialog: that face lit and
+        // named on the plan, so which face is which is seen while layers are applied.
+        if let Some((id, side, phase)) = &self.member_face_lit
+            && let Some(e) = model.elements.get(*id)
+            && let Some(face) = model.member_side_face(e, Some(phase), *side)
+        {
+            let ring: Vec<Pos2> = face.plan.iter().map(|q| pos(rect.min, view.px(*q))).collect();
+            let mid = ring.iter().fold(egui::Vec2::ZERO, |a, q| a + q.to_vec2()) / ring.len() as f32;
+            let mid = egui::pos2(mid.x, mid.y);
+            let label_at = if face.outward.length() > 0.0 {
+                let anchor = face.plan.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / face.plan.len() as f64);
+                let out = pos(rect.min, view.px(anchor + face.outward * 100.0)) - mid;
+                mid + out.normalized() * 16.0
+            } else {
+                mid
+            };
+            crate::properties::mark_member_face(&p, ring, *side, label_at);
+        }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };

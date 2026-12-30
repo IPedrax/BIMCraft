@@ -316,9 +316,9 @@ pub(crate) fn axis_box(w: &crate::model::Wall) -> [f64; 4] {
     }
 }
 
-/// Whether element `e` is a floor with a composition of its own in some phase.
+/// Whether element `e` has a composition of its own in some phase ([`crate::phasing::compositions`]).
 pub(crate) fn composed(e: &Element) -> bool {
-    matches!(e, Element::Floor(f) if !f.compositions.is_empty())
+    !crate::phasing::compositions(e).is_empty()
 }
 
 impl Lookup {
@@ -635,7 +635,7 @@ impl Lookup {
         self.rare.get(cat).into_iter().flat_map(|s| s.iter().copied())
     }
 
-    /// The floors with a composition of their own in some phase, by id.
+    /// The elements with a composition of their own in some phase, by id.
     pub fn composed(&self) -> impl Iterator<Item = Id> + '_ {
         self.composed.iter().copied()
     }

@@ -3734,6 +3734,92 @@ fn solids_in_capturing(
     out
 }
 
+/// A structural column's or a beam's finish layers as solids in `phase`, each band a mesh
+/// carrying its layer's place among the member's ([`MeshDetails::Skin`]), so the material
+/// priorities cut it by its own material while the core stands as the whole member. A layer
+/// marked demolished carries the demolished mark on its own solids alone. None where the
+/// member carries no finish, which is every member without a snapshot.
+fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> Vec<Solid> {
+    use crate::member_finish::Piece;
+    let mut out = Vec::new();
+    for band in m.member_bands(id, phase) {
+        let material = &band.layer.material;
+        let color = m.materials.get(material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+        let mut tex = skin(m, material);
+        if band.layer.demolished {
+            tex = (tex & !PART) | DEMOLISHED_LAYER;
+        }
+        for piece in band.pieces {
+            let (tris, caps) = match piece {
+                Piece::Column { ring, bottom, top } => {
+                    let ring: Vec<P2> = if crate::geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
+                    let b: Vec<P3> = ring.iter().map(|q| [q.0, q.1, bottom.at(*q)]).collect();
+                    let t: Vec<P3> = ring.iter().map(|q| [q.0, q.1, top.at(*q)]).collect();
+                    prism_tris(&b, &t, &ring)
+                }
+                Piece::Beam { section, from, to } => {
+                    let Some(g) = m.run_geom(e) else { continue };
+                    let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+                    let way = (b - a).unit();
+                    let n = way.perp();
+                    let axis = unit(sub(g.b, g.a));
+                    let across = [n.0, n.1, 0.0];
+                    let up = cross(axis, across);
+                    let slope = if g.plan_length() > crate::model::TOL { (g.b[2] - g.a[2]) / g.plan_length() } else { 0.0 };
+                    let at = |s: f64, q: P2| {
+                        let base = [g.a[0] + way.0 * s, g.a[1] + way.1 * s, g.a[2] + slope * s];
+                        add(add(base, mul(across, q.0)), mul(up, q.1))
+                    };
+                    let section: Vec<P2> = if crate::geom::area(&section) < 0.0 { section.into_iter().rev().collect() } else { section };
+                    let p: Vec<P3> = section.iter().map(|q| at(from, *q)).collect();
+                    let q: Vec<P3> = section.iter().map(|q| at(to, *q)).collect();
+                    prism_tris(&p, &q, &section)
+                }
+            };
+            if tris.is_empty() {
+                continue;
+            }
+            out.push(Solid::Mesh {
+                owner: id,
+                color,
+                tex,
+                tris,
+                caps,
+                round: false,
+                shared: false,
+                cut: true,
+                vis: 0,
+                part: 0,
+                flat_top: false,
+                details: Some(Arc::new(MeshDetails::Skin { layer: Some(band.flat), curves: Vec::new() })),
+            });
+        }
+    }
+    out
+}
+
+/// The triangles of the prism from ring `b` to ring `t`, the same points in the same order,
+/// counter-clockwise round its axis: its two caps first (how many, returned with them), then
+/// its sides.
+fn prism_tris(b: &[P3], t: &[P3], flat: &[P2]) -> (Vec<[P3; 3]>, usize) {
+    if b.len() < 3 || b.len() != t.len() || b.len() != flat.len() {
+        return (Vec::new(), 0);
+    }
+    let mut tris = Vec::new();
+    // Triangulated, not fanned: an obstacle's notch can make the ring concave.
+    for [i, j, k] in crate::geom::triangulate(flat) {
+        tris.push([b[i], b[k], b[j]]);
+        tris.push([t[i], t[j], t[k]]);
+    }
+    let caps = tris.len();
+    for i in 0..b.len() {
+        let j = (i + 1) % b.len();
+        tris.push([b[i], b[j], t[j]]);
+        tris.push([b[i], t[j], t[i]]);
+    }
+    (tris, caps)
+}
+
 /// [`solids_in_capturing`], each element whole but for its openings and what Join Geometry says: before materials' priorities
 /// cut it.
 fn unwoven(
@@ -3797,6 +3883,7 @@ fn unwoven(
                     part: 0,
                     vis: 0,
                 }));
+                out.extend(member_finish_solids(m, id, e, phase));
             }
             // A rectangular run is a prism of its outline — mitred where it joins, as the plan fills it — which a
             // section cuts; a round one a tube, its ends cut by the same planes, shown beyond its line; a steel
@@ -3891,6 +3978,7 @@ fn unwoven(
                         out.push(Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: 0 });
                     }
                 }
+                out.extend(member_finish_solids(m, id, e, phase));
             }
             // A bar: a tube along each straight piece of its path, cut by a section as a round run is.
             // A framing system: its dashed contour in 3D, as a thin wire box round what it owns.
