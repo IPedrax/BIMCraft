@@ -2006,11 +2006,11 @@ sample truss it is drawn against. A family's own parameters and types work as an
 (`check_webs`); one that is off a truss in the project is left out of it, and the truss has a note.
 
 In the Family Editor (`editor/truss.rs`), New Family > Trusses opens the sample truss in its plan, drawn as seen from its side. The core's
-`family/truss/sketch.rs` turns the webs into lines (`truss_twin`) and back (`from_truss_twin`), as a profile's outline is. **Web** draws lines, and the Subcategory
-beside it says whether they are Webs, drawn once, or Repeating Webs. A line drawn, moved, mirrored or pasted is held to the chords
+`family/truss/sketch.rs` turns the webs into lines (`truss_twin`) and back (`from_truss_twin`), as a profile's outline is. **Web** draws lines, and In
+Every Panel beside it says whether they are drawn once or repeated. A line drawn, moved, mirrored or pasted is held to the chords
 (`settle`): each end goes to the chord it is nearer to, at its share of the stretch it is on, so a line to the middle of a slope is
 `Peak / 2` and ends there on every truss. Near a quarter, a third or a half it takes that, and near another web's end it takes that web's. A repeated web is drawn
-in the panel next to the peak, tinted, and shows pale in the others. A web's Properties are its two ends, where a number typed stays the
+in the panel next to the peak, tinted, and shows thin, grey and dashed in the others. The view is the plan to the program, and is named Elevation: Front. A web's Properties are its two ends, where a number typed stays the
 number, and In Every Panel. Another Span, Peak, Height or Panel in Family Types shows the webs on another truss: a Peak equal to the Span, one slope.
 
 FORMAT 77 holds them. A truss type of a file of 76, which named one of four built-in layouts, takes the ready-made family of that

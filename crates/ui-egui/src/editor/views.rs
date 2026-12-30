@@ -695,6 +695,13 @@ impl FamilyEditor {
     }
 }
 
+impl FamilyEditor {
+    /// The name its view `which` goes by: a truss family's one view, its plan, shows the truss from its side.
+    pub(crate) fn view_title(&self, which: Option<Which>) -> String {
+        view_title(which.map(|w| if self.is_truss() { Which::Elevation(bimcraft_core::family::views::Side::Front) } else { w }))
+    }
+}
+
 /// The name a family's view goes by, as Revit's browser and title name it.
 pub(crate) fn view_title(which: Option<Which>) -> String {
     match which {

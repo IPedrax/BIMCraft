@@ -15,6 +15,9 @@ const REACH: f64 = 8.0;
 /// What the lines drawn once are called, beside [`REPEATS`].
 const ONCE: &str = msg!("Webs");
 
+/// What In Every Panel does.
+const EVERY_PANEL: &str = msg!("On: laid in each panel of the truss, however many it has. Off: drawn once, where it is.");
+
 impl FamilyEditor {
     /// Whether it is a truss family's.
     pub(crate) fn is_truss(&self) -> bool {
@@ -87,14 +90,12 @@ impl FamilyEditor {
         if repeating && s.peak + 1.0 >= s.panel {
             let (a, b) = (s.peak - s.panel, s.peak);
             let ring = [P2(a, 0.0), P2(b, 0.0), P2(b, s.top(b)), P2(a, s.top(a))].map(&screen);
-            painter.add(egui::Shape::convex_polygon(ring.to_vec(), pal.accent.gamma_multiply(0.10), Stroke::NONE));
-            for x in [a, b] {
-                let line = [screen(P2(x, 0.0)), screen(P2(x, s.top(x)))];
-                painter.add(egui::Shape::dashed_line(&line, Stroke::new(1.0, pal.accent.gamma_multiply(0.6)), 5.0, 4.0));
-            }
+            let shade = if crate::style::dark() { 0.18 } else { 0.10 };
+            painter.add(egui::Shape::convex_polygon(ring.to_vec(), pal.accent.gamma_multiply(shade), Stroke::NONE));
         }
+        // Theirs to see, not to edit: thin, dashed and grey, where a web that can be edited is in the drawing's ink.
         for [a, b] in s.repeats(&webs) {
-            painter.line_segment([screen(a), screen(b)], Stroke::new(1.5, pal.accent.gamma_multiply(0.35)));
+            painter.extend(egui::Shape::dashed_line(&[screen(a), screen(b)], Stroke::new(1.0, pal.muted), 6.0, 4.0));
         }
         let chord: Color32 = pal.muted;
         for c in s.outline() {
@@ -149,17 +150,22 @@ impl FamilyEditor {
         let Some(y) = self.symbols.get(i).and_then(|y| y.symbol().ok()) else { return };
         let Some(mut w) = sketch::web(&y) else { return };
         let mut changed = false;
-        document::group(ui, msg!("Constraints"), |ui| {
+        document::group(ui, msg!("Along the Chords"), |ui| {
             let tip = if w.repeat {
-                msg!("How far along its panel this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2")
+                msg!("How far along its chord this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2")
             } else {
-                msg!("How far along the truss this end is, from its start: a number in mm, or a formula, such as Peak / 2")
+                msg!("How far along its chord this end is, from the truss's start: a number in mm, or a formula, such as Peak / 2")
             };
-            for (label, end) in [(msg!("Foot on Bottom Chord"), &mut w.bottom), (msg!("Head on Top Chord"), &mut w.top)] {
+            for (label, end) in [(msg!("Foot"), &mut w.bottom), (msg!("Head"), &mut w.top)] {
                 let l = ui.label(t(label));
                 let id = UiId::unique(("fe-web-end", y.guid, label));
                 let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| expr_text(end));
-                let r = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(l.id).on_hover_text(t(tip));
+                let r = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(l.id);
+                // What its box cuts short says itself whole when pointed at.
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let wide = ui.painter().layout_no_wrap(text.clone(), font, Color32::PLACEHOLDER).size().x;
+                let short = wide > r.rect.width() - 2.0 * ui.spacing().button_padding.x;
+                let r = r.on_hover_text(if short { format!("{text}\n{}", t(tip)) } else { t(tip).to_string() });
                 if r.has_focus() {
                     ui.data_mut(|d| d.insert_temp(id, text));
                 } else {
@@ -176,7 +182,7 @@ impl FamilyEditor {
             let l = ui.label(t("In Every Panel"));
             let mut on = w.repeat;
             let r = ui.checkbox(&mut on, "").labelled_by(l.id);
-            let r = r.on_hover_text(t("On: laid in each panel of the truss, however many it has. Off: drawn once, where it is."));
+            let r = r.on_hover_text(t(EVERY_PANEL));
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t("In Every Panel")));
             if r.changed() {
                 self.repeat_webs(&[i], on);
@@ -231,11 +237,7 @@ pub(super) fn webs_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
         if crate::big_button(ui, Icon::Line, msg!("Web"), ed.drawing_lines(), tip).clicked() {
             ed.start_line_tool();
         }
-        crate::stacked(ui, |ui| {
-            let mut on = ed.views.lines.repeats;
-            repeats_choice(ui, "web-kind", Some(on), &mut |to| on = to);
-            ed.views.lines.repeats = on;
-        });
+        crate::stacked(ui, |ui| in_every_panel(ui, Some(ed.views.lines.repeats), &mut |on| ed.views.lines.repeats = on));
     });
 }
 
@@ -250,27 +252,20 @@ pub(super) fn webs_kind_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     let kind = if all(true) { Some(true) } else { all(false).then_some(false) };
     let mut to = None;
     crate::ribbon::kept(ui, ONCE, |ui| {
-        crate::stacked(ui, |ui| repeats_choice(ui, "webs-kind", kind, &mut |on| to = Some(on)));
+        crate::stacked(ui, |ui| in_every_panel(ui, kind, &mut |on| to = Some(on)));
     });
     if let Some(on) = to {
         ed.repeat_webs(&webs, on);
     }
 }
 
-/// Subcategory: Webs or Repeating Webs; `now` none where both are selected.
-fn repeats_choice(ui: &mut Ui, salt: &str, now: Option<bool>, to: &mut dyn FnMut(bool)) {
-    let name = |on: bool| t(if on { REPEATS } else { ONCE });
-    let label = ui.label(t("Subcategory:"));
-    let c = ComboBox::from_id_salt(salt).selected_text(now.map_or("", name)).width(150.0).show_ui(ui, |ui| {
-        for on in [false, true] {
-            if ui.selectable_label(now == Some(on), name(on)).clicked() {
-                to(on);
-            }
-        }
-    });
-    c.response
-        .labelled_by(label.id)
-        .on_hover_text(t("Repeating Webs are drawn in one panel and laid in every panel of the truss, however many it has."));
+/// In Every Panel, ticked or not; `now` none where webs of both kinds are selected, which a click makes all repeat.
+fn in_every_panel(ui: &mut Ui, now: Option<bool>, to: &mut dyn FnMut(bool)) {
+    let mut on = now.unwrap_or(false);
+    let r = ui.add(egui::Checkbox::new(&mut on, t("In Every Panel")).indeterminate(now.is_none()));
+    if r.on_hover_text(t(EVERY_PANEL)).changed() {
+        to(on);
+    }
 }
 
 /// What the status bar says in a truss family's plan while nothing is drawn.
