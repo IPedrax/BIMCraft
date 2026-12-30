@@ -400,6 +400,51 @@ fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
     assert_eq!(kept(&h), was);
 }
 
+#[test]
+fn add_drag_and_remove_leaders_on_the_same_note() {
+    use crate::notes::Handle;
+
+    let script = format!(
+        r#"{BOX}
+text {{"text": "Seal", "at": [3000, 3800], "leader": [1200, 1300], "leader_kind": "two_segment"}}"#
+    );
+    let mut h = app(&script);
+    let id = ids(&h, "text")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let steps = h.state().session.history().len();
+    press(&mut h, "Add Leader");
+    click(&mut h, P2(5700.0, 1400.0));
+    assert_eq!(ids(&h, "text"), [id]);
+    assert_eq!(h.state().selection, [id], "{}", h.state().status.text);
+    let added = note(&h, id);
+    assert_eq!(added.leaders.len(), 2);
+    assert_eq!(added.leaders[0].end(), P2(1200.0, 1300.0));
+    assert!(added.leaders[1].end().dist(P2(5700.0, 1400.0)) < 20.0);
+    let drag = |h: &mut Harness<BimApp>, handle: Handle, to: P2| {
+        h.run();
+        let from = h.state().note_grips_at.iter().find(|(g, _)| *g == handle).unwrap().1;
+        let pos = h.state().screen(to);
+        drag_screen(h, from, pos, PointerButton::Primary);
+    };
+    drag(&mut h, Handle::Elbow(1), P2(4900.0, 3200.0));
+    let bent = note(&h, id);
+    assert!(bent.leaders[1].elbow().unwrap().dist(P2(4900.0, 3200.0)) < 1.0);
+    assert_eq!(bent.leaders[1].end(), added.leaders[1].end());
+    drag(&mut h, Handle::End(1), P2(6200.0, 2000.0));
+    let moved = note(&h, id);
+    assert_eq!(moved.leaders[0], added.leaders[0]);
+    assert_eq!(moved.leaders[1].elbow(), bent.leaders[1].elbow());
+    assert!(moved.leaders[1].end().dist(P2(6200.0, 2000.0)) < 1.0);
+    assert_eq!(h.state().session.history().len(), steps + 3);
+    press(&mut h, "Remove Leader");
+    let u = h.state().session.model.units;
+    press(&mut h, &format!("1   ({}, {})", u.length(1200.0), u.length(1300.0)));
+    assert_eq!(note(&h, id).leaders, [moved.leaders[1]]);
+    chord(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(note(&h, id), moved);
+}
+
 /// Continue in Another Note: a click places the note the rest goes in, both are written in as one text, and the caret goes over
 /// with what is typed.
 #[test]

@@ -7688,8 +7688,8 @@ impl BimApp {
     /// The Text tool's click: a note saying what the Options Bar says, its top left at `at` in
     /// view `view` (a plan's level, a section, an elevation or a sheet).
     pub(crate) fn write_note(&mut self, view: Id, at: P2) {
-        if let Some(after) = self.note_after {
-            self.place_continued(after, view, at);
+        if let Some(action) = self.note_action {
+            self.place_note_action(action, view, at);
             return;
         }
         // With Leader, the first click is the point the leader reaches, the next where the note goes.
@@ -10479,6 +10479,14 @@ impl BimApp {
                     type_name: self.dimension_type_for(*kind).unwrap_or_default(),
                     ..Dimension::default()
                 }));
+                return;
+            }
+            Tool::Text if self.note_action.is_some() => {
+                if let Some(crate::notes::Placement::AddLeader(id)) = self.note_action
+                    && let Some(n) = crate::notes::with_leader(m, id, key, round(v.mm(q)))
+                {
+                    sketched(&Element::Text(n));
+                }
                 return;
             }
             Tool::Text if !self.note_text.trim().is_empty() => {

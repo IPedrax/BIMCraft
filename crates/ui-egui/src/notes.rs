@@ -29,6 +29,9 @@ use crate::style::{Palette, lit_pal, pal};
 use crate::typeprops::{self, Head, Naming};
 use crate::{BimApp, Status};
 
+mod leaders;
+pub(crate) use leaders::{Handle, Placement, with_leader};
+
 /// Which of a note's formatting a key or a button flips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
@@ -508,25 +511,7 @@ impl BimApp {
 
     /// Continue in Another Note: the next click, in this view or another, places the note that carries note `id`'s text on.
     pub(crate) fn continue_note(&mut self, id: Id) {
-        self.finish_note();
-        self.set_tool(crate::Tool::Text);
-        self.note_after = Some(id);
-        self.status = Status {
-            text: t("Click where the text goes on: in this view, or open another sheet or view first. Esc cancels.").into(),
-            error: false,
-            folders: Vec::new(),
-        };
-    }
-
-    /// The click of Continue in Another Note, in view `view` at `at`. The note placed is selected, its grips ready.
-    pub(crate) fn place_continued(&mut self, after: Id, view: Id, at: P2) {
-        let made = self.run("text", json!({"continues": after, "view": view, "at": [at.0, at.1]}));
-        if let Some(id) = made.and_then(|v| v["id"].as_u64()) {
-            self.set_tool(crate::Tool::Modify);
-            self.selection = vec![id];
-        } else {
-            self.note_after = Some(after);
-        }
+        self.begin_note_action(Placement::Continue(id));
     }
 
     /// The text type the Text tool writes in: the one picked in the Type Selector, while the project has it, else 2.5mm.
@@ -801,7 +786,7 @@ impl BimApp {
             .labelled_by(l.id);
         ui.checkbox(&mut e.note.override_format, t("Override Formatting"));
         // A note that has a leader may have it run a different way, as Revit's Properties does.
-        if e.note.leader.is_some() {
+        if e.note.leaders().next().is_some() {
             leader_type(ui, &mut e.note.leader_kind);
         }
         let fmt = e.note.override_format;
@@ -1020,6 +1005,9 @@ impl BimApp {
         if !is_note(&self.session.model, id) {
             return;
         }
+        if self.leader_options(ui, id) {
+            return;
+        }
         let run = flow::run_of(&self.session.model, id);
         if run.len() > 1
             && let Some(i) = run.iter().position(|x| *x == id)
@@ -1072,12 +1060,17 @@ impl BimApp {
             && self.note_edit.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
-            self.note_grip = self.note_grips_at.iter().find(|(_, at)| at.distance(o) <= REACH).map(|(g, _)| *g);
+            self.note_grip = self
+                .note_grips_at
+                .iter()
+                .filter(|(_, at)| at.distance(o) <= REACH)
+                .min_by(|(_, a), (_, b)| a.distance(o).total_cmp(&b.distance(o)))
+                .map(|(g, _)| *g);
         }
     }
 
     /// The grips of the note selected alone in view `view` with Modify, over drawing `d` shown at `at`: a drag of one sets its
-    /// column width or height, drawn as it will be, and is one `modify` on release.
+    /// column size or a leader point, drawn as it will be, and is one `modify` on release.
     pub(crate) fn note_grips(&mut self, ui: &Ui, response: &Response, p: &egui::Painter, at: Place, d: &Drawing, view: Id) {
         self.note_grips_at.clear();
         let model = std::sync::Arc::clone(&self.session.model);
@@ -1099,8 +1092,8 @@ impl BimApp {
         if n.linked() {
             self.note_run(p, at, d, &model, id, view);
         }
-        self.note_grips_at = Grip::of(n, &layout).into_iter().map(|g| (g, screen(g.place(n, &layout)))).collect();
-        let pointer = ui.input(|i| i.pointer.latest_pos()).map(|q| frame.mm(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k)));
+        self.note_grips_at = Handle::positions(&model, n, &layout, d, at);
+        let pointer = ui.input(|i| i.pointer.latest_pos()).map(|q| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k));
         let (Some(g), Some(to)) = (self.note_grip, pointer) else {
             let hover = ui.input(|i| i.pointer.hover_pos()).filter(|_| response.hovered());
             for (g, at) in &self.note_grips_at {
@@ -1112,11 +1105,11 @@ impl BimApp {
             return;
         };
         let mut pulled = n.clone();
-        g.pull(&mut pulled, &layout, to, model.units);
+        g.pull(&mut pulled, &layout, d, to, model.units);
         if response.drag_stopped() {
             self.note_grip = None;
             if pulled != *n {
-                self.run("modify", json!({"id": id, "width": pulled.width, "column_height": pulled.column_height}));
+                self.run("modify", g.change(id, &pulled));
             }
             return;
         }
@@ -1131,8 +1124,8 @@ impl BimApp {
         let [l, top, r, b] = now.frame(0.5 * now.size);
         let corners: Vec<Pos2> = [(l, top), (r, top), (r, b), (l, b), (l, top)].into_iter().map(screen).collect();
         p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, pal.accent), 4.0, 3.0));
-        for g2 in Grip::of(&pulled, &now) {
-            grip_square(p, pal, screen(g2.place(&pulled, &now)), g2 == g);
+        for (g2, pos) in Handle::positions(&model, &pulled, &now, d, at) {
+            grip_square(p, pal, pos, g2 == g);
         }
     }
 }

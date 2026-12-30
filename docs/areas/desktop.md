@@ -377,7 +377,11 @@ The Text tool's Leader (Options Bar) makes the first click the point the note's 
 in a plan, a section or on a sheet (`write_note`); Esc between them forgets the first. Leader Type, beside it, is how that leader runs:
 Straight, Two Segment (a shoulder level with the note, its lettering's height long, then to the point) or Curved, an arc bowing from
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`). The same row appears while a note with a leader is rewritten, so a
-placed note's leader changes its shape there.
+the same choice applies to all its leaders.
+
+Select a note, choose **Add Leader** and click another target in the same view. Esc cancels placement. Drag a square
+at a tip to move only that tip, or at a shoulder to adjust the bend of a two-segment or curved leader. **Remove Leader**
+lists targets in placement order with their coordinates. Adding, removing and dragging each take one Undo.
 
 Align (AL) highlights the exact edge or axis under the cursor before either pick, leaving the selected reference as an
 extended dashed line. It searches the candidates under the pointer for a usable line rather than letting annotation mask
