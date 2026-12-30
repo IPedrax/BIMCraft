@@ -138,6 +138,7 @@ icon_names! {
     Unframe,
     FramingSystem,
     PlaceMember,
+    Truss,
     Footing,
     WallFooting,
     Pipe,
@@ -1254,6 +1255,11 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(17.5, 18.5), (20.0, 17.0)]);
             g.line(&[(17.0, 3.0), (17.0, 10.0)]);
             g.line(&[(13.5, 6.5), (20.5, 6.5)]);
+        }
+        Icon::Truss => {
+            // A gable truss: its chords, and webs making a W between them.
+            g.closed(&[(2.0, 18.0), (12.0, 6.0), (22.0, 18.0)]);
+            g.line(&[(7.0, 12.0), (9.0, 18.0), (12.0, 6.0), (15.0, 18.0), (17.0, 12.0)]);
         }
         Icon::Frame | Icon::Unframe => {
             // A framed wall: a double top plate and a bottom plate with studs standing between them; Remove Framing keeps the

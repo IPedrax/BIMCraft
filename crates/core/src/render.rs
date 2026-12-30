@@ -2036,6 +2036,51 @@ fn curb_shows(m: &Model, e: &Element, x: &crate::model::Run, level: Guid, r: &Pl
             .is_none_or(|(bottom, top)| r.zone(bottom, top).is_some_and(|z| z != Zone::Above))
 }
 
+/// How low and how high truss `id` reaches; none where it can't be worked out.
+fn truss_heights(m: &Model, id: Id) -> Option<(f64, f64)> {
+    crate::truss::worked(m, id)?.as_ref().as_ref().ok().map(crate::truss::Shape::heights)
+}
+
+/// Truss `id` in a plan of range `range`. One that can't be worked out is its line alone, so it is still there to pick.
+fn truss(d: &mut Drawing, m: &Model, id: Id, t: &crate::truss::Truss, range: &PlanRange, covers: impl Fn(Id) -> bool) {
+    d.drawing(Some(id));
+    d.owner = Some(id);
+    let worked = crate::truss::worked(m, id);
+    let (Some(ty), Some(Ok(shape))) = (m.types.truss.get(&t.type_name), worked.as_deref()) else {
+        d.dashed(&[t.start, t.end], BY_CATEGORY, INK, false);
+        return;
+    };
+    let hidden = shape.heights().0 > range.cut || t.attach_top.and_then(|g| m.elements.id(g)).is_some_and(covers);
+    let line = |d: &mut Drawing, pts: &[P2], closed: bool| {
+        if hidden { d.dashed(pts, BY_CATEGORY, INK, closed) } else { d.line(pts, BY_CATEGORY, INK, closed) }
+    };
+    if d.detail == Detail::Fine {
+        for ring in crate::truss::plan(ty, t, shape) {
+            line(d, &ring, true);
+        }
+        return;
+    }
+    let sticks = crate::truss::sticks(ty, t, shape);
+    for stick in &sticks {
+        line(d, stick, false);
+    }
+    // The ticks are the drawing's, as big whatever its scale.
+    let n = d.view.px(t.at(0.0, 1.0));
+    let o = d.view.px(t.start);
+    let across = P2(f64::from(n.0 - o.0), f64::from(n.1 - o.1)).unit();
+    if !across.is_finite() {
+        return;
+    }
+    let arm = P2(across.0 * 4.0, across.1 * 4.0);
+    for end in [t.start, t.end] {
+        let (x, y) = d.view.px(end);
+        let from = d.prims.len();
+        let (dx, dy) = (arm.0 as f32, arm.1 as f32);
+        d.stroke(vec![(x - dx, y - dy), (x + dx, y + dy)], BY_CATEGORY, INK, None, false);
+        d.grow(from, (x, y));
+    }
+}
+
 /// Of `candidates`, those that may show in plan `key` of `level`, range `r`.
 fn plan_filter<'a>(
     m: &'a Model,
@@ -2079,6 +2124,8 @@ fn plan_filter<'a>(
             | Element::RepeatingDetail(_) => m.annotation_in(e, key, false),
             // A model group draws nothing of its own: its members are drawn as themselves.
             Element::ModelGroup(_) => false,
+            // On its own level's plan at any height, as a framing plan has it; on another's, where the range reaches it.
+            Element::Truss(t) => t.level == level || truss_heights(m, *id).is_none_or(|(bottom, top)| reaches(bottom, top)),
             Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
             // A curb shows with the ground: on its own level's plan at any height, on another's where its range reaches it.
@@ -7977,6 +8024,12 @@ fn plan_raw_with_shapes(
                 }
             }
             d.sub(None);
+            continue;
+        }
+        // A truss: a line for each ply, tails and all, with a tick where it bears; at fine detail, as wide as it is. Dashed where
+        // it is overhead or under a roof the plan sees from above, as what is hidden is.
+        if let Element::Truss(t) = e {
+            truss(&mut d, m, id, t, &range, |roof| shown(roof) && roof_from_above(&range, m.roof_heights(roof)));
             continue;
         }
         // A downspout: cut, its pipe's outline in the cut pen; under the cut, what it covers seen from above.
