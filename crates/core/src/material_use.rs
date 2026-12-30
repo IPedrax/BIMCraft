@@ -38,7 +38,7 @@ pub fn of(m: &Model, ids: &[Id]) -> BTreeMap<String, Used> {
                     out.entry(name).or_default().elements.insert(id);
                 }
             }
-            let (_, of_type, layers) = crate::takeoff::layers_of(m, e).unwrap_or(("", "", &[]));
+            let (_, of_type, layers) = crate::takeoff::layers_of(m, e).unwrap_or(("", "", std::borrow::Cow::Borrowed(&[])));
             for (k, l) in layers.iter().enumerate() {
                 if let Some(used) = out.get_mut(&l.material) {
                     used.layers.insert((of_type.to_string(), k + 1));

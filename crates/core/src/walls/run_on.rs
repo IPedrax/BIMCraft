@@ -149,7 +149,7 @@ fn bands(m: &Model, id: Id, w: &Wall, through: P2) -> Vec<Band> {
     let turned = left.dot(through) < 0.0;
     let from = w.start.dot(through);
     let at = |off: f64| from + if turned { -off } else { off };
-    let layers = m.type_layers("wall", &w.type_name);
+    let layers = m.wall_layers_at(w, None);
     let Some(e) = m.elements.get(id) else { return Vec::new() };
     let mut out: Vec<Band> = boundaries(m, w)
         .windows(2)
@@ -193,7 +193,7 @@ fn clear(m: &Model, id: Id, (from, to): (f64, f64)) -> bool {
 /// How wall `w` ends at its start (or `at_end`, its end) at height `z`; none where it ends as it always does.
 fn end(m: &Model, (id, w): (Id, &Wall), at_end: bool, index: Option<&super::Index>, z: f64) -> Option<End> {
     let stands = |o: &Wall| m.base_z(o) <= z && z < m.top_z(o);
-    let (arms, through) = arms(m, id, at_end, index, &stands, true, None);
+    let (arms, through) = arms(m, id, at_end, index, &stands, true, None, None);
     let me = arms.iter().find(|a| a.id == id)?;
     let others: Vec<&Arm> = arms.iter().filter(|a| a.id != id).collect();
     if others.is_empty() || others.iter().any(|a| a.butts || !m.wall(a.id).is_some_and(|o| takes(m, a.id, o))) {
@@ -203,7 +203,7 @@ fn end(m: &Model, (id, w): (Id, &Wall), at_end: bool, index: Option<&super::Inde
     if arms.iter().enumerate().any(|(i, a)| arms.iter().skip(i + 1).any(|b| a.id != b.id && weave::joined_by_hand(m, a.id, b.id))) {
         return None;
     }
-    let cap = end_geometry(m, id, at_end, index, &stands, None).outline;
+    let cap = end_geometry(m, id, at_end, index, &stands, None, None).outline;
     let on = me.way * -1.0;
     let seat = |o: P2| {
         let n = o.perp();

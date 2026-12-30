@@ -4805,6 +4805,8 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
     }
     let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
+            // A line of a wrapped label is no label: the label is there with all of its words.
+            .filter(|n| n.accesskit_node().role() != egui::accesskit::Role::TextRun)
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| !keys.contains(s))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
@@ -4821,7 +4823,7 @@ phase_filter {"name": "Show New", "delete": true}
 phase_filter {"name": "Show Previous + Demolished", "delete": true}
 phase_filter {"name": "Show Previous + New", "delete": true}
 phase_filter {"name": "Mine", "existing": "overridden"}
-option {"set": "Studies", "options": ["Tall", "Low"]}
+option {"set": "Studies", "options": ["Tall", "Squat"]}
 mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "name": "Block A"}"#;
     let mut h =
         app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nroof {{}}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}\n{extra}"));
@@ -4907,7 +4909,9 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         browse_entry(&mut h, "Areas");
         missed.extend(english(&h, l));
         press(&mut h, &tr("Edit {}").replace("{}", tr("Fields")));
-        pick(&mut h, Role::Button, tr("Length"));
+        press(&mut h, tr("Add Field…"));
+        missed.extend(english(&h, l));
+        press(&mut h, tr("Done"));
         press(&mut h, tr("Calculated Value…"));
         missed.extend(english(&h, l));
         for tab in ["Filter", "Sorting/Grouping"] {
@@ -5887,7 +5891,7 @@ fn a_floor_types_layers_go_from_its_top_down() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.get_by(|n| n.id() == thick).type_text("10");
     h.run();
-    assert!(h.get_all_by_label("Down").count() > 0 && h.query_by_label("In").is_none(), "a floor's layers move up and down");
+    assert!(h.get_all_by_label("Top Side").count() > 0 && h.query_by_label("In").is_none(), "a floor's layers run from its top");
     // A floor's layer may be variable, to take up a shaped top's falls: one at most, so ticking another unticks it.
     let boxes = |h: &Harness<BimApp>| {
         h.query_all(By::new().role(Role::CheckBox).label("Variable")).map(|n| n.accesskit_node().id()).collect::<Vec<_>>()
@@ -6022,8 +6026,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        58,
-        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
+        61,
+        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
@@ -6157,7 +6161,10 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::Button, "Perimeter");
     press(&mut h, "Remove");
     pick(&mut h, Role::Button, "Area");
-    pick(&mut h, Role::CheckBox, "Calculate totals");
+    h.get_by_role_and_label(Role::ComboBox, "Calculation").click_accesskit();
+    h.run();
+    h.get_all_by_label("Calculate totals").last().expect("the item").click();
+    h.run();
     press(&mut h, "Calculated Value…");
     type_role(&mut h, Role::TextInput, "Name", "Cost");
     type_role(&mut h, Role::TextInput, "Formula", "Area * 120");
@@ -6176,7 +6183,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::ComboBox, "Comparison");
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
-    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0), group: 0 }]);
+    assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0), ..Default::default() }]);
     // Only what plans show: those on its sheet, or some by name, and never both.
     let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
     pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
@@ -6191,7 +6198,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
     // A click on the tab closes the list.
     pick(&mut h, Role::Button, "Filter");
-    pick(&mut h, Role::RadioButton, "Everything");
+    pick(&mut h, Role::RadioButton, "All plans");
     assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
@@ -6241,7 +6248,6 @@ fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
     h.state_mut().open_sheet(Sheet::Table(sc));
     h.run();
     press(&mut h, "Edit Fields");
-    pick(&mut h, Role::Button, "Formatting");
     // A mark has no size to write so.
     pick(&mut h, Role::Button, "Mark");
     assert!(h.query_by_label("Feet and small inches").is_none());
@@ -9123,10 +9129,17 @@ mod route_draw;
 mod routing;
 mod run_script_shortcut;
 mod scale;
+mod schedfields;
+mod schedfilters;
 mod schedgrid;
 mod schedgroups;
+mod schedpaper;
+mod schedscope;
+mod schedstyle;
+mod schedule_tab;
 mod scope_boxes;
 mod section_box;
+mod section_reference;
 mod shape3d;
 mod shared_nested;
 mod sheets;
@@ -10315,6 +10328,7 @@ mod family_modify_3d;
 mod family_modify_3d_more;
 mod family_modify_3d_refs;
 mod family_nav3d;
+mod family_nested_cut;
 mod family_open;
 mod family_origin;
 mod family_ortho;
@@ -10331,6 +10345,7 @@ mod family_sketch;
 mod family_sketch_dimensions;
 mod family_sketch_locks;
 mod family_snaps;
+mod family_starter;
 mod family_styles;
 mod family_subcategories;
 mod family_sweep_modes;
@@ -10365,6 +10380,8 @@ mod multi_project;
 mod nested_families;
 mod plan_window;
 mod preview_visibility;
+mod refine3d;
+mod schedule_window;
 mod select_instances;
 mod sheet_borders;
 mod sheet_fit;

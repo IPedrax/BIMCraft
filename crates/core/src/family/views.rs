@@ -411,6 +411,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
             underlay: None,
             scope_box: None,
             label_offset: [0.0, 0.0],
+            target: None,
         };
         elevations.push((side, m.insert(Element::Elevation(section)), start));
     }
