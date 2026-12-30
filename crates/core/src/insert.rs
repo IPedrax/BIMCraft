@@ -733,6 +733,7 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
         Kind::RevisionNumbering => one(&mut to.revision_numberings, Some(&from.revision_numberings), name),
+        Kind::RevisionSystem => one(&mut to.revision_systems, Some(&from.revision_systems), name),
         Kind::BrowserScheme => one(&mut to.browser_schemes, Some(&from.browser_schemes), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
         Kind::TagType => one(&mut to.tag_types, Some(&from.tag_types), name),

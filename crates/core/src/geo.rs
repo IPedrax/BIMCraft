@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use crate::geom::P2;
 
+pub mod places;
+
 /// The most area one fetch may cover, km².
 pub const MAX_FETCH_AREA_KM2: f64 = 25.0;
 /// The half-width of the box a fetch takes round the project's origin when it is given none, metres.
@@ -172,6 +174,24 @@ pub fn overpass_query(b: &Bbox, layers: Layers) -> String {
     }
     q.push_str(");out geom;");
     q
+}
+
+/// The Overpass QL that asks for what is mapped inside buildings in the box: rooms, corridors, areas, walls and storeys' outlines,
+/// doors and windows.
+pub fn indoor_query(b: &Bbox) -> String {
+    let at = format!("({},{},{},{})", degrees(b.south), degrees(b.west), degrees(b.north), degrees(b.east));
+    format!(
+        "[out:json][timeout:60][maxsize:67108864];(way[\"indoor\"]{at};relation[\"indoor\"][\"type\"=\"multipolygon\"]{at};\
+         node[\"door\"]{at};node[\"entrance\"]{at};node[\"indoor\"=\"door\"]{at};node[\"window\"]{at};);out geom;"
+    )
+}
+
+/// The most buildings `osm_floor_plans` takes at once: one box is fetched for them all.
+pub const MAX_PLANNED: usize = 20;
+
+/// The box `osm_floor_plans` fetches for the buildings the masses `ids` are of: what an app that fetches ahead of the command asks for.
+pub fn floor_plans_bbox(m: &crate::model::Model, ids: &[crate::model::Id]) -> Result<Bbox, String> {
+    crate::commands::floor_plans_bbox(m, ids)
 }
 
 /// What an Overpass fetch brings.

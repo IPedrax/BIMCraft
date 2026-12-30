@@ -158,6 +158,8 @@ pub struct Settings {
     pub select_by_face: bool,
     /// Drag Elements on Selection, beside it: a drag from the face of what isn't selected is that element's, and selects it.
     pub drag_on_selection: bool,
+    /// Where a selected wall's temporary dimensions open: on the faces or centre lines their grips were last put on.
+    pub wall_witnesses: bimcraft_core::placing::Habit,
     /// Select Pinned Elements (PE), in a family document: a click and a box take what is pinned.
     pub select_pinned: bool,
     /// The Dimension tools' Prefer: which of a wall's lines a click over it measures to.
@@ -177,8 +179,12 @@ pub struct Settings {
     /// back as it was written), and the view's name in their corner, a working aid on the screen.
     pub origin_marker: bool,
     pub view_name: bool,
+    /// The tool in hand drawn as a small symbol beside the pointer (`cursor.rs`).
+    pub tool_symbol: bool,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub orbit_modifier: crate::orbit::OrbitModifier,
+    /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
+    pub two_fingers: crate::scrolling::TwoFingers,
     /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
     pub show_units: bool,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
@@ -255,7 +261,9 @@ impl Settings {
             "libraries": {"files": self.library_files, "shown": self.library_shown},
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
+            "tool_symbol": self.tool_symbol,
             "orbit_modifier": self.orbit_modifier.key(),
+            "two_fingers": self.two_fingers.key(),
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
@@ -270,6 +278,7 @@ impl Settings {
         }
         settings["select_by_face"] = Value::Bool(self.select_by_face);
         settings["drag_on_selection"] = Value::Bool(self.drag_on_selection);
+        settings["witness_lines"] = json!({"wall": self.wall_witnesses});
         settings["select_pinned"] = Value::Bool(self.select_pinned);
         settings["dimension_prefer"] = json!(self.dim_prefer.key());
         settings
@@ -346,11 +355,14 @@ impl Settings {
             library_shown: v["libraries"]["shown"].as_str().map(PathBuf::from),
             select_by_face: v["select_by_face"].as_bool().unwrap_or(base.select_by_face),
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
+            wall_witnesses: serde_json::from_value(v["witness_lines"]["wall"].clone()).unwrap_or(base.wall_witnesses),
             select_pinned: v["select_pinned"].as_bool().unwrap_or(base.select_pinned),
             dim_prefer: v["dimension_prefer"].as_str().and_then(bimcraft_core::dims::Prefer::from_key).unwrap_or(base.dim_prefer),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
+            tool_symbol: v["tool_symbol"].as_bool().unwrap_or(base.tool_symbol),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
+            two_fingers: v["two_fingers"].as_str().and_then(crate::scrolling::TwoFingers::from_key).unwrap_or(base.two_fingers),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
             shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
                 crate::shortcuts::Config::defaults(crate::shortcuts::Profile::Archicad)
@@ -442,6 +454,7 @@ const RAIL: f32 = 177.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Interface,
+    Hand,
     Performance,
     Graphics,
     Files,
@@ -453,8 +466,9 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 10] = [
         Page::Interface,
+        Page::Hand,
         Page::Performance,
         Page::Graphics,
         Page::Files,
@@ -468,6 +482,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Interface => "User Interface",
+            Page::Hand => msg!("Mouse and Trackpad"),
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
             Page::Files => msg!("Files"),
@@ -666,8 +681,11 @@ impl BimApp {
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         self.select_pinned = kept.select_pinned;
         self.dim_prefer = kept.dim_prefer;
+        self.wall_witnesses = kept.wall_witnesses;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
+        self.tool_symbol = kept.tool_symbol;
         self.orbit_modifier = kept.orbit_modifier;
+        self.two_fingers = kept.two_fingers;
         self.show_units = kept.show_units;
         self.ac.other_dock = kept.other_dock.clone();
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
@@ -710,7 +728,7 @@ impl BimApp {
         config
     }
 
-    fn settings_now(&self, theme: ThemePreference) -> Settings {
+    pub(crate) fn settings_now(&self, theme: ThemePreference) -> Settings {
         Settings {
             theme,
             light_canvas: self.light_canvas,
@@ -754,9 +772,12 @@ impl BimApp {
             drag_on_selection: self.drag_on_selection,
             select_pinned: self.select_pinned,
             dim_prefer: self.dim_prefer,
+            wall_witnesses: self.wall_witnesses,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
+            tool_symbol: self.tool_symbol,
             orbit_modifier: self.orbit_modifier,
+            two_fingers: self.two_fingers,
             show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
@@ -835,6 +856,7 @@ impl BimApp {
             inside.set_clip_rect(clip);
             ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
                 Page::Interface => self.interface_page(ui, ctx),
+                Page::Hand => self.hand_page(ui),
                 Page::Performance => self.performance_page(ui),
                 Page::Graphics => self.graphics_page(ui),
                 Page::Files => self.files_page(ui),
@@ -1004,6 +1026,11 @@ impl BimApp {
         }
         heading(ui, msg!("Palettes"));
         self.palette_switches(ui);
+        heading(ui, msg!("Pointer"));
+        ui.checkbox(&mut self.tool_symbol, t("Show the tool in hand beside the pointer")).on_hover_text(t(
+            "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their \
+             own and stay",
+        ));
         heading(ui, msg!("Plans"));
         ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans, sections and elevations")).on_hover_text(t(
             "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
@@ -1141,6 +1168,32 @@ impl BimApp {
 }
 
 impl BimApp {
+    fn hand_page(&mut self, ui: &mut Ui) {
+        heading(ui, msg!("Trackpad"));
+        let names: Vec<String> = crate::scrolling::TwoFingers::ALL.iter().map(|f| t(f.name()).to_string()).collect();
+        ui.horizontal(|ui| {
+            let label = ui.label(t("Two fingers on a trackpad"));
+            if let Some(name) = crate::properties::combo(ui, (0, "settings-two-fingers"), label.id, t(self.two_fingers.name()), &names)
+                && let Some(f) = crate::scrolling::TwoFingers::ALL.into_iter().find(|f| t(f.name()) == name)
+            {
+                self.two_fingers = f;
+            }
+        });
+        ui.label(RichText::new(t("A pinch zooms in every view, and so does a mouse wheel.")).small().color(pal().muted));
+        ui.label(
+            RichText::new(t("With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."))
+                .small()
+                .color(pal().muted),
+        );
+        if !crate::scrolling::told() {
+            ui.label(
+                RichText::new(t("This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."))
+                    .small()
+                    .color(pal().muted),
+            );
+        }
+    }
+
     fn graphics_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("3D view"));
         let names: Vec<String> = crate::orbit::OrbitModifier::ALL.iter().map(|m| m.name().to_string()).collect();
