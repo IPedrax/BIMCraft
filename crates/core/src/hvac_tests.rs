@@ -213,3 +213,26 @@ fn a_cell_reads_back_the_grouped_thousands_its_field_shows() {
         assert_eq!(t["rows"], json!([[kept]]), "{schedule}: {typed}: {out}");
     }
 }
+
+#[test]
+fn a_filter_and_a_check_hold_a_capacity_between_two_values() {
+    let mut s = Session::new();
+    unit(&mut s);
+    run(&mut s, "component", json!({"family": "Fan Coil", "type": "10 kW", "at": [0, 0]}));
+    run(&mut s, "component", json!({"family": "Fan Coil", "type": "5 kW", "at": [3000, 0]}));
+    let filter = json!({"field": "Cooling Capacity", "op": "between", "value": [4000, 6000]});
+    let t = run(
+        &mut s,
+        "schedule",
+        json!({"name": "Some", "category": "component", "fields": ["Type", "Cooling Capacity"], "filters": [filter]}),
+    );
+    assert_eq!(t["rows"], json!([["5 kW", 5000.0]]), "{t}");
+    run(
+        &mut s,
+        "schedule",
+        json!({"name": "All", "category": "component", "fields": ["Type", {"name": "Cooling Capacity", "least": true}]}),
+    );
+    let check = json!({"field": "Cooling Capacity", "rule": "range", "max": 6000});
+    let out = run(&mut s, "schedule_check", json!({"schedule": "All", "checks": [check]}));
+    assert_eq!(out["count"], json!(1), "{out}");
+}

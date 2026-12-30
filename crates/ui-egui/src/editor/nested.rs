@@ -595,17 +595,23 @@ impl BimApp {
         if ed.nested.is_empty() {
             return;
         }
-        let listed: Vec<(String, Vec<String>)> =
-            ed.nested.iter().map(|n| (n.name.clone(), n.family.types.keys().cloned().collect())).collect();
+        let listed: Vec<(String, Vec<String>, bool)> =
+            ed.nested.iter().map(|n| (n.name.clone(), n.family.types.keys().cloned().collect(), n.cut_host)).collect();
+        let mut changed_cut = None;
         let mut asked: Option<(String, bool)> = None;
         egui::CollapsingHeader::new(t("Families")).id_salt("family-nested").default_open(true).show(ui, |ui| {
-            for (name, types) in &listed {
+            for (name, types, cutting) in &listed {
                 let r = egui::CollapsingHeader::new(name.as_str()).id_salt(("family-nested", name)).default_open(true).show(ui, |ui| {
                     for ty in types {
                         ui.label(ty);
                     }
                 });
                 r.header_response.context_menu(|ui| {
+                    let mut on = *cutting;
+                    if ui.checkbox(&mut on, t("Cut Host with Voids")).changed() {
+                        changed_cut = Some((name.clone(), on));
+                        ui.close();
+                    }
                     if ui.button(t("Edit Family")).clicked() {
                         asked = Some((name.clone(), true));
                         ui.close();
@@ -618,6 +624,11 @@ impl BimApp {
             }
         });
         let Some(ed) = self.active_family_mut() else { return };
+        if let Some((name, on)) = changed_cut
+            && let Some(entry) = ed.nested.iter_mut().find(|n| n.name == name)
+        {
+            entry.cut_host = on;
+        }
         match asked {
             Some((name, true)) => ed.open_nested = Some(name),
             Some((name, false)) => {

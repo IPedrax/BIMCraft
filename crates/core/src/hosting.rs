@@ -584,6 +584,9 @@ impl Model {
             Element::Floor(f) => self.floor_prisms(f),
             Element::Roof(r) => self.roof_prisms(r),
             Element::Ceiling(c) => {
+                if !self.ceiling_standing_at(c, None) {
+                    return Vec::new();
+                }
                 // Its slopes, its openings cut out of them.
                 if c.sloped() {
                     return self.ceiling_prisms(c);

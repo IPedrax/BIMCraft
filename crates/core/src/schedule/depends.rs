@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use super::belongs::Source;
 use super::{From, MULTI, own};
 use crate::model::{Element, Id, Level, Model};
 
@@ -102,6 +103,11 @@ fn near(m: &Model, cat: &str, name: &str) -> bool {
 
 /// How far field `name` of an element of `cat` reads.
 fn field(m: &Model, cat: &str, name: &str) -> Reach {
+    if let Some((source, name)) = super::belongs::split(name)
+        && !super::own_field(cat, name)
+    {
+        return belonging(m, cat, source, name);
+    }
     // A unit is its wall's windows that touch.
     if cat == "window" && crate::window_units::is_named(name) {
         return Reach::Whole;
@@ -138,6 +144,27 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
             .map_or(Reach::Near, |(_, _, from)| if let From::Key(k) = from { key(cat, k) } else { Reach::Whole }),
         Some(From::Key(k) | From::Metres(k)) => key(cat, k),
         Some(_) => Reach::Whole,
+    }
+}
+
+/// How far `source`'s field `name` of an element of `cat` reads.
+fn belonging(m: &Model, cat: &str, source: Source, name: &str) -> Reach {
+    let of = |cat: &str| field(m, cat, name) == Reach::Near;
+    match source {
+        // The project's information is one element: any row may say it, so its change reaches them all ([`reached`]).
+        Source::Link => Reach::Near,
+        Source::Project => Reach::Near,
+        // A level changed reaches every row too.
+        Source::Level if matches!(name, "Name" | "Elevation") || of("level") => Reach::Near,
+        // Which room it is in, and what that room says of itself.
+        Source::Room | Source::FromRoom | Source::ToRoom if of("room") => Reach::Room,
+        // The element points at its host. What of the host is measured, its heights where it is attached too, reads further.
+        Source::Host if matches!(cat, "door" | "window") => match name {
+            "Type" | "Mark" | "Comments" => Reach::Near,
+            _ if m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == "wall")) => Reach::Near,
+            _ => Reach::Whole,
+        },
+        _ => Reach::Whole,
     }
 }
 
@@ -219,7 +246,7 @@ pub(super) fn reached(m: &Model, before: &Model, reach: Reach, changed: &BTreeSe
         }
         built.insert(id);
         // A level holds up every element on it, by its name and its height.
-        if reach == Reach::Whole || states.iter().flatten().any(|e| matches!(e, Element::Level(_))) {
+        if reach == Reach::Whole || states.iter().flatten().any(|e| matches!(e, Element::Level(_) | Element::ProjectInfo(_))) {
             return None;
         }
         // A room is bounded by walls, columns and lines, and holds heights of its own: only what never bounds one is let by.

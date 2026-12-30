@@ -31,7 +31,8 @@ its values (`copy_to`).
 As Revit's Identity Data: a set of text parameters is there from the start (`type_mark.rs`, `ALL`), each a field of its categories in
 Properties or Type Properties, schedules, tags and filters. The parameter itself is made, for all its categories, with the first
 value given, so a project that uses none holds nothing for it; each has one GUID in every project. It can be renamed, deleted or
-changed as any parameter; renamed, a command that gives its first name still means it (`type_mark::read`). A project's own
+changed as any parameter, before anything has a value of it too (`type_mark::unmade`; `parameter` with `categories` makes one of the
+project's own instead); renamed, a command that gives its first name still means it (`type_mark::read`). A project's own
 parameter of the name, or a family's, is the one that is read.
 
 | Whose | Parameters | Categories |

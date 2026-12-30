@@ -608,6 +608,13 @@ impl<'a> Components<'a> {
         self.defaults.entry(Arc::clone(key)).or_insert_with_key(|key| model.derived.shapes.one(model, key, c))
     }
 
+    /// Bounds and curve requirements recorded by the default family build.
+    pub(crate) fn curve_info(&mut self, c: &Component) -> (crate::bounds::Bounds, crate::family::fineness::Needs) {
+        let key = Arc::new(self.model.shape_key(c));
+        let built = self.default_of(&key, c);
+        (built.bounds, built.needs)
+    }
+
     /// Supported local form envelopes, placed without building any triangles.
     pub(crate) fn envelope(&mut self, c: &Component, plain: &PlainEnvelopes) -> Option<[[f64; 3]; 2]> {
         let model = self.model;
@@ -637,7 +644,7 @@ impl<'a> Components<'a> {
         self.built_at(key, c, fineness)
     }
 
-    fn local_at(&mut self, c: &Component, fineness: Fineness) -> &[Piece] {
+    pub(crate) fn local_at(&mut self, c: &Component, fineness: Fineness) -> &[Piece] {
         let key = Arc::new(self.model.shape_key(c));
         &self.built_at(&key, c, fineness).pieces
     }
@@ -861,6 +868,15 @@ impl<'a> Components<'a> {
             return shown.iter().map(|pc| placed.solid(pc)).collect();
         }
         self.local(c).iter().map(|pc| placed.solid(pc)).collect()
+    }
+
+    /// Its placed solids for an interactive 3D view at the requested chord tolerance.
+    pub(crate) fn solids_at(&mut self, c: &Component, at: Fineness) -> Vec<Piece> {
+        if at == Fineness::DEFAULT || self.model.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            return self.solids(c);
+        }
+        let placed = self.model.component_placement(c);
+        self.local_at(c, at).iter().map(|pc| placed.solid(pc)).collect()
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1183,7 +1199,7 @@ mod tests {
 
 /// Refined shapes shared by views of one family-map generation. A component edit changes its key, while
 /// editing a family starts a new generation. Evict the least recently used shapes first to stay within
-/// [`GENERATIONS`] generations and [`BUDGET`] bytes.
+/// [`GENERATIONS`] generations and [`FINE_SHAPES_BYTES`] bytes.
 struct Kept {
     families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     shapes: HashMap<(Arc<Key>, Fineness), Shape>,
@@ -1194,7 +1210,7 @@ struct Kept {
 type Shape = (Arc<shape::Built>, usize, u64);
 
 const GENERATIONS: usize = 4;
-const BUDGET: usize = 256 << 20;
+pub(crate) const FINE_SHAPES_BYTES: usize = 256 << 20;
 
 /// The generations kept, a clock that marks each use, and the bytes they hold, counted as shapes come and go.
 struct Store {
@@ -1296,12 +1312,12 @@ fn keep(model: &Model, key: &(Arc<Key>, Fineness), pieces: &Arc<shape::Built>) {
         *total += bytes;
     }
     // Over the budget: the least lately used shapes go, of every generation, until a quarter of it is free.
-    if *total > BUDGET {
+    if *total > FINE_SHAPES_BYTES {
         let mut by_use: Vec<(u64, usize, (Arc<Key>, Fineness))> =
             generations.iter().enumerate().flat_map(|(i, g)| g.shapes.iter().map(move |(k, (_, _, u))| (*u, i, k.clone()))).collect();
         by_use.sort_by_key(|(u, ..)| *u);
         for (_, i, k) in by_use {
-            if *total <= BUDGET / 4 * 3 {
+            if *total <= FINE_SHAPES_BYTES / 4 * 3 {
                 break;
             }
             if let Some((_, b, _)) = generations.get_mut(i).and_then(|g| g.shapes.remove(&k)) {

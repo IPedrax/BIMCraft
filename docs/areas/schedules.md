@@ -130,15 +130,39 @@ every change to the schedule itself goes through the `schedule` command (`BimApp
 |---|---|
 | A cell | A click picks it and its row's elements; a drag, or Shift with the arrows, a range, whose count, sum and average are said below. A right click filters by its value or leaves it out |
 | A row's number | Picks the whole row |
-| A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
+| A heading | A click picks the column's cells, with Shift every column from the one picked before; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
 | A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
 | The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Escape lets go |
 | Ctrl with the wheel, or a pinch | Anywhere over the grid, headings and empty ground too: zooms from 50 to 300 % about the pointer, the cell under it staying there. Zoom to Fit (Ctrl+0) puts it back |
 
-**As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
-schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of
-what is selected; a selection made in another view brings its first row into sight. **Highlight in Model** opens the plan the
-selected elements are in. The Modify tab's Schedule panel opens Schedule Properties at each of its tabs.
+Over the grid stand the schedule's name, what its checks and its snapshot say, Find with Replace, and the zoom. A selection made in
+another view brings its first row into sight.
+
+### Its tab on the ribbon
+
+A schedule opened, or made the active view, brings up its contextual tab, **Modify Schedule/Quantities**, once: another tab picked
+over it stays until a schedule is opened again, and leaving the schedule goes back to the tab that was open before
+(`BimApp::follow_schedule_tab`). The rows picked don't change it to Modify | Doors, and a tool's or a sketch's own tab goes before it.
+
+| Panel | What it does |
+|---|---|
+| Fields | Schedule Properties at its fields, with a calculated value to write, or at the picked column's format; Calculate Total |
+| Columns | A field put in after the column picked, columns taken out, renamed, moved, frozen, made as wide as typed (nothing typed: as their cells need), hidden and shown again; Show Hidden Columns shows them dimmed (`schedule::table_with_hidden`), which a sheet and an export never do |
+| Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; the rows numbered in a first column; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows. Highlight in Model opens the plan the selected elements are in; Selected Only leaves their rows |
+| Headings | One heading written over those of the columns picked, or taken away; the headings over the columns, or down a side on a sheet |
+| Appearance | The style of every row, column or cell picked ([styles](#styles-of-rows-columns-and-cells)): text type, colours, bold, alignment, border and a row's height; all of them cleared. As on Sheet: the fills, stripes, conditional looks and letter case the sheet has. The columns' alignment, text type, borders and conditional formats, the Formatting and Appearance tabs, and their first look put back |
+| Data | [Spreadsheet](#to-a-spreadsheet-and-back), and [Check and Compare](#checks-and-what-changed-since-an-issue) |
+
+What acts on columns acts on all those picked, as one undo step, and is grey, its tip saying why, until some are. **Delete Rows** names
+the elements and asks, since they go from the project; it is grey over rows of a part of something else (a curtain panel, a gutter, a
+storey of a stair), whose element would go whole. A material takeoff's tab has only what works on one (As on Sheet, Highlight in Model, Selected Only,
+Spreadsheet, Compare), a graphic schedule's its Edit. A panel schedule, a column schedule and a reinforcement detail have bars of
+their own and bring no tab up; over any table the Modify tab has none of a drawing's tools.
+
+The tab is a table, `PANELS` in `schedgrid/ribbon.rs`: a button more is one entry, `button(icon, label, tip, Do(act))` or `List(list)`,
+with `.needs` (what must be picked, or why not), `.lit` and `.shows` (which schedules have it). Its act gets the schedule as the grid
+reads it (`Shown`) and asks for a change (`Asked`), so it is one `schedule` command. Edit Tools and the preset editor know its panels
+under `Modify Schedule`.
 
 ## Typing in the grid
 
@@ -225,7 +249,7 @@ own is that. A row without a key makes no element, a copied row is refused, a ro
 **A text file** (`.csv`, `.txt`) holds one schedule, its separator, quotes, title, headings, totals and decimal comma as asked. With its
 GUID column it comes back too, held to what the project says now, since it can't say what it was written with.
 
-In the window the grid's **Spreadsheet** menu (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
+In the window the **Spreadsheet** list on the schedule's tab (`schedgrid/exchange.rs`) exports the schedule or all of them and imports: the import is
 tried first (`dry_run`) and its changes, conflicts and refusals listed, and only the ticked cells are written.
 
 ## Checks, and what changed since an issue
@@ -247,8 +271,8 @@ not changed. A snapshot has a GUID, which a schedule compared with it holds (`Sc
 library entry, since an older version refuses a whole file for a kind of entry it doesn't know.
 
 The grid marks what fails in red with a corner, what changed in amber, saying what it was, and new rows in green at their number
-(`schedgrid/checks.rs`, which keeps them with the table they were found in). Its **Check** menu has the checks, **Compare** the
-snapshots; **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
+(`schedgrid/checks.rs`, which keeps them with the table they were found in). On its tab **Check** has the checks, **Compare** the
+snapshots; over the grid **Problems** goes to the next one, **Changed since** lists what changed, rows that are gone too. A sheet has the marks only
 when asked (`on_sheet`, `mark: "sheet"`), as fills of its cells, over the conditional ones (`snapshot::mark`).
 
 ## Rooms not placed yet
@@ -261,8 +285,19 @@ building code's checks and IFC match `Element::Room`.
 
 `room {point, place}` puts one between walls: the same element, so its id, GUID, name and values stay. `room_unplace` takes a room
 off its plan again: its tags go, and the floor and ceiling made for it unless `keep_finishes`. In the window, a room schedule's
-bar has a Rooms menu (Add Room, Place Room, Unplace Room), and the Room tool's Options Bar picks which room a click places,
+tab has a Rooms list (Add Room, Place Room, Unplace Room), and the Room tool's Options Bar picks which room a click places,
 going on to the next one not placed.
+
+## Lists of views, symbols and materials
+
+Three categories whose rows no wall or door is (`schedule/lists.rs`):
+
+- `view`, Revit's View List: a row for each view, with its kind, its scale, its level and the sheet it is on.
+- `materiallayer`, a material takeoff: a row for each layer and framing of each wall, floor, roof and ceiling. An element has many rows,
+  so what is asked of a row (a pick, a check) is asked of its element, and its cells aren't typed.
+- `annotation`, the symbols of annotation families placed in views.
+
+A sheet with `unlisted` (Hidden from Sheet List in Properties) is on no sheet list; it is printed and exported as any other.
 
 ## Keynote legends
 
@@ -340,6 +375,35 @@ total quoted to a reviewer (a building's area, its occupants) belongs in a sched
 
 A keynote legend with it lists the notes *tagged* in those views ([classification](classification.md)), and takes sections,
 elevations and details of them as well as plans (`may_list`).
+
+## Fields from elsewhere, text, and shares
+
+`schedule/belongs.rs` gives an element fields of what it belongs to: `From Room: Name`, `To Room: Area`, `Room: Number` (a
+component's), `Host: Type`, `Level: Elevation`, `Project: Client Name`. A source's fields are those of its own category's schedule
+and hold what they hold there; `fields_for` adds the ones a schedule names to its category's, and `belongs::all` lists every one for
+the window. The `schedule` command's reply lists them under `sources`. A door goes to the room on the side it opens to and from the
+one behind it, looked for just past the wall's faces; its `swap_rooms` says the two the other way. A parameter renamed or deleted
+is followed in `Host: …` too, and never in a formula's quoted text (`formula::renamed`). How far such a field reads is in
+`depends::belonging`: the room's name and number as far as a component's own `Room Number`, a wall's type no further than the door
+that points at it, and what is measured of either, everything.
+
+`schedule/formula.rs` is a layer of text over the formulas of numbers. The reader is a family's (`family::parse_text`), and what is
+of numbers alone is worked out as before, over its units (below). Besides, text goes in quotes and is joined by `&`, compared and
+cut (`upper`, `lower`, `trim`, `len`, `left`, `right`, `mid`, `contains`, `number`, `hasvalue`), and a name with other letters goes in
+brackets: `Mark & " / " & [To Room: Name]`. Each piece a number is made from text is worked out first and stands as that number
+(`With::reduced`), so a length stays one through an `if` that compares text. `formula::check` says before anything is worked out
+what doesn't go together. A number in text is how many of the formula's unit it is, to two places; a field with no value adds
+nothing to a text, and leaves a number with none.
+
+A field with `of_row` is worked out last (`schedule/late.rs`), from the row as it shows: a group's sums and its Count among them, and
+what a column adds up to over the schedule (`total(Area)`) or the row's group by the first sort field (`subtotal(Area)`). A
+percentage is `100 * Area / total(Area)`. It reads the schedule's own columns alone, hidden ones too, and nothing sorts or filters
+by it.
+
+A column is reckoned one way: `total`, `middle`, or `least` and `greatest`, together a range (`2000 – 4000`). Its `format` may name a
+`unit` of its own, which its heading, its totals, what is typed in it and a file's column are in too. `zero` and `empty` are what
+its cells say for zero and for no value, on screen, on a sheet and in the file `path` names, never in the data; a totals row says
+`zero` alone.
 
 ## Formulas and the numbers shown
 
@@ -427,6 +491,17 @@ A new ready-made schedule is a row of the table, with its translation in the pro
 A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
 (`insert.rs`, `second_standard`).
 
+## A phase, design options, links, and a schedule within another
+
+- `phase` and `phase_filter` list what a view of them shows; `options`, for each set, the elements in the option chosen and those
+  in none (`schedule/scope.rs`). A schedule with none of them lists every phase and every option. Renaming a phase, a filter or an
+  option renames it here; deleting one leaves the schedule without it.
+- `linked` lists what loaded links build beside the project's own, by the same filters and sorting. `Link: Name` says whose a row
+  is. A linked element's id is no element's of this project, so its row has none: it is not picked, typed in or deleted.
+- `embed` is a schedule within one of rooms, levels or walls (`schedule/embed.rs`): under each row, the doors, windows and
+  components that stand there, their fields in the outer columns from the second. They are bands (`Band::within`), so the outer
+  schedule's rows, totals and files' element ids stay as they are.
+
 ## Your own tables
 
 A key table (`key_tables.rs`, `Model::key_tables`) says what goes with a word: a use and its area for each person, a finish and
@@ -483,6 +558,20 @@ footer that adds something up, and how many elements it is of, but for a footer 
 `Field::over` is a heading over a column's own; columns side by side that say the same share it. A file with one row of headings
 has both in one (`Column::full_heading`).
 
+## Filters of several values, blank lines, row numbers
+
+- A filter's `op` may be `between` and `not-between` (`value: [from, to]`, the ends counted in) and `one-of` and
+  `not-one-of` (`value` a list of up to 256). `to` names another field of the same kind it is compared with, in place of a value; a
+  view's filters take none. `match_case` has a text's capitals count. `check_filter` holds all of it.
+- A sort field's `order` lists values that come first, in that order, whichever way the field runs. `blank` puts an empty line
+  after each of its groups and `untitled` leaves a footer its count and totals. A blank line is a band as a heading is, never a row:
+  no file, copy or total counts it.
+- `grand_count` has the totals row say how many elements it is of.
+- `Row Number` (`schedule::ROW_NUMBER`) numbers the rows as they stand, after they are sorted, so nothing sorts, filters or
+  calculates by it.
+- `only` lists chosen elements alone, by GUID, the filters applying as well: Use Selection in Schedule Properties. Once
+  every one of them is deleted it lists nothing, not everything.
+
 ## A long schedule on sheets
 
 A viewport of a schedule may split it (`Viewport::split`, `sheet/split.rs`): blocks of rows side by side, each under the headings,
@@ -506,6 +595,15 @@ kept table as the sheet is drawn, so a row added on the first sheet moves the la
   window says so under the schedule, on screen only.
 
 `duplicate_view` duplicates a schedule: all it is, on no sheet. The copy of one every project has is no category's standard.
+
+### Shown another way on one sheet
+
+A viewport's `table` (`sheet/placing.rs`) leaves out the title or the headings on that sheet, and fits the columns to `width_mm`
+together: they keep their shares of it and their texts wrap. The schedule itself, and its other sheets, stay as they are. A
+continuation counts the rows before it as each part really stands.
+
+The grips over the columns of a placed schedule selected (`schedpaper.rs`) set a column's `width_mm`; of one fitted to a width, that
+width. Whatever makes a schedule larger or smaller (`schedule`, `modify`), its viewports keep their top left corners.
 
 ## Formatting on sheets
 
@@ -684,6 +782,29 @@ resets all line rules, the title's frame lines and the fallback border line styl
 Not part of this model yet: fitting a table to the sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
+## Styles of rows, columns and cells
+
+`Schedule::overrides` (`schedule/overrides.rs`) styles a single row, column or cell: text type, colours, bold, alignment, a border's
+line style and, of a row, its height. A row is its element's, by GUID, or in a grouped schedule its group's, by the values of the
+sort fields; so it keeps its style wherever sorting puts it, and an element deleted takes its style along. `Dress` puts them
+together, one over the other: the column's, the conditional formats', the row's, the cell's. The sheet and the grid both ask it; the
+grid shows them always, and what else the sheet has with As on Sheet.
+
+- A conditional format may colour its whole row (`row`), compare with another field (`to`) and show on sheets or on screen alone
+  (`on`).
+- `title_lines` are lines under the title, with the project's values where they say `[Project: Client Name]`
+  (`schedule/titles.rs`).
+- A schedule follows the style it takes (`Schedule::style`, `schedule/styles.rs`): saved again, the style dresses every schedule that
+  follows it. `schedule_style` renames and deletes styles, brings them from another project's file with the text types and line
+  styles they need, and names the one new schedules take. A style holds no overrides: those are of one schedule's own rows.
+
+## Headings down a side
+
+`layout` (`schedule/layout.rs`) stands the headings at the left or the right on the sheet (`sheet/aside.rs`): each field a row,
+each element a column, `column_mm` wide or fitted, every text upright; a group's heading reads up its column. The table is the same
+one turned as it is drawn, so its rows in replies, in the grid and in files stay a row for each element, which is what they are typed
+in and read back by. Such a schedule is not split into blocks.
+
 ## Pipes, ducts, trays and conduits, and their fittings
 
 A routed run's **Length** is its cut length, between the connectors of the fittings at its ends, since fittings are placed at

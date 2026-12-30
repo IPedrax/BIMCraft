@@ -205,7 +205,7 @@ impl BimApp {
         let Some(eye) = cam.eye() else { return };
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
         let same = near(stored.eye, eye) && near(stored.target, cam.target);
-        if !same && self.run("camera", json!({"view": id, "eye": eye, "target": cam.target, "lens": lens})).is_some() {
+        if !same && self.write_camera(json!({"view": id, "eye": eye, "target": cam.target, "lens": lens})) {
             self.orbit.built = Some(crate::orbit::built_key(&self.session.model, Some(id)));
         }
     }

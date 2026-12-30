@@ -61,6 +61,7 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 params: Default::default(),
                 room_bounding: true,
                 imported: None,
+                compositions: Vec::new(),
             }))
         }
         // A family tool: the first family of its kinds, or the type picked, standing at the point as the `component` command would put it.

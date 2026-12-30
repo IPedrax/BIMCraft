@@ -54,6 +54,52 @@ impl P2 {
     }
 }
 
+/// A move, a turn, a mirror image or an even scale of the plan, or several of them: what keeps every shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Similarity {
+    /// A point and where it goes.
+    from: P2,
+    to: P2,
+    /// Where the vector (1, 0) goes, its length the scale.
+    turn: P2,
+    /// Mirrored in the x axis first.
+    mirror: bool,
+}
+
+impl Similarity {
+    /// Everything stays where it is.
+    pub const STILL: Similarity = Similarity { from: P2(0.0, 0.0), to: P2(0.0, 0.0), turn: P2(1.0, 0.0), mirror: false };
+
+    /// The one that takes the first point of each pair to the second, `within` mm: a mirror image or not, as asked. None, where
+    /// none does, or the points are one.
+    pub fn of(pairs: &[(P2, P2)], mirror: bool, within: f64) -> Option<Similarity> {
+        let &(from, to) = pairs.first()?;
+        let &(a, b) = pairs.iter().max_by(|x, y| x.0.dist(from).total_cmp(&y.0.dist(from)))?;
+        let (d, e) = (Similarity::flipped(a - from, mirror), b - to);
+        let long = d.dot(d);
+        let turn = P2(e.dot(d) / long, d.cross(e) / long);
+        let it = Similarity { from, to, turn, mirror };
+        let sound = long > within * within && turn.is_finite() && turn.length() > 1e-6;
+        (sound && pairs.iter().all(|(p, q)| it.at(*p).dist(*q) <= within)).then_some(it)
+    }
+
+    fn flipped(d: P2, mirror: bool) -> P2 {
+        if mirror { P2(d.0, -d.1) } else { d }
+    }
+
+    /// Where `p` goes.
+    pub fn at(&self, p: P2) -> P2 {
+        let d = Similarity::flipped(p - self.from, self.mirror);
+        self.to + self.turn * d.0 + self.turn.perp() * d.1
+    }
+
+    /// What goes to `q`.
+    pub fn back(&self, q: P2) -> P2 {
+        let (d, long) = (q - self.to, self.turn.dot(self.turn));
+        self.from + Similarity::flipped(P2(d.dot(self.turn) / long, self.turn.cross(d) / long), self.mirror)
+    }
+}
+
 /// The edges of a closed ring: (p0, p1), (p1, p2) … (pn, p0).
 /// Where a rectangle's edges have their grips, at their middles: west, east, south and north (a
 /// crop region's in a section: its start, its end, its bottom and its top).
@@ -134,8 +180,13 @@ pub fn middle(ring: &[P2]) -> P2 {
 
 /// Even-odd point in ring.
 pub fn contains(ring: &[P2], p: P2) -> bool {
+    contains_edges(ring_edges(ring), p)
+}
+
+/// Even-odd containment for the edges of a closed section, in any order.
+pub(crate) fn contains_edges(edges: impl Iterator<Item = (P2, P2)>, p: P2) -> bool {
     // `(a.1 > p.1) != (b.1 > p.1)` rules out a horizontal edge, so the division is safe.
-    ring_edges(ring).filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)).count() % 2 == 1
+    edges.filter(|(a, b)| (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)).count() % 2 == 1
 }
 
 /// Whether the line through `a` and `b` runs the way the one through `c` and `d` does, within a
