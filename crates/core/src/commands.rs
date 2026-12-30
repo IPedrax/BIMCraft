@@ -266,7 +266,9 @@ pub static ALL: &[Command] = &[
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
          copied whole). What they point at among themselves follows them. A name or a number taken here gets ` 2`, ` 3`…; \
          types, families, materials and parameters this project hasn't come by name, and so do the line styles (with their line \
-         patterns), fill patterns, filled region types and detail groups a detail line, a filled region or a group uses. Returns `ids` {there: here}, \
+         patterns), fill patterns, filled region types and detail groups a detail line, a filled region or a group uses. \
+         A selection of drafting views and their annotation brings only the library entries they use, including what their \
+         families and styles use. Omit `ids` for the whole file and its library. Returns `ids` {there: here}, \
          `copies`, `library`, `left_out`",
         insert_from,
         Files::Read,

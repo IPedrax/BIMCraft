@@ -129,9 +129,16 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             }
         }
     }
-    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), None, &mut out)?;
-    let param_renames = bring_parameters(to, from, &take, &[], ids.is_empty(), same, &mut out)?;
-    settle_values(to, from, &mut renames, &param_renames, None, &mut out);
+    let drawing = if !linked && !ids.is_empty() { drawing_library(to, from, &take) } else { None };
+    let wanted = drawing.as_ref().map(|(wanted, _)| wanted);
+    let scope = match &drawing {
+        Some((_, types)) => Scope::Drawing(types),
+        None if ids.is_empty() => Scope::Whole,
+        None => Scope::Elements,
+    };
+    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), wanted, &mut out)?;
+    let param_renames = bring_parameters(to, from, &take, &[], scope, same, &mut out)?;
+    settle_values(to, from, &mut renames, &param_renames, scope, &mut out);
     let mut names = Names::of(to, whole);
     // Keep an explicit cut or join only when both elements come along.
     let coming: BTreeSet<Guid> = take.iter().filter_map(|id| from.elements.guid(*id)).collect();
@@ -220,12 +227,62 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     Ok(out)
 }
 
-/// The library entries [`insert_entries`] brings, by kind and name.
+/// The library entries to bring, by kind and name.
 #[derive(Debug, Default)]
 pub(crate) struct Wanted {
     pub entries: BTreeSet<(Kind, String)>,
     /// Those of them that come in beside one the project has, as `name 2`.
     pub beside: BTreeSet<(Kind, String)>,
+}
+
+/// A selection made up entirely of drafting views and their annotation needs just the definitions the drawing uses.
+/// Follow the same names we rewrite on the way in, including group members and the symbols inside families.
+fn drawing_library(to: &Model, from: &Model, take: &BTreeSet<Id>) -> Option<(Wanted, BTreeSet<Guid>)> {
+    let drafting = |e: &Element| matches!(e, Element::DraftingView(_));
+    let mut todo = BTreeSet::new();
+    for &id in take {
+        let e = from.elements.get(id)?;
+        if !drafting(e) && !from.annotation_plan(e).and_then(|g| from.elements.get(g)).is_some_and(drafting) {
+            return None;
+        }
+        let mut add = |kind: &Kind, name: &mut String| {
+            todo.insert((kind.clone(), name.clone()));
+        };
+        let mut copy = e.clone();
+        crate::names::own_values(&mut copy, &from.families, &mut add);
+        copy.lib_refs_mut(&mut add);
+    }
+    let mut wanted = Wanted::default();
+    let mut types = BTreeSet::new();
+    let mut definitions = from.clone();
+    while let Some((kind, name)) = todo.pop_first() {
+        if !wanted.entries.insert((kind.clone(), name.clone())) {
+            continue;
+        }
+        let Some(guid) = from.library.guid(&kind, &name) else { continue };
+        if matches!(kind, Kind::FamilyType | Kind::Type(_) | Kind::Material) {
+            types.insert(guid);
+        }
+        // Keep the entry for GUID renames. A definition we reuse here needs none of the other project's dependencies.
+        if to.library.by_guid(guid).is_some()
+            || (to.library.id(&kind, &name).is_some() && !matches!(kind, Kind::DetailGroup | Kind::ModelGroup))
+            || matches!(kind, Kind::Parameter | Kind::Dictionary)
+        {
+            continue;
+        }
+        definitions.entry_names_mut(&kind, &name, &mut |k, n| {
+            todo.insert((k.clone(), n.clone()));
+        });
+    }
+    // A photo in a type parameter belongs to that type. Walking the entire parameter would bring every type's photos.
+    for p in from.parameters.values() {
+        for (g, v) in &p.type_values {
+            if types.contains(g) && let Some(id) = crate::photos::id_of(v) {
+                wanted.entries.insert((Kind::Picture, id.to_owned()));
+            }
+        }
+    }
+    Some((wanted, types))
 }
 
 /// The library entries `wanted` of `from` that `to` hasn't, brought into it with no element, as [`insert`] brings a whole
@@ -247,24 +304,44 @@ pub(crate) fn insert_entries(to: &mut Model, from: &Model, wanted: &Wanted) -> R
             _ => None,
         })
         .collect();
-    let param_renames = bring_parameters(to, from, &BTreeSet::new(), &came, false, &BTreeSet::new(), &mut out)?;
-    let guids: BTreeSet<Guid> = came.into_iter().map(|(g, _)| g).collect();
-    settle_values(to, from, &mut renames, &param_renames, Some(&guids), &mut out);
+    let guids = came.iter().map(|(g, _)| *g).collect();
+    let scope = Scope::Entries(&guids);
+    let param_renames = bring_parameters(to, from, &BTreeSet::new(), &came, scope, &BTreeSet::new(), &mut out)?;
+    settle_values(to, from, &mut renames, &param_renames, scope, &mut out);
     Ok((out, renames))
 }
 
+/// Which parameter values can come along. A matching material outside the drawing must not import a parameter or
+/// have its values renamed just because both projects started with the same materials.
+#[derive(Clone, Copy)]
+enum Scope<'a> {
+    Whole,
+    Elements,
+    Drawing(&'a BTreeSet<Guid>),
+    Entries(&'a BTreeSet<Guid>),
+}
+
+impl Scope<'_> {
+    fn material(self, from: &Model, name: &str) -> bool {
+        match self {
+            Self::Drawing(types) => from.library.guid(&Kind::Material, name).is_some_and(|g| types.contains(&g)),
+            _ => true,
+        }
+    }
+}
+
 /// The values of project parameters that what came in holds, under the names the parameters have here (`params`, which join
-/// `renames`): the materials' and the types', of `only` those types where given. What has none here stays behind.
+/// `renames`): the materials' and the types' within `scope`. What has none here stays behind.
 fn settle_values(
     to: &mut Model,
     from: &Model,
     renames: &mut Renames,
     params: &BTreeMap<String, String>,
-    only: Option<&BTreeSet<Guid>>,
+    scope: Scope<'_>,
     out: &mut Inserted,
 ) {
     for (name, x) in &mut to.materials {
-        if from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
+        if scope.material(from, name) && from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
             for (old, new) in params {
                 if let Some(v) = x.parameters.remove(old) {
                     x.parameters.insert(new.clone(), v);
@@ -276,6 +353,10 @@ fn settle_values(
     for (old, new) in params {
         renames.insert((Kind::Parameter, old.clone()), new.clone());
     }
+    let only = match scope {
+        Scope::Drawing(types) | Scope::Entries(types) => Some(types),
+        Scope::Whole | Scope::Elements => None,
+    };
     bring_type_values(to, from, renames, only, &mut out.left_out);
 }
 
@@ -401,10 +482,11 @@ fn bring_parameters(
     from: &Model,
     take: &BTreeSet<Id>,
     types: &[(Guid, String)],
-    whole: bool,
+    scope: Scope<'_>,
     same: &BTreeSet<String>,
     out: &mut Inserted,
 ) -> Result<BTreeMap<String, String>, String> {
+    let whole = matches!(scope, Scope::Whole);
     // Links run this for every model they draw: one with no parameters has nothing to bring.
     if from.parameters.is_empty() {
         if whole {
@@ -452,7 +534,7 @@ fn bring_parameters(
     }
     // A material that came in brings the parameters it holds values of.
     for (n, x) in &from.materials {
-        if to.materials.get(n).is_some_and(|y| y.parameters == x.parameters) {
+        if scope.material(from, n) && to.materials.get(n).is_some_and(|y| y.parameters == x.parameters) {
             if let Some(g) = from.library.guid(&Kind::Material, n) {
                 for (name, _) in from.parameters.iter().filter(|(_, p)| p.type_values.contains_key(&g)) {
                     used.insert(name.clone());
@@ -1047,6 +1129,94 @@ mod tests {
         let path = dir.path().join("source.bimc");
         run(other, "save", json!({"path": path}));
         s.execute("insert", &json!({"path": path}))
+    }
+
+    #[test]
+    fn a_drafting_selection_brings_only_the_styles_and_families_its_drawing_needs() {
+        let mut other = Session::new();
+        let view = run(&mut other, "drafting_view", json!({"name": "Edge"}))["id"].clone();
+        run(&mut other, "line_style", json!({"name": "Outline", "pen": 4}));
+        run(&mut other, "line_style", json!({"name": "Spare", "pen": 1}));
+        run(&mut other, "dimension_type", json!({"name": "Edge size", "like": crate::dims::DIAGONAL, "text_size": 3}));
+        let line = run(&mut other, "detail_line", json!({"view": view, "style": "Outline", "start": [0, 0], "end": [400, 0]}));
+        let dim = run(
+            &mut other,
+            "dimension",
+            json!({"view": view, "kind": "linear", "orient": "horizontal", "at": [200, -100], "type": "Edge size",
+                "refs": [{"id": line["id"], "point": "start"}, {"id": line["id"], "point": "end"}]}),
+        );
+        run(&mut other, "text_type", json!({"name": "Mark lettering", "like": "5mm", "bold": true}));
+        run(
+            &mut other,
+            "family",
+            json!({
+                "name": "Mark", "category": "annotation", "types": {"A": {}},
+                "symbols": [
+                    {"line": [[0, 0], [10, 0]], "style": "Broken"},
+                    {"text": {"at": [0, 5], "height": 3, "value": "A", "text_type": "Mark lettering"}},
+                    {"fill": {"rings": [[[0, 0], [5, 0], [5, 5]]], "type": "Hatched"}}
+                ],
+                "line_patterns": {"Mark dash": [{"dash": 2}, {"space": 1}]},
+                "line_styles": {"Broken": {"pen": 3, "pattern": "Mark dash"}},
+                "fill_patterns": {"Stripes": {"target": "drafting", "lines": [{"angle": 45, "spacing": 2}]}},
+                "region_types": {"Hatched": {"foreground": "Stripes"}}
+            }),
+        );
+        let mark = run(&mut other, "annotation", json!({"view": view, "at": [0, 100], "family": "Mark"}));
+        run(
+            &mut other,
+            "family",
+            json!({"name": "Unused", "category": "annotation", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [5, 5]]}]}),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("details.bimc");
+        run(&mut other, "save", json!({"path": path}));
+        let selection = json!({"path": path, "ids": [view, line["id"], dim["id"], mark["id"]]});
+        let mut s = Session::new();
+        let r = run(&mut s, "insert", selection.clone());
+        for (kind, name) in [
+            (Kind::LineStyle, "Outline"),
+            (Kind::DimensionType, "Edge size"),
+            (Kind::Family, "Mark"),
+            (Kind::LineStyle, "Broken"),
+            (Kind::LinePattern, "Mark dash"),
+            (Kind::TextType, "Mark lettering"),
+            (Kind::FilledRegionType, "Hatched"),
+            (Kind::FillPattern, "Stripes"),
+        ] {
+            let guid = other.model.library.guid(&kind, name).unwrap();
+            assert_eq!(s.model.library.guid(&kind, name), Some(guid), "{name}: {r}");
+        }
+        assert!(!s.model.line_styles.contains_key("Spare") && !s.model.families.contains_key("Unused"), "{r}");
+        assert_eq!(s.model.check(), Ok(()));
+
+        let mut local = Session::new();
+        run(&mut local, "line_style", json!({"name": "Broken", "pen": 6}));
+        run(&mut local, "insert", selection);
+        assert_eq!(local.model.line_styles["Broken"].pen.0, 6);
+        assert!(!local.model.line_patterns.contains_key("Mark dash"));
+        let mut whole = Session::new();
+        run(&mut whole, "insert", json!({"path": path}));
+        assert!(whole.model.line_styles.contains_key("Spare") && whole.model.families.contains_key("Unused"));
+    }
+
+    #[test]
+    fn a_drafting_selection_leaves_other_views_pictures_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut other = Session::new();
+        let [a, b] = [("First", 10), ("Second", 80)].map(|(name, red)| {
+            let view = run(&mut other, "drafting_view", json!({"name": name}))["id"].clone();
+            let path = dir.path().join(format!("{name}.png"));
+            let pixel = tiny_skia::Pixmap::from_vec(vec![red, 0, 0, 255], tiny_skia::IntSize::from_wh(1, 1).unwrap()).unwrap();
+            std::fs::write(&path, pixel.encode_png().unwrap()).unwrap();
+            run(&mut other, "image", json!({"view": view, "path": path, "width": 100}))
+        });
+        let path = dir.path().join("pictures.bimc");
+        run(&mut other, "save", json!({"path": path}));
+        let mut s = Session::new();
+        run(&mut s, "insert", json!({"path": path, "ids": [a["id"]]}));
+        assert!(s.model.images.contains_key(a["picture"].as_str().unwrap()));
+        assert!(!s.model.images.contains_key(b["picture"].as_str().unwrap()));
     }
 
     #[test]
