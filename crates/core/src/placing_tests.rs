@@ -511,3 +511,59 @@ fn of_two_lines_in_one_place_the_one_prefer_names_is_taken() {
     assert_eq!(s.model.as_preferred(cores, Prefer::WallCentrelines), line(Face::Centre));
     assert_eq!(s.model.as_preferred(line(Face::Left), Prefer::CoreFaces), line(Face::Left), "nothing else lies there");
 }
+
+#[test]
+fn set_to_location_lines_a_walls_two_open_between_those_and_not_between_the_faces() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Cored", "layers": [{"function": "finish", "thickness": 100},
+            {"function": "structure", "thickness": 190}, {"function": "finish", "thickness": 10}]}),
+    );
+    // Both run east, so their exterior is on the north: 300 thick, their location lines 3000 apart whatever they are.
+    let mut pair = |at: f64, location: &str| {
+        let mut one = |y: f64| {
+            let p = json!({"points": [[0, y], [6000, y]], "type": "Cored", "location": location});
+            run(&mut s, "wall", p)["ids"][0].as_u64().unwrap() as Id
+        };
+        (one(at), one(at + 3000.0))
+    };
+    let pairs: Vec<(Id, Id)> = ["centre", "core-centre", "exterior-finish", "interior-finish", "exterior-core", "interior-core"]
+        .iter()
+        .enumerate()
+        .map(|(i, l)| pair(i as f64 * 20_000.0, l))
+        .collect();
+    let on = Habit { location_lines: true, ..Habit::default() };
+    let read =
+        |id: Id, habit: &Habit| s.model.wall_placings(id, habit).map(|p| p.map(|p| s.model.placed(id, &p).unwrap().distance.round()));
+    for (a, b) in pairs {
+        assert_eq!(read(a, &on)[0], Some(3000.0));
+        assert_eq!(read(b, &on)[1], Some(3000.0));
+        assert_eq!(read(a, &Habit::default())[0], Some(2700.0), "as it starts, between the faces");
+        // Its grip goes on from there: the line is one of those it stops at, but the middle of a core that isn't the wall's,
+        // which no grip stops at and which it goes back to the first from.
+        let p = s.model.wall_placings(a, &on)[0].unwrap();
+        let stops = |own| s.model.placing_references(a, &p, own, false);
+        assert!(p.own == Face::CoreCentre || stops(true).iter().any(|r| r.face == p.own), "{p:?}");
+        assert!(p.to.face == Face::CoreCentre || stops(false).contains(&p.to), "{p:?}");
+        // What is picked is this wall's alone.
+        let mut habit = on;
+        s.model.keep_placing(a, &Placing { own: Face::Left, ..p }, true, &mut habit);
+        assert_eq!(habit, on);
+    }
+}
+
+#[test]
+fn set_to_location_lines_a_grid_and_a_wall_it_overlaps_are_measured_to_as_they_were() {
+    let on = Habit { location_lines: true, ..Habit::default() };
+    let mut s = Session::new();
+    let w = wall(&mut s, 0.0, P2(0.0, 0.0), P2(6000.0, 0.0), 100);
+    grid(&mut s, 0.0, P2(-500.0, 1000.0), P2(6500.0, 1000.0));
+    wall(&mut s, 0.0, P2(0.0, -60.0), P2(6000.0, -60.0), 100);
+    let read = s.model.wall_placings(w, &on).map(|p| s.model.placed(w, &p.unwrap()).unwrap().distance.round());
+    assert_eq!(read, [1000.0, 60.0], "from its location line to the grid; centre line to centre line");
+    // A settings file of before says nothing of it, and one that doesn't use it says nothing either.
+    assert!(!serde_json::from_value::<Habit>(json!({"between": "centre"})).unwrap().location_lines);
+    assert!(serde_json::to_value(Habit::default()).unwrap().get("location_lines").is_none());
+}

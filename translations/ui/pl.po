@@ -125,7 +125,7 @@ msgstr "+ Poręcz"
 msgid ", {} deleted"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1371
+#: crates/ui-egui/src/settings.rs:1380
 msgid "0 for any port that is free; an open port moves to a new one"
 msgstr "0 dla dowolnego wolnego portu; otwarty port zostanie przeniesiony na nowy"
 
@@ -141,7 +141,7 @@ msgstr "0.0.0.0 nasłuchuje na każdym adresie tego komputera. Spoza tej sieci g
 msgid "0: 32 mm"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1375
+#: crates/ui-egui/src/settings.rs:1384
 #: crates/ui-rune/src/ui/control.rs:60
 msgid "0: any free port"
 msgstr "0: dowolny wolny port"
@@ -344,12 +344,12 @@ msgstr ""
 msgid "3D models (OBJ, glTF)"
 msgstr "Modele 3D (OBJ, glTF)"
 
-#: crates/ui-egui/src/settings.rs:1148
-#: crates/ui-egui/src/settings.rs:1198
+#: crates/ui-egui/src/settings.rs:1157
+#: crates/ui-egui/src/settings.rs:1207
 msgid "3D view"
 msgstr "Widok 3D"
 
-#: crates/ui-egui/src/settings.rs:1159
+#: crates/ui-egui/src/settings.rs:1168
 msgid "3D view resolution"
 msgstr "Rozdzielczość widoku 3D"
 
@@ -1014,7 +1014,7 @@ msgstr ""
 msgid "A photo needs a column of its own: Insert Photo Column in a heading's menu adds one."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1182
+#: crates/ui-egui/src/settings.rs:1191
 msgid "A pinch zooms in every view, and so does a mouse wheel."
 msgstr ""
 
@@ -2074,12 +2074,12 @@ msgstr ""
 msgid "Agents"
 msgstr "Agenci"
 
-#: crates/ui-egui/src/settings.rs:1387
+#: crates/ui-egui/src/settings.rs:1396
 #: crates/ui-rune/src/ui/control.rs:72
 msgid "Agents connected: {}"
 msgstr "Połączeni agenci: {}"
 
-#: crates/ui-egui/src/settings.rs:1396
+#: crates/ui-egui/src/settings.rs:1405
 #: crates/ui-rune/src/ui/control.rs:82
 msgid "Agents may only read this project."
 msgstr "Agenci mogą tylko odczytywać ten projekt."
@@ -2397,7 +2397,7 @@ msgstr ""
 msgid "Allow Join"
 msgstr "Zezwalaj na łączenie"
 
-#: crates/ui-egui/src/settings.rs:1390
+#: crates/ui-egui/src/settings.rs:1399
 #: crates/ui-rune/src/ui/control.rs:76
 msgid "Allow agents to edit this project"
 msgstr "Zezwól agentom na edycję tego projektu"
@@ -3688,7 +3688,7 @@ msgstr "Autor"
 #: crates/ui-egui/src/curtain.rs:1075
 #: crates/ui-egui/src/export/mod.rs:834
 #: crates/ui-egui/src/lib.rs:11014
-#: crates/ui-egui/src/settings.rs:1285
+#: crates/ui-egui/src/settings.rs:1294
 #: crates/ui-egui/src/site/surface.rs:335
 msgid "Auto"
 msgstr "Auto"
@@ -3736,8 +3736,8 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:55
 #: crates/ui-egui/src/sectiontypes.rs:56
 #: crates/ui-egui/src/sectiontypes.rs:57
-#: crates/ui-egui/src/settings.rs:1102
-#: crates/ui-egui/src/settings.rs:1125
+#: crates/ui-egui/src/settings.rs:1111
+#: crates/ui-egui/src/settings.rs:1134
 #: crates/ui-egui/src/site/stormwater.rs:282
 #: crates/ui-rune/src/discipline/framing_system.rs:318
 #: crates/ui-rune/src/discipline/framing_system.rs:320
@@ -3745,7 +3745,7 @@ msgstr ""
 msgid "Automatic"
 msgstr "Automatycznie"
 
-#: crates/ui-egui/src/settings.rs:1117
+#: crates/ui-egui/src/settings.rs:1126
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "Tryb automatyczny wykorzystuje monitor podłączony do karty graficznej, a gdy go nie ma, pozostawia połowę procesora dla innych aplikacji. Niższy limit udostępnia im więcej"
 
@@ -3761,7 +3761,7 @@ msgstr "Automatyczne aktualizacje: włączone"
 msgid "Autosave"
 msgstr "Automatyczny zapis"
 
-#: crates/ui-egui/src/settings.rs:1319
+#: crates/ui-egui/src/settings.rs:1328
 msgid "Autosave in the background"
 msgstr "Automatyczny zapis w tle"
 
@@ -4009,7 +4009,7 @@ msgstr "Siatki tła"
 msgid "Background Pattern"
 msgstr "Wzór tła"
 
-#: crates/ui-egui/src/settings.rs:1305
+#: crates/ui-egui/src/settings.rs:1314
 msgid "Background of the 3D view"
 msgstr "Tło widoku 3D"
 
@@ -4289,11 +4289,11 @@ msgstr "Pręty zagięte"
 msgid "Beside"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1257
+#: crates/ui-egui/src/settings.rs:1266
 msgid "Beside Each Project"
 msgstr "Obok każdego projektu"
 
-#: crates/ui-egui/src/settings.rs:1249
+#: crates/ui-egui/src/settings.rs:1258
 msgid "Beside each project"
 msgstr "Obok każdego projektu"
 
@@ -5627,7 +5627,7 @@ msgstr "Przechwyć położenie: najpierw zaznacz wystąpienia adaptacyjne w proj
 msgid "Capture Placement: the adaptive instances selected in the project give their points as the test placement"
 msgstr "Przechwyć położenie: zaznaczone w projekcie wystąpienia adaptacyjne wyznaczają punkty położenia testowego"
 
-#: crates/ui-egui/src/settings.rs:1097
+#: crates/ui-egui/src/settings.rs:1106
 msgid "Card: {}"
 msgstr "Karta: {}"
 
@@ -6492,7 +6492,7 @@ msgstr ""
 msgid "Choose..."
 msgstr "Wybierz..."
 
-#: crates/ui-egui/src/settings.rs:1253
+#: crates/ui-egui/src/settings.rs:1262
 msgid "Choose…"
 msgstr "Wybierz…"
 
@@ -8396,7 +8396,7 @@ msgid "Combine: what was made, taken down and shown in this phase goes to the ne
 msgstr "Scal: elementy utworzone, rozebrane i wyświetlane w tej fazie przechodzą do sąsiedniej fazy, a ta przechodzi"
 
 #: crates/ui-egui/src/browser.rs:657
-#: crates/ui-egui/src/settings.rs:1415
+#: crates/ui-egui/src/settings.rs:1424
 msgid "Coming in a later version"
 msgstr "Dostępne w późniejszej wersji"
 
@@ -8494,7 +8494,7 @@ msgid "Component places a family nested in this one: load one first (Load Family
 msgstr "Komponent umieszcza rodzinę zagnieżdżoną w tej rodzinie: najpierw ją wczytaj (Wczytaj rodzinę)."
 
 #: crates/ui-egui/src/lib.rs:8328
-#: crates/ui-egui/src/settings.rs:1345
+#: crates/ui-egui/src/settings.rs:1354
 msgid "Compressed save"
 msgstr "Zapis skompresowany"
 
@@ -8873,7 +8873,7 @@ msgstr ""
 msgid "Control"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1358
+#: crates/ui-egui/src/settings.rs:1367
 msgid "Control port"
 msgstr "Port sterujący"
 
@@ -11922,7 +11922,7 @@ msgstr "Narysuj obszar…"
 msgid "Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1091
+#: crates/ui-egui/src/settings.rs:1100
 msgid "Draw the 3D view on the graphics card"
 msgstr "Renderuj widok 3D na karcie graficznej"
 
@@ -11967,7 +11967,7 @@ msgid "Draw the top, on the plane at the blend's Second End; then Finish Edit Mo
 msgstr "Narysuj górę na płaszczyźnie przy drugim końcu bryły przejściowej, a następnie wybierz Zakończ tryb edycji."
 
 #: crates/ui-egui/src/properties.rs:944
-#: crates/ui-egui/src/settings.rs:1130
+#: crates/ui-egui/src/settings.rs:1139
 #: crates/ui-egui/src/site/flat.rs:452
 #: crates/ui-egui/src/site/toposolid.rs:439
 #: crates/ui-rune/src/props/table.rs:421
@@ -12227,7 +12227,7 @@ msgstr "Każdy element"
 msgid "Each element picks"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1150
+#: crates/ui-egui/src/settings.rs:1159
 msgid "Each face of the box shows what it cuts in its cut pattern. Off, the faces are left hollow and moving the box is faster"
 msgstr "Każda ściana pudełka pokazuje elementy przecinane zgodnie ze wzorem cięcia. Po wyłączeniu tej opcji ściany są puste, a przesuwanie pudełka przebiega szybciej"
 
@@ -12902,7 +12902,7 @@ msgstr "Edytuj {}"
 msgid "Editable"
 msgstr "Edytowalne"
 
-#: crates/ui-egui/src/settings.rs:1389
+#: crates/ui-egui/src/settings.rs:1398
 msgid "Editing"
 msgstr "Edycja"
 
@@ -13158,7 +13158,7 @@ msgstr "Włącz cięcie w widokach"
 msgid "Enable automatic updates"
 msgstr "Włącz automatyczne aktualizacje"
 
-#: crates/ui-egui/src/settings.rs:1052
+#: crates/ui-egui/src/settings.rs:1061
 msgid "Enable colored tabs"
 msgstr ""
 
@@ -14089,7 +14089,7 @@ msgstr ""
 msgid "Fascias"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1092
+#: crates/ui-egui/src/settings.rs:1101
 msgid "Faster for large models. If the card fails, the 3D view is drawn on the processor"
 msgstr "Szybsze działanie przy dużych modelach. Jeśli karta graficzna zawiedzie, widok 3D jest rysowany przez procesor"
 
@@ -14294,7 +14294,7 @@ msgstr "Wzory wypełnienia wyeksportowano do {}"
 msgid "Fill the view"
 msgstr "Wypełnij widok"
 
-#: crates/ui-egui/src/settings.rs:1149
+#: crates/ui-egui/src/settings.rs:1158
 msgid "Fill what the section box cuts"
 msgstr "Wypełnij obszar przecięty przez kostkę przekroju"
 
@@ -15305,7 +15305,7 @@ msgstr "Złóż"
 msgid "Folder"
 msgstr "Folder"
 
-#: crates/ui-egui/src/settings.rs:1335
+#: crates/ui-egui/src/settings.rs:1344
 msgid "Folder for new projects"
 msgstr "Folder dla nowych projektów"
 
@@ -15583,11 +15583,11 @@ msgstr "Szerokość ramy"
 msgid "Frame border lines"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1100
+#: crates/ui-egui/src/settings.rs:1109
 msgid "Frame rate"
 msgstr "Częstotliwość odświeżania"
 
-#: crates/ui-egui/src/settings.rs:1106
+#: crates/ui-egui/src/settings.rs:1115
 msgid "Frame rate limit"
 msgstr "Limit częstotliwości odświeżania"
 
@@ -15887,8 +15887,8 @@ msgstr "Głębokość przemarzania"
 msgid "Frozen"
 msgstr "Zamrożony"
 
-#: crates/ui-egui/src/settings.rs:1161
-#: crates/ui-egui/src/settings.rs:1162
+#: crates/ui-egui/src/settings.rs:1170
+#: crates/ui-egui/src/settings.rs:1171
 msgid "Full"
 msgstr "Pełny"
 
@@ -16260,8 +16260,8 @@ msgstr ""
 msgid "Graphics"
 msgstr "Grafika"
 
-#: crates/ui-egui/src/settings.rs:1089
-#: crates/ui-egui/src/settings.rs:1126
+#: crates/ui-egui/src/settings.rs:1098
+#: crates/ui-egui/src/settings.rs:1135
 msgid "Graphics card"
 msgstr "Karta graficzna"
 
@@ -16428,7 +16428,7 @@ msgid "Group Like Columns"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2657
-#: crates/ui-egui/src/settings.rs:1067
+#: crates/ui-egui/src/settings.rs:1076
 msgid "Group Tabs"
 msgstr ""
 
@@ -16586,7 +16586,7 @@ msgstr "Cienka linia"
 msgid "Hairlines"
 msgstr "Cienkie linie"
 
-#: crates/ui-egui/src/settings.rs:1162
+#: crates/ui-egui/src/settings.rs:1171
 msgid "Half"
 msgstr "Połowa"
 
@@ -16955,7 +16955,7 @@ msgstr "Wysokość:"
 msgid "Held by Dimensions"
 msgstr "Utrzymywane przez wymiary"
 
-#: crates/ui-egui/src/settings.rs:1210
+#: crates/ui-egui/src/settings.rs:1219
 msgid "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools."
 msgstr "Przytrzymanie głównego przycisku obraca widok 3D wokół punktu pod kursorem: umożliwia orbitowanie za pomocą gładzika lub myszy Maca, które nie mają środkowego przycisku. Gdy opcja jest wyłączona, główny przycisk obsługuje narzędzia widoku."
 
@@ -17097,7 +17097,7 @@ msgstr ""
 msgid "High Vegetation"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1218
+#: crates/ui-egui/src/settings.rs:1227
 msgid "High contrast colour"
 msgstr "Kolor o wysokim kontraście"
 
@@ -17113,7 +17113,7 @@ msgstr ""
 msgid "Highlight in Model"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1303
+#: crates/ui-egui/src/settings.rs:1312
 msgid "Highlight what's under the cursor"
 msgstr "Wyróżnij element pod kursorem"
 
@@ -17448,7 +17448,7 @@ msgstr ""
 msgid "How many phases and wires each system has (the line conductors and the neutral), the voltages it supplies, and how it is earthed."
 msgstr "Liczba faz i przewodów każdego układu (przewody fazowe i neutralny), dostarczane napięcia oraz sposób uziemienia."
 
-#: crates/ui-egui/src/settings.rs:1244
+#: crates/ui-egui/src/settings.rs:1253
 msgid "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million, on the graphics card or the processor"
 msgstr "Liczba punktów z indeksowanych skanów wyświetlanych w widoku 3D po zatrzymaniu. Auto: 10 milionów na karcie graficznej lub procesorze"
 
@@ -18451,7 +18451,7 @@ msgstr "Intensywność"
 msgid "Interface only — no project catalog yet; drawings stay in English"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1042
+#: crates/ui-egui/src/settings.rs:1051
 msgid "Interface scale"
 msgstr "Skala interfejsu"
 
@@ -19160,7 +19160,7 @@ msgstr ""
 msgid "Keep the project's"
 msgstr "Zachowaj projekt"
 
-#: crates/ui-egui/src/settings.rs:1068
+#: crates/ui-egui/src/settings.rs:1077
 msgid "Keep the tabs of the same project next to each other; new tabs open within their project's group"
 msgstr ""
 
@@ -19928,11 +19928,11 @@ msgstr "Obiektyw:"
 msgid "Let In"
 msgstr "Wpuść"
 
-#: crates/ui-egui/src/settings.rs:1399
+#: crates/ui-egui/src/settings.rs:1408
 msgid "Let agents move my view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1363
+#: crates/ui-egui/src/settings.rs:1372
 #: crates/ui-rune/src/ui/control.rs:64
 msgid "Let agents work on this project"
 msgstr "Pozwól agentom pracować nad tym projektem"
@@ -20460,7 +20460,7 @@ msgstr ""
 msgid "Listen on:"
 msgstr "Nasłuchuj na:"
 
-#: crates/ui-egui/src/settings.rs:1380
+#: crates/ui-egui/src/settings.rs:1389
 #: crates/ui-rune/src/ui/control.rs:41
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "Nasłuchiwanie na 127.0.0.1, port {}: agenci łączą się za pomocą polecenia bimcraft-cli mcp --connect {}"
@@ -21616,6 +21616,10 @@ msgstr "Pomiar"
 #: crates/ui-egui/src/lib.rs:8897
 msgid "Measure (ME): click two points; their length and angle read beside the ruler between them. In the 3D view, any two points of the model, whatever the work plane"
 msgstr "Zmierz (ME): kliknij dwa punkty; ich długość i kąt pojawią się obok łączącej je linijki. W widoku 3D mogą to być dowolne dwa punkty modelu, niezależnie od płaszczyzny roboczej"
+
+#: crates/ui-egui/src/settings.rs:1040
+msgid "Measure a selected wall from its location line"
+msgstr ""
 
 #: crates/ui-egui/src/site/limits.rs:413
 msgid "Measure from the ground's mean height along the property line"
@@ -23554,7 +23558,7 @@ msgstr ""
 msgid "No graphics card found: drawing in software, frame rate limited"
 msgstr "Nie znaleziono karty graficznej: rysowanie programowe, ograniczona liczba klatek na sekundę"
 
-#: crates/ui-egui/src/settings.rs:1122
+#: crates/ui-egui/src/settings.rs:1131
 msgid "No graphics card found: the window is drawn in software, on the processor ({})"
 msgstr "Nie znaleziono karty graficznej: okno jest rysowane programowo przez procesor ({})"
 
@@ -24735,7 +24739,7 @@ msgstr "Z cewki"
 msgid "Off unless ticked. The plant's Latin name is sent to Wikipedia, and to DuckDuckGo where Wikipedia has no picture."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1391
+#: crates/ui-egui/src/settings.rs:1400
 msgid "Off, agents only read the project: they inspect it, read its schedules, render its views and export it to new files (its sheets to PDF among them), and whatever they ask that would change it, undo it, replace it or save over its file is refused"
 msgstr "Wył.: agenci mogą jedynie odczytywać projekt — sprawdzać go, czytać zestawienia, renderować widoki i eksportować je do nowych plików (w tym arkusze do PDF); wszelkie polecenia zmiany, cofania, zastępowania lub zapisywania w tym samym pliku są odrzucane"
 
@@ -24747,7 +24751,7 @@ msgstr "Wyłączone, goście tylko patrzą: widzą projekt i innych, niczego nie
 msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
 msgstr "Wył.: punkt bez obiektu do przyciągnięcia dokładnie podąża za kursorem. Wł.: jest zaokrąglany w dół do najbliższego kroku."
 
-#: crates/ui-egui/src/settings.rs:1383
+#: crates/ui-egui/src/settings.rs:1392
 #: crates/ui-rune/src/ui/control.rs:43
 msgid "Off: no agent can reach this window"
 msgstr "Wył.: żaden agent nie ma dostępu do tego okna"
@@ -24958,7 +24962,7 @@ msgstr "Na poziomie poniżej"
 msgid "On the first and last step of each flight"
 msgstr "Na pierwszym i ostatnim stopniu każdego biegu"
 
-#: crates/ui-egui/src/settings.rs:1400
+#: crates/ui-egui/src/settings.rs:1409
 msgid "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or sketch, and changes nothing in the project"
 msgstr ""
 
@@ -25244,7 +25248,7 @@ msgstr ""
 msgid "Open the default 3D view"
 msgstr "Otwórz domyślny widok 3D"
 
-#: crates/ui-egui/src/settings.rs:1046
+#: crates/ui-egui/src/settings.rs:1055
 msgid "Open the last project at startup"
 msgstr "Otwórz ostatni projekt podczas uruchamiania"
 
@@ -25336,7 +25340,7 @@ msgstr "Powierzchnia otworów"
 msgid "Opens"
 msgstr "Otwiera"
 
-#: crates/ui-egui/src/settings.rs:1361
+#: crates/ui-egui/src/settings.rs:1370
 msgid "Opens the control port now and whenever BIMCraft starts: an agent connects with bimcraft-cli mcp --connect. Only this machine can reach it, and only with the token in bridge.json beside your favorites"
 msgstr "Otwiera port sterowania teraz i przy każdym uruchomieniu BIMCraft: agent łączy się za pomocą polecenia bimcraft-cli mcp --connect. Dostęp jest możliwy tylko z tego komputera i tylko przy użyciu tokenu z pliku bridge.json obok ulubionych"
 
@@ -25397,7 +25401,7 @@ msgstr ""
 msgid "Orbit the 3D view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1201
+#: crates/ui-egui/src/settings.rs:1210
 msgid "Orbit with the primary button and"
 msgstr "Obracaj widok głównym przyciskiem myszy i"
 
@@ -26925,7 +26929,7 @@ msgstr "Wskaż linie szkicu (zaznacz kilka prostokątną ramką); przeciągnij k
 msgid "Pick text files or pictures, or drop them here"
 msgstr "Wskaż pliki tekstowe lub obrazy albo upuść je tutaj"
 
-#: crates/ui-egui/src/settings.rs:1060
+#: crates/ui-egui/src/settings.rs:1069
 msgid "Pick the colours assigned in order to the open projects' and families' tabs"
 msgstr ""
 
@@ -27724,8 +27728,8 @@ msgstr "Wstawianie ścian"
 msgid "Placing {}: click where it stands."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1307
-#: crates/ui-egui/src/settings.rs:1308
+#: crates/ui-egui/src/settings.rs:1316
+#: crates/ui-egui/src/settings.rs:1317
 msgid "Plain"
 msgstr "Gładki"
 
@@ -28029,11 +28033,11 @@ msgstr ""
 msgid "Point cloud index"
 msgstr "Indeks chmury punktów"
 
-#: crates/ui-egui/src/settings.rs:1248
+#: crates/ui-egui/src/settings.rs:1257
 msgid "Point cloud index folder"
 msgstr "Folder indeksu chmury punktów"
 
-#: crates/ui-egui/src/settings.rs:1229
+#: crates/ui-egui/src/settings.rs:1238
 msgid "Point cloud memory"
 msgstr "Pamięć chmury punktów"
 
@@ -28107,7 +28111,7 @@ msgstr "Punkty"
 msgid "Points closer than Simplify within to the surface the others make are left out."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1240
+#: crates/ui-egui/src/settings.rs:1249
 msgid "Points drawn in 3D"
 msgstr "Punkty wyświetlane w 3D"
 
@@ -28156,7 +28160,7 @@ msgstr "Porcelana"
 msgid "Porch"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1367
+#: crates/ui-egui/src/settings.rs:1376
 #: crates/ui-rune/src/ui/control.rs:50
 msgid "Port"
 msgstr "Port"
@@ -28441,7 +28445,7 @@ msgstr ""
 msgid "Problems: {}"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1127
+#: crates/ui-egui/src/settings.rs:1136
 msgid "Processor"
 msgstr "Procesor"
 
@@ -29406,7 +29410,7 @@ msgstr "Odzyskaj kopię zapasową…"
 msgid "Recover opens the backup as unsaved work. Discard deletes it. Postpone keeps it for later without replacing it."
 msgstr "Odzyskiwanie otwiera kopię zapasową jako niezapisaną pracę. Odrzuć usuwa ją. Odłóż na później zachowuje ją na później bez zastępowania bieżącego projektu."
 
-#: crates/ui-egui/src/settings.rs:1331
+#: crates/ui-egui/src/settings.rs:1340
 msgid "Recovery copies are kept beside saved projects; untitled projects use the temporary folder."
 msgstr "Kopie odzyskiwania są przechowywane obok zapisanych projektów; projekty bez nazwy korzystają z folderu tymczasowego."
 
@@ -29525,7 +29529,7 @@ msgstr "Ponów {} kroki"
 msgid "Redraw region…"
 msgstr "Przerysuj obszar…"
 
-#: crates/ui-egui/src/settings.rs:1165
+#: crates/ui-egui/src/settings.rs:1174
 msgid "Redraw views in the background"
 msgstr "Przerysuj widoki w tle"
 
@@ -30148,7 +30152,7 @@ msgstr "Renowacja: faza prac wyświetlana w tym widoku — całość, stan istni
 msgid "Rentable"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1047
+#: crates/ui-egui/src/settings.rs:1056
 msgid "Reopen the views that were open"
 msgstr "Otwórz ponownie otwarte widoki"
 
@@ -30328,7 +30332,7 @@ msgstr "Resetuj wszystko"
 msgid "Reset Canvas"
 msgstr "Resetuj obszar roboczy"
 
-#: crates/ui-egui/src/settings.rs:1222
+#: crates/ui-egui/src/settings.rs:1231
 msgid "Reset Colour"
 msgstr "Resetuj kolor"
 
@@ -31782,11 +31786,11 @@ msgstr "Zapisz ustawienie wstępne"
 msgid "Save Report"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1324
+#: crates/ui-egui/src/settings.rs:1333
 msgid "Save a recovery copy every"
 msgstr "Zapisuj kopię odzyskiwania co"
 
-#: crates/ui-egui/src/settings.rs:1346
+#: crates/ui-egui/src/settings.rs:1355
 msgid "Save and Save As write the project zipped: the file is several times smaller. Either kind opens as before, and an uncompressed project stays readable as text."
 msgstr "Polecenia Zapisz i Zapisz jako zapisują projekt w skompresowanym pliku; jest on kilkukrotnie mniejszy. Oba formaty otwierają się tak samo, a nieskompresowany projekt pozostaje czytelny jako tekst."
 
@@ -31891,7 +31895,7 @@ msgstr "Zapisano; zaszyfrowano przy użyciu hasła."
 msgid "Saved, with {} keynotes others synced into the file meanwhile."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1314
+#: crates/ui-egui/src/settings.rs:1323
 msgid "Saving"
 msgstr "Zapisywanie"
 
@@ -32842,7 +32846,7 @@ msgstr "Ramka zaznaczenia: zaznaczone elementy nie są widoczne w widoku {3D} i 
 msgid "Selection Box: {3D} can't be drawn."
 msgstr "Ramka zaznaczenia: nie można wyświetlić widoku {3D}."
 
-#: crates/ui-egui/src/settings.rs:1300
+#: crates/ui-egui/src/settings.rs:1309
 msgid "Selection colour"
 msgstr "Kolor zaznaczenia"
 
@@ -33477,7 +33481,7 @@ msgstr ""
 msgid "Show refused"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1045
+#: crates/ui-egui/src/settings.rs:1054
 msgid "Show shortcut keys in tooltips"
 msgstr "Pokaż skróty klawiszowe w podpowiedziach"
 
@@ -33934,7 +33938,7 @@ msgid "Skipping version {}: only a newer one is offered."
 msgstr "Pomijanie wersji {}: dostępna jest tylko nowsza wersja."
 
 #: crates/ui-egui/src/properties.rs:2299
-#: crates/ui-egui/src/settings.rs:1308
+#: crates/ui-egui/src/settings.rs:1317
 msgid "Sky"
 msgstr "Niebo"
 
@@ -34055,7 +34059,7 @@ msgstr "Najmniejszy panel"
 msgid "Smooth Shading"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1164
+#: crates/ui-egui/src/settings.rs:1173
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Wygładzanie linii (antyaliasing)"
 
@@ -35906,7 +35910,7 @@ msgstr "GÓRA"
 msgid "Tab"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1059
+#: crates/ui-egui/src/settings.rs:1068
 msgid "Tab Colors…"
 msgstr ""
 
@@ -35964,7 +35968,7 @@ msgstr "Tabele"
 
 #: crates/ui-egui/src/archicad.rs:253
 #: crates/ui-egui/src/presets.rs:502
-#: crates/ui-egui/src/settings.rs:1049
+#: crates/ui-egui/src/settings.rs:1058
 msgid "Tabs"
 msgstr ""
 
@@ -36668,7 +36672,7 @@ msgstr ""
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1095
+#: crates/ui-egui/src/settings.rs:1104
 msgid "The 3D view is drawn on the processor: {}"
 msgstr "Widok 3D jest renderowany przez procesor: {}"
 
@@ -38375,6 +38379,10 @@ msgstr ""
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "Szablonu {} już nie ma; usunięto go z listy."
 
+#: crates/ui-egui/src/settings.rs:1041
+msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:504
 msgid "The text goes on in {}"
 msgstr ""
@@ -38983,12 +38991,12 @@ msgstr "Ten kodeks nie zezwala na zabiegi. Zamiast nich zastosuj spocznik na zak
 msgid "This computer is out of memory and is using its disk instead ({} swapped): BIMCraft and other programs will be slow until memory is freed. Close other programs or views you don't need."
 msgstr "W komputerze brakuje pamięci, więc używany jest dysk ({} pamięci wymiany): BIMCraft i inne programy będą działać wolno do czasu zwolnienia pamięci. Zamknij niepotrzebne programy lub widoki."
 
-#: crates/ui-egui/src/settings.rs:1082
+#: crates/ui-egui/src/settings.rs:1091
 #: crates/ui-egui/src/start.rs:567
 msgid "This copy doesn't look for updates."
 msgstr "Ta kopia nie sprawdza dostępności aktualizacji."
 
-#: crates/ui-egui/src/settings.rs:1096
+#: crates/ui-egui/src/settings.rs:1105
 msgid "This copy has no graphics card it can draw the 3D view on"
 msgstr "Ta kopia nie ma karty graficznej, która mogłaby renderować widok 3D"
 
@@ -39185,7 +39193,7 @@ msgstr "Ten skrypt nie ma przycisku na wstążce"
 msgid "This stair meets every rule of the project's building code."
 msgstr "Te schody spełniają wszystkie wymagania przepisów budowlanych projektu."
 
-#: crates/ui-egui/src/settings.rs:1190
+#: crates/ui-egui/src/settings.rs:1199
 msgid "This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."
 msgstr ""
 
@@ -39302,7 +39310,7 @@ msgstr "Ta ściana nie ma rdzenia: jej powierzchnie są powierzchniami wykończe
 msgid "This window hosts no session"
 msgstr "To okno nie prowadzi żadnej sesji"
 
-#: crates/ui-egui/src/settings.rs:1146
+#: crates/ui-egui/src/settings.rs:1155
 msgid "This window is drawn on the processor: {}"
 msgstr "To okno jest renderowane przez procesor: {}"
 
@@ -39480,7 +39488,7 @@ msgstr "Drewniany szkielet ściany"
 msgid "Time"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1053
+#: crates/ui-egui/src/settings.rs:1062
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
 msgstr ""
 
@@ -39895,7 +39903,7 @@ msgstr ""
 msgid "Trace projected edges of sections and elevations placed on sheets"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1172
+#: crates/ui-egui/src/settings.rs:1181
 msgid "Trackpad"
 msgstr ""
 
@@ -40210,7 +40218,7 @@ msgstr "Dwa słupki"
 msgid "Two area types are called {}."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1175
+#: crates/ui-egui/src/settings.rs:1184
 msgid "Two fingers on a trackpad"
 msgstr ""
 
@@ -40684,7 +40692,7 @@ msgstr "Historia cofania"
 msgid "Undo brings it back."
 msgstr "Polecenie Cofnij przywraca element."
 
-#: crates/ui-egui/src/settings.rs:1155
+#: crates/ui-egui/src/settings.rs:1164
 msgid "Undo steps kept"
 msgstr "Liczba zachowywanych kroków cofania"
 
@@ -41436,7 +41444,7 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:64
 #: crates/ui-egui/src/editor/document.rs:816
 #: crates/ui-egui/src/lib.rs:2812
-#: crates/ui-egui/src/settings.rs:1398
+#: crates/ui-egui/src/settings.rs:1407
 #: crates/ui-egui/src/underlay.rs:375
 #: crates/ui-rune/src/discipline/underlayset.rs:137
 #: crates/ui-rune/src/discipline/underlayset.rs:167
@@ -42220,7 +42228,7 @@ msgstr ""
 msgid "What Changed"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1221
+#: crates/ui-egui/src/settings.rs:1230
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Co wyświetla tryb wysokiego kontrastu dla chmur punktów, dostępny na pasku sterowania widokiem, dla skanów widoku"
 
@@ -42261,7 +42269,7 @@ msgstr "Czym są rysowane linie detali: pióro, kolor i wzór linii."
 msgid "What do you work on?"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1141
+#: crates/ui-egui/src/settings.rs:1150
 msgid "What draws the window. Automatic draws on the processor where the machine has no graphics card, which is much faster there than drawing through a software graphics driver. Takes effect when BIMCraft starts again"
 msgstr "Co rysuje okno. Tryb automatyczny używa procesora, gdy komputer nie ma karty graficznej; jest to znacznie szybsze niż rysowanie przez programowy sterownik grafiki. Zmiana zacznie obowiązywać po ponownym uruchomieniu BIMCraft"
 
@@ -42345,7 +42353,7 @@ msgstr ""
 msgid "What the plans on its sheet show"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1232
+#: crates/ui-egui/src/settings.rs:1241
 msgid "What the points read of scans' indexes may take while views draw them. Auto takes a share of the memory that's free"
 msgstr "Ile pamięci mogą zajmować dane punktów z indeksów skanów podczas wyświetlania ich w widokach. Tryb automatyczny wykorzystuje część wolnej pamięci"
 
@@ -42492,7 +42500,7 @@ msgstr "Punkt styczności linii poprowadzonej z ostatniego punktu z łukiem"
 msgid "Where a note, dimension, tag, spot elevation, section or elevation mark, detail group or repeating detail is placed"
 msgstr "Miejsce umieszczenia notatki, wymiaru, etykiety, rzędnej punktu, znacznika przekroju lub elewacji, grupy detali albo powtarzanego detalu"
 
-#: crates/ui-egui/src/settings.rs:1251
+#: crates/ui-egui/src/settings.rs:1260
 msgid "Where a scan's index (every point of it) is kept, and where a project copied without its indexes looks for them"
 msgstr "Miejsce przechowywania indeksu skanu (wszystkich jego punktów) oraz miejsce, w którym projekt skopiowany bez indeksów ich szuka"
 
@@ -42922,7 +42930,7 @@ msgstr "Przewody"
 msgid "Wires welded to each other, in place of a sheet"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1184
+#: crates/ui-egui/src/settings.rs:1193
 msgid "With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."
 msgstr ""
 
@@ -45392,7 +45400,7 @@ msgstr ""
 msgid "{} framed as {}: {} members."
 msgstr "{} w konstrukcji typu {}: {} elementów."
 
-#: crates/ui-egui/src/settings.rs:1103
+#: crates/ui-egui/src/settings.rs:1112
 msgid "{} frames a second"
 msgstr "{} klatek na sekundę"
 
@@ -46781,7 +46789,7 @@ msgid "‹ Back"
 msgstr "‹ Wstecz"
 
 #: crates/ui-egui/src/lib.rs:8329
-#: crates/ui-egui/src/settings.rs:1350
+#: crates/ui-egui/src/settings.rs:1359
 msgid "⚠ A compressed project is much smaller, but saving and opening it take longer."
 msgstr "⚠ Skompresowany projekt zajmuje znacznie mniej miejsca, ale jego zapisywanie i otwieranie trwa dłużej."
 

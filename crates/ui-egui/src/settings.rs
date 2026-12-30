@@ -1036,6 +1036,15 @@ impl BimApp {
             "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
+        let was = self.wall_witnesses.location_lines;
+        ui.checkbox(&mut self.wall_witnesses.location_lines, t("Measure a selected wall from its location line")).on_hover_text(t(
+            "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between \
+             the faces, or where their ends were last put",
+        ));
+        if self.wall_witnesses.location_lines != was {
+            // The wall selected now opens its again.
+            self.canvas.witnesses = Default::default();
+        }
         later(ui, |ui| {
             let (mut scale, mut keys, mut reopen, mut views) = (100.0, true, false, false);
             ui.horizontal(|ui| {
