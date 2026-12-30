@@ -375,12 +375,15 @@ impl Modal {
         let size = ctx.data(|d| d.get_temp::<Vec2>(size_id)).unwrap_or(vec2(width, self.min_height.max(160.0)));
         let main = ctx.input(|i| i.viewport().inner_rect).unwrap_or(ctx.content_rect());
         let pos = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(pos_id, || main.center() - size / 2.0));
+        // See-through with its ground painted round where the desktop shows that (macOS, Wayland), in the Floating layout.
+        let round = crate::own_window::see_through(ctx);
         let builder = crate::own_window::borderless(ViewportBuilder::default())
             .with_title(&self.title)
             .with_position(pos)
             .with_inner_size(size)
             .with_resizable(false)
             .with_minimize_button(false)
+            .with_transparent(round)
             .with_window_level(crate::own_window::level(crate::own_window::app_focused(ctx)));
         let (close, measured) = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let ctx = ui.ctx().clone();
@@ -388,9 +391,11 @@ impl Modal {
             let here = ctx.viewport_id();
             ctx.data_mut(|d| d.insert_temp(Id::unique((ROOM, here)), room));
             let all = ui.max_rect();
-            // The desktop viewport is opaque. One surface also covers any space added for a popup.
+            // The window is opaque and its ground square, or see-through and its ground round. One surface also covers any
+            // space added for a popup.
             let stroke = ctx.global_style().visuals.window_stroke();
-            ui.painter().rect(all, 0.0, pal().surface, stroke, egui::StrokeKind::Inside);
+            let corners = if round { crate::style::WINDOW_RADIUS } else { 0 };
+            ui.painter().rect(all, corners, pal().surface, stroke, egui::StrokeKind::Inside);
             // Every pass of the window draws the dialog: egui runs a pass again when it meets something new (a grid), and
             // that pass is the one shown, so a dialog drawn only in the first came up empty and shrank to its title.
             let (close, dialog) = self.framed(ui, room, &mut content);
@@ -449,8 +454,10 @@ fn holding(window: Rect, dialog: Rect, popups: &[Rect]) -> Vec2 {
 }
 
 /// The dialog's own frame in the surface's colour, as the Studio dialogs are: its sides padded and its bars set to its edges.
+/// Its corners are the layout's: round in Floating, square in Compact, as the cards are.
 pub(crate) fn studio_frame(ctx: &Context) -> Frame {
-    Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(egui::Margin {
+    let corners = if crate::style::compact() { 0 } else { crate::style::WINDOW_RADIUS };
+    Frame::popup(&ctx.global_style()).fill(pal().surface).corner_radius(corners).inner_margin(egui::Margin {
         left: PAD as i8,
         right: PAD as i8,
         top: 0,
