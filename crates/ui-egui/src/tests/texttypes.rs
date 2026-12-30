@@ -42,13 +42,16 @@ fn editing_a_text_type_changes_the_model_at_apply_and_undoes_as_one_step() {
     choose(&mut h, "Text Font", "IBM Plex Sans");
     type_role(&mut h, Role::SpinButton, "Text Size", "3");
     pick(&mut h, Role::CheckBox, "Bold");
+    choose(&mut h, "Background", "Opaque");
     let before = &h.state().session.model.text_types["2.5mm"];
     assert_eq!((before.font.as_str(), before.size, before.bold), ("Arial", 2.5, false), "nothing is applied until Apply");
+    assert_eq!(before.background, bimcraft_core::dims::Background::Transparent);
     let steps = h.state().session.history().len();
     press(&mut h, "Apply");
     assert!(h.state().text_types_dialog.as_ref().is_some_and(|d| d.error().is_none()), "{}", h.state().status.text);
     let after = &h.state().session.model.text_types["2.5mm"];
     assert_eq!((after.font.as_str(), after.size, after.bold), ("IBM Plex Sans", 3.0, true));
+    assert_eq!(after.background, bimcraft_core::dims::Background::Opaque);
     assert_eq!(h.state().session.history().len(), steps + 1, "Apply is one undo step");
     press(&mut h, "OK");
     assert!(h.state().text_types_dialog.is_none());

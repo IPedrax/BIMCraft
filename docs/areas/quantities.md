@@ -2,7 +2,7 @@
 
 What the project's structure comes to: concrete, formwork and steel (`quantities.rs`, `commands/quantities.rs`; tests in
 `quantities_tests.rs`), the steel list and the cut plan (`steel.rs`, `commands/bars.rs`; tests in `steel_tests.rs`; the desktop's dialog is
-`ui-egui/src/steel.rs`), and what its walls, floors, roofs and ceilings are made of (`takeoff.rs`). Cost is planned next and will be written here.
+`ui-egui/src/steel.rs`), and what its walls, floors, roofs, ceilings and clad structural columns and beams are made of (`takeoff.rs`). Cost is planned next and will be written here.
 
 ## Areas of walls, floors, ceilings and roofs
 
@@ -65,7 +65,7 @@ A wall's openings and shafts are taken out first, as always. A framed wall's str
 
 ## Material takeoff
 
-A material takeoff counts not elements but the **layers of their types**: how much OSB, mineral wool, timber and membrane a
+A material takeoff counts not elements but the **layers of their types** — and, for a clad structural column or beam, its **finish layers by phase**, each face its own row (`side`), read in the last phase: how much OSB, mineral wool, timber and membrane a
 building needs (`takeoff.rs`, the `takeoff` and `refresh_takeoff` commands; tests in `takeoff_tests.rs`). It is a schedule
 (`Schedule { of: "takeoff", takeoff: Some(Takeoff { categories, by, waste, level }) }`), so it goes on a sheet with `place`,
 prints with it, and exports as .csv or .xlsx as any schedule does.
@@ -126,7 +126,7 @@ name no host, so the project's steel is the steel list's (`the_quantities_comman
 `a_bar_with_no_host_is_in_its_levels_totals_once`). Its notes say the rules in a sentence and what was left out. `path`
 writes the rows as .csv or .xlsx. `schedule {template: "materials_summary", level?}` makes the same, without the split, as a schedule of the project
 (`a_materials_summary_adds_up_to_the_elements_of_its_level`; a schedule of several categories has no project parameter among its fields, so it
-says to use `quantities` for `by`: `the_materials_summary_says_that_quantities_splits_by_a_parameter`). The IFC writes a beam's, column's, footing's and strip footing's `NetVolume`
+says to use `quantities` for `by`: `the_materials_summary_says_that_quantities_splits_by_a_parameter`). A structural column's or beam's finish layers (`member_composition`, by phase and side) are never part of that concrete: `quantities` lists them apart in `finishes`, face by face in the last phase, a member's `element_json` carries them as `finishes`, and a takeoff counts them under `structuralcolumn`/`beam`. The IFC writes a beam's, column's, footing's and strip footing's `NetVolume`
 from the same function (`ifc::tests::the_ifc_quantities_equal_the_schedule`); the formwork and the rebar weight are not in the file yet.
 `cargo test -p bimcraft-core quantities_cost -- --ignored --nocapture` prints the cost for each member at two sizes of the tower.
 

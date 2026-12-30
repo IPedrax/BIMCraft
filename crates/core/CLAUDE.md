@@ -188,10 +188,13 @@ The core caches what it works out from the model and keeps the whole computation
   `routing/exchange.rs` the model's ports and which are joined, written by `ifc::ports` and read back into a fitting's `joins`
   by `import.rs`; `routing::fitting::described` a fitting's Part, Size, Angle, System and Carrier for schedules (by carrier:
   `pipefitting`…). `commands/routing_display.rs`: `routing_settings`.
+- `family/host_faces.rs` resolves the interior and exterior wall faces for door and window constraints.
 - `column_schedule.rs`: the graphical column schedule: columns by place, their locations by the grid lines, its choices; `sheet/columns.rs` draws it ([schedules](../../docs/areas/schedules.md#graphical-column-schedules)).
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `rooms/unplaced.rs`: rooms not placed yet, added, placed and taken off their plans ([schedules](../../docs/areas/schedules.md#rooms-not-placed-yet)). `rooms/finishes.rs`: how much of each finish a room takes ([schedules](../../docs/areas/schedules.md#room-finish-quantities)). `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `family/suggest.rs` finds parameter and function completions at the caret and filters out circular references.
+- `opening_areas.rs`: the minimum clear cross section of a hosted opening for room daylight checks.
+  `opening_areas/wall_depth.rs` measures depth between the wall faces and `opening_areas/passages.rs` finds connected cutters.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
 - `opening_heights.rs`: how high a door or a window placed in a section or an elevation stands, and the neighbours it lines up with ([the desktop](../../docs/areas/desktop.md#doors-windows-and-components-in-sections-and-elevations)).
@@ -202,6 +205,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `view3d/weave.rs`: what overlaps cut by its materials' priorities, for every view that draws solids
   ([material priorities](../../docs/areas/material-priorities.md)).
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
+- `view3d/refine.rs` chooses finer chord tolerances for visible family components when the 3D camera settles.
 - `schedule/cells.rs`: `schedule_edit`, a schedule's cells written where their values are kept ([schedules](../../docs/areas/schedules.md#typing-in-the-grid)).
 - `photos.rs`: pictures as parameters' values (`image`), the `picture` command, and the column of photos a schedule gets ([schedules](../../docs/areas/schedules.md#photos-in-cells)).
 - `schedule/exchange.rs`: `schedule_export` and `schedule_import`, schedules to a spreadsheet and back by GUID ([schedules](../../docs/areas/schedules.md#to-a-spreadsheet-and-back)). `xlsx/book.rs`: workbooks of several sheets, with looks, drop-downs and locked cells, written and read.
@@ -209,6 +213,13 @@ The core caches what it works out from the model and keeps the whole computation
   linked file's keynotes used here, edited, and synced back into it one by one ([linked keynotes](../../docs/areas/classification.md#a-linked-files-keynotes)).
 - `schedule/check.rs`, `schedule/snapshot.rs`: what a schedule's cells are held to (`schedule_check`), and what changed since a snapshot or from another file (`schedule_snapshot`, `schedule_compare`) ([schedules](../../docs/areas/schedules.md#checks-and-what-changed-since-an-issue)).
 - `schedule/groups.rs`: the headings and totals of a schedule's groups, bands between its rows; `sheet/split.rs`: a schedule's viewport split into blocks and carried on by another ([schedules](../../docs/areas/schedules.md#groups-their-headings-and-totals)).
+- `schedule/belongs.rs`: fields a schedule reads from an element's rooms, host, level and project; `schedule/formula.rs`: text in formulas, over
+  `reckon.rs`; `schedule/late.rs`: fields worked out from the row as shown, and minimum and maximum ([schedules](../../docs/areas/schedules.md#fields-from-elsewhere-text-and-shares)).
+- `schedule/lists.rs`: schedules of views and of materials, whose rows are no built element of their own ([schedules](../../docs/areas/schedules.md#lists-of-views-symbols-and-materials)).
+- `schedule/scope.rs`, `schedule/embed.rs`: a schedule of a phase, of design options, of linked models too; and one within another ([schedules](../../docs/areas/schedules.md#a-phase-design-options-links-and-a-schedule-within-another)).
+- `schedule/overrides.rs`, `schedule/titles.rs`, `schedule/styles.rs`: the styles of single rows, columns and cells, lines under the title, and the styles schedules follow ([schedules](../../docs/areas/schedules.md#styles-of-rows-columns-and-cells)).
+- `schedule/layout.rs`, `sheet/aside.rs`: a schedule's headings down a side of it ([schedules](../../docs/areas/schedules.md#headings-down-a-side)).
+- `sheet/placing.rs`: a schedule shown another way on one sheet, and where its columns stand there ([schedules](../../docs/areas/schedules.md#shown-another-way-on-one-sheet)).
 - `schedule/matching.rs`: how a schedule's filters join: all, any, and groups that join the other way.
 - `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
   rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads

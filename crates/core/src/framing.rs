@@ -614,8 +614,11 @@ pub(crate) fn framed_layer(layers: &[crate::model::Layer]) -> Option<usize> {
 /// The structure layer wall `w`'s members stand in ([`framed_layer`]): its index and where it lies across the wall,
 /// `[interior side, exterior side]` to the left of its location line.
 pub(crate) fn structure(m: &Model, w: &Wall) -> Option<(usize, [f64; 2])> {
-    let t = m.types.wall.get(&w.type_name)?;
-    let k = framed_layer(&t.layers)?;
+    m.types.wall.get(&w.type_name)?;
+    // The composition in force in the last phase: a finish added before the structure
+    // shifts its index, and the members stand in the structure as it then lies, thickened
+    // or not.
+    let k = framed_layer(&m.wall_layers_at(w, None))?;
     let b = walls::boundaries(m, w);
     Some((k, [*b.get(k + 1)?, *b.get(k)?]))
 }

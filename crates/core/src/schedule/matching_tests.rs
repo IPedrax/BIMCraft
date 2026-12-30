@@ -8,7 +8,9 @@ use crate::engine::Session;
 
 /// Filters each named by a letter, with the group it is in.
 fn filters(of: &[(&str, u8)]) -> Vec<Filter> {
-    of.iter().map(|(n, group)| Filter { field: (*n).into(), op: Op::HasValue, value: Value::Null, group: *group }).collect()
+    of.iter()
+        .map(|(n, group)| Filter { field: (*n).into(), op: Op::HasValue, value: Value::Null, group: *group, ..Filter::default() })
+        .collect()
 }
 
 /// Whether a row that matches the filters in `held` is kept.

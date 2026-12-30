@@ -220,7 +220,7 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
         let (lo, hi) = m.column_span(e);
         // Match the slab's sums, including cancellation and overflow in its rise.
         let top = lo + (hi - lo);
-        return padded(m.column_outline(e).into_iter().flat_map(|p| [[p.0, p.1, lo], [p.0, p.1, top]]));
+        return padded(m.column_max_finished_outline(e).into_iter().flat_map(|p| [[p.0, p.1, lo], [p.0, p.1, top]]));
     }
     if let Some(r) = e.run() {
         if let Some(b) = crate::site::curb::Swept::of(m, e) {
@@ -231,8 +231,10 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
         if g.width <= 0.0 || g.depth <= 0.0 {
             return Bounds::Unknown;
         }
-        // Its insulation's shell is round it.
-        let shell = 2.0 * insulation(m, e);
+        // Its insulation's shell is round it, and a beam's finish at its thickest: the box
+        // grows by twice the thickest side, which covers the asymmetry.
+        let finish = crate::model::MemberSide::BEAM.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+        let shell = 2.0 * insulation(m, e) + 2.0 * finish;
         let g = crate::runs::Geom { width: g.width + shell, depth: g.depth + shell, ..g };
         if let Some(path) = crate::irrigation::follow::path(m, id, e) {
             // Mitred at a fold, it reaches past its radius there: by no more than its radius again.
@@ -345,6 +347,7 @@ mod tests {
                             attach_base: None,
                             params: Default::default(),
                             room_bounding: true,
+                            compositions: Vec::new(),
                         }),
                     );
                     encloses_solids(&m, id);
@@ -391,6 +394,7 @@ mod tests {
                                 join: true,
                                 system: String::new(),
                                 params: Default::default(),
+                                compositions: Vec::new(),
                             }),
                         );
                         encloses_solids(&m, id);

@@ -420,3 +420,148 @@ fn a_dimension_from_an_end_face_to_the_other_end_resizes_it() {
     let v = values(&s, d)[0];
     assert!((v - 3500.0).abs() < 0.02, "{v}");
 }
+
+/// Which segments of dimension `id` are locked, and the word each of its segments has of its own.
+fn own(s: &Session, id: Id) -> (Vec<usize>, Vec<(usize, String)>) {
+    let d = dim_of(s, id);
+    (d.locked.iter().map(|l| l.segment).collect(), d.texts.iter().map(|t| (t.segment, t.replace.clone())).collect())
+}
+
+/// Five walls and a string across them, the 1200 between the second and the third locked and lettered.
+fn five(s: &mut Session) -> (Vec<Id>, Id) {
+    let (w, d) = chain(s, &[0.0, 3000.0, 4200.0, 9000.0, 14000.0]);
+    run(s, "dimension_constraint", json!({"id": d, "locked": [1]}));
+    run(s, "dimension_text", json!({"id": d, "segment": 1, "replace": "CLEAR"}));
+    (w, d)
+}
+
+fn starts(s: &Session, w: &[Id]) -> Vec<f64> {
+    w.iter().map(|&w| wall_start(s, w)).collect()
+}
+
+fn on(segment: usize) -> (Vec<usize>, Vec<(usize, String)>) {
+    (vec![segment], vec![(segment, "CLEAR".into())])
+}
+
+#[test]
+fn a_door_deleted_leaves_the_locked_length_between_the_others_and_the_house_as_wide() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "closed": true}));
+    let east = w["ids"][1].as_u64().unwrap_or_default();
+    let left = run(&mut s, "door", json!({"at": [1000, 0]}))["id"].as_u64().unwrap_or_default();
+    run(&mut s, "door", json!({"at": [4000, 0]}));
+    let d = dimension(&mut s, json!([[0, 2000], [1000, 0], [4000, 0], [6000, 2000]]), json!([3000, -1000]));
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": [1]}));
+    run(&mut s, "delete", json!({"ids": [left]}));
+    assert_eq!(wall_start(&s, east), 6000.0, "no wall moved");
+    assert_eq!((values(&s, d), own(&s, d).0), (vec![4000.0, 2000.0], vec![]), "the lock went with the door it was to");
+}
+
+#[test]
+fn a_wall_deleted_before_a_locked_segment_leaves_its_lock_and_its_text_on_it() {
+    for command in ["delete", "cut_to_clipboard"] {
+        let mut s = Session::new();
+        let (w, d) = five(&mut s);
+        let r = run(&mut s, command, json!({"ids": [w[0]]}));
+        assert!(r["warning"].is_null() && r["dimensions_lost"].is_null(), "nothing of it went: {r}");
+        assert_eq!(starts(&s, &w[1..]), [3000.0, 4200.0, 9000.0, 14000.0], "{command}: nothing moved");
+        assert_eq!(own(&s, d), on(0), "{command}");
+        // It still holds the two it was put between.
+        run(&mut s, "move", json!({"ids": [w[1]], "by": [100, 0]}));
+        assert_eq!(starts(&s, &w[1..]), [3100.0, 4300.0, 9000.0, 14000.0]);
+        run(&mut s, "undo", json!({}));
+        run(&mut s, "undo", json!({}));
+        assert_eq!(own(&s, d), on(1), "{command} undone");
+        // One of its own two deleted, both go.
+        let r = run(&mut s, command, json!({"ids": [w[2]]}));
+        assert_eq!((starts(&s, &[w[1], w[3]]), own(&s, d)), (vec![3000.0, 9000.0], (vec![], vec![])));
+        // And the reply says it, the dimension maybe being in a view nobody looks at.
+        let says = r["warning"].as_str().unwrap_or_default();
+        assert!(says.contains(&format!("dimension {d}")) && says.contains("lost a lock") && says.contains("typed text"), "{command}: {r}");
+        // The window's note goes to it by this.
+        assert_eq!(r["dimensions_lost"], json!([{"id": d, "view": 100000, "on": [w[0], w[1], w[3], w[4]], "deleted": false}]), "{command}");
+    }
+}
+
+#[test]
+fn a_wall_moved_past_a_locked_segment_leaves_its_lock_and_its_text_on_it() {
+    let mut s = Session::new();
+    let (w, d) = five(&mut s);
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [6000, 0]}));
+    assert_eq!((starts(&s, &w), own(&s, d)), (vec![6000.0, 3000.0, 4200.0, 9000.0, 14000.0], on(0)));
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [-6000, 0]}));
+    assert_eq!((starts(&s, &w), own(&s, d)), (vec![0.0, 3000.0, 4200.0, 9000.0, 14000.0], on(1)));
+    // Between the locked two there is no segment left to lock: refused, saying so, and nothing moves.
+    let e = err(&mut s, "move", json!({"ids": [w[0]], "by": [3500, 0]}));
+    assert!(e.contains("between") && e.contains("1200"), "{e}");
+    assert_eq!((starts(&s, &w), own(&s, d)), (vec![0.0, 3000.0, 4200.0, 9000.0, 14000.0], on(1)));
+    // Unlocked, it goes there, and the word goes with the number that isn't there any more.
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": []}));
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [3500, 0]}));
+    assert_eq!(own(&s, d), (vec![], vec![]));
+}
+
+#[test]
+fn a_lock_that_would_carry_a_wall_past_another_is_refused_and_moves_neither() {
+    let mut s = Session::new();
+    let (w, d) = chain(&mut s, &[0.0, 1000.0, 1500.0]);
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+    let e = err(&mut s, "move", json!({"ids": [w[0]], "by": [700, 0]}));
+    assert!(e.contains("between"), "{e}");
+    assert_eq!(starts(&s, &w), [0.0, 1000.0, 1500.0]);
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [300, 0]}));
+    assert_eq!(starts(&s, &w), [300.0, 1300.0, 1500.0]);
+}
+
+#[test]
+fn a_reference_added_before_a_locked_segment_leaves_its_lock_and_its_text_on_it() {
+    let mut s = Session::new();
+    let (w, d) = five(&mut s);
+    let new = wall(&mut s, json!([[1000, 0], [1000, 4000]]));
+    let mut refs = json!(dim_of(&s, d).refs);
+    let more = json!({"id": s.model.guid(new), "face": "centre"});
+    refs.as_array_mut().unwrap_or_else(|| panic!("a list")).push(more);
+    run(&mut s, "modify", json!({"id": d, "refs": refs}));
+    assert_eq!((starts(&s, &w), own(&s, d)), (vec![0.0, 3000.0, 4200.0, 9000.0, 14000.0], on(2)));
+}
+
+#[test]
+fn a_string_mirrored_or_turned_about_with_its_walls_keeps_its_lock_and_its_text() {
+    for (command, p) in [("mirror", json!({"axis": [[20000, 0], [20000, 1000]]})), ("rotate", json!({"about": [20000, 0], "angle": 180}))] {
+        for copy in [false, true] {
+            let mut s = Session::new();
+            let (w, d) = five(&mut s);
+            let mut p = p.clone();
+            p["ids"] = json!(w.iter().chain([&d]).collect::<Vec<_>>());
+            p["copy"] = json!(copy);
+            let out = run(&mut s, command, p);
+            let made = if copy { out["ids"].as_array().and_then(|a| a.last()).and_then(Value::as_u64).unwrap_or_default() } else { d };
+            assert_eq!(values(&s, made), [5000.0, 4800.0, 1200.0, 3000.0], "{command}, copy: {copy}");
+            // A copy's locks are the original's alone, or its own on the same segment; its words are on it.
+            let (locks, words) = own(&s, made);
+            assert_eq!(words, on(2).1, "{command}, copy: {copy}");
+            assert!(locks == [2] || copy && locks.is_empty(), "{command}, copy: {copy}: {locks:?}");
+            assert_eq!(own(&s, d), if copy { on(1) } else { on(2) }, "{command}, copy: {copy}");
+        }
+    }
+}
+
+#[test]
+fn an_equal_string_left_with_one_segment_is_no_longer_kept_equal() {
+    let mut s = Session::new();
+    let (w, d) = chain(&mut s, &[0.0, 3000.0, 6000.0]);
+    run(&mut s, "dimension_constraint", json!({"id": d, "equal": true}));
+    run(&mut s, "delete", json!({"ids": [w[0]]}));
+    assert_eq!((values(&s, d), dim_of(&s, d).equal), (vec![3000.0], false));
+}
+
+#[test]
+fn an_ordinates_words_stay_on_their_own_witness_lines() {
+    let mut s = Session::new();
+    let (w, d) = chain(&mut s, &[0.0, 3000.0, 4200.0, 9000.0]);
+    let name = dim_of(&s, d).type_name;
+    run(&mut s, "dimension_type", json!({"name": name, "string": "ordinate"}));
+    run(&mut s, "dimension_text", json!({"id": d, "segment": 3, "replace": "END"}));
+    run(&mut s, "delete", json!({"ids": [w[1]]}));
+    assert_eq!(own(&s, d).1, [(2, "END".to_string())]);
+}

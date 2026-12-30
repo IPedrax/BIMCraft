@@ -34,12 +34,16 @@ pub(crate) struct Plan {
 /// A level's rooms, in order of id.
 type Placed<'a> = Rc<Vec<(Id, &'a Room)>>;
 
+/// A level's room plan, by level, how rooms are measured, and the phase whose wall
+/// compositions bound them (none: the last phase).
+type Plans = RefCell<HashMap<(Guid, RoomArea, WallArea, Option<String>), Arc<Plan>>>;
+
 /// The boundaries of a model's rooms, each level's found once for the model.
 pub struct Rooms<'a> {
     m: &'a Model,
     index: OnceCell<Index>,
     /// The plans this look asked for, shared with the model's derived answers.
-    plans: RefCell<HashMap<(Guid, RoomArea, WallArea), Arc<Plan>>>,
+    plans: Plans,
     /// Each level's rooms, in order of id.
     placed: RefCell<HashMap<Guid, Placed<'a>>>,
     /// Each room's boundary at its walls' centre lines, found once: what [`Rooms::room_at`] asks of many points.
@@ -85,17 +89,23 @@ impl<'a> Rooms<'a> {
     }
 
     fn plan(&self, level: Guid, at: RoomArea) -> Arc<Plan> {
-        let key = (level, at, self.m.room_area_default);
+        self.plan_in_phase(level, at, None)
+    }
+
+    /// [`Rooms::plan`], the walls as the compositions in force in `phase` have them
+    /// (`None`: the last phase).
+    fn plan_in_phase(&self, level: Guid, at: RoomArea, phase: Option<&str>) -> Arc<Plan> {
+        let key = (level, at, self.m.room_area_default, phase.map(str::to_string));
         if let Some(plan) = self.plans.borrow().get(&key) {
             return Arc::clone(plan);
         }
-        let made = self.m.derived.room_plan(&self.m.elements, key, || self.find_plan(level, at));
+        let made = self.m.derived.room_plan(&self.m.elements, key.clone(), || self.find_plan(level, at, phase));
         self.plans.borrow_mut().insert(key, Arc::clone(&made));
         made
     }
 
-    /// The plan itself: the walls' joins and the loops their lines make, found for `level` at `at`.
-    fn find_plan(&self, level: Guid, at: RoomArea) -> Plan {
+    /// The plan itself: the walls' joins and the loops their lines make, found for `level` at `at` in `phase`.
+    fn find_plan(&self, level: Guid, at: RoomArea, phase: Option<&str>) -> Plan {
         // The walls' joins through the model's lookup when it is made (its tiles and heights), else an index of every wall.
         let m = self.m;
         let index = match m.derived.made(&m.elements) {
@@ -106,7 +116,7 @@ impl<'a> Rooms<'a> {
         // a wall, not a room, and its faces close the rooms around it.
         let walls: Vec<(Id, Vec<P2>)> = match at {
             RoomArea::Centre => Vec::new(),
-            RoomArea::Finish | RoomArea::Wall => m.room_rings_in(level, at, index),
+            RoomArea::Finish | RoomArea::Wall => m.room_rings_in_phase(level, at, index, phase),
         };
         let lines = match at {
             RoomArea::Finish => {
@@ -119,7 +129,7 @@ impl<'a> Rooms<'a> {
             }
             // A centre line for a wall measured there, a finish face for one measured at its finish; the columns' faces
             // and the separators are among them.
-            RoomArea::Centre | RoomArea::Wall => m.room_lines_in(level, at, index),
+            RoomArea::Centre | RoomArea::Wall => m.room_lines_in_phase(level, at, index, phase),
         };
         let walls = walls.into_iter().map(|(id, ring)| {
             let b = geom::ring_box(&ring, 1.0);
@@ -135,7 +145,12 @@ impl<'a> Rooms<'a> {
 
     /// What room `r` covers in plan ([`Model::room_outline`]), for asking of many rooms.
     pub fn outline(&self, r: &Room) -> (Vec<P2>, bool) {
-        match self.region(r) {
+        self.outline_in_phase(r, None)
+    }
+
+    /// [`Rooms::outline`] in `phase` (`None`: the last phase).
+    pub fn outline_in_phase(&self, r: &Room, phase: Option<&str>) -> (Vec<P2>, bool) {
+        match self.region_in_phase(r, phase) {
             Some(g) => (g.outer, true),
             None => (crate::model::unbounded_square(r.point), false),
         }
@@ -146,13 +161,25 @@ impl<'a> Rooms<'a> {
         self.bound(r, at).ok()
     }
 
+    /// Room `r`'s boundary where the project measures rooms, in `phase` (`None`: the
+    /// last phase): measured to the finished faces then.
+    pub fn region_in_phase(&self, r: &Room, phase: Option<&str>) -> Option<Region> {
+        self.bound_in_phase(r, self.m.room_area, phase).ok()
+    }
+
     /// Room `r`'s boundary measured at `at`, or why it has none ([`Model::room_bound`]): a frozen room's, the one it keeps;
     /// else the loop round its point, unless its point is in a wall or a room placed before it has the space.
     pub fn bound(&self, r: &Room, at: RoomArea) -> Result<Region, Unbound> {
+        self.bound_in_phase(r, at, None)
+    }
+
+    /// [`Rooms::bound`] in `phase` (`None`: the last phase). A frozen room keeps the
+    /// boundary it froze, in every phase.
+    pub fn bound_in_phase(&self, r: &Room, at: RoomArea, phase: Option<&str>) -> Result<Region, Unbound> {
         if let Some(k) = &r.kept {
             return k.at(at).cloned().ok_or(Unbound::NotEnclosed);
         }
-        let plan = self.plan(r.level, at);
+        let plan = self.plan_in_phase(r.level, at, phase);
         if plan.walls.iter().any(|(_, ring, b)| in_box(b, r.point) && geom::contains(ring, r.point)) {
             return Err(Unbound::NotEnclosed);
         }
@@ -235,7 +262,12 @@ impl<'a> Rooms<'a> {
     /// The loop of `level`'s room-bounding lines, measured at `at`, around `point`, less its islands, whether or not the point
     /// lies in a wall: what a plan's room label measures.
     pub fn loop_at(&self, level: Guid, at: RoomArea, point: P2) -> Option<Region> {
-        self.plan(level, at).faces.region_in(point, TOL)
+        self.loop_at_in_phase(level, at, point, None)
+    }
+
+    /// [`Rooms::loop_at`] in `phase` (`None`: the last phase).
+    pub fn loop_at_in_phase(&self, level: Guid, at: RoomArea, point: P2, phase: Option<&str>) -> Option<Region> {
+        self.plan_in_phase(level, at, phase).faces.region_in(point, TOL)
     }
 
     /// The room-bounding wall whose body room `r`'s point lies in, measured at `at` (only the finish faces close a wall's
@@ -562,6 +594,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
         }),
     }
 }
@@ -580,6 +613,11 @@ fn followed(m: &Model, old: &Element, r: &Room, ty: &str, offset: f64, region: O
         }
         Element::Ceiling(c) => {
             let mut new = Ceiling { type_name: ty.into(), level: r.level, offset, ..c.clone() };
+            // A snapshot was made for the type it was made under: the room changing the type
+            // clears it, or the room's own finish would no longer be the room's to say.
+            if new.type_name != c.type_name {
+                new.compositions.clear();
+            }
             if let Some((outer, holes)) = region.filter(|(outer, holes)| *outer != c.boundary || *holes != c.openings) {
                 (new.boundary, new.openings, new.sketch) = (outer.clone(), holes.clone(), Vec::new());
             }

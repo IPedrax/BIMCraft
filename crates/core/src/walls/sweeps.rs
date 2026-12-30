@@ -15,7 +15,7 @@ pub(crate) mod quantity;
 pub mod reveals;
 mod voids;
 
-pub(super) use path::{Run, run};
+pub(super) use path::{Run, run, run_in_phase};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 pub(super) use voids::Cuts;
@@ -26,6 +26,39 @@ use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Element, Model, TOL, Wall};
 use crate::view3d::P3;
+
+impl Cuts {
+    /// [`Cuts::of`] in `phase` (`None`: the last phase): the holes are the openings' in that phase
+    /// ([`super::hole_in_phase`]) and their families' voids are cut for the wall's thickness there.
+    pub(in crate::walls) fn of_in_phase(m: &Model, id: Id, w: &Wall, index: Option<&Index>, phase: Option<&str>) -> Self {
+        let axis = super::Axis::of(w);
+        let mut voids = Vec::new();
+        let mut holes = Vec::new();
+        for e in super::openings_of(m, id, index) {
+            let (Element::Door(o) | Element::Window(o)) = e else { continue };
+            let Some(hole) = super::hole_in_phase(m, w, e, o, phase) else { continue };
+            let own = m.opening_voids_in_phase(e, phase);
+            let voided = (!own.is_empty()).then(|| {
+                let s = (hole.s0 + hole.s1) / 2.0;
+                let (mid, u) = (axis.at(s, 0.0), axis.tangent(s));
+                own.iter()
+                    .filter(|v| {
+                        let along = |q: &P3| (P2(q[0], q[1]) - mid).dot(u);
+                        v.iter().flatten().any(|q| along(q) < 0.0) && v.iter().flatten().any(|q| along(q) > 0.0)
+                    })
+                    .flatten()
+                    .flatten()
+                    .map(|q| q[2])
+                    .fold(None, |lo: Option<f64>, z| Some(lo.map_or(z, |lo| lo.min(z))))
+                    .unwrap_or(hole.bottom)
+            });
+            holes.push(voids::Opened { hole, door: matches!(e, Element::Door(_)), voided });
+            voids.extend(own);
+        }
+        voids.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
+        Cuts { holes, voids, doors_to_floor: true }
+    }
+}
 
 /// How many sweeps one wall holds.
 pub const MAX_SWEEPS: usize = 32;
@@ -411,7 +444,17 @@ pub(crate) fn across(before: P2, after: P2) -> P2 {
 
 /// The run of the same sweep on another wall joined to wall `id` that meets this one's run end to end at `at`: the way it
 /// runs, if one does. `ends_here` looks for one whose run ends at `at` (it comes before), else one that starts there.
-pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_here: bool, index: Option<&Index>) -> Option<P2> {
+#[allow(clippy::too_many_arguments)]
+pub(super) fn meeting(
+    m: &Model,
+    id: Id,
+    s: &WallSweep,
+    z: f64,
+    at: P2,
+    ends_here: bool,
+    index: Option<&Index>,
+    phase: Option<&str>,
+) -> Option<P2> {
     let mut others = Vec::new();
     for at_end in [false, true] {
         others.extend(super::joined(m, id, at_end).0);
@@ -425,7 +468,7 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
         }
         // Only a sweep that's built: one its wall, lowered, no longer reaches leaves this end free.
         for os in ow.sweeps.iter().filter(|os| os.same(s) && (m.base_z(ow) + os.height - z).abs() <= TOL && on_wall(m, ow, os)) {
-            let Some(path) = run(m, o, ow, os, index) else { continue };
+            let Some(path) = run_in_phase(m, o, ow, os, index, phase) else { continue };
             let length = path.length();
             let station = if ends_here { length } else { 0.0 };
             let end = path.at(station);
@@ -438,7 +481,7 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
                 continue;
             }
             let Some((_, _, bottom, top)) = extents(m, os) else { continue };
-            let parts = pieces(m, ow, path, (z, (z + bottom, z + top)), &Cuts::of(m, o, ow, index));
+            let parts = pieces(m, ow, path, (z, (z + bottom, z + top)), &Cuts::of_in_phase(m, o, ow, index, phase));
             let reaches =
                 if ends_here { parts.last().is_some_and(|p| p.1 >= length - TOL) } else { parts.first().is_some_and(|p| p.0 <= TOL) };
             if reaches {
@@ -497,26 +540,42 @@ pub(crate) fn meshes(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Vec<[P3; 
 }
 
 /// Wall `id`'s sweeps worked out ([`Built`]): those that can't be built left out.
+#[cfg(test)]
 pub(crate) fn built(m: &Model, id: Id, index: Option<&Index>) -> Vec<Built> {
-    built_each(m, id, index).into_iter().flat_map(|(_, b)| b).collect()
+    built_in_phase(m, id, index, None)
+}
+
+/// [`built`], along the faces of the composition in force in `phase` (`None`: the last phase).
+pub(crate) fn built_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Built> {
+    built_each_in_phase(m, id, index, phase).into_iter().flat_map(|(_, b)| b).collect()
 }
 
 /// Wall `id`'s sweeps worked out, each by its index in the wall's `sweeps` with its pieces: what IFC writes a product of
 /// each. Those that can't be built are left out, and those past [`MAX_SWEEP_TRIANGLES`] together, as [`built`] leaves them.
 pub(crate) fn built_each(m: &Model, id: Id, index: Option<&Index>) -> Vec<(usize, Vec<Built>)> {
-    built_as(m, id, index, true)
+    built_as_in_phase(m, id, index, true, None)
+}
+
+/// [`built_each`] in `phase` (`None`: the last phase).
+pub(crate) fn built_each_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<(usize, Vec<Built>)> {
+    built_as_in_phase(m, id, index, true, phase)
 }
 
 /// [`built_each`], a door's hole counting down to its floor or not (`doors_to_floor`).
 fn built_as(m: &Model, id: Id, index: Option<&Index>, doors_to_floor: bool) -> Vec<(usize, Vec<Built>)> {
+    built_as_in_phase(m, id, index, doors_to_floor, None)
+}
+
+/// [`built_as`] in `phase` (`None`: the last phase): the sweeps along that phase's faces, cut by its holes.
+fn built_as_in_phase(m: &Model, id: Id, index: Option<&Index>, doors_to_floor: bool, phase: Option<&str>) -> Vec<(usize, Vec<Built>)> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if w.sweeps.is_empty() || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
         return Vec::new();
     }
-    let cuts = Cuts { doors_to_floor, ..Cuts::of(m, id, w, index) };
+    let cuts = Cuts { doors_to_floor, ..Cuts::of_in_phase(m, id, w, index, phase) };
     let mut total = 0;
     let mut out = Vec::new();
-    for (i, b) in w.sweeps.iter().enumerate().filter_map(|(i, s)| Some((i, mesh(m, id, w, s, &cuts, index).ok()?))) {
+    for (i, b) in w.sweeps.iter().enumerate().filter_map(|(i, s)| Some((i, mesh(m, id, w, s, &cuts, index, phase).ok()?))) {
         total += b.iter().map(|x| x.tris.len()).sum::<usize>();
         if total > MAX_SWEEP_TRIANGLES {
             break;
@@ -551,7 +610,7 @@ pub(crate) fn triangles(m: &Model, id: Id) -> usize {
     let cuts = Cuts::of(m, id, w, None);
     let mut count = 0;
     for s in &w.sweeps {
-        match mesh(m, id, w, s, &cuts, None) {
+        match mesh(m, id, w, s, &cuts, None, None) {
             Ok(pieces) => count += pieces.iter().map(|b| b.tris.len()).sum::<usize>(),
             Err(e) if e.contains("triangles") => return MAX_SWEEP_TRIANGLES + 1,
             Err(_) => continue,
@@ -570,7 +629,7 @@ pub fn preview(m: &Model, id: Id, s: &WallSweep) -> Vec<[P3; 3]> {
     if w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
         return Vec::new();
     }
-    mesh(m, id, w, s, &Cuts::of(m, id, w, None), None).map(|b| b.into_iter().flat_map(|b| b.tris).collect()).unwrap_or_default()
+    mesh(m, id, w, s, &Cuts::of(m, id, w, None), None, None).map(|b| b.into_iter().flat_map(|b| b.tris).collect()).unwrap_or_default()
 }
 
 /// The face of an upright wall that a ray from `a` through `b` meets first (at or past `a`), as an elevation or a
@@ -667,9 +726,9 @@ fn profile(m: &Model, s: &WallSweep) -> Result<Vec<Region>, String> {
 }
 
 /// Carry a profile along the finish face between openings and cut its ends at joins or returns.
-fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, cuts: &Cuts, index: Option<&Index>) -> Result<Vec<Built>, String> {
+fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, cuts: &Cuts, index: Option<&Index>, phase: Option<&str>) -> Result<Vec<Built>, String> {
     let regions: Arc<[Region]> = profile(m, s)?.into();
-    let path = run(m, id, w, s, index).ok_or("no face line")?;
+    let path = run_in_phase(m, id, w, s, index, phase).ok_or("no face line")?;
     if s.vertical {
         return vertical(m, w, s, &regions, path, cuts);
     }
@@ -685,8 +744,8 @@ fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, cuts: &Cuts, index: Option<&
     let corners = regions.iter().flat_map(|r| r.outer.iter());
     let (lo, hi, bottom, top) =
         corners.fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |(lo, hi, b, t), q| (lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)));
-    let before = meeting(m, id, s, z, a, true, index);
-    let after = meeting(m, id, s, z, b, false, index);
+    let before = meeting(m, id, s, z, a, true, index, phase);
+    let after = meeting(m, id, s, z, b, false, index, phase);
     let (da, db) = (path.tangent(0.0), path.tangent(length));
     let (xa, xb) = (across(before.unwrap_or(da), da), across(db, after.unwrap_or(db)));
     // Which of the wall's ends the run's start and end are: an exterior sweep runs from the wall's end to its start.

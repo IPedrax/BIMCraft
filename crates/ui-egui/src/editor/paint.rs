@@ -50,6 +50,9 @@ impl FamilyEditor {
         };
         let material = if remove { None } else { Some(material.ok_or_else(|| t("there's no face to paint there").to_string())?) };
         let mut family = self.family()?;
+        if family.nested_cut_face(&key) {
+            return Err(t("there's no face to paint there").to_string());
+        }
         family.paint_face(form, Some(key), material)?;
         let made = family.forms.get(form).map(|f| f.paint.clone()).unwrap_or_default();
         self.forms[form].original.paint = made;
