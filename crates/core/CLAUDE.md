@@ -76,6 +76,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`); tags of a layer or a face, saying its material (`tag_parts.rs`); keynotes: their tags, what holds a number and what follows the list (`classification/keynotes/tags.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
+| Parts of walls, floors, roofs, ceilings and components, layer by layer: their solids, quantities and conflicts | [parts](../../docs/areas/parts.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
 | Beams, columns, footings, pipes, conduits, fixtures | [structure and MEP](../../docs/areas/structure-and-mep.md), [disciplines](../../docs/disciplines.md) |

@@ -417,6 +417,10 @@ msgstr "Перехід кабельної труби"
 msgid "Conduit Tee"
 msgstr "Трійник кабельної труби"
 
+#: crates/core/src/schedule.rs:2197
+msgid "Conflict"
+msgstr "Конфлікт"
+
 #: crates/core/src/panel_schedule.rs:380
 #: crates/core/src/panel_schedule.rs:391
 msgid "Connected Load (VA)"
@@ -743,6 +747,10 @@ msgstr "Розрахункове навантаження (ВА)"
 msgid "Excavation"
 msgstr "Розробка грунту"
 
+#: crates/core/src/schedule.rs:2196
+msgid "Excluded"
+msgstr "Виключено"
+
 #: crates/core/src/phasing.rs:119
 #: crates/core/src/phasing.rs:126
 msgid "Existing"
@@ -1063,6 +1071,10 @@ msgstr "Горизонтальна"
 msgid "Host"
 msgstr "Основа"
 
+#: crates/core/src/schedule.rs:2186
+msgid "Host Category"
+msgstr "Категорія основи"
+
 #: crates/core/src/schedule.rs:1631
 msgid "Host Mark"
 msgstr "Марка основи"
@@ -1166,6 +1178,10 @@ msgstr "Кухонна мийка"
 #: crates/core/src/schedule.rs:2020
 msgid "Landings"
 msgstr "Сходові майданчики"
+
+#: crates/core/src/schedule.rs:2189
+msgid "Layer"
+msgstr "Шар"
 
 #: crates/core/src/family.rs:5737
 msgid "Leaf Material"
@@ -1399,9 +1415,17 @@ msgstr "Назва"
 msgid "Native Regions"
 msgstr "Природні регіони"
 
+#: crates/core/src/schedule.rs:2193
+msgid "Net Area"
+msgstr "Чиста площа"
+
 #: crates/core/src/schedule.rs:1201
 msgid "Net Cut/Fill"
 msgstr "Баланс виїмки й насипу"
+
+#: crates/core/src/schedule.rs:2194
+msgid "Net Volume"
+msgstr "Чистий обʼєм"
 
 #: crates/core/src/tag_types.rs:190
 msgid "Never"

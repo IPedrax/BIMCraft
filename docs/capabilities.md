@@ -60,6 +60,13 @@ How do I make floors, ceilings and shafts from a boundary or a sketch, and chang
 - Commands: `floor`, `floor_composition`, `ceiling`, `ceiling_composition`, `sketch`, `shaft`, `close_shaft`, `edit_boundary`, `room_finish`
 - Docs: `docs/areas/levels-walls-roofs.md`
 
+## parts
+
+How do I take a wall, floor, ceiling or roof apart into its layers, and measure and schedule each one?
+
+- Commands: `create_parts`, `part`, `parts`, `schedule`
+- Docs: `docs/areas/parts.md`, `docs/areas/schedules.md`
+
 ## roofs
 
 How do I make a roof with its soffits, fascias, gutters and dormers?

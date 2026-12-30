@@ -5002,6 +5002,10 @@ msgstr ""
 msgid "Building Name"
 msgstr "Název budovy"
 
+#: crates/core/src/commands.rs:7586
+msgid "Building Parts"
+msgstr ""
+
 #: crates/core/src/commands.rs:1187
 msgid "Building Shell"
 msgstr ""
@@ -8878,6 +8882,10 @@ msgstr ""
 msgid "Confidence"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2197
+msgid "Conflict"
+msgstr ""
+
 #: crates/core/src/commands.rs:7210
 #: crates/ui-egui/src/lib.rs:3827
 #: crates/ui-egui/src/routing.rs:452
@@ -9856,6 +9864,10 @@ msgstr ""
 #: crates/ui-rune/src/ui/family/dims.rs:293
 msgid "Create Parameter…"
 msgstr "Vytvořit parametr…"
+
+#: crates/core/src/commands.rs:7558
+msgid "Create Parts"
+msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:215
 msgid "Create Planting Area Boundary"
@@ -17736,6 +17748,10 @@ msgstr "Hostitel"
 msgid "Host (xyz)"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2186
+msgid "Host Category"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1631
 #: crates/ui-egui/src/steel.rs:187
 msgid "Host Mark"
@@ -23714,9 +23730,17 @@ msgstr ""
 msgid "Net"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2193
+msgid "Net Area"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1201
 #: crates/ui-egui/src/properties.rs:513
 msgid "Net Cut/Fill"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2194
+msgid "Net Volume"
 msgstr ""
 
 #: crates/core/src/tag_types.rs:190
@@ -26753,6 +26777,10 @@ msgstr "Nadřazený pohled"
 #: crates/core/src/schedule.rs:1154
 #: crates/ui-egui/src/editor/edit_label.rs:505
 msgid "Part"
+msgstr ""
+
+#: crates/core/src/commands.rs:7574
+msgid "Part Properties"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1788
@@ -48057,6 +48085,12 @@ msgctxt "category"
 msgid "Beam"
 msgstr "Průvlak"
 
+#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-rune/src/props/names.rs:58
+msgctxt "category"
+msgid "Building Part"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:469
 #: crates/ui-rune/src/props/names.rs:95
 msgctxt "category"
@@ -48786,6 +48820,12 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Beams"
 msgstr "Průvlaky"
+
+#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-rune/src/props/names.rs:58
+msgctxt "category-plural"
+msgid "Building Parts"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:469
 #: crates/ui-rune/src/props/names.rs:95

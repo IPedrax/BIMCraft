@@ -417,6 +417,10 @@ msgstr ""
 msgid "Conduit Tee"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2197
+msgid "Conflict"
+msgstr ""
+
 #: crates/core/src/panel_schedule.rs:380
 #: crates/core/src/panel_schedule.rs:391
 msgid "Connected Load (VA)"
@@ -743,6 +747,10 @@ msgstr ""
 msgid "Excavation"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2196
+msgid "Excluded"
+msgstr ""
+
 #: crates/core/src/phasing.rs:119
 #: crates/core/src/phasing.rs:126
 msgid "Existing"
@@ -1063,6 +1071,10 @@ msgstr "Horizontal"
 msgid "Host"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2186
+msgid "Host Category"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1631
 msgid "Host Mark"
 msgstr ""
@@ -1165,6 +1177,10 @@ msgstr "Évier de cuisine"
 
 #: crates/core/src/schedule.rs:2020
 msgid "Landings"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2189
+msgid "Layer"
 msgstr ""
 
 #: crates/core/src/family.rs:5737
@@ -1399,8 +1415,16 @@ msgstr "Nom"
 msgid "Native Regions"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2193
+msgid "Net Area"
+msgstr ""
+
 #: crates/core/src/schedule.rs:1201
 msgid "Net Cut/Fill"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2194
+msgid "Net Volume"
 msgstr ""
 
 #: crates/core/src/tag_types.rs:190

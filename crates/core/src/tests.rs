@@ -3773,6 +3773,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
     // A graphical column schedule, and its command's payloads.
     targeted.extend(crate::column_schedule_tests::sweep_payloads(&mut base));
+    // A wall and a floor taken apart into parts, and what is asked of them (`parts_quantity_tests::sweep_payloads`).
+    targeted.extend(crate::parts_quantity_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
     // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
     // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
@@ -3917,9 +3919,34 @@ fn hostile_params_never_panic_or_break_the_model() {
     assert_eq!(s.model.check(), Ok(()));
 }
 
+// On a 4 m chord a 359° wall has 720 pieces. Resolving their layer priorities dominates the command
+// sweep even without parts. Exercise the full bend here and the same lean with priorities in the sweep.
+#[test]
+fn a_wall_leaning_at_sixty_degrees_keeps_its_parts_around_a_nearly_full_circle() {
+    let mut s = Session::new();
+    assert!(!s.model.material_priorities);
+    let wall =
+        run(&mut s, "wall", json!({"points": [[20000, 20000], [24000, 20000]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "create_parts", json!({"id": wall}));
+    let parts = s.model.parts_of(wall);
+    assert_eq!(parts.len(), 4);
+    run(&mut s, "part", json!({"id": parts[0], "excluded": true}));
+    run(&mut s, "modify", json!({"id": wall, "slant": 60, "arc": 359}));
+    let w = s.model.wall(wall).unwrap();
+    assert_eq!((w.slant, w.arc), (60.0, 359.0));
+    assert_eq!(s.model.parts_of(wall), parts);
+    assert_eq!(s.model.check(), Ok(()));
+    draw_plans(&s.model);
+}
+
 /// Draws every level's plan and ceiling plan, and every section and elevation, at the smallest size, which builds all that
-/// they hold.
+/// they hold; and works out every part from its host as the command left it.
 fn draw_plans(m: &Model) {
+    for e in m.elements.values() {
+        if let crate::model::Element::Part(p) = e {
+            let _ = m.part_quantities(p);
+        }
+    }
     for (level, _) in m.levels() {
         for d in [crate::render::plan(m, level, 16, 16), crate::render::ceiling_plan(m, level, 16, 16)] {
             let _ = crate::render::png(&d);
@@ -7936,7 +7963,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 75 is compositions of ceilings by phase.
     // 76 is power and airflow as kinds of family parameter. 77 is hangers.
     // 78 is a text note's list of leaders, each with an optional elbow.
-    assert_eq!(FORMAT, 78);
+    // 79 is parts of building elements, an element older versions do not know.
+    assert_eq!(FORMAT, 79);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

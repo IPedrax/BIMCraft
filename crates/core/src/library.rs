@@ -20,7 +20,7 @@ use crate::ids::{Guid, Id};
 
 /// Where the library's ids start, counting down.
 pub const LAST_ID: Id = 999_999;
-use crate::model::{Element, Model, Wall};
+use crate::model::{Element, Layer, Model, Wall};
 use serde_json::Value;
 
 /// What a library entry is.
@@ -519,6 +519,19 @@ fn in_order(n: usize, m: usize, weigh: impl Fn(usize, usize) -> Option<u32>) -> 
         }
     }
     pairs
+}
+
+/// The layers of `old` found again in `new`, a list that takes its place, both in order: `(place in old, place in new)`. A layer
+/// is the one of the same GUID, else one that does the same in the same material, of the same thickness rather than another.
+pub(crate) fn same_layers(old: &[Layer], new: &[Layer]) -> Vec<(usize, usize)> {
+    let named = |l: &Layer| !l.guid.is_nil() && old.iter().any(|o| o.guid == l.guid) && new.iter().any(|n| n.guid == l.guid);
+    in_order(old.len(), new.len(), |i, j| {
+        let (o, n) = (old.get(i)?, new.get(j)?);
+        if named(o) || named(n) {
+            return (o.guid == n.guid).then_some(1000);
+        }
+        (o.function == n.function && o.material == n.material).then(|| 4 + u32::from(o.thickness == n.thickness))
+    })
 }
 
 /// [`keep_parts`] for a type's layers: each of `new` without an id of its own takes those of the layer of `old` it is, by what it does and is
@@ -2240,6 +2253,11 @@ impl crate::model::Element {
                 }
             }
             Element::Schedule(sc) => schedule_refs(sc, f),
+            Element::Part(p) => {
+                if let Some(material) = &mut p.material {
+                    f(&Kind::Material, material);
+                }
+            }
             Element::GraphicLegend(g) => g.names_mut(f),
             // A stair, a ramp, a system or a sheet of no type, and what names nothing but what follows. No `_`: a new kind of
             // element says here whether it does. (A nested instance's names follow its host's, and a legend may list types the

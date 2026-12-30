@@ -226,6 +226,7 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         to.instance_origin_moved(id, by);
     }
     crate::classification::keynotes::tags::bring(to, from);
+    crate::parts::settle_layers(to, from, &out.ids);
     tidy_graphics(to);
     Ok(out)
 }
