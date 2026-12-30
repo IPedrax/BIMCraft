@@ -867,7 +867,7 @@ what follows keeps wood and any later one (steel) apart only in the third step.
   line is a sawn piece's middle.
 
 Its tails run to the roof's edge unless `overhang_start` or `overhang_end` says how far; placed on walls, an end inside the
-roof, another wall between it and the edge, has none. A line through a hip roof's peak, or a hair off it, has the two slopes
+roof, another wall between it and the edge, has none. `elements` gives those stored under these names and the ones it has as `tail_start` and `tail_end`. A line through a hip roof's peak, or a hair off it, has the two slopes
 either side: a stretch of top shorter than the chord is deep is folded into its bends. A heel lower than the top chord's plumb
 depth has a note with how far to raise that eave's plate offset.
 

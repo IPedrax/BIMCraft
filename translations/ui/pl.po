@@ -6389,7 +6389,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Sprawdzanie aktualizacji…"
 
-#: crates/core/src/commands.rs:10003
+#: crates/core/src/commands.rs:10002
 #: crates/core/src/import.rs:6144
 msgid "Checking the model"
 msgstr "Sprawdzanie modelu"
@@ -10840,7 +10840,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:30485
+#: crates/core/src/commands.rs:30484
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -10974,7 +10974,7 @@ msgstr "Odłącz górę/podstawę"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Odłącz górę/podstawę: przywróć niezależność górnych i dolnych końców ścian oraz słupów"
 
-#: crates/core/src/commands.rs:30077
+#: crates/core/src/commands.rs:30076
 #: crates/ui-egui/src/draw.rs:954
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11555,7 +11555,7 @@ msgid "Done."
 msgstr "Gotowe."
 
 #: crates/core/src/commands.rs:802
-#: crates/core/src/commands.rs:24851
+#: crates/core/src/commands.rs:24850
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
@@ -11718,7 +11718,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30148
+#: crates/core/src/commands.rs:30147
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Rysowanie"
@@ -16197,9 +16197,9 @@ msgstr "Gradient"
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24715
-#: crates/core/src/commands.rs:24740
-#: crates/core/src/commands.rs:24743
+#: crates/core/src/commands.rs:24714
+#: crates/core/src/commands.rs:24739
+#: crates/core/src/commands.rs:24742
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16221,7 +16221,7 @@ msgid "Graphic Overrides"
 msgstr "Nadpisania graficzne"
 
 #: crates/core/src/commands.rs:3305
-#: crates/core/src/commands.rs:24852
+#: crates/core/src/commands.rs:24851
 #: crates/ui-egui/src/browser.rs:2577
 #: crates/ui-egui/src/lib.rs:9291
 #: crates/ui-egui/src/table_edit.rs:433
@@ -26196,7 +26196,7 @@ msgstr "Wklej wymiary do tych widoków:"
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr "Wklej: kliknij miejsce docelowe kopii; Esc anuluje."
 
-#: crates/core/src/commands.rs:17367
+#: crates/core/src/commands.rs:17366
 msgid "Pasted picture"
 msgstr "Wklejony obraz"
 
@@ -27855,7 +27855,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:11471
+#: crates/core/src/commands.rs:11470
 msgid "Plant List"
 msgstr ""
 
@@ -28821,7 +28821,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Właściwości nad Przeglądarką projektu po lewej stronie, wszystkie panele i narzędzia ponownie widoczne jak na początku"
 
 #: crates/core/src/commands.rs:1288
-#: crates/core/src/commands.rs:18096
+#: crates/core/src/commands.rs:18095
 #: crates/core/src/tag_types.rs:921
 #: crates/ui-egui/src/site/toposolid.rs:120
 msgid "Property Line"
@@ -29334,8 +29334,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "Odczytywanie pliku IFC"
 
-#: crates/core/src/commands.rs:9935
-#: crates/core/src/commands.rs:9960
+#: crates/core/src/commands.rs:9934
+#: crates/core/src/commands.rs:9959
 msgid "Reading the file"
 msgstr "Odczytywanie pliku"
 
@@ -39894,7 +39894,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} trójkąty)"
 
 #: crates/core/src/commands.rs:1345
-#: crates/core/src/commands.rs:18376
+#: crates/core/src/commands.rs:18375
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -41047,11 +41047,11 @@ msgstr "Odblokuj"
 msgid "Unlock alignment"
 msgstr "Odblokuj wyrównanie"
 
-#: crates/core/src/commands.rs:31110
+#: crates/core/src/commands.rs:31109
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
-#: crates/core/src/commands.rs:9977
+#: crates/core/src/commands.rs:9976
 msgid "Unpacking the project"
 msgstr "Rozpakowywanie projektu"
 
@@ -42904,7 +42904,7 @@ msgid "Winders:"
 msgstr "Stopnie zabiegowe:"
 
 #: crates/core/src/commands.rs:820
-#: crates/core/src/commands.rs:24851
+#: crates/core/src/commands.rs:24850
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 #: crates/ui-egui/src/curtain.rs:719
