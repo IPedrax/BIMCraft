@@ -24,7 +24,8 @@ const USAGE: &str = "USAGE:
       Scripts may name a line `@name = ID {json}`; later values use `@name`, `$last`, `$-2` or a field such as `@walls.ids.0`.
       --highrise builds an original 20-storey performance sample (about 10,000 elements).
   bimcraft-cli info FILE         levels, element counts, types and warnings of a project or an IFC file; of a Revit .rvt or
-                                 .rfa file, its release, last save, levels and element counts by category
+                                 .rfa file, its release, last save, levels and element counts by category, and a family's
+                                 types with their parameters
   bimcraft-cli convert IN OUT    a project, an IFC file or a Revit .rvt file to .ifc, .glb, .svg, .png or .bimc
   bimcraft-cli commands [--search WORDS] [--docs] [--brief]
                                  every command and its parameters; --search finds commands by id, label, menu, shortcut,

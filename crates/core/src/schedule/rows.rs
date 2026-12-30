@@ -140,7 +140,12 @@ pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
         return m.elements.iter().filter(|(_, e)| cats.iter().any(|c| m.filed_under(e, c))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat)).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat) && of_system(m, e)).map(|(id, _)| *id).collect()
+}
+
+/// Whether element `e` is listed as far as revision systems go: a cloud of another than the current one isn't.
+fn of_system(m: &Model, e: &Element) -> bool {
+    !matches!(e, Element::DetailLine(l) if l.cloud.is_some() && !m.cloud_is_current(l))
 }
 
 /// How many elements' rows a core makes at a time; fewer than this are made on one.

@@ -56,6 +56,7 @@ pub mod select;
 mod silhouette;
 pub mod sketch;
 pub mod styles;
+pub mod suggest;
 pub mod title_block;
 mod validate;
 pub mod views;

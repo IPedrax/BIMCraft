@@ -12,7 +12,7 @@ use bimcraft_core::table::TableKind;
 use egui::{Sense, Ui};
 use serde_json::json;
 
-use crate::canvas::{self, PICK, Shown, click_modifiers, color, pos};
+use crate::canvas::{self, PICK, Shown, click_modifiers, pos};
 use crate::pictures::Loaded;
 use crate::{BimApp, Status, Tool};
 
@@ -124,15 +124,14 @@ impl BimApp {
         let lit: Vec<Id> = self.lit_selection();
         let pick = |q: (f32, f32)| drawing.pick(q, PICK);
         let hovered = local.and_then(pick);
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, color(render::PAPER));
+        let (ground, p) = (self.view_ground(ui, rect, true), ui.painter_at(rect));
         // On the card, from triangles kept while the drawing is the same, as a plan is; else, or under a sketch, egui's shapes.
         let kept = self.sketch.is_none()
             && self.card.canvas().is_some_and(|pipeline| {
                 self.drafted.retained.paint(
                     ui.ctx(),
                     &pipeline,
-                    &p,
+                    &ground,
                     place,
                     rect.min,
                     drawing.drawing(),
@@ -143,7 +142,7 @@ impl BimApp {
                 )
             });
         if !kept {
-            canvas::paint(&p, place, &drawing, &lit, hovered, self.thin, &textures);
+            canvas::paint(&ground, place, &drawing, &lit, hovered, self.thin, &textures);
         }
         self.image_frames(&p, rect, &view, id, hovered);
         // A region's boundary being sketched, over the drawing, as a plan draws it.

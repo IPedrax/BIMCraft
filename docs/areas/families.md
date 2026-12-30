@@ -230,7 +230,12 @@ parameter opens on the loaded dictionary that holds its GUID; name, Type or Inst
 `Family::rename_parameter` does; Delete Parameter, the `family` command's `delete_parameter` on a private session holding the
 draft, so it is refused with the command's reason while a formula or a form uses it; Move Up and Move Down within a group and
 Ascending and Descending sorting each group, since `Family::parameters`' order is saved and is the order every list shows.
-Lookup tables and type catalogs are not there.
+Lookup tables are not there, and a type catalog is loaded by a command (*Type catalogs*).
+In Family Types, suggestions appear below the formula cell as you type. Parameter names that start with the typed text
+come first, followed by other matches and functions. Matching ignores case. Parameters that would introduce a circular
+reference are omitted. Use the arrow keys to select a suggestion and Enter or Tab to insert it, or click a suggestion.
+A function leaves the caret inside its parentheses. A complete parameter name stays as typed unless you choose another
+suggestion. Escape dismisses the suggestions while keeping the dialog open.
 The editor keeps text drafts (`FormText`, `ParamText`, ...) and changes the project's family only when Load into Project
 or Load into Project and Close runs a `family` command. Close Family discards the draft. Save Family and Add to Favorites
 prepare a private `Session`, so saving never implicitly loads the draft into the project. The preview is a scratch
@@ -695,6 +700,36 @@ The description, visibility and user-modifiable flag stay in the file: a family'
 nothing in BIMCraft reads them yet (no tooltip, no hidden parameters, no read-only values), so no `FORMAT` step was needed.
 An export of a parameter the file doesn't have writes it visible, modifiable and with no description. When BIMCraft enforces
 user-modifiable values, the flag becomes a `Parameter` field and a FORMAT of its own.
+
+## Type catalogs
+
+`type_catalog` (`commands/type_catalog.rs`) reads the `.txt` a manufacturer puts beside a Revit family: a first row of
+`Name##KIND##UNITS` columns after an empty cell, then a row for each type, its name first, parted by `;` or `,`, in UTF-8, UTF-16
+or Windows-1252, a decimal comma or a point. The layout is the one files users hold show. It adds the types to `family`, or
+makes that family with the columns as its parameters and no shape, which `model_by_code` then draws from them: one script
+for a whole range. So a maker's range comes in from its table, with nothing taken from its `.rfa` but what `bimcraft-cli info`
+says of it ([Revit files](revit-import.md)).
+
+- **Kinds.** Most columns are `OTHER`, which says nothing. The family's own parameter of the name gives the kind, else the
+  `kinds` given, else a guess the reply lists in `guessed_kinds`: a material by its column's name or its values' colours, yes
+  or no where every value is 0 or 1, a whole number to 99 (a count), else text, so an article number stays as written.
+- **Values.** Lengths, areas, volumes and angles come in as millimetres, mm², mm³ and degrees; any other measure (volts, watts)
+  is the number the file gives. An empty cell sets nothing. A type the family has takes the row's values and keeps the rest.
+- **Materials.** One the project hasn't is made, in the colour its name says (`rgb 250 250 250`), else grey and listed in
+  `materials_plain`, since a type can't hold a material that isn't in the library.
+- **Names.** What a formula here can't say in a parameter's name (`Two-way switch`) becomes a space, listed in `renamed`.
+- **Left out, and listed**: a unit it doesn't know, a second column or row of a name, a cell that isn't of its kind, a parameter
+  the family works out or an instance sets, and a nested family's types.
+
+A family placed for itself writes its type's text and URLs (an article number, its maker) to IFC as
+`BIMCraft_FamilyParameters` on the type object, where its shared nested children write every value; its sizes are its
+body's, and a plant's `Model` and `Plan Symbol`, which choose its drawing, are left out. An import gives them to each component as project parameters.
+
+**A device of several articles.** A wall switch is bought as a mechanism, a finishing set and a surround plate, each of a catalog of
+its own. Load each catalog as a family, give it its shape and `options: {shared: true}`, and `nest` them in the device; the
+device has a `familytype` parameter for each part (`of`: the parts' category), a type's or a component's, and a nested instance
+`label`led with it. The device carries the plan symbol and the connector, and each part is an element of its own in schedules
+and IFC, with its article number. A `.bimf` holds no materials: send them beside it (`export_assets`).
 
 ## Reference planes
 
@@ -2961,6 +2996,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/revision_table.rs`: the table of a sheet's revisions a title block draws ([revisions](revisions.md)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
+- `family/suggest.rs`: what a formula being typed may go on with, parameters then functions.
 - `family/views.rs`: a family's plans and elevations.
 - `family/views/displayed.rs`: displayed geometry for picking in the family editor's floor plan and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines.
@@ -2991,7 +3027,8 @@ In `crates/ui-egui`, the Family Editor:
 
 - `editor.rs`: family drafts. `editor/document.rs`: the family document every family opens as. `editor/tabs.rs`: the documents open, as tabs beside the project's, and the rules for closing them.
 - `editor/association.rs`: parameter associations. `editor/extrusion.rs`: a selected form's Properties.
-- `editor/exists.rs`: Family Already Exists. `editor/types_dialog.rs`: Family Types.
+- `editor/exists.rs`: Family Already Exists. `editor/types_dialog.rs`: Family Types. `editor/formula_cell.rs`: its formula cell's
+  list of suggestions.
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
