@@ -187,7 +187,7 @@ pub fn take(m: &Model, ix: &Index, bars: &Bars, id: Id, e: &Element) -> Option<T
 }
 
 /// The concrete of a member where elements cut each other by material (m³): the whole of its core, less what it loses to what
-/// is stronger. Only the core's change counts here: a finish layer's is its own item's. That says who holds the concrete where
+/// is stronger. Of a column or a beam only the core's change counts here: a finish layer's is its own item's. That says who holds the concrete where
 /// members meet, in place of the rules below; the formwork keeps them.
 fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usize>, f64>) -> Option<f64> {
     let own = match e {
@@ -201,7 +201,11 @@ fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usi
             section(t.width, t.depth, t.round, t.profile.as_ref()).0 * (top - bottom)
         }
     };
-    Some((own + changes.get(&None).copied().unwrap_or(0.0)).max(0.0) / 1e9)
+    let change = match e {
+        Element::StructuralColumn(_) | Element::Beam(_) => changes.get(&None).copied().unwrap_or(0.0),
+        _ => changes.values().sum(),
+    };
+    Some((own + change).max(0.0) / 1e9)
 }
 
 /// A beam's or a strip footing's section by its length. A rectangular beam is formed on its bottom and its two sides, a strip

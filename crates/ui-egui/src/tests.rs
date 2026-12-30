@@ -4778,6 +4778,8 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
     }
     let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
+            // A line of a wrapped label is no label: the label is there with all of its words.
+            .filter(|n| n.accesskit_node().role() != egui::accesskit::Role::TextRun)
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| !keys.contains(s))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
@@ -4794,7 +4796,7 @@ phase_filter {"name": "Show New", "delete": true}
 phase_filter {"name": "Show Previous + Demolished", "delete": true}
 phase_filter {"name": "Show Previous + New", "delete": true}
 phase_filter {"name": "Mine", "existing": "overridden"}
-option {"set": "Studies", "options": ["Tall", "Low"]}
+option {"set": "Studies", "options": ["Tall", "Squat"]}
 mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "name": "Block A"}"#;
     let mut h =
         app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nroof {{}}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}\n{extra}"));

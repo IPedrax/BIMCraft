@@ -1322,7 +1322,7 @@ msgstr ""
 msgid "Material Takeoff"
 msgstr ""
 
-#: crates/core/src/quantities.rs:441
+#: crates/core/src/quantities.rs:445
 msgid "Materials Summary"
 msgstr ""
 

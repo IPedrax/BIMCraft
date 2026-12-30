@@ -3803,34 +3803,29 @@ impl BimApp {
             });
         });
         if layered_id.or(wall_id).or(member_id).is_some() {
-            ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if member_id.is_none() && ui.button(t("Edit Instance Composition…")).clicked() {
-                        match (subject, layered_id) {
-                            (_, Some(id)) if matches!(model.elements.get(id), Some(Element::Ceiling(_))) => {
-                                self.open_ceiling_instance_composition(ui.ctx(), &model, id);
-                            }
-                            (_, Some(id)) => self.open_floor_instance_composition(ui.ctx(), &model, id),
-                            (Subject::Element(id), None) => self.open_wall_instance_composition(ui.ctx(), &model, id),
-                            _ => {}
-                        }
+            // Side by side where the palette is wide enough, else one under the other: never past its edge.
+            ui.horizontal_wrapped(|ui| {
+                let button = |label| Button::new(t(label)).wrap_mode(egui::TextWrapMode::Extend);
+                let can_edit = if wall_id.is_some() { self.can_edit_type() } else { self.type_subject().is_some() };
+                if ui.add_enabled(can_edit, button(msg!("Edit Type"))).clicked() {
+                    self.edit_type();
+                }
+                let refusal = member_id.and_then(|id| model.elements.get(id).and_then(|e| model.member_finish_refusal_at(id, e)));
+                let compose = ui.add_enabled(refusal.is_none(), button(msg!("Edit Instance Composition…")));
+                let compose = match &refusal {
+                    Some(why) => compose.on_hover_text(why.as_str()),
+                    None => compose,
+                };
+                if compose.clicked()
+                    && let Subject::Element(id) = subject
+                {
+                    match model.elements.get(id) {
+                        Some(Element::Ceiling(_)) => self.open_ceiling_instance_composition(ui.ctx(), &model, id),
+                        Some(Element::Floor(_)) => self.open_floor_instance_composition(ui.ctx(), &model, id),
+                        Some(Element::Wall(_)) => self.open_wall_instance_composition(ui.ctx(), &model, id),
+                        _ => self.open_member_instance_composition(ui.ctx(), &model, id),
                     }
-                    if let Some(id) = member_id {
-                        let refusal = model.elements.get(id).and_then(|e| model.member_finish_refusal_at(id, e));
-                        let button = ui.add_enabled(refusal.is_none(), Button::new(t("Edit Instance Composition…")));
-                        let button = match &refusal {
-                            Some(why) => button.on_hover_text(why.as_str()),
-                            None => button,
-                        };
-                        if button.clicked() {
-                            self.open_member_instance_composition(ui.ctx(), &model, id);
-                        }
-                    }
-                    let can_edit = if wall_id.is_some() { self.can_edit_type() } else { self.type_subject().is_some() };
-                    if ui.add_enabled(can_edit, Button::new(t("Edit Type"))).clicked() {
-                        self.edit_type();
-                    }
-                });
+                }
             });
         }
         ui.add_space(4.0);

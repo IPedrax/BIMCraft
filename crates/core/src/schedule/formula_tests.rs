@@ -215,15 +215,15 @@ fn a_parameter_renamed_is_renamed_in_what_it_is_read_from_and_not_in_quotes() {
     let mut s = flat();
     run(&mut s, "parameter", json!({"name": "Rating", "kind": "text", "categories": ["wall"]}));
     row(&mut s, json!(["Mark", "Host: Rating", {"name": "Says", "formula": "\"Rating \" & [Host: Rating]", "kind": "text"}]));
-    run(&mut s, "parameter", json!({"name": "Rating", "rename": "Fire Rating"}));
+    run(&mut s, "parameter", json!({"name": "Rating", "rename": "Fire Class"}));
     let sc =
         s.model.elements.values().find_map(|e| if let crate::model::Element::Schedule(sc) = e { Some(sc.clone()) } else { None }).unwrap();
-    assert_eq!(sc.fields[1].name, "Host: Fire Rating");
-    assert_eq!(sc.fields[2].formula.as_deref(), Some("\"Rating \" & [Host: Fire Rating]"));
+    assert_eq!(sc.fields[1].name, "Host: Fire Class");
+    assert_eq!(sc.fields[2].formula.as_deref(), Some("\"Rating \" & [Host: Fire Class]"));
     // One deleted takes the columns that read it along; a formula of it is named in the refusal.
-    assert!(s.execute("parameter", &json!({"name": "Fire Rating", "delete": true})).unwrap_err().to_string().contains("Fire Rating"));
-    row(&mut s, json!(["Mark", "Host: Fire Rating"]));
-    run(&mut s, "parameter", json!({"name": "Fire Rating", "delete": true}));
+    assert!(s.execute("parameter", &json!({"name": "Fire Class", "delete": true})).unwrap_err().to_string().contains("Fire Class"));
+    row(&mut s, json!(["Mark", "Host: Fire Class"]));
+    run(&mut s, "parameter", json!({"name": "Fire Class", "delete": true}));
     let r = run(&mut s, "schedule", json!({"name": "D"}));
     assert_eq!(r["columns"].as_array().unwrap().len(), 1, "{r}");
 }

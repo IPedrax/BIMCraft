@@ -1323,7 +1323,7 @@ msgstr "Марка матеріалу"
 msgid "Material Takeoff"
 msgstr "Відомість матеріалів"
 
-#: crates/core/src/quantities.rs:441
+#: crates/core/src/quantities.rs:445
 msgid "Materials Summary"
 msgstr "Зведення матеріалів"
 
@@ -2202,7 +2202,7 @@ msgstr "Показана ширина крони"
 
 #: crates/core/src/takeoff.rs:325
 msgid "Side"
-msgstr ""
+msgstr "Сторона"
 
 #: crates/core/src/routing/starters.rs:743
 msgid "Side Angle"

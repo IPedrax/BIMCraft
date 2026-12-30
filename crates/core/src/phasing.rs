@@ -2220,7 +2220,7 @@ mod tests {
             &mut s,
             "ceiling",
             json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "offset": 2600,
-                   "slopes": [{"edge": 0, "angle": 20}]}),
+                   "slopes": [20, 0, 0, 0]}),
         )["id"]
             .as_u64()
             .unwrap();

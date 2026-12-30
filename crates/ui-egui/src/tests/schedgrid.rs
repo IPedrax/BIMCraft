@@ -915,7 +915,8 @@ fn a_registers_columns_are_headed_by_description_or_date_and_are_one_field() {
     heading(&h, "Tender");
     let at = h.get_by_label("Column: Tender").rect().center();
     click_at(&mut h, at);
-    assert!(h.get_by_label("Rename Heading").accesskit_node().is_disabled(), "it is the revision's");
+    // In the column's menu and on the Modify tab alike.
+    assert!(h.get_all_by_label("Rename Heading").all(|n| n.accesskit_node().is_disabled()), "it is the revision's");
     key(&mut h, Key::Escape);
     column(&mut h, "Tender", "Head Columns by Date");
     heading(&h, "5 Jan");
