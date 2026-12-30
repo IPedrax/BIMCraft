@@ -957,8 +957,8 @@ pub static ALL: &[Command] = &[
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
-         crosses itself is found as two that cross are. A framing system's contour is one simple polygon with holes in it, and \
-         drawing it again lays its `auto/` members again inside it, as its plan grips do. A soffit's locked lines stay locked; \
+         crosses itself is found as two that cross are. A hole drawn in a beam system cuts each beam it crosses into separate \
+         members of that system, leaving the floor intact. A rule redraws its `auto/` members. A soffit's locked lines stay locked; \
          `picked` (as `soffit`'s) locks more, as a padlock clicked shut, and `unlocked` lets go, as one clicked open",
         edit_boundary,
     ),
@@ -29692,15 +29692,13 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
     }
     // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
     if let Element::FramingSystem(sys) = &e {
-        // The same contour a plan draws: the box its grips last gave it wins over the outline those grips replaced, so
-        // Edit Boundary opens where the person moved it, not where it was before.
-        let now = sys
-            .envelope
-            .map(|[lo, hi]| {
-                let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
-                sketch::lines_of(&ring, &[])
-            })
-            .or_else(|| sys.outline.as_ref().map(|o| sketch::lines_of(o, &sys.holes)))
+        // Start with the actual perimeter, including the corners of a non-rectangular host. A beam system edits
+        // only its own holes. Existing openings in the floor stay with the floor.
+        let own = sys.envelope.is_some() || sys.outline.is_some() || crate::framing::beams::settings(m, sys).is_some();
+        let now = own
+            .then(|| crate::framing::beams::across(m, sys))
+            .flatten()
+            .map(|(ring, holes)| sketch::lines_of(&ring, &holes))
             .or_else(|| {
                 m.framing_system_box(sys).map(|(lo, hi)| {
                     let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
