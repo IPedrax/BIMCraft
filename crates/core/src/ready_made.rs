@@ -2,49 +2,16 @@
 //! row of [`ALL`]: its columns, how it is sorted, and the project parameters it reads, which are made where the project has
 //! none. What it makes is a schedule like any other, changed after as one likes.
 //!
-//! A parameter it makes has one GUID in every project, as Type Mark's has (`type_mark.rs`), so two files that both made it
-//! agree on it. One the project has under the name already is used as it is and never made another kind.
+//! The parameters it makes are of those every project has a field for (`type_mark::ALL`), each under one GUID, so two files
+//! that both made one agree on it. One the project has under the name already is used as it is and never made another kind.
 
 use bimcraft_i18n::{msg, ui_msg};
 use serde_json::{Map, Value, json};
 
-use crate::family::{Group, Under};
 use crate::library::Kind as LibKind;
-use crate::model::{Guid, Model, ParameterKind, ProjectParameter, Schedule, Scope};
+use crate::model::{Model, ParameterKind, Schedule, Scope};
 use crate::schedule::{self, Field, Kind, Sort};
-use crate::type_mark;
-
-/// A parameter a ready-made schedule reads that no project has from the start: text of each element.
-struct Wanted {
-    name: &'static str,
-    guid: Guid,
-    group: Group,
-}
-
-const FIRE_RATING: Wanted =
-    Wanted { name: msg!("Fire Rating"), guid: Guid::from_u128(0x4c1e_7a92_08db_4f35_9d60_e2b7_51c8_3fa4), group: Group::IdentityData };
-const HARDWARE_SET: Wanted =
-    Wanted { name: msg!("Hardware Set"), guid: Guid::from_u128(0x93b5_d60f_2e47_4a18_b7c3_0f8a_6d29_e15b), group: Group::IdentityData };
-const FLOOR_FINISH: Wanted = Wanted {
-    name: msg!("Floor Finish"),
-    guid: Guid::from_u128(0x0ad8_4f63_b19c_4e72_85fd_71c6_3e0b_a294),
-    group: Group::MaterialsAndFinishes,
-};
-const BASE_FINISH: Wanted = Wanted {
-    name: msg!("Base Finish"),
-    guid: Guid::from_u128(0xd72c_95e1_640a_4b8f_a3e9_18d4_fb57_0c36),
-    group: Group::MaterialsAndFinishes,
-};
-const WALL_FINISH: Wanted = Wanted {
-    name: msg!("Wall Finish"),
-    guid: Guid::from_u128(0x5e81_0b3d_f7a6_4c29_92b4_c60d_18ea_7f53),
-    group: Group::MaterialsAndFinishes,
-};
-const CEILING_FINISH: Wanted = Wanted {
-    name: msg!("Ceiling Finish"),
-    guid: Guid::from_u128(0xb846_2fd9_1c70_4d5e_8a1b_9e35_a7f2_64c8),
-    group: Group::MaterialsAndFinishes,
-};
+use crate::type_mark::{self, BASE_FINISH, CEILING_FINISH, FIRE_RATING, FLOOR_FINISH, Given, HARDWARE_SET, WALL_FINISH};
 
 /// A column: a field there is, one with a total, or one a parameter gives.
 enum Col {
@@ -52,7 +19,7 @@ enum Col {
     Total(&'static str),
     /// A field, under another heading.
     Headed(&'static str, &'static str),
-    Needs(&'static Wanted),
+    Needs(&'static Given),
 }
 
 /// What a ready-made schedule is made of.
@@ -359,7 +326,7 @@ enum Source {
     Not(String),
 }
 
-fn source(m: &Model, cat: &str, w: &Wanted, has: &dyn Fn(&str) -> bool) -> Source {
+fn source(m: &Model, cat: &str, w: &Given, has: &dyn Fn(&str) -> bool) -> Source {
     let ours = m.library.by_guid(w.guid).filter(|(_, e)| e.kind == LibKind::Parameter).map(|(_, e)| e.name.clone());
     let word = m.language.word(w.name).to_string();
     let names: Vec<String> = match ours {
@@ -370,7 +337,8 @@ fn source(m: &Model, cat: &str, w: &Wanted, has: &dyn Fn(&str) -> bool) -> Sourc
         return Source::There(n.clone());
     }
     match names.iter().find_map(|n| m.parameters.get(n).map(|p| (n, p))) {
-        Some((n, p)) if p.scope == Scope::Instance && p.kind == ParameterKind::Text => Source::Widen(n.clone()),
+        // The elements' own serves, and so does one of the scope it would be made with.
+        Some((n, p)) if (p.scope == Scope::Instance || p.scope == w.scope) && p.kind == ParameterKind::Text => Source::Widen(n.clone()),
         Some((n, _)) => Source::Not(in_the_way(m, cat, n)),
         None => Source::Make(word),
     }
@@ -543,12 +511,7 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
         }
     }
     for (name, w) in wanted(m, ready, &plan.adds) {
-        let param = ProjectParameter {
-            kind: ParameterKind::Text,
-            categories: vec![ready.category.to_string()],
-            group: Some(Under::Group(w.group)),
-            ..ProjectParameter::default()
-        };
+        let param = w.parameter(m);
         type_mark::make(m, name, w.guid, param)?;
     }
     if !plan.adds.is_empty() {
@@ -581,7 +544,7 @@ pub(crate) fn fill(m: &mut Model, ready: &Ready, p: &Value) -> Result<(Value, Ma
 }
 
 /// Which of `ready`'s wanted parameters `adds` names.
-fn wanted<'a>(m: &Model, ready: &Ready, adds: &'a [String]) -> Vec<(&'a str, &'static Wanted)> {
+fn wanted<'a>(m: &Model, ready: &Ready, adds: &'a [String]) -> Vec<(&'a str, &'static Given)> {
     let columns = ready.recipe.as_ref().map_or(&[][..], |r| r.columns);
     let of = |name: &str| {
         columns.iter().find_map(|c| match c {

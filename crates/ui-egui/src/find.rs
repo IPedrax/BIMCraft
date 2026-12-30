@@ -54,7 +54,7 @@ pub(crate) fn button(ui: &mut egui::Ui) -> egui::Response {
     let font = egui::FontId::proportional(12.5);
     let said = p.text(rect.left_center() + vec2(28.0, 0.0), Align2::LEFT_CENTER, name, font.clone(), ink);
     // Its shortcut where a language's word leaves it room.
-    let hint = p.layout_no_wrap("Ctrl K".to_string(), font, pal().app_bar_muted);
+    let hint = p.layout_no_wrap(crate::keys::shown("Ctrl K").into_owned(), font, pal().app_bar_muted);
     if said.right() + 4.0 + hint.size().x <= rect.right() - 6.0 {
         p.galley(egui::pos2(rect.right() - 6.0 - hint.size().x, rect.center().y - hint.size().y / 2.0), hint, pal().app_bar_muted);
     }

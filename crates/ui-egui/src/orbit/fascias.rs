@@ -288,6 +288,15 @@ impl BimApp {
         Some(FasciaAim { roof, edge, at, line, command, params, removing: removing && !other_way, other_way })
     }
 
+    /// The lines of the roof's edges the fascia picked runs along.
+    pub(super) fn fascia_lines_picked(&self) -> Vec<[P3; 2]> {
+        let m = &self.session.model;
+        let Some((roof, n)) = self.fascia_lit_alone() else { return Vec::new() };
+        let Some(Element::Roof(r)) = m.elements.get(roof) else { return Vec::new() };
+        let Some(f) = r.fascias.get(n) else { return Vec::new() };
+        f.edges.iter().flat_map(|edge| line_along(m, roof, f, *edge)).collect()
+    }
+
     /// The fascia picked, or the one Add/Remove Segments works on: lit alone, over its roof.
     pub(crate) fn fascia_lit_alone(&self) -> Option<(Id, usize)> {
         match self.tool {

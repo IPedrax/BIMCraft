@@ -136,7 +136,7 @@ fn back(ui: &mut Ui) -> Response {
     let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(18.0, 18.0));
     icons::paint(ui.painter(), Icon::Back, icon, pal().text);
     ui.painter().text(pos2(rect.left() + 34.0, rect.center().y), Align2::LEFT_CENTER, label, font, pal().text);
-    let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+    let cmd = crate::keys::kept("Ctrl+");
     r.on_hover_text(tf("Back to the project ({}D)", &[cmd]))
 }
 
@@ -386,7 +386,7 @@ impl BimApp {
     /// Models (New, Open, the sample and back to the project open behind the page) and Families (New and Open), as Revit's Home.
     fn start_actions(&self, ui: &mut Ui, click: &mut Option<Click>) {
         heading(ui, msg!("Models"));
-        let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+        let cmd = crate::keys::kept("Ctrl+");
         if action(ui, Icon::NewFile, msg!("New Project"), msg!("An empty project to model in."), &format!("{cmd}N")).clicked() {
             *click = Some(Click::New);
         }

@@ -560,6 +560,43 @@ impl Elements {
         }
     }
 
+    /// Keep a selection without mutable access to every element. Whole chunks stay shared.
+    /// For a partially selected chunk, copy only the elements that will reach the clipboard.
+    pub(crate) fn retain_ids(&mut self, mut keep: impl FnMut(&Id) -> bool) {
+        let mut gone: Vec<(Id, Guid)> = Vec::new();
+        self.chunks.retain(|_, c| {
+            let out: BTreeMap<Id, Guid> = c.iter().filter(|(id, _)| !keep(id)).map(|(id, (g, _))| (*id, *g)).collect();
+            let left = c.len() - out.len();
+            if left > 0 && !out.is_empty() {
+                match Arc::get_mut(c) {
+                    Some(own) => own.retain(|id, _| !out.contains_key(id)),
+                    None => *c = Arc::new(c.iter().filter(|(id, _)| !out.contains_key(id)).map(|(id, x)| (*id, x.clone())).collect()),
+                }
+            }
+            gone.extend(out);
+            left > 0
+        });
+        if gone.is_empty() {
+            return;
+        }
+        self.touch_all();
+        self.len -= gone.len();
+        let chunks = &self.chunks;
+        self.revisions.retain(|key| chunks.get(&key).map(|c| move |id: Id| c.contains_key(&id)));
+        if gone.len() > self.len {
+            // Fewer stay than go: the index made again is less work than taking each out of it.
+            let mut ids: BTreeMap<u16, HashMap<Guid, Id>> = BTreeMap::new();
+            for (id, g, _) in self.with_guids() {
+                ids.entry(bucket(&g)).or_default().insert(g, id);
+            }
+            self.ids = ids.into_iter().map(|(k, m)| (k, Arc::new(m))).collect();
+        } else {
+            for (_, g) in &gone {
+                self.unset_guid(g);
+            }
+        }
+    }
+
     pub fn clear(&mut self) {
         let (token, base, version, base_version) = (self.token, self.base, self.version, self.base_version);
         *self = Elements { token, base, version, base_version, ..Elements::default() };
@@ -947,6 +984,73 @@ mod journal_tests {
         let guid = es.guid(ids[3]).unwrap();
         assert_eq!((es.id(guid), copy.id(guid)), (Some(ids[3]), Some(ids[3])));
         assert_eq!(copy.changed_since(&es), ids_of(&[ids[2], ids[4], ids[4] + 1]));
+    }
+
+    /// Three chunks of a grid each fourth id, and a copy that shares them.
+    fn shared() -> (Elements, Elements, Vec<Id>) {
+        let mut es = Elements::new();
+        let ids: Vec<Id> = (0..3 * CHUNK / 4).map(|i| 100 * CHUNK + i * 4).collect();
+        for &id in &ids {
+            let g = crate::model::Grid { start: crate::geom::P2(id as f64, 0.0), type_name: "Grid - ISO 128".into(), ..Default::default() };
+            es.insert(id, Element::Grid(g));
+        }
+        let copy = es.clone();
+        (es, copy, ids)
+    }
+
+    #[test]
+    fn keeping_some_elements_leaves_what_stays_shared_and_as_it_was() {
+        let (es, mut copy, ids) = shared();
+        // The first chunk stays whole, the second loses half of its elements, the third all.
+        let keep = |id: Id| id < 101 * CHUNK || id < 102 * CHUNK && id.is_multiple_of(8);
+        copy.retain_ids(|id| keep(*id));
+        assert_eq!(copy.detached_chunks_from(&es), 1, "only the chunk that lost some of its elements is written");
+        for &id in ids.iter().filter(|id| keep(**id)) {
+            assert_eq!(copy.revision(id), es.revision(id), "{id} is as it was");
+        }
+        // The rest is what removing them one at a time leaves.
+        let mut one_by_one = es.clone();
+        for &id in ids.iter().filter(|id| !keep(**id)) {
+            one_by_one.remove(id);
+        }
+        assert_eq!(copy, one_by_one);
+        assert_eq!(copy.len(), one_by_one.len());
+        assert_eq!(copy.changed_since(&es), one_by_one.changed_since(&es));
+        assert_eq!(copy.revision_snapshot().changed_since(&es.revision_snapshot()), ids.iter().copied().filter(|id| !keep(*id)).collect());
+        for &id in &ids {
+            let g = es.guid(id).unwrap();
+            assert_eq!((copy.id(g), es.id(g)), (keep(id).then_some(id), Some(id)), "{id} by its GUID");
+        }
+        assert_eq!(es.len(), ids.len(), "the original is as it was");
+    }
+
+    #[test]
+    fn keeping_few_all_or_no_elements_finds_the_same_ones_by_guid() {
+        let (es, copy, ids) = shared();
+        // One left of all: the index of GUIDs holds only it, and its GUID can't be given again.
+        let mut one = copy.clone();
+        one.retain_ids(|id| *id == ids[5]);
+        let g = es.guid(ids[5]).unwrap();
+        assert_eq!((one.len(), one.id(g), one.id(es.guid(ids[6]).unwrap())), (1, Some(ids[5]), None));
+        let e = one.get(ids[5]).unwrap().clone();
+        assert!(one.insert_as(ids[6], g, e.clone()).is_err());
+        assert!(one.insert_as(ids[6], es.guid(ids[6]).unwrap(), e).is_ok(), "one that left can come back");
+        // All kept: nothing changed. None kept: empty.
+        let mut all = copy.clone();
+        let state = all.state();
+        all.retain_ids(|_| true);
+        assert_eq!((all.state(), all.changed_since(&copy)), (state, ids_of(&[])));
+        let mut none = copy.clone();
+        none.retain_ids(|_| false);
+        assert!(none.is_empty() && none.id(g).is_none() && none.revision(ids[5]).is_none());
+        assert_eq!(none, Elements::new());
+        // Elements nothing shares lose theirs in place.
+        let mut own = copy.clone();
+        for e in own.values_mut() {
+            let _ = e;
+        }
+        own.retain_ids(|id| *id != ids[5]);
+        assert_eq!((own.len(), own.id(g)), (ids.len() - 1, None));
     }
 
     fn ids_of(v: &[Id]) -> Changed {
