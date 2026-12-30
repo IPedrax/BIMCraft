@@ -53,6 +53,9 @@ const BY_LEVEL: &str = ui_msg!("Its height is up to a level: change its top cons
 /// Where field `name` of element `e` is kept, or why it can't be written.
 fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
     let cat = m.filed_category(e);
+    if cat == "sheet" && super::register::revision_of(name).is_some() {
+        return Err(WORKED_OUT);
+    }
     let from = |cat: &str| own(cat).1.iter().find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     if let Some(from) = from(cat) {
         return own_field(m, e, from);

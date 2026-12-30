@@ -17,6 +17,7 @@ pub(crate) mod exists;
 mod extrusion;
 pub(crate) use extrusion::LinesOf;
 mod find_replace;
+mod formula_cell;
 pub(crate) mod groups;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;

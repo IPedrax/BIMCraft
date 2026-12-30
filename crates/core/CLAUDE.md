@@ -71,7 +71,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Tags in sections and elevations, and what Tag All leaves out there (`tag_sight.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
 | Windows joined into one, and the fields that read them (`window_units.rs`) | [schedules](../../docs/areas/schedules.md) |
-| The parameters every project has: Type Mark, Mark and Comments (`type_mark.rs`) | [schedules](../../docs/areas/schedules.md) |
+| The parameters every project has: Type Mark, Comments, Manufacturer, Fire Rating, … (`type_mark.rs`) | [parameters](../../docs/areas/parameters.md#the-parameters-every-project-has) |
 | Formulas that know lengths, areas and volumes (`schedule/reckon.rs`), a project's own tables looked up by a pick (`key_tables.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`); tags of a layer or a face, saying its material (`tag_parts.rs`); keynotes: their tags, what holds a number and what follows the list (`classification/keynotes/tags.rs`) | [the desktop](../../docs/areas/desktop.md) |
@@ -194,8 +194,10 @@ The core caches what it works out from the model and keeps the whole computation
 - `column_schedule.rs`: the graphical column schedule: columns by place, their locations by the grid lines, its choices; `sheet/columns.rs` draws it ([schedules](../../docs/areas/schedules.md#graphical-column-schedules)).
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `rooms/unplaced.rs`: rooms not placed yet, added, placed and taken off their plans ([schedules](../../docs/areas/schedules.md#rooms-not-placed-yet)). `rooms/finishes.rs`: how much of each finish a room takes ([schedules](../../docs/areas/schedules.md#room-finish-quantities)). `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
+- `family/suggest.rs` finds parameter and function completions at the caret and filters out circular references.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
+- `opening_heights.rs`: how high a door or a window placed in a section or an elevation stands, and the neighbours it lines up with ([the desktop](../../docs/areas/desktop.md#doors-windows-and-components-in-sections-and-elevations)).
 - `view3d/sight.rs`: how a view sees a line of the model (`Sight`), for the tools that pick an edge: a section's cut to what it shows.
 - `material_use.rs`: what elements are made of, for the Materials window's marks and `materials_used`.
 - `walls/run_on.rs`: where each layer of a wall ends at a join by its material's priority, for what `view3d/weave.rs` draws.
@@ -261,6 +263,8 @@ Compare snapshots across skipped edits, undo and branches with `changed_since`; 
 revises an element, while mutable iterators revise only yielded items. These stamps never enter serialized files
 or semantic equality. `tests/revision_metadata.rs` covers the contract. Deletion's indexed production path is
 compared with its retained full-scan implementation in unit tests; avoid mutable sweeps for read-only filtering.
+Clipboard copies use `Elements::retain_ids` to scan IDs without mutable element access. Fully selected chunks stay
+shared. A partial chunk copies only selected elements. The public mutable `retain` still supports edits in its predicate.
 
 `bounds::BoundsCache` offers lazy column/footing, straight-run and supported component bounds under a configurable
 byte budget (16 MiB by default), including conservative tree-root/node charges. It checks the requested element,

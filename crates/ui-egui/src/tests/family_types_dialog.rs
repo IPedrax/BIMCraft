@@ -695,3 +695,150 @@ fn an_uncommitted_note_expires_when_its_properties_row_disappears() {
     h.run();
     assert_eq!(value(&h, "Installation").as_deref(), Some("Anchor to backing.\nLeave clearance."));
 }
+
+/// What the list under the formula cell shows, by what each line says: the parameters', and the functions'.
+fn offered(h: &Harness<BimApp>, line: &str) -> bool {
+    h.query_all_by_label(line).any(|n| n.accesskit_node().role() == Role::Button && n.rect().left() > formula_left(h))
+}
+
+/// The left of the Formula column: a parameter's own name is a button too, to its left.
+fn formula_left(h: &Harness<BimApp>) -> f32 {
+    h.get_by_label("Parameter Formula Depth").rect().left() - 1.0
+}
+
+fn formula(h: &Harness<BimApp>, name: &str) -> String {
+    value(h, &format!("Parameter Formula {name}")).unwrap_or_default()
+}
+
+#[test]
+fn a_formula_being_typed_is_offered_parameters_then_functions_and_tab_takes_the_line_lit() {
+    let mut h = opened();
+    type_into(&mut h, "Parameter Formula Depth", "2 * wi");
+    assert!(offered(&h, "Width"), "whatever the case");
+    assert!(!offered(&h, "Height") && !offered(&h, "Depth"));
+    key(&mut h, Key::Tab);
+    assert_eq!(formula(&h, "Depth"), "2 * Width");
+    assert!(!offered(&h, "Width"), "taken, the list closes");
+    // The caret is after it, in the same cell: what is typed goes on from there.
+    h.get_by_label("Parameter Formula Depth").type_text(" + 1");
+    h.run();
+    assert_eq!(formula(&h, "Depth"), "2 * Width + 1");
+    assert_eq!(value(&h, "Parameter Value Depth").as_deref(), Some("2001 mm"));
+}
+
+#[test]
+fn the_arrows_step_through_the_functions_and_enter_leaves_the_caret_in_the_parentheses() {
+    let mut h = opened();
+    type_into(&mut h, "Parameter Formula Depth", "ro");
+    assert!(offered(&h, "round(x)") && offered(&h, "rounddown(x)"));
+    key(&mut h, Key::ArrowDown);
+    key(&mut h, Key::Enter);
+    assert_eq!(formula(&h, "Depth"), "roundup()");
+    assert!(open(&h), "Enter took the line, not the dialog's OK");
+    h.get_by_label("Parameter Formula Depth").type_text("7.2");
+    h.run();
+    assert_eq!(formula(&h, "Depth"), "roundup(7.2)");
+    // Up from the first line is the last.
+    type_into(&mut h, "Parameter Formula Depth", "ro");
+    key(&mut h, Key::ArrowUp);
+    key(&mut h, Key::Tab);
+    assert_eq!(formula(&h, "Depth"), "rounddown()");
+}
+
+#[test]
+fn escape_closes_the_list_alone_and_then_does_what_it_does_in_any_cell() {
+    let mut h = opened();
+    type_into(&mut h, "Parameter Formula Depth", "Wi");
+    assert!(offered(&h, "Width"));
+    key(&mut h, Key::Escape);
+    assert!(open(&h) && !offered(&h, "Width"));
+    assert_eq!(formula(&h, "Depth"), "Wi", "what was typed stays");
+    // Typed on, it opens again.
+    h.get_by_label("Parameter Formula Depth").type_text("d");
+    h.run();
+    assert!(offered(&h, "Width"));
+    key(&mut h, Key::Escape);
+    // With no list it is any other cell's Escape, the dialog's Cancel.
+    key(&mut h, Key::Escape);
+    assert!(!open(&h));
+}
+
+#[test]
+fn a_click_on_a_line_takes_it_and_the_cell_keeps_the_focus() {
+    let mut h = opened();
+    type_into(&mut h, "Parameter Formula Depth", "Wi");
+    let left = formula_left(&h);
+    let at = h.query_all_by_label("Width").map(|n| n.rect()).find(|r| r.left() > left).unwrap().center();
+    click_at(&mut h, at);
+    assert_eq!(formula(&h, "Depth"), "Width");
+    h.get_by_label("Parameter Formula Depth").type_text(" / 4");
+    h.run();
+    assert_eq!(formula(&h, "Depth"), "Width / 4", "the caret after it");
+}
+
+#[test]
+fn a_parameter_that_would_come_back_to_the_formula_is_not_offered_and_a_cell_come_to_opens_no_list() {
+    let mut h = opened();
+    // Height is Width / 2.
+    type_into(&mut h, "Parameter Formula Width", "e");
+    assert!(offered(&h, "Depth") && !offered(&h, "Height") && !offered(&h, "Note"), "Note is words");
+    key(&mut h, Key::Escape);
+    type_into(&mut h, "Parameter Formula Width", "");
+    // Come to, not typed in: Tab goes on to the next cell as it does anywhere.
+    h.get_by_label("Parameter Formula Height").focus();
+    h.run();
+    assert!(!offered(&h, "Width"));
+    key(&mut h, Key::Tab);
+    assert_eq!(formula(&h, "Height"), "Width / 2");
+    assert!(!h.get_by_label("Parameter Formula Height").accesskit_node().is_focused());
+}
+
+/// A family whose names begin others: `W` a parameter's, `a` a function's.
+const SHORT: &str = r#"family {"name": "Short", "category": "generic", "parameters": [{"name": "W", "value": 100}, {"name": "Width", "value": 1000}, {"name": "a", "value": 3}, {"name": "Depth", "value": 600}], "types": {"A": {}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", "Depth"], [0, "Depth"]], "to": 100}]}"#;
+
+fn short() -> Harness<'static, BimApp> {
+    let mut h = app(SHORT);
+    h.set_size(vec2(1800.0, 1000.0));
+    h.state_mut().edit_family("Short");
+    h.run();
+    press(&mut h, "Family Types");
+    h
+}
+
+#[test]
+fn enter_and_tab_leave_a_name_already_whole_as_it_was_typed() {
+    for (typed, other) in [("2 * W", "Width"), ("2 * a", "and(a, b)"), ("2 * W ", ""), ("2 * a ", "")] {
+        for k in [Key::Enter, Key::Tab] {
+            let mut h = short();
+            type_into(&mut h, "Parameter Formula Depth", typed);
+            assert!(other.is_empty() || offered(&h, other), "`{typed}`: what else begins so is still shown");
+            key(&mut h, k);
+            assert!(open(&h));
+            assert_eq!(formula(&h, "Depth"), typed, "{k:?}");
+            assert!(!h.get_by_label("Parameter Formula Depth").accesskit_node().is_focused(), "`{typed}`, {k:?}: any cell's");
+        }
+    }
+}
+
+#[test]
+fn an_arrow_steps_to_a_line_under_a_whole_name_and_then_enter_and_tab_take_it() {
+    for (k, step) in [(Key::Enter, Key::ArrowDown), (Key::Tab, Key::ArrowUp)] {
+        let mut h = short();
+        type_into(&mut h, "Parameter Formula Depth", "2 * W");
+        key(&mut h, step);
+        key(&mut h, k);
+        assert_eq!(formula(&h, "Depth"), "2 * Width", "{k:?}");
+        assert!(h.get_by_label("Parameter Formula Depth").accesskit_node().is_focused());
+    }
+}
+
+/// Looking at the result: with `BIMCRAFT_FORMULA_DUMP` naming a folder, the list under a formula being typed.
+#[test]
+fn formula_list_screenshot() {
+    let Ok(dir) = std::env::var("BIMCRAFT_FORMULA_DUMP") else { return };
+    let mut h = opened();
+    type_into(&mut h, "Parameter Formula Depth", "Width + h");
+    h.render().unwrap().save(std::path::Path::new(&dir).join("formula-parameters.png")).unwrap();
+    type_into(&mut h, "Parameter Formula Depth", "ro");
+    h.render().unwrap().save(std::path::Path::new(&dir).join("formula-functions.png")).unwrap();
+}

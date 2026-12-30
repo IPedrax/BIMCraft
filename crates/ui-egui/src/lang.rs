@@ -243,7 +243,7 @@ pub(crate) fn assume_cjk_font(ctx: &Context) {
 
 /// `english` in the interface's language.
 pub fn t(english: &str) -> &str {
-    translated_in(get(), english).unwrap_or(english)
+    crate::keys::kept(translated_in(get(), english).unwrap_or(english))
 }
 
 /// `english` in `lang`, when a non-English interface catalog has a finished translation.

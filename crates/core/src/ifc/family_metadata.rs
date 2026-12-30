@@ -34,6 +34,8 @@ pub(super) struct Property {
     name: String,
     measure: &'static str,
     value: String,
+    /// Text or a URL, and some.
+    words: bool,
 }
 
 /// `f`'s parameters of the kinds `of` takes, with their `values`; its types' alone with `type_only`.
@@ -59,7 +61,8 @@ pub(super) fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: 
                 (Kind::FamilyType, v) => ("IFCTEXT", s(&crate::family::said_choice(v))),
                 _ => return None,
             };
-            Some(Property { name: p.name.clone(), measure, value })
+            let words = matches!((p.kind, values.get(&p.name)), (Kind::Text | Kind::Url, Some(Val::Text(t))) if !t.trim().is_empty());
+            Some(Property { name: p.name.clone(), measure, value, words })
         })
         .collect()
 }
@@ -103,9 +106,17 @@ impl Step {
             let build = self.build(key, predefined);
             build.occurrences.push(ent);
             build.omniclass = omniclass;
-            if nested && build.family_props.is_none() {
-                build.family_props =
-                    Some(f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true, &|_| true)).unwrap_or_default());
+            // A shared nested child's type says every value it declares, one placed for itself its words: its article number, its
+            // maker, what its body can't say. A type that is both says them all.
+            if build.family_props.is_none() || nested && !build.family_whole {
+                let mut props = f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true, &|_| true)).unwrap_or_default();
+                if !nested {
+                    // A plant's own words choose its drawing: its `BIMCraft_Planting` set says what it is.
+                    let plant = crate::plants::generic::draws(f);
+                    props.retain(|p| p.words && !(plant && crate::plants::generic::own_word(&p.name)));
+                }
+                build.family_props = Some(props);
+                build.family_whole = nested;
             }
         } else if let Some(o) = omniclass {
             self.classified.entry(o).or_default().push(ent);

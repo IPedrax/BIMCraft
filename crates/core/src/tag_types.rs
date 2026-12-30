@@ -905,9 +905,6 @@ pub fn fields(m: &Model, of: &str) -> Vec<(String, crate::schedule::Kind)> {
         for (name, p) in m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| tagged(c))) {
             add(name, crate::schedule::held(p.kind));
         }
-        if CATEGORIES.iter().any(|c| crate::type_mark::unset(m, c, crate::type_mark::TYPE_MARK)) {
-            add(crate::type_mark::TYPE_MARK, crate::schedule::Kind::Text);
-        }
     }
     out
 }

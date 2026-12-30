@@ -147,7 +147,7 @@ fn the_site_tab_has_the_ground_and_the_context_and_massing_keeps_the_masses() {
     }
     press(&mut h, "Massing");
     assert!(h.query_by_label("Mass").is_some());
-    for label in ["Property Line", "Import from OpenStreetMap", "Build Shell"] {
+    for label in ["Property Line", "Import from OpenStreetMap", "Build Shell", "Indoor Plans"] {
         assert!(h.query_by_label(label).is_none(), "{label} moved to the Site tab");
     }
     // Location stays on Manage.
@@ -203,6 +203,59 @@ fn go_to_takes_a_pair_pasted_from_a_map_and_says_when_it_is_not_one() {
     press(&mut h, "Go");
     assert!(h.query_by_label_contains("two numbers").is_some());
     assert_eq!(h.state().map().unwrap().view().lon, v.lon, "the map stays");
+}
+
+#[test]
+fn a_buildings_link_picks_it_and_it_alone_is_imported() {
+    /// Answers a look-up with where the first building is, and anything else as the other fake does.
+    struct Finds(Fake);
+    impl GeoSource for Finds {
+        fn overpass(&self, b: &Bbox, query: &str) -> Result<Reply, String> {
+            let (s, w, n, e) = (HOME.1 - 0.001, HOME.0 - 0.001, HOME.1 + 0.001, HOME.0 + 0.001);
+            if query.contains("way(1)") {
+                let bounds = format!(r#"{{"minlat":{s},"minlon":{w},"maxlat":{n},"maxlon":{e}}}"#);
+                let text =
+                    format!(r#"{{"elements":[{{"type":"way","id":1,"bounds":{bounds},"tags":{{"building":"yes","name":"Casa"}}}}]}}"#);
+                return Ok(Reply { text, cached: false });
+            }
+            if query.contains("way(404)") {
+                return Ok(Reply { text: r#"{"elements":[]}"#.into(), cached: false });
+            }
+            self.0.overpass(b, query)
+        }
+
+        fn attribution(&self, what: &str) -> String {
+            self.0.attribution(what)
+        }
+    }
+    let settle = |h: &mut Harness<BimApp>, done: &dyn Fn(&Harness<BimApp>) -> bool| {
+        let start = Instant::now();
+        while !done(h) {
+            assert!(start.elapsed() < Duration::from_secs(20), "nothing came");
+            std::thread::sleep(Duration::from_millis(5));
+            h.step();
+        }
+        h.run();
+    };
+    let mut h = located(Arc::new(Fake::new()));
+    h.state_mut().session.geo = Some(Arc::new(Finds(Fake::new())));
+    press(&mut h, "Site");
+    press(&mut h, "Import from OpenStreetMap");
+    pick(&mut h, Role::RadioButton, "A box of degrees");
+    press(&mut h, "Pick on Map…");
+    type_into(&mut h, "Go to", "https://www.openstreetmap.org/way/404");
+    press(&mut h, "Go");
+    settle(&mut h, &|h| h.query_by_label_contains("no way/404").is_some());
+    type_into(&mut h, "Go to", "https://www.openstreetmap.org/way/1");
+    press(&mut h, "Go");
+    settle(&mut h, &|h| h.state().map().unwrap().area().is_some());
+    // The example places are one click away.
+    assert!(h.query_by_label("Examples").is_some());
+    press(&mut h, "Use This Box");
+    assert!(h.query_by_label_contains("Only this building: way/1, Casa").is_some());
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!(count(&h, "mass"), 1, "and not its neighbour");
 }
 
 #[test]
@@ -564,6 +617,26 @@ fn build_shell_needs_buildings_selected_and_a_storey_height_that_is_a_length() {
 }
 
 #[test]
+fn build_shell_paints_the_buildings_colours_unless_unticked() {
+    let mut h = imported_and_selected();
+    let id = h.state().selection[0];
+    h.state_mut().session.execute("modify", &json!({"id": id, "params": {"OSM Colour": "red"}})).unwrap();
+    h.run();
+    let painted = |h: &Harness<'static, BimApp>| {
+        h.state().session.model.elements.values().filter(|e| e.params().is_some_and(|p| p.contains_key("Paint"))).count()
+    };
+    press(&mut h, "Build Shell");
+    pick(&mut h, Role::CheckBox, "Colours of the walls and the roof");
+    press(&mut h, "OK");
+    assert_eq!(painted(&h), 0);
+    press(&mut h, "Close");
+    h.state_mut().session.execute("undo", &json!({})).unwrap();
+    press(&mut h, "Build Shell");
+    press(&mut h, "OK");
+    assert_eq!(painted(&h), 4);
+}
+
+#[test]
 fn an_import_says_how_many_entrances_it_placed_and_build_shell_cuts_them_as_doors() {
     let mut h = located(Arc::new(Fake::new()));
     press(&mut h, "Site");
@@ -668,6 +741,100 @@ fn an_import_selects_its_buildings_and_offers_build_shell_for_them() {
     assert!(h.query_by_label_contains("of 2 buildings").is_some(), "the Build Shell box, for them");
     press(&mut h, "OK");
     assert_eq!(count(&h, "wall"), 4 + 8);
+}
+
+#[test]
+fn an_import_offers_indoor_plans_for_its_buildings_or_says_how_to_get_them() {
+    let import = |osm: Option<String>| {
+        let mut fake = Fake::new();
+        fake.osm = osm.unwrap_or(fake.osm);
+        let mut h = located(Arc::new(fake));
+        press(&mut h, "Site");
+        press(&mut h, "Import from OpenStreetMap");
+        fetch(&mut h);
+        until_fetched(&mut h);
+        h
+    };
+    let mut h = import(None);
+    h.state_mut().session.geo = Some(Arc::new(Fake { osm: indoor_reply(), ..Fake::new() }));
+    let rooms = count(&h, "room");
+    press(&mut h, "Indoor Plans for These…");
+    assert!(query_shown(&h).contains("way[\"indoor\"]"), "the Indoor Plans box");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!(count(&h, "room") - rooms, 3);
+    // More buildings than it takes: the box says to select some.
+    let at = |x: f64, y: f64| format!(r#"{{"lat":{},"lon":{}}}"#, HOME.1 + y * 0.000_18, HOME.0 + x * 0.000_2);
+    let houses: Vec<String> = (0..=bimcraft_core::geo::MAX_PLANNED)
+        .map(|i| {
+            let x = i as f64 * 2.0;
+            let ring = [at(x, 0.0), at(x + 1.0, 0.0), at(x + 1.0, 1.0), at(x, 1.0), at(x, 0.0)].join(",");
+            format!(r#"{{"type":"way","id":{},"geometry":[{ring}],"tags":{{"building":"yes"}}}}"#, i + 1)
+        })
+        .collect();
+    let h = import(Some(format!(r#"{{"version":0.6,"elements":[{}]}}"#, houses.join(","))));
+    assert!(h.query_by_label("Indoor Plans for These…").is_none());
+    assert!(h.query_by_label_contains("select up to 20 of them").is_some());
+    assert!(h.query_by_label("Build Shell for These…").is_some());
+}
+
+/// The first house's own inside: two rooms and the door between them, on the ground, and one room over both.
+fn indoor_reply() -> String {
+    let at = |x: f64, y: f64| format!(r#"{{"lat":{},"lon":{}}}"#, HOME.1 + y * 0.000_18, HOME.0 + x * 0.000_2);
+    let room = |id: u32, x0: f64, x1: f64, tags: &str| {
+        let ring = [at(x0, 0.0), at(x1, 0.0), at(x1, 1.0), at(x0, 1.0), at(x0, 0.0)].join(",");
+        format!(r#"{{"type":"way","id":{id},"geometry":[{ring}],"tags":{{"indoor":"room",{tags}}}}}"#)
+    };
+    let door =
+        format!(r#"{{"type":"node","id":40,"lat":{},"lon":{},"tags":{{"door":"yes","level":"0"}}}}"#, HOME.1 + 0.000_09, HOME.0 + 0.000_1);
+    let window = format!(r#"{{"type":"node","id":41,"lat":{},"lon":{},"tags":{{"window":"yes","level":"0"}}}}"#, HOME.1, HOME.0 + 0.000_05);
+    format!(
+        r#"{{"version":0.6,"elements":[{},{},{},{door},{window}]}}"#,
+        room(30, 0.0, 0.5, r#""level":"0","name":"Kitchen""#),
+        room(31, 0.5, 1.0, r#""level":"0","name":"Parlour""#),
+        room(32, 0.0, 1.0, r#""level":"1","name":"Attic""#)
+    )
+}
+
+#[test]
+fn floor_plans_are_fetched_for_the_building_selected_and_its_ground_floor_is_shown() {
+    let mut h = located(Arc::new(Fake::new()));
+    press(&mut h, "Site");
+    press_in_panel(&mut h, "Context", "Indoor Plans");
+    assert!(h.state().status.error, "nothing is selected: {}", h.state().status.text);
+    press(&mut h, "Import from OpenStreetMap");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    press(&mut h, "Close");
+    let house = |e: &Element| matches!(e, Element::Mass(m) if m.params.get("OSM Id") == Some(&json!("way/1")));
+    let mass = h.state().session.model.elements.iter().find(|(_, e)| house(e)).map(|(id, _)| *id).unwrap();
+    h.state_mut().selection = vec![mass];
+    let fake = Arc::new(Fake { osm: indoor_reply(), ..Fake::new() });
+    h.state_mut().session.geo = Some(fake.clone());
+    let (steps, rooms) = (h.state().session.steps(false).len(), count(&h, "room"));
+    press(&mut h, "Site");
+    press_in_panel(&mut h, "Context", "Indoor Plans");
+    assert!(query_shown(&h).contains("way[\"indoor\"]"), "what will be asked is shown");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!((*fake.asked.lock().unwrap(), h.state().session.steps(false).len()), (1, steps + 1), "asked once, one undo step");
+    assert_eq!((count(&h, "room") - rooms, count(&h, "door")), (3, 2), "the shell's entrance, and the door inside");
+    assert!(h.query_by_label_contains("3 rooms").is_some(), "what was made is said");
+    assert_eq!(count(&h, "window"), 1);
+    assert!(h.query_by_label_contains("1 windows").is_some(), "and the window");
+    assert!(h.query_by_label_contains("OpenStreetMap contributors").is_some(), "with its credit");
+    press(&mut h, "Close");
+    // Again, it says there are plans already, in the box, until they are to be made again.
+    h.state_mut().selection = vec![mass];
+    press(&mut h, "Site");
+    press_in_panel(&mut h, "Context", "Indoor Plans");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert!(h.query_by_label_contains("has floor plans already").is_some());
+    pick(&mut h, Role::CheckBox, "Make again the plans a building has already");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!(count(&h, "room") - rooms, 3);
 }
 
 /// Site > Import Toposurface > `source`.

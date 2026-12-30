@@ -542,6 +542,7 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.check_guards", "Check Guards", Category::Manage, ActionKind::Dialog, "Check Guards"),
     ("ui.edit.modify", "Modify", Category::Edit, ActionKind::Tool, "Modify"),
     ("ui.edit.select_all_instances", "Select All Instances", Category::Edit, ActionKind::Immediate, "Select All Instances"),
+    ("ui.edit.filter_selection", "Filter Selection", Category::Edit, ActionKind::Immediate, "Filter Selection"),
     ("app.select_pinned", msg!("Select Pinned Elements"), Category::Edit, ActionKind::Immediate, "Select Pinned Elements"),
     ("ui.tool.floor_structural", "Floor: Structural", Category::Structure, ActionKind::Tool, "Floor: Structural"),
     ("ui.tool.mirror_pick", "Mirror Pick Axis", Category::Edit, ActionKind::Tool, "Mirror Pick Axis"),
@@ -1028,6 +1029,7 @@ pub const ACTIONS: &[&str] = &[
     "Properties",
     "Project Browser",
     "Select All Instances",
+    "Filter Selection",
     "Keyboard Shortcuts",
     "Visibility/Graphics",
     "Hide Element",
@@ -1584,7 +1586,7 @@ pub fn check_assignable(b: Binding) -> Result<Option<&'static str>, String> {
             return Err(tf("\"{}\" is reserved by the application", &[key_name(c.key)]).to_string());
         }
         if is_clipboard_chord(&c) {
-            return Err(tf("\"{}\" is reserved by the application", &[&display_binding(b)]).to_string());
+            return Err(tf("\"{}\" is reserved by the application", &[&crate::keys::shown(&display_binding(b))]).to_string());
         }
         if is_sequence_key(c.key) && bare {
             return Err(t("A letter or digit needs a modifier or a second key").to_string());
@@ -2036,7 +2038,8 @@ impl Shortcuts {
 
     /// The first `n` bindings, as the dialog, Find and tooltips show them.
     pub fn hints(&self, id: &str, n: usize) -> Vec<String> {
-        let mut out: Vec<String> = self.bindings(id).iter().take(n).map(|b| display_binding(*b)).collect();
+        let mut out: Vec<String> =
+            self.bindings(id).iter().take(n).map(|b| crate::keys::shown(&display_binding(*b)).into_owned()).collect();
         let total = self.bindings(id).len();
         if total > n {
             out.push(format!("+{}", total - n));
@@ -2234,7 +2237,10 @@ fn add_parsed(out: &mut ParsedProfile, owner: &mut HashMap<Binding, ActionId>, i
     if let Some(other) = owner.get(&b)
         && other != &id
     {
-        out.errors.push(ParseIssue { line, message: tf("\"{}\" is already assigned to \"{}\"", &[&display_binding(b), other]) });
+        out.errors.push(ParseIssue {
+            line,
+            message: tf("\"{}\" is already assigned to \"{}\"", &[&crate::keys::shown(&display_binding(b)), other]),
+        });
         return;
     }
     if out.bindings.len() >= MAX_BINDINGS {
@@ -3136,6 +3142,7 @@ impl BimApp {
             "Properties" => self.toggle_properties(),
             "Project Browser" => self.toggle_browser(),
             "Select All Instances" => self.select_all_instances(),
+            "Filter Selection" => self.open_filter(),
             "Keyboard Shortcuts" => self.open_shortcuts(),
             "Co-Work" => self.open_cowork(),
             "Pin" => self.set_pinned(true),
@@ -3735,7 +3742,7 @@ impl BimApp {
                                     ui.set_width(bindings_w);
                                     ui.horizontal_wrapped(|ui| {
                                         for b in &keys {
-                                            let text = display_binding_localized(*b, self.lang);
+                                            let text = crate::keys::shown(&display_binding_localized(*b, self.lang)).into_owned();
                                             let (edit, remove) = binding_chip(ui, &text, &display_binding(*b), enabled);
                                             if edit {
                                                 edit_binding = Some((def.id.clone(), *b));
@@ -3946,7 +3953,11 @@ impl BimApp {
             ui.group(|ui| {
                 ui.label(RichText::new(t("Press a combination…")).strong());
                 ui.label(t("A chord such as Ctrl+D, or two keys such as WA. Esc cancels; Backspace clears."));
-                let shown = if capture.keys.is_empty() { capture.current.map(|b| display_binding_localized(b, self.lang)) } else { None };
+                let shown = if capture.keys.is_empty() {
+                    capture.current.map(|b| crate::keys::shown(&display_binding_localized(b, self.lang)).into_owned())
+                } else {
+                    None
+                };
                 if let Some(shown) = shown {
                     ui.label(RichText::new(shown).monospace());
                 }
@@ -3963,7 +3974,7 @@ impl BimApp {
                     ui.label(
                         RichText::new(tf(
                             "“{}” is already assigned to “{}”.",
-                            &[&display_binding(*binding), t(registry().get(owner).map(|a| a.label).unwrap_or("?"))],
+                            &[&crate::keys::shown(&display_binding(*binding)), t(registry().get(owner).map(|a| a.label).unwrap_or("?"))],
                         ))
                         .color(pal().error),
                     );
@@ -4009,7 +4020,7 @@ impl BimApp {
                 let _ = self.shortcuts_dialog.pending.add_binding(&capture.action, binding, true);
                 self.shortcuts_dialog.message = Some(tf(
                     "“{}” assigned to “{}”.",
-                    &[&display_binding(binding), t(registry().get(&capture.action).map(|a| a.label).unwrap_or("?"))],
+                    &[&crate::keys::shown(&display_binding(binding)), t(registry().get(&capture.action).map(|a| a.label).unwrap_or("?"))],
                 ));
                 self.shortcuts_dialog.capture = None;
             }
@@ -4389,7 +4400,7 @@ mod tests {
         let parsed = parse_shortcuts("cmd.move = Ctrl+D\ncmd.copy = Ctrl+D\n");
         assert_eq!(parsed.bindings.len(), 1);
         assert_eq!(parsed.bindings[0].0.to_string(), "cmd.move");
-        assert!(parsed.errors.iter().any(|e| e.line == 2 && e.message.contains("Ctrl+D")));
+        assert!(parsed.errors.iter().any(|e| e.line == 2 && e.message.contains(crate::keys::shown("Ctrl+D").as_ref())));
     }
 
     #[test]

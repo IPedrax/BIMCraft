@@ -1,7 +1,7 @@
 //! The Site tab (Revit's Massing & Site): the ground (`toposolid.rs`) and what stands round the site (Import from
 //! OpenStreetMap, Build Shell). Where the project is on Earth is Manage > Location's (`coordinates.rs`): these fetch round the active site's place.
 //!
-//! Every button runs a command. The one that goes to the network (`fetch_osm`) does it on a thread of its own, as reading a Revit
+//! Every button runs a command. The ones that go to the network (`fetch_osm`, `fetch_elevation`, `osm_floor_plans`) do it on a thread of its own, as reading a Revit
 //! file does: the thread asks the fetcher the session holds, and what it brings is handed back to the unchanged command through
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
@@ -16,6 +16,7 @@ mod irrigation_check;
 mod landscape;
 pub(crate) mod limits;
 mod map;
+mod plans;
 pub(crate) mod planting;
 mod scanned;
 mod shell;
@@ -53,6 +54,8 @@ enum Fetched {
 /// A fetch running: over which box, with which command's parameters, and its answer when it comes.
 struct Job {
     bbox: Bbox,
+    /// The command the answer is handed to: `fetch_osm`, `fetch_elevation` or `osm_floor_plans`.
+    command: &'static str,
     params: Value,
     /// The Overpass query it asks with, for a fetch of buildings; none for one of heights.
     query: Option<String>,
@@ -84,6 +87,9 @@ pub(crate) struct AreaBox {
     level_height: String,
     /// When the site has no place on Earth yet, the projected CRS chosen for the bbox's centre.
     selected_crs: Option<u32>,
+    /// The building a link on the map named (its id and name), and whether it alone is made.
+    building: Option<(String, String)>,
+    only: bool,
     error: Option<String>,
 }
 
@@ -96,6 +102,8 @@ pub(crate) struct Said {
     query: Option<String>,
     /// The masses an import made or updated, which Build Shell is offered for.
     masses: Vec<u64>,
+    /// Whether Indoor Plans is offered for them too: they are few enough buildings.
+    plans: bool,
 }
 
 /// The Site tab's state.
@@ -108,6 +116,8 @@ pub(crate) struct Site {
     map: Option<map::MapBox>,
     /// The Build Shell box.
     shell: Option<shell::ShellBox>,
+    /// The Indoor Plans box.
+    plans: Option<plans::PlansBox>,
     /// The Create from Import box.
     import: Option<toposolid::ImportBox>,
     /// The Simplify Surface box.
@@ -238,6 +248,25 @@ fn primary(ui: &mut Ui, label: &str, tip: &str) -> bool {
     ui.add(crate::popup::primary(t(label))).on_hover_text(t(tip)).clicked()
 }
 
+/// Runs `work` on a thread of its own, waking the window when it is over: where its answer comes.
+fn fetch_apart(
+    ctx: &Context,
+    work: impl FnOnce() -> Result<Fetched, String> + Send + 'static,
+) -> Result<Receiver<Result<Fetched, String>>, String> {
+    let (send, answer) = channel();
+    let wake = ctx.clone();
+    std::thread::Builder::new()
+        .name("site-fetch".into())
+        .spawn(move || {
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+                .unwrap_or_else(|_| Err("the fetcher stopped on this request".to_string()));
+            let _ = send.send(got);
+            wake.request_repaint();
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(answer)
+}
+
 impl BimApp {
     /// Whether a fetch is running.
     pub fn fetching(&self) -> bool {
@@ -259,6 +288,12 @@ impl BimApp {
             );
             if big_button(ui, Icon::Shell, "Build Shell", self.site.shell.is_some(), tip).clicked() {
                 self.open_shell();
+            }
+            let tip = msg!(
+                "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
+            );
+            if big_button(ui, Icon::Plan, "Indoor Plans", self.site.plans.is_some(), tip).clicked() {
+                self.open_plans();
             }
         });
     }
@@ -288,6 +323,8 @@ impl BimApp {
             default_height: units.length(6000.0),
             level_height: units.length(3000.0),
             selected_crs: None,
+            building: None,
+            only: false,
             error: None,
         });
     }
@@ -430,6 +467,11 @@ impl BimApp {
                         ui.label(tf(said, &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()]));
                     }
                 }
+                if let Some((id, name)) = b.building.as_ref().filter(|_| !b.around && !b.terrain) {
+                    ui.add_space(4.0);
+                    let label = if name.is_empty() { tf("Only this building: {}", &[id]) } else { tf("Only this building: {}, {}", &[id, name]) };
+                    ui.checkbox(&mut b.only, label);
+                }
                 // What will be asked of Overpass, as it will be asked: it follows the area and the check above.
                 ui.add_space(6.0);
                 if b.terrain {
@@ -495,6 +537,9 @@ impl BimApp {
                     units.parse(&b.level_height).ok_or_else(|| tf("Height of a level: `{}` is not a length", &[b.level_height.trim()]))?
                 );
             }
+            if let Some((id, _)) = b.building.as_ref().filter(|_| b.only && !b.around) {
+                params["only"] = json!(id);
+            }
             Ok((bbox, params))
         })();
         let (bbox, params) = match built {
@@ -528,38 +573,41 @@ impl BimApp {
         let (told, stop) = (progress.clone(), stopped.clone());
         let query = wanted.is_none().then(|| geo::overpass_query(&bbox, Layers::default()));
         let asks = query.clone();
-        let (send, answer) = channel();
         let wake = ctx.clone();
-        let spawned = std::thread::Builder::new().name("site-fetch".into()).spawn(move || {
-            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                if let Some((zoom, all)) = wanted {
-                    let mut tiles = geo::HeightTiles::new();
-                    for (x, y) in all {
-                        if stop.load(Ordering::Relaxed) {
-                            return Err("cancelled".to_string());
-                        }
-                        tiles.insert((x, y), geo.heights(zoom, x, y)?);
-                        told.0.fetch_add(1, Ordering::Relaxed);
-                        wake.request_repaint();
+        let command = if wanted.is_some() { "fetch_elevation" } else { "fetch_osm" };
+        let answer = fetch_apart(ctx, move || {
+            if let Some((zoom, all)) = wanted {
+                let mut tiles = geo::HeightTiles::new();
+                for (x, y) in all {
+                    if stop.load(Ordering::Relaxed) {
+                        return Err("cancelled".to_string());
                     }
-                    return Ok(Fetched::Heights { zoom, tiles });
+                    tiles.insert((x, y), geo.heights(zoom, x, y)?);
+                    told.0.fetch_add(1, Ordering::Relaxed);
+                    wake.request_repaint();
                 }
-                let query = asks.unwrap_or_default();
-                geo.overpass(&bbox, &query).map(|reply| Fetched::Osm { query, reply })
-            }))
-            .unwrap_or_else(|_| Err("the fetcher stopped on this request".to_string()));
-            let _ = send.send(got);
-            wake.request_repaint();
+                return Ok(Fetched::Heights { zoom, tiles });
+            }
+            let query = asks.unwrap_or_default();
+            geo.overpass(&bbox, &query).map(|reply| Fetched::Osm { query, reply })
         });
-        if let Err(e) = spawned {
-            return self.area_error(e.to_string());
+        match answer {
+            Ok(answer) => self.site.job = Some(Job { bbox, command, params, query, progress, stopped, location, answer }),
+            Err(e) => self.area_error(e),
         }
-        self.site.job = Some(Job { bbox, params, query, progress, stopped, location, answer });
     }
 
     fn area_error(&mut self, e: String) {
         if let Some(b) = self.site.area.as_mut() {
             b.error = Some(e);
+        }
+    }
+
+    /// What went wrong with a fetch for `command`, in the box that asked for it.
+    fn fetch_error(&mut self, command: &str, e: String) {
+        match self.site.plans.as_mut().filter(|_| command == "osm_floor_plans") {
+            Some(b) => b.error = Some(e),
+            None => self.area_error(e),
         }
     }
 
@@ -575,17 +623,18 @@ impl BimApp {
             Err(TryRecvError::Disconnected) => Err("the fetch stopped without an answer".to_string()),
         };
         let Some(job) = self.site.job.take() else { return };
+        let command = job.command;
         let fetched = match answer {
             Ok(f) => f,
-            Err(e) => return self.area_error(e),
+            Err(e) => return self.fetch_error(command, e),
         };
         let Some(real) = self.session.geo.clone() else {
-            return self.area_error(t("This BIMCraft has no network access.").to_string());
+            return self.fetch_error(command, t("This BIMCraft has no network access.").to_string());
         };
         let held = Prefetched::new(real.clone(), job.bbox);
-        let (held, command) = match fetched {
-            Fetched::Osm { query, reply } => (held.with_osm(query, reply), "fetch_osm"),
-            Fetched::Heights { zoom, tiles } => (held.with_heights(zoom, tiles), "fetch_elevation"),
+        let held = match fetched {
+            Fetched::Osm { query, reply } => held.with_osm(query, reply),
+            Fetched::Heights { zoom, tiles } => held.with_heights(zoom, tiles),
         };
         // The unchanged command, over what was fetched; the real fetcher comes back whatever it says.
         self.session.geo = Some(std::sync::Arc::new(held));
@@ -600,14 +649,14 @@ impl BimApp {
         match out {
             Ok(v) => {
                 self.status = crate::Status::default();
-                self.site.area = None;
-                if command == "fetch_elevation" {
-                    self.say_terrain(&v);
-                } else {
-                    self.say_fetched(&v);
+                match command {
+                    "osm_floor_plans" => return self.say_plans(&v),
+                    "fetch_elevation" => self.say_terrain(&v),
+                    _ => self.say_fetched(&v),
                 }
+                self.site.area = None;
             }
-            Err(e) => self.area_error(e),
+            Err(e) => self.fetch_error(command, e),
         }
     }
 
@@ -625,7 +674,14 @@ impl BimApp {
         lines.push(t("Create Toposolid, on the Modify tab, makes ground to edit from it.").to_string());
         self.selection = v["id"].as_u64().into_iter().collect();
         let credit = v["attribution"].as_str().map(str::to_string);
-        self.site.said = Some(Said { title: t("Terrain from Elevation Data").to_string(), lines, credit, query: None, masses: Vec::new() });
+        self.site.said = Some(Said {
+            title: t("Terrain from Elevation Data").to_string(),
+            lines,
+            credit,
+            query: None,
+            masses: Vec::new(),
+            plans: false,
+        });
         self.fit();
     }
 
@@ -674,15 +730,27 @@ impl BimApp {
         if !masses.is_empty() {
             self.selection = masses.clone();
         }
-        self.site.said = Some(Said { title, lines, credit, query, masses });
+        let plans = !masses.is_empty() && geo::floor_plans_bbox(&self.session.model, &masses).is_ok();
+        if !masses.is_empty() && !plans {
+            lines.push(tf(
+                "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans",
+                &[&geo::MAX_PLANNED.to_string()],
+            ));
+        }
+        self.site.said = Some(Said { title, lines, credit, query, masses, plans });
     }
 
     /// The box over a fetch that is running.
     fn fetching_box(&mut self, ctx: &Context) {
         let Some(job) = &self.site.job else { return };
-        let what = if job.query.is_some() { t("Fetching buildings from OpenStreetMap…") } else { t("Fetching the ground's heights…") };
+        let what = match job.command {
+            "osm_floor_plans" => t("Fetching floor plans from OpenStreetMap…"),
+            "fetch_elevation" => t("Fetching the ground's heights…"),
+            _ => t("Fetching buildings from OpenStreetMap…"),
+        };
         let (come, all) = (job.progress.0.load(Ordering::Relaxed), job.progress.1);
-        let km2 = tf("{} km²", &[&format!("{:.2}", job.bbox.area_km2())]);
+        let area = job.bbox.area_km2();
+        let km2 = tf("{} km²", &[&if area < 0.1 { format!("{area:.4}") } else { format!("{area:.2}") }]);
         let mut cancel = false;
         Modal::new(UiId::unique("site-fetching"), t("Fetching")).icon(crate::icons::Icon::FromMap).width(420.0).closable(false).show(
             ctx,
@@ -716,7 +784,7 @@ impl BimApp {
 
     fn said_window(&mut self, ctx: &Context) {
         let Some(s) = &self.site.said else { return };
-        let (mut close, mut shell) = (false, false);
+        let (mut close, mut shell, mut plans) = (false, false, false);
         let r = Modal::new(UiId::unique("site-said"), s.title.clone()).icon(crate::icons::Icon::FromMap).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
@@ -742,10 +810,21 @@ impl BimApp {
                             .on_hover_text(t("Build Shell for the buildings this import made or updated"))
                             .clicked();
                     }
+                    if s.plans {
+                        plans = ui
+                            .button(t("Indoor Plans for These…"))
+                            .on_hover_text(t(
+                                "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell",
+                            ))
+                            .clicked();
+                    }
                 });
             });
         });
-        if shell {
+        if plans {
+            self.selection = self.site.said.take().map(|s| s.masses).unwrap_or_default();
+            self.open_plans();
+        } else if shell {
             let masses = self.site.said.take().map(|s| s.masses).unwrap_or_default();
             self.selection = masses;
             self.open_shell();
@@ -761,6 +840,7 @@ impl BimApp {
         self.said_window(ctx);
         self.map_window(ctx);
         self.shell_window(ctx);
+        self.plans_window(ctx);
         self.toposolid_windows(ctx);
         self.toposurface_windows(ctx);
         self.surface_windows(ctx);

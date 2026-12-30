@@ -15,8 +15,8 @@ others ([below](#formulas-and-the-numbers-shown)), a field with no value leaving
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws; its fields are a sheet's Number, Name, Type, Scale (its views', or its Scale Override), Created By, Approved
-By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), its current revision and that one's date, description and whom it was issued to and by, and the project
-parameters for sheets.
+By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), its current revision and that one's date, description and whom it was issued to and by, the Revision Register (a column for each
+revision: [revisions](revisions.md#the-revision-register)), and the project parameters for sheets.
 
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
 stands over its level: its Elevation from Level and its height. It is worked out, never stored: Properties shows it
@@ -32,6 +32,9 @@ first given a mark (`type_parameter {category, type, values: {"Type Mark": "W1"}
 project that uses none holds nothing for it. It can be renamed or deleted as any parameter can; renamed, a command that names
 `Type Mark` still means it (`type_mark::read`), unless the project has another parameter of that name. A project that made its
 own Type Mark keeps that one, under the GUID it was made with, and a component family with a Type Mark of its own reads that.
+
+A Manufacturer, a Fire Rating and the rest of a type's, a door's and a room's are there the same way
+([which categories have which](parameters.md#the-parameters-every-project-has)); a schedule of several categories offers the types' too.
 
 A Mark and a Comments field (`type_mark::ALL`) are there the same way, for each element of every category that has no Mark of
 its own: made when first given a value, each under one GUID in every project. A family's own Mark or Comments wins for its
@@ -157,7 +160,9 @@ one and only the wrong ones left out; more than that change nothing. A text is r
 with its own (`2.1 m`), an area in the unit shown, a decimal comma where there is no point.
 
 In the window (`schedgrid/edit.rs`) a double click, F2, Enter or typing opens the cell, with what may be chosen there listed under it
-(`cells::choices`); Enter writes and goes down, Tab goes along the row, Shift+Enter starts a line in a text, Escape leaves it. A yes
+(`cells::choices`); Enter writes and goes down, Tab goes along the row, Shift+Enter starts a line in a text, Escape leaves it. The next cell is the one
+that stood below before the write, wherever the sort takes either row (`View::follow`), and what is typed faster than a slow frame waits
+for its cell (`View::late`). A yes
 or no turns over at once. Ctrl+D fills a range from its first row; the square at the range's corner, dragged down, goes on in its
 series (`cells::series`: `D-01`, `D-02`). Copy and paste are a spreadsheet's (tabs and lines), one cell pasted over a range fills
 it; Delete clears cells, never elements; Replace All, beside the search, is one undo step. Cells that can't be typed in are paler and
@@ -373,9 +378,10 @@ headings and what it adds shown before it is made. What it makes is a schedule l
 - `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
 - The Door and Window Schedule every project has are filled while they are as a new project has them, placed or not. Once
   changed, they are left alone and another is made with a number after its name. The reply says `filled` or `made`.
-- The parameters its columns read (Fire Rating, Hardware Set, the rooms' four finishes) are text of each element, each under
-  one GUID in every project, as Type Mark is, and named in the project's language: two projects of two languages agree on
-  them. One the project has already is used as it is; text of other categories' elements is given this category too. One in the
+- The parameters its columns read (Fire Rating, which is the door type's; Hardware Set and the rooms' four finishes, each element's) are
+  of [those every project has](parameters.md#the-parameters-every-project-has), made for all their categories and named in
+  the project's language: two projects of two languages agree on them. One the project has already is used as it is, an
+  instance's Fire Rating too; text of other categories' elements is given this category too. One in the
   way (a number, or a type's) is never changed: its column is left out, the reply's `notes` say so, and the window keeps the
   note over the schedule until it is dismissed (`ScheduleNote`, worked out again only when the project changed). Once the
   column can be there, the note offers it: `add_left` puts it in its place and `schedule {template, name, fields}` makes the

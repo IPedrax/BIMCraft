@@ -129,6 +129,8 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Door(o) | Element::Window(o) => &o.type_name,
         Element::Room(r) => &r.type_name,
         Element::Sheet(sh) => &sh.type_name,
+        Element::Soffit(x) => &x.type_name,
+        Element::Downspout(x) => &x.type_name,
         Element::UnplacedRoom(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
@@ -166,7 +168,7 @@ pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<
 /// A family with a parameter of `name` that isn't tied to `p`, the project's of that name.
 pub(crate) fn family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
     let own = m.library.guid(&LibKind::Parameter, name);
-    // A family with a Type Mark, a Mark or Comments of its own keeps it: its elements read that one.
+    // A family with a Type Mark, a Manufacturer or another of those every project has keeps it: its elements read that one.
     if own.is_some_and(|own| crate::type_mark::ALL.iter().any(|g| g.guid == own)) {
         return None;
     }

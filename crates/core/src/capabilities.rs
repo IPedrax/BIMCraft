@@ -234,6 +234,7 @@ pub static ALL: &[Capability] = &[
             "fetch_osm",
             "import_osm",
             "building_shell",
+            "osm_floor_plans",
             "fetch_elevation",
             "landxml_import",
             "landxml_info",
@@ -342,6 +343,7 @@ pub static ALL: &[Capability] = &[
         commands: &[
             "family",
             "family_library",
+            "type_catalog",
             "starters",
             "component",
             "symbol_set",
@@ -548,6 +550,7 @@ pub static ALL: &[Capability] = &[
             "revision_merge",
             "revision_delete",
             "revision_numbering",
+            "revision_system",
             "revision_settings",
             "print_set",
         ],
