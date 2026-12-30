@@ -1948,8 +1948,13 @@ impl OriginalLength {
         Self { text: m.field(value), value, edited: false }
     }
 
+    /// The value itself, while its text is as it was shown.
+    fn untouched(&self, typed: &str) -> Option<f64> {
+        (!self.edited && typed == self.text).then_some(self.value)
+    }
+
     fn parse(&self, units: Units, typed: &str) -> Option<f64> {
-        if !self.edited && typed == self.text { Some(self.value) } else { units.parse(typed) }
+        self.untouched(typed).or_else(|| units.parse(typed))
     }
 }
 
@@ -7683,7 +7688,7 @@ pub(crate) struct FamilyDialog {
     show_units: bool,
     /// The components that were on the type when the dialog opened; OK puts them on the type shown.
     elements: Vec<Id>,
-    /// Each type parameter: name, kind, text, computed flag, group, and original length if it has one.
+    /// Each type parameter: name, kind, text, computed flag, group, and the length, power or airflow it was, if it is one.
     fields: Vec<(String, Holds, String, bool, Under, Option<OriginalLength>)>,
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
@@ -7742,6 +7747,10 @@ impl FamilyDialog {
                         let original = match values.get(&p.name) {
                             Some(Val::Number(x)) if p.kind == Holds::Length => {
                                 Some(OriginalLength { text: length(*x), value: *x, edited: false })
+                            }
+                            // Shown rounded, in kW or cfm.
+                            Some(Val::Number(x)) if matches!(p.kind, Holds::Power | Holds::Airflow) => {
+                                Some(OriginalLength { text: typed(p), value: *x, edited: false })
                             }
                             _ => None,
                         };
@@ -7802,7 +7811,10 @@ impl FamilyDialog {
             if name == self.name && self.opened.get(key) == Some(typed) {
                 continue;
             }
+            // A power or an airflow nobody typed is what it was, not the rounded one shown.
+            let kept = original.as_ref().filter(|_| matches!(kind, Holds::Power | Holds::Airflow)).and_then(|o| o.untouched(typed));
             let v = match kind {
+                _ if kept.is_some() => json!(kept),
                 Holds::FamilyType => crate::editor::text_choice(typed),
                 Holds::Length => json!(
                     original
@@ -7931,8 +7943,14 @@ impl BimApp {
                                     Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
                                     Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
                                     Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
-                                    Holds::Power => tb.text(key, typed, if d.show_units { model.units.power(0.0).1 } else { "" }),
-                                    Holds::Airflow => tb.text(key, typed, if d.show_units { model.units.airflow(0.0).1 } else { "" }),
+                                    Holds::Power | Holds::Airflow => {
+                                        let (_, unit) =
+                                            if *kind == Holds::Power { model.units.power(0.0) } else { model.units.airflow(0.0) };
+                                        let changed = tb.text_changed(key, typed, if d.show_units { unit } else { "" }, "");
+                                        if let Some(original) = original {
+                                            original.edited |= changed;
+                                        }
+                                    }
                                     Holds::FamilyType => {
                                         let choices = model
                                             .families
@@ -8384,6 +8402,8 @@ impl BimApp {
                 let now = match (kind, f.value.as_f64()) {
                     (schedule::Kind::Length, Some(x)) => units.length(x),
                     (schedule::Kind::Area, Some(x)) => format!("{}", (units.area(x * 1e6).0 * 100.0).round() / 100.0),
+                    (schedule::Kind::Power, Some(x)) => measured(units.power(x), false),
+                    (schedule::Kind::Airflow, Some(x)) => measured(units.airflow(x), false),
                     _ => text(&f.value),
                 };
                 // A field of its own width: a grid cell would only be as wide as the last frame's.
@@ -8801,7 +8821,8 @@ fn visible_in(ui: &mut Ui, key: Id, model: &Model, cat: &str, now: Option<&sched
     out
 }
 
-/// A filter's value as typed, for a field holding `kind`: lengths in `units`, areas in m² or ft².
+/// A filter's value as typed, for a field holding `kind`: lengths in `units`, areas in m² or ft², powers and airflows in the unit
+/// typed or the project's.
 fn filter_value(kind: schedule::Kind, typed: &str, units: Units) -> Result<Value, String> {
     match kind {
         schedule::Kind::Text | schedule::Kind::Image => Ok(json!(typed.trim())),
@@ -8810,6 +8831,8 @@ fn filter_value(kind: schedule::Kind, typed: &str, units: Units) -> Result<Value
         schedule::Kind::Area => {
             number(typed).map(|x| json!(x / units.area(1e6).0)).ok_or_else(|| tf("`{}` is not a number", &[typed.trim()]))
         }
+        schedule::Kind::Power => units.parse_power(typed).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[typed.trim()])),
+        schedule::Kind::Airflow => units.parse_airflow(typed).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[typed.trim()])),
         _ => number(typed).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[typed.trim()])),
     }
 }
@@ -10237,6 +10260,7 @@ impl BimApp {
                                         kind_of(&fields, &f.name).numeric()
                                     };
                                     let numeric: Vec<bool> = fields.iter().map(numeric_of).collect();
+                                    let lengths: Vec<bool> = fields.iter().map(|f| kind_of(&fields, &f.name) == schedule::Kind::Length).collect();
                                     let src_numeric = numeric.get(picked).copied().unwrap_or(false);
                                     for (j, f) in fields.iter_mut().enumerate() {
                                         if j == picked {
@@ -10262,8 +10286,16 @@ impl BimApp {
                                         f.prefix = src.prefix.clone();
                                         f.suffix = src.suffix.clone();
                                         if src_numeric && numeric.get(j).copied().unwrap_or(false) {
-                                            f.format = src.format.clone();
-                                            f.total_format = src.total_format.clone();
+                                            // Feet and small inches are a length's alone: the core refuses them of another kind.
+                                            let shared = |fmt: &Option<schedule::FieldFormat>| {
+                                                let mut fmt = fmt.clone()?;
+                                                if !lengths.get(j).copied().unwrap_or(false) {
+                                                    fmt.feet_inches = None;
+                                                }
+                                                (!fmt.is_empty()).then_some(fmt)
+                                            };
+                                            f.format = shared(&src.format);
+                                            f.total_format = shared(&src.total_format);
                                         }
                                     }
                                     change = Some(json!({"fields": fields}));
@@ -10316,10 +10348,12 @@ impl BimApp {
                                         );
                                         c.response.labelled_by(l.id);
                                         let l = ui.label(t("Value"));
-                                        let current = match &r.value {
-                                            Value::Null => String::new(),
-                                            Value::String(s) => s.clone(),
-                                            v => v.to_string(),
+                                        let current = match (&r.value, r.value.as_f64()) {
+                                            (Value::Null, _) => String::new(),
+                                            (Value::String(s), _) => s.clone(),
+                                            (_, Some(x)) if kind == schedule::Kind::Power => measured(units.power(x), false),
+                                            (_, Some(x)) if kind == schedule::Kind::Airflow => measured(units.airflow(x), false),
+                                            (v, _) => v.to_string(),
                                         };
                                         if let Some(typed) = self.field(ui, key, &format!("cond-value.{ri}"), current, l.id, "")
                                             && let Ok(v) = filter_value(kind, &typed, units)

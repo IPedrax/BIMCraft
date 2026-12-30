@@ -360,7 +360,7 @@ drifts from the exact sum (200 rooms of 100.4 are 20,000, not 20,080), and `exac
 written in other units than the project now shows has no shown number to read there, and reads the exact ones.
 
 A file (`FileUnits`) has the project's units, as numbers, with the unit in the heading; feet and inches are counted in feet.
-`units: "metric"` on the `schedule` command writes mm, m² and m³, as the command's reply always is. The bar lists' files are metric.
+`units: "metric"` on the `schedule` command writes mm, m², m³, W and m³/h, as the command's reply always is. The bar lists' files are metric.
 
 ## Ready-made schedules
 

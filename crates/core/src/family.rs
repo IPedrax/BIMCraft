@@ -5015,6 +5015,12 @@ pub(super) fn said_text_or_placeholder(value: &str, values: &BTreeMap<String, Va
     said_text_in(value, values, parameters, false, true)
 }
 
+/// What a label's `{name}` reads before the parameter itself, where its values hold it: words for it, a power with its unit, while
+/// formulas go on reading the number. No parameter's name holds a brace.
+pub(crate) fn said_as(name: &str) -> String {
+    format!("{{{name}}}")
+}
+
 fn said_text_in(
     value: &str,
     values: &BTreeMap<String, Val>,
@@ -5029,9 +5035,9 @@ fn said_text_in(
         out.push_str(&rest[..open]);
         let close = rest[open..].find('}').unwrap_or(0) + open;
         rest = &rest[close + 1..];
-        match values.get(name) {
+        match values.get(&said_as(name)).or_else(|| values.get(name)) {
             Some(Val::Number(x)) => {
-                // An area or a volume in m² or m³ and a power in kW, as schedules show them.
+                // An area or a volume in m² or m³ and a power in kW, whatever the project's units: a family has none of its own.
                 let x = match parameters.iter().find(|p| p.name == name).map(|p| p.kind) {
                     Some(Kind::Area) => x / 1e6,
                     Some(Kind::Volume) => x / 1e9,
