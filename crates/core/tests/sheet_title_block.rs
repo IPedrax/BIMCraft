@@ -152,6 +152,37 @@ fn bad_title_block_options_roll_back() {
 }
 
 #[test]
+fn replacing_a_title_block_drops_only_deleted_family_overrides() {
+    for policy in ["version", "version_and_values", "editor"] {
+        let mut s = Session::new();
+        let mut family: Value = serde_json::from_str(include_str!("fixtures/title_block.json")).unwrap();
+        family.as_object_mut().unwrap().remove("options");
+        let params = family["parameters"].as_array_mut().unwrap();
+        params.push(json!({"name":"Show note","kind":"yesno","instance":true,"value":true}));
+        params.push(json!({"name":"Show list","kind":"yesno","instance":true,"value":true}));
+        s.execute("family", &family).unwrap();
+        s.execute("parameter", &json!({"name":"Checked By","kind":"text","categories":["titleblock"]})).unwrap();
+        let sheet = s.execute("sheet", &json!({"number":"S-000","title_block":"Test Title Block"})).unwrap()["id"].as_u64().unwrap();
+        let (id, _) = s.model.title_block_on(sheet).unwrap();
+        s.execute("modify", &json!({"id":id,"params":{"Show list":false,"Show note":false,"Checked By":"AB"}})).unwrap();
+        let before = s.model.to_json().unwrap();
+        family["parameters"].as_array_mut().unwrap().pop();
+        let mut load = if policy == "editor" { family } else { json!({"definition":family,"overwrite":policy}) };
+        load["dry_run"] = json!(true);
+        let preview = s.execute("family", &load).unwrap();
+        assert_eq!(preview["changes"]["component_values_changed"], 1);
+        assert!(s.model.to_json().unwrap() == before);
+        load["dry_run"] = json!(false);
+        s.execute("family", &load).unwrap();
+        let (after, block) = s.model.title_block_on(sheet).unwrap();
+        assert_eq!(after, id);
+        assert_eq!(json!(block.params), json!({"Show note":false,"Checked By":"AB"}));
+        s.execute("undo", &json!({})).unwrap();
+        assert!(s.model.to_json().unwrap() == before);
+    }
+}
+
+#[test]
 fn a_sheets_title_block_is_reported() {
     for (option, none) in
         [(Some(json!("Test Title Block")), false), (Some(json!(false)), true), (Some(json!("none")), true), (Some(json!("NONE")), true)]
