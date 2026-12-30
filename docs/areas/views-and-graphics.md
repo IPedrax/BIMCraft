@@ -220,6 +220,10 @@ a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and jo
 seam so that an edge on the seam is whole; `MAX_PARTED`, the most
 pixels so joined, is more than the largest custom sheet has.
 
+In the window a section and a 3D view are one picture under lines, grips and picks. Where the drawing area is wider or taller than
+`MAX_SIDE` pixels (a wide window on a sharp screen), the picture has fewer pixels a point, both ways alike (`section_worker::density`,
+which the 3D view's camera follows), so what is drawn over it stays on it.
+
 On screen a sheet shows no such picture (`sheet::draw_on_screen`, which the desktop's `paper.rs` calls): the edges past the line of a
 section, an elevation or a detail of one are lines, in their categories' projection pens, so they are sharp at every zoom. They are
 the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
