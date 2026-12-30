@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedCellStyle</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4L21 4L21 20L3 20Z" fill="#f4f4f2"/>
+<path d="M9 9L15 9L15 15L9 15Z" fill="#b3b3b1"/>
+<path d="M3 9L9 9"/>
+<path d="M15 15L21 15"/>
+<path d="M9 4L9 9"/>
+<path d="M15 15L15 20"/>
+</g>
+</g>
+</svg>

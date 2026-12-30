@@ -183,6 +183,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Element::DetailLine(l) = &mut e {
             out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
         }
+        if let Element::Sheet(sh) = &mut e {
+            out.library.extend(crate::revisions::bring_ticked(to, from, &mut sh.revisions).into_iter().map(|r| format!("revision: {r}")));
+        }
         let mut left = phasing_here(to, &mut e);
         left.extend(values_here(to, from, id, &mut e));
         let taken = to.elements.contains_key(id) || to.library.get(id).is_some();
@@ -343,6 +346,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
         if !copy_definition(to, from, &e.kind, &e.name, &name) {
             continue;
         }
+        bring_group_revisions(to, from, &e.kind, &name, out);
         if name != e.name {
             renames.insert((e.kind.clone(), e.name.clone()), name.clone());
         }
@@ -440,7 +444,7 @@ fn bring_parameters(
         });
         if let Element::Schedule(sc) = e {
             for text in sc.fields.iter().filter_map(|f| f.formula.as_ref()) {
-                used.extend(from.parameters.keys().filter(|n| crate::parameters::formula_names(text, n)).cloned());
+                used.extend(from.parameters.keys().filter(|n| crate::schedule::formula::reads(text, n)).cloned());
             }
         }
     }
@@ -652,6 +656,29 @@ fn values_here(to: &Model, from: &Model, id: Id, e: &mut Element) -> Vec<String>
     why
 }
 
+/// The revisions of the clouds in group type `name`, just brought into `to`, come along as a cloud's own do.
+fn bring_group_revisions(to: &mut Model, from: &Model, kind: &Kind, name: &str, out: &mut Inserted) {
+    let of = |m: &Model| match kind {
+        Kind::DetailGroup => m.detail_groups.get(name).cloned(),
+        Kind::ModelGroup => m.model_groups.get(name).cloned(),
+        _ => None,
+    };
+    let Some(mut group) = of(to) else { return };
+    let mut clouds = false;
+    for member in &mut group.members {
+        if let Element::DetailLine(l) = &mut member.element
+            && l.revision.is_some()
+        {
+            clouds = true;
+            out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
+        }
+    }
+    if clouds {
+        let groups = if *kind == Kind::DetailGroup { &mut to.detail_groups } else { &mut to.model_groups };
+        groups.insert(name.to_string(), group);
+    }
+}
+
 /// Entry `kind` `name` of `from`, put in `to` as it is there, as `as_name`: whether it was one to put.
 pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_name: &str) -> bool {
     fn one<T: Clone>(to: &mut BTreeMap<String, T>, from: Option<&BTreeMap<String, T>>, (name, as_name): (&str, &str)) -> bool {
@@ -733,6 +760,7 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
         Kind::RevisionNumbering => one(&mut to.revision_numberings, Some(&from.revision_numberings), name),
+        Kind::RevisionSystem => one(&mut to.revision_systems, Some(&from.revision_systems), name),
         Kind::BrowserScheme => one(&mut to.browser_schemes, Some(&from.browser_schemes), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
         Kind::TagType => one(&mut to.tag_types, Some(&from.tag_types), name),
@@ -767,22 +795,41 @@ fn phasing_here(to: &Model, e: &mut Element) -> Vec<String> {
     why
 }
 
-/// The names and numbers that must differ, taken: a level's or a view's name, a grid's, a reference plane's, a sheet's number.
-struct Names {
+/// The names and numbers that must differ, taken: a level's or a view's name, a grid's, a reference plane's, a sheet's number,
+/// a section's, an elevation's and a callout's.
+pub(crate) struct Names {
     views: BTreeSet<String>,
     grids: BTreeSet<String>,
     sheets: BTreeSet<String>,
     scope_boxes: BTreeSet<String>,
     planes: BTreeSet<String>,
+    sections: BTreeSet<String>,
+    elevations: BTreeSet<String>,
+    callouts: BTreeSet<String>,
 }
 
 impl Names {
-    fn of(m: &Model, whole: bool) -> Names {
+    pub(crate) fn of(m: &Model, whole: bool) -> Names {
         let none = BTreeSet::new;
-        let mut n = Names { views: none(), grids: none(), sheets: none(), scope_boxes: none(), planes: none() };
+        let mut n = Names {
+            views: none(),
+            grids: none(),
+            sheets: none(),
+            scope_boxes: none(),
+            planes: none(),
+            sections: none(),
+            elevations: none(),
+            callouts: none(),
+        };
         for (id, e) in &m.elements {
             if whole && let Element::Level(l) = e {
                 n.views.insert(l.name.clone());
+            }
+            match e {
+                Element::Section(v) => n.sections.extend(v.number.clone()),
+                Element::Elevation(v) => n.elevations.extend(v.number.clone()),
+                Element::DetailView(v) => n.callouts.extend(Some(v.number.clone()).filter(|k| !k.trim().is_empty())),
+                _ => {}
             }
             match e {
                 Element::Grid(g) => n.grids.insert(g.name.clone()),
@@ -797,12 +844,17 @@ impl Names {
         n
     }
 
-    /// `e` named or numbered apart from what's taken (a ` 2`, ` 3`… after a name that is), and its name taken.
+    /// `e` named or numbered apart from what's taken (`names::next_name`), and its name taken. A level and its plan get a ` 2`, ` 3`…
+    /// after their name: `Level 1` counted on would read as a storey up.
     fn free(&mut self, e: &mut Element, whole: bool) {
+        self.free_number(e);
+        let level = matches!(e, Element::Level(_)) || matches!(e, Element::PlanView(v) if v.primary);
         let (name, taken) = match e {
             Element::Level(l) => (&mut l.name, &mut self.views),
-            Element::PlanView(v) if whole && v.primary => (&mut v.name, &mut self.views),
-            Element::Section(v) | Element::Elevation(v) => (&mut v.name, &mut self.views),
+            Element::PlanView(v) if whole || !v.primary => (&mut v.name, &mut self.views),
+            // A reference callout goes by the name of the view it opens, and a reference section by its section's.
+            Element::DetailView(v) if v.target.is_none() => (&mut v.name, &mut self.views),
+            Element::Section(v) | Element::Elevation(v) if v.target.is_none() => (&mut v.name, &mut self.views),
             Element::View3D(v) => (&mut v.name, &mut self.views),
             Element::Schedule(sc) => (&mut sc.name, &mut self.views),
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),
@@ -816,10 +868,45 @@ impl Names {
             Element::RefPlane(p) if !p.name.is_empty() => (&mut p.name, &mut self.planes),
             _ => return,
         };
-        if taken.contains(name.as_str()) {
+        if !level {
+            *name = crate::names::next_name(name, taken);
+        } else if taken.contains(name.as_str()) {
             let base = name.clone();
             *name = (2..).map(|n| format!("{base} {n}")).find(|n| !taken.contains(n)).unwrap_or_default();
         }
+        taken.insert(name.clone());
+    }
+
+    /// A section, an elevation or a callout whose number is taken given the next, in a callout's name too.
+    pub(crate) fn free_number(&mut self, e: &mut Element) {
+        let (number, taken) = match e {
+            Element::Section(v) => (v.number.as_mut(), &mut self.sections),
+            Element::Elevation(v) => (v.number.as_mut(), &mut self.elevations),
+            Element::DetailView(v) if !v.number.trim().is_empty() => {
+                let free = crate::names::next_like(&v.number, &self.callouts);
+                self.callouts.insert(free.clone());
+                v.renumber(free);
+                return;
+            }
+            _ => return,
+        };
+        if let Some(number) = number {
+            *number = crate::names::next_like(number, taken);
+            taken.insert(number.clone());
+        }
+    }
+
+    /// `e`, a copy made in its own project, named and numbered as the next of what it is a copy of: a reference plane, a camera
+    /// or a callout by its name, those and a section or an elevation by their numbers.
+    pub(crate) fn next(&mut self, e: &mut Element) {
+        self.free_number(e);
+        let (name, taken) = match e {
+            Element::RefPlane(p) if !p.name.is_empty() => (&mut p.name, &mut self.planes),
+            Element::View3D(v) => (&mut v.name, &mut self.views),
+            Element::DetailView(v) if v.target.is_none() => (&mut v.name, &mut self.views),
+            _ => return,
+        };
+        *name = crate::names::next_name(name, taken);
         taken.insert(name.clone());
     }
 }
@@ -1150,7 +1237,61 @@ mod tests {
         let Some(Element::View3D(v)) = s.model.elements.get(here) else { panic!("the camera view came in") };
         assert_eq!(v.camera, Some(crate::model::ViewCamera { eye: [-5000.0, -4000.0, 1600.0], target: [4000.0, 3000.0, 1200.0] }));
         assert_eq!(v.perspective.filter(|p| p.on).map(|p| p.lens), Some(24.0));
-        assert!(v.name.starts_with("Camera 1") && v.name != "Camera 1", "named apart from this project's: {}", v.name);
+        assert_eq!(v.name, "Camera 2", "named apart from this project's");
+        assert_eq!(s.model.check(), Ok(()));
+    }
+
+    /// Two projects with a duplicated plan, an area plan, a numbered section and a callout each, named and numbered alike.
+    #[test]
+    fn plans_and_numbered_sections_and_callouts_of_a_name_both_have_come_in_beside_the_others() {
+        let mut other = Session::new();
+        let (level, wall) = (FIRST_ID, run(&mut other, "wall", json!({"points": [[0, 0], [9000, 0]]}))["ids"][0].clone());
+        let fill = |s: &mut Session| {
+            run(s, "duplicate_view", json!({"view": level, "name": "Furniture"}));
+            run(s, "area_plan", json!({"level": level}));
+            run(s, "section", json!({"start": [2000, -2000], "end": [2000, 2000], "number": "1"}));
+            run(s, "detail_view", json!({"parent": level, "region": [[0, 0], [500, 500]], "name": "Corner"}));
+        };
+        fill(&mut other);
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-views-{}.bimcraft", std::process::id()));
+        let path = path.to_string_lossy().into_owned();
+        run(&mut other, "save", json!({"path": path}));
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [9000, 0]]}));
+        fill(&mut s);
+        let names = |s: &Session| {
+            let mut all: Vec<String> = Vec::new();
+            for e in s.model.elements.values() {
+                match e {
+                    Element::PlanView(v) => all.push(v.name.clone()),
+                    Element::Section(v) => all.push(format!("section {}", v.number.clone().unwrap_or_default())),
+                    Element::DetailView(v) => all.push(format!("{} / {}", v.number, v.name)),
+                    _ => {}
+                }
+            }
+            all.sort();
+            all
+        };
+        let mine = ["D-01 / D-01 Corner", "Furniture", "Level 1 Area Plan", "section 1"];
+        assert_eq!(names(&s), mine);
+        run(&mut s, "insert", json!({"path": path}));
+        let both = [
+            "D-01 / D-01 Corner",
+            "D-02 / D-02 Corner",
+            "Furniture",
+            "Furniture 2",
+            "Level 1 Area Plan",
+            "Level 1 Area Plan 2",
+            "section 1",
+            "section 2",
+        ];
+        assert_eq!(names(&s), both);
+        assert_eq!(s.model.check(), Ok(()));
+        // And one plan by its id, onto this project's level.
+        let plan = other.model.elements.iter().find(|(_, e)| matches!(e, Element::PlanView(v) if v.name == "Furniture")).map(|(id, _)| *id);
+        run(&mut s, "insert", json!({"path": path, "ids": [plan, wall]}));
+        let _ = std::fs::remove_file(&path);
+        assert!(names(&s).contains(&"Furniture 3".to_string()), "{:?}", names(&s));
         assert_eq!(s.model.check(), Ok(()));
     }
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::reckon::FormulaUnits;
-use super::{Calculate, Field, Kind, Op, Sort, Table, TableKey, cell, cells, chosen, fields, holds, key_of, rows};
+use super::{Calculate, Field, Kind, Op, Sort, Table, TableKey, cell, cells, chosen, holds, key_of, rows};
 use crate::commands::{bad, category, only};
 use crate::engine::Session;
 use crate::model::{Element, Id, MAX_TEXT, Model, Schedule};
@@ -69,7 +69,7 @@ pub struct Check {
 impl Check {
     /// Whether it is of field `name`, or its formula reads it.
     pub(crate) fn reads(&self, name: &str) -> bool {
-        self.field == name || self.formula.as_deref().is_some_and(|f| crate::parameters::formula_names(f, name))
+        self.field == name || self.formula.as_deref().is_some_and(|f| super::formula::reads(f, name))
     }
 }
 
@@ -93,7 +93,7 @@ pub(crate) fn renamed(sc: &mut Schedule, from: &str, to: &str) {
             c.field = to.to_string();
         }
         if let Some(text) = &mut c.formula {
-            *text = crate::parameters::rename_in_formula(text, from, to);
+            *text = super::formula::renamed(text, from, to);
         }
     }
 }
@@ -126,7 +126,7 @@ fn formula_field(i: usize, taken: &dyn Fn(&str) -> bool) -> String {
 /// fields and filters as they are, in its own order. And which column each check reads.
 fn read_as(m: &Model, sc: &Schedule) -> (Schedule, Vec<usize>) {
     let cat = category(&sc.of);
-    let available = fields(m, &cat);
+    let available = super::fields_for(m, &cat, sc);
     let own = chosen(sc, &cat);
     let taken = |n: &str| own.iter().any(|f| f.name == n) || available.iter().any(|(a, _)| a == n);
     let plain = |f: &Field| Field {
@@ -135,11 +135,13 @@ fn read_as(m: &Model, sc: &Schedule) -> (Schedule, Vec<usize>) {
         kind: f.kind,
         units: f.units,
         format: f.format.clone(),
+        of_row: f.of_row,
         ..Field::default()
     };
     // Where it calculates with the numbers it shows, its formulas read its other columns as they are formatted.
     let reads = |f: &&Field| f.formula.is_some() || sc.calculate == Calculate::Shown;
-    let mut read: Vec<Field> = own.iter().filter(reads).map(plain).collect();
+    // A register is columns of its own, which no formula reads.
+    let mut read: Vec<Field> = own.iter().filter(|f| !super::register::is(&cat, f)).filter(reads).map(plain).collect();
     let mut at = Vec::new();
     for (i, c) in sc.checks.iter().enumerate() {
         let field = match &c.formula {
@@ -191,13 +193,16 @@ pub(super) fn sound(m: &Model, sc: &Schedule) -> Result<(), String> {
         return Err(format!("it has {} checks; a schedule has up to {MAX_CHECKS}", sc.checks.len()));
     }
     let cat = category(&sc.of);
-    let mut kinds: BTreeMap<String, Kind> = fields(m, &cat).into_iter().collect();
+    let mut kinds: BTreeMap<String, Kind> = super::fields_for(m, &cat, sc).into_iter().collect();
     kinds.extend(chosen(sc, &cat).into_iter().filter(|f| f.formula.is_some()).map(|f| (f.name, f.kind.unwrap_or_default())));
     for (i, c) in sc.checks.iter().enumerate() {
         let who = format!("check {} (`{}`)", i + 1, c.field);
         let Some(kind) = kinds.get(&c.field).copied() else {
             return Err(format!("{who}: {cat}s have no such field"));
         };
+        if cat == "sheet" && c.field == super::register::FIELD {
+            return Err(format!("{who}: it is a column for each revision, which no check reads"));
+        }
         let has = [
             ("min", c.min.is_some(), c.rule == Rule::Range),
             ("max", c.max.is_some(), c.rule == Rule::Range),

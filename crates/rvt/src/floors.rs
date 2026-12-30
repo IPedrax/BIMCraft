@@ -426,6 +426,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         pattern_lock: None,
                         joined_by: Vec::new(),
                         void_cuts: Vec::new(),
+                        compositions: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Ceiling(ceiling));
                     cx.from.insert(id, format!("Ceiling {}", r.id));

@@ -1254,11 +1254,11 @@ impl ViewFilter {
     /// Whether it is sound: categories there are schedules of, and rules every one of them has.
     pub fn check(&self, m: &Model) -> Result<(), String> {
         if self.categories.is_empty() {
-            return Err(format!("it needs categories, one or more of: {}", schedule::categories().join(", ")));
+            return Err(format!("it needs categories, one or more of: {}", schedule::filtered().join(", ")));
         }
         for c in &self.categories {
-            if !schedule::categories().contains(&c.as_str()) {
-                return Err(format!("`{c}` isn't a category filters pick from; there are: {}", schedule::categories().join(", ")));
+            if !schedule::filtered().contains(&c.as_str()) {
+                return Err(format!("`{c}` isn't a category filters pick from; there are: {}", schedule::filtered().join(", ")));
             }
         }
         schedule::check_rules(m, &self.categories, &self.rules)
@@ -1328,7 +1328,8 @@ impl ViewKind {
     pub fn of(e: &Element) -> Option<ViewKind> {
         match e {
             Element::Level(_) | Element::PlanView(_) => Some(ViewKind::Plan),
-            Element::Section(_) | Element::Elevation(_) => Some(ViewKind::Section),
+            // A reference section is a mark, no view.
+            Element::Section(v) | Element::Elevation(v) => v.target.is_none().then_some(ViewKind::Section),
             Element::View3D(_) => Some(ViewKind::ThreeD),
             _ => None,
         }
@@ -1504,6 +1505,21 @@ pub fn scale_of(m: &Model, id: impl Key) -> f64 {
     graphics_of(m, id).map_or_else(|| m.units.default_scale(), |g| g.resolved(m).scale_n(m.units))
 }
 
+/// Holds view `view` of `m` at 1 : `n`, whatever its template says of its scale: for a model a front end draws, as a sheet
+/// draws a view placed at a scale of its own, never for the project's.
+pub fn hold_at_scale(m: &mut Model, view: Id, n: f64) {
+    match m.elements.get_mut(view) {
+        Some(Element::DetailView(v)) => return v.scale = n,
+        Some(Element::DraftingView(v)) => return v.scale = n,
+        _ => {}
+    }
+    let own = graphics_of(m, view).map(|g| Graphics { template: None, scale: Some(n), ..g.resolved(m).into_owned() });
+    let source = m.elements.id(m.plan_source(view)).and_then(|id| m.elements.get_mut(id));
+    if let (Some(own), Some(g)) = (own, source.and_then(graphics_mut)) {
+        *g = own;
+    }
+}
+
 /// The graphics view `view` holds, to change.
 pub fn graphics_mut(e: &mut Element) -> Option<&mut Graphics> {
     match e {
@@ -1616,8 +1632,8 @@ pub(crate) struct Phased {
     pub(crate) omitted: BTreeSet<Id>,
     /// The shafts that cut nothing in it ([`shafts_not_cutting`]).
     pub(crate) shafts: BTreeSet<Id>,
-    /// The phase its floors' compositions are read in: the last at or before the view's in which any floor's changes, so that
-    /// views of phases between two changes share. None where no floor has one of its own.
+    /// The phase its elements' compositions are read in (floors', walls', columns' and beams'): the last at or before the view's
+    /// in which any of them changes, so that views of phases between two changes share. None where none has one of its own.
     pub(crate) phase: Option<String>,
 }
 
@@ -1641,20 +1657,22 @@ impl Phased {
 
 /// [`Phased::phase`] of a view of graphics `own`.
 fn composed_phase(m: &Model, own: &Graphics) -> Option<String> {
-    let changes: BTreeSet<usize> = m
-        .composed_floors()
-        .into_iter()
-        .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Floor(f)) => Some(f.compositions.iter().filter_map(|c| crate::phasing::index(m, &c.phase))),
-            _ => None,
-        })
-        .flatten()
-        .collect();
+    let mut changes: BTreeSet<usize> = BTreeSet::new();
+    for id in m.composed_elements() {
+        for (phase, demolishes) in m.elements.get(id).map(crate::phasing::compositions).unwrap_or_default() {
+            let Some(at) = crate::phasing::index(m, phase) else { continue };
+            changes.insert(at);
+            // A layer demolished in a phase is gone in the next, with no composition of its own written there.
+            if demolishes {
+                changes.insert(at + 1);
+            }
+        }
+    }
     if changes.is_empty() {
         return None;
     }
     let at = phase_of(m, own).and_then(|n| crate::phasing::index(m, n))?;
-    // Before the first change every floor is its type's, as in the first phase (none would read the last).
+    // Before the first change every element is its type's, as in the first phase (none would read the last).
     m.phases.get(changes.range(..=at).next_back().copied().unwrap_or(0)).cloned()
 }
 

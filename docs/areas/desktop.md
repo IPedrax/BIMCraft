@@ -109,7 +109,17 @@ the system's title bar, on any system (`own_window::borderless`: no decorations,
 lights either): each draws its own header, whose ground moves the window by the system's own move (`StartDrag`), so the
 system's snapping works, and thin zones along its edges resize it (`BeginResize` on Windows and Linux; macOS can't be asked,
 so there the window follows the pointer, `own_window::resized`). While BIMCraft has the focus its windows lie over the main
-one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. A floating view's header has Full Screen,
+one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. Their corners are the layout's: in Floating
+each asks the system for round corners when it is made (`egui_winit::round_borderless`, our change to the vendored
+egui-winit: winit's `with_corner_preference`), which Windows 11 gives and no other system has a setting for; in Compact it asks
+for none. There the window stays opaque and is painted square, the system cutting the corners. On macOS and on Wayland
+the app rounds them itself (`own_window::paints_round`, `BimApp::round_windows`, set by `main.rs`): in Floating a dialog's
+window is see-through (`with_transparent`) and its ground is painted with `popup::WINDOW_RADIUS`, in Compact it is opaque
+and square. eframe gives every window the main window's kind of surface, so the main window is made see-through too, clears
+to nothing (`App::clear_color`) and is told it is opaque again once it is up (`own_window::round`). X11 stays square,
+since a see-through window needs a compositor nobody can ask for, and so does the processor's renderer, which can't draw
+one. A dialog drawn inside the main window (the tests) is round in Floating and
+square in Compact by its frame (`popup::studio_frame`). A floating view's header has Full Screen,
 Minimize (the system's), Dock (back onto the tab bar) and Close, and the system's close (Alt+F4, Cmd+W) closes it as Close does; the
 keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so
 shortcuts, Escape and Delete work there too. A dialog in a window of its own is as big as what it holds, measured each frame,
@@ -328,9 +338,41 @@ door or window lands on it (`Model::centred`): the click sends that `offset`, th
 A selected column or component, and the Column and Component tools' sketches, show up to four: how far it stands from the nearest wall centre
 line or grid east, north, west and south (`Model::clearances`, which finds them in the core; `standing_dimensions` draws them); a typed one runs
 `move` by the difference along that way.
-A selected straight wall shows, besides its length, how far its centre line stands from the nearest parallel wall centre line or grid on
-each side, square to it from its middle (`Model::wall_clearances`; `wall_dimensions` draws them a little along it): a typed one moves the
-wall by the difference, the walls joined to it stretching (`move`).
+A selected straight wall shows, besides its length, the clear distance to the nearest parallel wall on each side, square to it from
+its middle (`Model::wall_placings`; `canvas/witness.rs` draws them an eighth of its length along it): from its near face to the other's, or to the nearest
+grid's line where a side has no wall. A typed length moves the wall by the difference, the walls
+joined to it stretching (`move`); what it is measured to stays. While the wall is selected both go on measuring to what they opened on,
+though a grid or a wall comes nearer, as long as that is still on its side of the wall (`Model::on_its_side`); selected again, the wall's
+open to the nearest. They keep their place on the plan as it is zoomed, and go while the wall itself is dragged.
+
+Each end has a grip, a ring by the dimension on the line it measures to. A click takes it on through its wall's lines in the order they
+stand: the near face, the layers' boundaries, the core's faces, the centre line, the far face and round again, lines that lie together once
+(`Model::placing_references`); from anything but a wall it goes to the wall that side opens to. With a dimension on either side, the wall's
+own two stop at its centre line, so they never pass each other. Tab with the pointer on a grip marks and names the next line (Wall Face,
+Core Face, Layer Face, Wall Centreline) without changing the dimension, and a click takes it; the pointer gone, or Esc, forgets it
+(`witness_tab`). The grip a click sends on to its line stays the pointer's while that rests where it was, so clicks and Tabs go on.
+
+A drag takes the wall's own end to another of its lines, and the far end to a parallel line of anything on the plan that has one: a wall, a
+grid, a door, a window, a column, a detail line, a component by its family's references. The ring follows the pointer, the walls and grids
+it may go to are faintly marked (`Model::placing_marks`), and what is near the pointer catches it, marked and named (Grid A) before it is
+let go; let go in the open it stays where it was. Over a wall it takes the line Prefer names, as the Dimension tool does. A wall or a grid within reach is taken before what stands against it
+(`Model::placings_under`). Tab meanwhile goes on through the lines under the pointer in their order, and Esc drops the drag. Nothing else
+under the pointer lights. Two references picked so may lie on each other: that dimension reads 0, and a length typed there takes the wall
+off, away from the side the dimension is on.
+
+A pick is the window's (`Canvas::witnesses`), never the project's, and lasts while the wall is selected. What each kind of end was last put
+on (`placing::Habit`) is where the next wall's dimensions open, in any project, and the settings file keeps it (`witness_lines`): the wall's
+own end and the wall measured to, each side of the plan by itself (`Model::keep_placing`), the walls that close its length, each end on each
+side by itself (`Model::keep_closing`), and those that meet it between. A boundary of layers isn't kept, as the next wall may have none.
+
+The wall's length is shown as the rooms along it have it (`Model::wall_chains`): on each side, between the faces of the walls that close it
+there, broken at both faces of every wall that meets it on that side; one line where both sides say the same, the inside alone for an outer
+wall, the wall's own end where nothing closes it. Doors and windows don't break it. The walls that close it have grips as the others do. A
+wall that meets it between has one for both its references, no farther than its centre line, seen with the pointer by it. Past a broken
+length its whole is drawn. Every number is at the middle of what it says, a wall's thickness farther out, whatever else is drawn there: a
+temporary dimension keeps clear of nothing, so it neither moves nor goes as the plan is zoomed or the pointer moves, but for one too short
+on the screen to be read. Made permanent, it stands clear of the walls. A number's buttons show with the pointer on it.
+
 The Text tool's Leader (Options Bar) makes the first click the point the note's leader reaches and the next the note's top left corner,
 in a plan, a section or on a sheet (`write_note`); Esc between them forgets the first. Leader Type, beside it, is how that leader runs:
 Straight, Two Segment (a shoulder level with the note, its lettering's height long, then to the point) or Curved, an arc bowing from
@@ -534,7 +576,18 @@ what is being worked on stays where it is in the picture (`Scene::orbit_pivot`, 
 under the pointer serves, since turning about a point out of sight would swing the view away. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
 mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
-(`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
+(`OrbitModifier`).
+Every view, 3D too, takes a trackpad through `scrolling.rs`: two fingers pan, a pinch or Ctrl and a scroll zooms, and a mouse's
+wheel zooms; Shift and two fingers orbit a 3D view, about what Shift and the middle button do. Over a flat view (a plan, a
+section, an elevation, a sheet, a drafting view, a family's plan and elevations) Alt with the primary button becomes the middle
+button as the window's events come in (`scrolling::take`), so every tool there takes it as that one. Settings > Mouse and
+Trackpad says whether two fingers pan or zoom (`TwoFingers`); a wheel zooms whatever it says. A scroll is fingers' only where
+the system says so, never by the size of its step, which a free-spinning wheel's shares: macOS names what scrolled; Wayland
+gives fingers in points and a wheel in notches (a compositor may give a free-spinning wheel's part notches as points); and X11 and
+Windows give both as a wheel's, so there two fingers zoom and Settings says so. A Mac's wheel with a driver that smooths it comes
+as a trackpad's, but in no gesture that began, and zooms. Some Linux desktops move the window by Alt and a drag, which the app then
+never sees.
+A primary drag alone never moves the camera: in Modify an uncaptured drag is a
 selection box, as in a plan, adding to the selection with Ctrl held and taking from it with Shift (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too. What is drawn as lines (a component's model lines, a ground's contours)
@@ -915,6 +968,24 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
+A layered type's Layers (`properties.rs`'s `layer_editor`; a wall's, a floor's, a roof's, a ceiling's, a hardscape's, a ramp's and a
+toposolid's). The rows run from a wall's exterior in, and from another's top down, and say so: a strip over the first row reads Exterior
+Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, a strip down its left edge with six dots (the accent's on a core row),
+Function, Material, Priority where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's),
+Framed on a structure layer alone, and a square button with a cross drawn in code (called Delete). A layer is moved by dragging
+its handle and no other way: arrows took the room a material's name needs. Framing, above the table, has a shorter picker and a
+worded button, Edit Framing Type… (`typeprops::picker_with_button`), since a square of three dots was missed. Insert Layer puts a finish on
+the outside or on top (10 mm, or half an inch where the project counts in inches); resting the pointer between two rows, before the
+first or after the last shows a line there with a plus at its start, and a click on the plus puts the layer in at that place (Insert
+Layer Here): the line itself takes no click, since the rows' boxes stand closer than it could be missed. The core's rows, the first structure layer to the last, are tinted with the accent,
+their handles in it, since walls are placed and dimensioned by their core. Beside the Layers heading, where they stay in sight however many
+layers there are, stand the Total and the Core in the project's units, and the total in millimetres too where those are inches or feet. Beside the table the layers are drawn to scale in the
+rows' order (`layer_section.rs`), from the top of the Construction group, whose rows (Width, Framing) stand to its right
+(`typeprops::Table::beside`), so that the drawing is as tall as the group, and where the rows run past what the dialog shows it keeps to the part shown, the whole of it in sight while the rows scroll beside it: each in its material's colour and cut pattern, one too thin to see still a line, the core bracketed
+with its thickness and the whole with its own; a row under the pointer lights its layer in the drawing and a layer its row. A layered
+type's dialog is wider than the others by the drawing (`typeprops::SECTION`). Everything is the dialog's draft until OK or Apply, as
+before: one `type` command.
+
 ### Archicad profile
 
 Choose **File > Settings > User Interface > Archicad**. The project keeps its units, language and names.
@@ -1268,7 +1339,7 @@ Unhide. Only Reveal Hidden Elements lets what a view hides be picked, so the Mod
 `BimApp::hidden_selection` finds the active view hiding: the elements hidden one by one, and the categories hidden whole. They run `graphics` with `show_elements` or `show`
 (`unhide_selection`), the selection stays, and with nothing of it hidden EU opens the Elements tab as before and VU says so.
 
-Filter. While something is selected, every tab's Select panel has Filter, and the funnel by the status bar's count opens it too
+Filter. While something is selected, every tab's Select panel has Filter (FF), and the funnel by the status bar's count opens it too
 (`filter.rs`): Revit's Filter, the selection counted by category, each checked to keep or cleared to leave out, with Check All,
 Check None and the total kept; OK keeps what is checked selected. Its Filter by list goes further: any parameter every selected
 element has, which `selection::common` finds (the schedules' fields their categories share, Category first, Count left out; what
@@ -1288,6 +1359,12 @@ order, and the wheel over the row scrolls sideways (vertical wheel right/left, S
 come, consumed so the view below stays put). The active tab is scrolled minimally into view on any choice, shortcut,
 contextual tab, plugin tab or resize, and a tab reached with Tab/Shift+Tab is brought into view and activated with Enter/Space.
 
+**A mode's sign.** A mode that has to be finished or cancelled (a sketch, a toposolid's points, a ceiling's slopes, a dormer
+cut) shows beyond its green tab (`mode_sign.rs`): the ribbon's ground takes a little of the tab's green (9 parts in a hundred
+in a light look, half that in a dark one, a least rise on the plain black look's black), a thin frame in the tab's green runs
+round the view, and the mode's name stands in the view's lower left corner, over the view's own. Edit Group keeps its own
+thicker frame and banner.
+
 **A tool's contextual tab.** A tool has a contextual tab only when it has something to show there (`BimApp::tool_tab`,
 `context_tab`): a mode to finish (a sketch, a stair), panels of its own (a wall's Draw, a sweep's Placement), or the few
 choices of a placing tool. A tool with none (Text, Tag, Section, Room, Level and the like) leaves the ribbon on the tab it was
@@ -1297,6 +1374,9 @@ Plane, Grid and Room Separator a Draw panel of Line and Pick Lines with its Offs
 the line along a straight line, wall or grid, beside it by the Offset on the side clicked); Door, Window and Column Load Family
 and Tag on Placement, the plan's Tag as You Draw tick for that kind (`tool_tab.rs`); the dimension tools the Annotate tab's
 Dimension panel, so another kind is one click.
+
+**A schedule's contextual tab.** A view may have one too: a schedule on screen brings up Modify Schedule/Quantities, by its own rules
+([schedules](schedules.md#its-tab-on-the-ribbon)).
 
 When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
 never kept in settings or the project. A tab taken out by its box in Edit Tools (`tabs_hidden`) is none of the row's: the `•••`
@@ -1497,13 +1577,22 @@ field (`canvas::dimension_highlights`), and Enter moves the selected element, th
 (`DimensionTextDialog`); a segment's Replace With Text beats its number, and an equal chain prints its type's Equality Text in every drawing while
 its EQ control appears over the middle of the chain. Selected, an aligned or linear one shows
 a padlock under each segment (open while the segment is free, shut while locked), which a click locks or unlocks, and the EQ over the chain, struck through until a click makes it
-equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it. A
+equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it.
+A lock and a segment's own text belong to the segment between the two references they were put between: `Lock::segment` and
+`SegmentText::segment` count along the string, and `dims::renumber` counts them again after each command, before the locks are kept, when
+a reference is deleted, added or moved past, or the string mirrored or turned about. With one of its two references gone, a lock or a text
+goes, and the reply's `warning` names the dimension and `dimensions_lost` lists it, for the note over the views' corner (`dims::unlocked`); a command that would bring another reference between a locked two is refused. A
 placed dimension's references are changed from the right-click menu's Edit Dimension References or the Modify tab's button (`dimension
-{id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. A selected wall's
-temporary length dimension (`temporary_dimension`) has a dimension-line button under its number that makes it a permanent dimension between
-the wall's ends or, where an end is joined to a perpendicular wall, between those walls' centre lines (`walls::joined_perpendicular`; a
-wall merely near it isn't a join), so changing it moves that whole wall; typing its number resizes the wall through `wall_length`: both free
-ends or both joined ends move evenly, one joined moves its free end alone. A dimension measured along one wall resizes it wherever its references stand — side
+{id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. Each of a selected
+straight wall's temporary dimensions has a dimension-line button under its number, seen with the pointer by it, that makes it a permanent
+dimension on the references it shows, locking nothing; by the whole of a broken length, one makes the whole permanent and another the broken
+one, as one dimension. It stands where the temporary one is, or as far off as it takes for its line and its numbers, at the view's scale, to
+be clear of the wall and of those that meet it (`Model::dimension_room`, `Model::clear_along`). A temporary dimension the view has a
+permanent one of (`Model::dimension_between`) keeps its grips alone; a length to type goes to the wall's other side. A length ends on the
+faces of the walls that close it (a wall merely near it doesn't), so changing the permanent one moves that whole wall. Typing an unbroken
+length resizes the wall by the difference through `wall_length`: both free ends or both joined ends move evenly, one joined moves its free
+end alone. One that ends on the side of a wall that runs on, or a broken one, is shown and not typed. A dimension measured along one wall
+resizes it wherever its references stand — side
 faces, corner handles, end faces or a mix — the wall being nudged until the measured value is reached (`dimension_value`), so face
 corners at joined ends no longer leave it short. Tab over a dimension chain steps through its segments, a click picks one, and Delete takes only that segment out
 (`dimension_segment`): the chains either side stay on their own references, the left keeping the dimension and the right becoming a new one.
@@ -1517,7 +1606,9 @@ those the dimension has among them, highlighting the reference a click would bin
 (`canvas/dimension_drag.rs`), and Prefer in the Options Bar. The filled one, on the dimension line, is what it measures to: dragged
 (`retargets`), it goes to an element's end, midpoint or compatible edge, or over a wall to the line Prefer names, Tab stepping on to the
 others while the button is down; clicked, it goes on to the next line of the same element (`Model::next_reference`), again and again while
-the pointer stays; right-clicked, its menu has Delete Witness Line, where two others are left. The open one, where the witness line
+the pointer stays: a wall's in the order they stand, its layers' too, as a temporary dimension's do (`Model::faces_after`). With the
+pointer on it, the line it is on lights and is named, and Tab lights and names the next, which a click then takes; the pointer gone, or
+Esc, forgets it (`placed_witness_tab`). Right-clicked, its menu has Delete Witness Line, where two others are left. The open one, where the witness line
 starts, sets how far from what it measures that is (`Dimension::gaps`). A
 locked, equal or pinned dimension and a group's (outside Edit Group) have no grips. The highlighted reference and the preview show the new measurement before release. While it is dragged the old dimension
 isn't drawn (`Place::hide`). A grip under the pointer lights, and nothing under it; the equality button moves aside where it would
@@ -1597,12 +1688,15 @@ finished `heading_text`.
 area box (a distance round the site's place, or a box of degrees; its km² against the 25 km² cap, live) for `fetch_osm` (default and level
 heights; the Overpass query it
 will ask, live, with Copy), and Build Shell (`site/shell.rs`) runs `building_shell` on the selected masses (Storey height; Outer walls,
-Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. The fetch runs on a thread of its own
+Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. **Indoor Plans** (`site/plans.rs`) fetches what is mapped inside the selected
+buildings and runs `osm_floor_plans` ([OSM import](osm-import.md#floor-plans)), then shows the ground floor's plan. The box an import ends with offers both for what it made (Build Shell for These, Indoor Plans for These); with more buildings than Indoor Plans takes it says to select some instead. The fetch runs on a thread of its own
 and comes back through the unchanged command ([geofetch](geofetch.md#the-site-tabs-context-tools)); while it runs the window's keys
 wait. Where the project is on Earth is Manage > Location's ([coordinates](coordinates.md)): with no place, the area box says so and
 Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees, opens OpenStreetMap's map (`GeoSource::tile`, two loader
 threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
-or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
+or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map, or a link: `geo::places`). A building's
+link (openstreetmap.org's, or the OSM Simple 3D Editor's) is looked up on a thread, its box drawn, and the area box then offers Only this building
+(`only`). Examples lists places to try an import on (`places::EXAMPLES`). The site's place is
 marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
 
 ## Pipes, ducts, cable trays and conduits
@@ -1659,6 +1753,7 @@ is on it, the middle of its stretch of wall within the snap's reach, a door swin
 facing out of it (Space flips them, as in a plan), a window at its type's sill. Before the click its shadow shows there: the box it
 would fill, as wide and tall as its type and as deep as the wall, drawn over the picture. Nothing is made again for it, so the view
 never waits on the cursor and a click is never lost to a picture being made. The click runs `door` or `window`, one undo step.
+In a section or an elevation they also set the height: [below](#doors-windows-and-components-in-sections-and-elevations).
 
 Move (MV), Copy (CO), Rotate (RO) and Mirror (MM, DM) work there too (`orbit/tools3d.rs`), through the same handlers as a plan's
 (`shift_selection`, `turn`, `reflect`). Their points are taken as the drawing tools take theirs, on the face under the cursor and
@@ -1688,7 +1783,7 @@ and another gives way to Modify, the status bar saying where it works. `tests/to
 
 ## Tools that pick by a view's camera
 
-Wall: Sweep, Wall: Reveal, Roof: Fascia, Gutter and Downspout, and the tools of Modify | Wall Sweeps and | Fascias take a place
+Wall: Sweep, Wall: Reveal, Roof: Fascia, Gutter and Downspout, the tools of Modify | Wall Sweeps and | Fascias, Door and Window take a place
 on the model as the view's camera sees it, so they work alike in the 3D view and in sections and elevations. They have one entry,
 `orbit/by_camera.rs`: a view gives it an `Aim` (the pointer's pixel, the surface under it, what the view shows, and how it sees,
 the core's `view3d::Sight`) and it does the hover, the paint and the click. Modify's pick of a sweep, a fascia or a gutter goes
@@ -1697,6 +1792,41 @@ through it too, with `Tab` going on to its wall or roof. A tool added to it work
 A section or an elevation offers only what it shows: an edge within its crop and depth, not behind its line, on a roof it doesn't
 hide. Of eaves on one line the nearer is taken. One that looks away from the view, or is seen end on, isn't offered, and a click on it
 says to use a view it faces. An eave hidden behind another roof or a wall is still offered, as in the 3D view.
+
+The end grips of a sweep picked are dragged there too, on a wall whose face looks at the view: the end goes to where the pointer's
+line of sight meets that face (`EndPath::on_line`), on a curved wall as well. `Esc` during the drag leaves the end where it was, the
+sweep still picked. Add/Remove Walls lights the sweep where a click would run it, in the error colour where it would be taken off;
+where that is the side of the wall a section or an elevation doesn't see, the click changes nothing and says so.
+
+In a plan the tools of a sweep or a fascia already picked work the same way: Add/Remove Walls, Modify Returns and Add/Remove
+Segments (`camera_hover_plan`, which looks straight down through `render::plan_camera`). What is picked stays picked from view to
+view, and a plan lights it along the wall's face (`sweep_ends::plan_lines`) or the roof's edges, whether or not it draws it
+(`paint_parts_in_plan`); the face a click would run the sweep along lights too, in the error colour where it would be taken off.
+A new sweep isn't placed in a plan, which doesn't say how high it goes.
+
+## Doors, windows and components in sections and elevations
+
+Door and Window place on the wall under the cursor where it faces the view (`On::face`): on one seen end on, or that the section
+cuts across, a click places nothing and says why. A click just off the wall, within the snap's reach of the shadow, still takes the
+last place; farther off the shadow goes. Here they set the height too, which the core works out (`opening_heights::stand`)
+and the command takes as `level` and `sill`. A door stands on the floor of the story the cursor is on, or of the one the wall
+starts on where the wall is too low over it. A window's middle follows the cursor. Within the snap's reach it takes its type's
+sill above the story, or the head or the sill of another door or window, whichever is nearer: one in the same wall, or in another
+that no wall hides from the view. Between those its sill rounds to the snaps' step, a whole inch (a half, a quarter zoomed in)
+in feet and inches; with Snaps Off it follows the cursor. It never leaves the wall. The shadow says the window's head and sill
+heights, and a dashed line goes to the neighbour it is level with. The heights of a view's openings are kept until the model changes.
+
+The Component tool places a work plane-based family there with Place on Face, on the face under the cursor (a dot marks where).
+Any other component stands on what is under it, which a section doesn't say, so it is placed in a plan or a 3D view.
+
+## Attach, Join Roofs and Paint in sections and elevations
+
+Attach Top/Base and Join Roofs take what the view shows under the cursor, a cut line first, passing over what they don't take
+(`pick_what` in `section.rs`); a click on nothing they take says so and the tool goes on. Paint and Remove Paint take the face
+seen there, as in the 3D view: a wall's, floor's or roof's own, or one face of a component (`BimApp::paint_seen`). Where
+the section cuts an element it shows no face, and a click there says so. The status bar says what was painted, and that only a 3D view
+shows it where the material has no surface pattern. A click made before the picture is drawn with the last one's paint waits
+for it. Paint started in another kind of view still opens the 3D view.
 
 ## Drawing tools in sections and elevations
 
@@ -1757,6 +1887,32 @@ parser, including deliberately retyping the same rounded text. The snapshot trav
 An unchanged Apply/OK skips the type command, so one Undo reaches the real edit. Validation and history still belong to the
 existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
 paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
+
+## Editing a view on its sheet
+
+A double click on a floor plan, a section, an elevation, a detail or a drafting view placed on a sheet goes into it there (`onsheet.rs`), with no tab of its own opened.
+Every tool then works as in the view's tab: `BimApp::sheet`, which the tools ask, is the view, and `BimApp::through` says the sheet
+and the viewport it is seen through. What asks which tab is on screen instead (the tab row, the browser's highlight, tiled panes,
+Co-Work's presence, what is saved as open) asks `BimApp::tab_sheet`. Nothing else should ask `through`.
+
+- **No camera of its own.** Where the view shows is worked out from the paper's camera and `sheet::frame` each time it is asked
+  (`Canvas::view`, `onsheet::Framed`); zooming, panning and Zoom to Fit move the paper. The view's own tab keeps its zoom.
+- **As on paper.** It is drawn in the paper's colours, white or Dark Sheets' own, clipped to its viewport (`Canvas::clip`), and at the viewport's scale where
+  that isn't the view's (`graphics::hold_at_scale`, on the model drawn, never the project's). A tool may still click past the frame:
+  an uncropped view's frame grows to what is drawn, and the paper stays still ([views and graphics](views-and-graphics.md)).
+- **The rest of the sheet** is the last whole drawing of it, at about a third of its strength, and can't be picked. The frame carries the
+  view's name on a tab, which a viewport only selected doesn't, and the view control bar shows and changes the scale the view is placed at. An edit leaves it as it is
+  until the hand has paused; then a worker draws it again, so no edit waits for a sheet. A section shows the sheet's picture of it until its own is made.
+- **Finishing**: a double click outside the view with nothing in hand, Finish in the Options Bar, Finish Editing View in the
+  right-click menu, or opening any other view. Esc never leaves: pressed once too often, the next drag would move the viewport.
+  While a sketch, a
+  group or a railing's hosts are open in the view, theirs is the only Finish. What was picked stays picked on coming out. Undo and Redo stay inside, and an undo that takes the viewport away comes back to the sheet.
+- **In a tab instead**: Ctrl and a double click, or Open View in Its Own Tab in the right-click menu. 3D views,
+  graphic schedules and views turned on their sheet open so for now.
+- **A schedule's cells** (`schedgrid/placed.rs`) are typed in where the sheet draws them, in every block of a split one and only the
+  rows this viewport has: `sheet::split::cells` gives the drawing and the cells of one layout. Picking, typing, copying, pasting and
+  filling are the grid's own code, which both go through (`schedgrid::Cells`: where a cell stands); fields, sorting and filters stay
+  in the schedule's tab. The totals and headings are no cells.
 
 ## The selection and the right-click menu
 
@@ -1886,6 +2042,17 @@ cancels the pending pick. A successful click returns to Modify with the same ele
 `tests/rehost.rs` drives discovery, clicking, cancellation and stale previews; `tests/control.rs` exercises the connected
 command and invalidation of a pending user pick. Rehosting changes the model, not the family's definition or placement defaults.
 
+One component of a work plane-based family has the same command, in plans, ceiling plans and the 3D view (disabled in sections
+and elevations, and for a pinned or grouped one). In the 3D view the pointer's face is taken: a wall's side, the top or
+underside of a floor, a ceiling or a roof, or a level by its line; the component itself and its nested parts are looked
+through to the face behind them (`Scene::surface_past`), and a shadow of its box with a mark at its insertion point shows where a
+click leaves it. In a plan it is a wall under the pointer, on the side nearer it and at the height the component has, else an
+upright reference plane, else what Place on Face takes: the highest floor or roof, or in a ceiling plan the lowest ceiling.
+With nothing there the click says so; it never puts the component on the level. The preview reads `rehost::placed`, which the
+command runs, so both agree; what only the whole model's check refuses (a locked dimension) is said on the click. Escape,
+another view, another selection and another edit give the pick up; turning a camera view, which writes its camera to the
+model, doesn't (`BimApp::write_camera`).
+
 ## Project templates
 
 A project template is a `.bimt`: the same content as a `.bimc`. The core's `open` reads one (or any project given
@@ -1926,3 +2093,39 @@ A placing tool started (one with a `Place …` or `Create …` contextual tab, `
 `recent_tools`, once, at most five. The view's right-click menu offers `Repeat [Place Wall]` and `Recent Commands`, its list
 newest first, and `Enter` in Modify with nothing selected, Tab-lit or typed starts the last tool again, as Revit's Repeat.
 Inside a sketch neither is offered.
+
+## The pointer of a tool
+
+Over a view, the pointer says which tool is in hand (`cursor.rs` in `crates/ui-egui`). There are four:
+
+- **Modify**: the system's arrow, bare.
+- **A tool with a symbol of its own** (Wall, Door, Window, Component, Move, Copy, Rotate, Dimension, Align, Trim, Tag,
+  Fascia, Gutter, Paint, Text and most others): the system's arrow, and the tool's own small icon (its button's, 16
+  points) below and to the right of it, in the view's ink with a rim of the view's ground round its lines, so it reads
+  over a drawing. File > Settings > User Interface > Pointer turns the symbols off.
+- **A tool a symbol would only repeat, or that has none**: a crosshair open at its middle, with a dot at the point that
+  clicks, alone. It is the sign that a tool is ready where what the tool draws is itself the symbol: a view's mark
+  (Section, Elevation, Detail View, Camera), a datum (Level, Grid, Reference Plane, Scope Box), a line (Detail Line, a
+  sketch's lines, Room Separator), a spot, Measure, and the tools that place a legend, a table or a north arrow.
+- **A tool that cuts** (Split, a wall sweep's Modify Returns): a craft knife leaning up and to the right, alone, the tip
+  of its blade the point that clicks. A new cutting tool takes it too.
+
+The arrow is the system's own, so it differs from one system to the next and moves with the hand. The crosshair and the
+knife are pictures of ours, drawn in code (`cursor/image.rs`: black with a white rim, so one picture reads on a light and
+a dark view) and handed to the system as real cursors (`Context::set_cursor_image`), so they too move with the hand and
+never a frame behind, and are the same on Windows, macOS and Linux. A picture is drawn once for each screen scale and
+kept. Windows and X11 show a cursor's pixels as they are, so there it is drawn at the screen's scale; macOS sizes a
+cursor in points from the one picture, so there it is drawn at 1 and is soft on a Retina screen; Wayland divides the
+picture by the window's scale, so the first rule holds there too. Where a window cannot take a picture (a floating view
+in a window of its own) the system's crosshair stands in. A tool's symbol is painted by the window beside the arrow, so
+it follows the arrow a frame behind. In a split or tiled window only the active view sets the pointer; the start page
+and a family's views show none, the window taking any picture back at the start of each frame.
+
+Every tool is named in one list, `cursor::of`, which has no catch-all: a new `Tool` does not compile until it says
+`Symbol` with its icon, `Cross` or `Knife`. `BimApp::show_tool_cursor` runs once the active view has drawn, and only
+where the view itself left the cursor alone: over a grip, a flip arrow or a camera's handle the view's own cursor stays
+and no symbol is drawn, since a click there is not the tool's. Off the view, over a palette or a dialog, the pointer is
+the window's own. The symbol is drawn on a layer over the view, a few lines a frame; it rebuilds nothing of the view.
+
+Not covered yet: the Family Editor's views, which hold their tools apart from `Tool`; and the pictures have not been
+tried on Wayland, where the scale a cursor's picture is shown at is the compositor's.

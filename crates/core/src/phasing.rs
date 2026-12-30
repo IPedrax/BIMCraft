@@ -497,9 +497,33 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || !holders(m, DEMOLISHED, name).is_empty()
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
-        || m.elements.values().any(|e| matches!(e, Element::Floor(f) if f.compositions.iter().any(|c| c.phase == name)))
+        || m.composed_elements().into_iter().filter_map(|id| m.elements.get(id)).any(|e| compositions(e).iter().any(|(p, _)| *p == name))
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
+}
+
+/// Each schedule of the project, to follow a phase or a design option that changes name or goes.
+fn schedules(m: &mut Model) -> impl Iterator<Item = &mut crate::model::Schedule> {
+    m.elements.values_mut().filter_map(|e| if let Element::Schedule(sc) = e { Some(sc) } else { None })
+}
+
+/// The phases element `e` has a composition of its own in (a floor's, a wall's, a ceiling's, a column's or a beam's), in the order it keeps them,
+/// each with whether that one demolishes a layer. None for an element as its type has it.
+pub(crate) fn compositions(e: &Element) -> Vec<(&str, bool)> {
+    fn of<'a>(phase: &'a str, layers: &[crate::model::Layer]) -> (&'a str, bool) {
+        (phase, layers.iter().any(|l| l.demolished))
+    }
+    fn member(all: &[crate::model::MemberComposition]) -> Vec<(&str, bool)> {
+        all.iter().map(|c| (c.phase.as_str(), c.sides.iter().flat_map(|s| &s.layers).any(|l| l.demolished))).collect()
+    }
+    match e {
+        Element::Floor(f) => f.compositions.iter().map(|c| of(&c.phase, &c.layers)).collect(),
+        Element::Wall(w) => w.compositions.iter().map(|c| of(&c.phase, &c.layers)).collect(),
+        Element::Ceiling(c) => c.compositions.iter().map(|c| of(&c.phase, &c.layers)).collect(),
+        Element::StructuralColumn(c) => member(&c.compositions),
+        Element::Beam(r) => member(&r.compositions),
+        _ => Vec::new(),
+    }
 }
 
 /// What was made, taken down and shown in phase `from` is now `to`'s (phase `from` is already out of the list or renamed):
@@ -519,17 +543,44 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             t.graphics.phase = Some(to.into());
         }
     }
-    // A floor's composition snapshots follow their phase; one landing on a phase that already
-    // has a snapshot replaces it, as it was the build-up in force from `from` on.
+    schedules(m).filter(|sc| sc.phase.as_deref() == Some(from)).for_each(|sc| sc.phase = Some(to.into()));
+    // A floor's, a wall's and a ceiling's composition snapshots follow their phase; one landing on a
+    // phase that already has a snapshot replaces it, as it was the build-up in force from
+    // `from` on.
     for e in m.elements.values_mut() {
-        let Element::Floor(f) = e else { continue };
-        if f.compositions.iter().any(|c| c.phase == from) {
-            f.compositions.retain(|c| c.phase != to);
-            for c in f.compositions.iter_mut().filter(|c| c.phase == from) {
+        macro_rules! follow {
+            ($x:expr) => {
+                if $x.compositions.iter().any(|c| c.phase == from) {
+                    $x.compositions.retain(|c| c.phase != to);
+                    for c in $x.compositions.iter_mut().filter(|c| c.phase == from) {
+                        c.phase = to.into();
+                    }
+                    let phases = m.phases.clone();
+                    $x.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+                }
+            };
+        }
+        match e {
+            Element::Floor(f) => follow!(f),
+            Element::Wall(w) => follow!(w),
+            Element::Ceiling(c) => follow!(c),
+            _ => {}
+        }
+    }
+    // A member's finish snapshots follow their phase the same way.
+    for e in m.elements.values_mut() {
+        let compositions = match e {
+            Element::StructuralColumn(c) => &mut c.compositions,
+            Element::Beam(r) => &mut r.compositions,
+            _ => continue,
+        };
+        if compositions.iter().any(|c| c.phase == from) {
+            compositions.retain(|c| c.phase != to);
+            for c in compositions.iter_mut().filter(|c| c.phase == from) {
                 c.phase = to.into();
             }
             let phases = m.phases.clone();
-            f.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+            compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
         }
     }
     rename_in_rules(m, CREATED, from, to);
@@ -595,6 +646,11 @@ pub(crate) fn forget_option(m: &mut Model, set: &str, option: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(forget);
     m.view_templates.values_mut().for_each(|t| forget(&mut t.graphics));
+    schedules(m).for_each(|sc| {
+        if sc.options.get(set).is_some_and(|o| o == option) {
+            sc.options.remove(set);
+        }
+    });
 }
 
 /// Option `old` of set `set` is `new` now: in the set, in the elements in it and in the views that choose it.
@@ -617,6 +673,7 @@ pub(crate) fn rename_option(m: &mut Model, set: &str, old: &str, new: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(choose);
     m.view_templates.values_mut().for_each(|t| choose(&mut t.graphics));
+    schedules(m).filter_map(|sc| sc.options.get_mut(set)).filter(|o| *o == old).for_each(|o| *o = new.into());
 }
 
 /// Set `old` is `new` now: its options, the elements in them and the views that choose among them.
@@ -637,6 +694,11 @@ pub(crate) fn rename_set(m: &mut Model, old: &str, new: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(choose);
     m.view_templates.values_mut().for_each(|t| choose(&mut t.graphics));
+    schedules(m).for_each(|sc| {
+        if let Some(o) = sc.options.remove(old) {
+            sc.options.insert(new.into(), o);
+        }
+    });
 }
 
 /// Set `set` is gone: no view chooses among its options.
@@ -646,6 +708,9 @@ pub(crate) fn forget_set(m: &mut Model, set: &str) {
     });
     m.view_templates.values_mut().for_each(|t| {
         t.graphics.options.remove(set);
+    });
+    schedules(m).for_each(|sc| {
+        sc.options.remove(set);
     });
 }
 
@@ -1186,6 +1251,46 @@ mod tests {
         assert!(e.is_ok());
         let e = s.execute("graphics", &json!({"view": 100000, "options": {"Facade": "Nope"}})).unwrap_err();
         assert!(e.contains("Nope"), "{e}");
+    }
+
+    #[test]
+    fn a_section_marker_shows_only_in_plans_of_its_phase() {
+        let mut s = Session::new();
+        house(&mut s);
+        // Cut in a plan naming no phase: the marker shows on every plan, as it always has.
+        let bare = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["id"].as_u64().unwrap();
+        assert!(!owned(&plan(&s, 100000), bare).is_empty());
+        // Set to a phase, it shows only in that phase's plans.
+        run(&mut s, "graphics", json!({"view": bare, "phase": "Existing"}));
+        assert!(owned(&plan(&s, 100000), bare).is_empty(), "the plan shows the last phase");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing"}));
+        assert!(!owned(&plan(&s, 100000), bare).is_empty());
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Demolition"}));
+        assert!(owned(&plan(&s, 100000), bare).is_empty());
+        // Elevations likewise: born naming no phase, shown everywhere until one is declared.
+        let elev = run(&mut s, "elevation", json!({"start": [0, -2000], "end": [8000, -2000]}))["id"].as_u64().unwrap();
+        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "no phase declared, shown as today");
+        run(&mut s, "graphics", json!({"view": elev, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "declared demolition, shown in its plan");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing"}));
+        assert!(owned(&plan(&s, 100000), elev).is_empty());
+
+        // No mandatory order. Cuts first, views duplicated after: the twin set to another
+        // phase marks only that phase's plan, the original only its own.
+        let twin = run(&mut s, "duplicate_view", json!({"view": bare, "mode": "duplicate"}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": twin, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, 100000), bare).is_empty(), "existing plan, existing cut");
+        assert!(owned(&plan(&s, 100000), twin).is_empty(), "the demolition twin does not mark it");
+        // Views first, cuts after: the plan duplicated and set to its phase, the cut made
+        // in it marks that plan and not the other.
+        let plan_copy = run(&mut s, "duplicate_view", json!({"view": 100000}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": plan_copy, "phase": "Demolition"}));
+        let late = run(&mut s, "section", json!({"start": [-1000, 1000], "end": [9000, 1000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": late, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, plan_copy), late).is_empty(), "declared demolition, shown there");
+        assert!(!owned(&plan(&s, plan_copy), twin).is_empty(), "and the earlier twin marks it too");
+        assert!(owned(&plan(&s, 100000), late).is_empty(), "but not the existing plan");
+        assert!(owned(&plan(&s, plan_copy), bare).is_empty(), "nor does the existing cut mark the demolition plan");
     }
 
     #[test]
@@ -1732,6 +1837,405 @@ mod tests {
         assert_eq!(f.compositions[0].layers.iter().map(|l| l.thickness).sum::<f64>(), 210.0, "the floor below stands");
     }
 
+    /// A ceiling whose build-up the project defines phase by phase: plaster existing, a timber
+    /// lining added under it in the renovation (the finished underside drops by the lining, and
+    /// the tile grid changes with it), then the lining demolished back to plaster (the underside
+    /// rises). The mirror of a floor, anchored on the underside.
+    #[test]
+    fn a_ceilings_composition_underside_and_grid_are_defined_phase_by_phase() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Renovation"}));
+        run(&mut s, "phase", json!({"name": "After"}));
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let plain =
+            run(&mut s, "ceiling", json!({"boundary": [[5000, 0], [9000, 0], [9000, 3000], [5000, 3000]], "level": "Level 1"}))["id"]
+                .as_u64()
+                .unwrap();
+        let plaster = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Plaster", "thickness": 15}
+        ]);
+        let lined = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Plaster", "thickness": 15},
+            {"function": "finish", "material": "Timber lining", "thickness": 20}
+        ]);
+        run(
+            &mut s,
+            "ceiling_composition",
+            json!({"id": ceiling, "phase": "Existing", "layers": plaster, "bottom_offset": 2600, "grid": 600}),
+        );
+        let r = run(
+            &mut s,
+            "ceiling_composition",
+            json!({"id": ceiling, "phase": "Renovation", "layers": lined, "bottom_offset": 2580, "grid": 300}),
+        );
+        assert_eq!(r["bottom_offset"], json!(2580.0));
+        assert_eq!(r["bottom_offset_inherited"], json!(false));
+        assert_eq!(r["grid"], json!(300.0));
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "After", "layers": plaster, "bottom_offset": 2600, "grid": 600}));
+
+        let ceiling_of = |s: &Session| match s.model.elements.get(ceiling) {
+            Some(Element::Ceiling(c)) => c.clone(),
+            _ => panic!("ceiling"),
+        };
+        let c = ceiling_of(&s);
+        let mats = |s: &Session, c: &crate::model::Ceiling, phase: &str| {
+            s.model.ceiling_layers_at(c, Some(phase)).iter().map(|l| l.material.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(mats(&s, &c, "Existing"), ["Concrete", "Plaster"]);
+        assert_eq!(mats(&s, &c, "New Construction"), ["Concrete", "Plaster"], "a phase with no snapshot keeps the one in force");
+        assert_eq!(mats(&s, &c, "Renovation"), ["Concrete", "Plaster", "Timber lining"]);
+        assert_eq!(mats(&s, &c, "After"), ["Concrete", "Plaster"], "the demolished lining is gone");
+        let under = |s: &Session, c: &crate::model::Ceiling, phase: &str| s.model.ceiling_bottom_offset_at(c, Some(phase));
+        assert_eq!((under(&s, &c, "Existing"), under(&s, &c, "Renovation"), under(&s, &c, "After")), (2600.0, 2580.0, 2600.0));
+        assert_eq!(s.model.ceiling_depth_at(&c, Some("Renovation")), 185.0);
+        assert_eq!(s.model.ceiling_depth_at(&c, Some("After")), 165.0);
+        assert_eq!(s.model.ceiling_grid_at(&c, Some("Existing")), 600.0);
+        assert_eq!(s.model.ceiling_grid_at(&c, Some("Renovation")), 300.0, "each phase tiles its own way");
+
+        // A ceiling with no snapshot is its type's, in every phase.
+        let Some(Element::Ceiling(p)) = s.model.elements.get(plain) else { panic!("ceiling") };
+        assert_eq!(s.model.ceiling_layers_at(p, Some("Existing")), s.model.type_layers("ceiling", &p.type_name));
+        assert_eq!(s.model.ceiling_bottom_offset_at(p, Some("Renovation")), p.offset);
+        assert_eq!(s.model.ceiling_grid_at(p, Some("Renovation")), s.model.types.ceiling[&p.type_name].grid);
+
+        // Two 3D views in different phases build different geometry for the same ceiling: the
+        // renovation's underside stands 20 mm under the existing one's.
+        let under_of = |s: &Session| {
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .filter(|solid| solid.owner() == ceiling)
+                .flat_map(|solid| solid.corners())
+                .map(|p| p[2])
+                .fold(f64::INFINITY, f64::min)
+        };
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Existing"}));
+        let existing_under = under_of(&s);
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Renovation"}));
+        assert_eq!(existing_under - under_of(&s), 20.0, "each view builds the ceiling of its own phase");
+
+        // Renaming a phase carries its snapshots.
+        run(&mut s, "phase", json!({"name": "Renovation", "rename": "Refurbishment"}));
+        let c = ceiling_of(&s);
+        assert!(c.compositions.iter().any(|x| x.phase == "Refurbishment" && x.bottom_offset == Some(2580.0) && x.grid == Some(300.0)));
+        assert!(!c.compositions.iter().any(|x| x.phase == "Renovation"));
+
+        // Saved and read back, the snapshots stand.
+        let path = std::env::temp_dir().join(format!("bimcraft-ceiling-phase-{}.bimcraft", std::process::id()));
+        run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
+        let mut t = Session::new();
+        run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
+        let _ = std::fs::remove_file(&path);
+        let Some(Element::Ceiling(back)) = t.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert_eq!(back.compositions, ceiling_of(&s).compositions);
+        assert_eq!(t.model.ceiling_bottom_offset_at(back, Some("Refurbishment")), 2580.0);
+    }
+
+    /// Demolition of a ceiling layer is explicit, as a floor's: in the Demolition phase the
+    /// lining stays in the build-up marked demolished, its underside where it was, and the New
+    /// Construction composition no longer carries it.
+    #[test]
+    fn a_ceiling_layer_marked_demolished_is_gone_from_the_next_phase() {
+        let mut s = Session::new();
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let lined = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Timber lining", "thickness": 20, "demolished": true}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": lined, "bottom_offset": 2580}));
+        let plaster = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Plaster", "thickness": 15}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": plaster, "bottom_offset": 2600}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let gone = s.model.ceiling_demolished_layers_at(c, Some("Demolition"));
+        assert_eq!(gone.len(), 1);
+        assert_eq!((gone[0].0.material.as_str(), gone[0].1), ("Timber lining", 2580.0), "measured up from its underside");
+        assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
+        assert_eq!(s.model.ceiling_layers_at(c, Some("New Construction")).len(), 2);
+    }
+
+    /// Replacing a ceiling whole, as a gypsum ceiling for a timber one: its only layer, the
+    /// structure, is marked demolished in Demolition and a timber structure stands in New
+    /// Construction. The timber ceiling is there in the new phase — also when the ceiling
+    /// itself was marked demolished in Demolition on the way, as the element's own phasing
+    /// says in the properties while the replacement is being configured: a composition
+    /// standing after that phase is the ceiling standing there, so the element's demolition
+    /// no longer holds. With no snapshot after Demolition, the demolished ceiling has no
+    /// geometry in New Construction at all — it does not show there as pre-existing in
+    /// plan, ceiling plan, section or 3D — and the new structure is created while
+    /// configuring that phase from a view where the original ceiling is visible, with
+    /// the same geometry and no new ceiling drawn. A floor configured the same way
+    /// stands its new structure.
+    #[test]
+    fn a_demolished_ceiling_structure_is_replaced_by_the_next_phases() {
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "type": "Tile 600 x 600"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let gypsum = json!([{"function": "structure", "material": "Gypsum board", "thickness": 20, "demolished": true}]);
+        // The element itself marked demolished in Demolition too, as the Demolish tool in
+        // the demolition view left it: marking the whole build-up demolished there is the
+        // replacement being configured, so the element's own mark no longer holds it down
+        // once the new structure stands in a later phase.
+        run(&mut s, "modify", json!({"id": ceiling, "params": {"Phase Demolished": "Demolition"}}));
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": gypsum}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert!(!c.params.contains_key("Phase Demolished"), "the layer marks carry the demolition: {:?}", c.params);
+        assert!(
+            !s.model.warnings().iter().any(|w| w.contains("marks every layer demolished")),
+            "a ceiling build-up demolished whole is a replacement, not a warning"
+        );
+        // No snapshot after Demolition yet: nothing of the gypsum ceiling stands in New
+        // Construction, and the editor's list there is empty — the demolished layer is not
+        // in it, and no replacement is seeded in for the designer to create.
+        assert!(s.model.ceiling_layers_at(c, Some("New Construction")).is_empty(), "demolished and not replaced: gone");
+        assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 0.0);
+        assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
+        let ty = &s.model.types.ceiling[&c.type_name];
+        assert!(c.seeded_layers(&s.model.phases, "New Construction", ty).is_empty(), "an empty list to create the new structure in");
+        // And no geometry of it stands in New Construction either: a ceiling marked
+        // demolished does not show there as pre-existing, in plan, ceiling plan, section
+        // or 3D, until the designer creates the new structure. It stands in Existing and
+        // in Demolition, where it is visible and its composition for every phase can be
+        // configured from there.
+        assert!(!s.model.ceiling_prisms_at(c, Some("Existing")).is_empty());
+        assert!(!s.model.ceiling_prisms_at(c, Some("Demolition")).is_empty(), "demolished work still shows in its phase");
+        assert!(s.model.ceiling_prisms_at(c, Some("New Construction")).is_empty(), "nothing stands in the next phase");
+        assert!(s.model.ceiling_under_at(c, P2(2000.0, 1500.0), Some("New Construction")).is_none());
+        let solids_in = |s: &Session, phase: &str| {
+            let mut s = s.clone();
+            run(&mut s, "graphics", json!({"view": "{3D}", "phase": phase}));
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .any(|solid| solid.owner() == ceiling)
+        };
+        assert!(solids_in(&s, "Existing") && solids_in(&s, "Demolition"));
+        assert!(!solids_in(&s, "New Construction"), "no solid of the demolished ceiling in the new phase");
+        let ceiling_plan_in = |s: &Session, phase: &str| {
+            let mut s = s.clone();
+            run(&mut s, "graphics", json!({"view": 100000, "phase": phase}));
+            crate::render::ceiling_plan(&s.model, 100000, 800, 600).owners.contains(&Some(ceiling))
+        };
+        assert!(ceiling_plan_in(&s, "Existing"), "visible where the original ceiling stands");
+        assert!(!ceiling_plan_in(&s, "New Construction"), "not drawn as pre-existing in the ceiling plan");
+        let section = run(&mut s, "section", json!({"start": [-1000, 1500], "end": [5000, 1500]}))["id"].as_u64().unwrap();
+        let section_in = |s: &Session, phase: &str| {
+            let mut s = s.clone();
+            run(&mut s, "graphics", json!({"view": section, "phase": phase}));
+            let view = crate::render::section_fit(&s.model, section, 800, 600);
+            !owned(&crate::render::section(&s.model, section, view), ceiling).is_empty()
+        };
+        assert!(section_in(&s, "Existing"));
+        assert!(!section_in(&s, "New Construction"), "not cut in a section of the new phase");
+        // The designer creates the timber structure in New Construction while configuring
+        // it, and the same ceiling stands there again.
+        let timber = json!([{"function": "structure", "material": "Timber", "thickness": 25}]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": timber}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let layers = s.model.ceiling_layers_at(c, Some("New Construction"));
+        assert_eq!(layers.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Timber"], "the timber ceiling stands");
+        assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 25.0);
+        assert!(
+            !c.params.contains_key("Phase Demolished"),
+            "a composition standing after the demolition phase stands the ceiling there: {:?}",
+            c.params
+        );
+        // And its geometry is built in a New Construction view.
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction"}));
+        let solids = crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false).unwrap();
+        assert!(solids.iter().any(|solid| solid.owner() == ceiling), "the timber ceiling is drawn in the new phase");
+        assert!(ceiling_plan_in(&s, "New Construction"), "and in its ceiling plan, same geometry, new material");
+        assert!(section_in(&s, "New Construction"), "and cut in its section");
+
+        // The floor in the same scenario: structure demolished in Demolition, a new structure
+        // standing in New Construction.
+        let floor = run(&mut s, "floor", json!({"boundary": [[5000, 0], [9000, 0], [9000, 3000], [5000, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Demolition", "layers": gypsum}));
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": timber}));
+        let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+        assert_eq!(
+            s.model.floor_layers_at(f, Some("New Construction")).iter().map(|l| l.material.as_str()).collect::<Vec<_>>(),
+            ["Timber"],
+            "the floor's new structure stands the same way"
+        );
+    }
+
+    /// Configuring the phases in one sitting: marking the structure demolished in
+    /// Demolition and moving on to New Construction, before anything is applied, seeds
+    /// an empty list there — the demolished layer is not in it and no implicit
+    /// structure is seeded in its place. The paths that must not break seed as before:
+    /// no snapshot at all, the type's implicit structure; a build-up standing in an
+    /// earlier phase, those layers.
+    #[test]
+    fn a_ceiling_being_configured_seeds_the_next_phase_from_the_edits_in_hand() {
+        use crate::model::{CeilingComposition, Function, Layer};
+
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "type": "Tile 600 x 600"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let ty = &s.model.types.ceiling[&c.type_name];
+        // No snapshot: the factory type holds only its thickness, seeded as Edit Type
+        // shows it, one structure layer of no material.
+        let seeded = c.seeded_layers(&s.model.phases, "New Construction", ty);
+        assert_eq!(seeded.len(), 1, "seeded from the type: {seeded:?}");
+        assert_eq!(seeded[0].function, Function::Structure);
+        assert!(seeded[0].material.is_empty() && seeded[0].thickness == ty.thickness);
+        // The designer marks that structure demolished in Demolition and moves on,
+        // still configuring: New Construction's list is empty, for the new structure
+        // to be created in, and Demolition's own list still carries the marked layer.
+        let demolished = vec![CeilingComposition {
+            phase: "Demolition".into(),
+            layers: vec![Layer {
+                function: Function::Structure,
+                material: "Gypsum board".into(),
+                thickness: 20.0,
+                demolished: true,
+                ..Default::default()
+            }],
+            bottom_offset: None,
+            grid: None,
+        }];
+        assert!(
+            c.seeded_composition_with(&s.model.phases, "New Construction", ty, &demolished).0.is_empty(),
+            "an empty list to create the new structure in"
+        );
+        let own = c.seeded_composition_with(&s.model.phases, "Demolition", ty, &demolished).0;
+        assert_eq!(own.len(), 1, "the marked layer stands in its own phase: {own:?}");
+        assert!(own[0].demolished);
+        // A build-up standing in an earlier phase seeds the next phase with its layers.
+        let standing = vec![CeilingComposition {
+            phase: "Existing".into(),
+            layers: vec![Layer { function: Function::Structure, material: "Gypsum board".into(), thickness: 20.0, ..Default::default() }],
+            bottom_offset: None,
+            grid: None,
+        }];
+        let seeded = c.seeded_composition_with(&s.model.phases, "Demolition", ty, &standing).0;
+        assert_eq!(seeded.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Gypsum board"], "standing layers seed on");
+    }
+
+    /// There is no right sequence for configuring the phases: a designer may draw,
+    /// adjust the existing build-up to get the design right, then mark the demolition
+    /// and set the later phases, or visit them in any other order. Every order that
+    /// edits Existing's material and marks the structure demolished in Demolition
+    /// seeds New Construction's list empty, and Apply writes only the phases edited.
+    #[test]
+    fn a_ceiling_draft_seeds_the_next_phase_empty_in_any_order_of_configuring() {
+        use crate::model::{CeilingComposition, CeilingCompositionDraft, Function, Layer};
+
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "type": "Tile 600 x 600"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let ty = &s.model.types.ceiling[&c.type_name];
+        let phases = &s.model.phases;
+        // One sitting, driven as the dialog drives it: enter a phase, leave it with
+        // the layers as they stand there. `edit` changes the material of the layer
+        // standing there; `demolish` marks it; `look` changes nothing.
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = CeilingCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let (mut layers, bottom_offset, grid) = draft.enter(c, phases, phase, ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers[0].material = "Gypsum board".into(),
+                    "demolish" => layers[0].demolished = true,
+                    "create" => {
+                        layers =
+                            vec![Layer { function: Function::Structure, material: "Timber".into(), thickness: 20.0, ..Default::default() }]
+                    }
+                    _ => {}
+                }
+                draft.leave(CeilingComposition { phase: (*phase).into(), layers, bottom_offset, grid });
+            }
+            (draft, shown)
+        };
+        // Existing adjusted first, then the demolition marked: the order that failed.
+        let (draft, shown) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty after Existing edited and Demolition marked: {shown:?}");
+        assert_eq!(
+            draft.edited_in_phase_order(phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition"],
+            "only the phases edited are written"
+        );
+        // New Construction looked at first, before anything is edited.
+        let (_, shown) =
+            sitting(&[("New Construction", "look"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty though New Construction was looked at first: {shown:?}");
+        // The demolition marked before the existing build-up is adjusted.
+        let (_, shown) = sitting(&[("Demolition", "demolish"), ("Existing", "edit"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty though the demolition was marked first: {shown:?}");
+        // New Construction looked at while the build-up still stands there, then the
+        // demolition marked.
+        let (_, shown) =
+            sitting(&[("Existing", "edit"), ("New Construction", "look"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty though New Construction stood when looked at: {shown:?}");
+        // Only the demolition marked, nothing else touched.
+        let (draft, shown) = sitting(&[("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty with only the demolition marked: {shown:?}");
+        assert_eq!(draft.edited_in_phase_order(phases).len(), 1, "only Demolition is written");
+        // A new structure created in New Construction first stands as made, whichever
+        // earlier phase is edited afterwards.
+        let (draft, shown) =
+            sitting(&[("New Construction", "create"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(shown.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Timber"], "the created structure stands");
+        assert_eq!(
+            draft.edited_in_phase_order(phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition", "New Construction"]
+        );
+    }
+
+    /// A sloped ceiling takes a snapshot like a flat one: its underside drops by the lining
+    /// along the slope, and the shape still solves.
+    #[test]
+    fn a_sloped_ceiling_takes_a_composition_snapshot() {
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "offset": 2600,
+                   "slopes": [20, 0, 0, 0]}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let layers = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Timber lining", "thickness": 20}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": layers, "bottom_offset": 2580}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert!(c.sloped());
+        assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 170.0);
+        assert!(s.model.ceiling_shape_at(c, Some("New Construction")).unwrap().is_some(), "the slope still solves");
+        assert_eq!(s.model.ceiling_heights_at(c, Some("New Construction")).0, s.model.elevation(c.level) + 2580.0);
+    }
+
     #[test]
     fn a_file_that_leaves_its_phases_out_opens_with_the_two_it_was_saved_with() {
         // A file saved before Demolition joined the seed, with no phases field at all:
@@ -1893,5 +2397,1192 @@ mod tests {
             .expect("the existing floor is cut");
         let inside = (at.0 + 20.0, at.1 + 2.0);
         assert_eq!(d.pick(inside, 4.0), Some(existing), "the pick takes the floor with the bricks");
+    }
+
+    /// The Exterior - 300mm build-up, outside in, as a command takes it.
+    fn exterior_layers() -> Value {
+        json!([
+            {"function": "finish", "material": "Brick", "thickness": 100},
+            {"function": "thermal", "material": "Insulation", "thickness": 50},
+            {"function": "structure", "material": "Concrete block", "thickness": 140},
+            {"function": "finish", "material": "Plaster", "thickness": 10}
+        ])
+    }
+
+    /// The plain thickness-only types Fabio's project uses; the defaults no longer
+    /// ship them, so the real-data tests make them as his file has them.
+    fn generic_types(s: &mut Session) {
+        for mm in [150.0, 250.0] {
+            s.model_mut().types.wall.insert(
+                format!("Generic - {mm:.0}mm"),
+                crate::model::WallType { thickness: mm, layers: Vec::new(), curtain: None, framing: None },
+            );
+        }
+    }
+
+    fn wall_of(s: &Session, id: u64) -> crate::model::Wall {
+        match s.model.elements.get(id) {
+            Some(Element::Wall(w)) => w.clone(),
+            _ => panic!("wall {id}"),
+        }
+    }
+
+    fn faces(s: &Session, id: u64, phase: &str) -> (f64, f64) {
+        crate::walls::faces_in_phase(&s.model, &wall_of(s, id), Some(phase))
+    }
+
+    /// Fabio's case, 26/12/2026: a wall drawn on its centreline gains a 15 mm interior
+    /// lining in the renovation. There is no line to pick and nothing to anchor: the wall
+    /// is already drawn, its structure stands where it stands, and the lining takes its
+    /// 15 mm inside — the exterior face does not move, and neither face moves by half a
+    /// finish because the wall happened to be drawn on its centreline. Before the
+    /// snapshot, and with no snapshot at all, the wall is exactly as it was.
+    #[test]
+    fn a_centre_wall_gaining_an_interior_lining_keeps_its_exterior_face() {
+        let mut s = Session::new();
+        let ids = run(
+            &mut s,
+            "wall",
+            json!({"points": [[0, 0], [8000, 0], [0, 3000], [8000, 3000], [0, 6000], [8000, 6000]], "type": "Exterior - 300mm"}),
+        )["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        // Three separate walls would need three commands; the points above make segments
+        // of one run, so take the first three segments as the three cases.
+        let (lined_wall, also_lined, untouched) = (ids[0], ids[1], ids[2]);
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": lined_wall, "phase": "New Construction", "layers": lined}));
+        run(&mut s, "wall_composition", json!({"id": also_lined, "phase": "New Construction", "layers": lined}));
+
+        for phase in ["Existing", "Demolition"] {
+            assert_eq!(faces(&s, lined_wall, phase), (150.0, -150.0), "before the snapshot, as drawn ({phase})");
+            assert_eq!(faces(&s, also_lined, phase), (150.0, -150.0), "before the snapshot, as drawn ({phase})");
+        }
+        assert_eq!(faces(&s, lined_wall, "New Construction"), (150.0, -165.0), "the exterior face stays, the lining goes inside");
+        assert_eq!(faces(&s, also_lined, "New Construction"), (150.0, -165.0), "every wall accommodates the finish the same way");
+        for phase in ["Existing", "Demolition", "New Construction"] {
+            assert_eq!(faces(&s, untouched, phase), (150.0, -150.0), "no snapshot, as today ({phase})");
+            assert_eq!(s.model.wall_thickness_at(&wall_of(&s, untouched), Some(phase)), 300.0);
+        }
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, lined_wall), Some("New Construction")), 315.0);
+        assert_eq!(s.model.thickness(&wall_of(&s, lined_wall)), 315.0, "no view: the last phase");
+
+        // Applying the composition in force unchanged writes no snapshot.
+        run(&mut s, "wall_composition", json!({"id": untouched, "phase": "New Construction", "layers": exterior_layers()}));
+        assert!(wall_of(&s, untouched).compositions.is_empty(), "unchanged, it keeps inheriting its type");
+
+        // Renaming and combining phases carries the snapshots.
+        run(&mut s, "phase", json!({"name": "New Construction", "rename": "Works"}));
+        assert_eq!(wall_of(&s, lined_wall).compositions[0].phase, "Works");
+        run(&mut s, "phase", json!({"name": "Works", "delete": true, "into": "Demolition"}));
+        assert_eq!(wall_of(&s, lined_wall).compositions[0].phase, "Demolition");
+        assert_eq!(faces(&s, lined_wall, "Demolition"), (150.0, -165.0));
+    }
+
+    /// Finishes added on either side grow to their own side from the standing core: the
+    /// core's faces stay where the type put them and the wall is not displaced.
+    #[test]
+    fn finishes_grow_outward_from_the_standing_core() {
+        let mut s = Session::new();
+        let mut ids = Vec::new();
+        for y in [0, 3000] {
+            ids.push(run(&mut s, "wall", json!({"points": [[0, y], [8000, y]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap());
+        }
+        // An exterior finish added: it grows outward only, the interior face stands.
+        let mut clad = vec![json!({"function": "finish", "material": "Ceramic tile", "thickness": 20})];
+        clad.extend(exterior_layers().as_array().unwrap().iter().cloned());
+        run(&mut s, "wall_composition", json!({"id": ids[0], "phase": "New Construction", "layers": clad}));
+        assert_eq!(faces(&s, ids[0], "New Construction"), (170.0, -150.0));
+        // Finishes both sides: the core's faces stay where the type put them
+        // (150 - 100 - 50 = 0 and 0 - 140 = -140), the finishes grow outward from it.
+        let mut both = vec![json!({"function": "finish", "material": "Ceramic tile", "thickness": 20})];
+        both.extend(exterior_layers().as_array().unwrap().iter().cloned());
+        both.push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": ids[1], "phase": "New Construction", "layers": both}));
+        assert_eq!(faces(&s, ids[1], "New Construction"), (170.0, -165.0));
+        let bounds = crate::walls::boundaries_at(&s.model, &wall_of(&s, ids[1]), Some("New Construction"));
+        assert_eq!((bounds[3], bounds[4]), (0.0, -140.0), "the core stands where it stood");
+    }
+
+    /// Fabio's backyard, 26/12/2026: two concrete walls, nothing demolished, a ceramic
+    /// finish added — and the wall was displaced outward by the finish's thickness. The
+    /// wall as drawn is the reference, whatever line it was drawn on: the concrete stands
+    /// where it stands, an exterior ceramic grows outward from the standing face and an
+    /// interior one grows inward, and the opposite face does not move.
+    #[test]
+    fn a_concrete_wall_gaining_ceramic_is_not_displaced_whatever_its_location_line() {
+        let mut s = Session::new();
+        let ceramic = |outside: bool| {
+            let tile = json!({"function": "finish", "material": "Ceramic tile", "thickness": 15});
+            let concrete = json!({"function": "structure", "material": "", "thickness": 200});
+            if outside { json!([tile, concrete]) } else { json!([concrete, tile]) }
+        };
+        for (row, location) in
+            ["centre", "core-centre", "exterior-finish", "interior-finish", "exterior-core", "interior-core"].iter().enumerate()
+        {
+            for (side, outside) in [(0, true), (1, false)] {
+                let y = (row * 2 + side) as f64 * 3000.0;
+                let wall =
+                    run(&mut s, "wall", json!({"points": [[0, y], [8000, y]], "type": "Generic - 200mm", "location": location}))["ids"][0]
+                        .as_u64()
+                        .unwrap();
+                let before = faces(&s, wall, "Existing");
+                assert_eq!(before.0 - before.1, 200.0, "the concrete as drawn ({location})");
+                run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": ceramic(outside)}));
+                let after = faces(&s, wall, "New Construction");
+                let bounds = crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction"));
+                if outside {
+                    assert_eq!(after, (before.0 + 15.0, before.1), "ceramic outside grows outward ({location})");
+                    assert_eq!(&bounds[1..], &[before.0, before.1], "the concrete stands where it stood ({location})");
+                } else {
+                    assert_eq!(after, (before.0, before.1 - 15.0), "ceramic inside grows inward ({location})");
+                    assert_eq!(&bounds[..2], &[before.0, before.1], "the concrete stands where it stood ({location})");
+                }
+                assert_eq!(faces(&s, wall, "Existing"), before, "the earlier phase is the wall as drawn ({location})");
+            }
+        }
+    }
+
+    /// Fabio's retrofit, 26/12/2026: the structure's thickness may be adjusted in a
+    /// snapshot, besides including substrates and finishes — only demolishing it is
+    /// refused, and dropping or adding a structure layer with it. A thickened structure
+    /// grows about its core's centre, the finishes riding its faces out; a wall drawn
+    /// on a core face keeps that face and grows to the other side.
+    #[test]
+    fn a_wall_snapshot_may_thicken_the_structure_but_never_demolish_it() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut dropped = exterior_layers();
+        dropped.as_array_mut().unwrap().remove(2);
+        assert!(s.execute("wall_composition", &json!({"id": wall, "phase": "New Construction", "layers": dropped})).is_err());
+        let mut added = exterior_layers();
+        added.as_array_mut().unwrap().push(json!({"function": "structure", "material": "Concrete", "thickness": 100}));
+        assert!(s.execute("wall_composition", &json!({"id": wall, "phase": "New Construction", "layers": added})).is_err());
+        let mut demolished = exterior_layers();
+        demolished[2]["demolished"] = json!(true);
+        let e = s.execute("wall_composition", &json!({"id": wall, "phase": "Demolition", "layers": demolished})).unwrap_err();
+        assert!(e.contains("demolish"), "{e}");
+        assert!(wall_of(&s, wall).compositions.is_empty(), "nothing was written");
+
+        // The 140 mm block core thickened to 180, material adjusted with it: the core's
+        // centre stands at -70, its faces move out 20 each way, and the finishes ride
+        // them — 150/-150 becomes 170/-170, nothing else moving.
+        let mut thickened = exterior_layers();
+        thickened[2]["thickness"] = json!(180);
+        thickened[2]["material"] = json!("Concrete");
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": thickened}));
+        assert_eq!(faces(&s, wall, "Existing"), (150.0, -150.0), "before, as drawn");
+        assert_eq!(faces(&s, wall, "New Construction"), (170.0, -170.0), "the core grows about its centre");
+        let bounds = crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction"));
+        assert_eq!((bounds[2], bounds[3]), (20.0, -160.0), "the core's faces, centre still at -70");
+
+        // Drawn on its exterior core face, the same thickening keeps that face and
+        // grows inward only.
+        let on_core = run(
+            &mut s,
+            "wall",
+            json!({"points": [[0, 3000], [8000, 3000]], "type": "Exterior - 300mm", "location": "exterior-core"}),
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        let mut thickened = exterior_layers();
+        thickened[2]["thickness"] = json!(180);
+        run(&mut s, "wall_composition", json!({"id": on_core, "phase": "New Construction", "layers": thickened}));
+        assert_eq!(faces(&s, on_core, "Existing"), (150.0, -150.0));
+        assert_eq!(faces(&s, on_core, "New Construction"), (150.0, -190.0), "the drawn core face stands");
+        let bounds = crate::walls::boundaries_at(&s.model, &wall_of(&s, on_core), Some("New Construction"));
+        assert_eq!((bounds[2], bounds[3]), (0.0, -180.0), "the exterior core face on its location line");
+
+        let curtain = run(&mut s, "wall", json!({"points": [[0, 3000], [8000, 3000]], "type": "Curtain Wall"}))["ids"][0].as_u64().unwrap();
+        let e =
+            s.execute("wall_composition", &json!({"id": curtain, "phase": "New Construction", "layers": exterior_layers()})).unwrap_err();
+        assert!(e.contains("curtain"), "{e}");
+    }
+
+    /// The corner resolves with both walls' compositions in the view's phase, and
+    /// every layer boundary, the added lining's included, turns at the corner on
+    /// the diagonal the walls mitre on.
+    #[test]
+    fn a_corner_resolves_with_both_compositions_and_stays_compound_with_an_added_layer() {
+        let mut s = Session::new();
+        let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000]], "type": "Exterior - 300mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let geometry = |s: &Session, phase: &str| crate::walls::layer_geometry_in_phase(&s.model, ids[0], None, Some(phase));
+        let before = geometry(&s, "Existing");
+        assert_eq!(before.lines.len(), 5, "four layers, five boundaries");
+        // No snapshot yet: a four-layer type's corner is the ordinary mitre, as on
+        // the main — the compound corner there is finish/structure/finish only.
+        assert!(!before.compound_turns().contains(&Some(5)), "ordinary mitre before");
+
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": lined}));
+        }
+        assert_eq!(geometry(&s, "Existing").lines.len(), 5, "the earlier phase keeps its corner");
+        let after = geometry(&s, "New Construction");
+        assert_eq!(after.lines.len(), 6, "the added lining is a layer of the corner");
+        assert!(
+            after.compound_turns().contains(&Some(6)),
+            "every boundary turns at the corner with five layers: {:?}",
+            after.compound_turns()
+        );
+    }
+
+    /// Fabio's yard corner, 26/12/2026: ceramic on both concrete walls, and the corner
+    /// stood empty on both sides — the compound corner refused the seeded structure of
+    /// no material, so the finish bands stopped short of the meeting. The finishes meet
+    /// at the corner now, outside and inside, both clad or only one.
+    #[test]
+    fn ceramic_on_both_concrete_walls_closes_the_corner() {
+        for (outside, corner) in [(true, P2(7892.0, 107.0)), (false, P2(8107.0, -107.0))] {
+            for clad in [2, 1] {
+                let mut s = Session::new();
+                let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000]], "type": "Generic - 200mm"}))["ids"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_u64().unwrap())
+                    .collect::<Vec<_>>();
+                let tile = json!({"function": "finish", "material": "Ceramic tile", "thickness": 15});
+                let concrete = json!({"function": "structure", "material": "", "thickness": 200});
+                let layers = if outside { json!([tile, concrete]) } else { json!([concrete, tile]) };
+                for id in &ids[..clad] {
+                    run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
+                }
+                let band = if outside { 0 } else { 1 };
+                // One wall clad on the convex side: its ceramic ends on the
+                // neighbour's face, as on site — the corner point past that
+                // face is in the air, and the band stops square there.
+                let corner = if !outside && clad == 1 { P2(8092.0, -107.0) } else { corner };
+                let covered = ids.iter().take(clad).any(|id| {
+                    let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
+                    assert!(
+                        geo.compound_turns().contains(&Some(3)),
+                        "compound corner (outside={outside}, clad={clad}): {:?}",
+                        geo.compound_turns()
+                    );
+                    crate::geom::contains(&geo.band(band), corner)
+                });
+                assert!(covered, "the ceramic closes the corner square (outside={outside}, clad={clad})");
+                // The earlier phase is the plain concrete corner, no ceramic band there.
+                let geo = crate::walls::layer_geometry_in_phase(&s.model, ids[0], None, Some("Existing"));
+                assert_eq!(geo.lines.len(), 2, "one implicit structure layer before");
+            }
+        }
+    }
+
+    /// Fabio's unlike-thickness join, 26/12/2026: a thick wall meeting a thinner one
+    /// drew a diagonal triangle and a white sliver. Meetings that were mitred at
+    /// 45 degrees stay mitred — a square-end rule turned them straight and left
+    /// graphic artefacts on the wall tops — and a finish follows the mitre,
+    /// never running inside its neighbour. The corner square is solid throughout.
+    #[test]
+    fn walls_of_unlike_thickness_meet_square_with_a_clean_step() {
+        let covered = |s: &Session, ids: &[u64], phase: &str, lo: P2, hi: P2| {
+            let outlines: Vec<_> =
+                ids.iter().map(|id| crate::walls::outline_filtered_in_phase(&s.model, *id, None, &|_| true, Some(phase))).collect();
+            let mut x = lo.0 + 5.0;
+            while x < hi.0 {
+                let mut y = lo.1 + 5.0;
+                while y < hi.1 {
+                    assert!(outlines.iter().any(|o| crate::geom::contains(o, P2(x, y))), "no gap at ({x}, {y}) in {phase}: {outlines:?}");
+                    y += 10.0;
+                }
+                x += 10.0;
+            }
+            outlines
+        };
+        // Collinear: 300 mm running into 200 mm, centrelines aligned. The thin
+        // wall ends square at the node, a clean step to the thick one's faces,
+        // as the main has it where no snapshot is in play.
+        let mut s = Session::new();
+        let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let thin = run(&mut s, "wall", json!({"points": [[8000, 0], [14000, 0]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
+        let mut all = ids.clone();
+        all.push(thin);
+        covered(&s, &all, "Existing", P2(7700.0, -100.0), P2(8300.0, 100.0));
+        let outline = crate::walls::outline_filtered_in_phase(&s.model, thin, None, &|_| true, Some("Existing"));
+        assert!(outline.iter().all(|p| p.0 >= 8000.0 - 1.0), "the thin wall ends square at the node, a clean step: {outline:?}");
+        // With ceramic on the thin wall in the renovation, the step grows by the
+        // tile on the clad side and still closes.
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": thin, "phase": "New Construction", "layers": [
+                {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+                {"function": "structure", "material": "", "thickness": 200}
+            ]}),
+        );
+        covered(&s, &all, "New Construction", P2(7700.0, -100.0), P2(8300.0, 100.0));
+
+        // Three arms at a node: a thick L and a thin wall running on from its corner,
+        // the print's case. The corner square is solid in both phases.
+        let mut s = Session::new();
+        let mut ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000]], "type": "Exterior - 300mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let thin = run(&mut s, "wall", json!({"points": [[8000, 0], [14000, 0]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
+        ids.push(thin);
+        // No snapshot: the meeting is the main's mitre, whose diagonal leaves the
+        // square's outer triangle open air, as it always has. The solid part
+        // west of the node is covered throughout.
+        covered(&s, &ids, "Existing", P2(7700.0, -150.0), P2(8000.0, 150.0));
+
+        // An L of unlike thickness, and a T with the thin wall ending on the thick one.
+        let mut s = Session::new();
+        let mut ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        ids.push(run(&mut s, "wall", json!({"points": [[8000, 0], [8000, 6000]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap());
+        covered(&s, &ids, "Existing", P2(7700.0, -150.0), P2(8000.0, 150.0));
+
+        let mut s = Session::new();
+        let mut ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        ids.push(run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 6000]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap());
+        covered(&s, &ids, "Existing", P2(3850.0, -150.0), P2(4150.0, 150.0));
+    }
+
+    /// Fabio's real corners, 26/12/2026, from CasaV2: the compound corner refused
+    /// them — top attached to the roof, drawn on the exterior-finish line, three arms
+    /// at the node — so the finish bands stopped short and the corner stood empty,
+    /// while a square-join rule ran other arms' finishes inside their neighbours.
+    /// A finish stops at the obstacle it meets; at a corner the two finishes meet
+    /// at 45 degrees, neither entering the other nor leaving a void.
+    #[test]
+    fn real_corners_close_at_forty_five_degrees_and_finishes_stop_at_obstacles() {
+        let brick150 = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "structure", "material": "", "thickness": 150}
+        ]);
+        // Walls 100386/100387: Generic - 150mm on the exterior-finish line, tops
+        // attached, brick added to both. The corner square is x 4600..4610,
+        // y 5405..5415, split on its diagonal between the two brick bands.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let ids = run(
+            &mut s,
+            "wall",
+            json!({"points": [[2415, 5405], [4600, 5405], [4600, 1815]], "type": "Generic - 150mm", "location": "exterior-finish"}),
+        )["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let floor =
+            run(&mut s, "floor", json!({"level": 100001, "boundary": [[2000, 1400], [5000, 1400], [5000, 5800], [2000, 5800]]}))["id"]
+                .as_u64()
+                .unwrap();
+        for id in &ids {
+            run(&mut s, "modify", json!({"id": id, "attach_top": floor}));
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": brick150}));
+        }
+        let bands: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
+                assert!(
+                    geo.compound_turns().contains(&Some(3)),
+                    "attached, exterior-finish corner is compound: {:?}",
+                    geo.compound_turns()
+                );
+                geo.band(0)
+            })
+            .collect();
+        for point in [P2(4602.0, 5413.0), P2(4608.0, 5407.0)] {
+            let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the corner square is split at 45 degrees, no void, no overlap, at {point:?}");
+        }
+
+        // Walls 100135/100137/100239: brick on the west and north walls, a plain
+        // wall running on east from the same node. Three arms, and the brick bands
+        // still meet on the diagonal of the corner square x -3615..-3605,
+        // y 9615..9625, entering neither the neighbour nor the wall running on.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let brick250 = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "structure", "material": "Concrete", "thickness": 250}
+        ]);
+        let west =
+            run(&mut s, "wall", json!({"points": [[-5520, 9490], [-3480, 9490]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        let north =
+            run(&mut s, "wall", json!({"points": [[-3480, 9490], [-3480, 17640]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        let _east =
+            run(&mut s, "wall", json!({"points": [[-3480, 9490], [2290, 9490]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        for id in [west, north] {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": brick250}));
+        }
+        let bands: Vec<_> = [west, north]
+            .iter()
+            .map(|id| {
+                let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
+                assert!(geo.compound_turns().contains(&Some(3)), "three-arm corner is compound: {:?}", geo.compound_turns());
+                geo.band(0)
+            })
+            .collect();
+        for point in [P2(-3613.0, 9617.0), P2(-3607.0, 9623.0)] {
+            let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the three-arm corner square is split at 45 degrees at {point:?}");
+        }
+        assert!(!crate::geom::contains(&bands[0], P2(-3590.0, 9620.0)), "the west brick does not enter the north wall");
+        assert!(!crate::geom::contains(&bands[0], P2(-3400.0, 9620.0)), "nor run on over the east wall");
+
+        // A clad wall ending on a thicker one: its finish stops at the obstacle's
+        // face, as it stops at a door, and does not run inside it.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let _thick = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let stem = run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 6000]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": stem, "phase": "New Construction", "layers": [
+                {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+                {"function": "structure", "material": "", "thickness": 200}
+            ]}),
+        );
+        let geo = crate::walls::layer_geometry_in_phase(&s.model, stem, None, Some("New Construction"));
+        assert!(geo.band(0).iter().all(|p| p.1 >= 150.0 - 1e-6), "the ceramic stops at the thick wall's face: {:?}", geo.band(0));
+    }
+
+    /// The side pairing at a corner, proved on Fabio's CasaV2 walls 100011/100012
+    /// and 100135/100137/100239, 26/12/2026. Walls drawn head to tail round a
+    /// corner meet exterior to exterior; reading the neighbour's opposite side
+    /// cut both finish bands by the wrong thickness — empty finish square where
+    /// the finish is on the corner's inner side (the yard walls, ceramic inside),
+    /// overlapped square where it is on the outer side (100386/100387, which
+    /// looked right because both finishes are brick). And at a three-arm node
+    /// the clad wall corners with the clad neighbour, not with the plain wall
+    /// running on: 100137's brick ran through 100135's structure and showed as
+    /// a thin line on its far face. Ends offset by the location lines they were
+    /// drawn on (100323/100246, 70 mm) still corner compound.
+    #[test]
+    fn head_to_tail_corners_pair_the_meeting_sides() {
+        // Yard walls 100011/100012: Generic - 250mm, ceramic 10 on the exterior
+        // side, which is the inner side of this corner. The finish square is
+        // x 4595..4605, y -3185..-3175, split on its diagonal, covered once.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let ids = run(&mut s, "wall", json!({"points": [[-5520, -3310], [4730, -3310], [4730, 1565]], "type": "Generic - 250mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        for id in &ids {
+            run(
+                &mut s,
+                "wall_composition",
+                json!({"id": id, "phase": "New Construction", "layers": [
+                    {"function": "finish", "material": "Rev Ceramico - Pedra Paulistinha", "thickness": 10},
+                    {"function": "structure", "material": "Concrete", "thickness": 250}
+                ]}),
+            );
+        }
+        let bands: Vec<_> =
+            ids.iter().map(|id| crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction")).band(0)).collect();
+        for point in [P2(4597.0, -3177.0), P2(4603.0, -3183.0)] {
+            let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the inner finish square is split at 45 degrees, no void, no overlap, at {point:?}: {bands:?}");
+        }
+        // The outline keeps the mitre the walls had before the snapshot: the
+        // corner cap runs on the diagonal, no straight elbow on the wall top.
+        let outline = crate::walls::outline_filtered_in_phase(&s.model, ids[0], None, &|_| true, Some("New Construction"));
+        assert!(
+            outline.iter().any(|p| (p.0 - 4725.0).abs() < 1e-6 && (p.1 + 3305.0).abs() < 1e-6),
+            "the cap passes through the centre-line crossing on the diagonal: {outline:?}"
+        );
+
+        // Fabio's cement substrate between concrete and ceramic, 26/12/2026: with
+        // three layers the separation at the meeting stood out, a gap where the
+        // walls should meet. Layer by layer the meeting closes at 45 degrees:
+        // the ceramic square and the substrate square are each covered once,
+        // no band stopping short and none entering the neighbour.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let ids = run(&mut s, "wall", json!({"points": [[-5520, -3310], [4730, -3310], [4730, 1565]], "type": "Generic - 250mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let layers = json!([
+            {"function": "finish", "material": "Ceramic", "thickness": 10},
+            {"function": "substrate", "material": "Cement", "thickness": 20},
+            {"function": "structure", "material": "Concrete", "thickness": 250},
+        ]);
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
+        }
+        let ceramic: Vec<Vec<P2>> =
+            ids.iter().map(|id| crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction")).band(0)).collect();
+        let substrate: Vec<Vec<P2>> =
+            ids.iter().map(|id| crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction")).band(1)).collect();
+        for point in [P2(4577.0, -3157.0), P2(4583.0, -3163.0)] {
+            let covering = ceramic.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the ceramic square is split at 45 degrees at {point:?}: {ceramic:?}");
+        }
+        for point in [P2(4589.0, -3169.0), P2(4601.0, -3181.0)] {
+            let covering = substrate.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the substrate square is split at 45 degrees at {point:?}: {substrate:?}");
+            assert!(ceramic.iter().all(|band| !crate::geom::contains(band, point)), "no ceramic enters the substrate square at {point:?}");
+        }
+
+        // Three arms: the north wall's brick corners with the west wall's, and
+        // does not run south through the west wall's structure.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let brick250 = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "structure", "material": "Concrete", "thickness": 250}
+        ]);
+        let west =
+            run(&mut s, "wall", json!({"points": [[-5520, 9490], [-3480, 9490]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        let north =
+            run(&mut s, "wall", json!({"points": [[-3480, 9490], [-3480, 17640]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        let _east =
+            run(&mut s, "wall", json!({"points": [[-3480, 9490], [2290, 9490]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        for id in [west, north] {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": brick250}));
+        }
+        let north_band = crate::walls::layer_geometry_in_phase(&s.model, north, None, Some("New Construction")).band(0);
+        assert!(
+            !crate::geom::contains(&north_band, P2(-3610.0, 9500.0)),
+            "the north brick does not enter the west wall's structure: {north_band:?}"
+        );
+        assert!(north_band.iter().all(|p| p.1 >= 9615.0 - 1e-6), "the north brick stops at the west wall's core face: {north_band:?}");
+
+        // Ends offset 70 mm by their location lines: 100323 westward from
+        // (-3600, 9540), 100246 southward to (-3530, 9540), brick on the
+        // interior side of both. The corner is compound all the same, and the
+        // brick square x -3615..-3605, y 9615..9625 is covered once.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let brick_in = json!([
+            {"function": "structure", "material": "", "thickness": 150},
+            {"function": "finish", "material": "Brick", "thickness": 10}
+        ]);
+        let small =
+            run(&mut s, "wall", json!({"points": [[-3600, 9540], [-5570, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let return_wall =
+            run(&mut s, "wall", json!({"points": [[-3530, 17700], [-3530, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        for id in [small, return_wall] {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": brick_in}));
+        }
+        let bands: Vec<_> = [small, return_wall]
+            .iter()
+            .map(|id| {
+                let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
+                assert!(geo.compound_turns().contains(&Some(3)), "offset ends still corner compound: {:?}", geo.compound_turns());
+                geo.band(1)
+            })
+            .collect();
+        for point in [P2(-3614.0, 9616.0), P2(-3606.0, 9624.0)] {
+            let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the offset corner's brick square is covered once at {point:?}: {bands:?}");
+        }
+
+        // A stacked node, 26/12/2026 night: 100323's brick meets the unclad
+        // 100248 at (-5570, 9540), with the clad 100318 ending near the same
+        // node. The clad wall took the diagonal cap and the unclad one kept a
+        // straight cap across the corner square, so their outlines overlapped
+        // there and the brick advanced over the neighbour's top, striped where
+        // the tops disputed it. The corner is shared: both caps run on the
+        // diagonal and the square is covered once.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let small =
+            run(&mut s, "wall", json!({"points": [[-3600, 9540], [-5570, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let plain =
+            run(&mut s, "wall", json!({"points": [[-5570, 9540], [-5570, 1890]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let stacked =
+            run(&mut s, "wall", json!({"points": [[-5520, 9490], [-5520, 17160]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "wall_composition", json!({"id": small, "phase": "New Construction", "layers": brick_in}));
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": plain, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 150}
+            ]}),
+        );
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": stacked, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 250},
+                {"function": "finish", "material": "Brick", "thickness": 10}
+            ]}),
+        );
+        let outlines: Vec<_> = [small, plain]
+            .iter()
+            .map(|id| crate::walls::outline_filtered_in_phase(&s.model, *id, None, &|_| true, Some("New Construction")))
+            .collect();
+        for point in [P2(-5600.0, 9500.0), P2(-5520.0, 9580.0)] {
+            let covering = outlines.iter().filter(|outline| crate::geom::contains(outline, point)).count();
+            assert_eq!(covering, 1, "the stacked corner square is covered once at {point:?}: {outlines:?}");
+        }
+
+        // A finish that exists only on walls: the geometry phase a view is
+        // built in follows wall compositions too, or the new finish is read in
+        // the last phase and stands in the existing view — a strip of it along
+        // the terrace floor's edge in Fabio's photos, where it should not be.
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let wall =
+            run(&mut s, "wall", json!({"points": [[4730, 21440], [4730, 10690]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": wall, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 250},
+                {"function": "finish", "material": "Rev Ceramico - Pedra Paulistinha", "thickness": 10}
+            ]}),
+        );
+        let existing = crate::graphics::Graphics { phase: Some("Existing".to_string()), ..Default::default() };
+        assert_eq!(
+            crate::graphics::Phased::of(&s.model, &existing).phase.as_deref(),
+            Some("Existing"),
+            "the existing view builds its walls in the existing phase"
+        );
+        let reform = crate::graphics::Graphics { phase: Some("New Construction".to_string()), ..Default::default() };
+        assert_eq!(crate::graphics::Phased::of(&s.model, &reform).phase.as_deref(), Some("New Construction"));
+    }
+
+    /// Fabio's small wall, 26/12/2026: Generic - 150mm, top attached, a Brick finish
+    /// added in the dialog landed after the structure — the interior side, layers
+    /// running exterior in — so the outside stayed concrete with a strip of brick at
+    /// the base. The order is the side: brick before the structure clads the exterior
+    /// face at its full height, attached top and all, and swapping the order through
+    /// the command swaps the face it stands on.
+    #[test]
+    fn a_brick_finish_stands_on_the_side_its_order_says_attached_top_and_all() {
+        let mut s = Session::new();
+        generic_types(&mut s);
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [1970, 0]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let floor =
+            run(&mut s, "floor", json!({"level": 100001, "boundary": [[-500, -500], [2500, -500], [2500, 500], [-500, 500]]}))["id"]
+                .as_u64()
+                .unwrap();
+        run(&mut s, "modify", json!({"id": wall, "attach_top": floor}));
+        let brick = json!({"function": "finish", "material": "Brick", "thickness": 10});
+        let concrete = json!({"function": "structure", "material": "Concrete", "thickness": 150});
+        // As the dialog seeded it then: structure first, brick inside.
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": [concrete.clone(), brick.clone()]}));
+        assert_eq!(
+            crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction")),
+            vec![75.0, -75.0, -85.0],
+            "brick inside: the exterior face is the concrete's"
+        );
+        // Moved above the structure, as the arrows do: brick outside, core unmoved.
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": [brick, concrete]}));
+        assert_eq!(
+            crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction")),
+            vec![85.0, 75.0, -75.0],
+            "brick outside, structure where it stood"
+        );
+        let standing = wall_of(&s, wall);
+        let layers = s.model.wall_layers_at(&standing, Some("New Construction"));
+        assert_eq!(layers[0].material, "Brick", "the exterior layer is the brick");
+        // The attached top still governs the height, and the brick band is the wall's
+        // whole length at the exterior face — no strip at the base.
+        assert!((s.model.top_z(&wall_of(&s, wall)) - 2800.0).abs() < 1e-6, "attached under the slab");
+        let geo = crate::walls::layer_geometry_in_phase(&s.model, wall, None, Some("New Construction"));
+        assert!(crate::geom::contains(&geo.band(0), P2(985.0, 80.0)), "brick at the exterior face, mid-wall");
+    }
+
+    /// Fabio's wall 100323 (recreated as 100399), 27/12/2026: base at Laje (5100),
+    /// top constraint at Telhado (5200), top attached to the roof — and the brick
+    /// band standing 10 mm past the roof's gable line (y 9615..9625 against the
+    /// roof's edge at 9615). The structure, inside the roof's plan, rose to the
+    /// roof; the brick, outside it, stopped at the wall's own top: a strip of
+    /// brick 100 mm tall at its base and grey above. What a wall is attached to
+    /// holds across its whole thickness, finish included.
+    #[test]
+    fn a_finish_past_the_roofs_edge_rises_with_the_attached_wall() {
+        let mut s = Session::new();
+        generic_types(&mut s);
+        // Westward, as 100323 was drawn: exterior south, brick inside to the north,
+        // its band at y 75..85 with the roof's edge along the structure's face, y 75.
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [-1970, 0]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let roof = run(
+            &mut s,
+            "roof",
+            json!({"boundary": [[-2500, -1000], [500, -1000], [500, 75], [-2500, 75]], "slope": 0, "offset": 600}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "modify", json!({"id": wall, "attach_top": roof}));
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": wall, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 150},
+                {"function": "finish", "material": "Brick", "thickness": 10}
+            ]}),
+        );
+        let own_top = s.model.own_top(&wall_of(&s, wall));
+        let brick = P2(-985.0, 80.0);
+        let prisms = crate::walls::prisms_in_phase(&s.model, wall, true, None, Some("New Construction"));
+        let tops: Vec<f64> = prisms.iter().filter(|p| crate::geom::contains(&p.ring, brick)).map(|p| p.top.at(brick)).collect();
+        assert!(
+            tops.iter().any(|top| *top > own_top + 100.0),
+            "the brick band rises to the roof with the structure, not to its own top {own_top}: {tops:?}"
+        );
+        assert!(tops.iter().all(|top| (*top - own_top).abs() > 1.0), "no strip of brick left standing at the wall's own top: {tops:?}");
+        // The structure's top is the roof's underside, as it always was.
+        let core = P2(-985.0, 0.0);
+        let core_top = prisms.iter().filter(|p| crate::geom::contains(&p.ring, core)).map(|p| p.top.at(core)).fold(0.0, f64::max);
+        assert!(core_top > own_top + 100.0, "the structure still follows the roof: {core_top}");
+    }
+
+    /// Fabio's flip, 26/12/2026: flipping a wall with a snapshot displaced its
+    /// structure, by however much the location line it was drawn on sat off the core.
+    /// The snapshot flips with the wall now — layers reversed, demolished marks riding
+    /// them — and the core stays exactly where it was drawn on all six location lines,
+    /// the ceramic trading outside for inside.
+    #[test]
+    fn flipping_a_wall_with_a_snapshot_keeps_its_structure_where_it_stands() {
+        for location in ["centre", "core-centre", "exterior-finish", "interior-finish", "exterior-core", "interior-core"] {
+            let mut s = Session::new();
+            let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm", "location": location}))["ids"]
+                [0]
+            .as_u64()
+            .unwrap();
+            let mut clad = vec![json!({"function": "finish", "material": "Ceramic tile", "thickness": 15})];
+            clad.extend(exterior_layers().as_array().unwrap().iter().cloned());
+            run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": clad}));
+            // Boundaries are mm to the left of the line: eastward, that is +y, and the
+            // block core is boundaries 3..4 of ceramic/brick/insulation/block/plaster.
+            let before = crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction"));
+            let core_before = (before[3], before[4]);
+            run(&mut s, "flip", json!({"ids": [wall]}));
+            // Westward now: left is -y, so a boundary's physical y is its negation.
+            // The reversed build-up is plaster/block/insulation/brick/ceramic.
+            let after = crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction"));
+            assert_eq!((-after[2], -after[1]), core_before, "the structure stands ({location}): {before:?} -> {after:?}");
+            assert_eq!(after.len(), before.len(), "same build-up, mirrored ({location})");
+            let standing = wall_of(&s, wall);
+            let layers = s.model.wall_layers_at(&standing, Some("New Construction"));
+            assert_eq!(layers.first().map(|l| l.material.as_str()), Some("Plaster"), "exterior is the old interior ({location})");
+            assert_eq!(layers.last().map(|l| l.material.as_str()), Some("Ceramic tile"), "the ceramic is inside now ({location})");
+            // Flipping back restores the wall as drawn.
+            run(&mut s, "flip", json!({"ids": [wall]}));
+            assert_eq!(
+                crate::walls::boundaries_at(&s.model, &wall_of(&s, wall), Some("New Construction")),
+                before,
+                "flip twice ({location})"
+            );
+        }
+
+        // A demolished mark rides its layer through the flip: plaster marked in the
+        // demolition, flipped, is the exterior layer there and gone in the next phase.
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut marked = exterior_layers();
+        marked[3]["demolished"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Demolition", "layers": marked}));
+        run(&mut s, "flip", json!({"ids": [wall]}));
+        let standing = wall_of(&s, wall);
+        let layers = s.model.wall_layers_at(&standing, Some("Demolition"));
+        assert!(layers[0].demolished && layers[0].material == "Plaster", "the mark rides the plaster: {layers:?}");
+        assert_eq!(s.model.wall_demolished_layers_at(&wall_of(&s, wall), Some("Demolition")).len(), 1);
+        let after = s.model.wall_layers_at(&standing, Some("New Construction"));
+        assert!(after.iter().all(|l| !l.demolished && l.material != "Plaster"), "gone after: {after:?}");
+
+        // And a corner still closes after one of its walls flips.
+        let mut s = Session::new();
+        let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000]], "type": "Generic - 200mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let layers = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "", "thickness": 200}
+        ]);
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
+        }
+        run(&mut s, "flip", json!({"ids": [ids[0]]}));
+        // The flip trades exterior for interior around a structure that stands:
+        // the ceramic stays on the north face it was drawn on (y 100..115), now
+        // the interior one, and its band still runs to the neighbour's west
+        // ceramic face (x 7885) and meets it at the corner, no gap: covered
+        // just west of that face, on the band — a point no other band reaches.
+        let covered = ids.iter().any(|id| {
+            let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
+            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7880.0, 107.0)))
+        });
+        assert!(covered, "no gap at the corner after the flip");
+    }
+
+    /// A finish marked demolished stays in the Demolition build-up at its real thickness
+    /// and is marked in plan, section and 3D, only that layer; the next phase's
+    /// composition no longer carries it and nothing is marked.
+    #[test]
+    fn a_wall_layer_marked_demolished_is_shown_red_in_that_phase_only() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut marked = exterior_layers();
+        marked[3]["demolished"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Demolition", "layers": marked}));
+        let mut bare = exterior_layers();
+        bare.as_array_mut().unwrap().pop();
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": bare}));
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, wall), Some("Demolition")), 300.0, "at its real thickness");
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, wall), Some("New Construction")), 290.0, "gone after");
+
+        let wash = Rgb(241, 201, 198);
+        let washed = |s: &Session| {
+            owned(&plan(s, 100000), wall).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash))
+        };
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Show Previous + Demolished"}));
+        assert!(!washed(&s), "the existing plan shows the plaster standing");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Demolition"}));
+        assert!(washed(&s), "the demolition plan washes the marked layer's band");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction"}));
+        assert!(!washed(&s), "after the demolition nothing is marked");
+
+        // In section the same band is washed, and only there.
+        let section = run(&mut s, "section", json!({"start": [4000, -3000], "end": [4000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "Demolition", "phase_filter": "Show Previous + Demolished"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        assert!(
+            d.paint_prims()
+                .any(|(i, p)| d.owners[i] == Some(wall) && matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the demolition section washes the marked layer"
+        );
+
+        // In 3D only the marked layer is red: the plaster band, y in [-150, -140].
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Demolition", "phase_filter": "Show Previous + Demolished"}));
+        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let red = Rgb(200, 40, 30);
+        let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == wall).collect();
+        let red_facets: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!red_facets.is_empty(), "the marked layer is red in 3D");
+        assert!(
+            red_facets.iter().all(|f| f.corners.iter().all(|q| (-150.001..=-139.999).contains(&q[1]))),
+            "only the plaster band is red: {:?}",
+            red_facets.iter().flat_map(|f| f.corners.map(|q| q[1])).collect::<Vec<_>>()
+        );
+    }
+
+    /// A hosted door follows the wall's thickness in the view's phase, and a room's area
+    /// is measured to the finished face of that phase.
+    #[test]
+    fn a_door_and_a_room_follow_the_finished_face_of_the_phase() {
+        let mut s = Session::new();
+        let ids = run(
+            &mut s,
+            "wall",
+            json!({"points": [[0, 0], [0, 3000], [4000, 3000], [4000, 0]], "closed": true, "type": "Exterior - 300mm"}),
+        )["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let door = run(&mut s, "door", json!({"wall": ids[3], "offset": 2000}))["id"].as_u64().unwrap();
+        let room = run(&mut s, "room", json!({"point": [2000, 1500]}))["id"].as_u64().unwrap();
+        run(&mut s, "room_area", json!({"at": "finish"}));
+        // Every wall gains a 15 mm interior lining, exterior faces fixed: the room loses
+        // 15 mm on each side, as the real room does.
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": lined}));
+        }
+        let area = |s: &Session, phase: &str| {
+            let Some(Element::Room(r)) = s.model.elements.get(room) else { panic!("room") };
+            s.model.room_region_in_phase(r, crate::model::RoomArea::Finish, Some(phase)).map(|g| g.area() / 1e6)
+        };
+        assert_eq!(area(&s, "Existing"), Some(9.99), "(4000 - 300) x (3000 - 300)");
+        let after = area(&s, "New Construction").unwrap();
+        assert!((after - 3.67 * 2.67).abs() < 0.001, "15 mm of lining each side: {after}");
+
+        // The door stands in the wall as the phase has it: the wall is 315 thick
+        // in New Construction and the door's placement centre moves half the
+        // lining toward the room, so a family built for that thickness reaches
+        // the new interior face. (A project-type door has no family pieces to
+        // measure; placement and thickness are what size it.)
+        let host = wall_of(&s, ids[3]);
+        assert_eq!(s.model.wall_thickness_at(&host, Some("Existing")), 300.0);
+        assert_eq!(s.model.wall_thickness_at(&host, Some("New Construction")), 315.0, "the door is sized for the lined wall");
+        let centre = |s: &Session, phase: &str| {
+            let Some(Element::Door(o)) = s.model.elements.get(door) else { panic!("door") };
+            s.model.opening_placement_in_phase(o, Some(phase)).unwrap().insertion[1]
+        };
+        assert_eq!(centre(&s, "Existing"), 0.0, "centred in the wall as drawn");
+        assert_eq!(centre(&s, "New Construction"), 7.5, "the door follows the lining");
+    }
+
+    /// Fabio's example house, 26/12/2026: the wall exists in the current phase, is
+    /// marked demolished in the demolition phase, and was still there in the renovation
+    /// — the wall was not behaving as the floor does. A layer marked demolished stands
+    /// in its snapshot's phase, with the override at its real thickness, and does not
+    /// stand in the next, whether or not anyone wrote a snapshot there; writing one
+    /// there that carries a like layer again is a new finish, and stands. The floor
+    /// had the same defect in the same place, and is held to the same rule.
+    #[test]
+    fn a_demolished_layer_does_not_stand_in_the_next_phase_without_a_new_snapshot() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut marked = exterior_layers();
+        marked[3]["demolished"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Demolition", "layers": marked}));
+        assert_eq!(faces(&s, wall, "Existing"), (150.0, -150.0), "as drawn");
+        assert_eq!(faces(&s, wall, "Demolition"), (150.0, -150.0), "the plaster stands there, marked, at its real thickness");
+        assert_eq!(s.model.wall_demolished_layers_at(&wall_of(&s, wall), Some("Demolition")).len(), 1);
+        // No snapshot in New Construction: the demolished plaster is gone, the wall
+        // thinner on the plaster's side, the core and exterior face unmoved.
+        assert_eq!(faces(&s, wall, "New Construction"), (150.0, -140.0), "gone in the renovation, no new snapshot needed");
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, wall), Some("New Construction")), 290.0);
+        assert!(s.model.wall_demolished_layers_at(&wall_of(&s, wall), Some("New Construction")).is_empty());
+        assert!(
+            s.model.wall_layers_at(&wall_of(&s, wall), Some("New Construction")).iter().all(|l| l.material != "Plaster"),
+            "the inherited composition does not carry it"
+        );
+        // A snapshot written there carrying the plaster again: a new finish, standing.
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": exterior_layers()}));
+        assert_eq!(faces(&s, wall, "New Construction"), (150.0, -150.0), "re-laid in the renovation, it stands");
+
+        // The floor alike: ceramic marked demolished, no snapshot after, and the top
+        // falls by the ceramic to the concrete.
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 3000], [8000, 3000], [8000, 9000], [0, 9000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "Concrete", "thickness": 185}
+        ]);
+        let marked_ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15, "demolished": true},
+            {"function": "structure", "material": "Concrete", "thickness": 185}
+        ]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": ceramic, "top_offset": 0}));
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Demolition", "layers": marked_ceramic, "top_offset": 0}));
+        let floor_of = |s: &Session| match s.model.elements.get(floor) {
+            Some(Element::Floor(f)) => f.clone(),
+            _ => panic!("floor"),
+        };
+        let f = floor_of(&s);
+        assert_eq!(s.model.floor_depth_at(&f, Some("Demolition")), 200.0, "at its real thickness there");
+        assert_eq!(s.model.floor_demolished_layers_at(&f, Some("Demolition")).len(), 1);
+        assert_eq!(s.model.floor_depth_at(&f, Some("New Construction")), 185.0, "gone after, no new snapshot needed");
+        assert_eq!(s.model.floor_top_offset_at(&f, Some("New Construction")), -15.0, "the top falls to the concrete");
+        assert!(s.model.floor_demolished_layers_at(&f, Some("New Construction")).is_empty());
+        assert!(
+            s.model.floor_layers_at(&f, Some("New Construction")).iter().all(|l| l.material != "Ceramic tile"),
+            "the inherited composition does not carry it"
+        );
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": ceramic, "top_offset": 0}));
+        let f = floor_of(&s);
+        assert_eq!(s.model.floor_depth_at(&f, Some("New Construction")), 200.0, "re-laid in the renovation, it stands");
+        assert_eq!(s.model.floor_top_offset_at(&f, Some("New Construction")), 0.0);
+    }
+
+    #[test]
+    fn wall_snapshots_are_saved_and_an_old_file_reads_without_them() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": lined}));
+        let path = std::env::temp_dir().join(format!("bimcraft-wall-phase-{}.bimcraft", std::process::id()));
+        run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
+        let mut t = Session::new();
+        run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(wall_of(&t, wall).compositions, wall_of(&s, wall).compositions);
+        assert_eq!(faces(&t, wall, "New Construction"), (150.0, -165.0));
+
+        // A file written by the draft that asked the user to pick an anchor: the field
+        // reads, is dropped, and the snapshot resolves with the structure standing —
+        // the wall in the place the project drew it, not displaced by its finish.
+        let mut drafted: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        drafted["elements"][wall.to_string()]["compositions"][0]["anchor"] = json!("location-line");
+        let (back, _) = crate::model::Model::read(&drafted.to_string()).unwrap();
+        let Some(Element::Wall(w)) = back.elements.get(wall) else { panic!("wall") };
+        assert_eq!(crate::walls::faces_in_phase(&back, w, Some("New Construction")), (150.0, -165.0));
+        assert!(!back.to_json().unwrap().contains("\"anchor\": \"location-line\""), "never written back");
+
+        // A file of the format before wall snapshots: no compositions field, read as none.
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file["format"] = json!(23);
+        file["elements"][wall.to_string()].as_object_mut().unwrap().remove("compositions");
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        let Some(Element::Wall(w)) = back.elements.get(wall) else { panic!("wall") };
+        assert!(w.compositions.is_empty());
+    }
+
+    #[test]
+    fn a_columns_finish_is_per_side_by_phase_and_the_core_stands() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let e = s.model.elements.get(col).unwrap().clone();
+        // No snapshot: exactly the bare member.
+        assert!(s.model.member_bands(col, None).is_empty());
+        assert_eq!(s.model.column_finished_outline(&e, None), s.model.column_outline(&e));
+        let bare = run(&mut s, "quantities", json!({"ids": [col]}));
+        assert_eq!(bare["finishes"], json!([]));
+
+        let brick = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let plaster = json!([{"material": "Plaster", "thickness": 30}]);
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "right", "layers": brick}));
+        // Inherited forward, and setting another side later keeps the first.
+        let read = run(&mut s, "member_composition", json!({"id": col, "phase": "Demolition"}));
+        assert_eq!(read["sides"]["right"][0]["material"], json!("Brick"));
+        run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "back", "layers": plaster}));
+        let e = s.model.elements.get(col).unwrap().clone();
+        assert_eq!(s.model.member_side_thickness(&e, Some("Existing"), crate::model::MemberSide::Back), 0.0);
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Right), 20.0);
+        // The finished outline grows only where clad; the core outline is untouched.
+        let finished = s.model.column_finished_outline(&e, Some("New Construction"));
+        let (x1, y1) = finished.iter().fold((f64::NEG_INFINITY, f64::NEG_INFINITY), |(x, y), q| (x.max(q.0), y.max(q.1)));
+        assert_eq!((x1, y1), (170.0, 180.0));
+        // The two sides meet at the corner with no overlap and no gap: together they are
+        // exactly the finished rectangle less the core, by the height.
+        let volume: f64 = s.model.member_bands(col, Some("New Construction")).iter().map(|b| b.volume(&s.model, &e)).sum();
+        assert!((volume - (320.0 * 330.0 - 300.0 * 300.0) * 3000.0).abs() < 1.0, "{volume}");
+        // The face an editor lights while a side is being set: the finished face itself,
+        // run to the finished corners, facing out, over the column's height.
+        let face = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Right).unwrap();
+        assert_eq!(face.plan.len(), 2);
+        assert!(face.plan.iter().all(|q| q.0 == 170.0), "{:?}", face.plan);
+        assert_eq!((face.plan[0].1, face.plan[1].1), (-150.0, 180.0));
+        assert_eq!(face.outward, crate::geom::P2(1.0, 0.0));
+        assert_eq!(face.quad.len(), 4);
+        assert!(face.quad.iter().all(|q| q[0] == 170.0));
+        assert_eq!((face.quad[0][2], face.quad[2][2]), (0.0, 3000.0));
+        assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Bottom).is_none());
+        // Room bounding follows the finished face.
+        let level = s.model.levels()[0].0;
+        assert!(s.model.bounding_columns(level).iter().any(|o| crate::geom::area(o).abs() > 100_000.0));
+        // The concrete is the core's alone; finishes are their own items per face.
+        let q = run(&mut s, "quantities", json!({"ids": [col]}));
+        assert_eq!(q["total"]["volume_m3"], bare["total"]["volume_m3"]);
+        assert_eq!(q["finishes"].as_array().map(Vec::len), Some(2));
+        assert!(q["finishes"].as_array().unwrap().iter().any(|f| f["side"] == json!("right") && f["material"] == json!("Brick")));
+        let takeoff = run(&mut s, "takeoff", json!({"categories": ["structuralcolumn"], "by": "layer"}));
+        assert!(takeoff["rows"].as_array().unwrap().iter().any(|r| r["side"] == json!("back") && r["material"] == json!("Plaster")));
+        // A finish layer never inherits the core's priority strength.
+        run(&mut s, "material", json!({"name": "Concrete", "priority": 900}));
+        let core = crate::view3d::weave::strength(&s.model, col, &e, None, Some("New Construction")).unwrap();
+        let finish = crate::view3d::weave::strength(&s.model, col, &e, Some(0), Some("New Construction")).unwrap();
+        assert!(finish < core && finish != crate::priority::CARRIES, "core {core}, finish {finish}");
+        // Renaming a phase carries its snapshot; clearing removes it.
+        run(&mut s, "phase", json!({"name": "New Construction", "rename": "Renovation"}));
+        assert!(s.model.member_compositions(&s.model.elements.get(col).unwrap().clone()).iter().any(|c| c.phase == "Renovation"));
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Renovation", "clear": true}));
+        let e = s.model.elements.get(col).unwrap().clone();
+        assert_eq!(s.model.member_side_thickness(&e, Some("Renovation"), crate::model::MemberSide::Back), 0.0);
+    }
+
+    #[test]
+    fn a_demolished_finish_stands_in_its_phase_and_is_gone_from_the_next() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let standing = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let coming_down = json!([{"function": "finish", "material": "Brick", "thickness": 20, "demolished": true}]);
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "left", "layers": standing}));
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Demolition", "side": "left", "layers": coming_down}));
+        let e = s.model.elements.get(col).unwrap().clone();
+        assert_eq!(s.model.member_layers_at(&e, Some("Demolition"), crate::model::MemberSide::Left).len(), 1);
+        assert!(s.model.member_layers_at(&e, Some("New Construction"), crate::model::MemberSide::Left).is_empty());
+        assert!(!s.model.member_clad(&e, Some("New Construction")));
+    }
+
+    #[test]
+    fn a_held_face_takes_no_finish_until_what_holds_it_is_demolished() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let wall = run(&mut s, "wall", json!({"points": [[150, -2000], [150, 2000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let layers = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let refused = s.execute("member_composition", &json!({"id": col, "phase": "Existing", "side": "right", "layers": layers}));
+        assert!(refused.unwrap_err().contains("held"), "a held face is refused");
+        run(&mut s, "modify", json!({"id": wall, "params": {"Phase Demolished": "Demolition"}}));
+        // It still stands in its demolition phase, so the face is free only from the next.
+        assert!(s.execute("member_composition", &json!({"id": col, "phase": "Demolition", "side": "right", "layers": layers})).is_err());
+        run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "right", "layers": layers}));
+    }
+
+    #[test]
+    fn a_finish_stops_at_an_obstacle_and_a_beam_clads_left_right_and_bottom_never_top() {
+        let mut s = Session::new();
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        run(&mut s, "structural_column", json!({"at": [400, 0], "level": "Level 1", "height": 3000}));
+        let thick = json!([{"function": "finish", "material": "Brick", "thickness": 200}]);
+        run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "right", "layers": thick}));
+        for band in s.model.member_bands(col, Some("Existing")) {
+            for piece in &band.pieces {
+                if let crate::member_finish::Piece::Column { ring, .. } = piece {
+                    assert!(ring.iter().all(|q| q.0 <= 250.0 + 1e-6), "stops at the neighbour's face: {ring:?}");
+                }
+            }
+        }
+        let beam = run(&mut s, "beam", json!({"points": [[0, 5000], [4000, 5000]], "level": "Level 1"}))["ids"][0].as_u64().unwrap();
+        let layers = json!([{"function": "finish", "material": "Plaster", "thickness": 15}]);
+        assert!(s.execute("member_composition", &json!({"id": beam, "side": "top", "layers": layers})).is_err());
+        run(&mut s, "member_composition", json!({"id": beam, "phase": "New Construction", "sides": {"left": layers, "bottom": layers}}));
+        let e = s.model.elements.get(beam).unwrap().clone();
+        let width = s.model.run_geom(&e).unwrap().width;
+        let footprint = s.model.beam_finished_footprint(&e, Some("New Construction"));
+        let north = footprint.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
+        assert!((north - (5000.0 + width / 2.0 + 15.0)).abs() < 1e-6, "left is north of a beam running east: {north}");
+        assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Bottom), 15.0);
+        // The faces an editor lights: left is the north face, grown by its finish; the
+        // soffit is the footprint in plan and a quad under the beam, facing down.
+        let left = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Left).unwrap();
+        assert!(left.plan.iter().all(|q| (q.1 - north).abs() < 1e-6), "{:?}", left.plan);
+        assert_eq!(left.outward, crate::geom::P2(0.0, 1.0));
+        let bottom = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Bottom).unwrap();
+        assert_eq!(bottom.plan.len(), 4);
+        assert_eq!(bottom.outward, crate::geom::P2(0.0, 0.0));
+        assert!(bottom.quad.iter().all(|q| q[2] == bottom.quad[0][2]));
+        assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Front).is_none());
+    }
+
+    #[test]
+    fn what_takes_no_finish_in_this_version_says_why() {
+        let mut s = Session::new();
+        let layers = json!([{"function": "finish", "material": "Brick", "thickness": 20}]);
+        let architectural = run(&mut s, "column", json!({"at": [0, 0], "level": "Level 1"}))["id"].as_u64().unwrap();
+        let why = s.execute("member_composition", &json!({"id": architectural, "side": "left", "layers": layers})).unwrap_err();
+        assert!(why.contains("architectural"), "{why}");
+        let footing = run(&mut s, "footing", json!({"at": [3000, 0], "level": "Level 1"}))["id"].as_u64().unwrap();
+        assert!(s.execute("member_composition", &json!({"id": footing, "side": "left", "layers": layers})).is_err());
+        let col = run(&mut s, "structural_column", json!({"at": [6000, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        let structure = json!([{"function": "structure", "material": "Concrete", "thickness": 20}]);
+        let why = s.execute("member_composition", &json!({"id": col, "side": "left", "layers": structure})).unwrap_err();
+        assert!(why.contains("finishes only"), "{why}");
     }
 }

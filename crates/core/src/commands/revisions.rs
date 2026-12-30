@@ -2,7 +2,7 @@
 //! Each changes one row, so two people's edits of different rows both stand.
 
 use super::*;
-use crate::revisions::{CloudArc, Count, Numbering, PAPER, Revision, RevisionRef, Show};
+use crate::revisions::{CloudArc, Count, Numbering, PAPER, Revision, RevisionRef, Show, System};
 
 /// `cloud` of a detail line: `paper`, or an arc length in mm.
 pub(super) fn arc_param(c: &str, p: &Value) -> Result<Option<CloudArc>, String> {
@@ -56,13 +56,14 @@ fn by(m: &Model, g: Guid, sheet: Guid) -> Vec<&'static str> {
 /// The row of revision `g`, as `revisions` lists it.
 fn row(m: &Model, g: Guid, numbers: &[String]) -> Value {
     let Some((i, r)) = m.revision(g) else { return Value::Null };
+    let sequence = m.revision_sequence(i);
     let clouds = m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
     let on = |s: Guid| Some(json!({"id": m.elements.id(s)?, "number": m.sheet(s)?.number, "by": by(m, g, s)}));
     let mut sheets: Vec<Value> = m.sheets_of_revision(g).into_iter().filter_map(on).collect();
     sheets.sort_by(|a, b| a["number"].as_str().cmp(&b["number"].as_str()));
     let show = Show::ALL.iter().find(|(_, s)| *s == r.show).map_or("", |(n, _)| n);
     json!({
-        "sequence": i + 1, "id": r.id, "guid": r.guid, "number": numbers.get(i), "typed": r.number.is_some(),
+        "sequence": sequence, "id": r.id, "guid": r.guid, "system": r.system, "number": numbers.get(i), "typed": r.number.is_some(),
         "numbering": r.numbering, "date": r.date, "description": r.description, "issued": r.issued, "issued_to": r.issued_to,
         "issued_by": r.issued_by, "show": show, "clouds": clouds, "sheets": sheets,
     })
@@ -91,19 +92,36 @@ fn sheets_param(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>, S
 
 pub(super) fn revisions(s: &mut Session, p: &Value) -> R {
     let c = "revisions";
-    only(c, p, &["sheet"])?;
+    only(c, p, &["sheet", "system"])?;
     let m = &s.model;
+    let system = system_param(c, m, p, "system")?;
+    if system.is_some() && !absent(p.get("sheet")) {
+        return Err(bad(c, "`sheet` lists its revisions of the current system: give it or `system`, not both"));
+    }
+    let of = system.as_ref().unwrap_or(&m.revision_system);
     let all: Vec<Guid> = m.revisions.iter().map(|r| r.guid).collect();
-    let (shown, numbers) = match p.get("sheet") {
+    let (shown, numbers): (Vec<Guid>, Vec<String>) = match p.get("sheet") {
         Some(v) if !v.is_null() => {
             let sheet = sheet_named(c, m, v)?;
             (m.revisions_on(sheet).into_iter().filter_map(|i| all.get(i).copied()).collect(), m.revision_numbers_on(sheet))
         }
-        _ => (all, m.revision_numbers()),
+        _ => (m.revisions_of(of).map(|(_, r)| r.guid).collect(), m.revision_numbers()),
     };
     let rows: Vec<Value> = shown.into_iter().map(|g| row(m, g, &numbers)).collect();
-    Ok(json!({"revisions": rows, "numberings": m.revision_numberings, "cloud_arc": m.cloud_arc,
-        "by_sheet": m.revisions_by_sheet}))
+    Ok(json!({"revisions": rows, "system": of, "systems": m.revision_systems.keys().collect::<Vec<_>>(),
+        "numberings": m.revision_numberings, "cloud_arc": m.cloud_arc, "by_sheet": m.revisions_by_sheet}))
+}
+
+/// The revision system `key` names, which is one of the project's.
+fn system_param(c: &str, m: &Model, p: &Value, key: &str) -> Result<Option<String>, String> {
+    let named = name_param(c, p, key)?;
+    match &named {
+        Some(n) if !m.revision_systems.contains_key(n) => {
+            let there: Vec<&str> = m.revision_systems.keys().map(String::as_str).collect();
+            Err(bad(c, format!("there's no revision system `{n}` (there are: {})", there.join(", "))))
+        }
+        _ => Ok(named),
+    }
 }
 
 /// One of `all` named under `key`.
@@ -117,14 +135,33 @@ fn one_of<T: Copy>(c: &str, p: &Value, key: &str, all: &[(&'static str, T)]) -> 
 
 pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     let c = "revision";
-    only(c, p, &["id", "number", "numbering", "date", "description", "issued", "issued_to", "issued_by", "show", "add_to", "remove_from"])?;
+    only(
+        c,
+        p,
+        &[
+            "id",
+            "system",
+            "number",
+            "numbering",
+            "date",
+            "description",
+            "issued",
+            "issued_to",
+            "issued_by",
+            "show",
+            "add_to",
+            "remove_from",
+        ],
+    )?;
     let m = &s.model;
+    let system = system_param(c, m, p, "system")?;
     let mut r: Revision = if absent(p.get("id")) {
-        m.next_revision()
+        m.next_revision_of(system.as_ref().unwrap_or(&m.revision_system))
     } else {
         let g = listed(c, m, p, "id")?;
         m.revision(g).map(|(_, r)| r.clone()).unwrap_or_default()
     };
+    r.system = system.unwrap_or(r.system);
     if p.get("number").is_some() {
         r.number = named_param(c, p, "number")?;
     }
@@ -150,9 +187,15 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     r.issued = issued;
     let g = r.guid;
     let m = s.model_mut();
-    match m.revisions.iter_mut().find(|o| o.guid == g) {
-        Some(o) => *o = r,
-        None => m.revisions.push(r),
+    // Moved to another system it goes last in that one, after those issued, whose numbers stay as they are.
+    let at = m.revisions.iter().position(|o| o.guid == g);
+    if let Some(i) = at.filter(|i| m.revisions.get(*i).is_some_and(|o| o.system != r.system)) {
+        m.revisions.remove(i);
+        m.revisions.push(r);
+    } else if let Some(o) = at.and_then(|i| m.revisions.get_mut(i)) {
+        *o = r;
+    } else {
+        m.revisions.push(r);
     }
     add.iter().for_each(|sheet| m.tick_revision(g, *sheet, true));
     remove.iter().for_each(|sheet| m.tick_revision(g, *sheet, false));
@@ -169,7 +212,7 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     // Two of one number can't be told apart on a sheet. Typed, it is refused; counted into one typed before, it is said.
     if let Some((i, r)) = m.revision(g)
         && let Some(number) = numbers.get(i).filter(|n| !n.is_empty())
-        && let Some((_, o)) = numbers.iter().zip(&m.revisions).find(|(n, o)| *n == number && o.guid != g)
+        && let Some((_, o)) = numbers.iter().zip(&m.revisions).find(|(n, o)| *n == number && o.guid != g && o.system == r.system)
     {
         if r.number.is_some() && p.get("number").is_some() {
             return Err(bad(c, format!("revision {} is `{number}` already: give this one another number, or null to count it", o.id)));
@@ -221,7 +264,10 @@ pub(super) fn revision_move(s: &mut Session, p: &Value) -> R {
     let c = "revision_move";
     only(c, p, &["id", "to"])?;
     let g = listed(c, &s.model, p, "id")?;
-    let len = s.model.revisions.len();
+    // Its place among its own system's, and those places in the project's list.
+    let system = s.model.revision(g).map(|(_, r)| r.system.clone()).unwrap_or_default();
+    let places: Vec<usize> = s.model.revisions_of(&system).map(|(i, _)| i).collect();
+    let len = places.len();
     let to = p
         .get("to")
         .and_then(Value::as_u64)
@@ -229,9 +275,9 @@ pub(super) fn revision_move(s: &mut Session, p: &Value) -> R {
         .filter(|n| (1..=len).contains(n))
         .ok_or_else(|| bad(c, format!("`to` is a place in the list, 1 to {len}")))?;
     let m = s.model_mut();
-    if let Some(from) = m.revisions.iter().position(|r| r.guid == g) {
+    if let (Some(from), Some(at)) = (m.revisions.iter().position(|r| r.guid == g), places.get(to - 1)) {
         let r = m.revisions.remove(from);
-        m.revisions.insert(to - 1, r);
+        m.revisions.insert(*at, r);
     }
     Ok(row(m, g, &m.revision_numbers()))
 }
@@ -242,6 +288,10 @@ pub(super) fn revision_merge(s: &mut Session, p: &Value) -> R {
     let (from, into) = (listed(c, &s.model, p, "id")?, listed(c, &s.model, p, "into")?);
     if from == into {
         return Err(bad(c, "`id` and `into` are the same revision"));
+    }
+    let system = |g: Guid| s.model.revision(g).map(|(_, r)| &r.system);
+    if system(from) != system(into) {
+        return Err(bad(c, "the two are of different revision systems: move one to the other's first (`revision {id, system}`)"));
     }
     for g in [from, into] {
         if let Some((_, r)) = s.model.revision(g)
@@ -272,9 +322,16 @@ pub(super) fn revision_delete(s: &mut Session, p: &Value) -> R {
         }
     }
     let with = flag(c, p, "clouds")?;
+    let (ids, clouds) = delete_rows(c, s, &gone, with)?;
+    Ok(json!({"deleted": ids, "clouds": clouds}))
+}
+
+/// Revisions `gone` taken off the list, `with` their clouds and those clouds' tags: their ids and how many clouds went. All or none.
+fn delete_rows(c: &str, s: &mut Session, gone: &[Guid], with: bool) -> Result<(Vec<Id>, usize), String> {
+    let m = &s.model;
     let mut ids = Vec::new();
     let mut clouds: Vec<Id> = Vec::new();
-    for g in &gone {
+    for g in gone {
         let Some((_, r)) = m.revision(*g) else { return Err(bad(c, "there's no such revision")) };
         let id = r.id;
         if r.issued {
@@ -302,7 +359,90 @@ pub(super) fn revision_delete(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     gone.iter().for_each(|g| m.untick_revision(*g));
     m.revisions.retain(|r| !gone.contains(&r.guid));
-    Ok(json!({"deleted": ids, "clouds": clouds.len()}))
+    Ok((ids, clouds.len()))
+}
+
+/// What `revision_system` answers without a `name`: the project's systems, and the current one.
+fn systems_listed(m: &Model) -> Value {
+    let row = |name: &String| {
+        let of: Vec<&Revision> = m.revisions_of(name).map(|(_, r)| r).collect();
+        let clouds: usize = of.iter().map(|r| m.clouds_of(r.guid, None).len()).sum();
+        json!({"name": name, "revisions": of.len(), "clouds": clouds, "issued": of.iter().filter(|r| r.issued).count()})
+    };
+    json!({"current": m.revision_system, "systems": m.revision_systems.keys().map(row).collect::<Vec<_>>()})
+}
+
+pub(super) fn revision_system(s: &mut Session, p: &Value) -> R {
+    let c = "revision_system";
+    only(c, p, &["name", "current", "rename", "duplicate", "delete", "clouds"])?;
+    let Some(name) = name_param(c, p, "name")? else {
+        if p.as_object().is_some_and(|o| !o.is_empty()) {
+            return Err(bad(c, "`name` is required: the revision system to make or change"));
+        }
+        return Ok(systems_listed(&s.model));
+    };
+    let there = s.model.revision_systems.contains_key(&name);
+    let (rename, copy) = (name_param(c, p, "rename")?, name_param(c, p, "duplicate")?);
+    let (current, delete) = (flag(c, p, "current")?, flag(c, p, "delete")?);
+    if [rename.is_some(), copy.is_some(), delete].into_iter().filter(|x| *x).count() > 1 {
+        return Err(bad(c, "give one of `rename`, `duplicate` and `delete`"));
+    }
+    if !there && (rename.is_some() || copy.is_some() || delete) {
+        system_param(c, &s.model, p, "name")?;
+    }
+    if delete {
+        if current {
+            return Err(bad(c, "one deleted can't be `current`"));
+        }
+        return delete_system(c, s, &name, flag(c, p, "clouds")?);
+    }
+    if let Some(to) = rename.as_ref().filter(|to| **to != name).or(copy.as_ref())
+        && s.model.revision_systems.contains_key(to)
+    {
+        return Err(bad(c, format!("there's a revision system `{to}` already")));
+    }
+    let m = s.model_mut();
+    let kept = match (rename, copy) {
+        (Some(to), _) if to != name => {
+            m.revision_systems.remove(&name);
+            m.revision_systems.insert(to.clone(), System {});
+            rename_entry(m, &LibKind::RevisionSystem, &name, &to);
+            to
+        }
+        (_, Some(to)) => {
+            m.revision_systems.insert(to.clone(), System {});
+            // Its rows, not issued and on no sheet: the clouds and what was issued stay the first one's.
+            let rows: Vec<Revision> = m.revisions_of(&name).map(|(_, r)| r.clone()).collect();
+            for r in rows {
+                let guid = m.elements.fresh();
+                m.revisions.push(Revision { id: 0, guid, system: to.clone(), issued: false, issued_sheets: BTreeSet::new(), ..r });
+            }
+            to
+        }
+        _ => {
+            m.revision_systems.entry(name.clone()).or_default();
+            name
+        }
+    };
+    if current {
+        m.revision_system.clone_from(&kept);
+    }
+    Ok(json!({"name": kept, "current": m.revision_system, "revisions": m.revisions_of(&kept).count()}))
+}
+
+/// System `name` taken away with its revisions, and `with` their clouds; the current one leaves the project's first current.
+fn delete_system(c: &str, s: &mut Session, name: &str, with: bool) -> R {
+    if s.model.revision_systems.len() < 2 {
+        return Err(bad(c, "a project has one revision system at the least: make another first"));
+    }
+    let gone: Vec<Guid> = s.model.revisions_of(name).map(|(_, r)| r.guid).collect();
+    let (ids, clouds) = delete_rows(c, s, &gone, with)?;
+    let m = s.model_mut();
+    m.revision_systems.remove(name);
+    if m.revision_system == name {
+        m.revision_system = m.revision_systems.keys().next().cloned().unwrap_or_default();
+    }
+    Ok(json!({"deleted": name, "revisions": ids, "clouds": clouds, "current": m.revision_system}))
 }
 
 pub(super) fn revision_numbering(s: &mut Session, p: &Value) -> R {

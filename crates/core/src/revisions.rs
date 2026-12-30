@@ -5,6 +5,8 @@
 //! no cloud. A revision's number is worked out from its place in the list by its numbering ([`Numbering`], a library entry),
 //! or is the one typed for it.
 //!
+//! The list may hold several systems' revisions ([`System`]), of which views and sheets show the current one's.
+//!
 //! A sheet's revisions ([`Model::revisions_on`]) are those of the clouds it shows, those ticked for it by hand
 //! ([`crate::model::Sheet::revisions`]) and those it was issued with ([`Revision::issued_sheets`]), so a cloud deleted after
 //! its issue doesn't take the row off the sheet. Once issued, a revision's row, number and clouds are held as they were
@@ -21,6 +23,9 @@ use crate::ids::Guid;
 use crate::language::Language;
 use crate::lines::DetailLine;
 use crate::model::{Element, Id, Key, MAX_TEXT, Model, Tag};
+
+mod systems;
+pub use systems::{MAIN, MAX_SYSTEMS, System, main, systems};
 
 /// The most revisions a project lists.
 pub const MAX_REVISIONS: usize = 1000;
@@ -71,6 +76,9 @@ pub struct Revision {
     /// The numbering it is numbered by, by name; none, it has no number but one typed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub numbering: Option<String>,
+    /// The system it is of, by name ([`System`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub system: String,
     /// Its date, as typed.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub date: String,
@@ -100,7 +108,7 @@ impl crate::library::HasPart for Revision {
 }
 
 impl Revision {
-    /// Its row as issued: everything but its ids and the sheets it was on.
+    /// Its row as issued: everything but its ids, its system ([`guard`] asks) and the sheets it was on.
     fn row(&self) -> impl PartialEq + '_ {
         (&self.number, &self.numbering, &self.date, &self.description, &self.issued_to, &self.issued_by, self.show)
     }
@@ -399,8 +407,8 @@ impl Model {
         self.revisions.iter().enumerate().find(|(_, r)| r.guid == g)
     }
 
-    /// The number of each revision, in order: the one typed, else what its numbering gives its place among those numbered
-    /// by it. Empty for one with neither; and numbered by sheet, for one with none typed, whose number each sheet has its own
+    /// The number of each revision, in order: the one typed, else what its numbering gives its place among those of its system
+    /// numbered by it. Empty for one with neither; and numbered by sheet, for one with none typed, whose number each sheet has its own
     /// of ([`Model::revision_numbers_on`]).
     pub fn revision_numbers(&self) -> Vec<String> {
         let all = if self.revisions_by_sheet { BTreeSet::new() } else { (0..self.revisions.len()).collect() };
@@ -415,13 +423,13 @@ impl Model {
 
     /// [`Model::revision_numbers`], those whose places are `among` alone counted; one typed is its number everywhere.
     fn numbers_among(&self, among: &BTreeSet<usize>) -> Vec<String> {
-        let mut used: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut used: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         self.revisions
             .iter()
             .enumerate()
             .map(|(i, r)| {
                 let given = r.numbering.as_deref().filter(|_| among.contains(&i)).and_then(|name| {
-                    let n = used.entry(name).or_default();
+                    let n = used.entry((&r.system, name)).or_default();
                     *n += 1;
                     self.revision_numberings.get(name)?.text(*n - 1)
                 });
@@ -467,19 +475,19 @@ impl Model {
         ]
     }
 
-    /// The revisions of sheet `on`, or of the sheet view `on` is on; a view on none counts as a sheet of its own, with those
-    /// of its clouds.
+    /// The revisions of sheet `on`, or of the sheet view `on` is on, whatever their system; a view on none counts as a sheet of
+    /// its own, with those of its clouds.
     fn revisions_in(&self, on: impl Key) -> Vec<usize> {
         let at = self.guid(on);
         if self.sheet(at).is_some() {
-            return self.revisions_on(at);
+            return self.all_revisions_on(at);
         }
         let sheet = self.rare("viewport").into_iter().find_map(|id| match self.elements.get(id) {
             Some(Element::Viewport(v)) if v.view == at => Some(v.sheet),
             _ => None,
         });
         if let Some(sheet) = sheet {
-            return self.revisions_on(sheet);
+            return self.all_revisions_on(sheet);
         }
         let of: BTreeSet<Guid> = self
             .clouds_drawn()
@@ -489,7 +497,7 @@ impl Model {
         self.revisions.iter().enumerate().filter(|(_, r)| of.contains(&r.guid)).map(|(i, _)| i).collect()
     }
 
-    /// The revision text `named` means: one's id or GUID, else the last of that number.
+    /// The revision text `named` means: one's id or GUID, else the last of the current system of that number.
     pub fn revision_named(&self, named: &str) -> Option<Guid> {
         let named = named.trim();
         if let RevisionRef::Of(g) = RevisionRef::parse(named) {
@@ -502,26 +510,32 @@ impl Model {
         let numbers = self.revision_numbers();
         // By sheet, a number no revision was given is its place in the list.
         if self.revisions_by_sheet
-            && !numbers.iter().any(|n| n == named)
-            && let Some(r) = named.parse::<usize>().ok().and_then(|n| self.revisions.get(n.checked_sub(1)?))
+            && !self.current_revisions().any(|(i, _)| numbers.get(i).is_some_and(|n| n == named))
+            && let Some((_, r)) = named.parse::<usize>().ok().and_then(|n| self.current_revisions().nth(n.checked_sub(1)?))
         {
             return Some(r.guid);
         }
-        self.revisions.iter().zip(numbers).rev().find(|(_, n)| !named.is_empty() && n == named).map(|(r, _)| r.guid)
+        let of = |(i, _): &(usize, &Revision)| !named.is_empty() && numbers.get(*i).is_some_and(|n| n == named);
+        self.current_revisions().filter(of).last().map(|(_, r)| r.guid)
     }
 
-    /// The revision a new cloud goes on: the last not issued.
+    /// The revision a new cloud goes on: the current system's last not issued.
     pub fn open_revision(&self) -> Option<Guid> {
-        self.revisions.iter().rev().find(|r| !r.issued).map(|r| r.guid)
+        self.current_revisions().filter(|(_, r)| !r.issued).last().map(|(_, r)| r.guid)
     }
 
-    /// A new revision, as the one after the last: numbered by its numbering, or the project's first.
+    /// A new revision of the current system, as the one after its last: numbered by its numbering, or the project's first.
     pub fn next_revision(&self) -> Revision {
-        let numbering = match self.revisions.last() {
-            Some(r) => r.numbering.clone().filter(|n| self.revision_numberings.contains_key(n)),
+        self.next_revision_of(&self.revision_system)
+    }
+
+    /// [`Model::next_revision`], of system `system`.
+    pub fn next_revision_of(&self, system: &str) -> Revision {
+        let numbering = match self.revisions_of(system).last() {
+            Some((_, r)) => r.numbering.clone().filter(|n| self.revision_numberings.contains_key(n)),
             None => default_numbering(&self.revision_numberings, self.language),
         };
-        Revision { guid: self.elements.fresh(), numbering, ..Revision::default() }
+        Revision { guid: self.elements.fresh(), numbering, system: system.to_string(), ..Revision::default() }
     }
 
     /// [`Model::next_revision`] put in the list: what a cloud goes on where no revision is open.
@@ -582,10 +596,10 @@ impl Model {
         self.lookup().referrers(&self.guid(id)).filter_map(of).collect()
     }
 
-    /// Whether its revision lets cloud `l`'s tags be drawn.
+    /// Whether its revision lets cloud `l`'s tags be drawn: one of another system than the current draws none.
     pub fn cloud_tag_shown(&self, l: &DetailLine) -> bool {
         let of = l.revision.as_ref().and_then(RevisionRef::guid).and_then(|g| self.revision(g));
-        of.is_none_or(|(_, r)| r.show != Show::None)
+        of.is_none_or(|(_, r)| r.show != Show::None && self.is_current(r))
     }
 
     /// The tag type a new cloud's tag takes, none when new clouds get none: the default of clouds; in a project with no tag type
@@ -609,10 +623,10 @@ impl Model {
         Some(name)
     }
 
-    /// Whether its revision lets cloud `l` be drawn.
+    /// Whether its revision lets cloud `l` be drawn, as [`Model::cloud_tag_shown`].
     pub fn cloud_shown(&self, l: &DetailLine) -> bool {
         let of = l.revision.as_ref().and_then(RevisionRef::guid).and_then(|g| self.revision(g));
-        l.cloud.is_none() || of.is_none_or(|(_, r)| r.show == Show::CloudAndTag)
+        l.cloud.is_none() || of.is_none_or(|(_, r)| r.show == Show::CloudAndTag && self.is_current(r))
     }
 
     /// The sheets that show cloud `id`, `l`: its own, or those its view is on, where their crop leaves any of it and it isn't
@@ -663,9 +677,16 @@ impl Model {
         out
     }
 
-    /// The revisions of sheet `sheet`, by their places in the list, in order: of the clouds it shows, ticked for it, or it
-    /// was issued with.
+    /// The current system's revisions of sheet `sheet`, by their places in the list, in order: of the clouds it shows, ticked for
+    /// it, or it was issued with.
     pub fn revisions_on(&self, sheet: impl Key) -> Vec<usize> {
+        let mut on = self.all_revisions_on(sheet);
+        on.retain(|i| self.revisions.get(*i).is_some_and(|r| self.is_current(r)));
+        on
+    }
+
+    /// [`Model::revisions_on`], of every system: what numbers by sheet are counted among, so that switching changes none.
+    fn all_revisions_on(&self, sheet: impl Key) -> Vec<usize> {
         let at = self.guid(sheet);
         let mut on: BTreeSet<Guid> = self.sheet(at).map(|s| s.revisions.clone()).unwrap_or_default();
         let viewports = self.on_sheet(at);
@@ -821,7 +842,7 @@ impl Model {
     }
 
     /// Everything that must hold of the list, its numberings and the clouds of group types; a cloud in a view is held to it
-    /// by [`check_cloud`](Model::check_cloud).
+    /// by [`check_cloud`](Model::check_cloud), and a sheet's by [`check_ticked`](Model::check_ticked).
     pub(crate) fn check_revisions(&self) -> Result<(), String> {
         if self.revisions.len() > MAX_REVISIONS {
             return Err(format!("the project lists {} revisions; the most is {MAX_REVISIONS}", self.revisions.len()));
@@ -829,11 +850,12 @@ impl Model {
         if !(ARC_RANGE[0]..=ARC_RANGE[1]).contains(&self.cloud_arc) {
             return Err(format!("revision clouds' arcs are {} to {} mm on paper, not {}", ARC_RANGE[0], ARC_RANGE[1], self.cloud_arc));
         }
+        self.check_revision_systems()?;
         for (name, n) in &self.revision_numberings {
             n.check(name)?;
         }
         let mut seen = BTreeSet::new();
-        let mut used: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut used: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for (i, r) in self.revisions.iter().enumerate() {
             let who = format!("revision {} of the list", i + 1);
             if r.guid.is_nil() || r.guid.pending().is_some() || !seen.insert(r.guid) {
@@ -853,7 +875,7 @@ impl Model {
             let Some(n) = self.revision_numberings.get(name) else {
                 return Err(format!("{who}: there's no revision numbering `{name}`"));
             };
-            let at = used.entry(name).or_default();
+            let at = used.entry((&r.system, name)).or_default();
             if n.count == Count::List && *at >= n.values.len() {
                 return Err(format!(
                     "{who}: numbering `{name}` lists {} values and more revisions use it: add to its `values`",
@@ -873,14 +895,15 @@ impl Model {
                 }
             }
         }
-        for id in self.sheets() {
-            if let Some(s) = self.sheet(id)
-                && let Some(g) = s.revisions.iter().find(|g| !seen.contains(g))
-            {
-                return Err(format!("sheet {}: revision {g} isn't in the project's list", s.number));
-            }
-        }
         Ok(())
+    }
+
+    /// The revisions ticked for sheet `s` are of the list.
+    pub(crate) fn check_ticked(&self, s: &crate::model::Sheet) -> Result<(), String> {
+        match s.revisions.iter().find(|g| self.revision(**g).is_none()) {
+            Some(g) => Err(format!("sheet {}: revision {g} isn't in the project's list", s.number)),
+            None => Ok(()),
+        }
     }
 
     /// Detail line `who`'s revision is one of the list.
@@ -967,6 +990,18 @@ fn places_revisions(m: &Model, id: Id) -> bool {
     }
 }
 
+/// Whether `id` is a viewport that only stands elsewhere on its sheet, as one is put to keep what it shows still: what it shows,
+/// and the clouds in it, are as they were.
+fn only_moved(before: &Model, now: &Model, id: Id) -> bool {
+    before.elements.get(id).zip(now.elements.get(id)).is_some_and(|(was, is)| stands_elsewhere(was, is))
+}
+
+/// [`only_moved`], of a viewport as it `was` and as it `is`.
+pub(crate) fn stands_elsewhere(was: &Element, is: &Element) -> bool {
+    let (Element::Viewport(was), Element::Viewport(is)) = (was, is) else { return false };
+    crate::model::Viewport { at: is.at, title_offset: is.title_offset, ..was.clone() } == *is
+}
+
 /// Whether the number a revision has on a sheet may differ in `now`: numbered by sheet in either, and more changed than what
 /// no sheet's revisions come from.
 pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
@@ -980,7 +1015,9 @@ pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
         return true;
     }
     match now.elements.changed_since(&before.elements) {
-        crate::ids::Changed::Ids(ids) => ids.into_iter().any(|id| places_revisions(before, id) || places_revisions(now, id)),
+        crate::ids::Changed::Ids(ids) => {
+            ids.into_iter().any(|id| (places_revisions(before, id) || places_revisions(now, id)) && !only_moved(before, now, id))
+        }
         crate::ids::Changed::All => true,
     }
 }
@@ -1006,7 +1043,9 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
         if !n.issued {
             continue;
         }
-        if r.row() != n.row() {
+        // Its system may be renamed, and then is no longer there by its name; it stays in it.
+        let moved = r.system != n.system && now.revision_systems.contains_key(&r.system);
+        if moved || r.row() != n.row() {
             return Err(format!("revision {} is issued, so its row stays as it is: {release}", r.id));
         }
         if let (Some(a), Some(b)) = (was.get(i), is.get(j))
@@ -1057,22 +1096,38 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
     Ok(())
 }
 
-/// Puts cloud `l` of `from` on its revision in `to`, the project it is brought into: the same one by its GUID, or a copy of
-/// it, not issued and last in the list. Numbers are each project's own, so one of the same number here is another revision.
-/// Returns what the list calls the copy it made, if it made one.
+/// Puts cloud `l` of `from` on its revision in `to`, the project it is brought into ([`bring_one`]). Returns what the list calls
+/// the copy it made, if it made one.
 pub(crate) fn bring(to: &mut Model, from: &Model, l: &mut DetailLine) -> Option<String> {
     let g = l.revision.as_ref().and_then(RevisionRef::guid)?;
+    let made = bring_one(to, from, g);
+    if to.revision(g).is_none() {
+        l.revision = None;
+    }
+    made
+}
+
+/// Brings the revisions ticked for a sheet of `from` along into `to`, in the order `from` lists them, as a cloud's
+/// ([`bring_one`]); one `from` doesn't list goes from the sheet. Returns what the list calls the copies it made.
+pub(crate) fn bring_ticked(to: &mut Model, from: &Model, ticked: &mut BTreeSet<Guid>) -> Vec<String> {
+    let made = from.revisions.iter().filter(|r| ticked.contains(&r.guid)).filter_map(|r| bring_one(to, from, r.guid)).collect();
+    ticked.retain(|g| to.revision(*g).is_some());
+    made
+}
+
+/// Revision `g` of `from` in `to`: the same one by its GUID, or a copy of it, not issued and last in the list, of the current
+/// system. Numbers are each project's own, so one of the same number here is another revision. Returns what the list calls the
+/// copy it made, if it made one.
+fn bring_one(to: &mut Model, from: &Model, g: Guid) -> Option<String> {
     if to.revision(g).is_some() {
         return None;
     }
-    let Some((_, r)) = from.revision(g) else {
-        l.revision = None;
-        return None;
-    };
+    let (_, r) = from.revision(g)?;
     // A number typed for it comes too, where none here has it.
-    let number = r.number.clone().filter(|n| !to.revision_numbers().contains(n));
-    let next = to.next_revision();
-    to.revisions.push(Revision { id: 0, number, numbering: next.numbering, issued: false, issued_sheets: BTreeSet::new(), ..r.clone() });
+    let numbers = to.revision_numbers();
+    let number = r.number.clone().filter(|n| !to.current_revisions().any(|(i, _)| numbers.get(i) == Some(n)));
+    let Revision { numbering, system, .. } = to.next_revision();
+    to.revisions.push(Revision { id: 0, number, numbering, system, issued: false, issued_sheets: BTreeSet::new(), ..r.clone() });
     let number = to.revision_numbers().pop().unwrap_or_default();
     Some([number, r.description.clone()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" - "))
 }

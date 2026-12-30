@@ -74,27 +74,19 @@ pub(crate) fn views(app: &BimApp) -> Views {
     match &app.tool {
         // Level's elevation is typed in the Options Bar, whatever the view.
         Tool::Modify | Tool::Level | Tool::Paste => ALL,
-        Tool::WallSweep
-        | Tool::WallReveal
-        | Tool::Fascia
-        | Tool::Gutter
-        | Tool::Downspout
-        | Tool::SweepReturns { .. }
-        | Tool::SweepWalls { .. }
-        | Tool::FasciaSegments { .. } => BY_CAMERA,
+        Tool::WallSweep | Tool::WallReveal | Tool::Fascia | Tool::Gutter | Tool::Downspout => BY_CAMERA,
+        // Of a sweep or a fascia picked already, which a plan lights whether or not it draws it.
+        Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. } => MODEL,
         Tool::CurtainGrid { way: bimcraft_core::curtain::GridWay::Horizontal, .. } | Tool::CurtainSegment { .. } => BY_CAMERA,
         Tool::CurtainGrid { .. } => MODEL,
         // Pipes, ducts, cable trays and conduits are drawn in every view of the model.
         Tool::Run(..) if crate::route_draw::routes(&app.tool) => MODEL,
+        Tool::Door | Tool::Window | Tool::Attach | Tool::JoinRoofs => MODEL,
         Tool::Wall(_)
-        | Tool::Door
-        | Tool::Window
         | Tool::Column
         | Tool::Run(..)
         | Tool::Stand(_)
         | Tool::Fixture(_)
-        | Tool::Attach
-        | Tool::JoinRoofs
         | Tool::DormerCut
         | Tool::SpecifyPoint
         | Tool::ModifySubElements
@@ -111,6 +103,8 @@ pub(crate) fn views(app: &BimApp) -> Views {
         // Annotation symbols go on what is flat, detail items on what shows the building at its size.
         Tool::Component if app.placing_annotation().is_some() => FLAT.and(SHEETS),
         Tool::Component if app.placing_detail_item().is_some() => FLAT,
+        // On a face, wherever one shows: anything else stands on what is under it, which a section doesn't say.
+        Tool::Component if app.placing_on_a_face() => MODEL,
         Tool::Component => PLANS.and(SPACE),
         Tool::Move(_) | Tool::Copy(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Dimension(..) => FLAT.and(SPACE),
         Tool::Array(_) | Tool::Demolish => MODEL,
@@ -120,7 +114,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
             if app.picked_pattern().is_some() { there.and(LEVEL) } else { there }
         }
         Tool::Mirror { .. } | Tool::Measure(_) => PLANS.and(SPACE).and(DRAFTING),
-        Tool::Paint | Tool::Unpaint => SPACE,
+        Tool::Paint | Tool::Unpaint => BY_CAMERA,
         Tool::PickLevel => LEVEL,
         Tool::Text => FLAT.and(SHEETS),
         Tool::DetailLine(_) => FLAT,
@@ -133,6 +127,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         }
         Tool::Table | Tool::Legend | Tool::NoteBlock => DRAFTING.and(SHEETS),
         Tool::GraphicLegend => DRAFTING,
+        Tool::PickNewHost if app.rehosting_component() => PLANS.and(SPACE),
         // A sketch is held in the view it was begun in ([`BimApp::sketch_plan`]).
         Tool::SketchLine(_) | Tool::SketchPick | Tool::SketchPickRoof | Tool::Vertex { .. } => PLANS.and(SPACE).and(DRAFTING),
         Tool::PatternCorner(_)
@@ -197,6 +192,9 @@ impl BimApp {
             Tool::Fascia => msg!("Roof: Fascia places in a 3D view, a section or an elevation: open one and click a roof's eave."),
             Tool::Gutter => msg!("Roof: Gutter places in a 3D view, a section or an elevation: open one and click a roof's eave."),
             Tool::Downspout => msg!("Roof: Downspout places in a 3D view, a section or an elevation: open one and click a gutter."),
+            Tool::Component if kind == LEVEL && self.placing_on_work_plane() => {
+                msg!("Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view.")
+            }
             Tool::Soffit => crate::SOFFIT_IN_PLAN,
             Tool::GraphicLegend => crate::LEGEND_IN_DRAFTING,
             _ => there.elsewhere(),

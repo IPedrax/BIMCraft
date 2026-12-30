@@ -1,13 +1,15 @@
 //! The one entry of the tools that pick by a view's camera: Wall: Sweep, Wall: Reveal, Roof: Fascia, Gutter and Downspout, and
-//! the tools of Modify | Wall Sweeps and | Fascias. The 3D view (`orbit.rs`) and the sections and elevations (`section.rs`)
+//! the tools of Modify | Wall Sweeps and | Fascias, Door and Window. The 3D view (`orbit.rs`) and the sections and elevations (`section.rs`)
 //! both say what they show and where the pointer is ([`Aim`]), and hand the hover, the paint and the click here: a tool
 //! wired in here works in all of them, and none has a hover or a click of its own for one of them.
+//!
+//! In a plan, seen from straight above, only the tools of a sweep and of a fascia already picked work so ([`BimApp::camera_hover_plan`]).
 //!
 //! What a section or an elevation adds is in the aim, not in the tools: its [`Sight`] is cut to what it shows and takes no
 //! edge seen end on or from behind. A click on such an edge says so (`BimApp::on_an_edge_turned_away`) rather than end the tool.
 
 use super::*;
-use bimcraft_core::view3d::Sight;
+use bimcraft_core::view3d::{Sight, Surface};
 
 /// The surface under the pointer.
 #[derive(Clone, Copy, Debug)]
@@ -16,25 +18,42 @@ pub(crate) struct On {
     pub(crate) at: P3,
     /// Of a wall: whether it is its exterior face, not its interior one.
     pub(crate) exterior: bool,
+    /// Which way the surface looks there, toward the eye; none where only which face it is was asked.
+    pub(crate) normal: Option<P3>,
 }
 
 impl On {
-    /// Point `at` of element `id`'s surface: of a wall, on its exterior face where it is left of the wall's centre, as a sweep's faces go.
-    pub(crate) fn of(m: &Model, id: Id, at: P3) -> On {
+    /// A surface under the pointer: of a wall, on its exterior face where it is left of the wall's centre, as a sweep's faces go.
+    pub(crate) fn of(m: &Model, Surface { id, at, normal }: Surface) -> On {
         let exterior =
             m.wall(id).is_some_and(|w| bimcraft_core::walls::Axis::of(w).project(P2(at[0], at[1])).1 >= bimcraft_core::walls::centre(m, w));
-        On { id, at, exterior }
+        On { id, at, exterior, normal: Some(normal) }
+    }
+
+    /// The face of it a component or an opening goes on, where `sight` looks at that face: none of an edge, of an end, or of a wall
+    /// a section cuts across, through which it sees the wall's far end.
+    pub(super) fn face(&self, m: &Model, sight: &Sight) -> Option<FaceRole> {
+        let n = self.normal?;
+        let role = m.face_role(self.id, self.at, n)?;
+        let Some(w) = m.wall(self.id) else { return Some(role) };
+        let axis = bimcraft_core::walls::Axis::of(w);
+        let along = axis.tangent(axis.project(P2(self.at[0], self.at[1])).0);
+        let n = P2(n[0], n[1]);
+        // A mitred end looks half along the wall.
+        (n.dot(along).abs() < 0.5 && sight.faces(n)).then_some(role)
     }
 
     /// The face of a wall `shown` that the ray from `a` through `b` meets first, as a section or an elevation looks.
     pub(crate) fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Option<On> {
-        bimcraft_core::walls::sweeps::wall_on_ray(m, a, b, shown).map(|(id, at, exterior)| On { id, at, exterior })
+        bimcraft_core::walls::sweeps::wall_on_ray(m, a, b, shown).map(|(id, at, exterior)| On { id, at, exterior, normal: None })
     }
 }
 
 /// What a view tells the tools that pick by its camera.
 pub(crate) struct Aim<'a> {
     pub(crate) model: &'a Model,
+    /// The section or the elevation; none, the 3D view.
+    pub(crate) view: Option<Id>,
     pub(crate) sight: Sight,
     /// The pointer's pixel, as the sight counts them; none off the view.
     pub(crate) at: Option<(f64, f64)>,
@@ -58,12 +77,17 @@ pub(crate) fn picks_by_camera(tool: &Tool) -> bool {
             | Tool::SweepReturns { .. }
             | Tool::SweepWalls { .. }
             | Tool::FasciaSegments { .. }
+            | Tool::Door
+            | Tool::Window
     )
 }
 
 /// Whether `tool` asks what surface is under the pointer ([`Aim::on`]): the others pick edges.
 pub(crate) fn wants_surface(tool: &Tool) -> bool {
-    matches!(tool, Tool::Modify | Tool::WallSweep | Tool::WallReveal | Tool::SweepReturns { .. } | Tool::SweepWalls { .. })
+    matches!(
+        tool,
+        Tool::Modify | Tool::WallSweep | Tool::WallReveal | Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::Door | Tool::Window
+    )
 }
 
 impl Orbit {
@@ -112,8 +136,51 @@ impl BimApp {
         let on = at.filter(|_| wants_surface(&self.tool)).and_then(|at| o.picker.as_ref()?.surface(scene, &cam, at));
         let look = picks_by_camera(&self.tool).then(|| o.look(base));
         let shown = |id| look.as_ref().is_none_or(|l| l.shows(id));
-        let on = on.map(|s| On::of(base, s.id, s.at));
-        self.camera_hover(&Aim { model: base, sight: Sight::from(&cam), at, on, shown: &shown });
+        let on = on.map(|s| On::of(base, s));
+        self.camera_hover(&Aim { model: base, view: None, sight: Sight::from(&cam), at, on, shown: &shown });
+    }
+
+    /// [`Self::camera_hover`] in a plan drawn through `view`, looking straight down on it, for the tools of a sweep and of a fascia
+    /// picked: the pointer at pixel `at`, on wall `wall`. The others place on what a plan doesn't show, and aren't asked.
+    pub(crate) fn camera_hover_plan(
+        &mut self,
+        model: &Model,
+        view: &bimcraft_core::render::View,
+        at: Option<(f32, f32)>,
+        wall: Option<Id>,
+    ) {
+        let point = |id: Id, sweep: Option<(Id, usize)>| {
+            let q = view.mm(at?);
+            let z = sweep.and_then(|(w, i)| model.wall(w).and_then(|w| Some(model.base_z(w) + w.sweeps.get(i)?.height)));
+            Some(On { id, at: [q.0, q.1, z.unwrap_or_default()], exterior: true, normal: None })
+        };
+        let on = match self.tool {
+            // An end is found by how near it is, whatever is under the pointer.
+            Tool::SweepReturns { wall, sweep } => point(wall, Some((wall, sweep))),
+            Tool::SweepWalls { wall: from, sweep } => wall.and_then(|id| point(id, Some((from, sweep)))),
+            Tool::FasciaSegments { .. } => None,
+            _ => return,
+        };
+        let sight = Sight::from(&bimcraft_core::render::plan_camera(view));
+        let at = at.map(|(x, y)| (f64::from(x), f64::from(y)));
+        self.camera_hover(&Aim { model, view: None, sight, at, on, shown: &|_| true });
+    }
+
+    /// What those tools have picked, and what a click would do, over a plan.
+    pub(crate) fn paint_by_camera_plan(&mut self, ui: &Ui, p: &egui::Painter, view: &bimcraft_core::render::View, origin: Pos2) {
+        let screen = |q: P3| {
+            let (x, y) = view.px(P2(q[0], q[1]));
+            origin + vec2(x, y)
+        };
+        self.paint_parts_in_plan(p, &screen);
+        if self.passive {
+            return;
+        }
+        match self.tool {
+            Tool::FasciaSegments { .. } => self.paint_fascia(p, &screen),
+            Tool::SweepReturns { .. } => self.paint_sweep_edit(ui, p, &screen, None),
+            _ => {}
+        }
     }
 
     /// What a click would do in the view of `aim`, for the tool in hand.
@@ -125,7 +192,27 @@ impl BimApp {
         self.hold_sweep_height(aim.model);
         self.sweep_edit_hover(aim);
         self.reveal_hover(aim);
+        self.opening_hover(aim);
+        self.face_hover(aim);
         self.orbit.missed = aim.at.filter(|_| aim.sight.is_cut()).map(|at| (aim.sight, at));
+    }
+
+    /// Place on Face in a section or an elevation: the face under the pointer, of what hosts components. The 3D view finds its own
+    /// at the click.
+    fn face_hover(&mut self, aim: &Aim) {
+        let placing = aim.sight.is_cut() && self.placing_on_a_face();
+        self.orbit.placing_face = aim.on.filter(|_| placing).and_then(|on| Some((on.id, on.face(aim.model, &aim.sight)?, on.at)));
+    }
+
+    /// A click of Place on Face in a section or an elevation: the component on the face [`Self::face_hover`] found.
+    pub(crate) fn place_on_face_aimed(&mut self) {
+        match self.orbit.placing_face.take() {
+            Some((id, face, at)) => self.place_component_on_face(id, face, at),
+            None => {
+                let text = t("Pick a face of a wall, a floor, a ceiling or a roof to place it on.");
+                self.status = Status { text: text.into(), error: true, folders: Vec::new() };
+            }
+        }
     }
 
     /// Whether the pointer is on an edge the tool would take in the 3D view, but which section or elevation `view` sees end on,
@@ -134,7 +221,7 @@ impl BimApp {
         let Some((sight, at)) = self.orbit.missed else { return false };
         let model = &self.session.model;
         let look = bimcraft_core::graphics::Look::of(model, view);
-        let aim = &Aim { model, sight, at: Some(at), on: None, shown: &|id| look.shows(id) };
+        let aim = &Aim { model, view: Some(view), sight, at: Some(at), on: None, shown: &|id| look.shows(id) };
         let o = &self.orbit;
         match self.tool {
             Tool::Fascia if o.fascia.is_none() => fascias::on_an_edge(aim, at, None),
@@ -156,6 +243,11 @@ impl BimApp {
             self.paint_fascia(p, screen);
             self.paint_gutter(p, screen);
             self.paint_downspout(p, screen);
+            self.paint_opening(p, screen);
+            // Place on Face: the point of the face it goes on.
+            if let Some((.., at)) = self.orbit.placing_face {
+                p.circle(screen(at), 4.0, pal().accent, Stroke::new(1.0, pal().surface));
+            }
         }
     }
 
@@ -175,6 +267,7 @@ impl BimApp {
             Tool::Downspout => self.place_downspout(),
             Tool::SweepReturns { .. } => self.sweep_return_click(),
             Tool::SweepWalls { .. } => self.sweep_walls_click(),
+            Tool::Door | Tool::Window => self.place_opening_aimed(view),
             _ => {}
         }
     }

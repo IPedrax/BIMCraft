@@ -1,7 +1,7 @@
-//! Rooms not placed yet, in the window: added and unplaced from a room schedule's bar, and placed by the Room tool, which
+//! Rooms not placed yet, in the window: added and unplaced from a room schedule's tab, and placed by the Room tool, which
 //! takes the one picked in its Options Bar and goes on to the next.
 
-use bimcraft_core::model::{Element, Id, Schedule};
+use bimcraft_core::model::{Element, Id};
 use bimcraft_core::rooms::unplaced;
 use bimcraft_i18n::msg;
 use egui::{ComboBox, Ui};
@@ -12,11 +12,8 @@ use crate::lang::{t, tf};
 use crate::{BimApp, Sheet, Tool};
 
 impl BimApp {
-    /// The bar's Rooms menu, of a room schedule.
-    pub(super) fn rooms_menu(&mut self, ui: &mut Ui, sc: &Schedule, asked: &mut Asked) {
-        if sc.category() != "room" || sc.takeoff.is_some() {
-            return;
-        }
+    /// The tab's Rooms list, of a room schedule.
+    pub(super) fn rooms_items(&mut self, ui: &mut Ui, asked: &mut Asked) {
         let (mut out, mut placed) = (Vec::new(), Vec::new());
         for &id in &self.selection {
             match self.session.model.elements.get(id) {
@@ -25,25 +22,23 @@ impl BimApp {
                 _ => {}
             }
         }
-        ui.menu_button(t(msg!("Rooms")), |ui| {
-            if ui.button(t(msg!("Add Room"))).on_hover_text(t(msg!("A room in the schedule, to place on a plan later"))).clicked() {
-                ui.close();
-                if let Some(id) = self.run("room_add", json!({"rooms": [{}]})).and_then(|r| r["ids"][0].as_u64()) {
-                    asked.pick = Some((vec![id], egui::Modifiers::NONE));
-                }
+        if ui.button(t(msg!("Add Room"))).on_hover_text(t(msg!("A room in the schedule, to place on a plan later"))).clicked() {
+            ui.close();
+            if let Some(id) = self.run("room_add", json!({"rooms": [{}]})).and_then(|r| r["ids"][0].as_u64()) {
+                asked.pick = Some((vec![id], egui::Modifiers::NONE));
             }
-            let some = !unplaced::all(&self.session.model).is_empty();
-            let tip = t(msg!("Click inside walls to place the room picked here, then the next one not placed yet"));
-            if ui.add_enabled(some, egui::Button::new(t(msg!("Place Room")))).on_hover_text(tip).clicked() {
-                ui.close();
-                self.place_rooms(out.first().copied());
-            }
-            let tip = t(msg!("Take the rooms picked off their plans, and their tags with them; they stay in the schedule"));
-            if ui.add_enabled(!placed.is_empty(), egui::Button::new(t(msg!("Unplace Room")))).on_hover_text(tip).clicked() {
-                ui.close();
-                self.run("room_unplace", json!({"ids": placed}));
-            }
-        });
+        }
+        let some = !unplaced::all(&self.session.model).is_empty();
+        let tip = t(msg!("Click inside walls to place the room picked here, then the next one not placed yet"));
+        if ui.add_enabled(some, egui::Button::new(t(msg!("Place Room")))).on_hover_text(tip).clicked() {
+            ui.close();
+            self.place_rooms(out.first().copied());
+        }
+        let tip = t(msg!("Take the rooms picked off their plans, and their tags with them; they stay in the schedule"));
+        if ui.add_enabled(!placed.is_empty(), egui::Button::new(t(msg!("Unplace Room")))).on_hover_text(tip).clicked() {
+            ui.close();
+            self.run("room_unplace", json!({"ids": placed}));
+        }
     }
 
     /// The Room tool on a plan, with `first` to place, or the first room not placed yet.

@@ -46,7 +46,9 @@ pub struct Cut {
     work: Option<(Arc<Model>, render::SectionWork)>,
     picking: PickWork,
     /// The last point of an element's surface asked for ([`Cut::surface`]): of what, and the answer.
-    surfaced: Option<(Surfaced, Option<bimcraft_core::view3d::P3>)>,
+    surfaced: Option<(Surfaced, Option<Seen>)>,
+    /// Paint's clicks waiting for the picture to be drawn with the paint before them: in which view, with which tool, and where.
+    late: Vec<(Id, Tool, P2)>,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -447,6 +449,17 @@ impl BimApp {
                 })
                 .or_else(|| cut.behind.pick(id, (x, y), PICK / k))
         };
+        // The element the picture itself shows there.
+        let image_at = |cut: &Cut, q: (f32, f32)| {
+            let (x, y) = unproject(q);
+            let image = cut.image.as_ref().filter(|_| displaying)?;
+            image.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]).filter(|id| model.elements.contains_key(*id))
+        };
+        // The nearest of the lines there, else of what the picture shows, that a tool takes.
+        let pick_what = |cut: &Cut, d: &render::Drawing, q: (f32, f32), takes: &dyn Fn(Id) -> bool| {
+            let line = d.pick_all(unproject(q), PICK / k).into_iter().find(|id| takes(*id));
+            line.or_else(|| pick(cut, d, q).filter(|id| takes(*id))).or_else(|| image_at(cut, q).filter(|id| takes(*id)))
+        };
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
             self.tool,
@@ -474,6 +487,13 @@ impl BimApp {
         let hovered = local.and_then(|q| match self.tool {
             _ if picks => pick(&self.cut, &d, q),
             Tool::PickLevel => pick_level(&d, q),
+            // The surface seen there, whatever line passes over it: a line has no face.
+            Tool::Paint | Tool::Unpaint => image_at(&self.cut, q),
+            Tool::Attach => pick_what(&self.cut, &d, q, &|id| crate::orbit::attach_target(&model, id)),
+            Tool::JoinRoofs => {
+                let roof = self.selected_roof()?;
+                pick_what(&self.cut, &d, q, &|id| model.roof_join_refusal(roof, id).is_none())
+            }
             _ => None,
         });
         // What else is within a pick's reach of it, of the cut and of the picture: a dimension takes a line from either side of it.
@@ -732,20 +752,20 @@ impl BimApp {
             .filter(|(_, _, shown, ..)| *shown == id)
             .map(|(.., drawing)| Arc::clone(drawing))
             .unwrap_or_else(|| Arc::clone(&d));
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, color(render::PAPER));
-        self.paint_background_grid(&p, rect, view);
+        // On a sheet the section goes through `ground`, kept to its frame; the sheet's own picture of it shows until one is made.
+        let (ground, p) = (self.view_ground(ui, rect, displaying), ui.painter_at(rect));
+        self.paint_background_grid(&ground, rect, view);
         // The underlay, made once the section is: behind it here, or over it below.
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
-        self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), false);
         if let Some(b) = &behind {
             let textures = self.cut.behind.pictures.of(ui.ctx(), b, &mut self.pictures);
-            paint(&p, place, b, &lit, lit_hover, self.thin, &textures);
+            paint(&ground, place, b, &lit, lit_hover, self.thin, &textures);
         }
         let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
-            p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ground.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
         self.cut.placed = displaying.then_some((place, image_rect));
         #[cfg(test)]
@@ -756,15 +776,15 @@ impl BimApp {
         let pipeline = self.card.canvas();
         let textures = self.cut.textures.of(ui.ctx(), &d, &mut self.pictures);
         let kept = pipeline.as_ref().is_some_and(|pipeline| {
-            self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
+            self.cut.retained.paint(ui.ctx(), pipeline, &ground, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
         });
         if !kept {
-            paint(&p, place, &d, &lit, lit_hover, self.thin, &textures);
+            paint(&ground, place, &d, &lit, lit_hover, self.thin, &textures);
         }
         let own = crate::pictures::own_place(&model, id, view);
         self.image_frames(&p, rect, &own, id, hovered);
         if boxing {
-            crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
+            crate::canvas::paint_hovered(&ground, place, &d, &boxed, self.thin);
         }
         self.dimension_text_preview(&p, rect, &view, &model);
         // The working aid a plan has: which view this is. On the screen only; the drawing has no name here.
@@ -776,11 +796,11 @@ impl BimApp {
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
         }
         crate::nested_tab::outline_seen(&p, &model, hovered, &self.selection, nested, |q| place.pos(q));
-        self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
+        self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("section", id), rect, &view, (&d, place));
-        if let Some((cam, _)) = render::section_camera(&model, id, view) {
+        if let Some((cam, clip)) = render::section_camera(&model, id, view) {
             let screen = |c: [f64; 3]| {
                 let (x, y, _) = cam.project(c);
                 rect.min + egui::vec2(x as f32, y as f32)
@@ -788,7 +808,7 @@ impl BimApp {
             // What the tools that pick by the camera would do at the pointer, and their parts picked or under it.
             self.paint_by_camera(&p, &screen, !self.passive);
             if !self.passive {
-                self.paint_sweep_edit(ui, &p, &screen, response.hover_pos(), false);
+                self.paint_sweep_edit(ui, &p, &screen, Some(&(cam, clip).into()));
             }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
@@ -828,6 +848,16 @@ impl BimApp {
                 for part in self.curtain_parts_picked() {
                     face_mark(&p, part_of, part, true);
                 }
+            }
+            // The column or beam side whose finish is being set in its dialog: that face lit
+            // and named in the section, as on the plan.
+            if let Some((member, side, phase)) = &self.member_face_lit
+                && let Some(e) = model.elements.get(*member)
+                && let Some(face) = model.member_side_face(e, Some(phase), *side)
+            {
+                let ring: Vec<egui::Pos2> = face.quad.iter().map(|q| screen(*q)).collect();
+                let mid = ring.iter().fold(egui::Vec2::ZERO, |a, q| a + q.to_vec2()) / ring.len() as f32;
+                crate::properties::mark_member_face(&p, ring, *side, egui::pos2(mid.x, mid.y));
             }
             // Add/Remove Segments: the stretch of line a click would take off or put back.
             if let Tool::CurtainSegment { wall } = self.tool {
@@ -915,9 +945,16 @@ impl BimApp {
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
         let held_picture = self.image_grip.is_some();
-        let dragged_text =
-            !gripped && !held_picture && shifted.is_none() && self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
-        let boxed = if gripped || held_picture || dragged_text || shifted.is_some() {
+        // The end grips of a sweep picked, before a box is drawn from there.
+        let free = !gripped && !held_picture && !picking && shifted.is_none();
+        let held_sweep = render::section_camera(&model, id, view)
+            .is_some_and(|(cam, clip)| self.sweep_grip_drag_section(ui, &response, &(cam, clip).into(), rect.min, free));
+        let dragged_text = !gripped
+            && !held_picture
+            && !held_sweep
+            && shifted.is_none()
+            && self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
+        let boxed = if gripped || held_picture || held_sweep || dragged_text || shifted.is_some() {
             Vec::new()
         } else {
             self.drag_box(ui, &response, rect, shown, inside)
@@ -1086,6 +1123,7 @@ impl BimApp {
         }
         self.over_dimension_control = false;
         self.pattern_locks(ui, &model, rect, &|q| rect.min + egui::vec2(view.px(q).0, view.px(q).1), &d);
+        self.dimension_number_grips(ui, &model, &view, rect, id);
         // A click on a padlock takes nothing behind it.
         let clicked = clicked.filter(|_| !self.over_dimension_control);
         let turning = matches!(self.tool, Tool::Rotate { .. }) && self.picked_pattern().is_some();
@@ -1114,8 +1152,42 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
+        // Paint is click after click, and each draws the picture again: a click that comes sooner waits for it.
+        if !self.passive {
+            let late = &mut self.cut.late;
+            late.retain(|(at, tool, _)| *at == id && *tool == self.tool);
+            if let Some(q) = clicked.filter(|_| late.len() < MAX_LATE && matches!(self.tool, Tool::Paint | Tool::Unpaint)) {
+                late.push((id, self.tool.clone(), view.mm(q)));
+            }
+            if let Some(shot) = shown_view.filter(|_| !self.cut.late.is_empty() && self.cut.can_pick(&model)) {
+                let (.., at) = self.cut.late.remove(0);
+                let q = view.px(at);
+                let seen = image_at(&self.cut, q).and_then(|on| {
+                    let (x, y) = unproject(q);
+                    let pixel = (f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]);
+                    let cut = self.cut.cuts_at(&model, id, shot, pixel);
+                    self.cut.surface(&model, id, shot, on, pixel).map(|(s, face)| (s, face.filter(|_| !cut)))
+                });
+                match seen {
+                    Some((s, face)) => self.paint_seen(&model, s, face),
+                    None => self.paint_face(id, None, false),
+                }
+            }
+        }
         match (clicked, &self.tool) {
             (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(Some(id)),
+            (Some(_), Tool::Attach) => match hovered {
+                Some(id) => self.attach_to(id),
+                None => self.status = Status { text: crate::lang::t(self.prompt()).into(), error: true, folders: Vec::new() },
+            },
+            // The selected roof, into the one clicked; one it can't run into says why.
+            (Some(q), Tool::JoinRoofs) => {
+                let there = hovered.or_else(|| image_at(&self.cut, q));
+                self.join_roof_to(there);
+            }
+            // Above, once the picture shows what the click before it painted.
+            (Some(_), Tool::Paint | Tool::Unpaint) => {}
+            (Some(_), Tool::Component) if self.placing_on_a_face() => self.place_on_face_aimed(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),
@@ -1212,20 +1284,27 @@ impl BimApp {
                 // Depth grows toward the eye: into the view is less of it.
                 by_camera::On::wall_on_ray(model, cam.point_at(at, 0.0), cam.point_at(at, -1000.0), &faces)
             }),
-            _ if by_camera::wants_surface(&self.tool) => under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
-                let ((view, pixels), ppp) = shot?;
-                let (x, y) = drawn?;
-                let at = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
-                Some(by_camera::On::of(model, owner, at))
-            }),
+            _ if by_camera::wants_surface(&self.tool) || self.placing_on_a_face() => {
+                under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
+                    let ((view, pixels), ppp) = shot?;
+                    let (x, y) = drawn?;
+                    let (on, face) = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
+                    let on = by_camera::On::of(model, on);
+                    // A cut looks no way: nothing goes on a face there.
+                    Some(by_camera::On { normal: on.normal.filter(|_| face.is_some()), ..on })
+                })
+            }
             _ => None,
         };
-        self.camera_hover(&by_camera::Aim { model, sight: (cam, clip).into(), at, on, shown: &shown });
+        self.camera_hover(&by_camera::Aim { model, view: Some(id), sight: (cam, clip).into(), at, on, shown: &shown });
     }
 
     /// Whether the surface under the pointer on `id` matters: it has a sweep, a fascia or a gutter to pick, or is a wall a tool
-    /// of Modify | Wall Sweeps takes.
+    /// that works on walls takes, or anything a component could stand on the face of.
     fn has_parts(&self, m: &Model, id: Id) -> bool {
+        if self.placing_on_a_face() {
+            return true;
+        }
         match m.elements.get(id) {
             Some(Element::Wall(w)) => self.tool != Tool::Modify || !w.sweeps.is_empty(),
             Some(Element::Roof(r)) => !r.fascias.is_empty() || !r.gutters.is_empty(),
@@ -1234,6 +1313,13 @@ impl BimApp {
     }
 }
 
+/// The most clicks of Paint that wait for a picture.
+const MAX_LATE: usize = 32;
+
+/// A surface a section shows, and which face of its element it is, as paint names it: empty where it has no name for it, none
+/// on a cut.
+type Seen = (bimcraft_core::view3d::Surface, Option<&'static str>);
+
 /// What [`Cut::surface`] was asked: of which model, in which section and picture, which element, at which pixel.
 struct Surfaced {
     model: std::sync::Weak<Model>,
@@ -1241,16 +1327,29 @@ struct Surfaced {
 }
 
 impl Cut {
-    /// The point of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
+    /// Whether model `model`'s work is ready to be picked from.
+    fn can_pick(&self, model: &Arc<Model>) -> bool {
+        #[cfg(test)]
+        if self.work.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) {
+            return true;
+        }
+        #[cfg(not(test))]
+        let _ = model;
+        self.picking.get().is_some()
+    }
+
+    /// Whether the section cuts something under `pixel` of the picture shown. Asked at a click: it goes through all that is there.
+    fn cuts_at(&self, model: &Arc<Model>, id: Id, shot: (View, View), pixel: (f64, f64)) -> bool {
+        let work = self.picking.get();
+        let work = work.as_deref();
+        #[cfg(test)]
+        let work = work.or_else(|| self.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model)).map(|(_, work)| work));
+        work.is_some_and(|work| render::section_cuts_at(model, work, id, shot, pixel))
+    }
+
+    /// The surface of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
     /// while the pointer rests: a frame drawn again asks the same.
-    fn surface(
-        &mut self,
-        model: &Arc<Model>,
-        id: Id,
-        shot: (View, View),
-        owner: Id,
-        pixel: (f64, f64),
-    ) -> Option<bimcraft_core::view3d::P3> {
+    fn surface(&mut self, model: &Arc<Model>, id: Id, shot: (View, View), owner: Id, pixel: (f64, f64)) -> Option<Seen> {
         let asked = (id, shot, owner, pixel);
         if let Some((of, found)) = &self.surfaced
             && of.asked == asked
@@ -1322,6 +1421,50 @@ mod worker_tests {
         harness.state_mut().open_sheet(Sheet::Plan(100000));
         assert!(harness.state().cut.worker.is_none(), "closing a section must cancel its worker");
     }
+    #[test]
+    fn a_click_of_paint_before_the_picture_shows_the_last_one_waits_for_it() {
+        let (mut harness, id) = harness();
+        settle(&mut harness, id);
+        harness.state_mut().set_tool(Tool::Paint);
+        settle(&mut harness, id);
+        let model = Arc::clone(&harness.state().session.model);
+        let walls: Vec<Id> = model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).collect();
+        let click = |harness: &mut egui_kittest::Harness<BimApp>, p: P2| {
+            let at = harness.state().screen(p);
+            harness.hover_at(at);
+            harness.step();
+            for pressed in [true, false] {
+                let button = egui::PointerButton::Primary;
+                harness.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE });
+                harness.step();
+            }
+        };
+        // The north wall seen beyond the line, twice at once: its paint, and the same paint again, neither refused.
+        let undo = harness.state().session.history().len();
+        for x in [3000.0, 6000.0, 4000.0] {
+            click(&mut harness, P2(x, 1500.0));
+            assert!(!harness.state().status.error, "{}", harness.state().status.text);
+        }
+        for _ in 0..4 {
+            settle(&mut harness, id);
+        }
+        assert!(harness.state().cut.late.is_empty());
+        let painted = harness.state().session.model.elements.get(walls[2]).and_then(|e| e.params()?.get("Paint").cloned());
+        assert!(painted.is_some() && harness.state().session.history().len() > undo, "{painted:?}");
+        assert!(harness.state().status.text.starts_with("Painted with"), "{}", harness.state().status.text);
+        // On the cut of a wall there is no face to paint.
+        let undo = harness.state().session.history().len();
+        // The west wall's is where the north wall's mitred end lies just beyond it, too.
+        click(&mut harness, P2(1000.0, 1500.0));
+        settle(&mut harness, id);
+        assert!(
+            harness.state().status.error && harness.state().status.text.contains("a cut has no face"),
+            "{}",
+            harness.state().status.text
+        );
+        assert_eq!(harness.state().session.history().len(), undo);
+    }
+
     #[test]
     fn navigation_reprojects_the_displayed_picture_and_picks_that_same_generation() {
         let (mut harness, id) = harness();

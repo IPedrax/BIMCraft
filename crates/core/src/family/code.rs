@@ -11,7 +11,8 @@
 pub mod api;
 pub mod shapes;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use super::{Kind, Parameter, Val, fineness};
 use crate::view3d::P3;
@@ -92,7 +93,73 @@ pub struct Made {
     pub read: BTreeSet<String>,
 }
 
-/// `code` run over `values`, at the fineness curves are drawn now: what it made, or why it made nothing, naming the line.
+/// What tells one script from another: its code, the names of the parameters it could read (which `p.Frame_Width` means one of)
+/// and the fineness its curves are drawn at.
+type Script = (String, Vec<String>, fineness::Fineness);
+
+/// What a script made, over the values it read: the same again for any others, since it reads nothing else ([`run`]).
+struct Kept {
+    read: Vec<(String, Value)>,
+    made: Arc<Made>,
+    needs: fineness::Needs,
+}
+
+/// The shapes scripts made lately. A manufacturer's catalog has hundreds of types that differ in what no shape reads (an article
+/// number), and the check of a family makes every type's.
+#[derive(Default)]
+struct Shelf {
+    scripts: HashMap<Script, Vec<Kept>>,
+    /// How many shapes there are, and their triangles together.
+    count: usize,
+    triangles: usize,
+}
+
+/// The most shapes kept, and triangles in them (about 30 MB): past either, all go and it starts again.
+const MAX_KEPT: usize = 2000;
+const MAX_KEPT_TRIANGLES: usize = 400_000;
+
+static SHELF: LazyLock<Mutex<Shelf>> = LazyLock::new(Mutex::default);
+
+fn shelf() -> MutexGuard<'static, Shelf> {
+    SHELF.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the two are the same to a script, numbers bit for bit: a shape is never given for a value that is only near its own.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.to_bits() == b.to_bits(),
+        (a, b) => a == b,
+    }
+}
+
+impl Shelf {
+    fn find(&self, script: &Script, values: &BTreeMap<String, Value>) -> Option<(Arc<Made>, fineness::Needs)> {
+        let fits = |k: &&Kept| k.read.iter().all(|(n, v)| values.get(n).is_some_and(|w| same(v, w)));
+        self.scripts.get(script)?.iter().find(fits).map(|k| (k.made.clone(), k.needs))
+    }
+
+    fn keep(&mut self, script: Script, kept: Kept) {
+        let triangles = kept.made.bodies.iter().map(|b| b.tris.len()).sum::<usize>();
+        if triangles > MAX_KEPT_TRIANGLES / 4 {
+            return;
+        }
+        if self.count >= MAX_KEPT || self.triangles + triangles > MAX_KEPT_TRIANGLES {
+            *self = Shelf::default();
+        }
+        self.count += 1;
+        self.triangles += triangles;
+        self.scripts.entry(script).or_default().push(kept);
+    }
+}
+
+/// How many shapes of `code` are kept, for the tests.
+#[cfg(test)]
+pub(crate) fn kept(code: &str) -> usize {
+    shelf().scripts.iter().filter(|((c, ..), _)| c == code).map(|(_, k)| k.len()).sum()
+}
+
+/// `code` run over `values`, at the fineness curves are drawn now: what it made, or why it made nothing, naming the line. Run
+/// before over the same of what it reads, it is what it made then.
 pub fn run(code: &str, values: BTreeMap<String, Value>) -> Result<Made, String> {
     if code.len() > MAX_CODE {
         return Err(format!("its code is {} bytes; it may be {MAX_CODE}", code.len()));
@@ -101,6 +168,13 @@ pub fn run(code: &str, values: BTreeMap<String, Value>) -> Result<Made, String> 
         return Err("it has no code: write what it makes, its last line a shape or a list of them".into());
     }
     let now = fineness::Fineness::now();
+    let script = (code.to_string(), values.keys().cloned().collect(), now);
+    let held = shelf().find(&script, &values);
+    if let Some((made, needs)) = held {
+        fineness::note(needs);
+        return Ok(Made::clone(&made));
+    }
+    let given = values.clone();
     let (made, needs) = std::thread::scope(|s| {
         let job = std::thread::Builder::new()
             .name("model-by-code".into())
@@ -112,6 +186,10 @@ pub fn run(code: &str, values: BTreeMap<String, Value>) -> Result<Made, String> 
         }
     });
     fineness::note(needs);
+    if let Ok(made) = &made {
+        let read = made.read.iter().filter_map(|n| Some((n.clone(), given.get(n)?.clone()))).collect();
+        shelf().keep(script, Kept { read, made: Arc::new(made.clone()), needs });
+    }
     made
 }
 

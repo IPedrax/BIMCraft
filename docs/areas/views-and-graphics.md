@@ -191,6 +191,21 @@ with their aliases) are still what the standards' margins and the export's pages
 long side, 48 in: at the sheet drawing's 5 px/mm, a page is at most 6096 × 6096 px, below the render command's ordinary 8192
 px side limit.
 
+What is drawn of a view stays where it is on the paper while the view changes. A viewport stands by the middle of its frame
+(`at`), so a frame growing at one side, by a wall drawn past an uncropped plan's edge or a crop dragged, would slide the whole
+drawing: after each command the engine moves the viewport by as much the other way (`sheet::keep_still`), in the same Undo.
+It measures only a model that has passed its check. In Co-Work such a move is nobody's edit (`cowork::worked_on`), and a
+person's own Undo leaves it out when others edited since.
+The title hangs from the frame's bottom left corner still, so it makes way for what is drawn there. A viewport the command
+itself placed, moved or changed (its scale, its angle) is left where that put it. Asking a view what it shows
+takes the whole model, so the box each placed view is framed by is kept with the model (`Derived::view_box`) and carried on to the
+changed one (`sheet/kept.rs`): a cropped view's unless the view itself changed, an uncropped one's while everything the command
+changed, before and after, stays inside the box and still reaches each edge it reached. Only the other views are asked again, so an
+edit inside a building costs what it costs with no sheets. What an element reaches is its solids' box and what plans alone draw of
+it (`kept::reach`); a kind it doesn't know has the uncropped views asked. `kept::views_asked` counts them for the tests, and in the
+crate's own tests every box carried on is held to one asked afresh. A schedule keeps its top left corner instead (`sheet::regrown`), as
+it is read: typing a longer word or adding a row makes it grow to the right and down.
+
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
 `[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
 (the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
@@ -210,10 +225,22 @@ section, an elevation or a detail of one are lines, in their categories' project
 the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
 They are traced once for a state of the model, with the sheet's drawing: a zoom, a pan or a hover traces nothing. The picture's
 pixels say which edges show (`view3d/projected_edges.rs`) and the surfaces where each lies (`view3d/projected_lines.rs`). What a
-pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn, and a strip narrower than that may come out in dashes. A view of
+pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn. An edge the pixels break over a gap of a pixel is joined, never
+past the edge's own end (`joined`); a strip narrower than a pixel may still come out in dashes. A view of
 too many edges keeps its picture, which the drawing's notes and, once, the desktop's status bar say; `sheet::Busy` remembers it
-by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, so do 3D views, and so do the blank faces
+by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, and so do the blank faces
 over a picture placed at the view's back, which they hide.
+
+A 3D view in hidden line or wireframe is lines on screen too (`view3d/view_lines.rs`, `Scene::view_lines`), parallel or through a
+camera, in the colours its picture has and its categories' projection pens. Wireframe's are the model's edges projected
+(`Scene::edges`), those in a row or one over the other joined. Hidden line's are traced as a section's are, but twice as finely, in
+parts where that is more than the largest picture, and an edge the pixels break is joined again; a section box ends the
+surfaces where its faces go through them, its caps give their own outlines and patterns, and a silhouette is as wide as the view
+says. Levels, scope boxes and components' model lines are cut where something nearer hides them. Shadows and a scan's points are no
+lines: they stay a picture under them (`Scene::picture_lined` without its lines). Shaded stays all picture. A sheet's 3D
+views share one most of lines (`MOST_LINES`), as they are drawn again at each step of a pan: past it the busiest becomes a picture,
+by the same `Busy`. `Busy` also keeps what each 3D view drew, with the project it drew: an edit of nothing but sheets, viewports,
+schedules and 2D drafting (`same_in_3d`) draws none of them again. A PDF and a PNG keep the picture of a 3D view, whatever their options.
 
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.
@@ -360,7 +387,10 @@ there, in two segments (a shoulder level with the note, its lettering's height l
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
 the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
 `arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
-file leaves out. A project starts
+file leaves out. Its `background` (`dims::Background`, a dimension's: `opaque` or `transparent`, which the file leaves out)
+puts the paper behind the text of notes, viewport titles and annotation labels, out to the border where there is one
+(`render::text_background`), and a view draws such a note after the rest of its annotation (`render::opaque_note`), so it hides
+what it crosses whichever was placed first; a tag type and a dimension type have their own. A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
@@ -829,6 +859,14 @@ share one device-loss callback. It requests a repaint so even a stationary 3D vi
 BIMCraft retires the lost renderer for the session and keeps the reason on the Performance page. The window itself draws
 through the same device, so the status bar asks the user to restart BIMCraft to restore the 3D view.
 
+In the interactive project and Family Editor 3D views, visible component curves gain detail after the
+camera has been still for 200 ms. Each component uses a power-of-two tolerance based on its
+apparent size. In perspective this lets nearby copies show smoother curves than distant copies.
+The current picture stays available while a worker builds the replacement. The processor and
+graphics card pick from the geometry they display, and section box fills follow the same chord
+bands. Edits carry the bands of surviving components forward. Export and sheet scenes use the
+default chord tolerance.
+
 A 3D view's **Graphic Display Options** (Revit's GD) are `View3D::display`, a `view3d::DisplayOptions`: `edges` (on unless turned
 off; only Shaded leaves them out, as Hidden Line and Wireframe always draw them), `silhouette` (an outline that many px wide, 0 to
 `MAX_SILHOUETTE`, 10, checked in `Model::check`; 0 for none) and `ambient_shadows` (off unless turned on), set by the
@@ -1037,7 +1075,7 @@ with a name the list has; region types are edited from a region with Edit Type, 
 Manage > Annotation Settings > Text Types (`texttypes.rs`) is the project's text types in one dialog: the scrolling list
 pinned to 2.5mm, 3.5mm and 5mm first and then alphabetical, showing each type's actual font (Drawn with: where the font is
 stood in for), size, used-by count and a `(standard)` mark for a type the technical standard owns; selecting one shows its
-properties on the right in the shared `notes::text_type_fields` form (Color, Border Line Weight, Show Border, Leader/Border
+properties on the right in the shared `notes::text_type_fields` form (Color, Border Line Weight, Background, Show Border, Leader/Border
 Offset, Text Font with Search fonts and the fallback hint, Text Size, Bold, Italic, Underline, Width Factor) and a Sample
 preview drawn through the core's layout and glyph outlines with Latin and Cyrillic in both cases, digits, `mm` and `m²`, and
 the border when Show Border is on. New…, Duplicate…, Rename… and Delete run `text_type` (the names checked in the dialog for
@@ -1234,7 +1272,7 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 
 ## The 3D scene's modules
 
-`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines; `view3d/background.rs` its background; `view3d/light.rs` its light
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines, `view3d/view_lines.rs` a 3D view's; `view3d/background.rs` its background; `view3d/light.rs` its light
 and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
@@ -1645,13 +1683,19 @@ nothing.
 `render/dimensions.rs` draws them all as the type says (`Ink`: its lines, ticks and witness lines, and its numbers laid out by `crate::text`
 over the paper where the background is opaque). A number wider than the segment between its witness lines moves past the outer witness
 line of the dimension string (the nearest one, the right on a tie; further out if another narrow number is already there), on paper
-millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. `auto_text_outside` (true by
-default, the `dimension` command and Properties' Move Narrow Text Outside) turns that off per dimension, keeping every number between its
-witness lines as before. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
+millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. Move Narrow Text Outside
+(`auto_text_outside`, true by default) turns that off, keeping every number between its witness lines: on the dimension type for all of
+its dimensions, and in a dimension's Properties, the `dimension` command or `modify` for one. A dimension holds a setting of its own only
+where it differs from its type's; set to what the type says, it follows the type again. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
 Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
+place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
+same way within 100 paper mm (`render::TextSnaps`, found once as the drag begins, so moving the pointer walks no model). It works in plans,
+sections and elevations, and is off with the alignment guides. The selected dimension's numbers have a grip each, at the end farther from
+the witness lines (`canvas/dimension_number.rs`).
 
 A 3D view has dimensions of its own (`Element::Dimension3D`, the `dimension_3d` command; `dims3d.rs`), as Revit's aligned dimension in a 3D
 view: two references (`Ref3`), each a point of the model or a point on an edge (its two ends with it), and a point its line passes through,
@@ -1886,7 +1930,7 @@ shows everything again; what the copies measure, tag or group is the copy's own;
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
 when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
 replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
-other sheet, no reference callout opening it). One command is one undo step.
+other sheet, no reference callout or [reference section](#reference-sections) opening it). One command is one undo step.
 
 A **reference callout** (`detail_view {parent, region, drafting}`) is a mark on a plan, section or elevation that opens an
 existing drafting view instead of making a fragment: `DetailView::target` holds it, `render::detail_extent` gives none (it
@@ -2089,7 +2133,8 @@ A section and an elevation have a type too: `SectionType` and `ElevationType` (`
 (`circle_flag`, `arrow`, `annotation_family`, `none`), its heading and its numbering. A section may have a different
 annotation family at each end (`start_family`, `end_family`); an elevation's family is in `heading.family`. While an end's
 marker isn't `annotation_family`, its family fields are shown greyed and are not used. The heading's `label` is a template over `{number}`, `{name}`,
-`{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
+`{type}` and `{scale}`, and of a section, `{sheet}` and `{detail_number}`: the number of the sheet its view is on and its own there, nothing
+while it is on none; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
 on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
 values. The family draws the head instead of the built-in mark: its instance text parameters are bound to the view's own
 values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
@@ -2107,6 +2152,27 @@ and take both, with the finished `heading_text`.
 Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
 offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
 Heading group with the same label and text-offset fields; their families are reserved for the same family work.
+
+### Reference sections
+
+A place built as another section shows it needs that section's mark, not one more view. A **reference section** (`section {start, end,
+target}`) is that mark: `Section::target` holds the section it opens, and it is no view of its own. `Model::section`, `Model::views`
+and `Model::view_name` give none for it, so it has no row in the Project Browser, goes on no sheet and holds no annotation; a command
+that needs a drawing refuses it and names the section it opens (`Model::section_opened`). It holds its line, its type and its label's
+place, and `Model::check` refuses the rest (a number, clips, a crop, an underlay), as it does a target that isn't a section or is a
+reference section itself.
+
+Its head prints the target's values, all but `{type}` (`Model::section_values`): `{number}`, as the target's type writes it, `{name}`,
+`{sheet}` and `{detail_number}`. They are read each time it is drawn, so a section renamed, renumbered or put on another sheet is so on every
+mark that opens it. It starts of the target's type, so the two heads look alike. A project that tells them apart (a `SIM` beside the number, say)
+gives it a section type of its own, whose heading label or annotation family has the word: nothing in the program does. Deleting the mark
+leaves the section; deleting the section takes the marks that open it, as reference callouts go with their drafting view.
+
+`modify {id, target}` puts it on another section, or makes one of a section that is a view, which must have nothing drawn in it and
+be on no sheet; `target: null` makes it a view of its own again, with a name and a number as a new one takes them. In the desktop
+(`section_reference.rs`) the Section tool's Options Bar has **Reference another section** and the section to open, Properties a
+**Reference** group for a section picked on a plan, and a double click on the mark opens the target. The ends of its line move freely
+(`elevation::grips`), since it crops nothing.
 
 ## Starting view
 

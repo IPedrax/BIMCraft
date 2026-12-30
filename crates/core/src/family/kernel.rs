@@ -73,10 +73,16 @@ pub(super) struct MeshCutter {
 
 impl MeshCutter {
     /// Name the faces a cutter makes in another solid under the cutter's GUID.
-    fn new(by: Guid, tris: Vec<[P3; 3]>, faces: Vec<u32>, keys: &[FormFace]) -> Self {
+    pub(super) fn new(by: Guid, tris: Vec<[P3; 3]>, faces: Vec<u32>, keys: &[FormFace]) -> Self {
         let keys = keys.iter().map(|key| cut_key(by, key)).collect();
         Self { bounds: csg::bounds(&tris), tris, faces, keys }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Calls entering triangle cutting on this test thread, including tag remapping before the BSP.
+    pub(crate) static CUT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl FormKernel for MeshKernel {
@@ -134,6 +140,8 @@ impl FormKernel for MeshKernel {
     }
 
     fn cut(&self, solid: &mut Piece, cutter: &MeshCutter, budget: &mut csg::Meter) -> Result<(), String> {
+        #[cfg(test)]
+        CUT_CALLS.set(CUT_CALLS.get() + 1);
         // Tagged where the solid is: the cutter's keys joined to the solid's, its triangles' tags moved to theirs; an
         // untagged cutter's, and a tag that names none of its keys, all (never the key numbered 0).
         let tagged = solid.faces.len() == solid.tris.len();

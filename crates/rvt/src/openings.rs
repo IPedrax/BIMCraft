@@ -451,6 +451,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             flip_facing: flipped.facing,
             flip_hand: flipped.hand,
             slanted: false,
+            swap_rooms: false,
             params: Default::default(),
             cell: None,
         };

@@ -6,6 +6,7 @@
 //! size its lettering makes it. Text notes go on the paper itself.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bimcraft_i18n::msg;
 
@@ -21,9 +22,12 @@ use crate::text::TextType;
 use crate::viewport::TitleSource;
 use crate::{font, schedule, table, view3d};
 
+mod aside;
 mod columns;
 pub(crate) mod detail;
+pub mod kept;
 mod panel;
+pub mod placing;
 pub mod split;
 
 /// Paper px per mm in a sheet's drawing: plan lettering 10 px tall comes out 2 mm on paper.
@@ -83,14 +87,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
     let k = DENSITY / scale;
     let view = m.guid(view);
     let angle = render::view_angle(m, view);
-    let pts: Vec<P2> = match m.elements.get(view)? {
-        // A plan turned to true north takes the paper it turned takes: its points as they lie on the sheet.
-        Element::Level(_) | Element::PlanView(_) => render::plan_extent(m, view).into_iter().map(|p| turn(p, angle)).collect(),
-        Element::Section(_) | Element::Elevation(_) => render::section_on_paper(m, &work.of(m, view), view, k)?.to_vec(),
-        // A detail of a section or an elevation is seen along its own line, from where its region starts.
-        Element::DetailView(_) if m.section_geometry(view).is_some() => render::section_on_paper(m, &work.of(m, view), view, k)?.to_vec(),
-        Element::DetailView(_) => render::detail_extent(m, view)?.into_iter().map(|p| turn(p, angle)).collect(),
-        Element::DraftingView(_) => render::drafting_extent(m, view)?.into_iter().collect(),
+    match m.elements.get(view)? {
         Element::Schedule(sc) => {
             let (width, height) = match &sc.graphic {
                 Some(g) => {
@@ -118,12 +115,18 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
             let cam = view3d::camera_of(m, v, k, ROOM * DENSITY, &Look::of(m, view));
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width: cam.width, height: cam.height });
         }
-        _ => return None,
+        _ => {}
+    }
+    // A cropped section, or a detail of one, seen along its own line, takes its crop, whatever the model has in it.
+    let shown = match render::section_crop_on_paper(m, view, k) {
+        Some(crop) => Some(crop),
+        None => {
+            let shown = kept::shown(m, work, view)?;
+            let heads = m.section_geometry(view).map(|_| render::HeadRoom::of(m, view));
+            shown.map(|bare| heads.map_or(bare, |h| h.round(bare, 1.0 / k)))
+        }
     };
-    let (lo, hi) = match pts.first() {
-        Some(&first) => pts.iter().fold((first, first), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))),
-        None => (P2(-5000.0, -5000.0), P2(5000.0, 5000.0)),
-    };
+    let [lo, hi] = shown.unwrap_or([P2(-5000.0, -5000.0), P2(5000.0, 5000.0)]);
     let side = |d: f64| ((d * k + 2.0 * ROOM * DENSITY).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
     let c = turn(P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), -angle);
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
@@ -349,16 +352,108 @@ fn reheaded(before: &Model, m: &Model) -> BTreeMap<Guid, Vec<Id>> {
     placed
 }
 
-/// The viewports to move, each with its new `at` and `title_offset`, for the model to stay where it stood on its sheets in
-/// `before` although its level heads take another room in `m`: another type, a rename, a level deleted, a head turned on or
-/// jogged. A viewport stands by the middle of its frame, which has room for the heads, so it moves by half of what the room at
-/// one side gained over the other, and its title, which hangs from the frame's corner, moves back by as much. One placed or
-/// changed since `before` stays where it was put.
+/// The drawn views on sheets whose frames what changed since `before` may have moved, each with the viewports it is on.
+fn reframed(before: &Model, m: &Model, works: &[Work; 2]) -> BTreeMap<Guid, Vec<Id>> {
+    let mut placed: BTreeMap<Guid, Vec<Id>> = BTreeMap::new();
+    for id in m.lookup().rare("viewport") {
+        if let Some(Element::Viewport(vp)) = m.elements.get(id)
+            && let Some(
+                Element::Level(_)
+                | Element::PlanView(_)
+                | Element::DetailView(_)
+                | Element::Section(_)
+                | Element::Elevation(_)
+                | Element::DraftingView(_),
+            ) = m.elements.get(vp.view)
+        {
+            placed.entry(vp.view).or_default().push(id);
+        }
+    }
+    if placed.is_empty() {
+        return placed;
+    }
+    let again = kept::carry(before, m, works, placed.keys().copied());
+    placed.retain(|view, _| again.contains(view));
+    placed
+}
+
+/// How far the middle of view `view`'s frame moved over what the view draws between `before` and `m`, mm of the model as it lies
+/// on the paper. None where there is nothing to compare: a view new, turned, or looking another way.
+fn middle_moved(before: &Model, m: &Model, works: &[Work; 2], view: Guid, scale: f64) -> Option<P2> {
+    let was = framing_in(before, &works[0], view, scale, None)?;
+    let now = framing_in(m, &works[1], view, scale, None)?;
+    if was.angle != now.angle {
+        return None;
+    }
+    let mut by = P2(now.cx - was.cx, now.cy - was.cy);
+    // A section is measured along its own line, from where that starts.
+    match (before.section_geometry(view), m.section_geometry(view)) {
+        (Some(a), Some(b)) => {
+            let (u, v) = ((a.end - a.start).unit(), (b.end - b.start).unit());
+            if u.dist(v) > 1e-9 || a.looking().dist(b.looking()) > 1e-9 {
+                return None;
+            }
+            by = by + P2((b.start - a.start).dot(u), 0.0);
+        }
+        (None, None) => {}
+        _ => return None,
+    }
+    Some(turn(by, now.angle))
+}
+
+/// The placed schedules that came out wider or longer than they were in `before`, or smaller, each with how far its viewport's
+/// middle goes for its top left corner to stay, mm of paper: a list grows down and to the right, as it is read. Laying a long
+/// schedule out takes time, so only those that list a kind of element the edit changed are measured.
+fn regrown(before: &Model, m: &Model) -> Vec<(Id, P2)> {
+    let kinds: Option<BTreeSet<&str>> = match m.elements.changed_since(&before.elements) {
+        Changed::Ids(ids) if before.same_settings(m) => {
+            Some(ids.iter().flat_map(|id| [before, m].map(|m| m.elements.get(*id).map(Element::category))).flatten().collect())
+        }
+        _ => None,
+    };
+    let listed = |id: Id| {
+        let (Element::Viewport(was), Element::Viewport(vp)) = (before.elements.get(id)?, m.elements.get(id)?) else { return None };
+        let (Element::Schedule(old), Element::Schedule(sc)) = (before.elements.get(vp.view)?, m.elements.get(vp.view)?) else {
+            return None;
+        };
+        if was != vp || sc.is_graphic() || old.is_graphic() {
+            return None;
+        }
+        let same = old == sc && kinds.as_ref().is_some_and(|k| !k.iter().any(|kind| sc.lists(kind)));
+        if same {
+            return None;
+        }
+        let grown = viewport_size(m, vp)? - viewport_size(before, was)?;
+        (grown != P2(0.0, 0.0)).then(|| (id, turn(P2(grown.0 / 2.0, -grown.1 / 2.0), vp.angle)))
+    };
+    m.lookup().rare("viewport").filter_map(listed).collect()
+}
+
+/// The viewports to move, each with its new `at` and `title_offset`, for what is drawn to stay where it stood on its sheets in
+/// `before`. A viewport stands by the middle of its frame, so a frame that grows or shrinks at one side (a wall drawn past the
+/// plan's edge, a crop dragged) would slide everything in it: the viewport moves by as much the other way. Its title hangs from
+/// the frame's corner still, and so makes way for what is drawn there. Level heads that take another room (another type, a
+/// rename, a level deleted, a head turned on or jogged) are the exception: the title too stays, moved back by what they took.
+/// One placed or changed since `before` stays where it was put.
 pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
-    let mut moved = Vec::new();
+    let mut moved: BTreeMap<Id, (P2, P2)> = BTreeMap::new();
     // Views that say nothing of their levels have the same room at the same scale.
     let mut plain: [BTreeMap<u64, render::HeadRoom>; 2] = Default::default();
     let works: [Work; 2] = Default::default();
+    // The viewports of a view that neither came nor changed with it.
+    let kept = |id: Id| match (before.elements.get(id), m.elements.get(id)) {
+        (Some(Element::Viewport(a)), Some(Element::Viewport(b))) if a == b => Some(b),
+        _ => None,
+    };
+    let on_paper = |vp: &Viewport, by: P2| turn(by * (1.0 / vp.scale), vp.angle);
+    for (view, viewports) in reframed(before, m, &works) {
+        for id in viewports {
+            let Some(vp) = kept(id) else { continue };
+            if let Some(by) = middle_moved(before, m, &works, view, vp.scale).filter(|by| by.dist(P2(0.0, 0.0)) > 1e-6) {
+                moved.insert(id, (on_paper(vp, by), P2(0.0, 0.0)));
+            }
+        }
+    }
     for (view, viewports) in reheaded(before, m) {
         if before.section_geometry(view).is_none() {
             continue;
@@ -391,40 +486,97 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
         };
         let bare = [bare(0, before), bare(1, m)];
         for id in viewports {
-            let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
-            if before.elements.get(id) != m.elements.get(id) {
-                continue;
-            }
-            // How far the room goes out past the bare box, mm on paper.
+            let Some(vp) = kept(id) else { continue };
+            // How far the room goes out past the bare box, mm of the model.
             let past = |i: usize| {
                 let [lo, hi] = rooms[i].round(bare[i], vp.scale / DENSITY);
-                [lo - bare[i][0], hi - bare[i][1]].map(|p| p * (1.0 / vp.scale))
+                [lo - bare[i][0], hi - bare[i][1]]
             };
             let (was, now) = (past(0), past(1));
             // As much room at both sides of a crop: the drawing stays by itself, and only a jog takes the title down.
             let (was, now) = if cropped {
-                let out = |i: usize| rooms[i].evened(vp.scale / DENSITY, bare[i]) * (1.0 / vp.scale);
+                let out = |i: usize| rooms[i].evened(vp.scale / DENSITY, bare[i]);
                 let (was, now) = (out(0), out(1));
                 ([was * -1.0, was], [now * -1.0, now])
             } else {
                 (was, now)
             };
-            let by = (now[0] + now[1] - was[0] - was[1]) * 0.5;
-            let grown = (now[1] - now[0] - (was[1] - was[0])) * 0.5;
+            let by = on_paper(vp, (now[0] + now[1] - was[0] - was[1]) * 0.5);
+            let grown = (now[1] - now[0] - (was[1] - was[0])) * (0.5 / vp.scale);
             let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
-            let (sin, cos) = (f64::from(sin), f64::from(cos));
-            let by = P2(by.0 * cos - by.1 * sin, by.0 * sin + by.1 * cos);
+            let (sin, cos) = (f64::from(sin).abs(), f64::from(cos).abs());
             // How far the turned frame's left and bottom go out from its middle.
             // A cropped view's title starts at its crop, not at the room beside it (`title_plan`).
             let across = if cropped { 0.0 } else { grown.0 };
-            let out = P2(across * cos.abs() + grown.1 * sin.abs(), grown.0 * sin.abs() + grown.1 * cos.abs());
-            let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + out - by));
-            if to != (vp.at, vp.title_offset) {
-                moved.push((id, to.0, to.1));
-            }
+            let out = P2(across * cos + grown.1 * sin, grown.0 * sin + grown.1 * cos);
+            // The whole frame's move has the heads' in it.
+            moved.entry(id).or_insert((by, P2(0.0, 0.0))).1 = out - by;
         }
     }
-    moved
+    moved.extend(regrown(before, m).into_iter().map(|(id, by)| (id, (by, P2(0.0, 0.0)))));
+    let to = |(id, (by, title)): (Id, (P2, P2))| {
+        let vp = kept(id)?;
+        let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + title));
+        (to != (vp.at, vp.title_offset)).then_some((id, to.0, to.1))
+    };
+    moved.into_iter().filter_map(to).collect()
+}
+
+/// Puts each viewport of `still` ([`keep_still`]) where it goes, with its title; the moves made.
+pub(crate) fn stand(m: &mut Model, still: Vec<(Id, P2, P2)>) -> Along {
+    let mut along = Along::default();
+    let was = m.elements.state();
+    for (id, at, title) in still {
+        if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+            along.0.insert(id, Some([(vp.at, vp.title_offset), (at, title)]));
+            (vp.at, vp.title_offset) = (at, title);
+        }
+    }
+    m.derived.view_boxes_stand(was, &m.elements);
+    along
+}
+
+/// Where a viewport stands: its `at` and its `title_offset`.
+type Stand = (P2, P2);
+
+/// The viewports [`stand`] moved, each from where to where: nobody's edit, so two people whose edits move the same view along
+/// are not in each other's way. None for one that was also moved some other way in between, by hand.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Along(BTreeMap<Id, Option<[Stand; 2]>>);
+
+impl Along {
+    /// These moves, then `more`.
+    pub(crate) fn then(&mut self, more: &Along) {
+        for (id, new) in &more.0 {
+            let whole = match self.0.get(id) {
+                None => *new,
+                Some(old) => old.zip(*new).filter(|([_, a], [b, _])| a == b).map(|([from, _], [_, to])| [from, to]),
+            };
+            self.0.insert(*id, whole);
+        }
+    }
+
+    /// Whether these moves are all that `id` changed by from `before` to `after`.
+    pub(crate) fn only(&self, before: &Model, after: &Model, id: Id) -> bool {
+        let Some(Some([from, to])) = self.0.get(&id) else { return false };
+        let (Some(was), Some(is)) = (before.elements.get(id), after.elements.get(id)) else { return false };
+        let stands = |e: &Element, s: &Stand| matches!(e, Element::Viewport(vp) if (vp.at, vp.title_offset) == *s);
+        stands(was, from) && stands(is, to) && crate::revisions::stands_elsewhere(was, is)
+    }
+
+    /// The moves of the viewports `ids` between `before` and `after`.
+    pub(crate) fn between(before: &Model, after: &Model, ids: impl IntoIterator<Item = Id>) -> Along {
+        let stand = |m: &Model, id: Id| match m.elements.get(id) {
+            Some(Element::Viewport(vp)) => Some((vp.at, vp.title_offset)),
+            _ => None,
+        };
+        Along(ids.into_iter().filter_map(|id| Some((id, Some([stand(before, id)?, stand(after, id)?])))).collect())
+    }
+
+    /// The viewports moved.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.0.keys().copied()
+    }
 }
 
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest
@@ -1314,7 +1466,19 @@ struct ZoneFace {
 }
 
 impl ZoneFace {
-    fn with_look(&self, look: schedule::CellLook) -> ZoneFace {
+    /// It in the text type its cell's override names, among `types`.
+    fn typed(&self, types: &BTreeMap<String, crate::text::TextType>, look: Option<&schedule::CellLook>) -> std::borrow::Cow<'_, ZoneFace> {
+        let Some(tt) = look.and_then(|l| l.text_type.as_ref()).and_then(|n| types.get(n)) else { return std::borrow::Cow::Borrowed(self) };
+        std::borrow::Cow::Owned(ZoneFace {
+            tt: Some(tt.clone()),
+            px: (tt.size * DENSITY) as f32,
+            color: rgb(tt.color),
+            background: self.background,
+            bold: false,
+        })
+    }
+
+    fn with_look(&self, look: &schedule::CellLook) -> ZoneFace {
         let mut face = self.clone();
         if let Some(c) = look.text_color {
             face.color = rgb(c);
@@ -1534,6 +1698,16 @@ struct Table {
     title_vertical: schedule::VerticalAlignment,
     stripe: Option<Rgb>,
     looks: Vec<Vec<schedule::CellLook>>,
+    stripe_other: Option<Rgb>,
+    /// The text types its overrides name.
+    types: BTreeMap<String, crate::text::TextType>,
+    /// The lines under its title, each with its lettering, where it stands across and its height, all within `title_row`.
+    lines: Vec<(String, ZoneFace, schedule::Alignment, f32)>,
+    /// With its headings down a side ([`aside`]): which, an element's column on paper, each row's own size and the headings'.
+    side: schedule::layout::Side,
+    column: Option<f32>,
+    own_sizes: Vec<Option<f32>>,
+    heading_size: Option<f32>,
     rules: schedule::Rules,
     border_pen: Option<Pen>,
     border_line_style: Option<String>,
@@ -1553,6 +1727,12 @@ enum Reading {
     Closes {
         from: usize,
         to: usize,
+    },
+    /// An empty line after a group.
+    Blank,
+    /// A line of the schedule within it, or its headings.
+    Within {
+        heading: bool,
     },
     Totals,
 }
@@ -1574,7 +1754,8 @@ impl Reading {
 }
 
 /// What a group's heading and what its totals are of are lettered in, over their own face.
-const HEADED: schedule::CellLook = schedule::CellLook { text_color: None, background: None, bold: true };
+const HEADED: schedule::CellLook =
+    schedule::CellLook { text_color: None, background: None, bold: true, alignment: None, text_type: None, border: None };
 
 /// How far in a group's heading stands for each group round it, px.
 const INDENT: f32 = 3.0 * DENSITY as f32;
@@ -1613,7 +1794,12 @@ impl ColumnBorders {
 
 /// Schedule `sc`, laid out as sheet `on` has it.
 fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table {
-    let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None, bands: Vec::new() };
+    table_as(m, view, sc, on, &placing::Placing::default())
+}
+
+/// [`table_of`], its columns as wide together as `placing` says. Its title and headings are there whatever it says.
+fn table_as(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>, placing: &placing::Placing) -> Table {
+    let empty = schedule::Table::default();
     let kept = schedule::table_kept_on(m, view, sc, on).ok();
     let t = kept.as_deref().unwrap_or(&empty);
     let base = sc.text_type.as_ref().and_then(|n| m.text_types.get(n).cloned());
@@ -1672,10 +1858,17 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         if v.is_boolean() { m.language.word(&s).to_string() } else { s }
     };
     let said = |c: &schedule::Column, v: &serde_json::Value| {
+        if let Some(text) = schedule::stand_in(c, v) {
+            return text.to_string();
+        }
         let text = schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), show_raw(c, c.format.as_ref(), v));
         schedule::in_case(&text, c.cell_case)
     };
     let said_total = |c: &schedule::Column, v: &serde_json::Value| {
+        // A column with no total has none to stand for.
+        if let Some(text) = schedule::stand_in(c, v).filter(|_| v.is_number()) {
+            return text.to_string();
+        }
         let raw = show_raw(c, c.total_format.as_ref().or(c.format.as_ref()), v);
         // A label isn't a sum: it takes no prefix.
         let text = if v.is_string() { raw } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), raw) };
@@ -1694,18 +1887,18 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     if let Some(totals) = &t.totals {
         let mut row: Vec<String> = totals.iter().zip(&t.columns).map(|(v, c)| said_total(c, v)).collect();
         if let Some(first) = row.first_mut().filter(|f| f.is_empty()) {
-            let label = sc.total_label.clone().unwrap_or_else(|| m.language.word(schedule::summary_word(sc)).to_string());
+            let count = t.ids.iter().map(Vec::len).sum();
+            let label = schedule::total_label(sc, count, &|w| m.language.word(w).to_string());
             let total_case = t.columns.first().map_or_else(|| app.zone_case(schedule::Zone::Total), |c| c.total_case);
             *first = schedule::in_case(&label, total_case);
         }
         rows.push(row);
     }
-    let mut looks: Vec<Vec<schedule::CellLook>> = t
-        .rows
-        .iter()
-        .chain(t.totals.iter())
-        .map(|row| row.iter().zip(&t.columns).map(|(v, c)| schedule::cell_look(&sc.conditional, &c.field, c.kind, v, m.units)).collect())
-        .collect();
+    let dress = schedule::overrides::Dress::of(m, sc, schedule::overrides::On::Sheet);
+    let types: BTreeMap<String, crate::text::TextType> =
+        sc.overrides.iter().filter_map(|o| o.text_type.as_ref()).filter_map(|n| Some((n.clone(), m.text_types.get(n)?.clone()))).collect();
+    let mut looks: Vec<Vec<schedule::CellLook>> =
+        t.rows.iter().chain(t.totals.iter()).enumerate().map(|(j, row)| dress.row(t, j, row)).collect();
     schedule::snapshot::mark(m, view, sc, t, &mut looks);
     let mut kinds: Vec<Reading> = (0..t.rows.len()).map(Reading::Cells).collect();
     if !t.bands.is_empty() {
@@ -1729,7 +1922,15 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
                     let n = t.columns.len();
                     let mut cells = vec![String::new(); n];
                     let says = schedule::groups::said(m, band);
-                    if band.footer {
+                    let look = schedule::CellLook { bold: band.within.as_ref().is_some_and(|w| w.heading), ..Default::default() };
+                    if let Some(w) = &band.within {
+                        for (text, v) in cells.iter_mut().zip(&band.cells) {
+                            *text = v.as_str().unwrap_or_default().to_string();
+                        }
+                        kinds.push(Reading::Within { heading: w.heading });
+                    } else if band.blank {
+                        kinds.push(Reading::Blank);
+                    } else if band.footer {
                         for ((text, c), v) in cells.iter_mut().zip(&t.columns).zip(&band.cells) {
                             *text = said_total(c, v);
                         }
@@ -1746,7 +1947,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
                         kinds.push(Reading::Opens { level: band.level });
                     }
                     rows.push(cells);
-                    looks.push(vec![schedule::CellLook::default(); n]);
+                    looks.push(vec![look; n]);
                 }
             }
         }
@@ -1771,7 +1972,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         .columns
         .iter()
         .map(|c| {
-            let column = schedule::Column { heading: m.language.word(&c.heading).to_string(), ..c.clone() };
+            let column = schedule::Column { heading: schedule::belongs::said(&c.heading, |w| m.language.word(w).to_string()), ..c.clone() };
             let show = schedule::unit_show(&m.display, show_units, c.kind, c.format.as_ref());
             schedule::heading_shown(m.units, &m.display, show, c.heading_case, &column)
         })
@@ -1787,7 +1988,10 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     let total_verticals: Vec<schedule::VerticalAlignment> = t.columns.iter().map(|c| c.total_vertical_alignment).collect();
     let pad_x = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD);
     let pad_y = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD / 2.0);
-    let wrap = app.wrap.unwrap_or(false);
+    let side = sc.layout.headings;
+    let told = placing.width_mm.map(|mm| (mm * DENSITY) as f32);
+    let fit = told.filter(|_| side == schedule::layout::Side::Top);
+    let wrap = (app.wrap.unwrap_or(false) || fit.is_some()) && side == schedule::layout::Side::Top;
     let vertical_align = app.vertical_alignment.unwrap_or_default();
     let columns = t.columns.len();
     let kind = |j: usize| kinds.get(j).copied().unwrap_or(Reading::Totals);
@@ -1797,6 +2001,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         k if k.sums() => total_faces.get(i),
         _ => cell_faces.get(i),
     };
+    let own = |j: usize, i: usize| looks.get(j).and_then(|l| l.get(i));
     // What stands across several columns, which no one of them is widened for.
     let stands_across = |j: usize, i: usize| kind(j).across(columns).is_some_and(|(from, _)| from == i);
     // A column's own width on paper, else fitted to its heading (horizontal) and its widest cell; a turned heading fits its
@@ -1812,7 +2017,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             let mut widest = heading;
             for (j, row) in rows.iter().enumerate().filter(|(j, _)| !stands_across(*j, i)) {
                 if let (Some(text), Some(face)) = (row.get(i), face_of(j, i)) {
-                    widest = widest.max(face.measure(text));
+                    widest = widest.max(face.typed(&types, own(j, i)).measure(text));
                 }
             }
             let narrowest = if vertical { 2.0 * pad_x + cell_face.text_height() } else { 0.0 };
@@ -1829,7 +2034,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             && let (Some(text), Some(face)) = (row.get(from), face_of(j, from))
         {
             let inset = if let Reading::Opens { level } = k { INDENT * level as f32 } else { 0.0 };
-            across.push((from, to, face.with_look(HEADED).measure(text) + inset));
+            across.push((from, to, face.with_look(&HEADED).measure(text) + inset));
         }
     }
     for (from, to, wide) in across {
@@ -1839,10 +2044,15 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             *w += short;
         }
     }
+    // Told how wide to be together, they keep to their shares of it.
+    if let Some(fit) = fit {
+        let all: f32 = widths.iter().sum();
+        widths.iter_mut().for_each(|w| *w *= fit / all.max(1.0));
+    }
     // With wrapping, text in a column of its own width breaks at spaces to fit its inner width.
     if wrap {
         for (i, width) in widths.iter().enumerate() {
-            if t.columns.get(i).is_none_or(|c| c.width_mm.is_none()) {
+            if fit.is_none() && t.columns.get(i).is_none_or(|c| c.width_mm.is_none()) {
                 continue;
             }
             let inner = (*width - 2.0 * pad_x).max(1.0);
@@ -1853,7 +2063,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             }
             for (j, row) in rows.iter_mut().enumerate().filter(|(j, _)| !stands_across(*j, i)) {
                 if let (Some(text), Some(face)) = (row.get_mut(i), face_of(j, i)) {
-                    *text = wrap_text(face, text, inner);
+                    *text = wrap_text(&face.typed(&types, own(j, i)), text, inner);
                 }
             }
         }
@@ -1896,12 +2106,34 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     } else {
         0.0
     };
+    let lines: Vec<(String, ZoneFace, schedule::Alignment, f32)> = sc
+        .title_lines
+        .iter()
+        .map(|l| {
+            let mut face = cell_faces.first().unwrap_or(&title_face).clone();
+            if let Some(tt) = l.text_type.as_ref().and_then(|n| m.text_types.get(n)) {
+                (face.px, face.color, face.bold, face.tt) = ((tt.size * DENSITY) as f32, rgb(tt.color), false, Some(tt.clone()));
+            }
+            face.background = l.background.map(rgb);
+            let needed = face.text_height() + 2.0 * pad_y;
+            let height = l.height_mm.map_or(ROW, |mm| (mm * DENSITY) as f32).max(needed);
+            (schedule::titles::said(m, &l.text), face, l.alignment.unwrap_or_default(), height)
+        })
+        .collect();
+    let title_row = title_row + lines.iter().map(|l| l.3).sum::<f32>();
     let mut row_heights = Vec::with_capacity(rows.len());
     for (j, cells) in rows.iter().enumerate() {
         let is_total = kind(j).sums();
-        let content =
-            cells.iter().enumerate().filter_map(|(i, text)| Some(face_of(j, i)?.block_height(text))).fold(0.0f32, f32::max) + 2.0 * pad_y;
-        let base = if is_total {
+        let content = cells
+            .iter()
+            .enumerate()
+            .filter_map(|(i, text)| Some(face_of(j, i)?.typed(&types, own(j, i)).block_height(text)))
+            .fold(0.0f32, f32::max)
+            + 2.0 * pad_y;
+        let set = if let Reading::Cells(r) = kind(j) { dress.height(t, r) } else { None };
+        let base = if let Some(mm) = set {
+            (mm * DENSITY) as f32
+        } else if is_total {
             app.total_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(total_auto)
         } else {
             let shows_one = photos.range((j, 0)..=(j, usize::MAX)).next().is_some();
@@ -1909,7 +2141,10 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         };
         row_heights.push(base.max(content).max(1.0));
     }
-    Table {
+    let own_sizes = (0..rows.len())
+        .map(|j| if let Reading::Cells(r) = kind(j) { dress.height(t, r).map(|mm| (mm * DENSITY) as f32) } else { None })
+        .collect();
+    let laid = Table {
         title,
         headings,
         rows,
@@ -1953,12 +2188,24 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         pad_y,
         title_vertical: app.title.vertical_alignment.unwrap_or(vertical_align),
         stripe: app.stripe.map(rgb),
+        stripe_other: app.stripe_other.map(rgb),
         looks,
+        types,
+        lines,
         rules: app.rules.clone(),
         border_pen: sc.border_pen,
         border_line_style: sc.border_line_style.clone(),
         border_weight_mm: sc.border_weight_mm,
+        side,
+        column: sc.layout.column_mm.map(|mm| (mm * DENSITY) as f32),
+        own_sizes,
+        heading_size: app.heading_height_mm.map(|mm| (mm * DENSITY) as f32),
+    };
+    if side == schedule::layout::Side::Top {
+        return laid;
     }
+    let all = told.map(|w| (w, placing.headings != Some(false)));
+    aside::fitted(laid, app.wrap.unwrap_or(false) || all.is_some(), app.row_height_mm, all)
 }
 
 /// The room a photo has in a column and a row of no size of their own, px: 30 by 25 mm.
@@ -2001,14 +2248,17 @@ fn photo(
 }
 
 fn table_size(t: &Table) -> (u32, u32) {
-    let columns: f32 = t.widths.iter().sum();
+    // With the headings down a side, `widths` are the fields' heights and `row_heights` the elements' widths.
+    let turned = t.side != schedule::layout::Side::Top;
+    let columns: f32 = if turned { t.head + t.row_heights.iter().sum::<f32>() } else { t.widths.iter().sum() };
     let title_span = if t.title_orientation == schedule::HeadingOrientation::Vertical {
         t.title_face.text_height()
     } else {
         t.title_face.measure(&t.title)
     };
     let width = if t.title_visible { columns.max(2.0 * t.pad_x + title_span) } else { columns };
-    let height = t.title_row + t.head + t.row_heights.iter().sum::<f32>();
+    let width = t.lines.iter().map(|(text, face, _, _)| 2.0 * t.pad_x + face.measure(text)).fold(width, f32::max);
+    let height = t.title_row + if turned { t.widths.iter().sum::<f32>() } else { t.head + t.row_heights.iter().sum::<f32>() };
     (width.ceil().max(1.0) as u32, height.ceil().max(1.0) as u32)
 }
 
@@ -2095,6 +2345,9 @@ fn note_empty(d: &mut Drawing, m: &Model, sc: &Schedule, on: Option<Id>) {
 
 /// Table `t`, laid out, from its top left corner at `(x, y)` px.
 fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
+    if t.side != schedule::layout::Side::Top {
+        return aside::draw(d, m, t, (x, y));
+    }
     let (w, h) = table_size(t);
     // On whole pixels, so its rules come out crisp.
     let (x, y, w, h) = (x.round(), y.round(), w as f32, h as f32);
@@ -2184,12 +2437,14 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
         };
         draw_line(d, m, t, pts, closed, style, b.pen, None, b.weight_mm, Pen::FINE);
     };
+    // The title's own row ends where the lines under it begin.
+    let title_end = top - t.lines.iter().map(|l| l.3).sum::<f32>();
     // Fills first, behind all rules and lettering: zone backgrounds, then a stripe on every other body row, then any
     // conditional background cell by cell.
     if t.title_visible
         && let Some(bg) = t.title_face.background
     {
-        fill(d, x, y, x + w, top, bg);
+        fill(d, x, y, x + w, title_end, bg);
     }
     if !t.headings.is_empty() {
         let mut left = x;
@@ -2205,7 +2460,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
         let row_top = row_tops[j];
         let row_h = t.row_heights[j];
         let kind = t.kinds.get(j).copied().unwrap_or(Reading::Totals);
-        let stripe_here = matches!(kind, Reading::Cells(r) if r % 2 == 1) && t.stripe.is_some();
+        let stripe = if let Reading::Cells(r) = kind { if r % 2 == 1 { t.stripe } else { t.stripe_other } } else { None };
         let mut left = x;
         for i in 0..row.len() {
             let width = t.widths.get(i).copied().unwrap_or(0.0);
@@ -2214,7 +2469,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
                 k if k.sums() => t.total_faces.get(i),
                 _ => t.cell_faces.get(i),
             };
-            let bg = if stripe_here { t.stripe } else { face.and_then(|f| f.background) };
+            let bg = stripe.or_else(|| face.and_then(|f| f.background));
             if let Some(bg) = bg {
                 fill(d, left, row_top, left + width, row_top + row_h, bg);
             }
@@ -2236,8 +2491,8 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             let along = t.title_face.measure(&t.title);
             let ty = match t.title_vertical {
                 schedule::VerticalAlignment::Top => y + t.pad_y + along / 2.0,
-                schedule::VerticalAlignment::Bottom => top - t.pad_y - along / 2.0,
-                schedule::VerticalAlignment::Middle => y + t.title_row / 2.0,
+                schedule::VerticalAlignment::Bottom => title_end - t.pad_y - along / 2.0,
+                schedule::VerticalAlignment::Middle => (y + title_end) / 2.0,
             };
             let center = (tx, ty);
             let start = d.prims.len();
@@ -2253,11 +2508,27 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             let cap = t.title_face.text_height();
             let ty = match t.title_vertical {
                 schedule::VerticalAlignment::Top => y + t.pad_y + cap / 2.0,
-                schedule::VerticalAlignment::Bottom => top - t.pad_y - cap / 2.0,
-                schedule::VerticalAlignment::Middle => y + t.title_row / 2.0,
+                schedule::VerticalAlignment::Bottom => title_end - t.pad_y - cap / 2.0,
+                schedule::VerticalAlignment::Middle => (y + title_end) / 2.0,
             };
             draw_text(d, &t.title_face, &t.title, tx, ty);
         }
+    }
+    // The lines under the title, each across the table.
+    let mut line_top = title_end;
+    for (text, face, alignment, height) in &t.lines {
+        if let Some(bg) = face.background {
+            fill(d, x, line_top, x + w, line_top + height, bg);
+        }
+        if line_top > y + 0.01 && t.rules.rows.shown(true) {
+            draw_rule_styled(d, &t.rules.rows, Pen::FINE, vec![(x, line_top), (x + w, line_top)], false);
+        }
+        let (across, middle) = (schedule::HeadingOrientation::Horizontal, schedule::VerticalAlignment::Middle);
+        draw_lines(d, face, text, x, w, line_top, *height, *alignment, across, t.pad_x, middle, t.pad_y);
+        line_top += height;
+    }
+    let titled = t.title_visible || !t.lines.is_empty();
+    if titled {
         draw_hspans(d, &t.rules.title, Pen::PROJECTION, true, top, &heading_over);
     }
     // Headings: horizontal ones across their cells (wrapped to the column's own width), vertical ones turned a quarter turn
@@ -2330,7 +2601,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
         {
             let opens = matches!(kind, Reading::Opens { .. });
             let inset = if let Reading::Opens { level } = kind { INDENT * level as f32 } else { 0.0 };
-            let face = if opens { t.heading_faces.get(from) } else { t.total_faces.get(from) }.unwrap_or(&t.title_face).with_look(HEADED);
+            let face = if opens { t.heading_faces.get(from) } else { t.total_faces.get(from) }.unwrap_or(&t.title_face).with_look(&HEADED);
             let width = t.widths.get(from..to).unwrap_or_default().iter().sum::<f32>() - inset;
             let (way, down) = (schedule::HeadingOrientation::Horizontal, schedule::VerticalAlignment::Middle);
             draw_lines(d, &face, text, left + inset, width, row_top, row_h, schedule::Alignment::Left, way, t.pad_x, down, t.pad_y);
@@ -2355,9 +2626,10 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
                     t.cell_verticals.get(i).copied().unwrap_or_default(),
                 )
             };
-            let look = t.looks.get(j).and_then(|l| l.get(i)).copied().unwrap_or_default();
+            let look = t.looks.get(j).and_then(|l| l.get(i)).cloned().unwrap_or_default();
+            let alignment = look.alignment.unwrap_or(alignment);
             let base = if is_total { t.total_faces.get(i) } else { t.cell_faces.get(i) };
-            let face = base.unwrap_or(&t.title_face).with_look(look);
+            let face = base.unwrap_or(&t.title_face).typed(&t.types, Some(&look)).with_look(&look);
             match t.photos.get(&(j, i)) {
                 Some(p) => photo(d, p, [left, row_top, width, row_h], (t.pad_x.min(t.pad_y), alignment, vertical)),
                 None => draw_lines(d, &face, text, left, width, row_top, row_h, alignment, orientation, t.pad_x, vertical, t.pad_y),
@@ -2413,6 +2685,17 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             }
         }
     }
+    // The cells whose overrides give them lines of their own.
+    for (j, row) in t.looks.iter().enumerate() {
+        for (i, border) in row.iter().enumerate().filter_map(|(i, l)| Some((i, l.border.as_deref()?))) {
+            let (Some(a), Some(wide), Some(up), Some(tall)) = (col_lefts.get(i), t.widths.get(i), row_tops.get(j), t.row_heights.get(j))
+            else {
+                continue;
+            };
+            let (b, low) = (a + wide, up + tall);
+            draw_line(d, m, t, vec![(*a, *up), (b, *up), (b, low), (*a, low)], true, Some(border), None, None, None, Pen::FINE);
+        }
+    }
     // Each column with its own borders draws its heading's horizontal borders (over it and under it) in the heading's
     // style and its cells' (under the heading, between rows and at the bottom) in the cells' style; the table's rules
     // skipped those spans.
@@ -2440,7 +2723,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
     let base = t.rules.frame.shown(true);
     let edges = &t.rules.title_edges;
     let frame = &t.rules.frame_edges;
-    if t.title_visible {
+    if titled {
         if edges.top_shown() {
             draw_rule_styled(d, &t.rules.title, Pen::PROJECTION, vec![(x, y), (x + w, y)], false);
         }
@@ -2451,7 +2734,7 @@ fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             draw_rule_styled(d, &t.rules.title, Pen::PROJECTION, vec![(x + w, y), (x + w, top)], false);
         }
     }
-    let top_shown = !t.title_visible && base;
+    let top_shown = !titled && base;
     let bottom_shown = frame.bottom_shown(base);
     let left_shown = frame.left_shown(base);
     let right_shown = frame.right_shown(base);
@@ -2713,7 +2996,8 @@ pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
 /// a section's and a 3D view's pictures, or a schedule's table; its own title left out (a sheet titles it under the frame).
 /// `on` is the sheet it stands on, if any. Whether it takes a title under its frame (a schedule's is its first row); none when it is no view a sheet holds. `drawn`
 /// gets the place in `d` of each primitive an element of the view draws, and the element, which `d` doesn't own (a sheet's
-/// viewport does). A revision schedule lists the revisions of `on`, the sheet it is on.
+/// viewport does). A revision schedule lists the revisions of `on`, the sheet it is on. With `busy`, a 3D view of lines (hidden
+/// line, wireframe) is drawn in lines, unless it is one `busy` holds or is found to be.
 #[allow(clippy::too_many_arguments)]
 fn view_into(
     d: &mut Drawing,
@@ -2726,6 +3010,7 @@ fn view_into(
     (ox, oy): (f32, f32),
     drawn: &mut Vec<(usize, Id)>,
     projection: Option<(Option<view3d::Image>, Drawing)>,
+    busy: Option<&mut Busy>,
 ) -> Option<bool> {
     let inner = match m.elements.get(id) {
         Some(Element::Level(_) | Element::PlanView(_)) => render::draw_at(m, id, view, 1.0),
@@ -2794,21 +3079,27 @@ fn view_into(
         }
         Some(Element::View3D(v)) => {
             let look = Look::of(m, id);
-            let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, &look);
-            // One scene for the sheet's 3D views, made again for one that draws its plants another way.
-            let plants = v.graphics.plants;
-            if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
-                *scene = None;
+            let shown = match busy {
+                None => Arc::new(draw_3d(m, scene, (id, v), view, &look, None)),
+                Some(busy) => busy.drawn(m, id, view).unwrap_or_else(|| {
+                    let shown = Arc::new(draw_3d(m, scene, (id, v), view, &look, Some(&mut *busy)));
+                    busy.keep(m, id, view, Arc::clone(&shown));
+                    shown
+                }),
+            };
+            if let Some(picture) = &shown.picture {
+                d.push(picture.clone().moved(ox, oy));
             }
-            let mut img = scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1.render_in(&cam, &[], &look);
-            // What its section box cuts, filled.
-            if look.section_box().is_some() {
-                img.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look), &[], &look);
+            for (prim, owner) in shown.lines.prims.iter().zip(&shown.lines.owners) {
+                if let Some(owner) = owner {
+                    drawn.push((d.prims.len(), *owner));
+                }
+                d.push(prim.clone().moved(ox, oy));
             }
-            d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0, full: None });
-            // Its dimensions, over the picture: lines of the sheet's, at paper size.
+            let cam = &shown.cam;
             let mut inner = Drawing::new(view);
-            for mk in crate::dims3d::marks(m, id, &cam, &look, DENSITY) {
+            // Its dimensions, over it: lines of the sheet's, at paper size.
+            for mk in crate::dims3d::marks(m, id, cam, &look, DENSITY) {
                 inner.own(Some(mk.owner));
                 inner.push(Prim::Line { pts: mk.pts, width: mk.width, color: mk.color, dash: None, closed: false });
             }
@@ -2855,7 +3146,7 @@ pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
     d.weights = m.line_weights().at(m.units.default_scale());
     let mut scene = None;
     let mut drawn = Vec::new();
-    view_into(&mut d, m, &work, &mut scene, guid, None, view, (0.0, 0.0), &mut drawn, None)?;
+    view_into(&mut d, m, &work, &mut scene, guid, None, view, (0.0, 0.0), &mut drawn, None, None)?;
     // Alone, its elements own what they draw.
     for (i, owner) in drawn {
         if let Some(o) = d.owners.get_mut(i) {
@@ -2873,43 +3164,138 @@ pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
 }
 
 /// Sheet `id` as the screen shows it, where it is zoomed into: [`draw`], but the edges its sections, elevations and details of them
-/// show past their lines are lines, sharp at every zoom, and not a picture. A view too busy to trace keeps its picture, and
-/// `busy`, kept between the drawings of one sheet, remembers it, so it isn't traced in vain after every edit.
+/// show past their lines, and those of its 3D views in hidden line and wireframe, are lines, sharp at every zoom, and not a
+/// picture. A view too busy to trace keeps its picture. `busy`, kept between the drawings of one sheet, remembers it, so it isn't
+/// traced in vain after every edit, and holds what its 3D views draw, so an edit of the sheet itself makes none of them again.
 pub fn draw_on_screen(m: &Model, id: impl Key, busy: &mut Busy) -> Option<Drawing> {
-    draw_with_projection(m, id, Edges::WhereTheyCan(busy)).ok().flatten().map(|(d, _)| d)
+    let id = m.elements.id(id)?;
+    let on: Vec<Guid> = m
+        .on_sheet(id)
+        .into_iter()
+        .filter_map(|id| if let Some(Element::Viewport(v)) = m.elements.get(id) { Some(v.view) } else { None })
+        .collect();
+    busy.kept.retain(|k| on.contains(&k.view));
+    loop {
+        let (d, _) = draw_with_projection(m, id, Edges::WhereTheyCan(busy)).ok()??;
+        // The busiest view becomes a picture until the rest are few enough; the others are as they were.
+        let Some((view, frame)) = busy.heaviest_past_most() else { return Some(d) };
+        busy.add(view, frame);
+    }
 }
 
-/// The views of a sheet found too busy to trace, each in the frame it was found so in: in another it is tried again.
-#[derive(Clone, Debug, Default)]
-pub struct Busy(Vec<BusyView>);
+/// The most lines the 3D views of one sheet give together, which are drawn again at every step of a pan: past it, a picture is the
+/// lighter of the two.
+const MOST_LINES: usize = 100_000;
+
+/// The views of a sheet found too busy to trace, each in the frame it was found so in: in another it is tried again. With them,
+/// what its 3D views drew last.
+#[derive(Clone)]
+pub struct Busy {
+    views: Vec<BusyView>,
+    kept: Vec<Kept3D>,
+    most: usize,
+}
+
+impl Default for Busy {
+    fn default() -> Busy {
+        Busy { views: Vec::new(), kept: Vec::new(), most: MOST_LINES }
+    }
+}
 
 #[derive(Clone, Debug)]
 struct BusyView {
-    view: crate::ids::Guid,
+    view: Guid,
     frame: View,
     told: bool,
 }
 
+/// What a 3D view drew in its frame, but for its dimensions: its picture, if any, and its lines, of the project as it was then.
+#[derive(Clone)]
+struct Kept3D {
+    view: Guid,
+    frame: View,
+    of: Model,
+    drawn: Arc<Drawn3D>,
+}
+
+/// See [`Kept3D`].
+struct Drawn3D {
+    cam: view3d::Camera,
+    picture: Option<Prim>,
+    lines: Drawing,
+}
+
+/// Whether all that changed from `before` to `after` is what stands on sheets and in 2D views, which no 3D view shows.
+fn same_in_3d(before: &Model, after: &Model) -> bool {
+    let crate::ids::Changed::Ids(changed) = after.changed_since(before) else { return false };
+    let flat = |m: &Model, id: Id| {
+        m.elements.get(id).is_none_or(|e| {
+            matches!(
+                e,
+                Element::Viewport(_)
+                    | Element::Sheet(_)
+                    | Element::Schedule(_)
+                    | Element::Text(_)
+                    | Element::Table(_)
+                    | Element::DetailLine(_)
+                    | Element::FilledRegion(_)
+            )
+        })
+    };
+    changed.iter().all(|id| flat(before, *id) && flat(after, *id))
+}
+
 impl Busy {
-    fn holds(&self, view: crate::ids::Guid, frame: View) -> bool {
-        self.0.iter().any(|b| b.view == view && b.frame == frame)
+    fn holds(&self, view: Guid, frame: View) -> bool {
+        self.views.iter().any(|b| b.view == view && b.frame == frame)
     }
 
-    fn add(&mut self, view: crate::ids::Guid, frame: View) {
-        let told = self.0.iter().any(|b| b.view == view && b.told);
-        self.0.retain(|b| b.view != view);
-        self.0.push(BusyView { view, frame, told });
+    pub(crate) fn add(&mut self, view: Guid, frame: View) {
+        let told = self.views.iter().any(|b| b.view == view && b.told);
+        self.views.retain(|b| b.view != view);
+        self.views.push(BusyView { view, frame, told });
+        self.kept.retain(|k| k.view != view);
+    }
+
+    /// What 3D view `view` of `m` draws in `frame`, if it was drawn there and nothing it shows has changed since.
+    fn drawn(&self, m: &Model, view: Guid, frame: View) -> Option<Arc<Drawn3D>> {
+        self.kept.iter().find(|k| k.view == view && k.frame == frame && same_in_3d(&k.of, m)).map(|k| Arc::clone(&k.drawn))
+    }
+
+    /// One that lets a sheet's 3D views have no more than `most` lines.
+    #[cfg(test)]
+    pub(crate) fn of_most(most: usize) -> Busy {
+        Busy { most, ..Busy::default() }
+    }
+
+    /// Which drawings of 3D views it holds, by where they are.
+    #[cfg(test)]
+    pub(crate) fn kept_3d(&self) -> Vec<usize> {
+        self.kept.iter().map(|k| Arc::as_ptr(&k.drawn) as usize).collect()
+    }
+
+    fn keep(&mut self, m: &Model, view: Guid, frame: View, drawn: Arc<Drawn3D>) {
+        self.kept.retain(|k| k.view != view);
+        self.kept.push(Kept3D { view, frame, of: m.clone(), drawn });
+    }
+
+    /// The 3D view with the most lines, and its frame, where all of them together have more than a sheet's most.
+    fn heaviest_past_most(&self) -> Option<(Guid, View)> {
+        let lines = |k: &Kept3D| k.drawn.lines.prims.len();
+        if self.kept.iter().map(lines).sum::<usize>() <= self.most {
+            return None;
+        }
+        self.kept.iter().max_by_key(|k| lines(k)).map(|k| (k.view, k.frame))
     }
 
     /// The names of its views not asked for before, for a front end to say once that they are shown as pictures.
     pub fn untold(&mut self, m: &Model) -> Vec<String> {
         let new = |b: &mut BusyView| (!std::mem::replace(&mut b.told, true)).then_some(b.view);
-        self.0.iter_mut().filter_map(new).filter_map(|v| m.view_name(v).map(str::to_string)).collect()
+        self.views.iter_mut().filter_map(new).filter_map(|v| m.view_name(v).map(str::to_string)).collect()
     }
 }
 
 /// How a sheet draws the edges that show past the lines of its sections and elevations.
-#[derive(Debug)]
 pub(crate) enum Edges<'a> {
     /// In a picture.
     Pictured,
@@ -2917,6 +3303,79 @@ pub(crate) enum Edges<'a> {
     Traced,
     /// As lines, or in a picture in a view too busy to trace.
     WhereTheyCan(&'a mut Busy),
+}
+
+/// What 3D view `v`, `id` of `m`, draws in its frame `view` but for its dimensions: with `busy`, in lines where it is lines on paper
+/// and not too busy, which `busy` is told; else a picture. One scene for the sheet's 3D views, made again for one that draws its
+/// plants another way.
+fn draw_3d(
+    m: &Model,
+    scene: &mut Option<(crate::graphics::Plants, view3d::Scene)>,
+    (id, v): (Guid, &crate::model::View3D),
+    view: View,
+    look: &Look,
+    busy: Option<&mut Busy>,
+) -> Drawn3D {
+    let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, look);
+    let plants = v.graphics.plants;
+    if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
+        *scene = None;
+    }
+    let scene = &scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1;
+    // What its section box cuts, filled.
+    let boxed = look.section_box().is_some();
+    let caps = if boxed { view3d::CapSource::new(m).caps_in(m, m.elements.id(id), look) } else { view3d::Caps::default() };
+    let picture = |img: view3d::Image| Prim::Image {
+        at: (0.0, 0.0),
+        width: img.width,
+        height: img.height,
+        rgba: img.rgba,
+        ink: false,
+        angle: 0.0,
+        full: None,
+    };
+    if let Some(busy) = busy.filter(|b| view3d::view_lines::lined(look) && !b.holds(id, view)) {
+        match scene.view_lines(&cam, look, &caps, busy.most) {
+            Ok((tones, lines)) => return Drawn3D { cam, picture: tones.map(picture), lines: view_lines(m, view, look, lines) },
+            Err(_) => busy.add(id, view),
+        }
+    }
+    let mut img = scene.render_in(&cam, &[], look);
+    img.capped(&cam, &caps, &[], look);
+    Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view) }
+}
+
+/// `lines` of a 3D view in its frame `view`: the edges in their categories' projection pens, or the weight and pattern `look`
+/// gives them, each in the colour its picture has.
+fn view_lines(m: &Model, view: View, look: &Look, lines: Vec<view3d::view_lines::ViewLine>) -> Drawing {
+    use view3d::view_lines::Weight;
+    let mut d = Drawing::new(view);
+    d.weights = m.line_weights().at(DENSITY / view.scale);
+    let (edges, rest): (Vec<_>, Vec<_>) = lines.into_iter().partition(|l| l.weight == Weight::Pen);
+    let pts = |points: &[P2]| points.iter().map(|p| (p.0 as f32, p.1 as f32)).collect();
+    for l in &edges {
+        d.own(Some(l.owner));
+        d.sub(l.sub);
+        d.stroke(pts(&l.points), render::projection_pen(m, l.owner, l.sub), l.color, None, l.closed);
+    }
+    look.dress(&mut d);
+    // Their colours have the view's say in them already, a halftone's too.
+    if d.prims.len() == edges.len() {
+        for (prim, l) in d.prims.iter_mut().zip(&edges) {
+            if let Prim::Line { color, .. } = prim {
+                *color = l.color;
+            }
+        }
+    }
+    d.weigh(|_| false);
+    d.sub(None);
+    for l in rest {
+        let Weight::Pixels(width) = l.weight else { continue };
+        d.own(Some(l.owner));
+        d.push(Prim::Line { pts: pts(&l.points), width, color: l.color, dash: None, closed: l.closed });
+    }
+    d.own(None);
+    d
 }
 
 /// Whether view `id` shows a picture of what lies past a line, whose edges a sheet may trace: a section, an elevation or a
@@ -2995,11 +3454,14 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
                     _ => return Err(vid),
                 },
             };
+            let busy = if let Edges::WhereTheyCan(busy) = &mut edges { Some(&mut **busy) } else { None };
+            let titled =
+                view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection, busy);
             if matches!(&edges, Edges::WhereTheyCan(busy) if busy.holds(vp.view, view)) {
                 let name = m.view_name(vp.view).unwrap_or_default();
                 d.notes.push(format!("\"{name}\" has too many edges to show as lines here: it is shown as a picture"));
             }
-            view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection)
+            titled
         };
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
         d.rotate_from(start, middle, vp.angle);
@@ -3071,6 +3533,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
         }
         if let Element::Text(n) = e
             && n.view == guid
+            && render::opaque_note(m, e).is_none()
         {
             d.own(Some(nid));
             render::note(&mut d, m, n);
@@ -3096,6 +3559,14 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
             d.own(Some(nid));
             render::detail_line(&mut d, m, l);
             render::cloud_tags(&mut d, m, nid, |_| true);
+        }
+    }
+    for &(nid, e) in &on {
+        if let Some(n) = render::opaque_note(m, e)
+            && n.view == guid
+        {
+            d.own(Some(nid));
+            render::note(&mut d, m, n);
         }
     }
     images(&mut d, true);
@@ -3260,7 +3731,7 @@ mod tests {
         // On screen it keeps its picture, and says so.
         let mut busy = Busy::default();
         let shown = draw_on_screen(&s.model, sheet, &mut busy).unwrap();
-        assert_eq!(busy.0.len(), 1, "remembered");
+        assert_eq!(busy.views.len(), 1, "remembered");
         assert_eq!((busy.untold(&s.model), busy.untold(&s.model)), (vec!["Section 1".to_string()], vec![]), "told once");
         assert!(shown.prims.iter().any(|p| matches!(p, Prim::Image { .. })));
         assert!(shown.notes.iter().any(|n| n.contains("too many edges")), "{:?}", shown.notes);

@@ -328,6 +328,7 @@ mod tests {
             border: true,
             border_offset: 2.0,
             border_pen: bimcraft_core::pen::Pen(6),
+            background: bimcraft_core::dims::Background::Opaque,
             leader_arrowhead: bimcraft_core::spots::Arrowhead::Dot,
             arrowhead_size: 3.0,
             line_spacing: 1.25,

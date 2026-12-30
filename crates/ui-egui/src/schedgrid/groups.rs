@@ -31,16 +31,35 @@ pub(super) fn draw(ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &
         if !area.is_positive() {
             continue;
         }
-        let zone = if band.footer { app.total.background } else { app.heading.background };
+        let zone = match band {
+            b if b.blank || b.within.is_some() => None,
+            b if b.footer => app.total.background,
+            _ => app.heading.background,
+        };
         // On screen the bar's colour is the headings' alone, so groups are found by them; totals are a row in bold under a line.
         let ground = match (view.dressed, band.footer) {
             (true, _) => zone.map_or(Color32::WHITE, ink),
-            (false, true) => pal().surface,
-            (false, false) => pal().bar,
+            (false, _) if band.footer || band.blank || band.within.is_some() => pal().surface,
+            (false, _) => pal().bar,
         };
         ui.painter().rect_filled(area, 0.0, ground);
         let gutter = Rect::from_min_max(pos2(lay.clip.left(), y0), pos2(left, y0 + lay.foot)).intersect(lay.clip.with_min_y(below));
         ui.painter().rect_filled(gutter, 0.0, pal().panel);
+        // A line of the schedule within it: its texts, each in the outer one's column.
+        if let Some(w) = &band.within {
+            let mut said = Vec::new();
+            for &c in &columns {
+                let (Some(column), Some(v)) = (table.columns.get(c), band.cells.get(c).and_then(Value::as_str)) else { continue };
+                let (x0, x1) = lay.across(c);
+                let cell = Rect::from_min_max(pos2(x0, y0), pos2(x1, y0 + lay.foot));
+                write(ui, cell, lay.seen(c, true), v, 13.0 * k, text, column.alignment, w.heading);
+                said.push(v);
+            }
+            ui.painter().hline(area.x_range(), area.bottom() - 0.5, rule);
+            let about = ui.interact(area, ui.scope_id().with(("within", i)), Sense::hover());
+            about.widget_info(|| WidgetInfo::labeled(Role::Label, true, said.join(" ")));
+            continue;
+        }
         let says = groups::said(shown.m, band);
         let inset = STEP * band.level as f32 * k;
         // It stays in sight as the columns scroll; a group's totals stand under their columns, over what they are of.
@@ -165,7 +184,7 @@ pub(super) fn headings(ui: &mut Ui, lay: &Lay, shown: &Shown, view: &mut View, a
 }
 
 /// The fields with `typed` as the heading over the columns `from` to before `to`; none, where it is empty.
-fn written(shown: &Shown, from: usize, to: usize, typed: &str) -> Option<Value> {
+pub(super) fn written(shown: &Shown, from: usize, to: usize, typed: &str) -> Option<Value> {
     let mut fields = shown.fields.to_vec();
     for c in from..to {
         let (i, _) = shown.field(c)?;

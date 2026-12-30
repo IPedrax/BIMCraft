@@ -8,7 +8,16 @@ const MAX_EDGES: usize = 1_000_000;
 pub(super) enum Sample {
     Empty,
     Scan,
-    Surface { plane: u32, triangle: u32, depth: f64 },
+    Surface {
+        plane: u32,
+        triangle: u32,
+        depth: f64,
+    },
+    /// A surface that draws its own outline (a section box's cap), no nearer than `depth`: only what stands in front of it has
+    /// an edge here.
+    Outlined {
+        depth: f64,
+    },
 }
 #[derive(Debug)]
 pub(crate) struct Path<K> {
@@ -33,6 +42,15 @@ pub(super) fn trace<K: Clone + PartialEq>(
     sample: impl Fn(usize) -> Sample,
     style_key: impl Fn(u32) -> K,
 ) -> Result<Vec<Path<K>>, TraceError> {
+    trace_by(size, sample, |triangle, _| style_key(triangle))
+}
+
+/// [`trace`], each edge's key by the triangle in front and how near it and what is behind it are there (none: nothing is).
+pub(super) fn trace_by<K: Clone + PartialEq>(
+    size: (u32, u32),
+    sample: impl Fn(usize) -> Sample,
+    style_key: impl Fn(u32, (f64, Option<f64>)) -> K,
+) -> Result<Vec<Path<K>>, TraceError> {
     let (width, height) = size;
     if width == 0 || height == 0 {
         return Ok(Vec::new());
@@ -54,26 +72,35 @@ pub(super) fn trace<K: Clone + PartialEq>(
                 if current_plane == neighbor_plane || matches!(current, Sample::Scan) || matches!(neighbor, Sample::Scan) {
                     continue;
                 }
-                if edges.len() == MAX_EDGES {
-                    return Err(TraceError);
-                }
-                let between = match (current, neighbor) {
+                let (between, depths) = match (current, neighbor) {
                     (
                         Sample::Surface { triangle, depth, plane },
                         Sample::Surface { triangle: other_triangle, depth: other_depth, plane: other_plane },
                     ) => {
                         // NaN is farther than any numeric depth. Equal depths use the lower plane ID.
                         match depth.partial_cmp(&other_depth).unwrap_or_else(|| other_depth.is_nan().cmp(&depth.is_nan())) {
-                            Ordering::Greater => (triangle, Some(other_triangle)),
-                            Ordering::Equal if plane < other_plane => (triangle, Some(other_triangle)),
-                            _ => (other_triangle, Some(triangle)),
+                            Ordering::Greater => ((triangle, Some(other_triangle)), (depth, Some(other_depth))),
+                            Ordering::Equal if plane < other_plane => ((triangle, Some(other_triangle)), (depth, Some(other_depth))),
+                            _ => ((other_triangle, Some(triangle)), (other_depth, Some(depth))),
                         }
                     }
-                    (Sample::Surface { triangle, .. }, _) | (_, Sample::Surface { triangle, .. }) => (triangle, None),
+                    (Sample::Surface { triangle, depth, .. }, Sample::Outlined { depth: behind })
+                    | (Sample::Outlined { depth: behind }, Sample::Surface { triangle, depth, .. }) => {
+                        if depth.is_nan() || depth <= behind {
+                            continue;
+                        }
+                        ((triangle, None), (depth, Some(behind)))
+                    }
+                    (Sample::Surface { triangle, depth, .. }, _) | (_, Sample::Surface { triangle, depth, .. }) => {
+                        ((triangle, None), (depth, None))
+                    }
                     _ => continue,
                 };
+                if edges.len() == MAX_EDGES {
+                    return Err(TraceError);
+                }
                 let planes = (current_plane.min(neighbor_plane), current_plane.max(neighbor_plane));
-                edges.push(Edge { ends, planes, between, key: style_key(between.0) });
+                edges.push(Edge { ends, planes, between, key: style_key(between.0, depths) });
             }
         }
     }
