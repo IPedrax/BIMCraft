@@ -161,7 +161,7 @@ impl BimApp {
                 self.unframe_selection();
             }
             let tip = msg!(
-                "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
+                "Framing System: draw a new system's contour, and Finish lays beams of its type's beam type across it; or change the selected one"
             );
             if big_button(ui, Icon::FramingSystem, "Framing System", self.framing_system_open(), tip).clicked() {
                 // A system that is selected is changed; without one, a new one is drawn.

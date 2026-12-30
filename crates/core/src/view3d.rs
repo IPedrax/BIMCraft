@@ -874,7 +874,10 @@ fn system_box(m: &Model, sys: &crate::model::FramingSystem) -> Option<([f64; 3],
             hi[i] = hi[i].max(p[i]);
         }
     }
-    if let Some((bottom, top)) = z {
+    // Its level says how high it lies, whatever gives its contour.
+    if let Some((bottom, top)) = crate::framing::beams::heights(m, sys) {
+        (lo[2], hi[2]) = (bottom, top);
+    } else if let Some((bottom, top)) = z {
         lo[2] = lo[2].min(bottom);
         hi[2] = hi[2].max(top);
     }

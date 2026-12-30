@@ -1791,8 +1791,10 @@ fn system_outline(m: &Model, sys: &crate::model::FramingSystem, index: Option<&w
     }
     let mut pts = Vec::new();
     for g in &sys.members {
-        if let Some(Element::FramingMember(mb)) = m.elements.get(*g) {
-            pts.extend(mb.corners().iter().map(|p| P2(p[0], p[1])));
+        match m.elements.get(*g) {
+            Some(Element::FramingMember(mb)) => pts.extend(mb.corners().iter().map(|p| P2(p[0], p[1]))),
+            Some(Element::Beam(r)) => pts.extend([r.start, r.end]),
+            _ => {}
         }
     }
     if pts.len() >= 3 {
@@ -8870,8 +8872,9 @@ fn plan_raw_with_shapes(
                     }
                 }
             }
-            // A framing system has no body of its own: its dashed contour says where it is, even when it is empty.
-            Element::FramingSystem(sys) => {
+            // A framing system has no body of its own: its dashed contour says where it is, even when it is empty, on the plans
+            // of the level it lies at, where it has one.
+            Element::FramingSystem(sys) if m.level_of(e).is_none_or(|l| l == level) => {
                 let (ring, closed) = system_outline(m, sys, index);
                 if ring.len() >= 2 {
                     d.dashed(&ring, Pen::MEDIUM, INK, closed);

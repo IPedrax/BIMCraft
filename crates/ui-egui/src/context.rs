@@ -69,6 +69,9 @@ pub(crate) enum Action {
     EditSlopes,
     /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
     SelectRoom,
+    /// The framing systems the beams and the framing members selected are in, selected instead: a system has nothing of its own
+    /// to click but its members.
+    SelectFramingSystem,
     /// Tags' leaders bent, straight again.
     StraightenLeader,
     /// Tags' leaders ended elsewhere, on what they name again.
@@ -164,6 +167,7 @@ impl Action {
             Action::ChangeKeynote => msg!("Change Keynote…"),
             Action::EditSlopes => msg!("Edit Slopes"),
             Action::SelectRoom => msg!("Select Room"),
+            Action::SelectFramingSystem => msg!("Select Framing System"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
@@ -423,6 +427,9 @@ impl BimApp {
                 if !self.tagged_rooms(&self.selection).is_empty() {
                     edits.push(Item::new(Action::SelectRoom, true));
                 }
+                if self.selection.iter().any(|id| bimcraft_core::framing::beams::system_of(m, *id).is_some()) {
+                    edits.insert(0, Item::new(Action::SelectFramingSystem, true));
+                }
                 for (action, field) in [(Action::StraightenLeader, "leader_bend"), (Action::ReattachLeader, "leader_end")] {
                     if !self.led_tags(field).is_empty() {
                         edits.push(Item::new(action, true));
@@ -606,6 +613,14 @@ impl BimApp {
             }
             Action::EditSlopes => self.edit_ceiling_slopes(),
             Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
+            Action::SelectFramingSystem => {
+                let m = &self.session.model;
+                let of = self.selection.iter().filter_map(|id| bimcraft_core::framing::beams::system_of(m, *id));
+                let systems: std::collections::BTreeSet<_> = of.collect();
+                if !systems.is_empty() {
+                    self.selection = systems.into_iter().collect();
+                }
+            }
             Action::StraightenLeader | Action::ReattachLeader => {
                 let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
                 self.run("modify", json!({"ids": self.led_tags(field), field: null}));

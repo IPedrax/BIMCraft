@@ -30,13 +30,13 @@ use crate::memory;
 use crate::model::{
     Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingComposition, CeilingType, Column, ColumnType, Component,
     DEFAULT_HEIGHT, DetailView, DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor,
-    FloorComposition, FloorType, FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
-    LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberComposition, MemberSection,
-    MemberSide, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
-    Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp,
-    Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet,
-    Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport, Wall, WallArea,
-    WallComposition, WallType, heading,
+    FloorComposition, FloorType, FramingMember, FramingRule, FramingSystem, FramingSystemType, Grid, Guid, HostRef, Hosted, Id, Key,
+    Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberComposition,
+    MemberSection, MemberSide, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern,
+    PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, RailRole, Railing, RailingMiddle,
+    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
+    SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport,
+    Wall, WallArea, WallComposition, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -4071,11 +4071,15 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout|framingsystem, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
-         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
-         changes it everywhere it's used. \
+         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | beam_type?, \
+         framing_type?, start?, spacing?, end?, layout?, direction?} creates the type, or changes it everywhere it's used. \
+         A Framing System type (`framingsystem`) has a `beam_type` (one of the project's beam types, or of the steel catalogue), which \
+         its systems lay `start` mm in from one edge, `end` mm in from the other (axes; null, just inside) and every `spacing` mm \
+         between them (1200), measured from their `layout` (start | end | centre), along `direction` (x | y | degrees from east), its \
+         systems laid again as it changes; or a `framing_type`, a Framing Rule its systems follow. Giving one takes the other away. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
          has, and so its paper: changing it swaps the title block on each. \
          A fascia type (Revit's) has `profile` (a profile family) and `profile_type` (its type), and `material?`; a gutter \
@@ -4107,7 +4111,8 @@ pub static ALL: &[Command] = &[
          the centre line of a beam or wall they're cut over; more, each runs that far past it, at most halfway to the next, \
          and every other piece lies a thickness over, side by side), `bridging` (0: none; else the longest a joist runs between rows of solid blocking, 300 \
          or more), `trimmers` (2, 1 to 3: plies of trimmer each side of an opening and of header across each end) and \
-         `under_partitions` (true: a pair of joists under each wall standing on the floor along its joists); for a roof (its \
+         `under_partitions` (true: a pair of joists under each wall standing on the floor along its joists), and, in a framing system, \
+         `direction` (x | y | degrees from east); for a roof (its \
          rafters `spacing` apart up each slope, `thickness` thick and as deep square to the slope as its type's structure \
          layer), `rim` (a sub-fascia along each eave), `lap` (where a rafter longer than the longest `stock` is spliced over \
          walls or beams, into the fewest pieces that stock holds and of those the split whose longest piece is shortest), \
@@ -6448,21 +6453,32 @@ pub static ALL: &[Command] = &[
         "framing_system",
         ui_msg!("Framing System"),
         &[],
-        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, type?, kind: wall|joists|rafters|manual, rule?, generate?, members?} a \
-         framing system, made or changed: the owner of a set of framing members (`framing_members`). `kind` says what it frames: a `wall` \
+        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, level?, offset?, type?, kind: wall|joists|rafters|manual, rule?, \
+         generate?, members?} a framing system, made or changed: it lays beams of one of the project's beam types across its contour, or \
+         owns a set of framing members (`framing_members`). Its `type` (see `type`, category framingsystem) says which: a `beam_type`, or a \
+         Framing Rule (`framing_type`: studs, plates, headers). `kind` says what it frames: a `wall` \
          system's `host` is a wall, a `joists` system's a floor, a `rafters` system's a roof (or a `path` between two points for joists \
          and rafters); a `manual` system has none. `host` and `path` are never both given. `at` is a manual system's plan point, \
          `envelope` its editable 3D box after its grips are dragged and `outline` its arbitrary plan contour; without either its \
          contour follows its host, path or members. `holes` are holes in an `outline` (simple rings inside it), with no members laid \
-         in them. `rule` is what the framing is made to (`framing_type`, `spacing`, `thickness`, \
+         in them. `level` is the level its members lie at, the tops of them `offset` mm over it (a beam system's lowest level unless \
+         given; on a floor, under it). A system of beams is `manual`, or `joists` on a floor (`kind` may be left out): its beams are \
+         elements like any other beam (`beam`), its `members`, laid at once. Make an opening in them by deleting, moving or shortening \
+         beams: a host's openings cut none. They stay so while the system moves or takes another level or beam type; another spacing, \
+         start, end, layout, direction or contour, or `generate: true`, lays them all again, a beam keeping its id while there is a \
+         place for it. In its `rule`, `beam_type` (one of the project's, or of the steel catalogue), `start` and `end` (how far in from \
+         its edges the axes of the first and the last lie), `spacing`, `layout` (start | end | centre: where the spacing is measured \
+         from) and `direction` (x | y | degrees from east) are its own over its type's. For the others `rule` is what the framing is \
+         made to (`framing_type`, `spacing`, `thickness`, \
          `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
          out into members: a framed host's computed studs, joists or rafters where it has one, else a grid across its contour at \
-         `spacing` along `direction` (`x` unless `y`), which makes `manual` systems real too; its old `auto/` members that the rule no \
+         `spacing` along `direction` (`x` unless given), which makes `manual` systems real too; its old `auto/` members that the rule no \
          longer lays are removed and hand-placed ones stay. `members` lists members already made. Returns the system's `id`, `guid`, \
-         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `rule`, `members` and, with `generate`, `generated` \
-         (`created`, `updated`, `removed`, `warnings`)",
+         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `level`, `offset`, `rule`, `members` and, where it laid \
+         any, `generated` (`created`, `updated`, `removed`, `warnings`)",
         framing_system,
-    ),
+    )
+    .see_also(&["type", "beam", "framing_members", "edit_boundary"]),
     edit(
         "framing_members",
         ui_msg!("Framing Members"),
@@ -7586,7 +7602,7 @@ pub static ALL: &[Command] = &[
          holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
          (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
          `column` lists the columns made of a family too, whose own `category` reads `component`, as they are placed; \
-         `framingsystem` lists their systems (kind, host or path, rule and members). `bounds` keeps elements whose 3D bounds \
+         `framingsystem` lists their systems (kind, host or path, level, rule, `beams` they lay and members). `bounds` keeps elements whose 3D bounds \
          intersect the box in internal mm and reports those without bounds before paging",
         elements,
     ),
@@ -8583,6 +8599,12 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     // Its family's OmniClass number and title, where it has one.
     if let Some(o) = m.family_of(e).and_then(|f| f.omniclass.as_ref()) {
         extra.insert("omniclass".into(), json!(o));
+    }
+    // The framing system that laid a beam.
+    if let Element::Beam(_) = e
+        && let Some(system) = crate::framing::beams::system_of(m, id)
+    {
+        extra.insert("framing_system".into(), json!(system));
     }
     if m.is_pinned(id) {
         extra.insert("pinned".into(), json!(true));
@@ -9645,9 +9667,21 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("type".into(), json!(sys.type_name));
             extra.insert("name".into(), json!(sys.name));
             extra.insert("host".into(), json!(sys.host));
+            extra.insert("level".into(), json!(sys.level));
+            extra.insert("offset".into(), json!(sys.offset));
             extra.insert("path".into(), json!(sys.path));
             extra.insert("at".into(), json!(sys.at));
             extra.insert("rule".into(), json!(sys.rule));
+            // The beams it lays, its own settings over its type's.
+            if let Some(set) = crate::framing::beams::settings(m, sys) {
+                extra.insert(
+                    "beams".into(),
+                    json!({
+                        "beam_type": set.beam_type, "start": set.start, "spacing": set.spacing, "end": set.end, "layout": set.layout,
+                        "direction": crate::framing::beams::direction_name(set.direction),
+                    }),
+                );
+            }
             extra.insert("members".into(), json!(sys.members));
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
@@ -27404,14 +27438,20 @@ fn framing_system_of(c: &str, m: &Model, p: &Value, key: &str) -> Result<Option<
     }
 }
 
-/// A framing system's members, in id order, as the system's `members` says.
+/// A framing system's members: its framing members, in id order, as their own `system` says, then the beams it laid, in the
+/// order it holds them.
 fn framing_system_members(m: &Model, system: Guid) -> Vec<Id> {
+    let beams = match m.elements.get(system) {
+        Some(Element::FramingSystem(sys)) => crate::framing::beams::beams(m, sys),
+        _ => Vec::new(),
+    };
     m.elements
         .iter()
         .filter_map(|(id, e)| match e {
             Element::FramingMember(mb) if mb.system == Some(system) => Some(*id),
             _ => None,
         })
+        .chain(beams)
         .collect()
 }
 
@@ -27516,6 +27556,9 @@ fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option
 fn framing_system(s: &mut Session, p: &Value) -> R {
     let c = "framing_system";
     let generate = flag(c, p, "generate")?;
+    if let Some(beam) = p.get("rule").and_then(|r| r.get("beam_type")).filter(|v| !v.is_null()) {
+        from_catalogue(s, &json!({"type": beam}), "beam");
+    }
     let m = &s.model;
     let given_name = string(c, p, "name")?;
     let id = match framing_system_of(c, m, p, "id")? {
@@ -27541,22 +27584,26 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
                 envelope: None,
                 outline: None,
                 holes: Vec::new(),
+                level: None,
+                offset: 0.0,
                 kind: SystemKind::Manual,
                 rule: FramingRule::default(),
                 members: Vec::new(),
             },
         ),
     };
+    // What it had laid, which it goes on from.
+    let laid = crate::framing::beams::laid(m, &sys).and_then(Result::ok);
     if let Some(type_name) = string(c, p, "type")? {
         let Some(t) = m.types.framing_system.get(&type_name) else {
             let there: Vec<&str> = m.types.framing_system.keys().map(String::as_str).collect();
             return Err(bad(c, format!("there's no Framing System type `{type_name}` (there are: {})", there.join(", "))));
         };
-        if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
-            return Err(bad(c, format!("the Framing System type `{type_name}` has no Framing Rule; edit it and choose one first")));
+        if !t.complete() {
+            return Err(bad(c, incomplete(&type_name)));
         }
         sys.type_name = type_name;
-        // Its kind is the instance's own: a type carries no settings beside its Framing Rule.
+        // Its kind is the instance's own: a type carries no settings beside its beam type's or its Framing Rule.
         sys.rule = t.rule(m);
     }
     if let Some(name) = given_name {
@@ -27574,7 +27621,12 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
             bad(c, format!("`kind` is one of {}, got `{kind}`", names.join(", ")))
         })?;
     } else if id.is_none() {
-        return Err(bad(c, "`kind` is required when a system is made: wall, joists, rafters or manual"));
+        // Beams are laid across a contour, or on the floor that hosts them.
+        let lays = m.types.framing_system.get(&sys.type_name).is_some_and(FramingSystemType::lays_beams);
+        if !lays {
+            return Err(bad(c, "`kind` is required when a system is made: wall, joists, rafters or manual"));
+        }
+        sys.kind = if p.get("host").is_some_and(|h| !h.is_null()) { SystemKind::Joists } else { SystemKind::Manual };
     }
     if let Some(v) = p.get("host") {
         if v.is_null() {
@@ -27588,6 +27640,12 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     }
     if p.get("at").is_some() {
         sys.at = point_opt(c, p, "at")?.map(|q| [q.0, q.1]);
+    }
+    if let Some(v) = p.get("level") {
+        sys.level = if v.is_null() { None } else { Some(level_param(c, m, p, "level")?) };
+    }
+    if let Some(offset) = num(c, p, "offset")? {
+        sys.offset = offset;
     }
     if let Some(v) = p.get("envelope").filter(|v| !v.is_null()) {
         sys.envelope = Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`envelope`: {e}")))?);
@@ -27610,6 +27668,10 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("rule").filter(|v| !v.is_null()) {
         sys.rule = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`rule`: {e}")))?;
+    }
+    let lays = crate::framing::beams::settings(m, &sys).is_some();
+    if lays && p.get("members").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "a system of beams lays its own: it takes no `members`; change its `rule`, its type or its contour"));
     }
     // Listed members are joined to it; those not listed are let go, as the recomputed list below says.
     let listed: Option<Vec<Id>> = match p.get("members").filter(|v| !v.is_null()) {
@@ -27681,7 +27743,15 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     // Its rule and contour made into real members: the ones it had that the rule no longer makes go. A contour change made
     // by its grips or its sketch moves them too, without a `generate`: they follow the outline that was just drawn.
     let contour = p.get("envelope").is_some_and(|v| !v.is_null()) || p.get("outline").is_some() || p.get("holes").is_some();
-    let generated = regenerate_auto(s, id, generate || contour);
+    // A system of beams always has the beams it says: laid afresh with `generate`, or where it lays others than it did, else those
+    // changed by hand left as they are. One that took a Framing Rule instead has members made to it, in the place of its beams.
+    let generated = if lays || laid.is_some() {
+        let beams = if generate { crate::framing::beams::lay(s, id) } else { crate::framing::beams::follow(s, id, laid.as_ref(), None) };
+        let beams = beams.map_err(|e| bad(c, e))?;
+        if lays { Some(beams) } else { regenerate_auto(s, id, true) }
+    } else {
+        regenerate_auto(s, id, generate || contour)
+    };
     let m = &s.model;
     let sys = match m.elements.get(id) {
         Some(Element::FramingSystem(sys)) => sys,
@@ -27689,12 +27759,18 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     };
     let mut out = json!({
         "id": id, "guid": m.guid(id), "name": sys.name, "type": sys.type_name, "kind": sys.kind.name(), "host": sys.host,
-        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "rule": sys.rule, "members": sys.members
+        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "level": sys.level,
+        "offset": sys.offset, "rule": sys.rule, "members": sys.members
     });
     if let Some(generated) = generated {
         out["generated"] = generated;
     }
     Ok(out)
+}
+
+/// Why a Framing System type that names neither a beam type nor a Framing Rule can't be given to a system.
+fn incomplete(type_name: &str) -> String {
+    format!("the Framing System type `{type_name}` has no beam type and no Framing Rule; edit it and choose one first")
 }
 
 /// A system's own (`auto/…`) members remade from its current contour and rule: `Some` with what was made, kept and removed,
@@ -27748,86 +27824,48 @@ fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMem
             Err(e) => warnings.push(e),
         }
     }
-    let Some((poly, holes)) = auto_contour(m, sys) else {
+    let Some((poly, holes)) = crate::framing::beams::contour(m, sys) else {
         warnings.push("it has no contour: drag its grips, edit its boundary, or give it a host".to_string());
         return (out, warnings);
     };
-    if poly.len() < 3 {
-        warnings.push("its contour has fewer than three points".to_string());
-        return (out, warnings);
-    }
     let (width, depth, plies, plies_axis, material, density, spacing) = auto_section(m, sys, role);
-    if !(spacing.is_finite() && spacing > 0.0) {
-        warnings.push("its spacing is not a length above zero".to_string());
-        return (out, warnings);
-    }
-    let z_top = auto_z_top(sys, depth);
-    let along_x = sys.rule.direction.as_deref() != Some("y");
-    let (lo, hi) = poly.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
-        let v = if along_x { p.1 } else { p.0 };
-        (lo.min(v), hi.max(v))
-    });
-    if !(lo.is_finite() && hi.is_finite()) {
-        warnings.push("its contour has no finite extent".to_string());
-        return (out, warnings);
-    }
-    // At least the first and last members, wherever the contour is and however its spacing falls: they sit half a member
-    // inside its edges, and the grid between them is every `spacing`. A contour narrower than one member gets one in its middle.
-    let inset = (width / 2.0).min((hi - lo) / 2.0);
+    let z = auto_z_top(m, sys, depth) - depth / 2.0;
+    let direction = crate::framing::beams::bearing(sys.rule.direction.as_deref()).unwrap_or(0.0);
     // The rule's Offset sets the first and last members back from the contour's edges, over the half a section they keep.
-    let set_back = sys.rule.offset.unwrap_or(0.0).max(0.0);
-    let middle = (lo + hi) / 2.0;
-    let (first_station, last_station) = ((lo + inset + set_back).min(middle), (hi - inset - set_back).max(middle));
-    let mut stations = vec![first_station];
-    if last_station - first_station > 0.01 {
-        let between = ((last_station - first_station) / spacing).floor().max(0.0) as usize;
-        for k in 1..=between {
-            let station = first_station + k as f64 * spacing;
-            if station < last_station - 0.01 {
-                stations.push(station);
-            }
+    let inset = Some(width / 2.0 + sys.rule.offset.unwrap_or(0.0).max(0.0));
+    // Its Framing Rule says where the spacing is measured from, as it does in a wall, a floor or a roof.
+    let layout = sys.rule.framing_type.as_deref().and_then(|n| m.types.framing.get(n)).map(|t| t.layout).unwrap_or_default();
+    let grid = crate::framing::beams::Grid { width, spacing, layout, direction, start: inset, end: inset };
+    let lines = match crate::framing::beams::lines(&poly, &holes, &grid) {
+        Ok(lines) => lines,
+        Err(e) => {
+            warnings.push(e);
+            return (out, warnings);
         }
-        stations.push(last_station);
-    }
-    stations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let mut count = 0usize;
-    for station in stations {
-        for (seg, (a, b)) in auto_spans(&poly, &holes, along_x, station).into_iter().enumerate() {
-            if b - a < 1.0 {
-                continue;
-            }
-            let key = format!("auto/{}/{station:.1}/{seg}", if along_x { "x" } else { "y" });
-            let (start, end) = if along_x {
-                ([a, station, z_top - depth / 2.0], [b, station, z_top - depth / 2.0])
-            } else {
-                ([station, a, z_top - depth / 2.0], [station, b, z_top - depth / 2.0])
-            };
-            let Some((width_axis, depth_axis)) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]).ok() else {
-                continue;
-            };
-            out.push(FramingMember {
-                key,
-                role,
-                host: sys.host,
-                system: Some(system),
-                start,
-                end,
-                width,
-                depth,
-                plies,
-                plies_axis,
-                width_axis,
-                depth_axis,
-                material: material.clone(),
-                density,
-                params: BTreeMap::new(),
-            });
-            count += 1;
-            if count >= 5000 {
-                warnings.push("its contour needs more than 5000 members: use a wider spacing".to_string());
-                return (out, warnings);
-            }
-        }
+    };
+    let way = crate::framing::beams::direction_name(direction);
+    for line in lines {
+        let (start, end) = ([line.start.0, line.start.1, z], [line.end.0, line.end.1, z]);
+        let Ok((width_axis, depth_axis)) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]) else {
+            continue;
+        };
+        out.push(FramingMember {
+            key: format!("auto/{way}/{:.1}/{}", line.station, line.piece),
+            role,
+            host: sys.host,
+            system: Some(system),
+            start,
+            end,
+            width,
+            depth,
+            plies,
+            plies_axis,
+            width_axis,
+            depth_axis,
+            material: material.clone(),
+            density,
+            params: BTreeMap::new(),
+        });
     }
     if out.is_empty() {
         warnings.push("its contour left no room for a member".to_string());
@@ -27916,27 +27954,6 @@ fn f_section<'a>(m: &'a Model, sys: &FramingSystem, role: crate::framing::Role) 
     m.types.framing.get(sys.rule.framing_type.as_deref()?)?.sections.get(role.name())
 }
 
-/// A system's contour in plan: its `outline`, else its `envelope`, else its host's outline, with the holes no member is laid in.
-fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
-    // The box its grips gave it wins, as it does in a plan; Edit Boundary clears it, leaving `outline`.
-    if let Some([lo, hi]) = sys.envelope {
-        return Some((vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])], Vec::new()));
-    }
-    if let Some(outline) = &sys.outline
-        && outline.len() >= 3
-    {
-        return Some((outline.clone(), sys.holes.clone()));
-    }
-    let host = sys.host.and_then(|g| m.elements.id(g))?;
-    match m.elements.get(host) {
-        Some(Element::Wall(_)) => Some((walls::outline_in(m, host, None), Vec::new())),
-        Some(Element::Floor(f)) => Some((f.boundary.clone(), f.openings.clone())),
-        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(r.holes()).cloned().collect())),
-        Some(Element::Ceiling(c)) => Some((c.boundary.clone(), c.openings.clone())),
-        _ => None,
-    }
-}
-
 /// The width, depth, plies, the way they lie, material, density and spacing a system's rule and type give its members.
 fn auto_section(m: &Model, sys: &FramingSystem, role: crate::framing::Role) -> (f64, f64, u32, PliesAxis, String, Option<f64>, f64) {
     // The Framing Rule is the source of the sizes; a rule's own fields only fill in where a system names no rule.
@@ -27971,57 +27988,14 @@ fn auto_section(m: &Model, sys: &FramingSystem, role: crate::framing::Role) -> (
     (width.unwrap_or(38.0), depth.unwrap_or(89.0), plies, plies_axis, material, density, spacing)
 }
 
-/// The top of a system's plane: its `envelope`'s top, else its members sit on the level (bottom at 0).
-fn auto_z_top(sys: &FramingSystem, depth: f64) -> f64 {
-    match sys.envelope {
-        Some([_, hi]) if hi[2] > 0.0 => hi[2],
+/// The top of a system's plane: over its level where it has one, else its `envelope`'s top, else its members' undersides are
+/// at 0.
+fn auto_z_top(m: &Model, sys: &FramingSystem, depth: f64) -> f64 {
+    match (sys.level, sys.envelope) {
+        (Some(level), _) => m.elevation(level) + sys.offset,
+        (None, Some([_, hi])) if hi[2] > 0.0 => hi[2],
         _ => depth,
     }
-}
-
-/// The stretches of `poly` a line crosses, less those inside any of `holes`: `(from, to)` in the line's own coordinate,
-/// paired across the polygon so a concave contour leaves its gaps, and split where a hole cuts them.
-fn auto_spans(poly: &[P2], holes: &[Vec<P2>], along_x: bool, c: f64) -> Vec<(f64, f64)> {
-    let coord = |p: &P2| if along_x { p.1 } else { p.0 };
-    let run = |p: &P2| if along_x { p.0 } else { p.1 };
-    let crossings = |ring: &[P2]| {
-        let mut hits: Vec<f64> = Vec::new();
-        for i in 0..ring.len() {
-            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
-            let (a, b) = (coord(&p), coord(&q));
-            if (a <= c) == (b <= c) || (a - b).abs() < 1e-9 {
-                continue;
-            }
-            let t = (c - a) / (b - a);
-            hits.push(run(&p) + t * (run(&q) - run(&p)));
-        }
-        hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
-    };
-    let mut spans = crossings(poly);
-    for hole in holes {
-        for (a, b) in crossings(hole) {
-            spans = spans
-                .into_iter()
-                .flat_map(|(s, e)| {
-                    if b <= s || a >= e {
-                        vec![(s, e)]
-                    } else {
-                        let mut left = Vec::with_capacity(2);
-                        if s < a {
-                            left.push((s, a.min(e)));
-                        }
-                        if b < e {
-                            left.push((b.max(s), e));
-                        }
-                        left
-                    }
-                })
-                .filter(|(s, e)| e - s > 1e-9)
-                .collect();
-        }
-    }
-    spans
 }
 
 /// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer
@@ -35709,6 +35683,13 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
     let need = |what: &str| bad(c, format!("a new {cat} type needs `{what}`"));
+    if cat == "framingsystem"
+        && let Some(beam) = p.get("beam_type").filter(|v| !v.is_null())
+    {
+        from_catalogue(s, &json!({"type": beam}), "beam");
+    }
+    // The framing systems that took a Framing Rule in place of their beams: their members are made to it below.
+    let mut ruled: Vec<Id> = Vec::new();
     let m = s.model_mut();
     let t = match cat.as_str() {
         "wall" => {
@@ -35755,6 +35736,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         "framingsystem" => {
             let old = m.types.framing_system.get(&name).cloned();
+            let laid = old.as_ref().is_some_and(FramingSystemType::lays_beams);
             let mut t = old.unwrap_or_default();
             if let Some(kind) = string(c, p, "kind")? {
                 t.kind = SystemKind::parse(&kind).ok_or_else(|| {
@@ -35775,22 +35757,70 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             if let Some(v) = num(c, p, "density")? {
                 t.density = Some(v);
             }
-            for (key, slot) in [("material", &mut t.material), ("direction", &mut t.direction), ("framing_type", &mut t.framing_type)] {
+            // It lays beams of a type, or follows a Framing Rule: given one, it has the other no more.
+            match (string(c, p, "beam_type")?, string(c, p, "framing_type")?) {
+                (Some(_), Some(_)) => {
+                    return Err(bad(c, "give `beam_type` (it lays beams) or `framing_type` (it follows a Framing Rule), not both"));
+                }
+                (Some(beam), None) => {
+                    t = FramingSystemType {
+                        kind: t.kind,
+                        beam_type: Some(beam),
+                        spacing: t.spacing,
+                        direction: t.direction,
+                        layout: t.layout,
+                        start: t.start,
+                        end: t.end,
+                        ..Default::default()
+                    };
+                }
+                (None, Some(rule)) => (t.framing_type, t.beam_type, t.start, t.end) = (Some(rule), None, None, None),
+                (None, None) => {}
+            }
+            // Null puts them just inside the edges again.
+            for (key, slot) in [("start", &mut t.start), ("end", &mut t.end)] {
+                if p.get(key).is_some() {
+                    *slot = num(c, p, key)?;
+                }
+            }
+            for (key, slot) in [("material", &mut t.material), ("direction", &mut t.direction)] {
                 if let Some(v) = string(c, p, key)? {
                     *slot = Some(v);
                 }
             }
+            if let Some(v) = p.get("layout").filter(|v| !v.is_null()) {
+                t.layout = Some(serde_json::from_value(v.clone()).map_err(|_| bad(c, "`layout` is start, end or centre"))?);
+            }
             if let Some(v) = p.get("sections").filter(|v| !v.is_null()) {
                 t.sections = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`sections`: {e}")))?;
             }
-            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+            if !t.complete() {
                 return Err(bad(
                     c,
-                    "a Framing System type needs a Framing Rule (`framing_type`); make one with \
-                     `type {category: \"framing\", name: ...}` or in Project Browser > Families > Framing Rules",
+                    "a Framing System type needs a beam type (`beam_type`, one of the project's), or a Framing Rule (`framing_type`) for \
+                     studs, plates and headers; make a rule with `type {category: \"framing\", name: ...}` or in Project Browser > \
+                     Families > Framing Rules",
                 ));
             }
             m.types.framing_system.insert(name.clone(), t.clone());
+            // Its systems go over with it. Beams are laid as every command's are (`framing::beams::keep`).
+            if laid != t.lays_beams() {
+                let rule = t.rule(m);
+                let of: Vec<Id> = m
+                    .elements
+                    .iter()
+                    .filter(|(_, e)| matches!(e, Element::FramingSystem(sys) if sys.type_name == name))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in of {
+                    if let Some(Element::FramingSystem(sys)) = m.elements.get_mut(id) {
+                        sys.rule = rule.clone();
+                    }
+                    if laid {
+                        ruled.push(id);
+                    }
+                }
+            }
             json!(t)
         }
         // A floor's, and a hardscape's, kept with the floors': no two of them share a name.
@@ -36547,11 +36577,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion, fascia, gutter, downspout or framing"
+                     curtain panel, mullion, corner mullion, fascia, gutter, downspout, framing or framingsystem"
                 ),
             ));
         }
     };
+    for id in ruled {
+        regenerate_auto(s, id, true);
+    }
     Ok(json!({"category": cat, "name": name, "type": t}))
 }
 
@@ -37616,11 +37649,8 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             && !new.type_name.is_empty()
             && let Some(t) = m.types.framing_system.get(&new.type_name)
         {
-            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
-                return Err(bad(
-                    c,
-                    format!("the Framing System type `{}` has no Framing Rule; edit it and choose one first", new.type_name),
-                ));
+            if !t.complete() {
+                return Err(bad(c, incomplete(&new.type_name)));
             }
             new.rule = t.rule(m);
             let system = m.guid(id);
@@ -37639,6 +37669,13 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 mb.density = section.density;
                 section_updates.push((*mid, Element::FramingMember(mb)));
             }
+            regenerate.push(id);
+        }
+        // Its members lie at the level it was put on.
+        if let (Element::FramingSystem(old), Element::FramingSystem(new)) = (e, &e2)
+            && (old.level, old.offset) != (new.level, new.offset)
+            && !regenerate.contains(&id)
+        {
             regenerate.push(id);
         }
         if let (Element::Roof(old), Element::Roof(next)) = (e, &mut e2)
@@ -38015,21 +38052,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         }
     }
     for id in regenerate {
-        // A system that already had generated members follows its new type; one that had none waits for `generate`.
+        // A system that already had generated members, or beams, follows its new type; one that had none waits for `generate`.
+        // One that lays beams now has them laid as every command's are (`framing::beams::keep`).
         let m = &*s.model;
-        let generated = m
-            .elements
-            .iter()
-            .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(m.guid(id)) && mb.key.starts_with("auto/")));
-        if !generated {
-            continue;
-        }
-        let guid = m.guid(id);
-        let specs = match m.elements.get(id) {
-            Some(Element::FramingSystem(sys)) => auto_members(m, sys, guid).0,
+        let had = match m.elements.get(id) {
+            Some(Element::FramingSystem(sys)) if crate::framing::beams::settings(m, sys).is_none() => {
+                !crate::framing::beams::beams(m, sys).is_empty()
+            }
             _ => continue,
         };
-        apply_auto_members(s.model_mut(), id, specs);
+        regenerate_auto(s, id, had);
     }
     match (p.get("ids"), ids.as_slice()) {
         (None, [one]) => Ok(with_level(element_json(&s.model, *one))),
@@ -38635,11 +38667,24 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 *at = [q.0, q.1];
             }
             if let Some([lo, hi]) = &mut sys.envelope {
-                let a = f(P2(lo[0], lo[1]));
-                let b = f(P2(hi[0], hi[1]));
-                *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
-                *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
+                let mut ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])].map(f);
+                let square = |a: P2, b: P2| (a.0 - b.0).abs() < 1e-3 || (a.1 - b.1).abs() < 1e-3;
+                if ring.iter().zip(ring.iter().cycle().skip(1)).all(|(a, b)| square(*a, *b)) {
+                    let (a, b) = (ring[0], ring[2]);
+                    *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
+                    *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
+                } else {
+                    // Turned askew, its box is an outline like any other.
+                    if mo.mirror {
+                        ring.reverse();
+                    }
+                    (sys.outline, sys.holes, sys.envelope) = (Some(ring.map(micron).to_vec()), Vec::new(), None);
+                }
             }
+            // Its members go on running the way it takes them.
+            const FAR: f64 = 1e6;
+            let o = f(P2(0.0, 0.0));
+            crate::framing::beams::turned(m, sys, |v| (f(v * FAR) - o) * (1.0 / FAR));
         }
     }
     Ok(e)
@@ -38853,6 +38898,11 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 {
                     ids.push(*member);
                 }
+            }
+            for system in &systems {
+                let Some(Element::FramingSystem(sys)) = m.elements.get(*system) else { continue };
+                let beams = crate::framing::beams::beams(m, sys);
+                ids.extend(beams.into_iter().filter(|beam| !ids.contains(beam)).collect::<Vec<Id>>());
             }
         }
         // A toposolid carries its sub-divisions, which lie on it.
@@ -39372,8 +39422,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     }
     // A shared nested instance (T6b) is worked out again for a copy of its host, its tags staying with the original: alone, it
     // isn't copied.
-    // A valve box brings the valves standing in it.
-    let ids = crate::irrigation::boxes::with_valves(m, &with_hosts_carried(m, ids));
+    // A valve box brings the valves standing in it, and a framing system its members.
+    let ids = crate::framing::beams::with_members(m, &crate::irrigation::boxes::with_valves(m, &with_hosts_carried(m, ids)));
     nested_apart(c, m, &ids, "copy")?;
     let tags_nested =
         |id: &Id| matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.elements.get(t.host), Some(Element::Nested(_))));
@@ -39409,6 +39459,14 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         // A copy comes in on top of its view's draw order, as a new detail element does.
         let mut made = transformed(c, m, id, mo, &copying)?;
         crate::draw_order::placed(&mut made);
+        // A framing system copied without what it is hosted on stands by itself, across the contour it had there.
+        if let Element::FramingSystem(sys) = &mut made
+            && let Some(host) = sys.host.filter(|h| !copying_guids.contains(h))
+        {
+            crate::framing::beams::freed(m, id, sys, mo).map_err(|e| {
+                bad(c, format!("framing system {id} {e}: copy {} with it", m.elements.id(host).map_or(String::new(), |h| h.to_string())))
+            })?;
+        }
         match made {
             // A copied wall brings its doors and windows, a stair or a ramp its railings; see below.
             Element::Door(o) | Element::Window(o) if copying_guids.contains(&o.host) => {}
@@ -39472,6 +39530,13 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
             Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),
+            Element::FramingSystem(sys) => {
+                let taken = m.elements.values().filter_map(|e| match e {
+                    Element::FramingSystem(other) => Some(other.name.clone()),
+                    _ => None,
+                });
+                sys.name = crate::names::next_name(&sys.name, &taken.collect());
+            }
             // A reference section's copy opens the same section, whose name it goes by.
             Element::Section(v) if v.target.is_none() => v.name = m.free_view_name(m.language.word("Section"), true),
             Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
@@ -39577,6 +39642,15 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             Some(Element::DormerCut(x)) => {
                 x.point_at(|g| hosts.get(&g).copied().unwrap_or(g));
                 Vec::new()
+            }
+            // A framing system copied has the copies of its members, on the copy of its host; a member copied alone, no system.
+            Some(Element::FramingSystem(sys)) => {
+                sys.members = sys.members.iter().filter_map(|g| hosts.get(g).copied()).collect();
+                vec![&mut sys.host]
+            }
+            Some(Element::FramingMember(mb)) => {
+                mb.system = mb.system.and_then(|g| hosts.get(&g).copied());
+                vec![&mut mb.host]
             }
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
@@ -43168,7 +43242,17 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     // Only referrers can be hosted by a deleted element. Keep the original cascade rules.
     while !frontier.is_empty() {
         let candidates: BTreeSet<Id> = frontier.iter().flat_map(|g| lookup.referrers(g)).collect();
-        let mut next = BTreeSet::new();
+        // A framing system takes the beams it laid: it holds them, and they don't point at it.
+        let mut next: BTreeSet<Guid> = frontier
+            .iter()
+            .filter_map(|g| match m.elements.get(*g) {
+                Some(Element::FramingSystem(sys)) => Some(crate::framing::beams::beams(m, sys)),
+                _ => None,
+            })
+            .flatten()
+            .map(|id| m.guid(id))
+            .filter(|g| !gone.contains(g))
+            .collect();
         for id in candidates {
             let guid = m.guid(id);
             if gone.contains(&guid) {
@@ -43486,6 +43570,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                             mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
                         }
                         Element::FramingSystem(sys) => sys.host.is_some_and(|h| gone.contains(&h)),
+                        // A beam goes with the system that laid it.
+                        Element::Beam(_) => m.elements.with_guids().any(|(_, system, other)| {
+                            gone.contains(&system) && matches!(other, Element::FramingSystem(sys) if sys.members.contains(id))
+                        }),
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         // A detail goes with its parent; a reference callout with the view it opens.
