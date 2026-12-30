@@ -6181,7 +6181,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
         }
         d.owner = Some(nid);
         match e {
-            Element::Text(n) if m.same(n.view, id) && noted.takes(n.at) => note(&mut d, m, n),
+            Element::Text(n) if m.same(n.view, id) && noted.takes(n.at) && opaque_note(m, e).is_none() => note(&mut d, m, n),
             Element::Annotation(a) if m.same(a.view, id) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, id) && noted.takes(t.at) => table::draw(&mut d, m, t),
             Element::GraphicLegend(g) if m.same(g.view, id) => table::draw_graphic_legend(&mut d, m, g),
@@ -6213,6 +6213,15 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
                 }
             }
             _ => {}
+        }
+    }
+    for &(nid, e) in &own {
+        if let Some(n) = opaque_note(m, e)
+            && m.same(n.view, id)
+            && noted.takes(n.at)
+        {
+            d.owner = Some(nid);
+            note(&mut d, m, n);
         }
     }
     // The model's own marks are in the detail's coordinates, not its parent's.
@@ -6737,7 +6746,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
         }
         d.owner = Some(nid);
         match e {
-            Element::Text(n) if m.same(n.view, own_view) => note(&mut d, m, n),
+            Element::Text(n) if m.same(n.view, own_view) && opaque_note(m, e).is_none() => note(&mut d, m, n),
             Element::Annotation(a) if m.same(a.view, own_view) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, own_view) => table::draw(&mut d, m, t),
             Element::GraphicLegend(g) if m.same(g.view, own_view) => table::draw_graphic_legend(&mut d, m, g),
@@ -6755,6 +6764,14 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
                 }
             }
             _ => {}
+        }
+    }
+    for &(nid, e) in &own {
+        if let Some(n) = opaque_note(m, e)
+            && m.same(n.view, own_view)
+        {
+            d.owner = Some(nid);
+            note(&mut d, m, n);
         }
     }
     // And the pictures brought to the front, over it.
@@ -7342,6 +7359,8 @@ pub(crate) mod stage {
     /// Site's origins: of no element a pass draws for.
     pub(crate) const ORIGIN: u16 = 28;
     pub(crate) const ANNOTATION: u16 = 29;
+    /// Notes with an opaque background, over the annotation they hide ([`super::opaque_note`]).
+    pub(crate) const OPAQUE_NOTE: u16 = 30;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -8935,7 +8954,7 @@ fn plan_raw_with_shapes(
             Element::Tag(t) if plan_letters(m, (key, up), &look, &noted, (e, t)) => tag(&mut d, m, t, &rooms, false),
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
-            Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) => note(&mut d, m, n),
+            Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) && opaque_note(m, e).is_none() => note(&mut d, m, n),
             Element::Annotation(a) if m.annotation_in(e, key, up) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.annotation_in(e, key, up) && noted.takes(t.at) => table::draw(&mut d, m, t),
             Element::GraphicLegend(g) if m.annotation_in(e, key, up) && noted.takes(g.at) => table::draw_graphic_legend(&mut d, m, g),
@@ -8964,6 +8983,17 @@ fn plan_raw_with_shapes(
                 camera_mark(&mut d, v)
             }
             _ => {}
+        }
+    }
+    d.stage(stage::OPAQUE_NOTE);
+    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        if let Some(n) = opaque_note(m, e)
+            && m.annotation_in(e, key, up)
+            && noted.takes(n.at)
+        {
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            note(&mut d, m, n);
         }
     }
     d.stage(0);
@@ -13228,6 +13258,15 @@ impl Drawing {
     }
 }
 
+/// The note `e` is when its text type has an opaque background: a view draws it after the rest of its annotation, so it hides
+/// what it crosses, whichever was placed first.
+pub(crate) fn opaque_note<'a>(m: &Model, e: &'a Element) -> Option<&'a Note> {
+    match e {
+        Element::Text(n) if m.text_types.get(&n.type_name).is_some_and(|t| t.background == crate::dims::Background::Opaque) => Some(n),
+        _ => None,
+    }
+}
+
 /// A text note: its lines down from its top left corner in its type's lettering, turned as it is, its border when its
 /// type has one, and its leader with its type's arrowhead at its end.
 pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
@@ -13235,6 +13274,7 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     let layout = note_layout(m, n);
     let frame = d.note_frame(n);
     let color = Rgb(t.color[0], t.color[1], t.color[2]);
+    text_background(d, &t, &layout, frame);
     lettering(d, &layout, frame, color);
     let off = if t.border { t.border_offset } else { 0.4 * t.size };
     if t.border {
@@ -13449,6 +13489,7 @@ fn draw_marks(
                         let (layout, along, down) = typed_label(t, text, *wrap, *align, *valign);
                         let at = NoteFrame { at: d.view.px(anchor), k: px_per_unit as f32, angle: -(turned.to_radians() as f32) };
                         let frame = NoteFrame { at: at.px((-along, -down)), ..at };
+                        text_background(d, t, &layout, frame);
                         lettering(d, &layout, frame, color);
                         if t.border {
                             let [l, top, r, b] = layout.frame(t.border_offset);
@@ -13780,6 +13821,17 @@ fn note_once(d: &mut Drawing, note: String) {
     }
 }
 
+/// The paper behind `layout` where `frame` puts it, hiding what is drawn under it, when its text type `t` has an opaque
+/// background; nothing behind no text.
+fn text_background(d: &mut Drawing, t: &crate::text::TextType, layout: &crate::text::Layout, frame: NoteFrame) {
+    if t.background != crate::dims::Background::Opaque || layout.width <= 0.0 {
+        return;
+    }
+    let [l, top, r, b] = layout.frame(t.background_offset());
+    let ring = [(l, top), (r, top), (r, b), (l, b)].into_iter().map(|p| frame.px(p)).collect();
+    d.push(Prim::Fill { rings: vec![ring], color: PAPER });
+}
+
 /// `layout` lettered where `frame` puts it, in `color`: a note's text, or a title block's.
 pub(crate) fn lettering(d: &mut Drawing, layout: &crate::text::Layout, frame: NoteFrame, color: Rgb) {
     let from = d.prims.len();
@@ -13830,6 +13882,7 @@ pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
 pub(crate) fn formatted_text(d: &mut Drawing, tt: &crate::text::TextType, layout: &crate::text::Layout, top_left: P2) {
     let frame = frame_at(d, top_left, 0.0);
     let color = Rgb(tt.color[0], tt.color[1], tt.color[2]);
+    text_background(d, tt, layout, frame);
     lettering(d, layout, frame, color);
     if tt.border {
         let [l, top, r, b] = layout.frame(tt.border_offset);

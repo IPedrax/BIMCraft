@@ -7925,7 +7925,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 68 is a schedule without its title or headings, or fitted to a width, on one sheet.
     // 69 more than one kind of post in a railing type.
     // 70 is reference sections, and a section head's sheet and number there.
-    assert_eq!(FORMAT, 70);
+    // 71 a text type's opaque background.
+    assert_eq!(FORMAT, 71);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

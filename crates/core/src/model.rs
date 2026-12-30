@@ -733,7 +733,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 70: a section may refer to another one instead of being a view (`Section::target`): a mark that opens that section and prints
 /// its name, its number and its sheet; and a section type's heading may read `{sheet}` and `{detail_number}`. A build that reads up
 /// to 69 would draw the mark as a section of its own, and refuse the heading. A file of 69 needs no step: it holds neither.
-pub const FORMAT: u32 = 70;
+///
+/// 71: a text type may have an opaque background (`TextType::background`); a build that reads up to 70 would draw its text over
+/// what it hides, and lose it on save. A file of 70 needs no step: without it a text type is transparent, as it was.
+pub const FORMAT: u32 = 71;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.

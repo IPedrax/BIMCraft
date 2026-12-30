@@ -3533,6 +3533,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
         }
         if let Element::Text(n) = e
             && n.view == guid
+            && render::opaque_note(m, e).is_none()
         {
             d.own(Some(nid));
             render::note(&mut d, m, n);
@@ -3558,6 +3559,14 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
             d.own(Some(nid));
             render::detail_line(&mut d, m, l);
             render::cloud_tags(&mut d, m, nid, |_| true);
+        }
+    }
+    for &(nid, e) in &on {
+        if let Some(n) = render::opaque_note(m, e)
+            && n.view == guid
+        {
+            d.own(Some(nid));
+            render::note(&mut d, m, n);
         }
     }
     images(&mut d, true);
