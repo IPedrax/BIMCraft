@@ -4024,7 +4024,7 @@ impl BimApp {
             }
             Sheet::Schedule(_) | Sheet::Table(_) => "Schedule",
             Sheet::Family(id, view) => {
-                return self.family_of(id).map(|ed| format!("{} - {}", ed.title(), editor::views::view_title(view))).unwrap_or_default();
+                return self.family_of(id).map(|ed| format!("{} - {}", ed.title(), ed.view_title(view))).unwrap_or_default();
             }
         };
         format!("{}: {}", t(kind), self.view_name(sheet))

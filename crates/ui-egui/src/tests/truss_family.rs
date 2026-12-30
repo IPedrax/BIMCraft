@@ -81,16 +81,16 @@ fn a_web_is_dragged_by_its_end_typed_in_properties_and_made_to_repeat() {
     assert_eq!(webs(&h), [web("Peak / 2", "Peak", false)], "{}", status(&h));
     ed(&mut h).selection.apply(&[Picked::Symbol(0)], How::Replace);
     h.run();
-    typed(&mut h, "Foot on Bottom Chord", "Peak / 3");
+    typed(&mut h, "Foot", "Peak / 3");
     assert_eq!(webs(&h), [web("Peak / 3", "Peak", false)], "{}", status(&h));
     // A number typed stays the number, and one off the truss is refused, saying so.
-    typed(&mut h, "Foot on Bottom Chord", "1000");
+    typed(&mut h, "Foot", "1000");
     assert_eq!(webs(&h), [web("1000", "Peak", false)]);
-    typed(&mut h, "Head on Top Chord", "9000");
+    typed(&mut h, "Head", "9000");
     assert_eq!(webs(&h), [web("1000", "Peak", false)]);
     assert!(status(&h).contains("head") && status(&h).contains("9000"), "{}", status(&h));
     // In every panel: where it is drawn, from 1800 to 3600, is the panel next to the peak.
-    typed(&mut h, "Foot on Bottom Chord", "Peak / 2");
+    typed(&mut h, "Foot", "Peak / 2");
     h.get_by_role_and_label(Role::CheckBox, "In Every Panel").click();
     h.run();
     h.run();
