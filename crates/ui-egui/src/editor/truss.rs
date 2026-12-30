@@ -102,6 +102,30 @@ impl FamilyEditor {
         }
     }
 
+    /// The sample truss with its webs, from its side, as large as `rect` holds it: Family Types' picture of the type picked.
+    pub(super) fn picture(&self, painter: &Painter, rect: Rect) {
+        let values = self.values();
+        let Some(s) = Sample::of(&values) else { return };
+        let room = rect.shrink(16.0);
+        let k = (f64::from(room.width()) / s.span).min(f64::from(room.height()) / s.height);
+        let from = P2(s.span / 2.0, s.height / 2.0);
+        let screen = |p: P2| rect.center() + egui::vec2(((p.0 - from.0) * k) as f32, ((from.1 - p.1) * k) as f32);
+        let pal = crate::style::pal();
+        if let Ok(f) = self.stored() {
+            let (once, repeated) = (f.webs_for(&values, false).0, f.webs_for(&values, true).0);
+            let line = |from: f64, w: &bimcraft_core::family::truss::Drawn| {
+                [P2(from + w.bottom, 0.0), P2(from + w.top, s.top(from + w.top))]
+            };
+            let drawn = once.iter().map(|w| line(0.0, w)).chain(repeated.iter().map(|w| line(s.peak - s.panel, w)));
+            for [a, b] in drawn.chain(s.repeats(&repeated)) {
+                painter.line_segment([screen(a), screen(b)], Stroke::new(1.0, pal.text));
+            }
+        }
+        for c in s.outline() {
+            painter.add(egui::Shape::line(c.into_iter().map(&screen).collect(), Stroke::new(2.0, pal.muted)));
+        }
+    }
+
     /// Webs `on` drawn in every panel, or once.
     pub(super) fn repeat_webs(&mut self, on: &[usize], repeats: bool) {
         for &i in on {
