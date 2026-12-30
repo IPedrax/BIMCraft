@@ -21301,7 +21301,7 @@ const MAX_DETAIL: usize = MAX_SHELL;
 /// The most mass ids `import_osm` lists in its reply.
 const MAX_LISTED: usize = 1000;
 /// The parameters `import_osm` keeps what it knew of a building in.
-const OSM_PARAMETERS: [&str; 15] = [
+const OSM_PARAMETERS: [&str; 16] = [
     "OSM Id",
     "OSM Building",
     "OSM Name",
@@ -21317,6 +21317,7 @@ const OSM_PARAMETERS: [&str; 15] = [
     "OSM Roof Material",
     "OSM Cut Edges",
     "OSM Entrances",
+    crate::osm::place::PLACE,
 ];
 /// How far from a building's edge an entrance may lie to be its, mm.
 const ENTRANCE_REACH: f64 = 1500.0;
@@ -21543,6 +21544,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
             params.insert("OSM Id".into(), json!(osm_id));
             let number = |x: f64| if x.fract() == 0.0 { format!("{x:.0}") } else { x.to_string() };
             let (roof_height, roof_angle) = (Some(b.roof_height).filter(|h| *h > 0.0).map(number), b.roof_angle.map(number));
+            let place = crate::osm::place::text(&projector, &piece).unwrap_or_default();
             let cut_list = cut_edges.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
             for (key, value) in [
                 ("OSM Building", &b.kind),
@@ -21559,6 +21561,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
                 ("OSM Roof Material", &b.roof_material),
                 ("OSM Cut Edges", &cut_list),
                 (OSM_PART_OF, &b.part_of),
+                (crate::osm::place::PLACE, &place),
             ] {
                 if !value.is_empty() {
                     params.insert(key.into(), json!(cut(value)));
@@ -21582,6 +21585,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
                         // What it already holds that OSM did not put there stays, except the cut it had.
                         let mut kept = std::mem::take(&mut old.params);
                         kept.remove("OSM Cut Edges");
+                        kept.remove(crate::osm::place::PLACE);
                         kept.extend(mass.params.clone());
                         *old = Mass { params: kept, ..mass };
                     }
@@ -37684,11 +37688,23 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 }
             }
         }
-        Element::Mass(Mass { boundary, top, .. }) => {
+        Element::Mass(Mass { boundary, top, params, .. }) => {
             // Keep the first counter-clockwise corner of each blend outline fixed when reversing direction.
             // Reversing both whole rings would pair their last corners, changing the shape.
             let blend = mo.mirror && top.as_ref().is_some_and(|t| t.len() != boundary.len());
             let clockwise = blend && geom::area(boundary) < 0.0;
+            if mo.mirror {
+                // Where each corner comes to in the ring below, which where it is mapped goes by.
+                let n = boundary.len();
+                let first = if !blend {
+                    2 * n
+                } else if clockwise {
+                    2 * n - 1
+                } else {
+                    2 * n + 1
+                };
+                crate::osm::place::renumber(params, |i| (i < n).then(|| (first - 1 - i) % n));
+            }
             for ring in std::iter::once(boundary).chain(top.as_mut()) {
                 ring.iter_mut().for_each(|q| *q = f(*q));
                 if mo.mirror {

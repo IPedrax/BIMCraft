@@ -96,12 +96,20 @@ characters. The reply counts `entrances` (placed), `entrances_by_kind`, `entranc
 20) and `entrances_dropped` (what did not fit the parameter). Bad numbers (`1e999`, `-1`, `tall`) leave the number out, not the entrance.
 `building_shell` then cuts each into the wall nearest it as a door ([masses](massing.md#building-shell)).
 
+## Where a building is mapped
+
+Each mass keeps where its outline is mapped, in the text parameter `OSM Place` (`osm/place.rs`): three of its corners by their numbers, each
+with its longitude and latitude. A mass moved, turned, mirrored or scaled after the import says by them where it came from; a mirror image's
+corners, listed the other way round, are numbered again with it.
+
 ## Floor plans
 
 `osm_floor_plans {ids}` (`commands/osm_plans.rs`; the pure part is `osm/indoor.rs`; tests `osm_plans_tests.rs`) makes what is mapped inside
 the buildings chosen, by the Simple Indoor Tagging scheme (https://wiki.openstreetmap.org/wiki/Simple_Indoor_Tagging), building by building:
 any mass that is a piece or a part of a building stands for the whole of it, up to 20 buildings a command (`geo::MAX_PLANNED`). The indoor data is a file's
-(`path`, `data`), or fetched for the buildings' own box and ten metres round it (`geo::indoor_query`, [geofetch](geofetch.md#buildings)). A
+(`path`, `data`), or fetched for the buildings' own box and ten metres round it (`geo::indoor_query`, [geofetch](geofetch.md#buildings)). The
+box is where the building is mapped, and what is mapped in it is put where the building stands (`Building::stand`); one moved whose footprint was
+changed too, or whose masses were moved apart, is refused. One imported before `OSM Place` was kept is taken to stand where it is mapped. A
 building with nothing in it, which is most of them, is refused and nothing changes. All of it is one undo step, with the data's credit.
 
 - **Storeys**: `level` and `repeat_on`, lists and ranges (`0;1`, `0-3`, `-2--1`), 0 the ground's. Each is a level at the building's level plus
