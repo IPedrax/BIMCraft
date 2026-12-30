@@ -49,6 +49,8 @@ pub(crate) struct Shadow {
     base: Arc<Model>,
     sheet: Sheet,
     temp: Temp,
+    /// The scale it is drawn at in place of its own, on a sheet.
+    scale: Option<f64>,
     model: Arc<Model>,
 }
 
@@ -88,8 +90,8 @@ const REVEALED: &str = "#FF00FF";
 pub(crate) const HIGH_CONTRAST: [u8; 3] = [220, 20, 60];
 
 /// `base` with the graphics of the view `sheet` changed as `temp` says. `three_d` is the 3D view on screen (a camera view
-/// by id, or none for the default `{3D}`).
-fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -> Result<Arc<Model>, String> {
+/// by id, or none for the default `{3D}`), `scale` the one the view is held at in place of its own.
+fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp, scale: Option<f64>) -> Result<Arc<Model>, String> {
     let (view, id) = match sheet {
         // A dependent view hides what its parent does.
         Sheet::Plan(l) | Sheet::Ceiling(l) => {
@@ -132,7 +134,11 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
             els.iter().copied().chain(by_category).map(|i| (i.to_string(), paint.clone())).collect::<serde_json::Map<_, _>>().into();
     }
     let mut s = Session::new();
-    s.reset((**base).clone(), None);
+    let mut model = (**base).clone();
+    if let (Some(scale), Some(id)) = (scale, id) {
+        graphics::hold_at_scale(&mut model, id, scale);
+    }
+    s.reset(model, None);
     if temp.hides() || temp.reveal {
         s.execute("graphics", &p)?;
     }
@@ -152,17 +158,24 @@ impl BimApp {
     /// graphics refuse (categories that follow a view template) ends it, and says why.
     pub(crate) fn view_model(&mut self) -> Arc<Model> {
         let base = self.linked_model();
-        let Some(temp) = self.temporary().filter(|t| t.hides() || t.reveal || t.section_box.is_some()).cloned() else { return base };
+        // A view edited on its sheet is drawn at the scale it is placed at.
+        let scale = self.scale_through();
+        let temp = self.temporary().filter(|t| t.hides() || t.reveal || t.section_box.is_some()).cloned();
+        if temp.is_none() && scale.is_none() {
+            return base;
+        }
+        let temp = temp.unwrap_or_default();
         if let Some(s) = &self.shadow
             && s.sheet == self.sheet
             && s.temp == temp
+            && s.scale == scale
             && Arc::ptr_eq(&s.base, &base)
         {
             return Arc::clone(&s.model);
         }
-        match shadowed(&base, self.sheet, self.active_3d(), &temp) {
+        match shadowed(&base, self.sheet, self.active_3d(), &temp, scale) {
             Ok(model) => {
-                self.shadow = Some(Shadow { base, sheet: self.sheet, temp, model: Arc::clone(&model) });
+                self.shadow = Some(Shadow { base, sheet: self.sheet, temp, scale, model: Arc::clone(&model) });
                 model
             }
             Err(e) => {
@@ -288,10 +301,16 @@ impl BimApp {
     fn scale_and_detail(&mut self, ui: &mut Ui, view: &Value) {
         let now = self.graphics_shown();
         let units = self.session.model.units;
-        let n_now = now.scale_n(units);
+        // A view edited on its sheet has the scale it is placed at, which is the viewport's to change.
+        let placed = self.placed_scale();
+        let n_now = placed.map_or_else(|| now.scale_n(units), |(_, n)| n);
+        let to = |n: f64| match placed {
+            Some((viewport, _)) => ("modify", json!({"id": viewport, "scale": n})),
+            None => ("scale", json!({"view": view, "scale": n})),
+        };
         let shown = units.scale(n_now);
         let (set_by, tip) = (
-            self.controlled_by(Group::Scale),
+            self.controlled_by(Group::Scale).filter(|_| placed.is_none()),
             msg!("Scale: the paper this view stands for, 1 : n of the model: its annotation and its line weights are that paper's"),
         );
         let r = menu_button(ui, msg!("Scale"), &shown, tip, set_by.as_deref());
@@ -300,7 +319,8 @@ impl BimApp {
             ui.set_min_width(150.0);
             for &n in units.scales() {
                 if ui.selectable_label(n_now == n, units.scale(n)).clicked() {
-                    self.run("scale", json!({"view": view, "scale": n}));
+                    let (command, params) = to(n);
+                    self.run(command, params);
                 }
             }
             ui.separator();
@@ -313,7 +333,8 @@ impl BimApp {
                 if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     match units.parse_scale(&self.scale_text) {
                         Some(n) => {
-                            self.run("scale", json!({"view": view, "scale": n}));
+                            let (command, params) = to(n);
+                            self.run(command, params);
                         }
                         None => {
                             self.status =

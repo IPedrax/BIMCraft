@@ -28,7 +28,6 @@ use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::matching::Match;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
-use bimcraft_core::type_mark::TYPE_MARK;
 use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
@@ -1989,18 +1988,13 @@ fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
 /// The project's type parameters for types of `category`, with what the type `guid` holds of each.
 fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) -> Vec<TypeValue> {
     let f = Format::of(m, show_units);
-    // The type mark stands there before any type has one.
-    let mark = bimcraft_core::type_mark::unset(m, category, TYPE_MARK).then(|| TypeValue {
-        name: TYPE_MARK.into(),
-        kind: ParameterKind::Text,
-        table: None,
-        group: "Identity Data".into(),
-        read_only: false,
-        was: String::new(),
-        typed: String::new(),
-    });
-    m.parameters
+    // The type mark, the maker and the rest every project has stand there before any type has one.
+    let given: Vec<(String, ProjectParameter)> =
+        bimcraft_core::type_mark::unset_of(m, category).map(|g| (g.name.to_string(), g.parameter(m))).collect();
+    let mut values: Vec<TypeValue> = m
+        .parameters
         .iter()
+        .chain(given.iter().map(|(n, p)| (n, p)))
         .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
         .map(|(n, p)| {
             let v = photos::told(m, guid.and_then(|g| p.type_values.get(&g)).cloned().unwrap_or(Value::Null));
@@ -2019,8 +2013,15 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
                 typed,
             }
         })
-        .chain(mark)
-        .collect()
+        .collect();
+    values.sort_by_key(|v| in_place(m, &v.name));
+    values
+}
+
+/// Where parameter `name` stands under its heading: those every project has first, in their order, so a row stays where it is
+/// when it gets its first value; the project's own after them, by name.
+fn in_place(m: &Model, name: &str) -> usize {
+    bimcraft_core::type_mark::place(m, name).unwrap_or(usize::MAX)
 }
 
 /// A field in Schedule Properties' lists: one a key table gives says so after it, weak ("from Use"), and the pick says "key".
@@ -2041,6 +2042,8 @@ fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], m: &Mode
     for g in groups {
         tb.group(if g.is_empty() { "Project Parameters" } else { g.as_str() });
         for v in values.iter_mut().filter(|v| v.group == g) {
+            // The app's own words; a parameter the project named keeps its name.
+            let label = if bimcraft_core::type_mark::is_given(m, &v.name) { t(&v.name).to_string() } else { v.name.clone() };
             if let Some(table) = v.table.clone() {
                 let now = Some(v.typed.clone()).filter(|k| !k.is_empty());
                 if v.read_only {
@@ -2060,18 +2063,18 @@ fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], m: &Mode
                 continue;
             }
             match v.kind {
-                _ if v.read_only && v.kind == ParameterKind::YesNo => tb.shown(&v.name, t(if v.typed == "1" { "Yes" } else { "No" })),
-                _ if v.read_only => tb.shown(&v.name, &v.typed),
+                _ if v.read_only && v.kind == ParameterKind::YesNo => tb.shown(&label, t(if v.typed == "1" { "Yes" } else { "No" })),
+                _ if v.read_only => tb.shown(&label, &v.typed),
                 ParameterKind::YesNo => {
                     let mut on = v.typed == "1";
-                    tb.check(&v.name, &mut on);
+                    tb.check(&label, &mut on);
                     v.typed = (if on { "1" } else { "0" }).to_string();
                 }
-                ParameterKind::Length => tb.text(&v.name, &mut v.typed, if f.show_units { f.units.name() } else { "" }),
-                ParameterKind::Area => tb.text(&v.name, &mut v.typed, if f.show_units { f.display.area(f.units, 0.0).1 } else { "" }),
-                ParameterKind::Volume => tb.text(&v.name, &mut v.typed, if f.show_units { f.display.volume(f.units, 0.0).1 } else { "" }),
-                ParameterKind::Angle => tb.text(&v.name, &mut v.typed, if f.show_units { "°" } else { "" }),
-                _ => tb.text(&v.name, &mut v.typed, ""),
+                ParameterKind::Length => tb.text(&label, &mut v.typed, if f.show_units { f.units.name() } else { "" }),
+                ParameterKind::Area => tb.text(&label, &mut v.typed, if f.show_units { f.display.area(f.units, 0.0).1 } else { "" }),
+                ParameterKind::Volume => tb.text(&label, &mut v.typed, if f.show_units { f.display.volume(f.units, 0.0).1 } else { "" }),
+                ParameterKind::Angle => tb.text(&label, &mut v.typed, if f.show_units { "°" } else { "" }),
+                _ => tb.text(&label, &mut v.typed, ""),
             }
         }
     }
@@ -6506,7 +6509,7 @@ impl BimApp {
                 family.is_some_and(|f| f.parameters.iter().any(|q| q.name == n))
             })
         };
-        // Mark and Comments stand there before anything has one.
+        // Mark, Comments and the rest every project has stand there before anything has one.
         let given: Vec<(String, ProjectParameter)> =
             bimcraft_core::type_mark::unset_of(model, cat).map(|g| (g.name.to_string(), g.parameter(model))).collect();
         let mut groups: BTreeMap<&str, Vec<(&String, &ProjectParameter)>> = BTreeMap::new();
@@ -6517,7 +6520,8 @@ impl BimApp {
         }
         let units = model.units;
         let f = Format::of(model, self.show_units);
-        for (group, params) in groups {
+        for (group, mut params) in groups {
+            params.sort_by_key(|(n, _)| in_place(model, n));
             let key: &'static str = if group == "Project Parameters" { "Project Parameters" } else { self.collapse_key(group) };
             let open = !self.collapsed.contains(key);
             if group_header(ui, t(group), open) && !self.collapsed.remove(key) {
@@ -6533,7 +6537,7 @@ impl BimApp {
                     let val = photos::told(model, value(name));
                     // Its group type's, for a held member: greyed, name and value.
                     let theirs = held && !p.vary_by_group;
-                    // Mark and Comments are the app's own words; a parameter the project named keeps its name.
+                    // Those every project has are the app's own words; a parameter the project named keeps its name.
                     let own = bimcraft_core::type_mark::is_given(model, name);
                     let label = ui.add_enabled(!theirs, egui::Label::new(if own { t(name) } else { name.as_str() }));
                     let label = if p.description.is_empty() { label } else { label.on_hover_text(&p.description) };
@@ -9835,6 +9839,31 @@ impl BimApp {
                                                 change = Some(json!({"fields": fields}));
                                             }
                                             ui.end_row();
+
+                                            if schedule::register::is(&cat, &fields[i]) {
+                                                use schedule::register::Register;
+                                                let l = ui.label(t(msg!("Columns Headed by"))).on_hover_text(t(msg!(
+                                                    "Each revision has a column, headed by its description or its date. The heading above stands over them all."
+                                                )));
+                                                let word = |r: Register| match r {
+                                                    Register::Description => msg!("Revision Description"),
+                                                    Register::Date => msg!("Revision Date"),
+                                                };
+                                                let now = fields[i].register.unwrap_or_default();
+                                                let c = ComboBox::from_id_salt(("schedule-register", i))
+                                                    .selected_text(t(word(now)))
+                                                    .width(180.0)
+                                                    .show_ui(ui, |ui| {
+                                                        for by in Register::ALL {
+                                                            if ui.selectable_label(now == by, t(word(by))).clicked() && now != by {
+                                                                fields[i].register = Some(by);
+                                                                change = Some(json!({"fields": fields}));
+                                                            }
+                                                        }
+                                                    });
+                                                c.response.labelled_by(l.id);
+                                                ui.end_row();
+                                            }
 
                                             let l = ui.label(t(msg!("Heading Above"))).on_hover_text(t(msg!(
                                                 "A heading over this one. Columns side by side with the same one share it."
