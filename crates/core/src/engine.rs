@@ -2455,6 +2455,11 @@ impl Session {
                 }
             }
         }
+        // A hanger someone else made since goes with what this puts back, as after a command.
+        let hung = m.unsettled_hangers(Some(&now));
+        if !hung.is_empty() {
+            m.settle(hung);
+        }
         let mut still_along = crate::sheet::Along::default();
         let checked = m.check_changed(&now).and_then(|()| {
             let still = self.kept_still(&now, &m);

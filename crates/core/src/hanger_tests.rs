@@ -307,15 +307,239 @@ fn a_run_is_found_anywhere_across_it_and_the_uppermost_of_two() {
     assert_eq!(hidden, Some(low), "one the view doesn't show isn't clicked");
 }
 
+/// A slab over everything, 4 m up, and a unit 1000 x 600 x 300 under it at `at`; the slab and the unit.
+fn unit_under_slab(s: &mut Session, at: [f64; 2]) -> (u64, u64) {
+    let slab = id(&run(s, "floor", json!({"boundary": [[-5000, -5000], [9000, -5000], [9000, 5000], [-5000, 5000]], "offset": 4000})));
+    unit(s);
+    (slab, id(&run(s, "component", json!({"family": "Fan Coil", "at": at, "offset": 2500}))))
+}
+
+/// A family of one void, 400 x 400 about its point from `from` to `to`, that cuts what it is told to.
+fn cutter(s: &mut Session, name: &str, from: f64, to: f64) {
+    let form = json!({"void": true, "profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "from": from, "to": to});
+    let options = json!({"cut_with_voids_when_loaded": true});
+    run(s, "family", json!({"name": name, "category": "generic", "types": {"A": {}}, "options": options, "forms": [form]}));
+}
+
+#[test]
+fn more_hangers_than_one_command_makes_are_refused_before_any_is_placed() {
+    let mut s = Session::new();
+    let ducts: Vec<u64> = (0..2).map(|i| duct(&mut s, json!([[0, i * 1000], [8000, i * 1000]]), json!({}))).collect();
+    let at: Vec<Value> = (0..600).map(|i| json!([i * 10, 0])).collect();
+    refused(&mut s, "hanger", json!({"ids": ducts, "at": at}), "fewer points in `at`");
+}
+
+#[test]
+fn a_unit_with_no_shape_takes_no_hanger() {
+    let mut s = Session::new();
+    run(&mut s, "family", json!({"name": "Nothing", "category": "mechanical", "types": {"A": {}}, "forms": []}));
+    let c = id(&run(&mut s, "component", json!({"family": "Nothing", "at": [1000, 1000]})));
+    refused(&mut s, "hanger", json!({"ids": [c], "at": [[1000, 1000]]}), "no shape");
+}
+
+#[test]
+fn of_two_runs_that_cross_the_uppermost_there_is_clicked_however_high_one_goes_elsewhere() {
+    let mut s = Session::new();
+    let w = rect(&mut s, 400.0, 200.0);
+    let rising = duct(&mut s, json!([[0, 0], [8000, 0]]), json!({"type": w, "offset": 2000, "end_offset": 5000}));
+    let level = duct(&mut s, json!([[1000, -2000], [1000, 2000]]), json!({"type": w, "offset": 2700}));
+    let at = |x: f64, y: f64| s.model.run_to_hang_at(crate::geom::P2(x, y), &|_| true);
+    assert_eq!((at(1000.0, 0.0), at(6000.0, 0.0)), (Some(level), Some(rising)));
+}
+
+#[test]
+fn a_hanger_on_the_mirror_line_goes_to_the_other_side_of_its_duct() {
+    let mut s = Session::new();
+    let w = rect(&mut s, 400.0, 200.0);
+    let d = duct(&mut s, json!([[0, 0], [8000, 0]]), json!({"type": w}));
+    let h = id(&run(&mut s, "hanger", json!({"ids": [d], "at": [[1000, 0]]})));
+    run(&mut s, "move", json!({"ids": [h], "by": [0, 100]}));
+    run(&mut s, "mirror", json!({"ids": [d, h], "axis": [[0, 100], [1000, 100]], "copy": false}));
+    let at = hanger(&s, h).at;
+    assert!(at.dist(crate::geom::P2(1000.0, 100.0)) < 0.01, "{at:?}");
+}
+
+#[test]
+fn a_unit_mirrored_takes_its_hangers_to_the_other_side_with_it_alone_or_together() {
+    for together in [false, true] {
+        let mut s = Session::new();
+        let form = json!({"profile": [[0, 0], [1000, 0], [1000, 120], [0, 120]], "from": 0, "to": 300});
+        unit_under_slab(&mut s, [5000.0, 3000.0]);
+        run(&mut s, "family", json!({"name": "Lopsided", "category": "mechanical", "types": {"A": {}}, "forms": [form]}));
+        let c = id(&run(&mut s, "component", json!({"family": "Lopsided", "at": [0, 0], "offset": 2500})));
+        let h = id(&run(&mut s, "hanger", json!({"ids": [c], "at": [[300, 100]]})));
+        let ids = if together { vec![c, h] } else { vec![c] };
+        run(&mut s, "mirror", json!({"ids": ids, "axis": [[0, 0], [1000, 0]], "copy": false}));
+        let at = hanger(&s, h).at;
+        assert!(at.dist(crate::geom::P2(300.0, -100.0)) < 0.01 && s.model.hanger_support(h).is_some(), "{together}: {at:?}");
+        assert!(s.model.hanger_warnings().is_empty(), "{:?}", s.model.hanger_warnings());
+        // One made on it as it is now is where it is asked for too.
+        let more = id(&run(&mut s, "hanger", json!({"ids": [c], "at": [[600, -50]]})));
+        let at = hanger(&s, more).at;
+        assert!(at.dist(crate::geom::P2(600.0, -50.0)) < 0.01, "{at:?}");
+    }
+}
+
+#[test]
+fn a_tilted_unit_is_held_at_the_point_asked_for_and_one_on_edge_by_its_corners() {
+    let mut s = Session::new();
+    let (_, c) = unit_under_slab(&mut s, [1000.0, 1000.0]);
+    let tilt = |s: &mut Session, degrees: f64| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let Some(Element::Component(unit)) = s.model_mut().elements.get_mut(c) else { panic!() };
+        unit.tilt = Some([[1.0, 0.0, 0.0], [0.0, -sin, cos]]);
+    };
+    tilt(&mut s, 30.0);
+    let h = id(&run(&mut s, "hanger", json!({"ids": [c], "at": [[1100, 1100]]})));
+    let at = hanger(&s, h).at;
+    assert!(at.dist(crate::geom::P2(1100.0, 1100.0)) < 0.01, "{at:?}");
+    run(&mut s, "delete", json!({"ids": [h]}));
+    tilt(&mut s, 90.0);
+    refused(&mut s, "hanger", json!({"ids": [c], "at": [[1100, 1000]]}), "on edge");
+    assert_eq!(list(&run(&mut s, "hanger", json!({"ids": [c]}))).len(), 4);
+}
+
+#[test]
+fn a_shaft_or_what_a_component_cuts_out_of_a_slab_holds_no_hanger() {
+    let mut s = Session::new();
+    let (slab, under) = under_slab(&mut s);
+    let w = rect(&mut s, 400.0, 200.0);
+    let d = duct(&mut s, json!([[0, 0], [8000, 0]]), json!({"type": w}));
+    let ids = list(&run(&mut s, "hanger", json!({"ids": [d], "at": [[1000, 0], [3000, 0], [5000, 0]]})));
+    let held = |s: &Session| ids.iter().map(|h| s.model.hanger_support(*h).is_some()).collect::<Vec<_>>();
+    let rod = s.model.hanger_rod(ids[1]).unwrap();
+    assert_eq!(held(&s), [true, true, true]);
+
+    let hole = json!([[500, -500], [1500, -500], [1500, 500], [500, 500]]);
+    let shaft = id(&run(&mut s, "shaft", json!({"boundary": hole, "level": "Level 1", "height": 6000})));
+    assert_eq!(held(&s), [false, true, true], "under the shaft");
+    run(&mut s, "delete", json!({"ids": [shaft]}));
+    assert_eq!(held(&s), [true, true, true]);
+
+    // Cut through over the second; moved over the third; a recess 50 mm deep from below lengthens the rod by as much.
+    cutter(&mut s, "Through", 3000.0, 5000.0);
+    let c = id(&run(&mut s, "component", json!({"family": "Through", "at": [3000, 0]})));
+    run(&mut s, "cut_geometry", json!({"target": slab, "cutter": c}));
+    assert_eq!(held(&s), [true, false, true], "under the cut");
+    assert_eq!(s.model.hanger_rod(ids[1]), None);
+    run(&mut s, "move", json!({"ids": [c], "by": [2000, 0]}));
+    assert_eq!((held(&s), s.model.hanger_rod(ids[1])), (vec![true, true, false], Some(rod)), "the cut moved");
+    run(&mut s, "delete", json!({"ids": [c]}));
+    assert_eq!(held(&s), [true, true, true], "the cut is gone");
+    cutter(&mut s, "Recess", 3000.0, under + 50.0);
+    let c = id(&run(&mut s, "component", json!({"family": "Recess", "at": [3000, 0]})));
+    run(&mut s, "cut_geometry", json!({"target": slab, "cutter": c}));
+    assert!((s.model.hanger_rod(ids[1]).unwrap() - rod - 50.0).abs() < 0.01, "{:?} {rod}", s.model.hanger_rod(ids[1]));
+}
+
+#[test]
+fn a_hangers_rod_follows_the_top_of_a_unit_that_another_component_cuts() {
+    let mut s = Session::new();
+    let (_, c) = unit_under_slab(&mut s, [1000.0, 1000.0]);
+    let h = id(&run(&mut s, "hanger", json!({"ids": [c], "at": [[1000, 1000]]})));
+    let rod = s.model.hanger_rod(h).unwrap();
+    // The unit's upper 100 mm, all of it.
+    let form = json!({"void": true, "profile": [[-600, -400], [600, -400], [600, 400], [-600, 400]], "from": 2700, "to": 2900});
+    let options = json!({"cut_with_voids_when_loaded": true});
+    run(&mut s, "family", json!({"name": "Shave", "category": "generic", "types": {"A": {}}, "options": options, "forms": [form]}));
+    let cut = id(&run(&mut s, "component", json!({"family": "Shave", "at": [1000, 1000]})));
+    run(&mut s, "cut_geometry", json!({"target": c, "cutter": cut}));
+    assert!((s.model.hanger_rod(h).unwrap() - rod - 100.0).abs() < 0.01, "cut: {:?} {rod}", s.model.hanger_rod(h));
+    run(&mut s, "move", json!({"ids": [cut], "by": [5000, 0]}));
+    assert!((s.model.hanger_rod(h).unwrap() - rod).abs() < 0.01, "whole again: {:?} {rod}", s.model.hanger_rod(h));
+}
+
+#[test]
+fn a_clevis_and_a_rod_against_the_structure_have_no_rod_to_draw() {
+    let mut s = Session::new();
+    let (slab, under) = under_slab(&mut s);
+    unit(&mut s);
+    let p = id(&run(&mut s, "pipe", json!({"points": [[0, 0], [4000, 0]], "offset": 2500, "type": "PVC 50"})));
+    let u = id(&run(&mut s, "component", json!({"family": "Fan Coil", "at": [4000, 2000], "offset": 2500})));
+    let on_pipe = id(&run(&mut s, "hanger", json!({"ids": [p], "count": 1})));
+    let on_unit = id(&run(&mut s, "hanger", json!({"ids": [u], "at": [[4000, 2000]]})));
+    for h in [on_pipe, on_unit] {
+        let rod = s.model.hanger_rod(h).unwrap();
+        run(&mut s, "modify", json!({"id": slab, "offset": 4000.0 - rod}));
+        assert_eq!(s.model.hanger_rod(h), Some(0.0), "{under}");
+        run(&mut s, "modify", json!({"id": slab, "offset": 4000}));
+        assert_eq!(s.model.hanger_rod(h), Some(rod));
+    }
+}
+
+#[test]
+fn a_persons_own_undo_of_a_slab_brings_someone_elses_hanger_with_it() {
+    let mut s = Session::new();
+    let (slab, _) = under_slab(&mut s);
+    let w = rect(&mut s, 400.0, 200.0);
+    let d = duct(&mut s, json!([[0, 0], [8000, 0]]), json!({"type": w}));
+    s.author = Some("Ana".into());
+    run(&mut s, "modify", json!({"id": slab, "offset": 4500}));
+    s.author = Some("Bo".into());
+    let h = id(&run(&mut s, "hanger", json!({"ids": [d]})));
+    let rod = s.model.hanger_rod(h).unwrap();
+    s.author = Some("Ana".into());
+    run(&mut s, "undo", json!({}));
+    assert!((s.model.hanger_rod(h).unwrap() - rod + 500.0).abs() < 0.01, "{:?} {rod}", s.model.hanger_rod(h));
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.hanger_rod(h), Some(rod));
+}
+
+/// Every kind of hanger is written alike, so a file read says none.
+#[test]
+fn an_imported_hanger_is_of_no_kind() {
+    let mut s = Session::new();
+    under_slab(&mut s);
+    let p = id(&run(&mut s, "pipe", json!({"points": [[0, 0], [4000, 0]], "offset": 2500, "type": "PVC 50"})));
+    run(&mut s, "hanger", json!({"ids": [p], "count": 1}));
+    let back = crate::import::ifc(crate::ifc::export(&s.model).as_bytes(), "back").unwrap().model;
+    let kinds: Vec<Option<&str>> = back.elements.values().filter_map(|e| family_of(&back, e)).map(|f| f.kind.as_deref()).collect();
+    assert_eq!(kinds, [None]);
+}
+
+/// The family of `e`, a hanger.
+fn family_of<'a>(m: &'a crate::model::Model, e: &Element) -> Option<&'a crate::family::Family> {
+    let Element::Component(c) = e else { return None };
+    m.families.get(&c.family).filter(|f| f.category == crate::family::Category::Hanger)
+}
+
+/// A set of values shared with a hanger still reaches the others it is of.
+#[test]
+fn a_set_an_imported_hanger_shares_is_left_out_of_it_alone() {
+    let mut s = Session::new();
+    under_slab(&mut s);
+    let form = json!({"profile": [[-500, -300], [500, -300], [500, 300], [-500, 300]], "from": 0, "to": 300});
+    let power = json!([{"name": "Cooling Capacity", "kind": "power", "value": 5000}]);
+    run(&mut s, "family", json!({"name": "Unit", "category": "mechanical", "parameters": power, "types": {"A": {}}, "forms": [form]}));
+    let c = id(&run(&mut s, "component", json!({"family": "Unit", "at": [4000, 2000], "offset": 2500})));
+    run(&mut s, "hanger", json!({"ids": [c], "at": [[4000, 2000]]}));
+    let ifc = crate::ifc::export(&s.model);
+    let number = |line: &str| line[1..].split('=').next().unwrap().to_string();
+    let hung = number(entities(&ifc, "IFCDISCRETEACCESSORY")[0]);
+    let property = number(ifc.lines().find(|l| l.contains("'Cooling Capacity',$,IFCPOWERMEASURE(")).unwrap());
+    let set = number(entities(&ifc, "IFCPROPERTYSET").into_iter().find(|l| l.contains(&format!("#{property}"))).unwrap());
+    let rel = entities(&ifc, "IFCRELDEFINESBYPROPERTIES").into_iter().find(|l| l.ends_with(&format!(",#{set});"))).unwrap();
+    let shared = ifc.replace(rel, &rel.replace("$,$,$,(", &format!("$,$,$,(#{hung},")));
+    assert_ne!(shared, ifc);
+    let back = crate::import::ifc(shared.as_bytes(), "back").unwrap().model;
+    let says = |f: &crate::family::Family| f.parameters.iter().any(|p| p.name == "Cooling Capacity");
+    let placed: Vec<(bool, bool)> = back
+        .elements
+        .values()
+        .filter_map(|e| {
+            if let Element::Component(c) = e { Some((family_of(&back, e).is_some(), says(back.families.get(&c.family)?))) } else { None }
+        })
+        .collect();
+    assert_eq!(placed.len(), 2, "{placed:?}");
+    assert!(placed.contains(&(true, false)) && placed.contains(&(false, true)), "a hanger, and whether it says a capacity: {placed:?}");
+}
+
 /// For the hostile sweep (`tests::hostile_params_never_panic_or_break_the_model`): a duct under a slab with a hanger on it, made
 /// in `base`; and payloads for hangers and for what they hold.
 pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
     let slab = json!([[-20000, -20000], [-12000, -20000], [-12000, -17000], [-20000, -17000]]);
-    let _ = base.execute("floor", &json!({"boundary": slab, "offset": 4000}));
-    let mut made = |id: &str, p: Value| {
-        let made = base.execute(id, &p).ok();
-        made.and_then(|v| v["id"].as_u64().or_else(|| v["ids"][0].as_u64())).unwrap_or(0)
-    };
+    run(base, "floor", json!({"boundary": slab, "offset": 4000}));
+    let mut made = |what: &str, p: Value| id(&run(base, what, p));
     let duct = made("duct", json!({"points": [[-20000, -18000], [-12000, -18000]], "offset": 2700}));
     let hanger = made("hanger", json!({"ids": [duct], "at": [[-14000, -18000]]}));
     vec![

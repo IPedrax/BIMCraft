@@ -5701,7 +5701,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         .filter_map(|rel| Some((reference(rel.args.get(5))?, refs(rel.args.get(4)), false)));
     let held =
         occurrences.iter().filter_map(|(&ty, on)| Some(refs(e(ty)?.args.get(5)).into_iter().map(move |set| (set, on.clone(), true))));
-    'sets: for (set, on, weak) in own.chain(held.flatten()) {
+    'sets: for (set, mut on, weak) in own.chain(held.flatten()) {
         let Some(set) = e(set).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
         // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
@@ -5711,8 +5711,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             Some(Element::Component(c)) => m.families.get(&c.family).is_some_and(|f| f.category == Category::Hanger),
             _ => false,
         };
-        if called == crate::ifc::FAMILY_PARAMETERS && on.iter().filter_map(|x| elements_from.get(x)).flatten().any(hanger) {
-            continue;
+        if called == crate::ifc::FAMILY_PARAMETERS {
+            on.retain(|x| !elements_from.get(x).into_iter().flatten().any(hanger));
         }
         if !ours && !crate::ifc::foreign_set(called) {
             continue;

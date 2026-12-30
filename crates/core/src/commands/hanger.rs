@@ -48,10 +48,19 @@ pub(super) fn hanger(s: &mut Session, p: &Value) -> R {
         }
         let e = m.elements.get(*id).ok_or_else(|| bad(c, format!("no element {id}")))?;
         let run = m.run_geom(e);
+        let corners = if run.is_none() { m.hanger_corners(g) } else { Vec::new() };
+        if run.is_none() && corners.is_empty() {
+            return Err(bad(c, format!("component {id} has no shape to hang")));
+        }
         match (&at, &run) {
             (Some(pts), _) => {
+                if places.len() + pts.len() > MOST_HANGERS {
+                    return Err(bad(c, format!("that is more than {MOST_HANGERS} hangers: give fewer `ids`, or fewer points in `at`")));
+                }
                 for q in pts {
-                    let here = m.hanger_at(g, *q).ok_or_else(|| bad(c, format!("element {id} has no place for a hanger")))?;
+                    let here = m
+                        .hanger_at(g, *q)
+                        .ok_or_else(|| bad(c, format!("component {id} stands on edge: leave out `at`, and it hangs by its corners")))?;
                     // On a run, on its line; on a unit, at the point.
                     let here = match &run {
                         Some(r) if here[0] < -TOL || here[0] > r.plan_length() + TOL => {
@@ -73,10 +82,6 @@ pub(super) fn hanger(s: &mut Session, p: &Value) -> R {
             (None, None) => {
                 if count.is_some() || spacing.is_some() {
                     return Err(bad(c, format!("component {id} hangs by its corners or `at` points: `count` and `spacing` are a run's")));
-                }
-                let corners = m.hanger_corners(g);
-                if corners.is_empty() {
-                    return Err(bad(c, format!("component {id} has no shape to hang")));
                 }
                 places.extend(corners.into_iter().map(|q| (g, q)));
             }

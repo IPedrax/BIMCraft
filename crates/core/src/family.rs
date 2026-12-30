@@ -407,7 +407,8 @@ impl Category {
 
     /// The kind of it an IFC product of predefined type `predefined` (as the file spells it, without the dots) is, if one is.
     pub fn kind_of(self, predefined: Option<&str>) -> Option<&'static str> {
-        let p = predefined?;
+        // Every kind of hanger is written the same, so a file says none: one wrongly told a trapeze would be hung under a duct.
+        let p = predefined.filter(|_| self != Category::Hanger)?;
         self.kinds().iter().find(|(_, t)| t.trim_matches('.') == p).map(|(k, _)| *k)
     }
 

@@ -4484,11 +4484,11 @@ impl BimApp {
                     d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::site::excavate::refusal(&model, *ground, host, *id).is_none())
                 }
                 // What a hanger would hold: a run or a unit, under whatever is drawn over it; a run anywhere across it.
-                Tool::Fixture("hanger") => d
-                    .pick_all(q, PICK)
-                    .into_iter()
-                    .find(|id| model.hanger_refusal(model.guid(*id)).is_none())
-                    .or_else(|| model.run_to_hang_at(view.mm(q), &|id| d.owners.contains(&Some(id)))),
+                Tool::Fixture("hanger") => {
+                    d.pick_all(q, PICK).into_iter().find(|id| model.hanger_refusal(model.guid(*id)).is_none()).or_else(|| {
+                        model.run_to_hang_at(view.mm(q), &|id| !bimcraft_core::link::is_linked(id) && d.owners.contains(&Some(id)))
+                    })
+                }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::DormerCut => d.pick_all(q, PICK).into_iter().find(|id| dormer_sides && model.wall(*id).is_some()),

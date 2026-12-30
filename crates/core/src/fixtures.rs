@@ -538,6 +538,14 @@ fn hangers(language: Language) -> Vec<(String, Value)> {
     let (rod, diameter, supported) = (w(crate::hangers::ROD_LENGTH), w(msg!("Rod Diameter")), w(crate::hangers::SUPPORTED));
     let n = |x: f64| json!(x);
     let stem = |y: Value, z0: Value| post(n(0.0), y, f(format!("{diameter} / 2")), z0, f(rod.clone()), &mat);
+    // One from where the rod starts, drawn while it has a length: against the structure there is none.
+    let hung = || {
+        let mut s = stem(n(0.0), n(0.0));
+        if let Some(o) = s.as_object_mut() {
+            o.insert("visible".into(), f(rod.clone()));
+        }
+        s
+    };
     let family = |kind: &str, sized: bool, forms: Value| {
         let mut parameters = vec![
             instance(size(&rod, 500.0)),
@@ -574,10 +582,10 @@ fn hangers(language: Language) -> Vec<(String, Value)> {
                     // A strap round it: a disc 4 mm larger, less what it holds.
                     {"plane": "yz", "circle": {"centre": [0, format!("-({height}) / 2")], "radius": format!("({height}) / 2 + 4")}, "from": -12, "to": 12, "material": mat},
                     {"plane": "yz", "circle": {"centre": [0, format!("-({height}) / 2")], "radius": format!("({height}) / 2")}, "from": -13, "to": 13, "void": true},
-                    stem(n(0.0), n(0.0))
+                    hung()
                 ]),
             ),
         ),
-        (w(msg!("Rod Hanger")), family("rod", false, json!([stem(n(0.0), n(0.0))]))),
+        (w(msg!("Rod Hanger")), family("rod", false, json!([hung()]))),
     ]
 }

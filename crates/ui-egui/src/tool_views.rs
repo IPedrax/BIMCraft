@@ -82,6 +82,8 @@ pub(crate) fn views(app: &BimApp) -> Views {
         // Pipes, ducts, cable trays and conduits are drawn in every view of the model.
         Tool::Run(..) if crate::route_draw::routes(&app.tool) => MODEL,
         Tool::Door | Tool::Window | Tool::Attach | Tool::JoinRoofs => MODEL,
+        // A hanger goes on what is clicked under everything drawn over it.
+        Tool::Fixture("hanger") => PLANS,
         Tool::Wall(_)
         | Tool::Column
         | Tool::Run(..)
