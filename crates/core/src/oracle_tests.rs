@@ -493,6 +493,8 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "toposolid",
     "soffit",
     "toposurface",
+    // Its cache: `truss_tests`.
+    "truss",
     "viewport",
     "wire",
 ];
