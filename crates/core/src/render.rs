@@ -2923,6 +2923,13 @@ fn annotation_area(m: &Model, key: impl Key) -> Option<Crop> {
     crate::annotation_crop::region(m, key)
 }
 
+/// Whether a section's or elevation's marker shows in a plan looking through `look`: a member
+/// naming no phase shows on every plan, as it always has; one set to a phase shows only in plans
+/// of that phase — the phase the plan shows, declared or its last.
+fn marker_in_phase(m: &Model, v: &crate::model::Section, look: &Look) -> bool {
+    v.graphics.resolved(m).phase.as_deref().is_none_or(|p| Some(p) == look.phase())
+}
+
 /// Everything a plan of `level` shows, uncropped: its walls, floors, rooms, dimensions, tags,
 /// notes and spot elevations, the grids, the marks of the sections and elevations, its CAD imports and its pictures.
 pub(crate) fn plan_shows(m: &Model, plan: impl Key) -> Vec<P2> {
@@ -3042,7 +3049,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 extent.extend(crate::site::hedge::bed(h).places.iter().map(|p| p.at).chain(h.line.iter().copied()))
             }
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
-            Element::Section(v) | Element::Elevation(v) => {
+            Element::Section(v) | Element::Elevation(v) if marker_in_phase(m, v, &look) => {
                 let shift = plan_label_shift(m, key, v.label_offset);
                 extent.extend([v.start, v.end].into_iter().chain(v.mark));
                 extent.extend([v.start + shift, v.end + shift].into_iter().chain(v.mark.map(|q| q + shift)));
@@ -8674,7 +8681,7 @@ fn plan_raw_with_shapes(
         let seen = |a: (f32, f32), b: (f32, f32)| a.0.max(b.0) >= 0.0 && a.0.min(b.0) <= pw && a.1.max(b.1) >= 0.0 && a.1.min(b.1) <= ph;
         for &(id, e) in elements.iter().filter(|(id, _)| shown(*id)) {
             match e {
-                Element::Elevation(v) if inside(crate::elevation::mark(v)) => {
+                Element::Elevation(v) if marker_in_phase(m, v, &look) && inside(crate::elevation::mark(v)) => {
                     lettered.marks.push(elevation_mark_box(&d.view, m, v, d.k));
                 }
                 Element::Component(c) => {
@@ -9053,7 +9060,8 @@ fn plan_raw_with_shapes(
     // Site's three origins, where the view shows them.
     d.stage(stage::ORIGIN);
     origin_marks(&mut d, m, |c| !graphics.hides(c), |q: [f64; 3]| Some(P2(q[0], q[1])).filter(|p| inside(*p)));
-    // Annotation last, over the model; sections and elevations show on every plan. A floor plan's annotation is its own,
+    // Annotation last, over the model; a section or elevation naming no phase shows on every plan, one set
+    // to a phase only in that phase's plans. A floor plan's annotation is its own,
     // and its ceiling plan's is the ceiling plan's.
     d.stage(stage::ANNOTATION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
@@ -9108,8 +9116,10 @@ fn plan_raw_with_shapes(
             Element::Spot(sp) if m.annotation_in(e, key, up) && noted.takes(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
             Element::NorthArrow(n) if m.annotation_in(e, key, up) && noted.takes(n.at) => north_arrow(&mut d, m, n.at),
             // A section's line is cropped as a line is.
-            Element::Section(v) => section_mark(&mut d, m, id, v, Some(key)),
-            Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, m, v, Some(key)),
+            Element::Section(v) if marker_in_phase(m, v, &look) => section_mark(&mut d, m, id, v, Some(key)),
+            Element::Elevation(v) if marker_in_phase(m, v, &look) && inside(crate::elevation::mark(v)) => {
+                elevation_mark(&mut d, m, v, Some(key))
+            }
             // A callout's boundary and mark, in the plan they are fragments of.
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);

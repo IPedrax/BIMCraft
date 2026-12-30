@@ -1254,6 +1254,46 @@ mod tests {
     }
 
     #[test]
+    fn a_section_marker_shows_only_in_plans_of_its_phase() {
+        let mut s = Session::new();
+        house(&mut s);
+        // Cut in a plan naming no phase: the marker shows on every plan, as it always has.
+        let bare = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["id"].as_u64().unwrap();
+        assert!(!owned(&plan(&s, 100000), bare).is_empty());
+        // Set to a phase, it shows only in that phase's plans.
+        run(&mut s, "graphics", json!({"view": bare, "phase": "Existing"}));
+        assert!(owned(&plan(&s, 100000), bare).is_empty(), "the plan shows the last phase");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing"}));
+        assert!(!owned(&plan(&s, 100000), bare).is_empty());
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Demolition"}));
+        assert!(owned(&plan(&s, 100000), bare).is_empty());
+        // Elevations likewise: born naming no phase, shown everywhere until one is declared.
+        let elev = run(&mut s, "elevation", json!({"start": [0, -2000], "end": [8000, -2000]}))["id"].as_u64().unwrap();
+        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "no phase declared, shown as today");
+        run(&mut s, "graphics", json!({"view": elev, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "declared demolition, shown in its plan");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing"}));
+        assert!(owned(&plan(&s, 100000), elev).is_empty());
+
+        // No mandatory order. Cuts first, views duplicated after: the twin set to another
+        // phase marks only that phase's plan, the original only its own.
+        let twin = run(&mut s, "duplicate_view", json!({"view": bare, "mode": "duplicate"}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": twin, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, 100000), bare).is_empty(), "existing plan, existing cut");
+        assert!(owned(&plan(&s, 100000), twin).is_empty(), "the demolition twin does not mark it");
+        // Views first, cuts after: the plan duplicated and set to its phase, the cut made
+        // in it marks that plan and not the other.
+        let plan_copy = run(&mut s, "duplicate_view", json!({"view": 100000}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": plan_copy, "phase": "Demolition"}));
+        let late = run(&mut s, "section", json!({"start": [-1000, 1000], "end": [9000, 1000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": late, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, plan_copy), late).is_empty(), "declared demolition, shown there");
+        assert!(!owned(&plan(&s, plan_copy), twin).is_empty(), "and the earlier twin marks it too");
+        assert!(owned(&plan(&s, 100000), late).is_empty(), "but not the existing plan");
+        assert!(owned(&plan(&s, plan_copy), bare).is_empty(), "nor does the existing cut mark the demolition plan");
+    }
+
+    #[test]
     fn inspect_tells_a_projects_phases_phase_filters_overrides_and_option_sets() {
         let mut s = Session::new();
         house(&mut s);
