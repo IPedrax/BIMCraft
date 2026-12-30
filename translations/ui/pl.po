@@ -14107,6 +14107,11 @@ msgstr "Eksportuj…"
 msgid "Exposure class"
 msgstr "Klasa ekspozycji"
 
+#: crates/ui-egui/src/properties.rs:853
+#: crates/ui-rune/src/props/table.rs:341
+msgid "Extend Below Base"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2649
 msgid "Extend Into Wall"
 msgstr ""

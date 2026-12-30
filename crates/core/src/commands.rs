@@ -2980,7 +2980,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Stair"),
         &[],
         "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?, winders?, balance?, length?, width?}, …], \
-         line?, offset?, path?, spiral?, sketch?, type?, multistorey?, base_offset?, top_offset?, lock_going?, railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
+         line?, offset?, path?, spiral?, sketch?, type?, multistorey?, base_offset?, top_offset?, extend_below?, lock_going?, railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
          as many risers as keep each at most `riser` mm, treads `tread` deep (the project's building code's, 180 and 280 with \
          none: `building_code`), `width` wide (1000). One straight \
          run, as long as that makes it (`landings`: \"auto\" gives it the landings its code says are due, straight on); or with landings (each as deep as the stair is wide) after `at` risers, the next run \
@@ -3032,6 +3032,8 @@ pub static ALL: &[Command] = &[
          is the ground between it and the next, or its `outline` (a landing round a corner). `stair_check` measures what is drawn. \
          `base_offset` stands its foot that far below its level, `top_offset` its top that far below its `top_level` (a stair \
          stopping short of it, as one drawn and finished before its top; negative, above). \
+         `extend_below` (mm, 0) takes its slab, its stringers or its solid that much farther down than its foot, on to the slab \
+         under a floor's finish; its steps and risers stay where they are. \
          `lock_going` (true as it starts): drawn along a `path`, every tread `tread` deep; false, each flight's treads stretch or \
          shrink inside the rules so it ends where it was drawn. \
          `multistorey`: with a `top_level` several levels up, it is the stair of its first storey and stands again on each \
@@ -9070,6 +9072,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("offset".into(), json!(st.offset));
             extra.insert("base_offset".into(), json!(st.base_offset));
             extra.insert("top_offset".into(), json!(st.top_offset));
+            extra.insert("extend_below".into(), json!(st.extend_below));
             extra.insert("lock_going".into(), json!(st.lock_going));
             if st.multistorey {
                 let storeys: Vec<Value> = (m.storeys(st).into_iter())
@@ -28563,6 +28566,7 @@ fn stair(s: &mut Session, p: &Value) -> R {
         landings: if auto { Vec::new() } else { landings_param(c, p)? },
         base_offset: dim("base_offset", 0.0)?,
         top_offset: dim("top_offset", 0.0)?,
+        extend_below: dim("extend_below", 0.0)?,
         lock_going: match p.get("lock_going") {
             v if absent(v) => true,
             _ => flag(c, p, "lock_going")?,
