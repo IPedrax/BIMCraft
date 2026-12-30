@@ -2259,6 +2259,9 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     let base = m.stair_span(st).0;
     // The heights its storeys stand at: a run from one of them stands on that floor.
     let floors: Vec<f64> = m.storeys(st).into_iter().map(|s| s.1).collect();
+    // What carries it goes on that far below them; and how low the lowest of it may.
+    let below = st.extend_below.max(0.0);
+    let lowest = base - below;
     let mut out: Vec<(Vec<P2>, Plane, Plane)> = Vec::new();
     let open = !t.monolithic();
     // How thick a landing or a winder is.
@@ -2292,10 +2295,15 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             let g = u * slope;
             Plane { z: z - g.dot(run.start), g }
         };
+        // A run from the floor stands on it, or as far below it as the stair goes on, by its first step at least; one from a
+        // landing ends level with the landing's underside.
+        let standing = floors.iter().any(|z| (run.z.0 - z).abs() < 1e-6);
+        let floor = run.z.0 - if standing { below } else { flat + fin };
+        let foot = if standing && below > 0.0 { going } else { f64::NEG_INFINITY };
         // A piece under a sloping plane that would dip below `floor` near the foot: flat-bottomed there.
         let under = |out: &mut Vec<(Vec<P2>, Plane, Plane)>, a: f64, b: f64, c: f64, d: f64, bottom: f64, floor: f64, top: Plane| {
             // Where the sloping bottom, `bottom` high at the foot, comes up to `floor`.
-            let cross = if slope > 0.0 { (floor - bottom) / slope } else { f64::INFINITY };
+            let cross = if slope > 0.0 { ((floor - bottom) / slope).max(foot) } else { f64::INFINITY };
             if cross > a + 1e-6 {
                 out.push((rect(a, b.min(cross), c, d), Plane::flat(floor), top));
             }
@@ -2303,8 +2311,6 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
                 out.push((rect(a.max(cross), b, c, d), sloping(bottom), top));
             }
         };
-        // A run from the floor stands on it; one from a landing ends level with the landing's underside.
-        let floor = if floors.iter().any(|z| (run.z.0 - z).abs() < 1e-6) { run.z.0 } else { run.z.0 - flat - fin };
         for k in 1..run.risers {
             let k = f64::from(k);
             let (a, b, top) = ((k - 1.0) * going, k * going, run.z.0 + k * each - fin);
@@ -2407,7 +2413,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             for (a, b) in landing_stringers(&l, pad, sw) {
                 // Its flights' stringers cut, it is under the landing as they are under the treads.
                 let top = if treads::sides(t, st).contains(&StringerSide::Open) { pad.z - flat - fin } else { pad.z + 50.0 };
-                let low = (top - sd).max(base);
+                let low = (top - sd).max(lowest);
                 if top - low > 1.0 {
                     let whole = (ccw(vec![a.0, a.1, b.1, b.0]), Plane::flat(low), Plane::flat(top));
                     out.extend(pan::section(whole, facing(a.0, b.0), sw, t.channel()));
@@ -2418,7 +2424,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     // Round an arc, a spiral or a turn that winds: the risers, stringers and carriage under the treads no run has.
     tag(&out, &mut tags, PartKind::Supports);
     if open {
-        let (risers, supports) = winding_parts(m, st, t, &l, &floors, base);
+        let (risers, supports) = winding_parts(m, st, t, &l, &floors);
         out.extend(risers);
         tag(&out, &mut tags, PartKind::Risers);
         out.extend(supports);
@@ -2429,7 +2435,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         let r = t.post / 2.0;
         let ring: Vec<P2> = (0..24).map(|i| c + heading(f64::from(i) * 15.0) * r).collect();
         let top = l.walk.last().map_or(base, |w| w.1);
-        out.push((ring, Plane::flat(base), Plane::flat(top)));
+        out.push((ring, Plane::flat(lowest), Plane::flat(top)));
     }
     tag(&out, &mut tags, PartKind::Supports);
     // Treads that are no part of a run (a spiral's, a curved flight's, winders), lowest first: each with the corners
@@ -2440,6 +2446,11 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         t.sort_by(|a, b| a.z.total_cmp(&b.z));
         t
     };
+    // How low a step that is no part of a run goes, the first from a floor of a stair that goes on below its foot.
+    let first_step = |pad: &Pad| -> Option<f64> {
+        let floor = floors.iter().find(|f| below > 0.0 && pad.tread && (pad.z - *f - first_each).abs() < first_each * 0.5)?;
+        Some(floor - below)
+    };
     let shares = |p: &Pad, q: &Pad| -> Vec<P2> { p.ring.iter().copied().filter(|v| q.ring.iter().any(|w| w.dist(*v) < 1e-3)).collect() };
     let mut smooth: Vec<bool> = vec![false; l.pads.len()];
     if !open {
@@ -2447,6 +2458,14 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         let slope = if st.tread > 0.0 { first_each / st.tread } else { 0.0 };
         let down = t.slab() * (1.0 + slope * slope).sqrt();
         for (k, pad) in steps.iter().enumerate() {
+            // The first step goes down whole to where the stair goes on below its foot.
+            if let Some(low) = first_step(pad) {
+                out.push((pad.ring.clone(), Plane::flat(low), Plane::flat(pad.z - fin)));
+                if let Some(i) = l.pads.iter().position(|p| std::ptr::eq(p, *pad)) {
+                    smooth[i] = true;
+                }
+                continue;
+            }
             let near = |j: Option<usize>, rise: f64| {
                 j.and_then(|j| steps.get(j))
                     .filter(|q| ((q.z - pad.z) - rise).abs() < first_each * 0.5)
@@ -2539,11 +2558,11 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             // The tread one solid down to the highest the underside reaches, so its top is one face; the triangles
             // under that.
             let top = Plane::flat(pad.z - fin);
-            let cut = low.max(high).max(base).min(pad.z - fin - 1.0);
+            let cut = low.max(high).max(lowest).min(pad.z - fin - 1.0);
             out.push((pad.ring.clone(), Plane::flat(cut), top));
             let top = Plane::flat(cut);
             for [(a, ta), (b, tb), (c, tc)] in tris {
-                let [za, zb, zc] = [ta, tb, tc].map(|t| (low + t * (high - low)).max(base));
+                let [za, zb, zc] = [ta, tb, tc].map(|t| (low + t * (high - low)).max(lowest));
                 // The plane through the three: z = z0 + g·p.
                 let (e1, e2) = (b - a, c - a);
                 let det = e1.0 * e2.1 - e1.1 * e2.0;
@@ -2578,7 +2597,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             continue;
         }
         if !pad.tread || open {
-            out.push((pad.ring.clone(), Plane::flat((pad.z - flat - fin).max(base)), Plane::flat(pad.z - fin)));
+            out.push((pad.ring.clone(), Plane::flat((pad.z - flat - fin).max(lowest)), Plane::flat(pad.z - fin)));
             tag(&out, &mut tags, if pad.tread { PartKind::Runs } else { PartKind::Landings });
             continue;
         }
@@ -2589,7 +2608,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             let far = |(a, b): &(P2, P2)| ((*a + *b) * 0.5).dist(c);
             far(x).total_cmp(&far(y))
         });
-        let level = Plane::flat((pad.z - first_each - t.slab() - fin).max(base));
+        let level = Plane::flat((pad.z - first_each - t.slab() - fin).max(lowest));
         let top = Plane::flat(pad.z - fin);
         let Some((a, b)) = way else {
             out.push((pad.ring.clone(), level, top));
@@ -2606,8 +2625,8 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         let slope = first_each / depth;
         // Under its front edge, the slab is its thickness (square to the slope) below the step under this one.
         let front = pad.z - fin - first_each - t.slab() * (1.0 + slope * slope).sqrt();
-        if front < base - 1e-6 {
-            out.push((pad.ring.clone(), Plane::flat(base), top));
+        if front < lowest - 1e-6 {
+            out.push((pad.ring.clone(), Plane::flat(lowest), top));
         } else {
             let g = u * slope;
             out.push((pad.ring.clone(), Plane { z: front - slope * near, g }, top));
@@ -2851,7 +2870,7 @@ fn plane_along(a: P2, za: f64, b: P2, zb: f64) -> Plane {
 /// An open stair's risers, side stringers and centre stringer under the treads that are no run's (round an arc, a spiral's,
 /// winders), so they go on unbroken from a run round the turn: each stringer's top rises from tread to tread as it does
 /// along a run, 50 over the nosings for a side stringer and through the treads' undersides for a carriage.
-fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout, floors: &[f64], base: f64) -> (Vec<Solid3>, Vec<Solid3>) {
+fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout, floors: &[f64]) -> (Vec<Solid3>, Vec<Solid3>) {
     let (mut risers, mut supports) = (Vec::new(), Vec::new());
     if !l.pads.iter().any(|p| p.tread) {
         return (risers, supports);
@@ -2860,7 +2879,8 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
     let first_each = m.flight(st).1;
     let nosings = all_nosings(m, st, l);
     // The floor a piece stands on: the highest storey's under it.
-    let floor_under = |z: f64| floors.iter().copied().filter(|f| *f <= z + 1e-6).fold(base, f64::max);
+    let floor_under = |z: f64| floors.iter().copied().filter(|f| *f <= z + 1e-6).fold(m.stair_span(st).0, f64::max);
+    let below = st.extend_below.max(0.0);
     // The risers; a pan's are with it.
     if t.riser_thickness > 0.0 && !t.pans() {
         for s in &nosings {
@@ -2893,7 +2913,7 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
     // The middle of each run's ends, where a carriage along it ends.
     let run_ends: Vec<P2> = l.runs.iter().flat_map(|r| [r.start, r.end()]).collect();
     // Each tread's carriage, from the middle of its front to the middle of its back, with its heights there.
-    let mut carriages: Vec<(P2, f64, P2, f64, f64)> = Vec::new();
+    let mut carriages: Vec<(P2, f64, P2, f64, f64, bool)> = Vec::new();
     // A pad of the other kind (a tread, a landing) level with `pad` that has the edge `a`–`b` too: the landing a flight
     // leaves short of winders, and the first winder, level with it.
     let level = |pad: &Pad, a: P2, b: P2| {
@@ -2940,9 +2960,12 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
             let (f, b) = (dist(v, &fronts), dist(v, &backs));
             if f + b > 1e-9 { f / (f + b) } else { 0.0 }
         };
-        let floor = floor_under(pad.z - first_each * 0.5);
+        // As far below it as the stair goes on, by the first step at least.
+        let stands = floor_under(pad.z - first_each * 0.5);
+        let floor = stands - below;
+        let first = below > 0.0 && pad.z - stands < first_each * 1.5;
         let bottom = |a: P2, za: f64, b: P2, zb: f64, deep: f64| {
-            if za.min(zb) - deep < floor { Plane::flat(floor) } else { plane_along(a, za - deep, b, zb - deep) }
+            if first || za.min(zb) - deep < floor { Plane::flat(floor) } else { plane_along(a, za - deep, b, zb - deep) }
         };
         let c = geom::centroid(&pad.ring);
         if let Some((sw, sd)) = side {
@@ -2977,7 +3000,7 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
         if centre.is_some() {
             let mid = |es: &[(P2, P2)]| es.iter().fold(P2(0.0, 0.0), |s, (a, b)| s + *a + *b) * (1.0 / (2 * es.len()) as f64);
             let top = pad.z - fin - t.tread();
-            carriages.push((mid(&fronts), top, mid(&backs), top + next, floor));
+            carriages.push((mid(&fronts), top, mid(&backs), top + next, floor, first));
         }
     }
     if let Some((cw, cd)) = centre {
@@ -2986,7 +3009,7 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
             run_ends.iter().any(|e| e.dist(q) < 1.0)
                 || carriages.iter().enumerate().any(|(k, (f, _, b, ..))| k != own && (f.dist(q) < 1.0 || b.dist(q) < 1.0))
         };
-        for (k, &(f, zf, b, zb, floor)) in carriages.iter().enumerate() {
+        for (k, &(f, zf, b, zb, floor, first)) in carriages.iter().enumerate() {
             let len = f.dist(b);
             if len < 1.0 {
                 continue;
@@ -2997,7 +3020,7 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
             let (f2, b2) = (f, if meets(b, k) { b + u * h } else { b });
             // Notched under its tread: flat on top, its underside sloping on to the next piece's.
             let deep = cd.max(zb - zf + 50.0);
-            let under = if zf - deep < floor { Plane::flat(floor) } else { plane_along(f, zf - deep, b, zb - deep) };
+            let under = if first || zf - deep < floor { Plane::flat(floor) } else { plane_along(f, zf - deep, b, zb - deep) };
             supports.push((ccw(vec![f2 - n, b2 - n, b2 + n, f2 + n]), under, Plane::flat(zf)));
         }
     }
