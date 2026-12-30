@@ -384,12 +384,15 @@ fn a_new_spacing_restores_the_edges_even_if_no_inner_beam_fits() {
 #[test]
 fn a_section_that_changes_the_number_of_slots_preserves_manual_edits() {
     let mut s = project();
-    let bay = json!({"type": "Joists", "outline": [[0, 0], [6000, 0], [6000, 4200], [0, 4200]]});
-    let edited = id(&run(&mut s, "framing_system", bay.clone()));
-    let plain = id(&run(&mut s, "framing_system", bay));
+    // Keep the bays apart: coincident beam ends would join and move together.
+    let bay = |x: i32| json!({"type": "Joists", "outline": [[x, 0], [x + 6000, 0], [x + 6000, 4200], [x, 4200]]});
+    let edited = id(&run(&mut s, "framing_system", bay(0)));
+    let plain = id(&run(&mut s, "framing_system", bay(9000)));
+    let original = rows(&s, plain);
     let was = ids(&s, edited);
     run(&mut s, "delete", json!({"ids": [was[2]]}));
     run(&mut s, "move", json!({"ids": [was[3]], "by": [0, 200]}));
+    assert_eq!(rows(&s, plain), original);
     let kept = ids(&s, edited);
     run(&mut s, "type", json!({"category": "beam", "name": "Wide", "width": 300, "depth": 400}));
     run(&mut s, "type", json!({"category": "framingsystem", "name": "Joists", "beam_type": "Wide"}));
