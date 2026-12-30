@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::geom::{self, P2};
 use crate::ids::Key;
-use crate::model::{DimKind, Dimension, Face, Model, Orient, Reference};
+use crate::model::{DimKind, Dimension, Face, Line, Model, Orient, Reference};
 use crate::pen::Pen;
 use crate::text::TextType;
 use crate::units::Units;
@@ -628,6 +628,190 @@ pub fn preferred(m: &Model, id: impl Key, p: P2, prefer: Prefer, keep: impl Fn((
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(r, _)| r)
+}
+
+/// How near two stations are for their lines to be one another's, mm: lines on one another come in any order.
+const SAME_PLACE: f64 = 0.01;
+
+/// Whether `d`'s segments are numbered along one line, with locks or texts of their own.
+fn numbered(d: &Dimension) -> bool {
+    matches!(d.kind, DimKind::Aligned | DimKind::Linear) && !(d.locked.is_empty() && d.texts.is_empty())
+}
+
+/// The references of `stations`, in their order.
+pub(crate) fn order(stations: &[(f64, Line, Reference)]) -> Vec<Reference> {
+    stations.iter().map(|(_, _, r)| *r).collect()
+}
+
+/// Which segment of `stations` lies between references `a` and `b`: none where something else measured to does, or where one of
+/// them isn't there (`Err`).
+fn between(stations: &[(f64, Line, Reference)], a: &Reference, b: &Reference) -> Result<Option<usize>, ()> {
+    let place = |r: &Reference| stations.iter().position(|(_, _, x)| x == r).ok_or(());
+    let (i, j) = (place(a)?, place(b)?);
+    let (i, j) = (i.min(j), i.max(j));
+    if j == i + 1 {
+        return Ok(Some(i));
+    }
+    let near = |x: &(f64, Line, Reference), y: usize| stations.get(y).is_some_and(|y| (x.0 - y.0).abs() <= SAME_PLACE);
+    Ok(stations.windows(2).position(|w| near(&w[0], i) && near(&w[1], j)))
+}
+
+/// Dimension `d`, whose locks and segment texts are numbered along the references `was`, with them numbered along `stations`, as
+/// it lies now: a segment is the one between its two references, not the second or the third of the string. One whose reference
+/// is gone goes; so does a text whose two have another between them now. `None` where nothing changes; an error, the lock's
+/// length, where a locked segment's two still are measured to and have another between them, unless `loose` lets the lock go.
+pub(crate) fn renumbered(
+    m: &Model,
+    d: &Dimension,
+    was: &[Reference],
+    stations: &[(f64, Line, Reference)],
+    loose: bool,
+) -> Result<Option<Dimension>, f64> {
+    let now = order(stations);
+    let ends = |i: usize| Some((was.get(i)?, was.get(i + 1)?));
+    if !numbered(d) || now == was {
+        return Ok(None);
+    }
+    let mut out = d.clone();
+    let (mut locks, mut taken) = (Vec::new(), std::collections::BTreeSet::new());
+    for l in &d.locked {
+        let Some((a, b)) = ends(l.segment) else { continue };
+        let segment = match between(stations, a, b) {
+            Ok(Some(i)) => i,
+            // Kept equal, every segment is as long as the locked one: the lock holds whichever it is on.
+            Ok(None) if d.equal => l.segment,
+            Ok(None) if !loose => return Err(l.length),
+            _ => continue,
+        };
+        if segment + 1 < now.len() && taken.insert(segment) {
+            locks.push(crate::model::Lock { segment, length: l.length });
+        }
+    }
+    locks.sort_by_key(|l| l.segment);
+    out.locked = locks;
+    // An ordinate's numbers are each a witness line's; a baseline's, each a witness line's from the first.
+    let string = m.dimension_type(d).string;
+    let place = |r: Option<&Reference>| r.and_then(|r| now.iter().position(|x| x == r));
+    taken.clear();
+    out.texts.retain_mut(|t| {
+        let segment = match string {
+            DimString::Ordinate => place(was.get(t.segment)),
+            DimString::Baseline => place(was.get(t.segment + 1)).and_then(|i| i.checked_sub(1)),
+            DimString::Continuous => ends(t.segment).and_then(|(a, b)| between(stations, a, b).ok().flatten()),
+        };
+        segment.filter(|i| taken.insert(*i)).map(|i| t.segment = i).is_some()
+    });
+    out.texts.sort_by_key(|t| t.segment);
+    Ok((out != *d).then_some(out))
+}
+
+/// What the reply warns of the dimensions still there whose locks or typed texts went with an element the command deleted, which
+/// they measured to: on another view, nothing else would say it. One line, however many there are, and what `dimensions_lost` holds of
+/// each, as [`drop_lost_lines`] gives it.
+pub(crate) fn unlocked(m: &Model, before: &Model) -> (Option<String>, Vec<serde_json::Value>) {
+    use crate::model::Element;
+    let (mut locks, mut texts, mut lost) = (Vec::new(), Vec::new(), Vec::new());
+    for id in m.lookup().dimensions() {
+        let (Some(Element::Dimension(d)), Some(Element::Dimension(was))) = (m.elements.get(id), before.elements.get(id)) else { continue };
+        let (lock, text) = (d.locked.len() < was.locked.len(), d.texts.len() < was.texts.len());
+        if !(lock || text) || !was.refs.iter().any(|r| r.link.is_none() && !m.elements.contains_key(r.target())) {
+            continue;
+        }
+        let place = d.view.and_then(|v| m.view_name(v)).map(|v| format!(" in {v}")).unwrap_or_default();
+        for (_, list) in [(lock, &mut locks), (text, &mut texts)].into_iter().filter(|(went, _)| *went) {
+            list.push(format!("{id}{place}"));
+        }
+        let on: Vec<crate::model::Id> = d.refs.iter().filter_map(|r| m.elements.id(r.target())).collect();
+        lost.push(serde_json::json!({"id": id, "view": m.elements.id(d.view.unwrap_or(d.level)), "on": on, "deleted": false}));
+    }
+    let said = |list: &[String], what: &str| {
+        let more = list.len().saturating_sub(5);
+        let named = list.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+        let rest = if more > 0 { format!(" and {more} more") } else { String::new() };
+        let s = if list.len() == 1 { "" } else { "s" };
+        (!list.is_empty()).then(|| format!("dimension{s} {named}{rest} lost {what} with what it was on"))
+    };
+    let all: Vec<String> = [said(&locks, "a lock"), said(&texts, "a typed text")].into_iter().flatten().collect();
+    ((!all.is_empty()).then(|| all.join("; ")), lost)
+}
+
+/// Why dimension `id` can't keep its lock of `length`: something it measures to has come between the locked two.
+pub(crate) fn parted(id: crate::model::Id, length: f64) -> String {
+    format!(
+        "dimension {id}'s constraints can't be kept: something else it measures to would stand between the ends of its locked segment \
+         of {} mm; unlock that segment, or take the reference between out of the dimension",
+        crate::commands::hundredth(length)
+    )
+}
+
+/// The dimensions whose locks and segment texts what the command changed may have numbered otherwise: those with any, that it
+/// changed or that measure, themselves or through what holds it (a door's wall), to an element it changed.
+fn renumbering(m: &Model, before: &Model) -> Vec<(crate::model::Id, Dimension)> {
+    use crate::model::Element;
+    let lookup = m.lookup();
+    let mut dims: Vec<(crate::model::Id, Dimension)> = lookup
+        .dimensions()
+        .filter_map(|id| match (m.elements.get(id), before.elements.get(id)) {
+            // Locks and texts the command itself numbered anew are as it numbered them.
+            (Some(Element::Dimension(d)), Some(Element::Dimension(was))) if numbered(d) && numbered(was) => {
+                let locks = d.locked.iter().map(|l| l.segment).eq(was.locked.iter().map(|l| l.segment));
+                let texts = d.texts.iter().map(|t| t.segment).eq(was.texts.iter().map(|t| t.segment));
+                (locks && texts).then(|| (id, d.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    if dims.is_empty() {
+        return dims;
+    }
+    if let crate::ids::Changed::Ids(ids) = m.changed_since(before) {
+        let mut touched = ids.clone();
+        let mut frontier: Vec<_> = ids.iter().filter_map(|id| m.elements.guid(*id).or_else(|| before.elements.guid(*id))).collect();
+        while let Some(g) = frontier.pop() {
+            for id in lookup.referrers(&g) {
+                if touched.insert(id) {
+                    frontier.extend(m.elements.guid(id));
+                }
+            }
+        }
+        dims.retain(|(id, _)| touched.contains(id));
+    }
+    dims
+}
+
+/// After a command changed `before` into the session's model, each dimension's locks and segment texts stay on the two
+/// references they were put between, wherever along the string those stand now: one before them deleted, moved past them or
+/// added, or the string mirrored or turned about.
+pub(crate) fn renumber(s: &mut crate::engine::Session, before: &Model) -> Result<(), String> {
+    use crate::model::Element;
+    let dims = renumbering(&s.model, before);
+    // This model's stations first, then the one's before: each keeps its families' shapes, one model's at a time.
+    let now: Vec<_> = dims.iter().map(|(_, d)| s.model.stations(d).1).collect();
+    let mut changed = Vec::new();
+    for ((id, d), stations) in dims.into_iter().zip(now) {
+        let Some(Element::Dimension(old)) = before.elements.get(id) else { continue };
+        let mut was = order(&before.stations(old).1);
+        let same = old.refs.len() == d.refs.len() && old.refs.iter().zip(&d.refs).all(|(a, b)| a.target() == b.target());
+        if same {
+            // A reference may be spelled otherwise now: a mirrored wall's start is its end.
+            for r in &mut was {
+                *r = old.refs.iter().position(|x| x == r).and_then(|i| d.refs.get(i)).copied().unwrap_or(*r);
+            }
+        }
+        // References given anew say what the string is; a lock whose two they part goes, as it does when they are edited.
+        match renumbered(&s.model, &d, &was, &stations, !same && d.refs.iter().any(|r| !old.refs.contains(r))) {
+            Ok(Some(d)) => changed.push((id, d)),
+            Ok(None) => {}
+            Err(length) => return Err(parted(id, length)),
+        }
+    }
+    if !changed.is_empty() {
+        let m = s.model_mut();
+        for (id, d) in changed {
+            m.elements.insert(id, Element::Dimension(d));
+        }
+    }
+    Ok(())
 }
 
 /// A dimension that measured to what the command took away from under it (a wall given another type, or its type's layers

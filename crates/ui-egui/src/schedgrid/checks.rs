@@ -142,11 +142,14 @@ pub(crate) struct Dialogs {
     checks: Option<Checks>,
     keep: Option<Keep>,
     pub(crate) changes: Option<Changes>,
+    /// The tab's Column Width, and the elements Delete Rows asks about.
+    pub(super) width: Option<super::ribbon::Width>,
+    pub(super) deleting: Option<Vec<Id>>,
 }
 
 impl Dialogs {
     pub(crate) fn open(&self) -> bool {
-        self.checks.is_some() || self.keep.is_some() || self.changes.is_some()
+        self.checks.is_some() || self.keep.is_some() || self.changes.is_some() || self.width.is_some() || self.deleting.is_some()
     }
 }
 
@@ -263,24 +266,36 @@ const LINE: f32 = 22.0;
 
 impl BimApp {
     /// The bar's Check and Compare menus, and what they found: how many cells fail, and how many rows changed.
-    pub(super) fn check_menus(&mut self, ui: &mut Ui, sc: &Schedule, view: &mut View, table: Option<&Table>, asked: &mut Asked) {
-        let Some((id, _)) = self.shown_schedule() else { return };
-        let schedule = id.map_or_else(|| json!(self.view_name(self.sheet)), |id| json!(id));
-        let marks = view.marks.clone();
-        if sc.takeoff.is_none() {
-            ui.menu_button(t(msg!("Check")), |ui| {
-                if ui.button(t(msg!("Checks…"))).on_hover_text(t(msg!("What its cells are held to"))).clicked() {
-                    ui.close();
-                    self.open_checks(schedule.clone(), sc);
-                }
-                let mut on = sc.checks_on_sheet;
-                if ui.add_enabled(!sc.checks.is_empty(), egui::Checkbox::new(&mut on, t(msg!("Mark Problems on Sheets")))).changed() {
-                    ui.close();
-                    self.run("schedule_check", json!({"schedule": schedule, "on_sheet": on}));
-                }
-            });
+    /// The schedule on screen, as the commands name it.
+    fn schedule_named(&self) -> Value {
+        let id = self.shown_schedule().and_then(|(id, _)| id);
+        id.map_or_else(|| json!(self.view_name(self.sheet)), |id| json!(id))
+    }
+
+    /// The tab's Check list: what its cells are held to.
+    pub(super) fn check_items(&mut self, ui: &mut Ui, sc: &Schedule) {
+        let schedule = self.schedule_named();
+        if ui.button(t(msg!("Checks…"))).on_hover_text(t(msg!("What its cells are held to"))).clicked() {
+            ui.close();
+            self.open_checks(schedule.clone(), sc);
         }
-        ui.menu_button(t(msg!("Compare")), |ui| self.compare_menu(ui, &schedule, sc));
+        let mut on = sc.checks_on_sheet;
+        if ui.add_enabled(!sc.checks.is_empty(), egui::Checkbox::new(&mut on, t(msg!("Mark Problems on Sheets")))).changed() {
+            ui.close();
+            self.run("schedule_check", json!({"schedule": schedule, "on_sheet": on}));
+        }
+    }
+
+    /// The tab's Compare list: snapshots, and another file of the project.
+    pub(super) fn compare_items(&mut self, ui: &mut Ui, sc: &Schedule) {
+        let schedule = self.schedule_named();
+        self.compare_menu(ui, &schedule, sc);
+    }
+
+    /// The bar's say of the cells that fail a check and of what changed since the snapshot, each a button to it.
+    pub(super) fn check_status(&mut self, ui: &mut Ui, sc: &Schedule, view: &mut View, table: Option<&Table>, asked: &mut Asked) {
+        let schedule = self.schedule_named();
+        let marks = view.marks.clone();
         let Some(marks) = marks else { return };
         if !marks.problems.is_empty() {
             let text = RichText::new(tf(msg!("Problems: {}"), &[&marks.problems.len().to_string()])).color(pal().error);
@@ -410,6 +425,7 @@ impl BimApp {
         self.checks_window(ctx);
         self.snapshot_window(ctx);
         self.changes_window(ctx);
+        self.schedule_tab_windows(ctx);
     }
 
     fn checks_window(&mut self, ctx: &Context) {

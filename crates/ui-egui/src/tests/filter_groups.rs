@@ -15,7 +15,7 @@ fn open() -> Harness<'static, BimApp> {
     h.state_mut().run("schedule", json!({"name": "Doors", "category": "door", "fields": ["Mark", "Level", "Width"]}));
     h.run();
     browse(&mut h, "Doors");
-    press(&mut h, "Fields…");
+    press(&mut h, "Schedule Fields");
     pick(&mut h, Role::Button, "Filter");
     h
 }

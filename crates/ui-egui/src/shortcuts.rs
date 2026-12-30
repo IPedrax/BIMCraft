@@ -896,6 +896,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "favorite"
         | "parameter"
         | "key_table"
+        | "schedule_style"
         | "family"
         | "line_pattern"
         | "line_style"

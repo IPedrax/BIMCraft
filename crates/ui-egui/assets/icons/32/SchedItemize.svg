@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedItemize</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 9L8.5 9L8.5 15L2.5 15Z" fill="#b3b3b1"/>
+<path d="M8.5 12L12.5 12"/>
+<path d="M14 5.5L12.5 5.5L12.5 18.5L14 18.5"/>
+<path d="M15 3.5L21.4 3.5L21.4 7.5L15 7.5Z" fill="#f4f4f2"/>
+<path d="M15 10L21.4 10L21.4 14L15 14Z" fill="#f4f4f2"/>
+<path d="M15 16.5L21.4 16.5L21.4 20.5L15 20.5Z" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

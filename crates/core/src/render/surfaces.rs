@@ -6,6 +6,7 @@
 //! drawing over it lays each pattern in its face's own plane, cuts it to the face exactly, then keeps the stretches whose pixels
 //! show that face, so whatever is nearer hides it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -44,25 +45,25 @@ pub(super) fn patterned(m: &Model, x: &Material) -> bool {
 /// The material element `e`'s face `face` shows: what it is painted, else its outermost layer there. None for a face that shows
 /// no pattern: an end, a slab's edge, an opening's side; one inside where the face has no material, which a view may yet give a
 /// pattern.
-pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str) -> Option<Option<&'a str>> {
+pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str, phase: Option<&str>) -> Option<Option<Cow<'a, str>>> {
     let layers = match e {
         Element::Wall(w) if matches!(face, "exterior" | "interior") => {
             // A curtain wall's parts and an imported shape are in materials of their own.
             if crate::curtain::pattern(m, w).is_some() || crate::imported::live(m, id).is_some() {
-                &[]
+                Cow::Borrowed(&[][..])
             } else {
-                m.type_layers("wall", &w.type_name)
+                m.wall_layers_at(w, phase)
             }
         }
-        Element::Floor(f) if matches!(face, "top" | "bottom") => m.type_layers("floor", &f.type_name),
-        Element::Roof(r) if matches!(face, "top" | "bottom") => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) if matches!(face, "top" | "bottom") => m.type_layers("ceiling", &c.type_name),
+        Element::Floor(f) if matches!(face, "top" | "bottom") => m.floor_layers_at(f, phase),
+        Element::Roof(r) if matches!(face, "top" | "bottom") => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) if matches!(face, "top" | "bottom") => m.ceiling_layers_at(c, phase),
         _ => return None,
     };
     let paint = e.params().and_then(|p| p.get(crate::paint::KEY)).and_then(|p| p.get(face)).and_then(serde_json::Value::as_str);
     let mut thick = layers.iter().filter(|l| l.thickness > 1e-9);
     let outer = if matches!(face, "exterior" | "top") { thick.next() } else { thick.next_back() };
-    Some(paint.or_else(|| outer.map(|l| l.material.as_str())))
+    Some(paint.map(Cow::Borrowed).or_else(|| outer.map(|l| Cow::Owned(l.material.clone()))))
 }
 
 /// What decides which faces of a scene are patterned.
@@ -121,7 +122,8 @@ impl<'a> Finder<'a> {
                 if hides_layers_of(m, look, f.owner) {
                     return None;
                 }
-                material_of(m, f.owner, e, f.face).map(|name| name.and_then(|n| place.get(n).copied()).unwrap_or(NO_MATERIAL))
+                material_of(m, f.owner, e, f.face, look.phase())
+                    .map(|name| name.and_then(|n| place.get(&*n).copied()).unwrap_or(NO_MATERIAL))
             });
             // A wall's sweep, a roof's fascia and a framing member are in materials of their own.
             if f.trim {
@@ -252,7 +254,7 @@ fn told_slope(slopes: &[crate::fills::slope::Slope], tris: &[[P3; 3]]) -> Told {
 
 /// The fill pattern of lines wall `id` shows on `side`, the one in front where there are two.
 pub(crate) fn surface_pattern(m: &Model, id: Id, side: Side) -> Option<&str> {
-    let x = m.materials.get(material_of(m, id, m.elements.get(id)?, side.name())??).filter(|x| x.surface_image.is_none())?;
+    let x = m.materials.get(&*material_of(m, id, m.elements.get(id)?, side.name(), None)??).filter(|x| x.surface_image.is_none())?;
     let back = x.surface_background.as_ref().and_then(|b| b.fill.as_ref());
     x.surface_pattern.iter().chain(back).find(|n| m.fill_patterns.get(*n).is_some_and(|p| !p.is_solid())).map(String::as_str)
 }
