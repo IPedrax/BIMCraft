@@ -15486,12 +15486,33 @@ fn path_data(pts: &[(f32, f32)], closed: bool) -> String {
 }
 
 pub fn svg(d: &Drawing) -> String {
+    svg_of(d, |_| None)
+}
+
+/// [`svg`], its shapes in groups that say what they draw: `of` tells the category and the id of the element primitive `i` is of.
+/// Shapes that follow each other and are of one element share a group, so the order they paint in stays; one of no element
+/// is in none.
+pub(crate) fn svg_of<'a>(d: &Drawing, of: impl Fn(usize) -> Option<(&'a str, Id)>) -> String {
     let (w, h) = (d.view.width, d.view.height);
     let mut s = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect width="{w}" height="{h}" fill="{}"/>"#,
         hex(PAPER)
     );
+    let mut group = None;
     for (i, p) in d.paint_prims() {
+        if matches!(p, Prim::Text { .. }) {
+            continue;
+        }
+        let element = of(i);
+        if element != group {
+            if group.is_some() {
+                s.push_str("</g>");
+            }
+            if let Some((category, id)) = element {
+                let _ = write!(s, r#"<g data-category="{category}" data-id="{id}">"#);
+            }
+            group = element;
+        }
         let _ = match p {
             Prim::Text { .. } => continue,
             Prim::Fill { rings, color } => {
@@ -15547,6 +15568,9 @@ pub fn svg(d: &Drawing) -> String {
                 }
             }
         };
+    }
+    if group.is_some() {
+        s.push_str("</g>");
     }
     s.push_str("</svg>\n");
     s
