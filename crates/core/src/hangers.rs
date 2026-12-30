@@ -62,11 +62,19 @@ struct Hold {
     level: Guid,
 }
 
+/// A piece of floor or roof `id`, less the shafts through it: the box round it, its outline and the planes of its underside and
+/// its top.
+struct Slab {
+    id: Id,
+    reach: [f64; 4],
+    ring: Vec<P2>,
+    under: crate::walls::Plane,
+    top: crate::walls::Plane,
+}
+
 /// The structure that may support hangers, gathered once for a pass.
 struct Structure {
-    /// Each piece of a floor or a roof, less the shafts through it: its element, the box round it, its outline and the planes
-    /// of its underside and its top.
-    slabs: Vec<(Id, [f64; 4], Vec<P2>, crate::walls::Plane, crate::walls::Plane)>,
+    slabs: Vec<Slab>,
     /// The voids components cut those with, by the floor or roof.
     voids: BTreeMap<Id, Vec<Vec<[P3; 3]>>>,
     /// The runs by plan tile, beams among them.
@@ -267,7 +275,8 @@ impl Model {
             for (ring, under, top) in self.slab_pieces(e) {
                 let rise = ring.iter().map(|q| top.at(*q) - under.at(*q)).fold(0.0, f64::max);
                 let rings = self.less_shafts_excluding(&under.lift(&ring), rise, None, kept).0;
-                pieces.extend(rings.into_iter().filter_map(|r| Some((id, boxed(r.iter().copied())?, r, under, top))));
+                pieces
+                    .extend(rings.into_iter().filter_map(|ring| Some(Slab { id, reach: boxed(ring.iter().copied())?, ring, under, top })));
             }
             let cuts: Vec<_> = self.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect();
             if !cuts.is_empty() {
@@ -281,9 +290,9 @@ impl Model {
     fn support(&self, s: &Structure, at: P2, top: f64) -> Option<(Id, f64)> {
         let near = |b: &[f64; 4]| at.0 >= b[0] - TOL && at.1 >= b[1] - TOL && at.0 <= b[2] + TOL && at.1 <= b[3] + TOL;
         let over = |r: &[P2]| geom::contains(r, at) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(at, a, b) <= TOL);
-        let slabs = s.slabs.iter().filter(|(_, b, ring, ..)| near(b) && over(ring)).filter_map(|(id, _, _, under, top)| {
-            let (z, cuts) = (under.at(at), s.voids.get(id));
-            Some((*id, cuts.map_or(Some(z), |v| cut_under(v, at, z, top.at(at)))?))
+        let slabs = s.slabs.iter().filter(|p| near(&p.reach) && over(&p.ring)).filter_map(|p| {
+            let (z, cuts) = (p.under.at(at), s.voids.get(&p.id));
+            Some((p.id, cuts.map_or(Some(z), |v| cut_under(v, at, z, p.top.at(at)))?))
         });
         let runs = s.runs.runs_near(at, top - TOUCH, f64::INFINITY);
         let beams = runs.into_iter().filter_map(|id| {
