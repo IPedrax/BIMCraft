@@ -412,10 +412,9 @@ fn a_project_starts_with_dimension_types_and_a_dimension_takes_its_kind_s() {
 fn a_lower_dimension_label_keeps_the_types_gap_on_both_axes() {
     use crate::render::{Part, Prim, View};
 
-    for (orient, end, at, normal) in [
-        ("horizontal", [400, 0], [200, -100], P2(0.0, 1.0)),
-        ("vertical", [0, 400], [100, 200], P2(-1.0, 0.0)),
-    ] {
+    for (orient, end, at, normal) in
+        [("horizontal", [400, 0], [200, -100], P2(0.0, 1.0)), ("vertical", [0, 400], [100, 200], P2(-1.0, 0.0))]
+    {
         let mut s = Session::new();
         let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge", "scale": 10})));
         let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": end})));
