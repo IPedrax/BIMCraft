@@ -193,13 +193,13 @@ pub fn index(m: &Model, name: &str) -> Option<usize> {
     m.phases.iter().position(|p| p == name)
 }
 
-/// The value of built-in parameter `key` an element has: its own, or a door's or window's none, its
-/// wall's, and a part's none, that of what it is a part of.
+/// A built-in parameter an element holds itself, or inherits. Doors and windows follow their wall,
+/// parts their layer or host.
 pub fn value<'a>(m: &'a Model, e: &'a Element, key: &str) -> Option<&'a str> {
     let own = e.params().and_then(|p| p.get(key)).and_then(Value::as_str);
     own.or_else(|| match e {
         Element::Door(o) | Element::Window(o) => m.wall(o.host)?.params.get(key)?.as_str(),
-        Element::Part(p) => m.elements.get(p.host)?.params()?.get(key)?.as_str(),
+        Element::Part(p) => m.part_inherited_value(p, key),
         _ => None,
     })
 }

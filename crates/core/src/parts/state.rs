@@ -11,6 +11,7 @@ use super::{BuildingPart, Source};
 use crate::geom::{self, P2};
 use crate::library::same_layers;
 use crate::model::{Element, Function, Id, Key, Layer, Model, Variable, Wall};
+use crate::phasing::{self, CREATED, DEMOLISHED};
 use crate::takeoff::{Mass, layers_of};
 use crate::view3d::{self, P3};
 use crate::walls::{self, Axis, Plane};
@@ -27,7 +28,45 @@ fn selected(layers: Cow<'_, [Layer]>, k: usize) -> Cow<'_, Layer> {
     }
 }
 
+/// The snapshot actually written for this phase, before a later phase drops demolished
+/// layers. As in `snapshot_at`, the last snapshot wins if a file has two for one phase.
+fn snapshot_layers<'a>(host: &'a Element, phase: &str) -> Option<&'a [Layer]> {
+    match host {
+        Element::Wall(w) => Some(&w.compositions.iter().rfind(|c| c.phase == phase)?.layers),
+        Element::Floor(f) => Some(&f.compositions.iter().rfind(|c| c.phase == phase)?.layers),
+        Element::Ceiling(c) => Some(&c.compositions.iter().rfind(|c| c.phase == phase)?.layers),
+        _ => None,
+    }
+}
+
 impl Model {
+    /// What a part inherits when it has no value of its own. Only consider changes during
+    /// its host's life. An old snapshot must not take down a later copy or reverse explicit dates.
+    pub(crate) fn part_inherited_value(&self, p: &BuildingPart, key: &str) -> Option<&str> {
+        let host = self.elements.get(p.host)?;
+        let params = host.params()?;
+        let held = |name: &str| params.get(name).and_then(Value::as_str);
+        let fallback = held(key);
+        let Source::Layer(guid) = p.source else { return fallback };
+        if key != DEMOLISHED {
+            return fallback;
+        }
+        let when = |value: &str| phasing::index(self, value);
+        let start = held(CREATED).and_then(when).unwrap_or(0);
+        let end = held(DEMOLISHED).and_then(when).unwrap_or(usize::MAX);
+        for (at, phase) in self.phases.iter().enumerate().rev() {
+            if at < start || at > end {
+                continue;
+            }
+            let Some(layers) = snapshot_layers(host, phase) else { continue };
+            let Some(layer) = layers.iter().find(|l| l.guid == guid) else { continue };
+            // A later snapshot that carries the same layer standing cancels an earlier mark.
+            let made = p.params.get(CREATED).and_then(Value::as_str).and_then(when).unwrap_or(0);
+            return if layer.demolished && made <= at { Some(phase) } else { fallback };
+        }
+        fallback
+    }
+
     /// The parts of element `host`, in order of id.
     pub fn parts_of(&self, host: impl Key) -> Vec<Id> {
         let Some(guid) = self.elements.guid(host) else { return Vec::new() };
