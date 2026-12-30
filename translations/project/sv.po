@@ -890,7 +890,7 @@ msgstr "Slidventil"
 #: crates/core/src/family.rs:5737
 #: crates/core/src/model.rs:8372
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4441
+#: crates/core/src/view3d.rs:4446
 msgid "Glass"
 msgstr "Glas"
 

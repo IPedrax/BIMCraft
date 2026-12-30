@@ -2709,8 +2709,13 @@ fn measured_wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
     if voids.is_empty() {
         return if lofted { pieces(walls::slant::pieces(m, id, openings, None)) } else { prisms(walls::prisms(m, id, openings)) };
     }
-    volume_less(own_meshes(m, id, None), &voids)
-        .unwrap_or_else(|| if lofted { pieces(walls::slant::pieces_rect(m, id, None)) } else { prisms(walls::prisms_rect_in(m, id, None)) })
+    volume_less(own_meshes_apart(m, id, None, &walls::between_voids(m, id, &voids)), &voids).unwrap_or_else(|| {
+        if lofted {
+            pieces(walls::slant::pieces_rect_in_phase(m, id, None, None))
+        } else {
+            prisms(walls::prisms_rect_in_phase(m, id, None, None))
+        }
+    })
 }
 
 /// What closed `meshes` hold less `voids`, mm³. None if cutting exceeds the face budget.
