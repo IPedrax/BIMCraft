@@ -120,19 +120,24 @@ impl Outline {
         self.top.windows(2).map(|w| (w[1].1 - w[0].1).atan2(w[1].0 - w[0].0).to_degrees()).collect()
     }
 
-    /// What of it doesn't fit: a roof no higher than its bearing at the outside face of one. A heel lower than the top chord is
-    /// deep is ordinary, the bottom chord cut to it.
+    /// What of it doesn't fit: a roof so low over the outside face of a bearing that the top chord runs into what it bears on.
+    /// It is drawn all the same, the bottom chord cut to it, and the note says how much higher the roof has to be there.
     pub fn notes(&self, units: Units) -> Vec<String> {
-        let ends = ["start", "end"].into_iter().zip(self.heels());
-        ends.filter(|(_, heel)| *heel < 1.0)
-            .map(|(end, heel)| {
+        let ends = ["start", "end"].into_iter().zip(self.heels()).zip([0.0, self.span].map(|s| self.drop_at(s)));
+        ends.filter(|((_, heel), deep)| *heel < deep - 1.0)
+            .map(|((end, heel), deep)| {
                 let low = (-heel).round();
-                let where_ = if low < 1.0 {
-                    "level with its bearing".to_string()
+                let what = if heel >= 1.0 {
+                    let heel = units.length_with_unit(heel.round());
+                    format!("its heel at its {end} is {heel}, less than its top chord is deep, so the chord runs into what it bears on")
+                } else if low < 1.0 {
+                    format!("no heel at its {end}, where the roof's underside is level with its bearing")
                 } else {
-                    format!("{} under its bearing", units.length_with_unit(low))
+                    let low = units.length_with_unit(low);
+                    format!("no heel at its {end}, where the roof's underside is {low} under its bearing")
                 };
-                format!("no heel at its {end}, where the roof's underside is {where_}: raise that eave's plate offset, or lower the truss")
+                let short = units.length_with_unit((deep - heel).ceil());
+                format!("{what}: raise that eave's plate offset by {short}, or lower the truss by it")
             })
             .collect()
     }
@@ -154,7 +159,7 @@ pub(crate) fn of(
     let depth = ty.top_chord.depth;
     let top = match under {
         Some(Ok(faces)) => {
-            let mut top = under_roof(faces, t)?;
+            let mut top = folded(under_roof(faces, t)?, depth);
             top.iter_mut().for_each(|q| q.1 -= clearance);
             top
         }
@@ -177,8 +182,35 @@ fn gable(t: &Truss, span: f64, bearing: f64, depth: f64) -> Result<Vec<P2>, Stri
     // The slope k whose chord, depth·√(1 + k²) deep plumb, stands on the bearing at the face and is h high at the middle.
     let k = (h * l - depth * (l * l + h * h - depth * depth).sqrt()) / (l * l - depth * depth);
     let heel = h - k * l;
-    let [a, b] = t.overhang.unwrap_or([0.0, 0.0]);
+    let [a, b] = [t.overhang_start, t.overhang_end].map(|x| x.unwrap_or(0.0));
     Ok(vec![P2(-a, bearing + heel - k * a), P2(l, bearing + h), P2(span + b, bearing + heel - k * b)])
+}
+
+/// `top` with each stretch between two bends that is shorter than its chord is `deep` made one bend with them: a line a hair
+/// off a hip roof's peak crosses three of its slopes, and a chord isn't cut to so short a piece. It never comes over `top`.
+fn folded(mut top: Vec<P2>, deep: f64) -> Vec<P2> {
+    let slope = |a: P2, b: P2| (b.1 - a.1) / (b.0 - a.0).max(1e-9);
+    let fold = |w: &[P2]| -> Option<P2> {
+        let &[a, b, c, d] = w else { return None };
+        let long = c.0 - b.0;
+        let (before, own, after) = (slope(a, b), slope(b, c), slope(c, d));
+        let middle = (b.0 + c.0) / 2.0;
+        if long >= deep {
+            None
+        } else if long < 1.0 {
+            Some(P2(middle, b.1.min(c.1)))
+        } else if before >= own && own >= after {
+            Some(P2(middle, (b.1 + c.1) / 2.0))
+        } else if before <= own && own <= after {
+            geom::line_intersection(a, b, c, d)
+        } else {
+            None
+        }
+    };
+    while let Some((i, q)) = top.windows(4).enumerate().find_map(|(i, w)| fold(w).map(|q| (i, q))) {
+        top.splice(i + 1..i + 3, [q]);
+    }
+    top
 }
 
 /// The underside of the slopes of a roof along `t`, from the edge of the roof (or as far out as `t` asks) past its start to the same past
@@ -188,23 +220,31 @@ pub(super) fn under_roof(faces: &Under, t: &Truss) -> Result<Vec<P2>, String> {
     let far = faces.iter().flat_map(|(loops, _)| loops.iter().flatten()).map(|q| q.dist(t.start)).fold(span, f64::max) + 1000.0;
     let (p, q) = (t.at(-far, 0.0), t.at(far, 0.0));
     let along = |x: f64| -far + 2.0 * far * x;
-    // Every place the line crosses an edge of a slope: between two the roof is one plane, or none.
+    // Every place the line crosses an edge of a slope, or goes through a corner of one, where edges only end: between two the
+    // roof is one plane, or none.
+    let u = t.along();
+    let corners = faces.iter().flat_map(|(loops, _)| loops.iter().flatten()).filter_map(|v| {
+        let d = *v - t.start;
+        (d.cross(u).abs() <= 0.01).then(|| d.dot(u))
+    });
     let mut cuts: Vec<f64> = faces
         .iter()
         .flat_map(|(loops, _)| loops.iter().flat_map(|l| geom::ring_edges(l)))
         .filter_map(|(a, b)| geom::crossing(p, q, a, b).map(along))
+        .chain(corners)
         .chain([0.0, span])
         .collect();
     cuts.sort_by(f64::total_cmp);
-    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
-    // The lowest underside there, where two slopes lie over one place.
-    let over = |s: f64| -> Option<Plane> {
-        let at = t.at(s, 0.0);
-        let covers = |loops: &[Vec<P2>]| {
-            loops.first().is_some_and(|o| geom::contains(o, at)) && !loops.iter().skip(1).any(|h| geom::contains(h, at))
-        };
-        faces.iter().filter(|(loops, _)| covers(loops)).map(|(_, pl)| *pl).min_by(|a, b| a.at(at).total_cmp(&b.at(at)))
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 0.02);
+    // The lowest underside there, where two slopes lie over one place. Along an edge, of the slopes beside it.
+    let covers = |loops: &[Vec<P2>], at: P2| {
+        loops.first().is_some_and(|o| geom::contains(o, at)) && !loops.iter().skip(1).any(|h| geom::contains(h, at))
     };
+    let lowest = |at: P2| {
+        let there = faces.iter().filter(|(loops, _)| covers(loops, at)).map(|(_, pl)| *pl);
+        there.min_by(|a, b| a.at(at).total_cmp(&b.at(at)))
+    };
+    let over = |s: f64| -> Option<Plane> { [0.0, 0.01, -0.01].into_iter().find_map(|across| lowest(t.at(s, across))) };
     let mut pieces: Vec<[P2; 2]> = Vec::new();
     let mut run: Vec<[P2; 2]> = Vec::new();
     for w in cuts.windows(2) {
@@ -241,9 +281,10 @@ pub(super) fn under_roof(faces: &Under, t: &Truss) -> Result<Vec<P2>, String> {
         }
     }
     // Its tails, cut short where it asks for less than the roof has.
-    if let Some([a, b]) = t.overhang {
+    if t.overhang_start.is_some() || t.overhang_end.is_some() {
         let whole = top.clone();
-        let (lo, hi) = ((-a).max(whole.first().map_or(0.0, |q| q.0)), (span + b).min(whole.last().map_or(span, |q| q.0)));
+        let (lo, hi) = (whole.first().map_or(0.0, |q| q.0), whole.last().map_or(span, |q| q.0));
+        let (lo, hi) = (t.overhang_start.map_or(lo, |a| lo.max(-a)), t.overhang_end.map_or(hi, |b| hi.min(span + b)));
         top.retain(|q| q.0 > lo + 1.0 && q.0 < hi - 1.0);
         top.insert(0, P2(lo, on(&whole, lo)));
         top.push(P2(hi, on(&whole, hi)));

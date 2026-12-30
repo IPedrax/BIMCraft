@@ -866,6 +866,11 @@ what follows keeps wood and any later one (steel) apart only in the third step.
   plumb cut at the peak, the bottom chord to the slope at the heel, webs to the chords and to each other). A section's `working`
   line is a sawn piece's middle.
 
+Its tails run to the roof's edge unless `overhang_start` or `overhang_end` says how far; placed on walls, an end inside the
+roof, another wall between it and the edge, has none. A line through a hip roof's peak, or a hair off it, has the two slopes
+either side: a stretch of top shorter than the chord is deep is folded into its bends. A heel lower than the top chord's plumb
+depth has a note with how far to raise that eave's plate offset.
+
 An edit is never refused because a truss no longer fits its roof: it is drawn as far as it can be, `elements` and Properties
 have a note that says what is wrong, and a command that leaves one so replies with `trusses`: `[{id, note}]`, which the window's
 status bar shows. When its roof is deleted, or `attach_top` is cleared, a truss keeps the height and the overhangs it had.
@@ -876,14 +881,14 @@ A truss type (`type {category: truss}`) has a `layout`, a `panel`, and a section
 Plans of its level draw each ply, its overhangs too, at its real width at the Fine detail level and as a line with a tick at
 each bearing at Coarse and Medium: dashed where it is over the plan's cut, or under a roof the plan sees from above. The 3D view and sections draw its pieces. What is worked out is kept
 (`Derived::truss`) until the truss, its roof or its type changes, so turning the camera or editing something else rebuilds
-nothing. A Trusses schedule has Span, Truss Height, the heels, the overhangs, Plies and Notes; `elements` has a `cut_list`. IFC
+nothing. In Properties the tails are typed, blank for the roof's edge, and the height too while it is under no roof. A Trusses schedule has Span, Truss Height, the heels, the overhangs, Plies and Notes; `elements` has a `cut_list`. IFC
 writes an `IfcElementAssembly` `TRUSS` with an `IfcMember` for each piece.
 
 In the window, **Structure > Framing > Truss** takes two clicks in a plan, wall to wall, and shows the truss itself before the
 second (`truss_ui.rs`). The Options Bar has its plies, the Type Selector its type, and Edit Type the layout and the sections.
 
 Not yet: trusses laid across a roof at a spacing, and their callout; scissor, attic and gable-end trusses; a truss carried by
-another; layouts drawn by hand; bearing at the top chord; steel.
+another; a truss template in the Family Editor, which the four layouts give way to; bearing at the top chord; steel.
 
 ### Timber wall framing
 
