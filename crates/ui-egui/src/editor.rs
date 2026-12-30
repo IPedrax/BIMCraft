@@ -43,6 +43,7 @@ pub(crate) mod selection;
 pub(crate) mod shape_handles;
 pub(crate) mod sketch;
 mod sketch_dims;
+mod starter;
 pub(crate) mod sweep_profile;
 pub(crate) mod symbol_edit;
 pub(crate) mod tabs;
@@ -1341,79 +1342,67 @@ impl FamilyEditor {
         self.document.refused.as_deref().or(self.problem.as_deref())
     }
 
-    /// A family to start from, of `category`: a box of its width, depth and height, or a door's or window's frame of its own;
-    /// a window's with a Sill plane on Ref. Level (F10c), as Revit's window template has it.
+    /// A new door or window starts with three solids and a host opening constrained by Width and Height.
     pub(crate) fn blank(category: Category) -> FamilyEditor {
-        let length = |name: &str, value: f64| json!({"name": name, "value": value});
-        // Its sizes to begin with, and the type named after them, are round in the project's own units.
         let units = crate::length::units();
-        let feet = units.imperial();
-        let size = |metric: f64, inches: f64| if feet { inches * 25.4 } else { metric };
-        let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
-        // Each on the line it turns the family about, so it stays where it was clicked.
-        let flip = |way: &str, at: [&str; 2]| json!({"flip": {"way": way, "at": at}});
-        let family = if category == Category::TitleBlock {
-            // The default standard's paper, border and title box; New Family starts on the open project's.
-            bimcraft_core::family::title_block::starter(&Model::new("Title Block"))
-                .ok()
-                .and_then(|f| serde_json::to_value(f).ok())
-                .unwrap_or_default()
-        } else if category.is_annotation() {
-            // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
-            json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
-                   "types": {"Standard": {}}})
-        } else if category.hosted() {
-            let door = category == Category::Door;
-            let (width, height) = (size(900.0, 36.0), if door { size(2100.0, 80.0) } else { size(1200.0, 48.0) });
-            let name = if feet { format!("{} x {}", units.with_unit(width), units.with_unit(height)) } else { "900".into() };
-            json!({"category": category, "parameters": [length("Width", width), length("Height", height), length("Sill Height", if door { 0.0 } else { size(900.0, 36.0) })],
-                   "types": {name: {}},
-                   "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
-                             block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
-                             block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])],
-                   "symbols": [flip("hand", ["0", if category == Category::Door { "Wall Thickness / 2 + 150" } else { "-Wall Thickness / 2 - 150" }]),
-                               flip("facing", ["Width / 4", "0"])]})
-        } else if category == Category::Column {
-            // As tall as its levels make it: `Height` is each column's own, never a type's.
-            json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
-                       json!({"name": "Height", "value": 3000.0, "instance": true})],
-                   "types": {"300 x 300": {}},
-                   "forms": [{"profile": [["-Width / 2", "-Depth / 2"], ["Width / 2", "-Depth / 2"], ["Width / 2", "Depth / 2"], ["-Width / 2", "Depth / 2"]],
-                              "from": 0, "to": 3000}]})
-        } else if category == Category::Baluster {
-            // A square base, a turning of its own length, and a square top that takes up what is left of the Height a railing
-            // gives it.
-            let points = [
-                ["0", "Base"],
-                ["Width * 0.45", "Base"],
-                ["Width * 0.25", "Base + Turning / 2"],
-                ["Width * 0.45", "Base + Turning"],
-                ["0", "Base + Turning"],
-            ];
-            let ends = points.iter().zip(points.iter().cycle().skip(1));
-            let mut turning: Vec<Value> = ends.map(|(a, b)| json!({"start": a, "end": b})).collect();
-            turning.push(json!({"start": ["0", "Base"], "end": ["0", "Base + Turning"], "axis": true}));
-            let square = |from: &str, to: &str| block(["-Width / 2", "Width / 2"], ["-Width / 2", "Width / 2"], [from, to]);
-            json!({"category": category, "parameters": [length("Width", 45.0), length("Base", 200.0), length("Turning", 450.0), length("Height", 860.0)],
-                   "types": {"Standard": {}},
-                   "forms": [square("0", "Base"), {"plane": "xz", "sketch": turning, "from": 0, "to": 360}, square("Base + Turning", "Height")]})
+        let mut family = if category.hosted() {
+            starter::hosted(category, units)
         } else {
-            let (width, depth) = (size(1000.0, 36.0), size(600.0, 24.0));
-            let name = if feet { format!("{} x {}", units.with_unit(width), units.with_unit(depth)) } else { "1000 x 600".into() };
-            json!({"category": category, "parameters": [length("Width", width), length("Depth", depth), length("Height", size(750.0, 30.0))],
-                   "types": {name: {}},
-                   "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])],
-            // What is made left- and right-handed: a cabinet, a fixture, a desk.
-            "symbols": if matches!(category, Category::Casework | Category::Plumbing | Category::Furniture) {
-                vec![flip("hand", ["0", "-Depth / 2 - 150"])]
+            let length = |name: &str, value: f64| json!({"name": name, "value": value});
+            let feet = units.imperial();
+            let size = |metric: f64, inches: f64| if feet { inches * 25.4 } else { metric };
+            let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
+            // Each on the line it turns the family about, so it stays where it was clicked.
+            let flip = |way: &str, at: [&str; 2]| json!({"flip": {"way": way, "at": at}});
+            let definition = if category == Category::TitleBlock {
+                // The default standard's paper, border and title box; New Family starts on the open project's.
+                bimcraft_core::family::title_block::starter(&Model::new("Title Block"))
+                    .ok()
+                    .and_then(|f| serde_json::to_value(f).ok())
+                    .unwrap_or_default()
+            } else if category.is_annotation() {
+                // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
+                json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
+                       "types": {"Standard": {}}})
+            } else if category == Category::Column {
+                // As tall as its levels make it: `Height` is each column's own, never a type's.
+                json!({"category": category, "parameters": [length("Width", 300.0), length("Depth", 300.0),
+                           json!({"name": "Height", "value": 3000.0, "instance": true})],
+                       "types": {"300 x 300": {}},
+                       "forms": [{"profile": [["-Width / 2", "-Depth / 2"], ["Width / 2", "-Depth / 2"], ["Width / 2", "Depth / 2"], ["-Width / 2", "Depth / 2"]],
+                                  "from": 0, "to": 3000}]})
+            } else if category == Category::Baluster {
+                // A square base, a turning of its own length, and a square top that takes up what is left of the Height a railing
+                // gives it.
+                let points = [
+                    ["0", "Base"],
+                    ["Width * 0.45", "Base"],
+                    ["Width * 0.25", "Base + Turning / 2"],
+                    ["Width * 0.45", "Base + Turning"],
+                    ["0", "Base + Turning"],
+                ];
+                let ends = points.iter().zip(points.iter().cycle().skip(1));
+                let mut turning: Vec<Value> = ends.map(|(a, b)| json!({"start": a, "end": b})).collect();
+                turning.push(json!({"start": ["0", "Base"], "end": ["0", "Base + Turning"], "axis": true}));
+                let square = |from: &str, to: &str| block(["-Width / 2", "Width / 2"], ["-Width / 2", "Width / 2"], [from, to]);
+                json!({"category": category, "parameters": [length("Width", 45.0), length("Base", 200.0), length("Turning", 450.0), length("Height", 860.0)],
+                       "types": {"Standard": {}},
+                       "forms": [square("0", "Base"), {"plane": "xz", "sketch": turning, "from": 0, "to": 360}, square("Base + Turning", "Height")]})
             } else {
-                Vec::new()
-            }})
+                let (width, depth) = (size(1000.0, 36.0), size(600.0, 24.0));
+                let name = if feet { format!("{} x {}", units.with_unit(width), units.with_unit(depth)) } else { "1000 x 600".into() };
+                json!({"category": category, "parameters": [length("Width", width), length("Depth", depth), length("Height", size(750.0, 30.0))],
+                       "types": {name: {}},
+                       "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])],
+                // What is made left- and right-handed: a cabinet, a fixture, a desk.
+                "symbols": if matches!(category, Category::Casework | Category::Plumbing | Category::Furniture) {
+                    vec![flip("hand", ["0", "-Depth / 2 - 150"])]
+                } else {
+                    Vec::new()
+                }})
+            };
+            serde_json::from_value(definition).unwrap_or_default()
         };
-        let mut family: Family = serde_json::from_value(family).unwrap_or_default();
-        if category == Category::Window {
-            sill_plane(&mut family);
-        }
         // Its template's line patterns, as a project starts with them in English: [`BimApp::new_family`] names them in the
         // project's language.
         family.line_patterns = bimcraft_core::lines::family_patterns(bimcraft_core::language::Language::English);
@@ -2516,7 +2505,7 @@ impl FamilyEditor {
         }
         let gone = self.forms.remove(i).original.guid;
         if !gone.is_nil() {
-            self.forget_reference(gone);
+            self.forget_geometry_reference(gone);
             // The cutting lists of what stays no longer name it (FE-16).
             for f in &mut self.forms {
                 for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
@@ -2543,7 +2532,7 @@ impl FamilyEditor {
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
             let gone = self.symbols.remove(i);
-            self.forget_reference(gone.ident.1);
+            self.forget_geometry_reference(gone.ident.1);
             if matches!(gone.part, Part::Flip(_)) && self.category.hosted() && !self.has_flip_arrows() {
                 self.options.flip_arrows = false;
             }
@@ -3059,41 +3048,9 @@ impl BimApp {
     }
 }
 
-/// A window's Sill (F10c): a reference plane on Ref. Level, seen edge on in the elevations, Align-locked to it so a Height
-/// dimensioned from it moves its head alone. A window's axes rise from its sill, so the two lie on one another; Tab picks
-/// between them in a view.
-fn sill_plane(family: &mut Family) {
-    use bimcraft_core::family::{DimKind, DimRef, DimView, FamilyDimension};
-    let guid = bimcraft_core::ids::Guid::new();
-    family.planes.push(RefPlane {
-        id: 0,
-        guid,
-        pinned: false,
-        name: t("Sill").to_string(),
-        start: [-1500.0, 0.0, 0.0],
-        end: [1500.0, 0.0, 0.0],
-        up: [0.0, 1.0, 0.0],
-        reference: Default::default(),
-        defines_origin: false,
-        subcategory: None,
-        level: false,
-        pivot: None,
-        turned: None,
-    });
-    family.dimensions.push(FamilyDimension {
-        id: 0,
-        guid: bimcraft_core::ids::Guid::new(),
-        pinned: false,
-        view: DimView::Front,
-        refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(guid)],
-        at: [1300.0, 0.0, 0.0],
-        label: None,
-        locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
-        equal: false,
-        alignment: true,
-        kind: DimKind::Aligned,
-    });
-}
+#[cfg(test)]
+#[path = "editor/starter_tests.rs"]
+mod starter_tests;
 
 /// A column's shaft Align-locked at its foot to the level it stands on and at its head to its top level, which `Height` holds
 /// up: a top level dragged, or a placed column's levels, stretch it.

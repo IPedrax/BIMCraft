@@ -616,6 +616,7 @@ fn panel_groups_list_every_tab_once_in_ribbon_order() {
         "Manage",
         "PyAddins",
         "Modify",
+        "Modify Schedule",
     ];
     assert_eq!(tabs, expected, "the built-in tabs in the order the ribbon draws them");
     let view = groups.iter().find(|(tab, _)| tab == "View").map(|(_, panels)| panels.clone());

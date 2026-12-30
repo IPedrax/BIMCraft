@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedRowNumbers</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3L21 3L21 21L3 21Z"/>
+<path d="M3 3L9 3L9 21L3 21Z"/>
+<path d="M9 9L21 9"/>
+<path d="M9 15L21 15"/>
+<path d="M6 5L6 7"/>
+<path d="M6 11L6 13"/>
+<path d="M6 17L6 19"/>
+</g>
+</g>
+</svg>

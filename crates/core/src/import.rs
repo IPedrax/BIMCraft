@@ -747,6 +747,42 @@ fn run_in(pts: &[P3], axis: Option<P3>) -> Option<Found> {
     })
 }
 
+/// The straights of a round run bent along `path`, its section `radius` across: one for each length of it that keeps its
+/// direction, end to end, in the path's order. None where it is one straight, or no line at all.
+fn straights(path: &[P3], radius: f64) -> Option<Vec<Found>> {
+    if radius <= 0.0 || !radius.is_finite() || !path.iter().flatten().all(|c| c.is_finite()) {
+        return None;
+    }
+    let mut ends: Vec<P3> = Vec::new();
+    // The way the straight being followed set out.
+    let mut way = [0.0; 3];
+    for p in path {
+        let Some(last) = ends.last() else {
+            ends.push(*p);
+            continue;
+        };
+        let along = sub(*p, *last);
+        // A point on the last one says no direction.
+        if dot(along, along).sqrt() <= TOL {
+            continue;
+        }
+        let d = unit(along);
+        let turn = sub(d, way);
+        if ends.len() > 1 && dot(turn, turn) < 1e-8 {
+            ends.pop();
+        } else {
+            way = d;
+        }
+        ends.push(*p);
+    }
+    let across = (radius * 200.0).round() / 100.0;
+    let found: Vec<Found> = ends
+        .windows(2)
+        .filter_map(|w| Some(Found { start: *w.first()?, end: *w.get(1)?, width: across, depth: across, round: true }))
+        .collect();
+    (found.len() > 1 && across > 0.0).then_some(found)
+}
+
 struct Reader<'a> {
     f: &'a File,
     /// The file's length unit, in mm; its plane angle unit, in radians.
@@ -3086,6 +3122,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
+            compositions: Vec::new(),
             reveals: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
@@ -3486,6 +3523,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
         }));
         from.insert(cid, who(id));
         origin.entry(id).or_insert(cid);
@@ -3922,6 +3960,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             top_offset: 0.0,
             attach_top: None,
             attach_base: None,
+            compositions: Vec::new(),
         };
         let cid = m.insert(make(column));
         from.insert(cid, who(id));
@@ -3955,9 +3994,20 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         named(&classes).into_iter().filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id)).collect();
     stage(ui_msg!("Reading beams, pipes and ducts"), products.len());
     r.ahead(&products);
-    for id in products {
+    // A pipe, a duct or a cable swept round a bent line is a run for each of its straights: a run is one straight.
+    let bent = |id: u64| {
+        let x = e(id).filter(|x| crate::runs::from_ifc(&x.name, None, None).is_some_and(crate::runs::may_stand))?;
+        r.sweep(x).and_then(|(path, radius)| straights(&path, radius))
+    };
+    let products = products.into_iter().flat_map(|id| match bent(id) {
+        Some(found) => found.into_iter().enumerate().map(|(k, f)| (id, k == 0, Some(f))).collect(),
+        None => vec![(id, true, None)],
+    });
+    for (id, first, straight) in products {
         budget.check()?;
-        step();
+        if first {
+            step();
+        }
         let Some(b) = e(id) else { continue };
         let member = matches!(b.name.as_str(), "IFCMEMBER" | "IFCMEMBERSTANDARDCASE");
         if member && !framing(id, b) {
@@ -3971,11 +4021,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let declared = run_props.get(&id).and_then(|(_, c)| c.as_deref());
         let category = if member { Some("beam") } else { crate::runs::from_ifc(&b.name, enumeration(b.args.get(8)), declared) };
         let Some(category) = category else { continue };
-        let pts: Vec<P3> = r.body(b).into_iter().flatten().collect();
         // A body extruded along anything but up runs along it, however short that is for its section (a beam between two columns
         // may be shallower than it is deep); one extruded up is read by its shape, as a strip footing's outline stood up is.
         let along = r.extrusion(b).filter(|d| d[0].hypot(d[1]) > 1e-6);
-        let found = run_in(&pts, along);
+        let found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
         let geom = found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round });
         let ruled = geom.map(|g| crate::runs::check(&who(id), category, &g));
         // A member that is no beam's line is left for the generic components.
@@ -4062,6 +4111,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             join: true,
             system,
             params: Default::default(),
+            compositions: Vec::new(),
         };
         let Some(made) = Element::of_run(category, run) else { continue };
         let rid = m.insert(made);
@@ -5163,6 +5213,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             flip_facing,
             flip_hand,
             slanted: false,
+            swap_rooms: false,
             cell: None,
         };
         let oid = m.insert(if is_door { Element::Door(op) } else { Element::Window(op) });
@@ -6026,8 +6077,20 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             }
         }
         let run_of = |port: u64| -> Option<Id> {
-            let id = *origin.get(owner_of.get(partner.get(&port)?)?)?;
-            crate::routing::preference::routed(m.elements.get(id)?).map(|_| id)
+            let owner = owner_of.get(partner.get(&port)?)?;
+            let run = |id: &Id| crate::routing::preference::routed(m.elements.get(*id)?).map(|_| *id);
+            // Of a bent run's straights, the one with an end nearest the port.
+            let at = r.frame(e(port)?).o;
+            let far = |id: &Id| {
+                m.elements.get(*id).and_then(|x| m.run_geom(x)).map_or(f64::INFINITY, |g| {
+                    let [a, b] = [g.a, g.b].map(|q| sub(q, at)).map(|d| dot(d, d));
+                    a.min(b)
+                })
+            };
+            match elements_from.get(owner).map(Vec::as_slice) {
+                Some(made @ [_, _, ..]) => made.iter().filter_map(run).min_by(|a, b| far(a).total_cmp(&far(b))),
+                _ => run(origin.get(owner)?),
+            }
         };
         // Each fitting read: its runs, and its ports where they stand (place, way out, flow, and the section of the run
         // it meets: round, width, depth).
@@ -6323,6 +6386,7 @@ fn ceiling_from(m: &Model, faces: &[Vec<P3>]) -> Option<Result<CeilingRead, &'st
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
         };
         let shape = m.ceiling_shape(&made).ok()??;
         // Every corner of every underside lies on the one worked out, and on nothing past it.
@@ -6856,6 +6920,84 @@ ENDSEC;END-ISO-10303-21;";
         let t = &i.model.types.runs["wire"][&w.type_name];
         assert_eq!((w.start, w.end, w.offset, w.end_offset), (P2(1000.0, 2000.0), P2(4000.0, 2000.0), 2900.0, None));
         assert!(t.round && (t.width - 7.4).abs() < 0.05, "{} x {}", t.width, t.depth);
+    }
+
+    /// A pipe 16 mm across swept along `points`, a tee on its far end (the ports of the two joined in the file), in one storey.
+    fn bent_pipe(points: &str) -> String {
+        let n = points.matches('(').count();
+        let refs: Vec<String> = (0..n).map(|i| format!("#{}", 100 + i)).collect();
+        let lines: String = points
+            .split_inclusive(')')
+            .enumerate()
+            .map(|(i, p)| format!("#{}=IFCCARTESIANPOINT({});\n", 100 + i, p.trim_start_matches(',')))
+            .collect();
+        let last = points.rsplit('(').next().unwrap_or_default();
+        format!(
+            "ISO-10303-21;HEADER;FILE_SCHEMA(('IFC4'));ENDSEC;DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCPROJECT('p',$,'Pipes',$,$,$,$,$,#2);
+#4=IFCCARTESIANPOINT((0.,0.,0.));
+#5=IFCAXIS2PLACEMENT3D(#4,$,$);
+#6=IFCLOCALPLACEMENT($,#5);
+#7=IFCBUILDINGSTOREY('s',$,'Level 0',$,$,#6,$,$,.ELEMENT.,0.);
+{lines}#11=IFCPOLYLINE(({}));
+#12=IFCSWEPTDISKSOLID(#11,8.,$,$,$);
+#13=IFCSHAPEREPRESENTATION($,'Body','AdvancedSweptSolid',(#12));
+#14=IFCPRODUCTDEFINITIONSHAPE($,$,(#13));
+#15=IFCPIPESEGMENT('3wCz3JYQDKNOyX7$5GelO4',$,'Loop',$,$,#6,#14,$,.FLEXIBLESEGMENT.);
+#20=IFCCARTESIANPOINT(({last});
+#21=IFCAXIS2PLACEMENT3D(#20,$,$);
+#22=IFCLOCALPLACEMENT(#6,#21);
+#23=IFCDIRECTION((0.,0.,1.));
+#24=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,40.,40.);
+#25=IFCEXTRUDEDAREASOLID(#24,#5,#23,40.);
+#26=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#25));
+#27=IFCPRODUCTDEFINITIONSHAPE($,$,(#26));
+#28=IFCPIPEFITTING('0h7gNpWlLKLPrQ25ZMRJd0',$,'Tee',$,$,#22,#27,$,.JUNCTION.);
+#30=IFCDISTRIBUTIONPORT('1QuIbnEc5U6RaBGSm_Cjg9',$,'Port',$,$,#22,$,.NOTDEFINED.,.PIPE.,.HEATING.);
+#31=IFCDISTRIBUTIONPORT('0nHDgRyjTOo8S9srsF6lv6',$,'Port',$,$,#22,$,.NOTDEFINED.,.PIPE.,.HEATING.);
+#32=IFCRELNESTS('n1',$,$,$,#15,(#30));
+#33=IFCRELNESTS('n2',$,$,$,#28,(#31));
+#34=IFCRELCONNECTSPORTS('j',$,$,$,#30,#31,$);
+#40=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,(#15,#28),#7);
+ENDSEC;END-ISO-10303-21;",
+            refs.join(",")
+        )
+    }
+
+    #[test]
+    fn a_pipe_swept_round_a_bent_line_comes_in_as_a_run_for_each_straight_of_it() {
+        // A floor heating pipe: along the floor, a point on its way, round a corner, up to its manifold.
+        let i = ifc(bent_pipe("(0.,0.,50.),(1000.,0.,50.),(3000.,0.,50.),(3000.,2000.,50.),(3000.,2000.,900.)").as_bytes(), "x").unwrap();
+        i.model.check().unwrap();
+        assert_eq!(i.skipped.len(), 0, "{:?}", i.skipped);
+        let mut runs: Vec<(P3, P3)> = Vec::new();
+        for (id, x) in i.model.elements.iter().filter(|(_, x)| x.category() == "pipe") {
+            let g = i.model.run_geom(x).unwrap();
+            assert!(g.round && (g.width - 16.0).abs() < 0.05, "{id}: {} x {}", g.width, g.depth);
+            runs.push((g.a, g.b));
+        }
+        runs.sort_by(|p, q| (p.0[2], p.0[0], p.0[1]).partial_cmp(&(q.0[2], q.0[0], q.0[1])).unwrap());
+        let corner = [3000.0, 0.0, 50.0];
+        let riser = [3000.0, 2000.0, 50.0];
+        assert_eq!(runs.len(), 3, "{runs:?}");
+        assert!(runs.contains(&([0.0, 0.0, 50.0], corner)), "{runs:?}");
+        assert!(runs.contains(&(corner, riser)), "{runs:?}");
+        assert!(runs.contains(&(riser, [3000.0, 2000.0, 900.0])), "{runs:?}");
+        // The product's GlobalId is the first straight's.
+        let guid = Guid::from_u128(crate::ifc::expand("3wCz3JYQDKNOyX7$5GelO4").unwrap());
+        let first = i.model.elements.id(guid).and_then(|id| i.model.elements.get(id)).unwrap();
+        assert_eq!(i.model.run_geom(first).unwrap().a, [0.0, 0.0, 50.0]);
+    }
+
+    #[test]
+    fn a_fitting_on_a_bent_pipe_joins_the_straight_its_port_is_at() {
+        let i = ifc(bent_pipe("(0.,0.,50.),(3000.,0.,50.),(3000.,2000.,50.)").as_bytes(), "x").unwrap();
+        let tee = i.model.elements.values().find_map(|x| if let Element::Component(c) = x { Some(c) } else { None }).unwrap();
+        let joined = tee.fitting.as_ref().unwrap().joins.first().copied().flatten().unwrap();
+        let run = i.model.elements.id(joined).and_then(|id| i.model.elements.get(id)).unwrap();
+        assert_eq!(i.model.run_geom(run).unwrap().b, [3000.0, 2000.0, 50.0]);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedClearStyles</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 3L17 3L17 14.5L2.5 14.5Z"/>
+<path d="M2.5 6.5L17 6.5L17 10.5L2.5 10.5Z"/>
+<path d="M14.8 14.8L21.2 21.2"/>
+<path d="M21.2 14.8L14.8 21.2"/>
+</g>
+</g>
+</svg>
