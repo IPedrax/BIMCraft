@@ -6775,6 +6775,8 @@ pub static ALL: &[Command] = &[
          clearing their hidden override while keeping their other overrides; a detail group is accepted only in the view \
          that holds it, while a model group is hidden independently in each view. The reply's `hidden_groups` lists the \
          groups all of whose drawable members in that view are hidden by element override. \
+         A 3D view's section box goes by the view's own id in `hide_elements`, `show_elements` and `elements`, and by the category \
+         `sectionbox`: hidden, its frame and grips aren't drawn and it cuts the view as before. \
          In a 3D view rooms are hidden unless shown (`show: [rooms]`), every new 3D view so; shown, each is a \
          see-through solid. Subcategories are hidden and shown as categories are, and go with their category: under rooms, `roomreference` (the \
          cross at each room's point, hidden unless shown, as Revit's Rooms > Reference), `roomlabel` (the \
@@ -6823,7 +6825,8 @@ pub static ALL: &[Command] = &[
          between `min` and `max` (mm; each at least 10 mm past the other on every axis), the model's surfaces and its point \
          clouds alike, so a scan's floors and ceilings can be cut away to show its walls. What it cuts away isn't drawn or \
          picked. A corner not given stays where it was; turned on with none, it's fitted round the model, 300 mm clear of \
-         it. `on: false` turns it off and keeps its extents for when it's turned on again",
+         it. `on: false` turns it off and keeps its extents for when it's turned on again; to hide its frame and grips and keep the \
+         cut, `graphics {view, hide_elements: [the view's own id]}`. The reply's `hidden` says whether they are",
         section_box,
     ),
     edit(
@@ -7973,6 +7976,7 @@ pub(crate) fn category(s: &str) -> String {
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
         "ductaccessory" | "ductaccessories" => "ductaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
+        "sectionbox" | "sectionboxes" => graphics::SECTION_BOX.into(),
         "dormercut" | "dormercuts" => "dormercut".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
@@ -12120,8 +12124,8 @@ fn drawn_category(c: &str, m: &Model, given: &str) -> Result<String, String> {
     }
 }
 
-/// A list of element ids, as `key` gives them: elements of the model that views draw.
-fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>, String> {
+/// A list of element ids, as `key` gives them: elements of the model that views draw, or view `view`'s own section box.
+fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str, view: Option<Id>) -> Result<Vec<Guid>, String> {
     let list = match p.get(key) {
         v if absent(v) => return Ok(Vec::new()),
         Some(Value::Array(a)) if a.len() <= graphics::MAX_ENTRIES => a,
@@ -12132,13 +12136,16 @@ fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>,
         .map(|v| {
             serde_json::from_value::<Guid>(v.clone())
                 .map_err(|_| bad(c, format!("`{key}`: {v} is not an element id or GUID")))
-                .and_then(|id| drawn_element(c, m, id))
+                .and_then(|id| drawn_element(c, m, id, view))
         })
         .collect()
 }
 
-/// `id`'s GUID if it's an element views draw.
-fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
+/// `id`'s GUID if it's an element views draw, or view `view`'s own id, which in its graphics names its section box.
+fn drawn_element(c: &str, m: &Model, id: impl Key, view: Option<Id>) -> Result<Guid, String> {
+    if m.elements.id(id).is_some_and(|id| graphics::is_section_box(m, view, id)) {
+        return Ok(m.guid(id));
+    }
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
         Some(e) if !graphics::draws(m, e) => {
@@ -12368,8 +12375,8 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         (o.hidden, o.shown) = (false, graphics::off_unless_shown(&name) || graphics::OFF_IN_3D.contains(&name.as_str()));
         g.categories.retain(|_, o| !o.is_empty());
     }
-    let hide_elements = drawn_elements(c, m, p, "hide_elements")?;
-    let show_elements = drawn_elements(c, m, p, "show_elements")?;
+    let hide_elements = drawn_elements(c, m, p, "hide_elements", view)?;
+    let show_elements = drawn_elements(c, m, p, "show_elements", view)?;
     let hide_groups = drawn_groups(c, m, p, "hide_groups", view)?;
     let show_groups = drawn_groups(c, m, p, "show_groups", view)?;
     for id in hide_elements {
@@ -12448,7 +12455,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
             for (key, patch) in o {
                 let id = Guid::parse(key).ok_or_else(|| bad(c, format!("`elements`: `{key}` is not an element id or GUID")))?;
-                let id = drawn_element(c, m, id)?;
+                let id = drawn_element(c, m, id, view)?;
                 let over = if patch.is_null() {
                     Override::default()
                 } else {
@@ -12706,7 +12713,8 @@ fn section_box(s: &mut Session, p: &Value) -> R {
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
         v3.section_box = Some(b);
     }
-    Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max}))
+    let hidden = graphics::section_box_frame(&s.model, v).is_none();
+    Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max, "hidden": hidden}))
 }
 
 fn orient_to_view(s: &mut Session, p: &Value) -> R {
@@ -31447,6 +31455,13 @@ fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
     let m = s.model_mut();
     let id = m.insert(Element::View3D(new));
     let guid = m.guid(id);
+    // What the source's graphics say of its section box, which its own id names there, the copy's say of the copy's.
+    if let Some(from) = view.map(|v| m.guid(v))
+        && let Some(Element::View3D(v)) = m.elements.get_mut(id)
+        && let Some(o) = v.graphics.elements.remove(&from)
+    {
+        v.graphics.elements.insert(guid, o);
+    }
     let copied = notes.len();
     for mut e in notes {
         if let Element::Dimension3D(d) = &mut e {

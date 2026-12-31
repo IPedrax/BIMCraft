@@ -1,16 +1,20 @@
 //! The 3D view's section box (fork issue 1): Properties > Extents > Section Box and BX turn it on and off, and its faces are
 //! typed there; in the view, a frame round it and, in Modify, a grip on each face that a drag moves along its axis, the cut
-//! shown as it goes (`orbit.rs`). What the box keeps, and where its grips are, is the core's (`view3d::box_grips`). Linked 3D
-//! View floats the 3D view beside a plan and cuts it, for now, to what the plan shows.
+//! shown as it goes (`orbit.rs`). A click on the frame selects the box, and Hide in View then takes the frame and its grips out
+//! of the view and leaves the cut, as Revit has it (`graphics.rs`, `core::graphics::section_box_frame`). What the box keeps, and
+//! where its grips are, is the core's (`view3d::box_grips`). Linked 3D View floats the 3D view beside a plan and cuts it, for now,
+//! to what the plan shows.
 
 use bimcraft_i18n::msg;
 
+use bimcraft_core::graphics::{Override, section_box_frame};
 use bimcraft_core::model::{Element, Id, MAX_COORD, MIN_SECTION_BOX, Model, SectionBox};
 use bimcraft_core::render::View;
 use bimcraft_core::view3d::{Camera, P3, box_edges, box_grips};
 use egui::{Painter, Pos2, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2};
 use serde_json::json;
 
+use crate::canvas::PICK;
 use crate::dock::VIEW_SIZE;
 use crate::lang::t;
 use crate::style::pal;
@@ -39,6 +43,15 @@ impl BimApp {
             Some(Element::View3D(v)) => v.section_box,
             _ => None,
         }
+    }
+
+    /// The 3D view on screen, while the section box it is cut to is what's selected: nothing else is, and the box is there to
+    /// see, or drawn by Reveal Hidden Elements.
+    pub(crate) fn section_box_selected(&self) -> Option<Id> {
+        let m = &self.session.model;
+        let view = self.section_box_sel.filter(|v| self.sheet == Sheet::View3D && self.active_3d() == Some(*v))?;
+        let seen = self.temporary().is_some_and(|t| t.reveal) || section_box_frame(m, view).is_some();
+        (self.selection.is_empty() && seen && m.section_box(view).is_some()).then_some(view)
     }
 
     /// BX and the checkbox: the box turned off if it's on, else on (fitted round the model the first time), in the 3D view.
@@ -204,6 +217,36 @@ pub(crate) fn grip_at(b: (P3, P3), at: Pos2, screen: impl Fn(P3) -> Pos2) -> Opt
     box_grips(b).iter().position(|g| screen(*g).distance(at) <= GRIP)
 }
 
+/// Whether `at` is on an edge of section box `b` as it is on screen, within a click's reach: there it is the box that is picked.
+pub(crate) fn on_edge(cam: &Camera, b: (P3, P3), at: Pos2, screen: impl Fn(P3) -> Pos2) -> bool {
+    box_edges(b).into_iter().filter_map(|[a, z]| cam.in_front(a, z)).any(|[a, z]| {
+        let (a, z) = (screen(a), screen(z));
+        a.is_finite() && z.is_finite() && crate::sketch3d::to_segment(at, a, z) <= PICK
+    })
+}
+
+/// How the frame of a section box is drawn: as it stands, under the pointer, or selected.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Lit {
+    #[default]
+    No,
+    Hovered,
+    Selected,
+}
+
+/// The line the frame is drawn in: `lit` before what the view says of the box (`over`: its colour, and halfway to the paper in
+/// halftone).
+fn frame_stroke(over: &Override, lit: Lit) -> Stroke {
+    match lit {
+        Lit::Selected => Stroke::new(2.0, pal().accent),
+        Lit::Hovered => Stroke::new(2.0, pal().hover),
+        Lit::No => {
+            let c = over.projection.color.map_or(pal().muted, |[r, g, b]| egui::Color32::from_rgb(r, g, b));
+            Stroke::new(1.0, if over.halftone { c.gamma_multiply(0.5) } else { c })
+        }
+    }
+}
+
 /// The colours of grip `k`, its fill and its outline: as it is, under the pointer, and held.
 pub(crate) fn grip_colours(k: usize, held: Option<usize>, hot: Option<usize>) -> (egui::Color32, egui::Color32) {
     if held == Some(k) {
@@ -216,16 +259,18 @@ pub(crate) fn grip_colours(k: usize, held: Option<usize>, hot: Option<usize>) ->
 }
 
 /// Section box `b` drawn over the 3D view: its edges, and with `grips` an arrow on each face pointing out along its axis (a
-/// square for a face square to the screen). `held` is the grip being dragged, and `hot` the one under the pointer.
+/// square for a face square to the screen). `held` is the grip being dragged, and `hot` the one under the pointer; `over` is what
+/// the view says of how the box is drawn, and `lit` whether it is selected or under the pointer.
 pub(crate) fn draw(
     p: &Painter,
     cam: &Camera,
     b: (P3, P3),
     grips: bool,
     (held, hot): (Option<usize>, Option<usize>),
+    (over, lit): (&Override, Lit),
     screen: impl Fn(P3) -> Pos2,
 ) {
-    let edge = Stroke::new(1.0, if held.is_some() { pal().accent } else { pal().muted });
+    let edge = if held.is_some() { Stroke::new(1.0, pal().accent) } else { frame_stroke(over, lit) };
     // In perspective, what of each edge is in front of the eye.
     for [a, z] in box_edges(b).into_iter().filter_map(|[a, z]| cam.in_front(a, z)) {
         p.line_segment([screen(a), screen(z)], edge);

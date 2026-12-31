@@ -144,8 +144,9 @@ pub const COMPONENTS: [&str; 32] = [
     "irrigationvalve",
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
-/// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
-pub const ANNOTATION: [&str; 17] = [
+/// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart). `sectionbox` is the
+/// frame of a 3D view's own section box ([`SECTION_BOX`]).
+pub const ANNOTATION: [&str; 18] = [
     "dimension",
     "tag",
     "text",
@@ -163,7 +164,12 @@ pub const ANNOTATION: [&str; 17] = [
     "annotation",
     "northarrow",
     "scopebox",
+    SECTION_BOX,
 ];
+/// The category of a 3D view's section box as what is drawn of it, its frame and its grips, as Revit's Section Boxes: hidden,
+/// the view is cut as before. The box is a setting of its view and no element, so within its view's own graphics the view's
+/// id names it ([`is_section_box`]); no other view draws it.
+pub const SECTION_BOX: &str = "sectionbox";
 /// The point clouds, which views hide and override as Revit's Visibility/Graphics does on a tab of their own: not a model
 /// category, so Object Styles has no row for them.
 pub const SCANS: [&str; 1] = ["pointcloud"];
@@ -470,6 +476,33 @@ pub fn named_category(m: &Model, e: &Element) -> &'static str {
 /// Whether views draw element `e`, and so may hide it and override it: whether they draw its category ([`category_of`]).
 pub fn draws(m: &Model, e: &Element) -> bool {
     drawn(category_of(m, e))
+}
+
+/// Whether `id`, in the graphics of view `view`, names that view's section box: a 3D view's own id, once it has a box (on or
+/// off).
+pub fn is_section_box(m: &Model, view: Option<Id>, id: Id) -> bool {
+    view == Some(id) && matches!(m.elements.get(id), Some(Element::View3D(v)) if v.section_box.is_some())
+}
+
+/// The category view `view` knows `id` by: [`category_of`] its element, or [`SECTION_BOX`] for the view's own box. None for
+/// what isn't in the project.
+pub fn category_in(m: &Model, view: Option<Id>, id: Id) -> Option<&'static str> {
+    if is_section_box(m, view, id) { Some(SECTION_BOX) } else { m.elements.get(id).map(|e| category_of(m, e)) }
+}
+
+/// Whether view `view` may hide `id` and override it: an element views draw ([`draws`]), or the view's own section box.
+pub fn draws_in(m: &Model, view: Option<Id>, id: Id) -> bool {
+    category_in(m, view, id).is_some_and(drawn)
+}
+
+/// How 3D view `view` draws the frame of its section box: what its graphics say of the box itself, and where they say nothing,
+/// of the Section Boxes category. None where either hides it, frame and grips; the box cuts the view all the same.
+pub fn section_box_frame(m: &Model, view: Id) -> Option<Override> {
+    let Some(g) = graphics_of(m, view) else { return Some(Override::default()) };
+    let g = g.resolved(m);
+    let whole = g.categories.get(SECTION_BOX).cloned().unwrap_or_default();
+    let o = g.elements.get(&m.guid(view)).map_or_else(|| whole.clone(), |own| own.over(&whole));
+    (!o.hidden).then_some(o)
 }
 
 /// Whether `category` is one of the model's: a row of [`MODEL`], or `component`, which names the family categories.

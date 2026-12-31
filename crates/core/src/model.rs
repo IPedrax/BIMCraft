@@ -759,7 +759,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+///
+/// 76: a view's graphics and a view template may name the `sectionbox` category (Section Boxes), and a 3D view's graphics its own
+/// section box, by the view's GUID; a build that reads up to 75 would refuse the first on opening ("isn't a category views draw"),
+/// not say "saved by a newer BIMCraft". A file of 75 holds neither and needs no step.
+pub const FORMAT: u32 = 76;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
