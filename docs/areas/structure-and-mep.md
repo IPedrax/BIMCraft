@@ -899,6 +899,39 @@ comes back as a plain section.
 In the desktop: `ui-egui/src/membertype.rs` ([the desktop](desktop.md#a-columns-or-a-beams-type)). Tests: `segment_tests.rs`,
 `ui-egui/src/tests/membertype.rs`.
 
+## Slanted columns, curved and sloped beams, and end cuts
+
+A column leans (`slant`), a beam slopes (`offset` and `end_offset`) and bows (`curve`), and either has its two ends cut as told.
+Types of the first two kinds only: a family stands as it was modelled. A member that says none of it is *plain*, the prism it always
+was, and none of this code is asked; one that does is *shaped* (`Model::is_shaped`).
+
+- `slant` {angle, toward, base, top}, on `column`, `structural_column` and `modify`: `angle` degrees from upright, 0 to `MAX_LEAN`
+  (80), its top going `toward` degrees counter-clockwise from its width's direction, so it turns with the column. It is the angle that
+  is kept: a level that moves makes the column longer, at the same lean. `to: [x, y]` works both out from the point its top is over.
+- `curve` {bow, start, end}, on `beam` (of two points) and `modify`: `bow` is the degrees its line turns from its start to its end,
+  over 0 to the left in plan (up to `MAX_TURN`, 350; it climbs evenly where its ends differ in height), or {turn, upright: true}, an
+  arch over the line between its ends (up to `MAX_ARCH`, 180; under 0 it sags). It may not bow tighter than its own section reaches.
+- An end's cut (`member_axis::Cut`): `"square"`, perpendicular to the centerline; a column's `"level"` or a beam's `"plumb"`, which is
+  what each has unless told (an arch's ends are square); or {turn, tilt}, degrees from square about the section's depth and its width,
+  up to `MAX_CUT` (75). What `modify` doesn't name stays; null puts it back.
+
+`member_axis.rs` is the geometry alone: a `Path` of stations (an arc a piece each 5°), and a `Loft`, a ring of the section carried
+along it and cut at its ends. `member_shape.rs` reads an element into them: its solids (`member_solids`), what it covers in plan
+(`member_footprint`), what a height cuts of it (`member_cut_at`), its heights, its length along its line (`member_length`) and its
+corners. A stack stays **one element**: `member_parts` gives each segment its own share of the lean or the arc, as an element that is
+shaped itself, their joints level in a column and square to the line in a beam. A shaped beam mitres against no other (`Geom::bent`):
+its ends are its own cuts.
+
+A finish follows the shape (`member_finish::Piece::Shaped`), but isn't stopped by what it meets. `reinforce` works the bars out for
+the member laid straight and as long as its line (`member_straight`), checks included, then puts each point back on the line between the
+two cuts (`member_bent`), so what was inside the straight core is inside the shaped one. Concrete is the section by the line's
+length; what a shaped member meets takes nothing off it. A slanted column bounds a room where it is at the height rooms are found at.
+A shaped column can't be attached to a roof or a floor. IFC has the faces of its solids, and `BIMCraft_Member`'s `Shape` says how it
+stands, from which it is read back.
+
+In the desktop: Properties' group Slant and End Cuts, or Slope, Curve and End Cuts (`ui-egui/src/membershape.rs`). Tests:
+`member_axis.rs`, `member_shape_tests.rs`, `ui-egui/src/tests/membershape.rs`.
+
 ## The steel library
 
 `steel_library.rs` reads the standard sizes from `data/codes/steel/*.csv`, a file a region, each with its region, standard and

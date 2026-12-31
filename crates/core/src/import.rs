@@ -670,6 +670,7 @@ fn same_blend_cap(authored: &[P2], body: &[P2]) -> bool {
 }
 
 /// A run found in a body's points.
+#[derive(Clone, Copy)]
 struct Found {
     start: P3,
     end: P3,
@@ -2930,7 +2931,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
 
     // What BIMCraft's property set on a column or a beam says of its type and its segments' tops, by product.
-    let mut member_props: HashMap<u64, (Option<String>, Option<String>)> = HashMap::new();
+    let mut member_props: HashMap<u64, [Option<String>; 3]> = HashMap::new();
     for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
         let set = reference(rel.args.get(5)).and_then(e).filter(|x| x.name == "IFCPROPERTYSET");
         let Some(set) = set.filter(|x| text(x.args.get(2)) == Some(crate::ifc::members::MEMBER)) else { continue };
@@ -2946,7 +2947,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             }
         };
         for product in refs(rel.args.get(4)) {
-            member_props.insert(product, (said("Type"), said("SegmentTops")));
+            member_props.insert(product, [said("Type"), said("SegmentTops"), said("Shape")]);
         }
     }
 
@@ -3948,8 +3949,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // A steel section says which way its width runs.
         let steel = r.section(c);
         let ours = member_props.get(&id).filter(|_| c.name != "IFCFOOTING");
-        let whole = ours.and_then(|(t, _)| crate::ifc::members::column_type(&m, t.as_deref()?));
+        let whole = ours.and_then(|[t, ..]| crate::ifc::members::column_type(&m, t.as_deref()?));
         let placed = P2(f.x[0], f.x[1]);
+        // One that leans or is cut its own way stands from where it is placed.
+        let shape = ours.filter(|_| whole.is_some() && placed.length() > 0.5);
+        let shape = shape.and_then(|[.., s]| crate::ifc::members::column_shape(s.as_deref()?));
+        let (z0, z1) = shape.map_or((z0, z1), |s| (f.o[2], f.o[2] + s.height));
         let (u, v) = match &steel {
             // One of BIMCraft's own, whose type its property set says, stands as it is placed.
             _ if whole.is_some() && placed.length() > 0.5 => (placed.unit(), placed.unit().perp()),
@@ -3958,7 +3963,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         };
         let plan: Vec<P2> = faces.iter().flatten().map(|p| r.flat(*p)).collect();
         let (Some((a0, a1)), Some((b0, b1))) = (span(plan.iter().map(|p| p.dot(u))), span(plan.iter().map(|p| p.dot(v)))) else { continue };
-        let at = u * ((a0 + a1) / 2.0) + v * ((b0 + b1) / 2.0);
+        let at = if shape.is_some() { r.flat(f.o) } else { u * ((a0 + a1) / 2.0) + v * ((b0 + b1) / 2.0) };
         let radii = span(plan.iter().map(|p| p.dist(at)));
         // Round: many corners, all as far out (a square's four are too).
         let corners: HashSet<(i64, i64)> = plan.iter().map(|p| ((p.0 * 2.0).round() as i64, (p.1 * 2.0).round() as i64)).collect();
@@ -3999,7 +4004,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         } else {
             &mut m.types.column
         };
-        let tops = ours.filter(|_| whole.is_some()).and_then(|(_, t)| t.clone());
+        let tops = ours.filter(|_| whole.is_some()).and_then(|[_, t, _]| t.clone());
         let type_name = match whole {
             Some(t) => kind(types, &base, |k: &ColumnType| *k == t, t.clone()),
             None => {
@@ -4010,7 +4015,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         };
         let level = level_for(id, z0);
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
-        let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
+        let angle = if round && profile.is_none() && shape.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
         let mut column = Column {
             imported: None,
             room_bounding: true,
@@ -4028,6 +4033,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             compositions: Vec::new(),
             segment_tops: Vec::new(),
             segment: None,
+            slant: shape.map(|s| s.slant).unwrap_or_default(),
         };
         if let Some(tops) = tops {
             let named = |name: &str| m.levels().into_iter().find(|(_, l)| l.name == name).map(|(id, _)| Guid::of_id(id));
@@ -4096,7 +4102,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // may be shallower than it is deep); one extruded up is read by its shape, as a strip footing's outline stood up is.
         // One of BIMCraft's own beams of several segments runs the way they are extruded, the first at its start.
         let whole = member_props.get(&id).filter(|_| category == "beam");
-        let whole = whole.and_then(|(t, _)| crate::ifc::members::beam_type(&m, t.as_deref()?));
+        let shape = whole.and_then(|[.., s]| crate::ifc::members::beam_shape(s.as_deref()?));
+        let whole = whole.and_then(|[t, ..]| crate::ifc::members::beam_type(&m, t.as_deref()?));
+        // One that bows or is cut its own way runs from where it is placed, as its property set says.
+        let shape = shape.zip(whole.as_ref()).map(|(s, t)| {
+            let o = r.frame(b).o;
+            let at = |q: P3| -> P3 { std::array::from_fn(|k| o[k] + q[k]) };
+            (s, Found { start: at(s.start), end: at(s.end), width: t.width, depth: t.depth, round: t.round })
+        });
         let way = whole.as_ref().and_then(|_| r.extrusions(b));
         let along = r.extrusion(b).or(way).filter(|d| d[0].hypot(d[1]) > 1e-6);
         let mut found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
@@ -4105,7 +4118,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         {
             std::mem::swap(&mut f.start, &mut f.end);
         }
-        let geom = found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round });
+        if let Some((_, line)) = &shape {
+            found = Some(*line);
+        }
+        let geom =
+            found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round, bent: None });
         let ruled = geom.map(|g| crate::runs::check(&who(id), category, &g));
         // A member that is no beam's line is left for the generic components.
         if member && !matches!(ruled, Some(Ok(()))) {
@@ -4159,7 +4176,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
         let justify = run_props.get(&id).and_then(|(j, _)| *j).unwrap_or(Justify::Centre);
         // (Of several sections, the box round them all.)
-        let g = crate::runs::Geom { a: found.start, b: found.end, width: w, depth: if ours { found.depth } else { d }, round: found.round };
+        let g = crate::runs::Geom {
+            a: found.start,
+            b: found.end,
+            width: w,
+            depth: if ours { found.depth } else { d },
+            round: found.round,
+            bent: None,
+        };
         let shift = match justify {
             Justify::Top => g.half(),
             Justify::Centre => 0.0,
@@ -4196,6 +4220,22 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             params: Default::default(),
             compositions: Vec::new(),
             segment: None,
+            curve: Default::default(),
+        };
+        let run = match shape {
+            Some((s, line)) => {
+                let (z0, z1) = (height(line.start[2]), height(line.end[2]));
+                Run {
+                    offset: z0,
+                    end_offset: ((z1 - z0).abs() > 1e-6).then_some(z1),
+                    justify: s.justify,
+                    curve: s.curve,
+                    start_extension: s.extensions[0],
+                    end_extension: s.extensions[1],
+                    ..run
+                }
+            }
+            None => run,
         };
         let Some(made) = Element::of_run(category, run) else { continue };
         let rid = m.insert(made);

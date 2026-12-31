@@ -106,10 +106,15 @@ pub(crate) fn member_frame(m: &Model, host: &Element) -> Option<Located> {
         Element::Column(col) | Element::StructuralColumn(col) => {
             let (width, depth, round) = m.column_size(host)?;
             let (bottom, top) = m.column_span(host);
+            let mut frame = column_frame(m, col, bottom);
+            // One that leans is seen along its own line.
+            if let Some(s) = m.member_path(host).filter(|_| col.slant.angle != 0.0).and_then(|p| p.stations.first().copied()) {
+                (frame.a, frame.b, frame.c) = (s.along, s.x, s.y);
+            }
             Some(Located {
                 kind: Kind::Column,
-                frame: column_frame(m, col, bottom),
-                length: top - bottom,
+                frame,
+                length: (top - bottom) * col.lean().length().hypot(1.0),
                 width,
                 depth,
                 round,
@@ -629,6 +634,16 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
 }
 
 fn bars_in(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String> {
+    // One that leans, bows or is cut its own way is armed as if it were straight, and its bars follow it, inside its core.
+    if m.is_shaped(host) {
+        let none = || "reinforce: the member has no line to follow".to_string();
+        let straight = m.member_straight(host).ok_or_else(none)?;
+        let mut made = bars_in(m, id, &straight, p)?;
+        for bar in &mut made.bars {
+            bar.path = m.member_bent(host, &bar.path).ok_or_else(none)?;
+        }
+        return Ok(made);
+    }
     let mut a = Args::new(p)?;
     let own = host.params().and_then(|v| ["Cobrimento", "ConcreteCover"].iter().find_map(|k| v.get(*k))).and_then(Value::as_f64);
     let grade = a.take::<String>("grade")?.unwrap_or_else(|| GRADE.into());

@@ -105,6 +105,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         compositions: Vec::new(),
                         segment_tops: Vec::new(),
                         segment: None,
+                        slant: Default::default(),
                     },
                     fell_back,
                 ))

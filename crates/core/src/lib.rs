@@ -376,7 +376,9 @@ pub mod material_use;
 #[cfg(test)]
 mod material_use_tests;
 pub mod materials;
+pub mod member_axis;
 pub mod member_finish;
+pub mod member_shape;
 pub mod memory;
 pub mod mesh_in;
 #[cfg(test)]
@@ -746,6 +748,8 @@ mod tests;
 #[cfg(test)]
 mod text_tests;
 
+#[cfg(test)]
+mod member_shape_tests;
 #[cfg(test)]
 mod profile_tests;
 pub mod profiles;

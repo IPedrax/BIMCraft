@@ -2,12 +2,14 @@
 //! or its family's faces; and `BIMCraft_Member`, a property set with what IFC has no attribute for (the type's segments and
 //! its finish, and what holds each segment's top), which `import.rs` reads back.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{ELEMENT, Section, Step, heading, member_quantities, ratio, real, refs, s};
 use crate::geom::P2;
 use crate::ids::{Guid, Id};
-use crate::model::{Column, ColumnType, Element, Model, RunType};
+use crate::member_shape::{Curve, Slant};
+use crate::model::{Column, ColumnType, Element, Justify, Model, RunType};
 use crate::segments::{MemberType, SegmentTop};
 use crate::view3d::P3;
 
@@ -17,12 +19,41 @@ const MEMBER_PROPERTIES: u64 = 135;
 const MEMBER_DEFINES: u64 = 136;
 const MEMBER_MATERIALS: u64 = 137;
 
+/// How a column that leans or has its ends cut stands from where it is placed, its foot.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct ColumnShape {
+    pub height: f64,
+    pub slant: Slant,
+}
+
+/// How a beam that bows or has its ends cut runs from where it is placed, the start of its middle line.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct BeamShape {
+    pub start: P3,
+    pub end: P3,
+    pub justify: Justify,
+    pub curve: Curve,
+    pub extensions: [f64; 2],
+}
+
+/// The shape a file's `BIMCraft_Member` says, whose numbers are ones; whether it stands the model's check says.
+pub(crate) fn column_shape(text: &str) -> Option<ColumnShape> {
+    let s: ColumnShape = serde_json::from_str(text).ok()?;
+    (s.height.is_finite() && s.height > crate::model::TOL && s.height <= crate::model::MAX_COORD).then_some(s)
+}
+
+pub(crate) fn beam_shape(text: &str) -> Option<BeamShape> {
+    let s: BeamShape = serde_json::from_str(text).ok()?;
+    let sound = |x: &f64| x.is_finite() && x.abs() <= crate::model::MAX_COORD;
+    s.start.iter().chain(&s.end).chain(&s.extensions).all(sound).then_some(s)
+}
+
 impl Step {
     /// Column or beam `e` (element `id`) of several segments or of a family, in `storey`; none for one of a single section,
     /// which is written as any other column or beam.
     pub(super) fn built_up(&mut self, m: &Model, id: Id, e: &Element, storey: u64, net: Option<f64>) -> Option<u64> {
         let family = m.is_member_family(e);
-        if !family && m.segment_count(e) < 2 {
+        if !family && m.segment_count(e) < 2 && !m.is_shaped(e) {
             return None;
         }
         let (level, type_name) = match (e.column(), e.run()) {
@@ -57,6 +88,23 @@ impl Step {
             if sets.is_empty() {
                 return None;
             }
+            self.tessellated(&sets)
+        } else if m.is_shaped(e) {
+            // Leaning, bowed or cut its own way: the faces of what stands.
+            let mut sets = Vec::new();
+            for part in &parts {
+                let material = m.column_type(part).map(|t| t.material.clone()).or(m.run_type(part).map(|t| t.material.clone()));
+                for solid in m.member_solids(part) {
+                    let tris: Vec<[P3; 3]> = solid.triangles().0.iter().map(|t| t.map(local)).collect();
+                    sets.push(self.faceset(&tris));
+                }
+                names.extend(material);
+            }
+            if sets.is_empty() {
+                return None;
+            }
+            values.push(("Length", "LENGTH", m.member_length(e)));
+            values.extend(net.map(|v| ("NetVolume", "VOLUME", v)));
             self.tessellated(&sets)
         } else {
             let mut items = Vec::new();
@@ -124,7 +172,7 @@ impl Step {
     /// What IFC has no attribute for of column or beam `e`, written as `ent`: its type's segments and finish, and its
     /// segments' tops. Nothing for one of a single plain section, nor for a family, whose shape the file has.
     pub(super) fn member_set(&mut self, m: &Model, id: Id, e: &Element, ent: u64) {
-        if !m.is_built_up(e) || m.is_member_family(e) {
+        if !(m.is_built_up(e) || m.is_shaped(e)) || m.is_member_family(e) {
             return;
         }
         let of = match e {
@@ -146,6 +194,30 @@ impl Step {
                 })
                 .collect();
             props.push(self.text_property("SegmentTops", None, &json!(rows).to_string()));
+        }
+        // How it stands, whole: its faces alone wouldn't say what it is a slanted or a curved one of.
+        if m.is_shaped(e) {
+            let shape = match e {
+                Element::Beam(r) => {
+                    // From where it is placed, the start of its middle line.
+                    let Some(g) = m.run_geom(e) else { return };
+                    let base = m.elevation(r.level);
+                    let from = |q: P2, z: f64| [q.0 - g.a[0], q.1 - g.a[1], base + z - g.a[2]];
+                    json!(BeamShape {
+                        start: from(r.start, r.offset),
+                        end: from(r.end, r.end_offset.unwrap_or(r.offset)),
+                        justify: r.justify,
+                        curve: r.curve,
+                        extensions: [r.start_extension, r.end_extension],
+                    })
+                }
+                _ => {
+                    let (lo, hi) = m.column_span(e);
+                    let Some(c) = e.column() else { return };
+                    json!(ColumnShape { height: hi - lo, slant: c.slant })
+                }
+            };
+            props.push(self.text_property("Shape", None, &shape.to_string()));
         }
         self.define(ent, MEMBER, &props, (MEMBER_PROPERTIES, MEMBER_DEFINES), id);
     }

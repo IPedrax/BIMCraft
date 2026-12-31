@@ -1610,6 +1610,11 @@ fn cut_outlines(
                 };
                 column_cut(&m.member_family_pieces(e), z, false).rings.into_iter().filter(drawn).map(|r| (id, r.ring)).collect()
             }
+            // One that leans, bows or is cut its own way, where the plane passes through it.
+            _ if m.is_shaped(e) => {
+                let by = if shows_finish(look, e) { m.member_reach(e, look.phase()) } else { 0.0 };
+                m.member_cut_at(e, z, by).into_iter().map(|r| (id, r)).collect()
+            }
             // Of a stacked column or beam, the segments the plane passes through.
             _ => m
                 .member_parts(e)
@@ -1823,6 +1828,10 @@ fn system_outline(m: &Model, sys: &crate::model::FramingSystem, index: Option<&w
 fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>, look: &Look) -> Option<(Vec<P2>, f64, f64)> {
     let phase = look.phase();
     let finished = shows_finish(look, e);
+    if m.is_shaped(e) {
+        let (bottom, top) = m.member_heights(e)?;
+        return Some((m.member_footprint(e, if finished { m.member_reach(e, phase) } else { 0.0 }), bottom, top));
+    }
     if e.column().is_some() {
         let (bottom, top) = m.column_span(e);
         // A clad column stands by its finished face in the view's phase.
@@ -3151,7 +3160,9 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Section(v) => section_mark(&mut d, m, id, v, on),
         Element::Elevation(v) => elevation_mark(&mut d, m, v, on),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
-            for ring in std::iter::once(m.column_outline(e)).chain(m.column_holes(e)) {
+            let shaped = m.is_shaped(e);
+            let outline = if shaped { m.member_footprint(e, 0.0) } else { m.column_outline(e) };
+            for ring in std::iter::once(outline).chain(if shaped { Vec::new() } else { m.column_holes(e) }) {
                 d.line(&ring, Pen::HEAVY, INK, true);
             }
         }
@@ -3159,10 +3170,10 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             for ring in crate::site::curb::Swept::of(m, e).map(|b| b.rings()).unwrap_or_default() {
                 d.line(&ring, Pen::HEAVY, INK, true);
             }
-            if let Some(g) = m.run_geom(e) {
+            if m.run_geom(e).is_some() {
                 // What is already in the model joins as the plan draws it; an element a tool previews before
-                // creating it has no neighbours yet and takes its plain rectangle.
-                let ring = if m.elements.get(id) == Some(e) { crate::runs::outline(m, id) } else { g.footprint() };
+                // creating it has no neighbours yet and takes its plain outline.
+                let ring = if m.elements.get(id) == Some(e) { crate::runs::outline(m, id) } else { m.run_footprint(e) };
                 d.line(&ring, Pen::HEAVY, INK, true)
             }
         }
@@ -8194,7 +8205,8 @@ fn plan_raw_with_shapes(
                 underlay.insert(id);
             }
             d.owner = Some(id);
-            let pts = [P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1])].iter().map(|p| d.view.px(*p)).collect();
+            let line = if g.bent.is_some() { m.member_line(e) } else { vec![P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1])] };
+            let pts = line.iter().map(|p| d.view.px(*p)).collect();
             let dash = d.dash(&[14.0, 5.0]);
             d.stroke(pts, BY_CATEGORY_OWN_COLOUR, FAINT, dash, false);
         }
@@ -8500,6 +8512,14 @@ fn plan_raw_with_shapes(
                             d.part(Part::Pattern);
                             d.line(&ring, Pen::PROJECTION, INK, true);
                             d.part(Part::Cut);
+                        }
+                        crate::member_finish::Piece::Shaped(solid) => {
+                            for ring in crate::member_shape::cut_of(solid, range.cut) {
+                                cut_layer(&mut d, m, &band.layer, &ring, P2(1.0, 0.0), room);
+                                d.part(Part::Pattern);
+                                d.line(&ring, Pen::PROJECTION, INK, true);
+                                d.part(Part::Cut);
+                            }
                         }
                     }
                 }

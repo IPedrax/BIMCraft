@@ -7931,7 +7931,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 74 is finish layers on columns and beams by side and phase.
     // 75 is compositions of ceilings by phase.
     // 86 is segments, finishes and families of columns' and beams' types (76 to 85 are of changes under review).
-    assert_eq!(FORMAT, 86);
+    // 87 is columns that lean, beams that bow and the cuts of their ends.
+    assert_eq!(FORMAT, 87);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

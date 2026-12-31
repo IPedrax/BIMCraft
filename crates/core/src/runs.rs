@@ -89,6 +89,9 @@ pub struct Geom {
     pub width: f64,
     pub depth: f64,
     pub round: bool,
+    /// Of one that bows or has an end cut its own way ([`crate::member_shape`]): how far it arches over (under 0, hangs under)
+    /// the straight line from `a` to `b`, 0 in plan. It joins no other run.
+    pub bent: Option<f64>,
 }
 
 impl Geom {
@@ -97,6 +100,7 @@ impl Geom {
     pub fn of(m: &Model, r: &Run, t: &RunType) -> Geom {
         let base = m.elevation(r.level);
         let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
+        let bent = (!r.curve.is_plain()).then(|| r.curve.arch(P2::dist(r.start, r.end).hypot(z1 - z0)));
         let mut sec = m.run_section(r, t);
         // The whole of one of several segments is as wide and as deep as they reach: each one's own is its part's.
         if r.segment.is_none() && !t.segments.is_empty() {
@@ -107,9 +111,17 @@ impl Geom {
         }
         // Following the ground, its ends stand under it by its depth, whatever its offsets say.
         if let Some([z0, z1]) = r.follow.as_ref().and_then(|_| crate::irrigation::follow::ends(m, r)) {
-            return Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
+            return Geom {
+                a: [r.start.0, r.start.1, z0],
+                b: [r.end.0, r.end.1, z1],
+                width: sec.width,
+                depth: sec.depth,
+                round: sec.round,
+                bent,
+            };
         }
-        let g = Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
+        let g =
+            Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round, bent };
         // Upright, it has no top or bottom to be the line.
         let shift = match r.justify {
             Justify::Top => -g.half(),
@@ -189,8 +201,8 @@ impl Geom {
 
     /// The lowest and the highest it reaches.
     pub fn z_span(&self) -> (f64, f64) {
-        let h = self.half();
-        (self.a[2].min(self.b[2]) - h, self.a[2].max(self.b[2]) + h)
+        let (h, arch) = (self.half(), self.bent.unwrap_or(0.0));
+        (self.a[2].min(self.b[2]) - h + arch.min(0.0), self.a[2].max(self.b[2]) + h + arch.max(0.0))
     }
 
     /// As a prism: its footprint between a bottom plane and a top one, a section a rectangle (round, the same square to it).
@@ -302,14 +314,14 @@ fn overlapped(a: (f64, f64), b: (f64, f64)) -> bool {
 /// Whether a run lies flat along the plan — from the run itself, what [`joinable`] says of its worked-out
 /// geometry: upright it would be a column's stance and `end_offset` would make it slope.
 pub(crate) fn flat(r: &Run) -> bool {
-    r.start.dist(r.end) > TOL && (r.end_offset.unwrap_or(r.offset) - r.offset).abs() <= TOL
+    r.curve.is_plain() && r.start.dist(r.end) > TOL && (r.end_offset.unwrap_or(r.offset) - r.offset).abs() <= TOL
 }
 
 /// Whether `g` lies flat along the plan: upright it is a column's section, and with an `end_offset` its heights
 /// change along it, so neither can mitre against anything (they draw as they did). A round run joins as its plan
 /// outline shows it — its body is cut by the same planes as the outline (see [`tube_at`]).
 pub(crate) fn joinable(g: &Geom) -> bool {
-    !g.vertical() && (g.b[2] - g.a[2]).abs() <= TOL
+    g.bent.is_none() && !g.vertical() && (g.b[2] - g.a[2]).abs() <= TOL
 }
 
 /// Run `g`'s arm leaving the node at its start (or with `at_end`, at its end): [`run_arm_at`] from that end.
@@ -614,6 +626,9 @@ pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
     if m.is_member_family(e) {
         return m.member_family_outline(e);
     }
+    if m.is_shaped(e) {
+        return m.member_footprint(e, 0.0);
+    }
     if m.segment_count(e) > 1 {
         let outlines: Vec<Vec<P2>> = m.member_parts(e).iter().map(|p| part_outline(m, id, p, index)).collect();
         return m.run_geom(e).map_or_else(Vec::new, |g| stepped(&g, &outlines));
@@ -642,6 +657,9 @@ fn stepped(g: &Geom, outlines: &[Vec<P2>]) -> Vec<P2> {
 /// [`outline_in`] of `e`, run `id` itself or one of its parts ([`Model::member_parts`]), whose ends that only meet the next
 /// segment are square.
 pub(crate) fn part_outline(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>) -> Vec<P2> {
+    if m.is_shaped(e) {
+        return m.member_footprint(e, 0.0);
+    }
     let own = m.own_ends(e);
     let Some(g) = m.run_geom(e) else { return Vec::new() };
     // A routed run ends square at the connectors of the fittings at its ends (`routing::fitting`): only its other ends
@@ -928,6 +946,7 @@ mod tests {
             params: Default::default(),
             compositions: Vec::new(),
             segment: None,
+            curve: Default::default(),
         }
     }
 

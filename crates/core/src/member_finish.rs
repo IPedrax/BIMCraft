@@ -29,8 +29,19 @@ pub struct Band {
 /// own, of a type of several), from `from` to `to` mm in plan from its start.
 #[derive(Clone, Debug)]
 pub enum Piece {
-    Column { ring: Vec<P2>, bottom: Plane, top: Plane },
-    Beam { line: Geom, section: Vec<P2>, from: f64, to: f64 },
+    Column {
+        ring: Vec<P2>,
+        bottom: Plane,
+        top: Plane,
+    },
+    Beam {
+        line: Geom,
+        section: Vec<P2>,
+        from: f64,
+        to: f64,
+    },
+    /// Of a member that leans, bows or is cut its own way: its section carried along its line.
+    Shaped(crate::member_axis::Loft),
 }
 
 impl Band {
@@ -47,6 +58,7 @@ impl Band {
                     let slope = if line.plan_length() > TOL { line.length() / line.plan_length() } else { 1.0 };
                     geom::area(section).abs() * (to - from).max(0.0) * slope
                 }
+                Piece::Shaped(solid) => solid.volume(),
             };
         }
         out
@@ -196,6 +208,13 @@ impl Model {
         (self.is_built_up(e) || !self.member_compositions(e).is_empty()) && self.member_parts(e).iter().any(|part| clad(part))
     }
 
+    /// How far `e`'s finish reaches past its core in `phase` on its thickest side, mm: 0 for a bare one.
+    pub fn member_reach(&self, e: &Element, phase: Option<&str>) -> f64 {
+        let parts = self.member_parts(e);
+        let of = |p: &Element| self.member_sides(p).iter().map(|side| self.member_side_thickness(p, phase, *side)).fold(0.0, f64::max);
+        parts.iter().filter(|p| self.takes_finish(p)).map(|p| of(p)).fold(0.0, f64::max)
+    }
+
     /// How thick `side`'s stack on `e` is at its thickest in any snapshot, mm: what a box round
     /// the member in no phase in particular must reach.
     pub fn member_max_side_thickness(&self, e: &Element, side: MemberSide) -> f64 {
@@ -253,6 +272,10 @@ impl Model {
             // Each segment of a stacked column or beam is in the way where it stands.
             for part in self.member_parts(e) {
                 let e: &Element = &part;
+                // shortcut: a finish isn't stopped by a member that leans or bows, nor its own by anything.
+                if self.is_shaped(e) {
+                    continue;
+                }
                 let (ring, z) = match e {
                     Element::Wall(w) => (walls::outline(self, other), (self.base_z(w), self.top_z(w))),
                     Element::Footing(_) => (self.column_outline(e), self.column_span(e)),
@@ -299,6 +322,9 @@ impl Model {
     }
 
     fn side_held(&self, e: &Element, side: MemberSide, obstacles: &[Obstacle]) -> bool {
+        if self.is_shaped(e) {
+            return false;
+        }
         // The face as a segment in plan, its outward normal, and the heights it spans.
         let (a, b, out, z) = match e {
             Element::Column(c) | Element::StructuralColumn(c) => {
@@ -385,6 +411,9 @@ impl Model {
         let (Element::Beam(r), Some(g)) = (e, self.run_geom(e)) else {
             return self.run_geom(e).map_or_else(Vec::new, |g| g.footprint());
         };
+        if self.is_shaped(e) {
+            return self.member_footprint(e, self.member_reach(e, phase));
+        }
         if !self.member_clad(e, phase) {
             return g.footprint();
         }
@@ -553,6 +582,11 @@ impl Model {
                     };
                     ring = sector((w + a, w + b), middle - 45.0, middle + 45.0);
                 }
+                if self.is_shaped(e) {
+                    let pieces = self.member_loft(e, &ring).into_iter().map(Piece::Shaped).collect();
+                    out.push(Band { side, layer: layer.clone(), flat: this, pieces });
+                    continue;
+                }
                 let ring: Vec<P2> = ring.into_iter().map(|q| c.at + u * q.0 + v * q.1).collect();
                 if ring.len() < 3 {
                     continue;
@@ -660,6 +694,11 @@ impl Model {
                     section = sector((w + lo, w + hi), from, to);
                 }
                 if section.len() < 3 {
+                    continue;
+                }
+                if self.is_shaped(e) {
+                    let pieces = self.member_loft(e, &section).into_iter().map(Piece::Shaped).collect();
+                    out.push(Band { side, layer: layer.clone(), flat: this, pieces });
                     continue;
                 }
                 // Along the beam it stops at an obstacle: the stretches whose footprint the

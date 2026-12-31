@@ -765,7 +765,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 86: a column's or a beam's type may have segments, a finish and a family, and a column hold its segments' tops
 /// ([`crate::segments`]); a steel section's flanges may taper (`Profile::slope`). A build that reads up to 85 would leave them
 /// out and draw one plain section. A file of 85 holds none and needs no step. 76 to 85 are taken by changes under review.
-pub const FORMAT: u32 = 86;
+///
+/// 87: a column may lean and a beam bow, and either have its ends cut (`Column::slant`, `Run::curve`); a build that reads up to
+/// 86 would leave them out, stand the column upright and lay the beam straight. A file of 86 holds none and needs no step.
+pub const FORMAT: u32 = 87;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4675,6 +4678,9 @@ pub struct Column {
     /// ([`Model::member_parts`]): never of an element of the model, and never in a file.
     #[serde(skip)]
     pub segment: Option<u16>,
+    /// How far it leans and how its ends are cut ([`crate::member_shape`]): upright and level unless it says.
+    #[serde(default, skip_serializing_if = "crate::member_shape::Slant::is_plain")]
+    pub slant: crate::member_shape::Slant,
 }
 
 /// Which line of a run's section its heights are: the top of it, its middle, or its bottom.
@@ -4781,6 +4787,9 @@ pub struct Run {
     /// The segment of its type it stands for, as a column's ([`Column::segment`]): a beam's part's only.
     #[serde(skip)]
     pub segment: Option<u16>,
+    /// The arc it bows in and how its ends are cut ([`crate::member_shape`]): straight, its ends upright, unless it says. A beam's only.
+    #[serde(default, skip_serializing_if = "crate::member_shape::Curve::is_plain")]
+    pub curve: crate::member_shape::Curve,
 }
 
 /// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
@@ -13136,7 +13145,14 @@ impl Model {
         ids.into_iter()
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
-            .map(|e| self.column_finished_outline(e, None))
+            .flat_map(|e| {
+                // One that leans bounds where it is at that height.
+                if self.is_shaped(e) {
+                    self.member_cut_at(e, z, self.member_reach(e, None))
+                } else {
+                    vec![self.column_finished_outline(e, None)]
+                }
+            })
             .filter(|o| o.len() >= 3)
             .collect()
     }
@@ -16524,7 +16540,7 @@ impl Model {
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
             Element::Hedge(h) => h.line.first().zip(h.line.get(1)).map(|(a, b)| (*a + *b) * 0.5),
             e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().map(|(p, _)| p),
-            run_arm!(r) => middle(r.start, r.end),
+            run_arm!(r) => Some(self.run_middle(r)),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
             Element::Floor(Floor { boundary, .. }) | Element::Ceiling(Ceiling { boundary, .. }) | Element::Roof(Roof { boundary, .. }) => {
@@ -21756,6 +21772,7 @@ impl Model {
                         "{who}: its top ({top:.0} mm) must be above its base ({bottom:.0} mm); raise its top constraint, or attach it to something over its base"
                     ));
                 }
+                crate::member_shape::check_column(self, &who, e, col)?;
             }
             run_arm!(r) => {
                 let (category, none) = (e.category(), BTreeMap::new());
@@ -21800,7 +21817,9 @@ impl Model {
                 } else {
                     crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, rt))?;
                 }
-                if r.start_extension != 0.0 || r.end_extension != 0.0 {
+                crate::member_shape::check_run(self, &who, e, r)?;
+                // One that bows or is cut its own way has no joined cap to fall behind: its shape's own check holds it.
+                if (r.start_extension != 0.0 || r.end_extension != 0.0) && r.curve.is_plain() {
                     let g = crate::runs::Geom::of(self, r, rt);
                     let idx = run_index.get_or_insert_with(|| crate::walls::Index::new(self));
                     crate::runs::check_extensions(&who, self, id, &g, r.start_extension, r.end_extension, Some(idx))?;

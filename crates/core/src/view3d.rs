@@ -3739,6 +3739,30 @@ fn solids_in_capturing(
     out
 }
 
+/// The core of part `e` of member `id`, one that leans, bows or has an end cut its own way: a mesh for each piece of its section.
+fn shaped_solids(m: &Model, id: Id, e: &Element, (color, tex): (Rgb, u32)) -> Vec<Solid> {
+    let round = m.column_type(e).map(|t| t.round).or(m.run_type(e).map(|t| t.round)).unwrap_or(false);
+    let curved = round || matches!(e, Element::Beam(r) if r.curve.bow.is_some());
+    let mesh = |l: crate::member_axis::Loft| {
+        let (tris, caps) = l.triangles();
+        Solid::Mesh {
+            owner: id,
+            color,
+            tex,
+            tris,
+            caps,
+            round: curved,
+            shared: false,
+            cut: true,
+            vis: 0,
+            part: 0,
+            flat_top: false,
+            details: None,
+        }
+    };
+    m.member_solids(e).into_iter().map(mesh).collect()
+}
+
 /// A structural column's or a beam's finish layers as solids in `phase`, each band a mesh
 /// carrying its layer's place among the member's ([`MeshDetails::Skin`]), so the material
 /// priorities cut it by its own material while the core stands as the whole member. A layer
@@ -3781,6 +3805,7 @@ fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> 
                     let q: Vec<P3> = section.iter().map(|q| at(to, *q)).collect();
                     prism_tris(&p, &q, &section)
                 }
+                Piece::Shaped(solid) => solid.triangles(),
             };
             if tris.is_empty() {
                 continue;
@@ -3877,6 +3902,10 @@ fn unwoven(
                     let made_of = m.column_type(e).map_or("", |t| t.material.as_str());
                     let (color, tex) =
                         (m.materials.get(made_of).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), skin(m, made_of));
+                    if m.is_shaped(e) {
+                        out.extend(shaped_solids(m, id, e, (color, tex)));
+                        continue;
+                    }
                     // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.
                     let parts = walls::column_prisms(m, e);
                     if parts.is_empty() {
@@ -3940,6 +3969,10 @@ fn unwoven(
                             g
                         };
                         let (color, tex) = system_skin(m, e, &t.material, STRUCTURE);
+                        if m.is_shaped(e) {
+                            out.extend(shaped_solids(m, id, e, (color, tex)));
+                            continue;
+                        }
                         if let Some((carrier, _)) = crate::routing::preference::routed(e) {
                             routed_solids(&mut out, m, (id, e), carrier, &g, (color, tex), index);
                             routed = true;
@@ -13362,7 +13395,7 @@ mod tests {
     fn a_section_cuts_a_tube_in_its_ring_an_oblique_one_in_an_ellipse_and_leaves_other_meshes_whole() {
         use crate::runs::Geom;
         // A pipe 200 across along east at 500 up, from x = 0 to 4000, and a section 2000 along it, level and then at 45°.
-        let g = Geom { a: [0.0, 0.0, 500.0], b: [4000.0, 0.0, 500.0], width: 200.0, depth: 200.0, round: true };
+        let g = Geom { a: [0.0, 0.0, 500.0], b: [4000.0, 0.0, 500.0], width: 200.0, depth: 200.0, round: true, bent: None };
         let (tris, caps) = g.tube();
         let tube = |cut| Solid::Mesh {
             owner: 1,

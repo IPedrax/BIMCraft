@@ -141,6 +141,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 params: Default::default(),
                 compositions: Vec::new(),
                 segment: None,
+                curve: Default::default(),
             })
         })();
         match made {

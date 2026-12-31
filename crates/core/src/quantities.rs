@@ -93,7 +93,8 @@ impl Index {
                 // A steel column's outline is not convex, and a beam is not cut by it as it is by concrete.
                 // Each segment of a stacked one, where it stands.
                 Element::Column(_) | Element::StructuralColumn(_) => {
-                    for part in m.member_parts(e) {
+                    // shortcut: one that leans takes nothing off what it meets.
+                    for part in m.member_parts(e).into_iter().filter(|p| !m.is_shaped(p)) {
                         if m.column_type(&part).is_none_or(|t| t.profile.is_some() || t.family.is_some()) {
                             continue;
                         }
@@ -104,7 +105,7 @@ impl Index {
                     }
                 }
                 Element::Beam(_) => {
-                    for part in m.member_parts(e) {
+                    for part in m.member_parts(e).into_iter().filter(|p| !m.is_shaped(p)) {
                         if m.run_type(&part).is_none_or(|t| is_steel(m, t) || t.family.is_some()) {
                             continue;
                         }
@@ -215,14 +216,14 @@ fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usi
         Element::Beam(_) | Element::StripFooting(_) => {
             let of = |e: &Element| {
                 let (t, g) = (m.run_type(e).filter(|t| !is_steel(m, t))?, m.run_geom(e)?);
-                Some(section(g.width, g.depth, g.round, t.profile.as_ref()).0 * g.length())
+                Some(section(g.width, g.depth, g.round, t.profile.as_ref()).0 * m.member_length(e))
             };
             m.member_parts(e).iter().filter_map(|p| of(p)).sum()
         }
         _ => {
             let of = |e: &Element| {
-                let (t, (bottom, top)) = (m.column_type(e).filter(|t| t.profile.is_none())?, m.column_span(e));
-                Some(section(t.width, t.depth, t.round, None).0 * (top - bottom))
+                let t = m.column_type(e).filter(|t| t.profile.is_none())?;
+                Some(section(t.width, t.depth, t.round, None).0 * member_height(m, e))
             };
             m.member_parts(e).iter().filter_map(|p| of(p)).sum()
         }
@@ -232,6 +233,12 @@ fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usi
         _ => changes.values().sum(),
     };
     Some((own + change).max(0.0) / 1e9)
+}
+
+/// How long a column (or a footing) is along its line, mm.
+fn member_height(m: &Model, e: &Element) -> f64 {
+    let (bottom, top) = m.column_span(e);
+    (top - bottom) * e.column().map_or(1.0, |c| c.lean().length().hypot(1.0))
 }
 
 /// A beam's or a strip footing's section by its length. A rectangular beam is formed on its bottom and its two sides, a strip
@@ -246,6 +253,12 @@ fn run_take(m: &Model, ix: &Index, e: &Element) -> Option<Take> {
     }
     let (area, perimeter) = section(g.width, g.depth, g.round, t.profile.as_ref());
     let rect = !g.round && t.profile.is_none();
+    if m.is_shaped(e) {
+        // Along its own line, whole: what it meets takes nothing off one that bows or is cut its own way.
+        let length = m.member_length(e);
+        let formed = if rect { g.width + 2.0 * g.depth } else { perimeter };
+        return Some(Take { volume_m3: area * length / 1e9, formwork_m2: formed * length / 1e6, ..Take::default() });
+    }
     let counted = matches!(e, Element::Beam(_)) && !g.vertical();
     let parts = if counted { clear_parts(&g, ix) } else { Vec::new() };
     let slope = if g.vertical() { 1.0 } else { g.length() / g.plan_length() };
@@ -340,7 +353,9 @@ fn column_take(m: &Model, ix: &Index, e: &Element) -> Option<Take> {
         Element::Footing(_) => 0.0,
         _ => e.column().map_or(0.0, |col| held_by_floors(ix, col.at, bottom, top)),
     };
-    let height = (top - bottom - held).max(0.0);
+    // One that leans is as long as its line: cut level or square through its middle it holds its section by that.
+    let slope = e.column().map_or(1.0, |c| c.lean().length().hypot(1.0));
+    let height = (top - bottom - held).max(0.0) * slope;
     let (area, perimeter) = section(t.width, t.depth, t.round, None);
     Some(Take { volume_m3: area * height / 1e9, formwork_m2: perimeter * height / 1e6, ..Take::default() })
 }

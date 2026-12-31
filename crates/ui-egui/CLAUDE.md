@@ -151,6 +151,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `plants.rs`: Manage > Plant Database: the plant library and the project's plant databases in one table, a plant's details, Copy to Project, Use for Type, import and export ([planting](../../docs/areas/planting.md)).
 - `key_tables.rs`: Manage > Key Tables, and the drop-down a pick is given in Properties and Type Properties; `cells.rs`: the grid it types in, cells, ranges and keys as a spreadsheet's ([schedules](../../docs/areas/schedules.md#your-own-tables)).
 - `layer_section.rs`: a layered type's layers drawn to scale beside their table in Type Properties, the core bracketed ([the desktop](../../docs/areas/desktop.md)).
+- `membershape.rs`: how a column leans, a beam bows and both have their ends cut, in Properties ([the desktop](../../docs/areas/desktop.md)).
 - `membertype.rs`: a column's or a beam's type in Type Properties: its kind, its segments drawn to scale and picked, the section of the one picked, the steel lists the building code offers ([the desktop](../../docs/areas/desktop.md)).
 - `materials.rs`: Manage > Materials, its three columns, and the Standard Colors window ([materials](../../docs/areas/materials.md)).
 - `scrolling.rs`: what a trackpad does over a view, Alt with the primary button over a flat one, and the setting ([the desktop](../../docs/areas/desktop.md)).

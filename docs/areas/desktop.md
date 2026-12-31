@@ -2143,3 +2143,9 @@ a listed size makes it one.
 
 A stacked element's Properties have the group **Segments** (`BimApp::member_segments`): each one's length and, for a column, what
 its top is held to: By Type, Unconnected with a height, or a level with an offset.
+
+Under it is how the element itself stands (`membershape.rs`, `BimApp::member_shape`; nothing for a family's). A column's group
+**Slant and End Cuts** has Angle from Vertical, Slant Direction once it leans, Base Cut and Top Cut; a beam's **Slope, Curve and End
+Cuts** has Slope Angle (which sets the end's level offset), Beam Line (Straight, Curved in Plan, Arched) with its Arc Angle, Start Cut
+and End Cut. A cut is Level or Vertical, Perpendicular to Centerline, or At an Angle, whose two angles then have rows. What each does:
+[structure and MEP](structure-and-mep.md#slanted-columns-curved-and-sloped-beams-and-end-cuts).

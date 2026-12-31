@@ -130,3 +130,9 @@ type {"category": "structural_column", "name": "Stacked", "segments": [{"width":
 type {"category": "beam", "name": "Stacked", "segments": [{"width": 300, "depth": 600, "length": 2500, "material": "Concrete"}, {"profile": "IPE 400"}]}
 structural_column {"at": [0, 80000], "type": "Stacked", "height": 7000}
 beam {"points": [[3000, 80000], [9000, 81000]], "type": "Stacked", "offset": 3000}
+# Columns that lean and beams that bow, arch and climb, their ends cut level, square and at an angle: faces of their solids.
+structural_column {"at": [0, 85000], "type": "Stacked", "height": 6000, "slant": {"angle": 20, "toward": 30}}
+structural_column {"at": [6000, 85000], "type": "Stacked", "height": 6000, "slant": {"angle": 35, "toward": 90, "base": "square", "top": {"turn": 10, "tilt": 20}}}
+beam {"points": [[0, 95000], [7000, 95000]], "type": "Stacked", "offset": 3000, "curve": {"bow": 90}}
+beam {"points": [[10000, 95000], [17000, 95000]], "type": "Stacked", "offset": 3000, "end_offset": 4000, "curve": {"bow": {"turn": 120, "upright": true}}}
+beam {"points": [[20000, 95000], [27000, 95000]], "type": "Stacked", "offset": 1000, "end_offset": 4000, "curve": {"start": "square", "end": {"turn": 30}}}

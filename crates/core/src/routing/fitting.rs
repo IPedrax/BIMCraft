@@ -113,6 +113,10 @@ pub fn cut_ends(m: &Model, id: Id) -> [Option<f64>; 2] {
 pub fn cut_length(m: &Model, id: Id) -> Option<f64> {
     let e = m.elements.get(id)?;
     let g = m.run_geom(e)?;
+    // A beam meets no fitting, and a bowed one runs along its arc.
+    if matches!(e, Element::Beam(_)) {
+        return Some(m.member_length(e));
+    }
     let [a, b] = cuts(m, id);
     // One that follows the ground runs along it: its line less its cuts, measured along the ground.
     if let Some(path) = crate::irrigation::follow::path(m, id, e) {

@@ -3889,6 +3889,7 @@ impl BimApp {
                     self.stair_flights(ui, &model, id);
                     self.ramp_flights(ui, &model, id);
                     self.member_segments(ui, &model, id);
+                    self.member_shape(ui, &model, id);
                     self.ties(ui, &model, id);
                 }
                 self.component_parameters(ui, &model, &ids);

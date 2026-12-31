@@ -461,6 +461,7 @@ fn blank(type_name: &str, level: Guid) -> Run {
         params: Default::default(),
         compositions: Vec::new(),
         segment: None,
+        curve: Default::default(),
     }
 }
 

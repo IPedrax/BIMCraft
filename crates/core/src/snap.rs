@@ -701,14 +701,13 @@ impl<'a> Scene<'a> {
                         // Its body may reach `width` past its line: a mitred corner lies there.
                         let h = m.run_geom(e).map_or(0.0, |g| g.width / 2.0);
                         let h = P2(h, h);
-                        near(&[r.start - h, r.start + h, r.end - h, r.end + h])
+                        // A bowed one's line leaves the straight one between its ends.
+                        let line = if r.curve.bow.is_some() { m.member_line(e) } else { Vec::new() };
+                        near(&[r.start - h, r.start + h, r.end - h, r.end + h]) || (line.len() > 2 && near(&line))
                     } =>
                 {
-                    s.points.extend([
-                        (r.start, Kind::Endpoint, of),
-                        (r.end, Kind::Endpoint, of),
-                        (r.start + (r.end - r.start) * 0.5, Kind::Midpoint, of),
-                    ]);
+                    let middle = m.run_middle(r);
+                    s.points.extend([(r.start, Kind::Endpoint, of), (r.end, Kind::Endpoint, of), (middle, Kind::Midpoint, of)]);
                     // The corners of its outline as the plan fills it: mitred where it joins, so a click near a
                     // mitre lands on the corner that is there, not in the air where the rectangle was. The axis
                     // keeps its line, which is what a run is picked and turned by.
@@ -717,7 +716,12 @@ impl<'a> Scene<'a> {
                     } else {
                         s.points.extend(crate::runs::outline(m, id).into_iter().map(|q| (q, Kind::Endpoint, of)));
                     }
-                    s.lines.push((r.start, r.end, of));
+                    if r.curve.bow.is_some_and(|b| !b.upright) {
+                        let line = m.member_line(e);
+                        s.lines.extend(line.iter().zip(line.iter().skip(1)).map(|(a, b)| (*a, *b, of)));
+                    } else {
+                        s.lines.push((r.start, r.end, of));
+                    }
                 }
                 // Its outline and symbols were added above, among the nearest; its insertion point always.
                 Element::Component(c) if c.level == level => {

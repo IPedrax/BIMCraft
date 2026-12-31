@@ -219,6 +219,11 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
     if m.is_member_family(e) {
         return Bounds::Unknown;
     }
+    if m.is_shaped(e) {
+        let finish = m.member_sides(e).iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+        let corners = m.member_corners(e, finish);
+        return if corners.is_empty() { Bounds::Unknown } else { padded(corners.into_iter()) };
+    }
     if m.segment_count(e) > 1 && e.run().is_some() {
         let parts = m.member_parts(e);
         let boxes = parts.iter().map(|p| beam_box(m, p)).collect::<Option<Vec<_>>>();
@@ -379,6 +384,7 @@ mod tests {
                             compositions: Vec::new(),
                             segment_tops: Vec::new(),
                             segment: None,
+                            slant: Default::default(),
                         }),
                     );
                     encloses_solids(&m, id);
@@ -428,6 +434,7 @@ mod tests {
                                 params: Default::default(),
                                 compositions: Vec::new(),
                                 segment: None,
+                                curve: Default::default(),
                             }),
                         );
                         encloses_solids(&m, id);

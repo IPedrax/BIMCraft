@@ -2740,13 +2740,16 @@ pub static ALL: &[Command] = &[
         "column",
         ui_msg!("Column"),
         &["CL"],
-        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?} a column, \
+        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?, slant?} a column, \
          its width along `angle` degrees; up to the next level, or `height` mm tall, or up to `top_level` (`top_offset` mm above \
          it). `attach_top`, `attach_base`: a roof or floor (id) its top follows from below, or its base stands on, as a wall's do. \
          `family`: a column family (`family` with category column), of `type` or its first: made as a component, its `Height` \
          worked out from its levels, never attached. `segment_tops` \
          [null | {level, offset?} | {height}, …] holds the top of each of its type's segments, from the lowest up, to a level (it \
-         stretches with it) or makes it that tall; null leaves it to the type. `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
+         stretches with it) or makes it that tall; null leaves it to the type. `slant` {angle?, toward?, to?: [x,y], base?, top?} leans it `angle` degrees from upright (up \
+         to 80), its top going `toward` degrees counter-clockwise from its width's direction, or over the point `to`; `base` and \
+         `top` say how its ends are cut: \"level\" (unless told), \"square\" (perpendicular to its centerline) or {turn?, tilt?}, \
+         degrees from square about its depth and its width. It isn't attached then. `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
          type}` back on a type of the project's",
         column,
     )
@@ -2755,10 +2758,10 @@ pub static ALL: &[Command] = &[
         "structural_column",
         ui_msg!("Structural Column"),
         &["CL"],
-        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?} a column of \
+        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?, slant?} a column of \
          the structure, as `column` makes one but in its own category with its own types (`type` with category structural column): \
-         up to the next level, or `height` mm tall, or up to `top_level`, with `column`'s `top_offset`, `attach_top` and \
-         `attach_base`. CL is `column`'s too; on the desktop's Structure tab it is this one",
+         up to the next level, or `height` mm tall, or up to `top_level`, with `column`'s `top_offset`, `attach_top`, \
+         `attach_base` and `slant`. CL is `column`'s too; on the desktop's Structure tab it is this one",
         structural_column,
     ),
     edit(
@@ -2773,11 +2776,16 @@ pub static ALL: &[Command] = &[
         "beam",
         ui_msg!("Beam"),
         &["BM"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, start_extension?, end_extension?, justify?: top|centre|bottom, system?} a beam for each \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, start_extension?, end_extension?, justify?: top|centre|bottom, system?, curve?} a beam for each \
          segment of the points: its section the type's (category beam: `width` across, `depth` deep, or round), its `justify` \
          line (top by default) `offset` mm over the level at its start (0: at the level, so it hangs below) and `end_offset` at \
          its end (the same: level), for a single segment; `start_extension` and `end_extension` (mm, signed) extend or cut back \
-         each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°",
+         each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°. \
+         `curve` {bow?, start?, end?}, for a single segment: `bow` is how many degrees it turns from its start to its end, over 0 \
+         to the left in plan, or {turn, upright: true}, arched over the line between its ends (under 0, sagging); `start` and \
+         `end` say how its ends are cut: \"plumb\" (upright, unless told), \"square\" (perpendicular to its centerline) or \
+         {turn?, tilt?}, degrees from square about its depth and its width. A beam with a `curve` mitres against no other; \
+         `modify {id, curve: null}` makes it straight again",
         beam,
     ),
     edit(
@@ -8986,6 +8994,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
             let (bottom, top) = m.column_span(e);
             extra.insert("height".into(), json!(top - bottom));
+            if m.is_shaped(e) {
+                extra.insert("length".into(), json!(hundredth(m.member_length(e))));
+            }
             shared_at(m, &mut extra, col.at, bottom);
             if let Some(t) = m.column_type(e) {
                 extra.insert("width".into(), json!(t.width));
@@ -8994,7 +9005,13 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 if !t.segments.is_empty() {
                     segments_take_off(m, e, &mut extra);
                 } else if let Some(pr) = &t.profile {
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), top - bottom, true);
+                    steel_take_off(
+                        &mut extra,
+                        pr,
+                        (t.width, t.depth),
+                        if m.is_shaped(e) { m.member_length(e) } else { top - bottom },
+                        true,
+                    );
                 }
             }
         }
@@ -9007,11 +9024,11 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("round".into(), json!(g.round));
                 // A routed run's length is between the connectors of the fittings at its ends; its centre line's runs to
                 // the joints' points (`routing::fitting`), which a pipe's, duct's, tray's and conduit's schedule lists too.
-                let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| g.length());
+                let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| m.member_length(e));
                 extra.insert("length".into(), json!(hundredth(cut)));
                 // One that follows the ground: its centre line runs along the ground too.
                 let line = e.run().and_then(|r| crate::irrigation::follow::line(m, r));
-                let centre = line.as_deref().map_or_else(|| g.length(), crate::irrigation::follow::length);
+                let centre = line.as_deref().map_or_else(|| m.member_length(e), crate::irrigation::follow::length);
                 if (cut - centre).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
                     extra.insert("centre_line_length".into(), json!(hundredth(centre)));
                 }
@@ -9052,12 +9069,12 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                         Some(mat) => Some(mat.density).filter(|&d| d > 0.0),
                         None => (t.material.is_empty() || t.material == m.language.word("Metal")).then_some(crate::profiles::STEEL_DENSITY),
                     };
-                    profile_take_off(&mut extra, pr, (t.width, t.depth), g.length(), density);
+                    profile_take_off(&mut extra, pr, (t.width, t.depth), m.member_length(e), density);
                 } else if let Some(mat) = m.materials.get(&t.material).filter(|mat| mat.density > 0.0) {
                     let area = if t.round { std::f64::consts::PI * (t.width / 2.0).powi(2) } else { t.width * t.depth };
                     let per_metre = area * 1e-6 * mat.density;
                     extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
-                    extra.insert("weight_kg".into(), json!(hundredth(per_metre * g.length() / 1000.0)));
+                    extra.insert("weight_kg".into(), json!(hundredth(per_metre * m.member_length(e) / 1000.0)));
                 }
             }
             if let Element::Curb(r) = e {
@@ -27282,6 +27299,7 @@ fn column_refamilied(s: &mut Session, p: &Value) -> Result<Option<Value>, String
                     compositions: Vec::new(),
                     segment_tops: Vec::new(),
                     segment: None,
+                    slant: Default::default(),
                 })
             }
             _ => continue,
@@ -27359,6 +27377,7 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
             compositions: Vec::new(),
             segment_tops: Vec::new(),
             segment: None,
+            slant: Default::default(),
         };
         return Ok(Element::Footing(col));
     }
@@ -27380,8 +27399,12 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
         compositions: Vec::new(),
         segment_tops: segment_tops(c, m, p)?,
         segment: None,
+        slant: Default::default(),
     };
-    Ok(if category == "column" { Element::Column(col) } else { Element::StructuralColumn(col) })
+    let of = |col: Column| if category == "column" { Element::Column(col) } else { Element::StructuralColumn(col) };
+    // Leaning to a point takes its height, so it is worked out for the column as it stands.
+    let slant = crate::member_shape::slant_param(c, m, p.get("slant"), &of(col.clone()))?;
+    Ok(of(Column { slant, ..col }))
 }
 
 fn beam(s: &mut Session, p: &Value) -> R {
@@ -28345,12 +28368,7 @@ fn segments_take_off(m: &Model, e: &Element, extra: &mut Map<String, Value>) {
         .iter()
         .filter_map(|part| {
             use crate::segments::MemberType;
-            let length = if part.column().is_some() {
-                let (a, b) = m.column_span(part);
-                b - a
-            } else {
-                m.run_geom(part)?.length()
-            };
+            let length = m.member_length(part);
             let s = match &**part {
                 Element::Beam(_) => m.run_type(part)?.section(),
                 _ => m.column_type(part)?.section(),
@@ -28480,6 +28498,15 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     if (start_ext_opt.is_some() || end_ext_opt.is_some()) && pts.len() != 2 {
         return Err(bad(c, "`start_extension` and `end_extension` apply to one beam's ends: give 2 points"));
     }
+    let curve = crate::member_shape::curve_param(c, p.get("curve"), Default::default())?;
+    if !curve.is_plain() {
+        if category != "beam" {
+            return Err(bad(c, format!("a {category} takes no `curve`: only a beam bows or has its ends cut")));
+        }
+        if pts.len() != 2 {
+            return Err(bad(c, "`curve` is one beam's: give 2 points"));
+        }
+    }
     let start_extension = start_ext_opt.unwrap_or(0.0);
     let end_extension = end_ext_opt.unwrap_or(0.0);
     let slope = num(c, p, "slope")?;
@@ -28591,6 +28618,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         drip,
                         compositions: Vec::new(),
                         segment: None,
+                        curve,
                     },
                 )
             }
@@ -37632,6 +37660,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
                 "segment_tops" if matches!(e, Element::Column(_) | Element::StructuralColumn(_)) => json!(segment_tops(c, m, p)?),
+                // Part of how it leans, bows or is cut given: the rest as it is.
+                "slant" if e.column().is_some() => {
+                    obj.insert(k.clone(), json!(crate::member_shape::slant_param(c, m, Some(val), e)?));
+                    continue;
+                }
+                "curve" if matches!(e, Element::Beam(_)) => {
+                    let old = e.run().map(|r| r.curve).unwrap_or_default();
+                    obj.insert(k.clone(), json!(crate::member_shape::curve_param(c, Some(val), old)?));
+                    continue;
+                }
                 // The section a reference section opens; null, a view of its own again.
                 "target" if matches!(e, Element::Section(_)) && !val.is_null() => json!(m.guid(section_by(c, m, val)?)),
                 // A sheet's title block is its sheet type's, and its paper the title block's.
@@ -38451,12 +38489,18 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // Its right still faces along its angle, the image of what it faced; its front and back trade places in the mirror.
             if mo.mirror {
                 crate::paint::swap_faces(&mut col.params, &[("front", "back")]);
+                col.slant = col.slant.mirrored();
             }
         }
         // A run keeps its heights at its ends; its section is the same either way round.
         // A curb's sides differ, so its mirror image runs the other way.
         crate::model::run_arm!(r) if curb => crate::site::curb::moved(r, f, mo.mirror),
-        crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
+        crate::model::run_arm!(r) => {
+            (r.start, r.end) = (f(r.start), f(r.end));
+            if mo.mirror {
+                r.curve = r.curve.mirrored();
+            }
+        }
         // A shared nested instance goes with its host, worked out again from it; never on its own.
         Element::Nested(n) => {
             if !within(n.host) {

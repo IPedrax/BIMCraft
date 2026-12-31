@@ -574,7 +574,7 @@ impl Model {
 
     /// How far along beam `e`'s line its segments meet, from 0 to its length, mm.
     pub fn beam_joints(&self, e: &Element) -> Vec<f64> {
-        let length = self.run_geom(e).map_or(0.0, |g| g.length());
+        let length = self.member_length(e);
         match self.run_type(e) {
             Some(t) if !t.segments.is_empty() && matches!(e, Element::Beam(r) if r.segment.is_none()) => {
                 let lengths: Vec<f64> = t.all().map(|s| s.length).collect();
@@ -605,12 +605,20 @@ impl Model {
         let at = self.column_joints(e);
         let last = at.len().saturating_sub(2);
         let level = self.elevation(c.level);
+        let (foot, lean) = (at.first().copied().unwrap_or(0.0), c.lean());
         let spans: Vec<(usize, f64, f64)> =
             at.windows(2).enumerate().filter_map(|(i, w)| Some((i, *w.first()?, *w.get(1)?))).filter(|(_, a, b)| b - a > TOL).collect();
         spans
             .into_iter()
             .map(|(i, a, b)| Column {
                 segment: u16::try_from(i).ok(),
+                // On the whole's line, which it leans along; where two segments meet both are cut level.
+                at: c.at + lean * (a - foot),
+                slant: crate::member_shape::Slant {
+                    base: c.slant.base.filter(|_| i == 0),
+                    top: c.slant.top.filter(|_| i == last),
+                    ..c.slant
+                },
                 base_offset: a - level,
                 top_level: None,
                 top_offset: 0.0,
@@ -632,7 +640,19 @@ impl Model {
         }
         let last = at.len().saturating_sub(2);
         let (z0, z1) = (r.offset, r.end_offset.unwrap_or(r.offset));
-        let place = |s: f64| (r.start + (r.end - r.start) * (s / length), z0 + (z1 - z0) * (s / length));
+        let (from, to) = ([r.start.0, r.start.1, z0], [r.end.0, r.end.1, z1]);
+        let place = |s: f64| {
+            let q = crate::member_axis::arc_point(from, to, r.curve.bow, s / length).unwrap_or(from);
+            (P2(q[0], q[1]), q[2])
+        };
+        let curve = |i: usize, share: f64| {
+            // Where two segments of one that bows or is cut its own way meet, both are square to its line.
+            let own = |cut: Option<crate::member_axis::Cut>, mine: bool| {
+                if mine || r.curve.is_plain() { cut } else { Some(crate::member_axis::Cut::Square) }
+            };
+            let bow = r.curve.bow.map(|b| crate::member_axis::Bow { turn: b.turn * share, ..b });
+            crate::member_shape::Curve { bow, start: own(r.curve.start, i == 0), end: own(r.curve.end, i == last) }
+        };
         at.windows(2)
             .enumerate()
             .filter_map(|(i, w)| Some((i, *w.first()?, *w.get(1)?)))
@@ -644,7 +664,9 @@ impl Model {
                     start,
                     end,
                     offset: from,
-                    end_offset: r.end_offset.map(|_| to),
+                    // A piece of an arch climbs, whatever its two ends are at.
+                    end_offset: (r.end_offset.is_some() || r.curve.bow.is_some_and(|b| b.upright)).then_some(to),
+                    curve: curve(i, (b - a) / length),
                     start_extension: if i == 0 { r.start_extension } else { 0.0 },
                     end_extension: if i == last { r.end_extension } else { 0.0 },
                     imported: None,
@@ -661,6 +683,9 @@ impl Model {
 
     /// The holes of column `e`'s section at height `z`: a stacked one's, its segment's there.
     pub fn column_holes_at(&self, e: &Element, z: f64) -> Vec<Vec<P2>> {
+        if self.is_shaped(e) {
+            return self.member_holes_at(e, z);
+        }
         if self.segment_count(e) < 2 {
             return self.column_holes(e);
         }

@@ -191,6 +191,12 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
     let ring = |r: &[P2]| geom::ring_box(r, 1.0);
     let thick = |layers: &[Layer], or: Option<f64>| or.unwrap_or(0.0).max(layers.iter().map(|l| l.thickness).sum()) + 1.0;
     let b = match e {
+        _ if m.is_shaped(e) => {
+            let finish = m.member_sides(e).iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+            m.member_corners(e, finish + 1.0).into_iter().fold([[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]], |[lo, hi], p| {
+                [std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k]))]
+            })
+        }
         // Its ends may run on into the walls they join, as far as those are thick.
         Element::Wall(w) if w.slant == 0.0 => {
             let widest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);

@@ -60,8 +60,11 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
                     axes(r.start, 0.0, g.width / 2.0)
                 } else if matches!(e, Element::Beam(_)) && m.member_clad(e, None) {
                     path(&m.beam_finished_footprint(e, None), true)
+                } else if r.curve.bow.is_some_and(|b| !b.upright) {
+                    // Bowed in plan, it has no straight side to line up with: only its ends' line.
+                    Vec::new()
                 } else {
-                    path(&g.footprint(), true)
+                    path(&m.run_footprint(e), true)
                 }
             });
             out.push((r.start, r.end));

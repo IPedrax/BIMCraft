@@ -141,6 +141,7 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
                     start_extension: 0.0,
                     end_extension: 0.0,
                     segment: None,
+                    curve: Default::default(),
                 },
             )
         })
