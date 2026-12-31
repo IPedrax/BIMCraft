@@ -767,7 +767,7 @@ pub static ALL: &[Command] = &[
         "wall_composition",
         ui_msg!("Wall Composition"),
         &[],
-        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
+        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole, and the structure is never marked new. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a finish replaced by one like it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
         wall_composition,
     )
     .menu("Architecture > Wall"),
@@ -873,7 +873,7 @@ pub static ALL: &[Command] = &[
         "floor_composition",
         ui_msg!("Floor Composition"),
         &[],
-        "{id, phase?, layers?, top_offset?} reads or changes the complete layer build-up of an existing floor instance in one phase, without replacing the Floor element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Submit the full desired list for that phase. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a layer over an existing floor needs no demolition mark and no intermediate phase: the new phase's snapshot just carries the extra layer. `top_offset` is the top's height over the level in that phase (a number sets it, null inherits the floor's offset). Returns the same floor id, phase and resulting layers",
+        "{id, phase?, layers?, top_offset?} reads or changes the complete layer build-up of an existing floor instance in one phase, without replacing the Floor element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Submit the full desired list for that phase. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a layer over an existing floor needs no demolition mark and no intermediate phase: the new phase's snapshot just carries the extra layer. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a finish replaced by one like it. Only layers, or the structure whole, as a ceiling is configured: a whole build-up marked demolished in one phase is gone from the next, where the designer creates the new structure in the same geometry. `top_offset` is the top's height over the level in that phase (a number sets it, null inherits the floor's offset). Returns the same floor id, phase and resulting layers",
         floor_composition,
     )
     .menu("Architecture > Floor"),
@@ -881,7 +881,7 @@ pub static ALL: &[Command] = &[
         "ceiling_composition",
         ui_msg!("Ceiling Composition"),
         &[],
-        "{id, phase?, layers?, bottom_offset?, grid?} reads or changes the complete layer build-up of an existing ceiling instance in one phase, without replacing the Ceiling element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a lining under an existing ceiling needs no demolition mark and no intermediate phase. `bottom_offset` is the finished underside's height over the level in that phase (a number sets it, null inherits the ceiling's offset): a lining added below lowers it. `grid` is the tile grid of that phase in mm, 0 for no tiles (null inherits the type's grid). Returns the same ceiling id, phase and resulting layers",
+        "{id, phase?, layers?, bottom_offset?, grid?} reads or changes the complete layer build-up of an existing ceiling instance in one phase, without replacing the Ceiling element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a lining under an existing ceiling needs no demolition mark and no intermediate phase. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a lining replaced by one like it. `bottom_offset` is the finished underside's height over the level in that phase (a number sets it, null inherits the ceiling's offset): a lining added below lowers it. `grid` is the tile grid of that phase in mm, 0 for no tiles (null inherits the type's grid). Returns the same ceiling id, phase and resulting layers",
         ceiling_composition,
     )
     .menu("Architecture > Ceiling"),
@@ -20844,6 +20844,7 @@ fn same_composition_layer(given: &Layer, current: &Layer) -> bool {
         && given.variable == current.variable
         && given.framed == current.framed
         && given.demolished == current.demolished
+        && given.new == current.new
         && (crate::parts::unnamed(given.guid) || !crate::parts::unnamed(current.guid))
 }
 
@@ -20888,7 +20889,9 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
             }
         }
         // Applying what already stands there writes no snapshot: a wall that inherits its
-        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was. A
+        // `new` mark alone is a change, as a demolished mark is: marking the brick new
+        // and applying writes the snapshot the mark lives in.
         let seeded = current.seeded_layers(&s.model.phases, &phase, &wall_type);
         let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b));
         if unchanged {
@@ -21272,7 +21275,9 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
             Some(set) => set,
             None => standing.and_then(|x| x.grid),
         };
-        // Applying what already stands there writes no snapshot.
+        // Applying what already stands there writes no snapshot. A `new` mark alone
+        // is a change, as a demolished mark is: marking the lining new and applying
+        // writes the snapshot the mark lives in.
         let seeded = {
             let ty = s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
             current.seeded_layers(&s.model.phases, &phase, ty)

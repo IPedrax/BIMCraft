@@ -217,6 +217,12 @@ pub fn insulation(bits: u32) -> Option<&'static str> {
 const LAYER_SHIFT: u32 = 24;
 const LAYER_MASK: u32 = 0b111 << LAYER_SHIFT;
 
+/// A wall layer new in the phase its solids were built for, beside its function in
+/// [`with_layer`]'s bits: the 3D view paints that layer with the new-work override and
+/// the rest of the wall as it stands. No form's settings carry it — a packed value's
+/// angle reaches this bit only with [`SET`], which a wall layer's bits never hold.
+pub const NEW_LAYER: u32 = 1 << 23;
+
 /// `bits` of a wall's layer of function `f`.
 pub fn with_layer(bits: u32, f: crate::model::Function) -> u32 {
     let k = crate::model::Function::ALL.iter().position(|g| *g == f).map_or(0, |k| k as u32 + 1);

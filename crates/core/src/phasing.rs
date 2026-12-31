@@ -157,9 +157,27 @@ pub fn default_filters() -> BTreeMap<String, PhaseFilter> {
     filters(Language::English)
 }
 
-/// What each status is drawn as when a phase filter says so: what stood before in halftone, what
-/// comes down dashed and red.
+/// What each status is drawn as when a phase filter says so, in a new project: what stood
+/// before in halftone, what comes down dashed and red, and what is built solid red, as a
+/// renovation's comparative drawing has them.
 pub fn overrides() -> BTreeMap<Status, Override> {
+    let red = Some([200, 40, 30]);
+    let dashed = Style { color: red, dash: Some(Dash::Dashed), ..Style::default() };
+    let solid = Style { color: red, ..Style::default() };
+    [
+        (Status::New, Override { projection: solid.clone(), cut: solid, ..Override::default() }),
+        (Status::Existing, Override { halftone: true, ..Override::default() }),
+        (Status::Demolished, Override { projection: dashed.clone(), cut: dashed, ..Override::default() }),
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// The overrides a file that leaves them out has: existing halftone and demolished dashed
+/// red, as a project started with before new work had an override of its own. Only the
+/// file format's default, never a new project's seed, so an existing project opens drawn
+/// as it was saved until its designer gives new work an override.
+pub fn default_overrides() -> BTreeMap<Status, Override> {
     let red = Some([200, 40, 30]);
     let dashed = Style { color: red, dash: Some(Dash::Dashed), ..Style::default() };
     [
@@ -168,10 +186,6 @@ pub fn overrides() -> BTreeMap<Status, Override> {
     ]
     .into_iter()
     .collect()
-}
-
-pub fn default_overrides() -> BTreeMap<Status, Override> {
-    overrides()
 }
 
 /// Whether a project's phases, phase filters and overrides are the ones a new English project has:
@@ -184,6 +198,11 @@ pub fn is_default_filters(f: &BTreeMap<String, PhaseFilter>) -> bool {
     *f == default_filters()
 }
 
+/// Whether `o` is the older pair a file may leave out ([`default_overrides`]): then
+/// its file leaves them out, and reading it back gives the same pair, so an existing
+/// project opens drawn as it was saved. What a new project starts with
+/// ([`overrides`], new work's red included) is written as it stands, or it would
+/// read back without the new-work override it was saved with.
 pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
     *o == default_overrides()
 }
@@ -3297,6 +3316,666 @@ mod tests {
             red_facets.iter().all(|f| f.corners.iter().all(|q| (-150.001..=-139.999).contains(&q[1]))),
             "only the plaster band is red: {:?}",
             red_facets.iter().flat_map(|f| f.corners.map(|q| q[1])).collect::<Vec<_>>()
+        );
+    }
+
+    /// There is no right sequence for configuring the phases: a designer may adjust
+    /// the existing build-up to get the design right, then mark the demolition and
+    /// set the later phases, or visit them in any other order, applying once at the
+    /// end. Every order that adjusts Existing and marks the exterior finish
+    /// demolished in Demolition seeds New Construction's list without that finish
+    /// and with the structure standing in it, and Apply writes only the phases
+    /// edited, in phase order.
+    #[test]
+    fn a_wall_draft_seeds_the_next_phase_without_the_demolished_finish_in_any_order() {
+        use crate::model::{Function, Layer, WallComposition, WallCompositionDraft};
+
+        let mut s = Session::new();
+        let id = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let wall = wall_of(&s, id);
+        let ty = s.model.types.wall[&wall.type_name].clone();
+        let phases = s.model.phases.clone();
+        // One sitting, driven as the dialog drives it: enter a phase, leave it with
+        // the layers as they stand there. `edit` thickens the interior plaster;
+        // `demolish` marks the exterior brick; `clad` adds a ceramic finish outside;
+        // `look` changes nothing.
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = WallCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let mut layers = draft.enter(&wall, &phases, phase, &ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers.iter_mut().find(|l| l.material == "Plaster").unwrap().thickness = 12.0,
+                    "demolish" => layers.iter_mut().find(|l| l.material == "Brick").unwrap().demolished = true,
+                    "clad" => layers.insert(
+                        0,
+                        Layer { function: Function::Finish, material: "Ceramic tile".into(), thickness: 15.0, ..Default::default() },
+                    ),
+                    _ => {}
+                }
+                draft.leave(WallComposition::new((*phase).into(), layers));
+            }
+            (draft, shown)
+        };
+        fn materials(layers: &[Layer]) -> Vec<&str> {
+            layers.iter().map(|l| l.material.as_str()).collect()
+        }
+        // Existing adjusted first, then the demolition marked.
+        let (draft, shown) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "no brick, the structure standing: {shown:?}");
+        assert_eq!(
+            draft.edited_in_phase_order(&phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition"],
+            "only the phases edited are written"
+        );
+        // New Construction looked at first, before anything is edited.
+        let (_, shown) =
+            sitting(&[("New Construction", "look"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "though New Construction was looked at first");
+        // The demolition marked before the existing build-up is adjusted.
+        let (_, shown) = sitting(&[("Demolition", "demolish"), ("Existing", "edit"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "though the demolition was marked first");
+        // New Construction looked at while the brick still stands there, then marked.
+        let (_, shown) =
+            sitting(&[("Existing", "edit"), ("New Construction", "look"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "though the brick stood when looked at");
+        // Only the demolition marked, nothing else touched.
+        let (draft, shown) = sitting(&[("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Insulation", "Concrete block", "Plaster"], "with only the demolition marked");
+        assert_eq!(draft.edited_in_phase_order(&phases).len(), 1, "only Demolition is written");
+        // A finish added in New Construction first stands as made, whichever earlier
+        // phase is edited afterwards, and the writing order is the phases' own.
+        let (draft, shown) =
+            sitting(&[("New Construction", "clad"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(materials(&shown), ["Ceramic tile", "Brick", "Insulation", "Concrete block", "Plaster"], "the added finish stands");
+        assert_eq!(
+            draft.edited_in_phase_order(&phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition", "New Construction"]
+        );
+        // Applying the sitting writes those phases and no other: the phase merely
+        // looked at keeps inheriting, and the demolished brick is gone from New
+        // Construction's build-up in the model, the structure standing.
+        let (draft, _) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        for c in draft.edited_in_phase_order(&phases) {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": c.phase, "layers": c.layers}));
+        }
+        let applied = wall_of(&s, id);
+        assert_eq!(
+            applied.compositions.iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition"],
+            "the looked-at phase was not written"
+        );
+        let standing = applied.composition_at(&phases, "New Construction", &ty);
+        assert_eq!(materials(&standing), ["Insulation", "Concrete block", "Plaster"], "the brick is gone, the structure stands");
+        assert_eq!(faces(&s, id, "New Construction"), (50.0, -152.0), "the wall shrinks by the brick, the plaster 2 thicker inside");
+    }
+
+    /// A layer laid in a phase is new work there and existing after, read from the
+    /// build-up before it where nobody marked it: a lining added in New Construction,
+    /// plaster demolished in Demolition and laid again like it, and a finish replaced
+    /// by one like it with the designer's mark saying so. A wall with no snapshot, and
+    /// a snapshot of the wall as drawn, are existing work in every phase.
+    #[test]
+    fn a_wall_layer_laid_in_a_phase_is_new_there_and_existing_after() {
+        use crate::model::LayerStatus::{Demolished, Existing, New};
+        let statuses = |s: &Session, id: u64, phase: &str| s.model.wall_layer_statuses_at(&wall_of(s, id), Some(phase));
+
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        for phase in ["Existing", "Demolition", "New Construction", "Furniture"] {
+            assert_eq!(statuses(&s, wall, phase), [Existing; 4], "no snapshot, as today ({phase})");
+        }
+        // A snapshot of the wall as drawn, in the first phase: existing throughout.
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Existing", "layers": exterior_layers()}));
+        assert_eq!(statuses(&s, wall, "Existing"), [Existing; 4], "the wall as drawn is existing work");
+        // A lining laid in New Construction is new there, existing in Furniture, and
+        // nothing before it changes.
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": lined}));
+        assert_eq!(statuses(&s, wall, "Demolition"), [Existing; 4], "before the lining");
+        assert_eq!(statuses(&s, wall, "New Construction"), [Existing, Existing, Existing, Existing, New], "the lining is new work");
+        assert_eq!(statuses(&s, wall, "Furniture"), [Existing; 5], "inherited, it stands as existing work");
+
+        // Plaster demolished in Demolition and laid again like it in New Construction:
+        // new there, though no mark says so — the demolished plaster no longer stands
+        // in the phase before to answer for it.
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut marked = exterior_layers();
+        marked[3]["demolished"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Demolition", "layers": marked}));
+        assert_eq!(statuses(&s, wall, "Demolition"), [Existing, Existing, Existing, Demolished]);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": exterior_layers()}));
+        assert_eq!(statuses(&s, wall, "New Construction"), [Existing, Existing, Existing, New], "the plaster laid again is new");
+
+        // Replaced by one like it with no demolition marked, the build-up cannot tell:
+        // unmarked it is existing, and the designer's mark says it is new.
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut remarked = exterior_layers();
+        remarked[3]["new"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": remarked}));
+        assert_eq!(statuses(&s, wall, "New Construction"), [Existing, Existing, Existing, New], "marked new, it is new");
+        // The mark is saved with the layer, and a file of the format before it reads
+        // with no mark, the layer new by derivation alone where it is laid.
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        assert_eq!(file["format"], crate::model::FORMAT);
+        assert_eq!(file["elements"][wall.to_string()]["compositions"][0]["layers"][3]["new"], json!(true));
+        file["format"] = json!(crate::model::FORMAT - 1);
+        for layer in file["elements"][wall.to_string()]["compositions"][0]["layers"].as_array_mut().unwrap() {
+            layer.as_object_mut().unwrap().remove("new");
+        }
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        let Some(Element::Wall(w)) = back.elements.get(wall) else { panic!("wall") };
+        assert_eq!(
+            back.wall_layer_statuses_at(w, Some("New Construction")),
+            [Existing; 4],
+            "a file before the mark reads, and the plaster stands as existing"
+        );
+        // The structure is never marked new, as it is never demolished.
+        let mut structure = exterior_layers();
+        structure[2]["new"] = json!(true);
+        let e = s.execute("wall_composition", &json!({"id": wall, "phase": "Demolition", "layers": structure})).unwrap_err();
+        assert!(e.contains("never marked new") || e.contains("cannot be marked new"), "{e}");
+
+        // A new project draws new work solid red where a filter overrides it; a file
+        // that leaves the overrides out — an existing project — opens with none for
+        // new work, drawn as it was saved until its designer defines one.
+        assert!(s.model.phase_overrides.contains_key(&super::Status::New), "a new project has the new-work override");
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file.as_object_mut().unwrap().remove("phase_overrides");
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        assert!(!back.phase_overrides.contains_key(&super::Status::New), "an existing project gains no override by opening");
+    }
+
+    /// There is no right sequence for configuring the phases, marking new work
+    /// included: whichever order Existing is adjusted, the plaster demolished and
+    /// the lining laid and marked, Apply writes the same snapshots and the lining is
+    /// new in its phase and existing after. A mark made in one phase is not seeded
+    /// into a later one's list, whichever is visited first.
+    #[test]
+    fn marking_a_wall_layer_new_seeds_no_later_phase_in_any_order() {
+        use crate::model::{Function, Layer, LayerStatus, WallComposition, WallCompositionDraft};
+
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let id = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let wall = wall_of(&s, id);
+        let ty = s.model.types.wall[&wall.type_name].clone();
+        let phases = s.model.phases.clone();
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = WallCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let mut layers = draft.enter(&wall, &phases, phase, &ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers.iter_mut().find(|l| l.material == "Insulation").unwrap().thickness = 60.0,
+                    "demolish" => layers.iter_mut().find(|l| l.material == "Plaster").unwrap().demolished = true,
+                    "clad" => layers.push(Layer {
+                        function: Function::Finish,
+                        material: "Ceramic tile".into(),
+                        thickness: 15.0,
+                        new: true,
+                        ..Default::default()
+                    }),
+                    _ => {}
+                }
+                draft.leave(WallComposition::new((*phase).into(), layers));
+            }
+            (draft, shown)
+        };
+        // The lining marked new in New Construction is not seeded marked into
+        // Furniture, whether Furniture is looked at before or after the marking.
+        for steps in [
+            [("New Construction", "clad"), ("Furniture", "look")].as_slice(),
+            [("Furniture", "look"), ("New Construction", "clad"), ("Furniture", "look")].as_slice(),
+            [("Existing", "edit"), ("New Construction", "clad"), ("Furniture", "look")].as_slice(),
+        ] {
+            let (_, shown) = sitting(steps);
+            let ceramic = shown.iter().find(|l| l.material == "Ceramic tile").expect("the lining stands in Furniture");
+            assert!(!ceramic.new, "the mark belongs to New Construction: {shown:?}");
+        }
+        // Every order of the same sitting applies to the same snapshots, and the
+        // lining is new in New Construction and existing in Furniture in each.
+        for steps in [
+            [("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "clad")].as_slice(),
+            [("New Construction", "clad"), ("Demolition", "demolish"), ("Existing", "edit")].as_slice(),
+            [("Demolition", "demolish"), ("New Construction", "clad"), ("Existing", "edit")].as_slice(),
+            [("Furniture", "look"), ("New Construction", "clad"), ("Existing", "edit"), ("Demolition", "demolish")].as_slice(),
+        ] {
+            let mut t = Session::new();
+            run(&mut t, "phase", json!({"name": "Furniture"}));
+            let wall_id =
+                run(&mut t, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+            let (draft, _) = sitting(steps);
+            for c in draft.edited_in_phase_order(&phases) {
+                run(&mut t, "wall_composition", json!({"id": wall_id, "phase": c.phase, "layers": c.layers}));
+            }
+            let applied = wall_of(&t, wall_id);
+            assert_eq!(
+                applied.compositions.iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+                ["Existing", "Demolition", "New Construction"],
+                "only the phases edited are written, in phase order: {steps:?}"
+            );
+            let at = |phase: &str| t.model.wall_layer_statuses_at(&applied, Some(phase));
+            assert_eq!(at("Demolition").last(), Some(&LayerStatus::Demolished), "{steps:?}");
+            assert_eq!(at("New Construction").last(), Some(&LayerStatus::New), "the lining is new there: {steps:?}");
+            assert_eq!(at("Furniture").last(), Some(&LayerStatus::Existing), "and existing after: {steps:?}");
+        }
+    }
+
+    /// Marking a finish new, and nothing else, is a change Apply writes: the brick
+    /// marked in New Construction is still marked on reopening that phase, seeded
+    /// unmarked into a later one, and unmarking it alone writes too. Whatever order
+    /// the phases are visited in, the mark lands in its own phase.
+    #[test]
+    fn marking_a_wall_finish_new_alone_survives_apply_and_reopening() {
+        use crate::model::{WallComposition, WallCompositionDraft};
+
+        // The build-up as configured: brick over plaster over the concrete structure,
+        // on a thickness-only type, snapshot already standing in New Construction.
+        let build_up = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "substrate", "material": "Plaster", "thickness": 20},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        let sitting = |s: &mut Session, id: u64, visits: &[&str], mark: bool| {
+            let wall = wall_of(s, id);
+            let ty = s.model.types.wall[&wall.type_name].clone();
+            let phases = s.model.phases.clone();
+            let mut draft = WallCompositionDraft::default();
+            for phase in visits {
+                let mut layers = draft.enter(&wall, &phases, phase, &ty);
+                if *phase == "New Construction" {
+                    layers.iter_mut().find(|l| l.material == "Brick").unwrap().new = mark;
+                }
+                draft.leave(WallComposition::new((*phase).into(), layers));
+            }
+            for c in draft.edited_in_phase_order(&phases) {
+                run(s, "wall_composition", json!({"id": id, "phase": c.phase, "layers": c.layers}));
+            }
+        };
+        let shown_brick_new = |s: &Session, id: u64, phase: &str| {
+            let wall = wall_of(s, id);
+            let ty = s.model.types.wall[&wall.type_name].clone();
+            let mut draft = WallCompositionDraft::default();
+            draft.enter(&wall, &s.model.phases.clone(), phase, &ty).iter().find(|l| l.material == "Brick").unwrap().new
+        };
+
+        for visits in [
+            ["New Construction"].as_slice(),
+            ["Existing", "Demolition", "New Construction"].as_slice(),
+            ["Furniture", "New Construction", "Existing"].as_slice(),
+        ] {
+            let mut s = Session::new();
+            run(&mut s, "phase", json!({"name": "Furniture"}));
+            s.model_mut().types.wall.insert(
+                "Generic - 200mm".into(),
+                crate::model::WallType { thickness: 200.0, layers: Vec::new(), curtain: None, framing: None },
+            );
+            let id = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": build_up.clone()}));
+            assert!(!shown_brick_new(&s, id, "New Construction"), "unmarked as configured: {visits:?}");
+            sitting(&mut s, id, visits, true);
+            assert!(shown_brick_new(&s, id, "New Construction"), "the mark stands on reopening: {visits:?}");
+            assert!(!shown_brick_new(&s, id, "Furniture"), "seeded unmarked into the later phase: {visits:?}");
+            // Unmarking alone is a change too, and writes.
+            sitting(&mut s, id, &["New Construction"], false);
+            assert!(!shown_brick_new(&s, id, "New Construction"), "unmarked again: {visits:?}");
+        }
+    }
+
+    /// A lining laid in New Construction is washed in the new-work override in plan
+    /// and section and red in 3D, only that layer, and only in its phase: before it
+    /// there is no lining to mark, and after it the lining stands as existing work.
+    #[test]
+    fn a_new_wall_layer_is_shown_red_in_its_phase_only() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": lined}));
+        run(
+            &mut s,
+            "phase_filter",
+            json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"}),
+        );
+        let wash = Rgb(241, 201, 198);
+        let washed = |s: &Session| {
+            owned(&plan(s, 100000), wall).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash))
+        };
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Renovation"}));
+        assert!(!washed(&s), "the existing plan has no lining");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction"}));
+        assert!(washed(&s), "the renovation plan washes the lining's band");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Furniture"}));
+        assert!(!washed(&s), "after its phase the lining is existing work");
+
+        let section = run(&mut s, "section", json!({"start": [4000, -3000], "end": [4000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "New Construction", "phase_filter": "Renovation"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        assert!(
+            d.paint_prims()
+                .any(|(i, p)| d.owners[i] == Some(wall) && matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the renovation section washes the lining"
+        );
+
+        // In 3D only the lining is red: its band, y in [-165, -150].
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Renovation"}));
+        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let red = Rgb(200, 40, 30);
+        let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == wall).collect();
+        let red_facets: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!red_facets.is_empty(), "the lining is red in 3D");
+        assert!(
+            red_facets.iter().all(|f| f.corners.iter().all(|q| (-165.001..=-149.999).contains(&q[1]))),
+            "only the lining band is red: {:?}",
+            red_facets.iter().flat_map(|f| f.corners.map(|q| q[1])).collect::<Vec<_>>()
+        );
+    }
+
+    /// A floor layer laid in a phase is new work there and existing after, and a
+    /// ceiling's alike, read from the build-up before it where nobody marked it:
+    /// ceramic laid over the slab, plaster demolished and laid again like it under
+    /// the ceiling, and a finish replaced by one like it with the designer's mark
+    /// saying so. No snapshot, and a snapshot as drawn, are existing in every phase.
+    #[test]
+    fn a_floor_and_ceiling_layer_laid_in_a_phase_is_new_there_and_existing_after() {
+        use crate::model::LayerStatus::{Demolished, Existing, New};
+        let floor_statuses = |s: &Session, id: u64, phase: &str| {
+            let Some(Element::Floor(f)) = s.model.elements.get(id) else { panic!("floor") };
+            s.model.floor_layer_statuses_at(f, Some(phase))
+        };
+        let ceiling_statuses = |s: &Session, id: u64, phase: &str| {
+            let Some(Element::Ceiling(c)) = s.model.elements.get(id) else { panic!("ceiling") };
+            s.model.ceiling_layer_statuses_at(c, Some(phase))
+        };
+
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let slab = json!([{"function": "structure", "material": "Concrete", "thickness": 200}]);
+        for phase in ["Existing", "Demolition", "New Construction", "Furniture"] {
+            assert!(floor_statuses(&s, floor, phase).iter().all(|st| *st == Existing), "no snapshot, as today ({phase})");
+        }
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": slab, "top_offset": 0}));
+        assert_eq!(floor_statuses(&s, floor, "Existing"), [Existing], "the floor as drawn is existing work");
+        // Ceramic laid over the slab in New Construction is new there, existing after.
+        let ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": ceramic, "top_offset": 15}));
+        assert_eq!(floor_statuses(&s, floor, "Demolition"), [Existing], "before the ceramic");
+        assert_eq!(floor_statuses(&s, floor, "New Construction"), [New, Existing], "the ceramic is new work, the slab stands");
+        assert_eq!(floor_statuses(&s, floor, "Furniture"), [Existing, Existing], "inherited, it stands as existing work");
+
+        // The whole build-up demolished and a new structure created in its place, in
+        // the same geometry: gone in between, new where it is created.
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let gone = json!([{"function": "structure", "material": "Concrete", "thickness": 200, "demolished": true}]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Demolition", "layers": gone, "top_offset": 0}));
+        assert_eq!(floor_statuses(&s, floor, "Demolition"), [Demolished]);
+        let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+        assert!(s.model.floor_layers_at(f, Some("New Construction")).is_empty(), "nothing stands to show as pre-existing");
+        assert_eq!(s.model.floor_depth_at(f, Some("New Construction")), 0.0);
+        let timber = json!([{"function": "structure", "material": "Timber", "thickness": 200}]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": timber, "top_offset": 0}));
+        assert_eq!(floor_statuses(&s, floor, "New Construction"), [New], "the new structure is new work");
+        assert_eq!(floor_statuses(&s, floor, "Furniture"), [Existing], "and existing after");
+
+        // A ceiling lining demolished and laid again like it is new where it is laid
+        // again; replaced with no demolition marked, the designer's mark says so.
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let build_up = json!([
+            {"function": "structure", "material": "Gypsum board", "thickness": 20},
+            {"function": "finish", "material": "Plaster", "thickness": 10}
+        ]);
+        for phase in ["Existing", "Demolition", "New Construction", "Furniture"] {
+            assert!(ceiling_statuses(&s, ceiling, phase).iter().all(|st| *st == Existing), "no snapshot, as today ({phase})");
+        }
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Existing", "layers": build_up}));
+        let mut marked = build_up.clone();
+        marked[1]["demolished"] = json!(true);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": marked}));
+        assert_eq!(ceiling_statuses(&s, ceiling, "Demolition"), [Existing, Demolished]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": build_up}));
+        assert_eq!(ceiling_statuses(&s, ceiling, "New Construction"), [Existing, New], "the plaster laid again is new");
+        assert_eq!(ceiling_statuses(&s, ceiling, "Furniture"), [Existing, Existing], "and existing after");
+
+        let mut s = Session::new();
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Existing", "layers": build_up}));
+        let mut remarked = build_up.clone();
+        remarked[1]["new"] = json!(true);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": remarked}));
+        assert_eq!(ceiling_statuses(&s, ceiling, "New Construction"), [Existing, New], "marked new, it is new");
+    }
+
+    /// There is no right sequence for configuring a floor's phases, marking new work
+    /// included, and the general Apply writes only the phases edited: whichever order
+    /// Existing is adjusted, the whole build-up demolished and the new structure
+    /// created and marked, the snapshots land the same, a phase merely looked at is
+    /// never written, and a mark made in one phase is not seeded into a later one's
+    /// list. Marking a finish new alone survives Apply and reopening, floor and
+    /// ceiling alike, and unmarking alone writes too.
+    #[test]
+    fn a_floor_draft_applies_the_phases_edited_in_any_order() {
+        use crate::model::{FloorComposition, FloorCompositionDraft, Function, Layer, LayerStatus};
+
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let id = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let Some(Element::Floor(floor)) = s.model.elements.get(id) else { panic!("floor") };
+        let floor = floor.clone();
+        let ty = s.model.types.floor[&floor.type_name].clone();
+        let phases = s.model.phases.clone();
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = FloorCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let (mut layers, top_offset, framing) = draft.enter(&floor, &phases, phase, &ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers[0].material = "Concrete".into(),
+                    "demolish" => {
+                        for layer in &mut layers {
+                            layer.demolished = true;
+                        }
+                    }
+                    "create" => {
+                        layers = vec![Layer {
+                            function: Function::Structure,
+                            material: "Timber".into(),
+                            thickness: 200.0,
+                            new: true,
+                            ..Default::default()
+                        }]
+                    }
+                    _ => {}
+                }
+                draft.leave(FloorComposition { phase: (*phase).into(), layers, top_offset, framing });
+            }
+            (draft, shown)
+        };
+        // The structure marked new in New Construction is not seeded marked into
+        // Furniture, whether Furniture is looked at before or after the marking.
+        for steps in [
+            [("Demolition", "demolish"), ("New Construction", "create"), ("Furniture", "look")].as_slice(),
+            [("Furniture", "look"), ("Demolition", "demolish"), ("New Construction", "create"), ("Furniture", "look")].as_slice(),
+        ] {
+            let (_, shown) = sitting(steps);
+            let timber = shown.iter().find(|l| l.material == "Timber").expect("the new structure stands in Furniture");
+            assert!(!timber.new, "the mark belongs to New Construction: {shown:?}");
+        }
+        // Every order of the same sitting applies to the same snapshots.
+        for steps in [
+            [("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "create")].as_slice(),
+            [("New Construction", "create"), ("Demolition", "demolish"), ("Existing", "edit")].as_slice(),
+            [("Demolition", "demolish"), ("New Construction", "look"), ("New Construction", "create"), ("Existing", "edit")].as_slice(),
+            [("Furniture", "look"), ("New Construction", "create"), ("Existing", "edit"), ("Demolition", "demolish")].as_slice(),
+        ] {
+            let mut t = Session::new();
+            run(&mut t, "phase", json!({"name": "Furniture"}));
+            let floor_id =
+                run(&mut t, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+                    .as_u64()
+                    .unwrap();
+            let (draft, _) = sitting(steps);
+            for c in draft.edited_in_phase_order(&phases) {
+                let top_offset = c.top_offset.map_or(json!(null), |v| json!(v));
+                run(&mut t, "floor_composition", json!({"id": floor_id, "phase": c.phase, "layers": c.layers, "top_offset": top_offset}));
+            }
+            let Some(Element::Floor(applied)) = t.model.elements.get(floor_id) else { panic!("floor") };
+            assert_eq!(
+                applied.compositions.iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+                ["Existing", "Demolition", "New Construction"],
+                "only the phases edited are written, in phase order: {steps:?}"
+            );
+            assert_eq!(t.model.floor_layer_statuses_at(applied, Some("New Construction")), [LayerStatus::New], "{steps:?}");
+            assert_eq!(t.model.floor_layer_statuses_at(applied, Some("Furniture")), [LayerStatus::Existing], "{steps:?}");
+        }
+
+        // Marking a finish new, and nothing else, is a change Apply writes: still
+        // marked on reopening that phase, seeded unmarked into a later one, and
+        // unmarking it alone writes too. The ceiling's command alike.
+        let build_up = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let id = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "floor_composition", json!({"id": id, "phase": "New Construction", "layers": build_up, "top_offset": 15}));
+        let mut marked = build_up.clone();
+        marked[0]["new"] = json!(true);
+        run(&mut s, "floor_composition", json!({"id": id, "phase": "New Construction", "layers": marked, "top_offset": 15}));
+        let Some(Element::Floor(f)) = s.model.elements.get(id) else { panic!("floor") };
+        let ty = s.model.types.floor[&f.type_name].clone();
+        assert!(f.seeded_layers(&s.model.phases, "New Construction", &ty)[0].new, "the mark stands on reopening");
+        assert!(!f.seeded_layers(&s.model.phases, "Furniture", &ty)[0].new, "seeded unmarked into the later phase");
+        run(&mut s, "floor_composition", json!({"id": id, "phase": "New Construction", "layers": build_up, "top_offset": 15}));
+        let Some(Element::Floor(f)) = s.model.elements.get(id) else { panic!("floor") };
+        assert!(!f.seeded_layers(&s.model.phases, "New Construction", &ty)[0].new, "unmarking alone writes");
+
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let lining = json!([
+            {"function": "structure", "material": "Gypsum board", "thickness": 20},
+            {"function": "finish", "material": "Plaster", "thickness": 10}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": lining}));
+        let mut marked = lining.clone();
+        marked[1]["new"] = json!(true);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": marked}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let ty = s.model.types.ceiling[&c.type_name].clone();
+        assert!(c.seeded_layers(&s.model.phases, "New Construction", &ty)[1].new, "the ceiling mark stands on reopening");
+        assert!(!c.seeded_layers(&s.model.phases, "Furniture", &ty)[1].new, "seeded unmarked into the later phase");
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": lining}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert!(!c.seeded_layers(&s.model.phases, "New Construction", &ty)[1].new, "unmarking alone writes");
+    }
+
+    /// Ceramic laid over a floor in New Construction is washed in the new-work
+    /// override in plan and section and red in 3D, only that layer, and only in its
+    /// phase; a ceiling lining new in its phase is washed in its reflected plan.
+    #[test]
+    fn a_new_floor_and_ceiling_layer_is_shown_red_in_its_phase_only() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let slab = json!([{"function": "structure", "material": "Concrete", "thickness": 200}]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": slab, "top_offset": 0}));
+        let ceramic = json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 15},
+            {"function": "structure", "material": "Concrete", "thickness": 200}
+        ]);
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": ceramic, "top_offset": 15}));
+        run(
+            &mut s,
+            "phase_filter",
+            json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"}),
+        );
+        let wash = Rgb(241, 201, 198);
+        let washed = |s: &Session, id: u64| {
+            owned(&plan(s, 100000), id).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash))
+        };
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Renovation"}));
+        assert!(!washed(&s, floor), "the existing plan has no ceramic");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction"}));
+        assert!(washed(&s, floor), "the renovation plan washes the ceramic's face");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Furniture"}));
+        assert!(!washed(&s, floor), "after its phase the ceramic is existing work");
+
+        let section = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "New Construction", "phase_filter": "Renovation"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        assert!(
+            d.paint_prims()
+                .any(|(i, p)| d.owners[i] == Some(floor) && matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the renovation section washes the ceramic band"
+        );
+
+        // In 3D only the ceramic is red: the top 15 mm over the slab standing.
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction", "phase_filter": "Renovation"}));
+        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let red = Rgb(200, 40, 30);
+        let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == floor).collect();
+        let top = facets.iter().map(|f| f.corners.iter().map(|q| q[2]).fold(f64::NEG_INFINITY, f64::max)).fold(f64::NEG_INFINITY, f64::max);
+        let red_facets: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!red_facets.is_empty(), "the ceramic is red in 3D");
+        assert!(
+            red_facets.iter().all(|f| f.corners.iter().all(|q| q[2] >= top - 15.0 - 1e-6)),
+            "only the ceramic is red, not the whole floor: {:?}",
+            red_facets.iter().flat_map(|f| f.corners.map(|q| q[2])).collect::<Vec<_>>()
+        );
+
+        // The ceiling's new lining, in its reflected plan.
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let build_up = json!([
+            {"function": "structure", "material": "Gypsum board", "thickness": 20},
+            {"function": "finish", "material": "Plaster", "thickness": 10}
+        ]);
+        let mut marked = build_up.clone();
+        marked[1]["demolished"] = json!(true);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": marked}));
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": build_up}));
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction", "phase_filter": "Renovation"}));
+        let up = crate::render::ceiling_plan(&s.model, 100000, 800, 600);
+        assert!(
+            owned(&up, ceiling).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the reflected plan washes the new lining's face"
         );
     }
 

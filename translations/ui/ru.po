@@ -49826,6 +49826,19 @@ msgctxt "category-plural"
 msgid "Trusses"
 msgstr "Фермы"
 
+#: crates/ui-egui/src/properties.rs:4705
+msgid "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4373
+#: crates/ui-egui/src/properties.rs:5341
+msgid "New in this phase: shown in red here, existing work from the next phase. A layer laid where none like it stood is new without the mark"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4699
+msgid "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

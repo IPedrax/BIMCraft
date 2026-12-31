@@ -49824,6 +49824,19 @@ msgctxt "category-plural"
 msgid "Trusses"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4705
+msgid "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4373
+#: crates/ui-egui/src/properties.rs:5341
+msgid "New in this phase: shown in red here, existing work from the next phase. A layer laid where none like it stood is new without the mark"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4699
+msgid "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"
