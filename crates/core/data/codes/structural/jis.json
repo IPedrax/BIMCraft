@@ -1,0 +1,46 @@
+{
+ "code": "jis",
+ "discipline": "structural",
+ "name": "Japanese Building Standards Act (structural loads)",
+ "edition": "Enforcement Order, rev. 2026-11-24",
+ "region": "Japan",
+ "references": [
+  "Building Standards Act",
+  "Building Standards Act Enforcement Order, articles 81 to 88 (loads and actions)"
+ ],
+ "note": "Loads are a reference section: nothing checks them yet. The Enforcement Order lists the load types (article 83) and the calculation rules (articles 84 to 88); the numerical tables (fixed loads by element, live loads by use, snow, wind, seismic) are in those articles. Values are left as a citation; no numbers are fabricated. Concrete is not included: it needs JIS/ACI-type standards not in the Act.",
+ "sections": {
+  "loads": {
+   "types": [
+    "dead",
+    "live",
+    "snow",
+    "wind",
+    "seismic"
+   ],
+   "articles": {
+    "dead": 84,
+    "live": 85,
+    "snow": 86,
+    "wind": "84/82-4",
+    "seismic": 88
+   },
+   "note": "Reference only; numbers in Enforcement Order articles 84-88"
+  }
+ },
+ "sources": {
+  "loads": "Building Standards Act Enforcement Order, articles 83 to 88"
+ },
+ "documents": {
+  "order": {
+   "title": "Building Standards Act Enforcement Order (e-Gov)",
+   "edition": "rev. 2026-11-24",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2026-12-31"
+  }
+ },
+ "kinds": {
+  "loads": "practice"
+ }
+}

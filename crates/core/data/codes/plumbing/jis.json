@@ -1,0 +1,31 @@
+{
+ "code": "jis",
+ "discipline": "plumbing",
+ "name": "Japanese plumbing (reference)",
+ "edition": "Enforcement Order, rev. 2026-11-24",
+ "region": "Japan",
+ "references": [
+  "Building Standards Act Enforcement Order, articles 29 to 32 (toilets, sewage)"
+ ],
+ "note": "Pipe sizing and fixture units come from Japanese water supply/sewage standards, not the Act. Only the Act's toilet and sewage provisions are cited; pipe numbers are not encoded. Values marked assumption.",
+ "sections": {
+  "fixture_counts": {
+   "note": "Not specified in the Act; see water supply/sewage standards (assumption)"
+  }
+ },
+ "sources": {
+  "fixture_counts": "Assumption: no value in the Act"
+ },
+ "documents": {
+  "order": {
+   "title": "Building Standards Act Enforcement Order (e-Gov)",
+   "edition": "rev. 2026-11-24",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2026-12-31"
+  }
+ },
+ "kinds": {
+  "fixture_counts": "assumption"
+ }
+}
