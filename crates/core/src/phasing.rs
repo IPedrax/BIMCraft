@@ -2415,7 +2415,13 @@ mod tests {
         for mm in [150.0, 250.0] {
             s.model_mut().types.wall.insert(
                 format!("Generic - {mm:.0}mm"),
-                crate::model::WallType { thickness: mm, layers: Vec::new(), curtain: None, framing: None },
+                crate::model::WallType {
+                    thickness: mm,
+                    layers: Vec::new(),
+                    curtain: None,
+                    framing: None,
+                    function: crate::model::WallFunction::Generic,
+                },
             );
         }
     }
