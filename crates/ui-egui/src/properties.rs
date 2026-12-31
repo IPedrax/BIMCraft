@@ -88,6 +88,19 @@ pub(crate) struct WallCompositionDialog {
     draft: WallCompositionDraft,
 }
 
+/// One sitting of configuring a member's finishes: the phase and side being shown,
+/// their layers as they stand in the editor, whether they go to every side, and the
+/// draft holding the phases edited so far. Kept in the app, as the wall's and the
+/// ceiling's are.
+pub(crate) struct MemberCompositionDialog {
+    id: Id,
+    phase: String,
+    side: MemberSide,
+    layers: Vec<Layer>,
+    all: bool,
+    draft: bimcraft_core::member_finish::MemberCompositionDraft,
+}
+
 use crate::icons::{self, Icon};
 use crate::key_tables;
 use crate::lang::{self, t, tf};
@@ -3289,6 +3302,7 @@ pub(crate) fn member_side_label(side: MemberSide) -> &'static str {
         MemberSide::Front => t("Front"),
         MemberSide::Back => t("Back"),
         MemberSide::Bottom => t("Bottom"),
+        MemberSide::Top => t("Top"),
     }
 }
 
@@ -4788,7 +4802,7 @@ impl BimApp {
 
     /// Opens a structural column's or a beam's finish editor, seeded from the side and phase
     /// the view stands in.
-    fn open_member_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+    fn open_member_instance_composition(&mut self, _ctx: &Context, model: &Model, id: Id) {
         let Some(e) = model.elements.get(id) else { return };
         if model.member_finish_refusal_at(id, e).is_some() {
             return;
@@ -4802,47 +4816,38 @@ impl BimApp {
             .copied()
             .find(|side| !held.contains(side))
             .unwrap_or_else(|| model.member_sides(e).first().copied().unwrap_or(MemberSide::Left));
-        let layers = model.member_layers_at(e, Some(&phase), side).into_owned();
-        ctx.data_mut(|data| {
-            data.insert_temp(UiId::unique(("member-instance-composition-open", id)), true);
-            data.insert_temp(UiId::unique(("member-instance-composition-phase", id)), phase);
-            data.insert_temp(UiId::unique(("member-instance-composition-side", id)), side.word().to_string());
-            data.insert_temp(UiId::unique(("member-instance-composition-layers", id)), layers);
-            data.insert_temp(UiId::unique(("member-instance-composition-all", id)), false);
-        });
+        // Configuring the member's finishes across its phases and sides happens in this
+        // one sitting, from whichever view it stands in, in whatever order the designer
+        // visits them; Apply writes the phases edited.
+        let mut draft = bimcraft_core::member_finish::MemberCompositionDraft::default();
+        let layers = draft.enter(model.member_compositions(e), &model.phases, model.member_sides(e), &phase, side);
+        self.member_composition_dialog = Some(MemberCompositionDialog { id, phase, side, layers, all: false, draft });
     }
 
     /// A modal editor for one member's finish layers, in the floor editor's shape: phase and
     /// side first, then the side's stack from the structural face outward. A held face is
-    /// named and offered no finish; applying to every side skips the held ones.
+    /// named and offered no finish; applying to every side skips the held ones. The phases
+    /// and sides are configured in any order in one sitting and Apply writes the phases
+    /// edited, together.
     fn member_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
         let Some(e) = model.elements.get(id) else { return };
         let sides = model.member_sides(e);
         if sides.is_empty() || model.member_finish_refusal_at(id, e).is_some() {
             return;
         }
-        let open_key = UiId::unique(("member-instance-composition-open", id));
-        let phase_key = UiId::unique(("member-instance-composition-phase", id));
-        let side_key = UiId::unique(("member-instance-composition-side", id));
-        let layers_key = UiId::unique(("member-instance-composition-layers", id));
-        let all_key = UiId::unique(("member-instance-composition-all", id));
-        if !ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false) {
-            return;
+        let Some(mut dialog) = self.member_composition_dialog.take().filter(|d| d.id == id) else { return };
+        if !model.phases.contains(&dialog.phase) || !sides.contains(&dialog.side) {
+            dialog.phase = model.phases.last().cloned().unwrap_or_default();
+            if !sides.contains(&dialog.side) {
+                dialog.side = sides[0];
+            }
+            dialog.layers = dialog.draft.enter(model.member_compositions(e), &model.phases, sides, &dialog.phase.clone(), dialog.side);
         }
-        let mut phase = ctx
-            .data(|data| data.get_temp::<String>(phase_key))
-            .filter(|p| model.phases.contains(p))
-            .or_else(|| model.phases.last().cloned())
-            .unwrap_or_default();
-        let mut side = ctx
-            .data(|data| data.get_temp::<String>(side_key))
-            .and_then(|word| MemberSide::parse(&word))
-            .filter(|side| sides.contains(side))
-            .unwrap_or(sides[0]);
-        let mut layers = ctx
-            .data(|data| data.get_temp::<Vec<Layer>>(layers_key))
-            .unwrap_or_else(|| model.member_layers_at(e, Some(&phase), side).into_owned());
-        let mut all = ctx.data(|data| data.get_temp::<bool>(all_key)).unwrap_or(false);
+        let mut phase = dialog.phase.clone();
+        let mut side = dialog.side;
+        let mut layers = dialog.layers.clone();
+        let mut all = dialog.all;
+        let mut draft = dialog.draft.clone();
         let held = model.member_held_sides(id, Some(&phase));
         let (type_name, title, icon) = match e {
             Element::StructuralColumn(c) => (c.type_name.as_str(), t("Instance Column Composition"), Icon::Column),
@@ -4853,13 +4858,14 @@ impl BimApp {
         let mut apply = false;
         let mut cancel = false;
         let mut clear_snapshot = false;
+        let mut changed_to: Option<(String, MemberSide)> = None;
         let strong = model.material_priorities;
         // Over the window undimmed, as a dialog whose choices show there: the side being
         // set is lit and named on the member behind it (`member_face_lit`).
         let modal = Modal::new(UiId::unique(("member-instance-composition-window", id)), title)
             .icon(icon)
             .over_the_window()
-            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(RichText::new(tf("Member ID: {}", &[&id.to_string()])).strong());
@@ -4876,7 +4882,7 @@ impl BimApp {
                                 }
                             });
                         if previous != phase {
-                            layers = model.member_layers_at(e, Some(&phase), side).into_owned();
+                            changed_to = Some((phase.clone(), side));
                         }
                     });
                     ui.horizontal(|ui| {
@@ -4888,11 +4894,22 @@ impl BimApp {
                                 side_label(candidate).to_string()
                             };
                             if ui.selectable_label(side == candidate, label).clicked() && side != candidate {
-                                side = candidate;
-                                layers = model.member_layers_at(e, Some(&phase), side).into_owned();
-                                }
+                                changed_to = Some((phase.clone(), candidate));
+                            }
                         }
                     });
+                    if let Some((next_phase, next_side)) = changed_to.clone() {
+                        // Whatever order the phases and sides are visited in: the place
+                        // left behind is held only where the designer changed it, and the
+                        // place entered is seeded afresh from the phases edited so far —
+                        // a finish marked demolished in an earlier one is not in this
+                        // list, and one marked new there is seeded with the mark off.
+                        draft.leave(sides, &phase, side, layers.clone(), all, &held);
+                        phase = next_phase;
+                        side = next_side;
+                        layers = draft.enter(model.member_compositions(e), &model.phases, sides, &phase.clone(), side);
+                    }
+                    let held = model.member_held_sides(id, Some(&phase));
                     if held.contains(&side) {
                         ui.label(
                             RichText::new(t(
@@ -4902,7 +4919,8 @@ impl BimApp {
                             .color(ui.visuals().error_fg_color),
                         );
                     }
-                    let is_custom = model.member_compositions(e).iter().any(|c| c.phase == phase);
+                    let is_custom = model.member_compositions(e).iter().any(|c| c.phase == phase)
+                        || draft.edited_at_or_before(&model.phases, &phase);
                     ui.label(
                         RichText::new(if is_custom {
                             t("Instance-specific composition")
@@ -4927,7 +4945,7 @@ impl BimApp {
                     let last = layers.len().saturating_sub(1);
                     ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                         egui::Grid::new(("member-instance-layers", id))
-                            .num_columns(if strong { 6 } else { 5 })
+                            .num_columns(if strong { 7 } else { 6 })
                             .striped(true)
                             .spacing(vec2(8.0, 4.0))
                             .show(ui, |ui| {
@@ -4937,6 +4955,7 @@ impl BimApp {
                                     ui.label(RichText::new(t("Priority")).color(pal().muted));
                                 }
                                 let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("New")).color(pal().muted));
                                 ui.label(RichText::new(t("Demolish")).color(pal().muted));
                                 ui.label("");
                                 ui.end_row();
@@ -4973,10 +4992,24 @@ impl BimApp {
                                         typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
                                     }
                                     ui.add_sized(
-                                        [70.0, 20.0],
+                                        [70.0, ui.spacing().interact_size.y],
                                         egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
                                     )
                                     .labelled_by(thickness.id);
+                                    // New work beside work coming down: a finish laid in
+                                    // this phase is new here without the mark where none
+                                    // like it stood before; the mark is the designer's
+                                    // word where the build-up cannot tell.
+                                    let new = if layer.new {
+                                        RichText::new(t("New")).color(ui.visuals().error_fg_color).strong()
+                                    } else {
+                                        RichText::new(t("New")).color(pal().muted)
+                                    };
+                                    ui.push_id(("member-instance-new", id, index), |ui| ui.checkbox(&mut layer.new, new))
+                                        .inner
+                                        .on_hover_text(t(
+                                            "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark",
+                                        ));
                                     let demolish = if layer.demolished {
                                         RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
                                     } else {
@@ -5037,29 +5070,103 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply"))).clicked();
                     });
                 });
             });
         if modal.should_close() {
             cancel = true;
         }
-        let mut done = cancel;
+        let held = model.member_held_sides(id, Some(&phase));
         if clear_snapshot && !phase.is_empty() {
-            done = self.run("member_composition", json!({"id": id, "phase": phase, "clear": true})).is_some();
-        } else if apply && !phase.is_empty() {
-            let params = if all {
-                let sides: serde_json::Map<String, Value> = sides
-                    .iter()
-                    .filter(|candidate| !held.contains(candidate))
-                    .map(|candidate| (candidate.word().to_string(), json!(layers)))
-                    .collect();
-                json!({"id": id, "phase": phase, "sides": sides})
-            } else {
-                json!({"id": id, "phase": phase, "side": side.word(), "layers": layers})
-            };
-            done = self.run("member_composition", params).is_some();
+            // Held in the sitting like any edit, and the phase seeded afresh without
+            // its snapshot: Apply writes the removal with the other phases edited.
+            draft.clear(&phase);
+            layers = draft.enter(model.member_compositions(e), &model.phases, sides, &phase.clone(), side);
         }
+        if apply && !phase.is_empty() {
+            // Every phase edited in this sitting, in phase order: the finish
+            // demolished in Demolition and the one added in New Construction land
+            // together, in whatever order they were configured. A phase merely
+            // looked at is never written; nothing edited, the place shown is
+            // applied as before.
+            draft.leave(sides, &phase, side, layers.clone(), all, &held);
+            let mut edited = draft.edited_in_phase_order(&model.phases);
+            if edited.is_empty() {
+                let sides_map: serde_json::Map<String, Value> = if all {
+                    sides
+                        .iter()
+                        .filter(|candidate| !held.contains(candidate))
+                        .map(|candidate| (candidate.word().to_string(), json!(layers)))
+                        .collect()
+                } else {
+                    [(side.word().to_string(), json!(layers))].into_iter().collect()
+                };
+                edited.push((
+                    phase.clone(),
+                    Some(bimcraft_core::model::MemberComposition {
+                        phase: phase.clone(),
+                        sides: sides_map
+                            .into_iter()
+                            .filter_map(|(word, value)| {
+                                MemberSide::parse(&word).map(|side| bimcraft_core::model::SideComposition {
+                                    side,
+                                    layers: serde_json::from_value(value).unwrap_or_default(),
+                                })
+                            })
+                            .collect(),
+                    }),
+                ));
+            }
+            // A phase may be refused — a finish on a face held there, say — and the
+            // phases before it must not land first, leaving the sitting half applied
+            // and its draft lost: every edited phase is checked before the first is
+            // written, and a refusal keeps the dialog open.
+            let refusal = edited.iter().find_map(|(phase, composition)| {
+                let composition = composition.as_ref()?;
+                let held = model.member_held_sides(id, Some(phase));
+                composition.sides.iter().find(|s| !s.layers.is_empty() && held.contains(&s.side)).map(|s| {
+                    format!(
+                        "the {} side is held against a wall or a floor in phase `{phase}` and takes no finish there; \
+                             demolish what holds it and set the finish in the phase the face stands free",
+                        s.side.word()
+                    )
+                })
+            });
+            if let Some(why) = refusal {
+                self.status = Status { text: why, error: true, folders: Vec::new() };
+                // Back into the place shown, its edit held and its seed restored, so
+                // the sitting goes on from where it was refused.
+                layers = draft.enter(model.member_compositions(e), &model.phases, sides, &phase.clone(), side);
+                apply = false;
+            } else {
+                for (phase, composition) in &edited {
+                    match composition {
+                        Some(composition) => {
+                            // Every side is written, empty ones as empty: a side the
+                            // sitting cleared must not keep what stands there.
+                            let sides_map: serde_json::Map<String, Value> = sides
+                                .iter()
+                                .map(|side| {
+                                    let layers = composition
+                                        .sides
+                                        .iter()
+                                        .find(|s| s.side == *side)
+                                        .map(|s| json!(s.layers))
+                                        .unwrap_or_else(|| json!([]));
+                                    (side.word().to_string(), layers)
+                                })
+                                .collect();
+                            self.run("member_composition", json!({"id": id, "phase": phase, "sides": sides_map}));
+                        }
+                        None => {
+                            self.run("member_composition", json!({"id": id, "phase": phase, "clear": true}));
+                        }
+                    }
+                }
+            }
+        }
+        let done = cancel || apply;
         // The side being set is lit in the view until the dialog closes; a change of side
         // or phase asks for the frame that shows it where the view was drawn first.
         let lit = (!done).then(|| (id, side, phase.clone()));
@@ -5067,18 +5174,19 @@ impl BimApp {
             self.member_face_lit = lit;
             ctx.request_repaint();
         }
-        ctx.data_mut(|data| {
-            data.insert_temp(open_key, !done);
-            if !done {
-                data.insert_temp(phase_key, phase);
-                data.insert_temp(side_key, side.word().to_string());
-                data.insert_temp(layers_key, layers);
-                data.insert_temp(all_key, all);
-            }
-        });
+        if !done {
+            dialog.phase = phase;
+            dialog.side = side;
+            dialog.layers = layers;
+            dialog.all = all;
+            dialog.draft = draft;
+            self.member_composition_dialog = Some(dialog);
+        }
     }
 
-    /// Opens the instance-scoped composition dialog, seeded from the effective build-up at the active phase.
+    /// The slope of the floors the palette shows: a short section of the slab at its angle from its slope arrow's tail, the
+    /// angle written on it, and steps that set it through `modify`, as the Slope field does; one that falls keeps falling. A
+    /// floor with no slope arrow is flat until one is drawn, which the Slope Arrow tool does.
     fn open_ceiling_instance_composition(&mut self, _ctx: &Context, model: &Model, id: Id) {
         let Some(Element::Ceiling(ceiling)) = model.elements.get(id) else { return };
         let Some(ceiling_type) = model.types.ceiling.get(&ceiling.type_name) else { return };

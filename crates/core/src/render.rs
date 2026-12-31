@@ -1820,6 +1820,7 @@ fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>, phase: O
     let (bottom, top) = g.z_span();
     if matches!(e, Element::Beam(_)) && m.member_clad(e, phase) {
         let bottom = bottom - m.member_side_thickness(e, phase, crate::model::MemberSide::Bottom);
+        let top = top + m.member_side_thickness(e, phase, crate::model::MemberSide::Top);
         return Some((m.beam_finished_footprint(e, phase), bottom, top));
     }
     Some((crate::runs::outline_in(m, id, index), bottom, top))
@@ -8508,6 +8509,68 @@ fn plan_raw_with_shapes(
             }
             continue;
         }
+        if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
+            if d.detail == Detail::Coarse || look.no_fill(id, true) || !shown(id) {
+                continue;
+            }
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            for band in m.member_bands(id, look.phase()) {
+                if look.hides_layer(band.layer.function) {
+                    continue;
+                }
+                let room = band.layer.thickness * d.view.scale;
+                for piece in &band.pieces {
+                    match piece {
+                        crate::member_finish::Piece::Column { ring, bottom, top } => {
+                            let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
+                            if bottom.at(c) <= range.cut && range.cut < top.at(c) {
+                                cut_layer(&mut d, m, &band.layer, ring, P2(1.0, 0.0), room);
+                                match band.status {
+                                    crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), ring),
+                                    crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), ring),
+                                    crate::model::LayerStatus::Existing => {}
+                                }
+                                d.part(Part::Pattern);
+                                d.line(ring, Pen::PROJECTION, INK, true);
+                                d.part(Part::Cut);
+                            }
+                        }
+                        crate::member_finish::Piece::Beam { section, from, to } => {
+                            // Only a side band the cut plane passes through: the soffit's
+                            // finish is under the beam and the top's over it, neither in
+                            // its cut.
+                            if matches!(band.side, crate::model::MemberSide::Bottom | crate::model::MemberSide::Top) {
+                                continue;
+                            }
+                            let Some(g) = m.run_geom(e) else { continue };
+                            let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+                            let way = (b - a).unit();
+                            let n = way.perp();
+                            let z = g.z_span();
+                            if !(z.0 <= range.cut && range.cut < z.1) {
+                                continue;
+                            }
+                            let xs: Vec<f64> = section.iter().map(|q| q.0).collect();
+                            let (lo, hi) =
+                                (xs.iter().fold(f64::INFINITY, |x, y| x.min(*y)), xs.iter().fold(f64::NEG_INFINITY, |x, y| x.max(*y)));
+                            let ring =
+                                vec![a + way * *from + n * lo, a + way * *to + n * lo, a + way * *to + n * hi, a + way * *from + n * hi];
+                            cut_layer(&mut d, m, &band.layer, &ring, way, room);
+                            match band.status {
+                                crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), &ring),
+                                crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), &ring),
+                                crate::model::LayerStatus::Existing => {}
+                            }
+                            d.part(Part::Pattern);
+                            d.line(&ring, Pen::PROJECTION, INK, true);
+                            d.part(Part::Cut);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         let layers = m.wall_layers_at(w, look.phase());
@@ -10140,6 +10203,9 @@ fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len)
     d.part(Part::Cut);
 }
 
+/// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
+/// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
+/// (which stays poché), lighter.
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
 /// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
 /// (which stays poché), lighter.

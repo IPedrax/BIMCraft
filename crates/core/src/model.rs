@@ -781,7 +781,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 81: a composition snapshot's layer may be marked new in its phase (`Layer::new`), as it may be marked
 /// demolished; a build that reads up to 80 refuses the field and the whole model with it. A file of 80 holds
 /// no such mark and needs no step: a layer new in its phase is read from the build-up before it.
-pub const FORMAT: u32 = 81;
+///
+/// 82: a beam's finish may stand on its top (`MemberSide::Top`), a beam having four sides as a column
+/// does; a build that reads up to 81 refuses the side and the whole model with it. A file of 81 holds no
+/// top finish and needs no step: a beam's top stands bare, as it did.
+pub const FORMAT: u32 = 82;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -2162,9 +2166,12 @@ impl FloorComposition {
 
 /// A named side of a structural column or a beam, in the element's own frame, as paint names a column's faces:
 /// a column's `right` faces along its angle and its `back` square to it counter-clockwise (`front` and `left`
-/// opposite); a beam's `left` is to the left of its start-to-end direction, its `right` opposite, and its
-/// `bottom` is its soffit. A beam's top takes no finish: it stands against the floor over it. The name is the
-/// identity: mirroring or redrawing a beam the other way does not move a finish to the other physical side.
+/// opposite); a beam's `left` is to the left of its start-to-end direction, its `right` opposite, its
+/// `bottom` its soffit and its `top` the face over it. A beam has four sides as a column does, and which of
+/// them is offered a finish is the held-face rule's to say, not the side list's: a top against the floor
+/// over it is offered none, a top standing free is, and a soffit held on a wall is offered none either. The
+/// name is the identity: mirroring or redrawing a beam the other way does not move a finish to the other
+/// physical side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemberSide {
@@ -2173,13 +2180,14 @@ pub enum MemberSide {
     Front,
     Back,
     Bottom,
+    Top,
 }
 
 impl MemberSide {
     /// A structural column's sides, in the order an editor lists them.
     pub const COLUMN: [MemberSide; 4] = [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back];
-    /// A beam's sides: its two faces and its soffit, never its top.
-    pub const BEAM: [MemberSide; 3] = [MemberSide::Left, MemberSide::Right, MemberSide::Bottom];
+    /// A beam's sides, in the order an editor lists them: its two faces, its soffit and its top.
+    pub const BEAM: [MemberSide; 4] = [MemberSide::Left, MemberSide::Right, MemberSide::Bottom, MemberSide::Top];
 
     /// Its name, as a project file and a command write it.
     pub fn word(self) -> &'static str {
@@ -2189,12 +2197,13 @@ impl MemberSide {
             MemberSide::Front => "front",
             MemberSide::Back => "back",
             MemberSide::Bottom => "bottom",
+            MemberSide::Top => "top",
         }
     }
 
     /// The side `word` names, if it names one.
     pub fn parse(word: &str) -> Option<MemberSide> {
-        [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back, MemberSide::Bottom]
+        [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back, MemberSide::Bottom, MemberSide::Top]
             .into_iter()
             .find(|side| side.word() == word)
     }
@@ -2246,18 +2255,24 @@ impl MemberComposition {
     }
 
     /// `side`'s layers as they stand in `phase`: the snapshot in force there, a demolished layer standing
-    /// in its own phase and gone from later ones. Empty where no snapshot applies or the side is bare.
-    pub fn layers_at<'a>(compositions: &'a [MemberComposition], phases: &[String], phase: &str, side: MemberSide) -> Cow<'a, [Layer]> {
+    /// in its own phase and gone from later ones, and a layer marked new in its snapshot's phase standing
+    /// as existing work, mark off, in later ones. Empty where no snapshot applies or the side is bare.
+    pub fn layers_at<'a>(
+        compositions: &'a [MemberComposition],
+        phases: &[String],
+        phase: &str,
+        side: MemberSide,
+    ) -> std::borrow::Cow<'a, [Layer]> {
         let Some(snapshot) = Self::snapshot_at(compositions, phases, phase) else {
-            return Cow::Borrowed(&[]);
+            return std::borrow::Cow::Borrowed(&[]);
         };
         let Some(layers) = snapshot.sides.iter().find(|s| s.side == side).map(|s| &s.layers[..]) else {
-            return Cow::Borrowed(&[]);
+            return std::borrow::Cow::Borrowed(&[]);
         };
-        if snapshot.phase == phase || !layers.iter().any(|l| l.demolished) {
-            Cow::Borrowed(layers)
+        if snapshot.phase == phase || !layers.iter().any(|l| l.demolished || l.new) {
+            std::borrow::Cow::Borrowed(layers)
         } else {
-            Cow::Owned(layers.iter().filter(|l| !l.demolished).cloned().collect())
+            std::borrow::Cow::Owned(layers.iter().filter(|l| !l.demolished).map(|l| Layer { new: false, ..l.clone() }).collect())
         }
     }
 
