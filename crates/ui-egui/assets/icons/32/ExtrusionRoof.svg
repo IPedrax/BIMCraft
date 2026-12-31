@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>ExtrusionRoof</title>
-<g transform="translate(0.24 2.67) scale(1.3131)">
-<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="M8 7.2 13.4 13.3l8-4L16 3.2Z" fill="#2D70CB" stroke="#1F2021" stroke-width="0.8"/>
-<path d="M13.4 13.3l8-4v2.8l-8 4Z" fill="#62A5F5" stroke="#1F2021" stroke-width="0.8"/>
-<path d="M8 7.2 13.4 13.3v2.8L8 9.9 3.84 14.59V11.89Z" fill="#62A5F5" stroke="#1F2021" stroke-width="0.8"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M18.41 29.06 L45.59 15.47 L30.68 24.41 L3.50 38.01Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M33.32 48.53 L60.50 34.94 L45.59 11.09 L18.41 24.68Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M33.32 52.91 L60.50 39.32 L60.50 34.94 L33.32 48.53Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M33.32 52.91 L33.32 48.53 L18.41 24.68 L3.50 33.62 L3.50 38.01 L18.41 29.06Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

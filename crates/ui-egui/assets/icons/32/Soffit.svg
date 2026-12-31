@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Soffit</title>
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-<path d="M9.00 23.50 L43.00 40.50 L43.00 55.50 L9.00 38.50Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M9.00 23.50 L3.00 26.50 L3.00 41.50 L9.00 38.50Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M27.00 14.50 L61.00 31.50 L43.00 40.50 L9.00 23.50Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M24.00 19.00 L52.00 33.00Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
-<path d="M18.00 22.00 L46.00 36.00Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
-<path d="M27.00 14.50 L61.00 31.50 L61.00 25.50 L27.00 8.50Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M27.00 14.50 L27.00 8.50 L3.00 8.50 L3.00 26.50Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M9.96 29.74 L42.76 46.15 L42.76 60.50 L9.96 44.10Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M9.96 29.74 L4.83 32.31 L4.83 46.66 L9.96 44.10Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M26.36 21.54 L59.17 37.95 L42.76 46.15 L9.96 29.74Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M24.00 25.80 L50.66 39.12Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
+<path d="M18.57 28.51 L45.22 41.84Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
+<path d="M26.36 21.54 L59.17 37.95 L59.17 32.82 L26.36 16.42Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M26.36 21.54 L26.36 16.42 L4.83 3.50 L4.83 32.31Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

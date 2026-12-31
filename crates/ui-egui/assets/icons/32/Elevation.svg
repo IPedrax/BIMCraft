@@ -1,10 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Elevation</title>
-<g transform="translate(-0.51 -1.93) scale(1.3757)">
-<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="12" cy="14.4" r="6.1" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.763"/>
-<path d="M6.1 10.15 12 5.55l5.9 4.6Z" fill="#3A88EE" stroke="#1F2021" stroke-width="0.763"/>
-<path d="M7 14.4h10" fill="none" stroke="#1F2021" stroke-width="0.8"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M3.50 38.55 L32.00 10.05 L60.50 38.55Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.6"/>
+<circle cx="32.00" cy="38.55" r="15.41" fill="#8DA3C3" stroke="#1F2021" stroke-width="1.6"/>
+<path d="M16.59 38.55 L47.41 38.55" stroke="#1F2021" stroke-width="1.8"/>
 </g>
 </svg>
