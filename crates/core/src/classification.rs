@@ -1483,6 +1483,7 @@ fn host_of(m: &Model, e: &Element) -> Option<String> {
         Element::Door(o) | Element::Window(o) => Some(o.host),
         Element::Rebar(r) => r.host,
         Element::Railing(r) => r.host,
+        Element::Part(p) => Some(p.host),
         _ => None,
     }?;
     let h = m.elements.get(g)?;

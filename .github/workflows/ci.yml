@@ -48,7 +48,7 @@ jobs:
   #
   # - Linux: the oldest Ubuntu runner, as the release workflow's Linux job. No debug info, as the others (ci/fast-build.toml). It leaves
   #   out the four tests that run longest (`SLOW_TESTS`), which `sweeps` and `oracles` run beside it. Before that a run took 120 to 163
-  #   minutes. The rest of the job takes about 55 minutes, so 150 is for a runner 1.5 times slower in every step.
+  #   minutes. It has 180: on 2026-12-30 it took 128 to 134.
   # - Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13). Their timings are kept (below), so a slow run shows
   #   what is left to cut. `core` also leaves out the four tests (they check the model's logic, not the platform); `rest` builds the
   #   core optimised to link the desktop against it, and runs everything else. The halves have a cache each, because `-p bimcraft-core`
@@ -56,8 +56,8 @@ jobs:
   #   restoring the other's cache rebuilt 68 of them on macOS. `rest` keeps the key of the one job that came before (`fast`).
   # - 120 minutes for Windows and macOS: a half takes 55 to 65 minutes on a cold cache. (150 and 180 were for one job doing both,
   #   which a green run took 85 and 120 minutes at the worst.)
-  #   Windows (core) has 150: compiling the core's tests alone took it 47 to 55 minutes, and on 2026-12-27 and 2026-12-28 slow
-  #   runners cut it off at 120 with no test failed (the runs that passed took 95 and 104).
+  #   Windows (core) has 210: on 2026-12-30 the same commit's code took it 88 and 139 minutes, and on a third runner 150 cut it off
+  #   with no test failed. Compiling the core's tests took 40 to 63 of them, and running them 43 to more than 86.
   plan:
     name: Plan
     runs-on: ubuntu-22.04
@@ -70,8 +70,8 @@ jobs:
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           matrix='[
-            {"name": "Linux", "runner": "ubuntu-22.04", "timeout": 150, "scope": "--workspace", "skip": true, "cache": "fast", "test_flags": "--config ci/fast-build.toml"},
-            {"name": "Windows (core)", "runner": "windows-latest", "timeout": 150, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
+            {"name": "Linux", "runner": "ubuntu-22.04", "timeout": 180, "scope": "--workspace", "skip": true, "cache": "fast", "test_flags": "--config ci/fast-build.toml"},
+            {"name": "Windows (core)", "runner": "windows-latest", "timeout": 210, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
             {"name": "Windows (the rest)", "runner": "windows-latest", "timeout": 120, "part": "rest", "scope": "--workspace --exclude bimcraft-core", "skip": false, "cache": "fast", "test_flags": "--config ci/fast-build.toml --timings"},
             {"name": "macOS (core)", "runner": "macos-15", "timeout": 120, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
             {"name": "macOS (the rest)", "runner": "macos-15", "timeout": 120, "part": "rest", "scope": "--workspace --exclude bimcraft-core", "skip": false, "cache": "fast", "test_flags": "--config ci/fast-build.toml --timings"}

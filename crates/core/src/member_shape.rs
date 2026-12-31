@@ -504,6 +504,26 @@ impl Model {
         grown.flat_map(|l| l.rings.into_iter().flatten()).collect()
     }
 
+    /// How low `e`'s solids reach straight over or under `at`, mm over the project's zero: the underside of a beam that bows,
+    /// arches or climbs. None where they don't stand.
+    pub fn member_underside(&self, e: &Element, at: P2) -> Option<f64> {
+        let mut low: Option<f64> = None;
+        for [a, b, c] in self.member_solids(e).iter().flat_map(|l| l.triangles().0) {
+            let (p, u, v) = (P2(a[0], a[1]), P2(b[0] - a[0], b[1] - a[1]), P2(c[0] - a[0], c[1] - a[1]));
+            let whole = u.cross(v);
+            // One that stands upright is met at its edges, which its neighbours have too.
+            if whole.abs() <= 1e-9 {
+                continue;
+            }
+            let (s, t) = ((at - p).cross(v) / whole, u.cross(at - p) / whole);
+            if s >= -1e-9 && t >= -1e-9 && s + t <= 1.0 + 1e-9 {
+                let z = a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]);
+                low = Some(low.map_or(z, |l| l.min(z)));
+            }
+        }
+        low
+    }
+
     /// The middle of run `r`'s line, in plan: on its arc.
     pub fn run_middle(&self, r: &Run) -> P2 {
         let flat = |q: P2| [q.0, q.1, 0.0];

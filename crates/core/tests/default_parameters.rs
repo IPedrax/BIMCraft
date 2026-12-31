@@ -35,7 +35,7 @@ mod tests {
         let m = &Session::new().model;
         let typed = ["Type Mark", "Type Comments", "Description"];
         let bought = ["Manufacturer", "Model", "URL"];
-        for cat in ["wall", "floor", "door", "window", "component", "pipe", "railing", "curb", "soffit", "irrigationpipe"] {
+        for cat in ["wall", "floor", "door", "window", "component", "pipe", "railing", "curb", "soffit", "truss", "irrigationpipe"] {
             assert!(typed.iter().chain(&bought).all(|n| has(m, cat, n)), "{cat}");
         }
         // What is poured or dug on site has no maker.
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn a_soffits_and_a_downspouts_type_take_a_value() {
-        for cat in ["soffit", "downspout", "irrigationpipe"] {
+        for cat in ["soffit", "downspout", "truss", "irrigationpipe"] {
             let mut s = Session::new();
             let name = s.model.type_names(cat).first().map(ToString::to_string).unwrap_or_else(|| panic!("no {cat} types"));
             let r = run(&mut s, "type_parameter", json!({"category": cat, "type": name, "values": {"Type Mark": "T1"}}));

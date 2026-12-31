@@ -262,7 +262,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame, section: bool) {
 }
 
 /// The elements a copy of `ids` takes: those, with what is hosted in them (a wall's doors and windows, a stair's railings,
-/// what's on a floor's face), as Revit copies a host with what it hosts; and what can't be copied, and why.
+/// what's on a floor's face, an element's parts), as Revit copies a host with what it hosts; and what can't be copied, and why.
 fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     let mut take = BTreeSet::new();
     let mut left_out = Vec::new();
@@ -304,8 +304,22 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
             take.insert(id);
         }
     }
+    // A framing system brings its members, as Copy does.
+    let systems: Vec<Id> = take.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))).collect();
+    take.extend(crate::framing::beams::with_members(m, &systems));
     // A dormer's roof and walls bring the cut under them, as they do copied in place.
     take.extend(crate::dormer_cut::copied_with(m, take.iter().copied().collect()).unwrap_or_default());
+    // A part has no place of its own: it goes with what it is a part of, found once everything hosted is.
+    let hosts: BTreeSet<Guid> = take.iter().map(|id| m.guid(*id)).collect();
+    take.retain(|id| match m.elements.get(*id) {
+        Some(Element::Part(p)) if !hosts.contains(&p.host) => {
+            left_out.push(format!("part {id}: copy element {}, which it is a part of", m.shown(p.host)));
+            false
+        }
+        _ => true,
+    });
+    let parts: Vec<Id> = take.iter().flat_map(|id| m.parts_of(*id)).collect();
+    take.extend(parts);
     if take.is_empty() {
         return Err(match left_out.first() {
             Some(why) => format!("nothing to copy: {why}"),
@@ -862,6 +876,10 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     *at = at.filter(|g| copied(g) || here(g));
                 }
             }
+            Element::Truss(t) if t.attach_top.is_some_and(|g| !copied(&g) && !here(&g)) => {
+                // Off its roof it stands as it stood under it.
+                t.attach_top = None;
+            }
             Element::Downspout(d) => {
                 if !copied(&d.roof) && !here(&d.roof) && to.elements.id(d.roof).is_none() {
                     need = Some("it goes with the gutter it drains; copy its roof too");
@@ -900,6 +918,9 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 {
                     need = Some("its host wasn't copied");
                 }
+                if c.hangs.is_some_and(|h| !copied(&h.host) && !here(&h.host)) {
+                    need = Some("what it hangs wasn't copied");
+                }
             }
             Element::View3D(v) => {
                 if let Some(wp) = &mut v.work_plane {
@@ -913,6 +934,17 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 {
                     (l.host, l.edges) = (None, Vec::new());
                 }
+            }
+            // A framing system has the members copied with it; a member without its system or its host stands by itself.
+            Element::FramingSystem(sys) => {
+                sys.members.retain(&copied);
+                if sys.host.is_some_and(|h| !copied(&h) && !here(&h)) {
+                    need = Some("it goes with what it frames; copy that too");
+                }
+            }
+            Element::FramingMember(mb) => {
+                mb.system = mb.system.filter(copied);
+                mb.host = mb.host.filter(|h| copied(h) || here(h));
             }
             Element::Railing(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with its stair or ramp; copy that too")
@@ -958,6 +990,20 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             continue;
         }
         kept.push((id, e));
+    }
+    // A component pasted without its wall can be left out above. A part must not bring it back
+    // through Insert from File's reference traversal, at its old position.
+    if kept.iter().any(|(_, e)| matches!(e, Element::Part(_))) {
+        let placed: BTreeSet<Guid> = kept.iter().map(|(id, _)| from.guid(*id)).collect();
+        kept.retain(|(id, e)| {
+            if let Element::Part(p) = e
+                && !placed.contains(&p.host)
+            {
+                leave(*id, e, "its host wasn't pasted".into());
+                return false;
+            }
+            true
+        });
     }
     if kept.is_empty() {
         return Ok(Pasted { ids: Vec::new(), left_out });

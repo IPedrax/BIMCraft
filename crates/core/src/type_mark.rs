@@ -277,7 +277,7 @@ pub static ALL: [&Given; 20] = [
 ];
 
 /// The categories whose types have a mark.
-pub const CATEGORIES: [&str; 25] = [
+pub const CATEGORIES: [&str; 26] = [
     "wall",
     "floor",
     "ceiling",
@@ -302,12 +302,13 @@ pub const CATEGORIES: [&str; 25] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
 ];
 
 /// The categories whose types hold what is said of them. A toposolid's type is no entry of the library, so nothing can be
 /// given to it yet; a hardscape's is a floor's.
-const TYPED: [&str; 24] = [
+const TYPED: [&str; 25] = [
     "wall",
     "floor",
     "ceiling",
@@ -331,11 +332,12 @@ const TYPED: [&str; 24] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
 ];
 
 /// Those of them that may be of one maker's: not what is poured on site.
-const BOUGHT: [&str; 22] = [
+const BOUGHT: [&str; 23] = [
     "wall",
     "floor",
     "ceiling",
@@ -357,6 +359,7 @@ const BOUGHT: [&str; 22] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
 ];
 
@@ -399,7 +402,7 @@ const MARKED: [&str; 26] = [
 ];
 
 /// The categories whose elements have Comments: every built one, and rooms.
-const COMMENTED: [&str; 31] = [
+const COMMENTED: [&str; 32] = [
     "wall",
     "floor",
     "hardscape",
@@ -430,6 +433,7 @@ const COMMENTED: [&str; 31] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
 ];
 

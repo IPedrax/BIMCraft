@@ -409,6 +409,67 @@ fn a_project_starts_with_dimension_types_and_a_dimension_takes_its_kind_s() {
 }
 
 #[test]
+fn a_lower_dimension_label_keeps_the_types_gap_on_both_axes() {
+    use crate::render::{Part, Prim, View};
+
+    for (orient, end, at, normal) in
+        [("horizontal", [400, 0], [200, -100], P2(0.0, 1.0)), ("vertical", [0, 400], [100, 200], P2(-1.0, 0.0))]
+    {
+        let mut s = Session::new();
+        let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge", "scale": 10})));
+        let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": end})));
+        run(
+            &mut s,
+            "dimension_type",
+            json!({"name": "Edge size", "like": crate::dims::DIAGONAL, "font": crate::text::SANS, "text_size": 2.5,
+                "text_offset": 0.8, "background": "transparent", "units": "mm", "decimals": 0}),
+        );
+        let id = id_of(&run(
+            &mut s,
+            "dimension",
+            json!({"view": view, "kind": "linear", "orient": orient, "at": at, "type": "Edge size",
+                "refs": [{"id": line, "point": "start"}, {"id": line, "point": "end"}]}),
+        ));
+        run(&mut s, "dimension_text", json!({"id": id, "below": "TEST"}));
+        // Measure the outlines actually drawn, in paper millimetres perpendicular to the dimension line.
+        let clearance = |s: &Session| {
+            let origin = P2(f64::from(at[0]), f64::from(at[1]));
+            let frame = View { scale: 1.0, cx: origin.0, cy: origin.1, width: 800, height: 800, angle: 0.0 };
+            let d = crate::render::drafting(&s.model, view, frame);
+            let mut gaps = [f64::INFINITY; 2];
+            for (i, prim) in d.prims.iter().enumerate() {
+                if d.owners[i] != Some(id) || d.parts[i] != Part::Text {
+                    continue;
+                }
+                let distance = |&p| (frame.mm(p) - origin).dot(normal) / 10.0;
+                let mut bounds = (f64::INFINITY, f64::NEG_INFINITY);
+                let mut record = |x: f64| bounds = (bounds.0.min(x), bounds.1.max(x));
+                match prim {
+                    Prim::Fill { rings, .. } => rings.iter().flatten().map(distance).for_each(&mut record),
+                    Prim::Line { pts, .. } => pts.iter().map(distance).for_each(&mut record),
+                    _ => continue,
+                }
+                let (low, high) = bounds;
+                assert!(low > 0.0 || high < 0.0, "{orient}: glyph crosses the dimension line at {bounds:?}");
+                if low > 0.0 {
+                    gaps[0] = gaps[0].min(low);
+                } else {
+                    gaps[1] = gaps[1].min(-high);
+                }
+            }
+            assert!(gaps.iter().all(|g| g.is_finite() && *g > 0.0), "{orient}: {gaps:?}");
+            gaps
+        };
+        let before = clearance(&s);
+        run(&mut s, "dimension_type", json!({"name": "Edge size", "text_offset": 1.2}));
+        let after = clearance(&s);
+        for i in 0..2 {
+            assert!((after[i] - before[i] - 0.4).abs() < 1e-3, "{orient}: {before:?} to {after:?}");
+        }
+    }
+}
+
+#[test]
 fn a_dimension_s_own_text_goes_round_its_value_or_replaces_it() {
     let mut s = Session::new();
     let w = house(&mut s);
@@ -440,6 +501,62 @@ fn a_dimension_s_own_text_goes_round_its_value_or_replaces_it() {
     assert_eq!(crate::commands::element_json(&s.model, d)["labels"], json!(["0", "4000", "8000"]));
     run(&mut s, "dimension_type", json!({"name": "Ordinate", "string": "baseline"}));
     assert_eq!(crate::commands::element_json(&s.model, d)["labels"], json!(["4000", "8000"]));
+}
+
+#[test]
+fn diagonal_ticks_agree_across_a_chain_and_adjacent_dimensions_but_arrows_still_face_out() {
+    use crate::pen::Pen;
+    use crate::render::{Prim, View, draw};
+
+    for (orient, along) in [("horizontal", P2(1.0, 0.0)), ("vertical", P2(0.0, 1.0))] {
+        let mut s = Session::new();
+        let refs = [0.0, 3000.0, 6000.0].map(|x| {
+            let start = along * x;
+            let id = id_of(&run(&mut s, "detail_line", json!({"start": start, "end": start + along.perp() * 500.0})));
+            json!({"id": id, "point": "start"})
+        });
+        run(&mut s, "dimension_type", json!({"name": "Ticks", "tick": "diagonal", "tick_pen": 11}));
+        // The two single dimensions share a witness line. One was picked in reverse order.
+        for (points, offset) in [(json!(refs), 1500), (json!([refs[0], refs[1]]), 1000), (json!([refs[2], refs[1]]), 1000)] {
+            run(
+                &mut s,
+                "dimension",
+                json!({"kind": "linear", "orient": orient, "refs": points,
+                "at": along.perp() * f64::from(offset), "type": "Ticks"}),
+            );
+        }
+        let view = View { angle: 0.0, scale: 0.1, cx: 2500.0, cy: 2500.0, width: 1000, height: 1000 };
+        let ticks = |s: &Session| {
+            let d = draw(&s.model, 100000, view);
+            d.prims
+                .iter()
+                .zip(&d.pens)
+                .filter_map(|(p, pen)| match p {
+                    Prim::Line { pts, .. } if *pen == Some(Pen(11)) => Some(pts.iter().map(|p| view.mm(*p)).collect::<Vec<_>>()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let slashes = ticks(&s);
+        assert_eq!(slashes.len(), 3 + 2 + 2);
+        for tick in slashes {
+            let [a, b] = tick[..] else { panic!("expected a slash, got {tick:?}") };
+            let v = (b - a).unit();
+            assert!(v.dot(along) * v.dot(along.perp()) > 0.49, "{orient}: {tick:?}");
+        }
+        run(&mut s, "dimension_type", json!({"name": "Ticks", "tick": "open_arrow"}));
+        let arrows = ticks(&s);
+        assert_eq!(arrows.len(), 4 + 2 + 2);
+        let mut directions = Vec::new();
+        for arrow in arrows {
+            let [a, tip, b] = arrow[..] else { panic!("expected an arrow, got {arrow:?}") };
+            let station = (tip.dot(along) / 3000.0).round() as i32;
+            let direction = (tip - (a + b) * 0.5).dot(along);
+            directions.push((station, direction > 0.0));
+        }
+        directions.sort_unstable();
+        assert_eq!(directions, [(0, false), (0, false), (1, false), (1, false), (1, true), (1, true), (2, true), (2, true)]);
+    }
 }
 
 #[test]

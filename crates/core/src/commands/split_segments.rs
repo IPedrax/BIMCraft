@@ -42,6 +42,7 @@ fn apart(s: &mut Session, id: Id) -> Result<Vec<Id>, String> {
     }
     let host = m.guid(id);
     let bars: Vec<(Id, usize)> = bars_of(m, host, &parts);
+    let system = crate::framing::beams::system_of(m, id);
     let mut made = Vec::new();
     for (k, part) in parts.iter().enumerate() {
         let own = own_type(s, part)?;
@@ -70,6 +71,14 @@ fn apart(s: &mut Session, id: Id) -> Result<Vec<Id>, String> {
         } else {
             made.push(m.insert(e));
         }
+    }
+    // A beam a framing system laid: its pieces are the system's, in its place, as those an opening cuts it into are.
+    if let Some(system) = system
+        && let pieces = made.iter().map(|id| s.model.guid(*id)).collect::<Vec<_>>()
+        && let Some(Element::FramingSystem(sys)) = s.model_mut().elements.get_mut(system)
+        && let Some(at) = sys.members.iter().position(|g| *g == host)
+    {
+        sys.members.splice(at..=at, pieces);
     }
     // Each bar goes with the segment it is in.
     for (bar, k) in bars {

@@ -23,6 +23,7 @@ use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder,
 
 use crate::component_geometry::{PlanShapes, index as component_index};
 use crate::family::views::DisplayedForms;
+use crate::fills::Placed;
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::level_heads::End;
@@ -47,6 +48,7 @@ mod crop;
 mod dimensions;
 mod family_elevation;
 pub(crate) use family_elevation::{ElevationCapture, family_elevation};
+mod hidden;
 mod joins;
 pub mod lit;
 pub(crate) mod pick;
@@ -69,7 +71,7 @@ mod regions;
 mod section_again;
 mod spots;
 mod surfaces;
-pub(crate) use surfaces::surface_pattern;
+pub(crate) use surfaces::{material_of, surface_pattern};
 mod under_roofs;
 
 pub use again::PlanKept;
@@ -996,6 +998,22 @@ impl Drawing {
         caps.resize(self.prims.len(), crate::lines::LineCap::Round);
         caps
     }
+    /// The primitives from `from` on, and what each is of, taken off.
+    fn cut_back(&mut self, from: usize) {
+        self.prims.truncate(from);
+        self.owners.truncate(from);
+        self.parts.truncate(from);
+        self.pens.truncate(from);
+        self.subs.truncate(from);
+        self.caps.truncate(from);
+    }
+    /// Whether the box of a primitive from `from` on meets `near`, a box in plan, mm.
+    fn meets(&self, from: usize, near: [f64; 4]) -> bool {
+        self.prims.iter().skip(from).map(pick::bounds).filter(|b| b[0] <= b[2]).any(|[x0, y0, x1, y1]| {
+            let b = geom::ring_box(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|p| self.view.mm(p)), 0.0);
+            b[0] <= near[2] && near[0] <= b[2] && b[1] <= near[3] && near[1] <= b[3]
+        })
+    }
     fn push_pen(&mut self, p: Prim, pen: Option<Pen>) {
         self.subs.resize(self.prims.len(), None);
         self.subs.push(self.sub);
@@ -1806,8 +1824,10 @@ fn system_outline(m: &Model, sys: &crate::model::FramingSystem, index: Option<&w
     }
     let mut pts = Vec::new();
     for g in &sys.members {
-        if let Some(Element::FramingMember(mb)) = m.elements.get(*g) {
-            pts.extend(mb.corners().iter().map(|p| P2(p[0], p[1])));
+        match m.elements.get(*g) {
+            Some(Element::FramingMember(mb)) => pts.extend(mb.corners().iter().map(|p| P2(p[0], p[1]))),
+            Some(Element::Beam(r)) => pts.extend([r.start, r.end]),
+            _ => {}
         }
     }
     if pts.len() >= 3 {
@@ -1841,6 +1861,7 @@ fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>, look: &L
     let (bottom, top) = g.z_span();
     if matches!(e, Element::Beam(_)) && finished && m.member_clad(e, phase) {
         let bottom = bottom - m.member_side_thickness(e, phase, crate::model::MemberSide::Bottom);
+        let top = top + m.member_side_thickness(e, phase, crate::model::MemberSide::Top);
         return Some((m.beam_finished_footprint(e, phase), bottom, top));
     }
     let part = e.run().is_some_and(|r| r.segment.is_some());
@@ -1946,7 +1967,7 @@ fn plan_elements<'a>(
 ) -> Vec<(Id, &'a Element)> {
     if up {
         let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
-        return near_only(m, all.map(|(id, e)| (*id, e)).collect(), near);
+        return near_only(m, key, all.map(|(id, e)| (*id, e)).collect(), near);
     }
     let found = plan_candidates(m, key, level, r, components, near);
     // Where its tags stand is asked of each below and again as it draws: found here, with one look at the rooms.
@@ -1954,11 +1975,11 @@ fn plan_elements<'a>(
         Some(Element::Tag(t)) => Some(t),
         _ => None,
     }));
-    let candidates = near_only(m, found.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect(), near);
+    let candidates = near_only(m, key, found.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect(), near);
     let shown = plan_filter(m, key, level, r, components, candidates.into_iter());
     #[cfg(test)]
     if !WITHOUT_PLAN_TWIN.with(std::cell::Cell::get) {
-        let all = near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near);
+        let all = near_only(m, key, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near);
         let every = plan_filter(m, key, level, r, components, all.into_iter());
         assert!(
             every.iter().map(|(id, _)| id).eq(shown.iter().map(|(id, _)| id)),
@@ -2075,6 +2096,61 @@ fn curb_shows(m: &Model, e: &Element, x: &crate::model::Run, level: Guid, r: &Pl
             .is_none_or(|(bottom, top)| r.zone(bottom, top).is_some_and(|z| z != Zone::Above))
 }
 
+/// How low and how high truss `id` reaches; none where it can't be worked out.
+fn truss_heights(m: &Model, id: Id) -> Option<(f64, f64)> {
+    crate::truss::worked(m, id)?.as_ref().as_ref().ok().map(crate::truss::Shape::heights)
+}
+
+/// Whether a plan of `level`, range `r`, shows truss `id`: its own level's at any height, as a framing plan has it; another's
+/// where it bears under the top of its range. One that sits right on that, only its tails reaching below, is the plan's over it.
+fn truss_shows(m: &Model, id: Id, t: &crate::truss::Truss, level: Guid, r: &PlanRange) -> bool {
+    t.level == level || crate::truss::bearing(m, t) < r.top - TOL && truss_heights(m, id).is_some_and(|(_, top)| top > r.depth - TOL)
+}
+
+/// Truss `id` in a plan of range `range`. One that can't be worked out is its line alone, so it is still there to pick.
+fn truss(d: &mut Drawing, m: &Model, id: Id, t: &crate::truss::Truss, range: &PlanRange, covers: impl Fn(Id) -> bool) {
+    d.drawing(Some(id));
+    d.owner = Some(id);
+    let worked = crate::truss::worked(m, id);
+    let (Some(ty), Some(Ok(shape))) = (m.types.truss.get(&t.type_name), worked.as_deref()) else {
+        d.dashed(&[t.start, t.end], BY_CATEGORY, INK, false);
+        return;
+    };
+    let hidden = shape.heights().0 > range.cut || t.attach_top.and_then(|g| m.elements.id(g)).is_some_and(covers);
+    let line = |d: &mut Drawing, pts: &[P2], closed: bool| {
+        if hidden { d.dashed(pts, BY_CATEGORY, INK, closed) } else { d.line(pts, BY_CATEGORY, INK, closed) }
+    };
+    if d.detail == Detail::Fine {
+        for ring in crate::truss::plan(ty, t, shape) {
+            line(d, &ring, true);
+        }
+        return;
+    }
+    let sticks = crate::truss::sticks(ty, t, shape);
+    for stick in &sticks {
+        line(d, stick, false);
+    }
+    truss_ticks(d, t, BY_CATEGORY);
+}
+
+/// A tick across `t` at each bearing: the drawing's own, as big whatever its scale.
+fn truss_ticks(d: &mut Drawing, t: &crate::truss::Truss, pen: Pen) {
+    let n = d.view.px(t.at(0.0, 1.0));
+    let o = d.view.px(t.start);
+    let across = P2(f64::from(n.0 - o.0), f64::from(n.1 - o.1)).unit();
+    if !across.is_finite() {
+        return;
+    }
+    let arm = P2(across.0 * 4.0, across.1 * 4.0);
+    for end in [t.start, t.end] {
+        let (x, y) = d.view.px(end);
+        let from = d.prims.len();
+        let (dx, dy) = (arm.0 as f32, arm.1 as f32);
+        d.stroke(vec![(x - dx, y - dy), (x + dx, y + dy)], pen, INK, None, false);
+        d.grow(from, (x, y));
+    }
+}
+
 /// Of `candidates`, those that may show in plan `key` of `level`, range `r`.
 fn plan_filter<'a>(
     m: &'a Model,
@@ -2102,8 +2178,8 @@ fn plan_filter<'a>(
             Element::Hedge(h) => h.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
-            // A 3D view's own dimension shows in no plan.
-            Element::Dimension3D(_) => false,
+            // A 3D view's own dimension shows in no plan, and a part in no view.
+            Element::Dimension3D(_) | Element::Part(_) => false,
             Element::Text(_)
             | Element::Annotation(_)
             | Element::Table(_)
@@ -2118,6 +2194,7 @@ fn plan_filter<'a>(
             | Element::RepeatingDetail(_) => m.annotation_in(e, key, false),
             // A model group draws nothing of its own: its members are drawn as themselves.
             Element::ModelGroup(_) => false,
+            Element::Truss(t) => truss_shows(m, *id, t, level, r),
             Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
             _ if e.column().is_some() => {
                 let (bottom, top) = m.column_span(e);
@@ -3110,7 +3187,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 None => extent.extend(crate::runs::outline_in(m, *id, index)),
             },
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
-            Element::Text(n) if m.annotation_in(e, key, false) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
+            Element::Text(n) if m.annotation_in(e, key, false) => extent.extend(std::iter::once(n.at).chain(n.leader_points())),
             Element::Annotation(a) if m.annotation_in(e, key, false) => {
                 extent.push(a.at);
                 extent.extend(annotation_corners(m, a));
@@ -3130,7 +3207,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
 }
 
 /// An element that isn't in the model yet, drawn as a plan would draw it, its primitives owned
-/// by `id`: what a tool previews. Annotation, doors, windows, columns, components, stairs, ramps, railings, roofs and masses only.
+/// by `id`: what a tool previews. Annotation, doors, windows, columns, components, stairs, ramps, railings, roofs, masses and trusses only.
 pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
     let mut d = Drawing::new(view);
     d.owner = Some(id);
@@ -3211,6 +3288,17 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::ScopeBox(b) => scope_box(&mut d, b, None),
         Element::Roof(r) => roof(&mut d, m, id, r, false, (None, None), &[]),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
+        // As wide as it is, with a tick where it bears: what it will be is overhead, and is shown for where it goes.
+        Element::Truss(t) => {
+            if let (Some(ty), Ok(shape)) = (m.types.truss.get(&t.type_name), crate::truss::shape(m, t)) {
+                for ring in crate::truss::plan(ty, t, &shape) {
+                    d.line(&ring, Pen::MEDIUM, INK, true);
+                }
+            } else {
+                d.dashed(&[t.start, t.end], Pen::MEDIUM, INK, false);
+            }
+            truss_ticks(&mut d, t, Pen::HEAVY);
+        }
         _ => {}
     }
     let annotation = on.is_some() || matches!(e, Element::Section(_) | Element::Elevation(_));
@@ -4325,6 +4413,12 @@ pub fn paint_shows_in_section(m: &Model, name: &str) -> bool {
     m.materials.get(name).is_some_and(|x| surfaces::patterned(m, x))
 }
 
+/// Whether sections and elevations draw a surface's pattern, fill pattern `fill` of the project or else ready-made `pattern`: they draw
+/// lines, so not one that fills solid, nor concrete's dots or insulation's zigzag. True of no pattern, which leaves nothing out.
+pub fn pattern_shows_in_section(m: &Model, pattern: Pattern, fill: Option<&str>) -> bool {
+    (fill.is_none() && pattern == Pattern::None) || surfaces::of_lines(m, fill, pattern).is_some()
+}
+
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
 /// picture its cut, levels and grids ([`section`]) go over.
 pub fn section_image(m: &Model, scene: &Scene, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
@@ -4609,7 +4703,7 @@ pub fn section_picture_of_cancellable(
 }
 
 /// The most pixels a picture made in parts has: more than the whole of the largest custom paper, 6,096 px square.
-const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
+pub const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
 /// How far, px, a part of a picture is drawn past its own pixels, so the edges at a seam are drawn as in one picture.
 const SEAM: u32 = 8;
 
@@ -4652,6 +4746,33 @@ fn picture_parts(view: View) -> Option<Vec<PicturePart>> {
         }
     }
     Some(parts)
+}
+
+/// Render a live section at full pixel density. Each callback draws an untinted
+/// tile with a halo for hidden-line detection. Only complete frames are returned.
+pub fn tiled_section(pixels: View, mut draw: impl FnMut(View) -> Option<Image>) -> Option<Image> {
+    let parts = picture_parts(pixels)?;
+    if parts.len() == 1 {
+        return draw(pixels);
+    }
+    let mut whole = Image::blank(pixels.width, pixels.height);
+    let mut edges = vec![false; pixels.width as usize * pixels.height as usize];
+    for part in parts {
+        let tile = draw(part.view)?;
+        if (tile.width, tile.height) != (part.view.width, part.view.height) {
+            return None;
+        }
+        whole.put(&tile, part.from, part.at, part.size);
+        let src = tile.section_edges()?;
+        let n = part.size.0 as usize;
+        for row in 0..part.size.1 {
+            let a = ((part.from.1 + row) * tile.width + part.from.0) as usize;
+            let b = ((part.at.1 + row) * pixels.width + part.at.0) as usize;
+            edges[b..b + n].copy_from_slice(&src[a..a + n]);
+        }
+    }
+    whole.set_section_edges(edges);
+    Some(whole)
 }
 
 /// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
@@ -4763,7 +4884,7 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
     if regions::wanted(m, id) {
         over.regions.projected(&image, view, &projection.prims);
     }
-    let mut over = section_finish(m, id, over);
+    let mut over = section_finish(m, id, over, false);
     let caps = over.take_caps();
     for (((prim, owner), part), cap) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(caps) {
         keep(&mut projection, prim, owner, part, None, cap);
@@ -4785,10 +4906,10 @@ pub fn section_over(m: &Model, id: impl Key, view: View, picture: &Image) -> Dra
     section_in(m, &SectionWork::new_for_view(m, id), id, view, annotation(m, id, view), scale_of(m, id), Some(picture))
 }
 
-/// Section or elevation `id` as `section` draws it, its annotation `k` times the size it is laid out at: a sheet's, at
-/// paper size. Its pens are the line weights' at the scale `k` and `view` make, a viewport's.
+/// Section or elevation `id` as `section` draws it but for its name, its annotation `k` times the size it is laid out at: a
+/// sheet's, at paper size, whose viewport has a title of its own. Its pens are the line weights' at the scale `k` and `view` make, a viewport's.
 pub fn section_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
-    section_in(m, &SectionWork::new_for_view(m, id), id, view, k, f64::from(k) * sheet::DENSITY / view.scale, None)
+    section_drawn(m, &SectionWork::new_for_view(m, id), id, view, k, f64::from(k) * sheet::DENSITY / view.scale, None, false)
 }
 
 /// [`section_at`], over `picture` as [`section_over`] is.
@@ -4798,7 +4919,7 @@ pub fn section_at_over(m: &Model, id: impl Key, view: View, k: f32, picture: &Im
 
 /// [`section_at_over`], of `w`'s solids and points.
 pub(crate) fn section_at_over_in(m: &Model, w: &SectionWork, id: impl Key, view: View, k: f32, picture: &Image) -> Drawing {
-    section_in(m, w, id, view, k, f64::from(k) * sheet::DENSITY / view.scale, Some(picture))
+    section_drawn(m, w, id, view, k, f64::from(k) * sheet::DENSITY / view.scale, Some(picture), false)
 }
 
 /// The model cut and datums for one immutable snapshot and framing. Repainting
@@ -4953,13 +5074,28 @@ fn shown_interfaces<'a>(geometry: &'a walls::LayerGeometry, layers: &'a [Layer],
 }
 
 fn section_in(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64, picture: Option<&Image>) -> Drawing {
+    section_drawn(m, work, id, view, k, n, picture, true)
+}
+
+/// [`section_in`], its name lettered on it where it is `titled`.
+#[allow(clippy::too_many_arguments)]
+fn section_drawn(
+    m: &Model,
+    work: &SectionWork,
+    id: impl Key,
+    view: View,
+    k: f32,
+    n: f64,
+    picture: Option<&Image>,
+    titled: bool,
+) -> Drawing {
     let mut d = section_base(m, work, id, view, k, n);
     let Some(id) = m.elements.id(id) else { return d };
     if let Some(image) = picture {
         surfaces::draw(&mut d, m, id, image);
         d.picture(m, id, image);
     }
-    section_finish(m, id, d)
+    section_finish(m, id, d, titled)
 }
 
 fn section_base(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64) -> Drawing {
@@ -5308,6 +5444,7 @@ fn section_base_cancellable(
             continue;
         }
         let layers = m.wall_layers_at(w, look.phase());
+        let statuses = m.wall_layer_statuses_at(w, look.phase());
         if layers.is_empty() || !look.shows(wall) || d.detail == Detail::Coarse || bands.has(wall) {
             continue;
         }
@@ -5315,7 +5452,7 @@ fn section_base_cancellable(
         // A slanted wall's layers lean across the section with it.
         if w.slant != 0.0 && w.slant.is_finite() {
             let cut = cuts.get(&wall).map_or(&[][..], Vec::as_slice);
-            leaning_layers(&mut d, m, (wall, w), &layers, (v.start, u), cut, look.phase());
+            leaning_layers(&mut d, m, (wall, w), &layers, (v.start, u), cut, &look);
             continue;
         }
         let geometry = walls::layer_geometry_in_phase(m, wall, None, look.phase());
@@ -5371,8 +5508,10 @@ fn section_base_cancellable(
                     if part.len() >= 3 {
                         let room = (s1 - s0) * d.view.scale;
                         cut_layer(&mut d, m, layer, &part, P2(1.0, 0.0), room);
-                        if layer.demolished {
-                            demolished_band(&mut d, &look, &part);
+                        match statuses.get(k) {
+                            Some(crate::model::LayerStatus::Demolished) => demolished_band(&mut d, &look, &part),
+                            Some(crate::model::LayerStatus::New) => new_band(&mut d, &look, &part),
+                            _ => {}
                         }
                         joined.add(wall, &layer.material, &part);
                     }
@@ -5459,7 +5598,7 @@ fn section_base_cancellable(
             return None;
         }
         if bands.has(owner) {
-            bands.draw(&mut d, m, owner, &mut joined);
+            bands.draw(&mut d, m, owner, &mut joined, &look);
             continue;
         }
         // A framed floor's: its members in their material, and its other pieces' layers where they lie.
@@ -5735,18 +5874,20 @@ fn section_base_cancellable(
             }
         }
     }
-    // A layer demolished in this view's phase: the band it occupied, in the demolished
-    // override, as a demolished element's cut is. It stands where it lay, over or under the
-    // composition that replaced it.
-    if let Some(style) = look.demolished().map(|o| &o.cut).filter(|s| !s.is_empty()) {
-        let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
-        let pen = style.weight.unwrap_or(Pen::CUT);
+    // A layer demolished in this view's phase, and one new in it: the band each
+    // occupies, in its status override, as a demolished or a new element's cut is. The
+    // demolished one stands where it lay, over or under the composition that replaced
+    // it; the new one where it was laid.
+    for (over, new_work) in [(look.demolished(), false), (look.new_work(), true)] {
+        if over.map(|o| &o.cut).is_none_or(|style| style.is_empty()) {
+            continue;
+        }
         for (&owner, rings) in &cuts {
-            // A floor's demolished layer, measured down from its top; a ceiling's, up from its
-            // underside. Each as (layer, underside over the level, slope divisor).
-            let (gone, level): (Vec<(Layer, f64, f64)>, Guid) = match m.elements.get(owner) {
+            // A floor's layer, measured down from its top; a ceiling's, up from its
+            // underside. Each as (layer, underside over the level, thickness there).
+            let (bands, level): (Vec<(Layer, f64, f64)>, Guid) = match m.elements.get(owner) {
                 Some(Element::Floor(f)) => (
-                    m.floor_demolished_layers_at(f, look.phase())
+                    if new_work { m.floor_new_layers_at(f, look.phase()) } else { m.floor_demolished_layers_at(f, look.phase()) }
                         .into_iter()
                         .map(|(l, top)| {
                             let t = l.thickness.max(0.0) / f.slope.to_radians().cos();
@@ -5756,7 +5897,7 @@ fn section_base_cancellable(
                     f.level,
                 ),
                 Some(Element::Ceiling(c)) => (
-                    m.ceiling_demolished_layers_at(c, look.phase())
+                    if new_work { m.ceiling_new_layers_at(c, look.phase()) } else { m.ceiling_demolished_layers_at(c, look.phase()) }
                         .into_iter()
                         .map(|(l, bottom)| {
                             let t = l.thickness.max(0.0);
@@ -5767,7 +5908,7 @@ fn section_base_cancellable(
                 ),
                 _ => continue,
             };
-            if gone.is_empty() {
+            if bands.is_empty() {
                 continue;
             }
             d.owner = Some(owner);
@@ -5777,23 +5918,10 @@ fn section_base_cancellable(
                 if x1 - x0 <= 1e-6 {
                     continue;
                 }
-                for (_layer, bottom, thick) in &gone {
+                for (_layer, bottom, thick) in &bands {
                     let z0 = m.elevation(level) + bottom;
-                    let z1 = z0 + thick;
-                    let band = [P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)];
-                    // Washed in the override's colour, as in plan: the band's outline alone
-                    // coincides with the cut edges and reads as nothing.
-                    let wash = Rgb(
-                        ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
-                        ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
-                        ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
-                    );
-                    d.fill(&[band.to_vec()], wash);
-                    if style.dash.is_some() {
-                        d.dashed(&band, pen, color, true);
-                    } else {
-                        d.line(&band, pen, color, true);
-                    }
+                    let band = [P2(x0, z0), P2(x1, z0), P2(x1, z0 + thick), P2(x0, z0 + thick)];
+                    status_band(&mut d, over, &band);
                 }
             }
         }
@@ -6231,9 +6359,9 @@ pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Draw
     Some(d)
 }
 
-fn section_finish(m: &Model, id: Id, d: Drawing) -> Drawing {
+fn section_finish(m: &Model, id: Id, d: Drawing, titled: bool) -> Drawing {
     let view = d.view;
-    section_finish_cancellable(m, id, d, true, &|| false).unwrap_or_else(|| Drawing::new(view))
+    section_finish_cancellable(m, id, d, titled, &|| false).unwrap_or_else(|| Drawing::new(view))
 }
 
 fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Drawing> {
@@ -6514,6 +6642,10 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
 
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.
 const NEAR_SLACK: f64 = 3000.0;
+/// How far past its points a tag may draw, mm of the plan's paper: the span line a beam's tag family draws from its middle, a
+/// long label. On paper, so however large the scale no more tags are near a view than a sheet that size holds. Of the tags this far,
+/// those that draw nothing near the view are left out once drawn.
+const TAG_REACH: f64 = 200.0;
 
 /// The tags of room or area `id` in plan `key`, or its ceiling plan where `up`.
 fn tags_of(m: &Model, id: Id, (key, up): (Guid, bool)) -> Vec<(Id, &Tag)> {
@@ -6583,13 +6715,19 @@ fn grown_box(view: &View, times: f64) -> Option<[f64; 4]> {
     b.iter().all(|v| v.is_finite()).then_some(b)
 }
 
-/// Those of `elements` whose boxes in plan meet `near` ([`plan_box`]), and those of no box, in order; all of them, none.
-/// Each asked on its own, on every core.
-fn near_only<'a>(m: &Model, elements: Vec<(Id, &'a Element)>, near: Option<[f64; 4]>) -> Vec<(Id, &'a Element)> {
+/// Those of `elements` whose boxes in plan `key` meet `near` ([`plan_box`]), a tag's grown by [`TAG_REACH`], and those of no box, in
+/// order; all of them, none. Each asked on its own, on every core.
+fn near_only<'a>(m: &Model, key: Guid, elements: Vec<(Id, &'a Element)>, near: Option<[f64; 4]>) -> Vec<(Id, &'a Element)> {
     use rayon::prelude::*;
     let Some(b) = near else { return elements };
-    let meets = |x: [f64; 4]| x[0] <= b[2] && b[0] <= x[2] && x[1] <= b[3] && b[1] <= x[3];
-    elements.into_par_iter().filter(|(id, e)| matches!(e, Element::Component(_)) || plan_box(m, *id, e).is_none_or(meets)).collect()
+    let reach = TAG_REACH * scale_of(m, key);
+    let meets = |x: [f64; 4], by: f64| x[0] - by <= b[2] && b[0] <= x[2] + by && x[1] - by <= b[3] && b[1] <= x[3] + by;
+    let near = |id: Id, e: &Element| match e {
+        Element::Component(_) => true,
+        Element::Tag(_) => plan_box(m, id, e).is_none_or(|x| meets(x, reach)),
+        _ => plan_box(m, id, e).is_none_or(|x| meets(x, 0.0)),
+    };
+    elements.into_par_iter().filter(|(id, e)| near(*id, e)).collect()
 }
 
 /// The box an element takes in plan, `[x0, y0, x1, y1]`, before what [`NEAR_SLACK`] allows: a wall's location line and
@@ -6611,7 +6749,7 @@ pub(crate) fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         Element::Floor(f) => of_ring(&f.boundary),
         Element::Ceiling(c) => of_ring(&c.boundary),
         Element::Roof(r) => of_ring(&r.boundary),
-        // A tag stands at its host's anchor and its own offset from it; its lettering past that is the slack's.
+        // A tag stands at its host's anchor and its own offset from it; its lettering past that is [`TAG_REACH`]'s.
         Element::Tag(t) if t.view.is_some_and(|v| m.vertical_view(v)) => None,
         Element::Tag(t) => {
             let points = m.tag_points(t);
@@ -6676,16 +6814,16 @@ pub fn draw_ceiling(m: &Model, level: impl Key, view: View) -> Drawing {
 /// holds it as paper at that scale would: its lettering and marks a fixed size on paper, which `scale` mm of the model per
 /// mm of paper and `view` showing `view.scale` pixels to the mm make of it ([`sheet::DENSITY`] pixels to a mm of paper); on
 /// a sheet, where the viewport sets the scale, it is 1. A view with no scale of its own is at the units' default
-/// ([`crate::units::Units::default_scale`]). A shortcut: clamped to a tenth and ten times, so a hostile scale or zoom
-/// can't draw lettering a screen tall; widen it if a plan at 1 : 10000 on screen wants more. The pens aren't clamped
-/// ([`paper_of`], [`Drawing::width`]): a line is as wide as on the paper the view stands for, however far in or out.
+/// ([`crate::units::Units::default_scale`]). It is the pens' own factor ([`paper_of`]) at any zoom: held to a tenth and ten
+/// times, as it was, lettering, marks and what a tag's family draws came apart from the model and their own lines past that.
 pub fn annotation(m: &Model, id: impl Key, view: View) -> f32 {
     annotation_of(scale_of(m, id), view.scale)
 }
 
 /// [`annotation`] for a view at scale 1 : `n` shown at `scale` pixels to the mm.
 fn annotation_of(n: f64, scale: f64) -> f32 {
-    (n * scale / sheet::DENSITY).clamp(0.1, 10.0) as f32
+    // Never 0: what is laid out in paper's pixels is divided by it.
+    paper_of(n, scale).max(1e-6)
 }
 
 /// An area's name and what it covers, as an area plan writes them: how far below its place each is, and how tall, in px.
@@ -6704,8 +6842,8 @@ pub(crate) fn on_paper(pattern: &[f32], k: f32) -> Option<Vec<f32>> {
     (repeat.is_finite() && repeat >= 2.0 && dash.iter().all(|x| *x >= 0.0)).then_some(dash)
 }
 
-/// [`annotation_of`] unclamped, what sizes the pens: but for a hostile scale or zoom, 0 (a hairline) when it isn't a
-/// number and no more than a million.
+/// How many times [`sheet::DENSITY`] pixels a mm of the paper a view at 1 : `n` stands for is, at `scale` pixels to the mm: what
+/// sizes the pens. For a hostile scale or zoom, 0 (a hairline) when it isn't a number and no more than a million.
 fn paper_of(n: f64, scale: f64) -> f32 {
     let k = n * scale / sheet::DENSITY;
     if k.is_finite() && k > 0.0 { k.min(1e6) as f32 } else { 0.0 }
@@ -6776,7 +6914,7 @@ pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
         let pts: Vec<P2> = match e {
             Element::DetailLine(l) if m.same(l.view, id) => l.curve.points(),
             Element::FilledRegion(r) if m.same(r.view, id) => r.sketch.iter().flat_map(|c| c.points()).collect(),
-            Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader).collect(),
+            Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader_points()).collect(),
             Element::Annotation(a) if m.same(a.view, id) => std::iter::once(a.at).chain(annotation_corners(m, a)).collect(),
             Element::Table(t) if m.same(t.view, id) => {
                 let (w, h) = table::size(m, t);
@@ -6810,8 +6948,8 @@ pub fn drafting_fit(m: &Model, id: impl Key, width: u32, height: u32) -> View {
     }
 }
 
-/// Drafting view `id` through `view`: its annotation alone, in its own coordinates. `k` is its annotation's size as it is laid
-/// out: [`annotation`] in an open view, 1.0 at paper size on a sheet.
+/// Drafting view `id` through `view`, in its own coordinates. It shows no model: all it draws is annotation, in the annotation's
+/// pens. `k` is its annotation's size as it is laid out: [`annotation`] in an open view, 1.0 at paper size on a sheet.
 pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     let n = f64::from(k) * sheet::DENSITY / view.scale;
     let mut d = Drawing::new(view);
@@ -6898,7 +7036,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     d.owner = None;
     d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     look.dress(&mut d);
-    d.weigh(|o| annotates(m, o));
+    d.weigh(|_| true);
     d
 }
 
@@ -7466,20 +7604,22 @@ pub(crate) mod stage {
     /// What fills the opening of a door or window its phase takes down.
     pub(crate) const INFILL: u16 = 20;
     pub(crate) const OPENING: u16 = 21;
-    pub(crate) const PROJECTION: u16 = 22;
+    /// What the cut hides of the elements whose hidden lines the view shows, over the cut ([`super::hidden`]).
+    pub(crate) const HIDDEN: u16 = 22;
+    pub(crate) const PROJECTION: u16 = 23;
     /// Valve boxes' symbols, over the pipes in them, and then their valves'.
-    pub(crate) const BOX: u16 = 23;
-    pub(crate) const BOXED: u16 = 24;
-    pub(crate) const PROPERTY: u16 = 25;
+    pub(crate) const BOX: u16 = 24;
+    pub(crate) const BOXED: u16 = 25;
+    pub(crate) const PROPERTY: u16 = 26;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 26;
+    pub(crate) const FRONT: u16 = 27;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 27;
+    pub(crate) const REGION: u16 = 28;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 28;
-    pub(crate) const ANNOTATION: u16 = 29;
+    pub(crate) const ORIGIN: u16 = 29;
+    pub(crate) const ANNOTATION: u16 = 30;
     /// Notes with an opaque background, over the annotation they hide ([`super::opaque_note`]).
-    pub(crate) const OPAQUE_NOTE: u16 = 30;
+    pub(crate) const OPAQUE_NOTE: u16 = 31;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -7582,7 +7722,7 @@ fn plan_raw_with_shapes(
         None if among => (plan_elements(m, key, level, &range, up, components, near), None, None, false, true, None),
         None => {
             let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
-            (near_only(m, all.map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None)
+            (near_only(m, key, all.map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None)
         }
     };
     let drawn = |id: Id| only.as_ref().is_none_or(|o| o.contains(&id));
@@ -7649,13 +7789,18 @@ fn plan_raw_with_shapes(
                     let rise = m.toposolid_thickness(t);
                     for (ring, plane) in m.toposolid_faces(t).iter() {
                         for piece in m.less_shafts_omitting(&plane.lift(ring), rise, Some(&shafts_not_cutting)).0 {
-                            let replaced =
-                                override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
+                            let replaced = override_patterns(
+                                &mut d,
+                                m,
+                                std::slice::from_ref(&piece),
+                                false,
+                                (t.pattern_origin, t.pattern_angle, t.pattern_scale),
+                            );
                             if !replaced
                                 && d.detail == Detail::Fine
                                 && let Some(x) = material
                             {
-                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
+                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle, t.pattern_scale));
                             }
                         }
                     }
@@ -7860,12 +8005,18 @@ fn plan_raw_with_shapes(
         if !look.no_fill(id, false) {
             for (face, rise) in m.floor_slabs_at(f, look.phase()) {
                 for piece in less_holes(m.less_shafts_excluding(&face, rise, Some(&shafts_not_cutting), &f.shaft_exclusions).0, &cut_by) {
-                    let replaced = override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (f.pattern_origin, f.pattern_angle));
+                    let replaced = override_patterns(
+                        &mut d,
+                        m,
+                        std::slice::from_ref(&piece),
+                        false,
+                        (f.pattern_origin, f.pattern_angle, f.pattern_scale),
+                    );
                     if !replaced
                         && d.detail == Detail::Fine
                         && let Some(x) = material
                     {
-                        material_surface(&mut d, m, x, &piece, FAINT, (f.pattern_origin, f.pattern_angle));
+                        material_surface(&mut d, m, x, &piece, FAINT, (f.pattern_origin, f.pattern_angle, f.pattern_scale));
                     }
                 }
             }
@@ -7880,6 +8031,33 @@ fn plan_raw_with_shapes(
         // the floor already does, so only an override that says something draws it.
         if let Some(style) = look.demolished().map(|o| &o.projection).filter(|s| !s.is_empty())
             && !m.floor_demolished_layers_at(f, look.phase()).is_empty()
+        {
+            let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+            let pen = style.weight.unwrap_or(Pen::PROJECTION);
+            let wash = Rgb(
+                ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+                ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+                ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+            );
+            for (face, rise) in m.floor_slabs_at(f, look.phase()) {
+                for piece in less_holes(m.less_shafts_excluding(&face, rise, Some(&shafts_not_cutting), &f.shaft_exclusions).0, &cut_by) {
+                    d.fill(std::slice::from_ref(&piece), wash);
+                    hatch(&mut d, &piece, Pattern::Diagonal, P2(1.0, 0.0), color, 250.0, P2(0.0, 0.0));
+                }
+            }
+            for ring in std::iter::once(&f.boundary).chain(&f.openings) {
+                if style.dash.is_some() {
+                    d.dashed(ring, pen, color, true);
+                } else {
+                    d.line(ring, pen, color, true);
+                }
+            }
+        }
+        // A top layer new in this view's phase: washed and hatched over the face in
+        // the new-work override, as a demolished one is. Only the layer the plan sees
+        // paints the face; a new layer under the structure shows in section and 3D.
+        if let Some(style) = look.new_work().map(|o| &o.projection).filter(|s| !s.is_empty())
+            && m.floor_layer_statuses_at(f, look.phase()).first() == Some(&crate::model::LayerStatus::New)
         {
             let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
             let pen = style.weight.unwrap_or(Pen::PROJECTION);
@@ -8115,6 +8293,16 @@ fn plan_raw_with_shapes(
                 }
             }
             d.sub(None);
+            continue;
+        }
+        // A truss: a line for each ply, tails and all, with a tick where it bears; at fine detail, as wide as it is. Dashed where
+        // it is overhead or under a roof the plan sees whole from above, as what is hidden is; where the plan's cut goes through its
+        // roof, solid, as a framing plan has it.
+        if let Element::Truss(t) = e {
+            if !truss_shows(m, id, t, level, &range) {
+                continue;
+            }
+            truss(&mut d, m, id, t, &range, |roof| shown(roof) && roof_from_above(&range, m.roof_heights(roof)));
             continue;
         }
         // A downspout: cut, its pipe's outline in the cut pen; under the cut, what it covers seen from above.
@@ -8375,6 +8563,9 @@ fn plan_raw_with_shapes(
         }
     };
     d.stage(stage::UNION);
+    // What it has drawn so far lies below the cut: the lines to draw again where the cut covers them.
+    let show_hidden = !up && resolved.shows_hidden_lines();
+    let below = if show_hidden && !outlines.is_empty() { hidden::below(&d) } else { Vec::new() };
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
     // view fills them in, so no seam shows where two fills meet.
@@ -8464,7 +8655,7 @@ fn plan_raw_with_shapes(
         if bands.has(id) {
             if d.detail != Detail::Coarse && !look.no_fill(id, true) {
                 d.drawing(Some(id));
-                bands.draw(&mut d, m, id, &mut joined);
+                bands.draw(&mut d, m, id, &mut joined, &look);
             }
             continue;
         }
@@ -8485,6 +8676,11 @@ fn plan_raw_with_shapes(
                             let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
                             if bottom.at(c) <= range.cut && range.cut < top.at(c) {
                                 cut_layer(&mut d, m, &band.layer, ring, P2(1.0, 0.0), room);
+                                match band.status {
+                                    crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), ring),
+                                    crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), ring),
+                                    crate::model::LayerStatus::Existing => {}
+                                }
                                 d.part(Part::Pattern);
                                 d.line(ring, Pen::PROJECTION, INK, true);
                                 d.part(Part::Cut);
@@ -8492,8 +8688,9 @@ fn plan_raw_with_shapes(
                         }
                         crate::member_finish::Piece::Beam { line: g, section, from, to } => {
                             // Only a side band the cut plane passes through: the soffit's
-                            // finish is under the beam, not in its cut.
-                            if band.side == crate::model::MemberSide::Bottom {
+                            // finish is under the beam and the top's over it, neither in
+                            // its cut.
+                            if matches!(band.side, crate::model::MemberSide::Bottom | crate::model::MemberSide::Top) {
                                 continue;
                             }
                             let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
@@ -8509,6 +8706,11 @@ fn plan_raw_with_shapes(
                             let ring =
                                 vec![a + way * *from + n * lo, a + way * *to + n * lo, a + way * *to + n * hi, a + way * *from + n * hi];
                             cut_layer(&mut d, m, &band.layer, &ring, way, room);
+                            match band.status {
+                                crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), &ring),
+                                crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), &ring),
+                                crate::model::LayerStatus::Existing => {}
+                            }
                             d.part(Part::Pattern);
                             d.line(&ring, Pen::PROJECTION, INK, true);
                             d.part(Part::Cut);
@@ -8516,6 +8718,11 @@ fn plan_raw_with_shapes(
                         crate::member_finish::Piece::Shaped(solid) => {
                             for ring in crate::member_shape::cut_of(solid, range.cut) {
                                 cut_layer(&mut d, m, &band.layer, &ring, P2(1.0, 0.0), room);
+                                match band.status {
+                                    crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), &ring),
+                                    crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), &ring),
+                                    crate::model::LayerStatus::Existing => {}
+                                }
                                 d.part(Part::Pattern);
                                 d.line(&ring, Pen::PROJECTION, INK, true);
                                 d.part(Part::Cut);
@@ -8529,6 +8736,7 @@ fn plan_raw_with_shapes(
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         let layers = m.wall_layers_at(w, look.phase());
+        let statuses = m.wall_layer_statuses_at(w, look.phase());
         if layers.is_empty() || !m.spans(w, range.cut) || !shown(id) || d.detail == Detail::Coarse || look.no_fill(id, true) {
             continue;
         }
@@ -8567,8 +8775,10 @@ fn plan_raw_with_shapes(
             }
             for piece in outside_columns(rings, &columns) {
                 cut_layer(&mut d, m, layer, &piece, along, room);
-                if layer.demolished {
-                    demolished_band(&mut d, &look, &piece);
+                match statuses.get(k) {
+                    Some(crate::model::LayerStatus::Demolished) => demolished_band(&mut d, &look, &piece),
+                    Some(crate::model::LayerStatus::New) => new_band(&mut d, &look, &piece),
+                    _ => {}
                 }
             }
         }
@@ -8747,6 +8957,8 @@ fn plan_raw_with_shapes(
             }
         }
     }
+    d.stage(stage::HIDDEN);
+    hidden::draw(&mut d, m, &look, below, &outlines);
     let mut room_labels = Vec::new();
     d.stage(stage::PROJECTION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
@@ -8918,8 +9130,9 @@ fn plan_raw_with_shapes(
                     }
                 }
             }
-            // A framing system has no body of its own: its dashed contour says where it is, even when it is empty.
-            Element::FramingSystem(sys) => {
+            // A framing system has no body of its own: its dashed contour says where it is, even when it is empty, on the plans
+            // of the level it lies at, where it has one.
+            Element::FramingSystem(sys) if m.level_of(e).is_none_or(|l| l == level) => {
                 let (ring, closed) = system_outline(m, sys, index);
                 if ring.len() >= 2 {
                     d.dashed(&ring, Pen::MEDIUM, INK, closed);
@@ -9022,9 +9235,21 @@ fn plan_raw_with_shapes(
             .collect();
         pipe_slopes(&mut d, m, &pipes, crate::graphics::scale_of(m, key));
     }
-    // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
+    // A slab the edit did not touch may still cover a member drawn again. Use every visible slab, even on a partial draw.
     if !up {
-        under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
+        let mut covers = under_roofs::Covers::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id)));
+        d.mark();
+        if d.stages.iter().any(|s| matches!(*s, stage::SEEN | stage::RUN_LINE | stage::COMPONENT | stage::PROJECTION)) {
+            for &(id, e) in &elements {
+                if let Element::Floor(f) = e
+                    && shown(id)
+                    && !look.no_fill(id, false)
+                {
+                    covers.add_floor(id, f, &range, look.phase(), &shafts_not_cutting, &omitted);
+                }
+            }
+        }
+        covers.hide(&mut d, show_hidden);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
@@ -9146,7 +9371,15 @@ fn plan_raw_with_shapes(
                 d.grow(from, (x, y));
             }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && noted.dimension(m, dm) => dimension(&mut d, m, dm),
-            Element::Tag(t) if plan_letters(m, (key, up), &look, &noted, (e, t)) => tag(&mut d, m, t, &rooms, false),
+            Element::Tag(t) if plan_letters(m, (key, up), &look, &noted, (e, t)) => {
+                let (from, notes) = (d.prims.len(), d.notes.len());
+                tag(&mut d, m, t, &rooms, false);
+                // Taken from [`TAG_REACH`] past the rest: kept where what it draws comes that near.
+                if near.is_some_and(|near| !d.meets(from, near)) {
+                    d.cut_back(from);
+                    d.notes.truncate(notes);
+                }
+            }
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
             Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) && opaque_note(m, e).is_none() => note(&mut d, m, n),
@@ -9900,7 +10133,7 @@ fn shaft(d: &mut Drawing, ring: &[P2], openings: &[Vec<P2>]) {
 const GAP: f64 = 6.0;
 /// How far apart a surface pattern's lines are, mm: a model pattern, its tiles and courses their
 /// size in the building (a tile 200 mm square, a brick 250 by 100).
-const MODULE: f64 = 100.0;
+pub(crate) const MODULE: f64 = 100.0;
 /// How wide a layer is to be, px of a sheet's drawing, to show its pattern: 0.8 mm on the paper (an 80 mm layer at 1 : 100),
 /// whatever the zoom; narrower, it's filled instead.
 const PATTERN_ROOM: f64 = 4.0;
@@ -9969,8 +10202,10 @@ fn leaning_layers(
     layers: &[Layer],
     (start, u): (P2, P2),
     cut: &[Vec<P2>],
-    phase: Option<&str>,
+    look: &Look,
 ) {
+    let phase = look.phase();
+    let statuses = m.wall_layer_statuses_at(w, phase);
     let (foot, head) = (m.base_z(w), m.top_z(w));
     if !(head - foot).is_finite() || head - foot <= 1e-6 {
         return;
@@ -10048,6 +10283,11 @@ fn leaning_layers(
                     let part = geom::clip(&geom::clip(r, within_outer), within_inner);
                     if part.len() >= 3 && geom::area(&part).abs() > 1e-6 {
                         cut_layer(d, m, layer, &part, P2(1.0, 0.0), room);
+                        match statuses.get(k) {
+                            Some(crate::model::LayerStatus::Demolished) => demolished_band(d, look, &part),
+                            Some(crate::model::LayerStatus::New) => new_band(d, look, &part),
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -10071,7 +10311,19 @@ fn leaning_layers(
 /// band and outlined in it, as a demolished element's cut is drawn. Only an override
 /// that says something draws it; by category it would look as the layer already does.
 fn demolished_band(d: &mut Drawing, look: &Look, ring: &[P2]) {
-    let Some(style) = look.demolished().map(|o| &o.cut).filter(|s| !s.is_empty()) else { return };
+    status_band(d, look.demolished(), ring);
+}
+
+/// A wall layer new in the view's phase, washed in the new-work override over its band
+/// and outlined in it, as a new element's cut is drawn.
+fn new_band(d: &mut Drawing, look: &Look, ring: &[P2]) {
+    status_band(d, look.new_work(), ring);
+}
+
+/// `ring` washed in `over`'s cut style and outlined in it, where the override says
+/// something; by category it would look as the layer already does.
+pub(super) fn status_band(d: &mut Drawing, over: Option<&crate::graphics::Override>, ring: &[P2]) {
+    let Some(style) = over.map(|o| &o.cut).filter(|s| !s.is_empty()) else { return };
     let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
     let pen = style.weight.unwrap_or(Pen::CUT);
     let wash = Rgb(
@@ -10301,7 +10553,8 @@ fn average(rgba: &[u8]) -> Option<Rgb> {
 
 /// What material `x` shows on a surface over `piece`: its background, then its foreground over it, each in its colour, else in
 /// `ink`, placed as `placed` says.
-fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink: Rgb, placed: (P2, f64)) {
+fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink: Rgb, placed: impl Into<Placed>) {
+    let placed = placed.into();
     if let Some(s) = x.surface_image.as_ref().and_then(|t| Sampler::new(t, x.color, &m.images)) {
         image_fill(d, &s, piece, placed);
         return;
@@ -10326,7 +10579,8 @@ pub const MAX_IMAGE_FILL: usize = 8_000_000;
 
 /// A picture laid over `ring` (mm), as image fill `s` says, placed as `placed` says (an origin, and degrees turned): the pixels
 /// of the drawing inside the ring, each the colour of the picture there, as one picture over the ring's box on the view.
-fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
+fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: impl Into<Placed>) {
+    let placed = placed.into();
     if ring.len() < 3 {
         return;
     }
@@ -10354,8 +10608,9 @@ fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
         return;
     }
     d.pictured += w * h;
-    let foot = 1.0 / d.view.scale.max(f64::MIN_POSITIVE);
-    let (sin, cos) = placed.1.to_radians().sin_cos();
+    let foot = 1.0 / (d.view.scale * placed.scale).max(f64::MIN_POSITIVE);
+    let (sin, cos) = placed.angle.to_radians().sin_cos();
+    let (sin, cos) = (sin / placed.scale, cos / placed.scale);
     let mut rgba = vec![0_u8; w * h * 4];
     let mut crossings = Vec::new();
     for (row, line) in rgba.chunks_exact_mut(w * 4).enumerate() {
@@ -10372,7 +10627,7 @@ fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
             let (from, to) = ((a - x0 - 0.5).ceil().max(0.0) as usize, ((b - x0 - 0.5).floor() + 1.0).max(0.0) as usize);
             for col in from..to.min(w) {
                 let q = d.view.mm(((x0 + col as f64 + 0.5) as f32, y as f32));
-                let (dx, dy) = (q.0 - placed.0.0, q.1 - placed.0.1);
+                let (dx, dy) = (q.0 - placed.at.0, q.1 - placed.at.1);
                 let Rgb(r, g, b) = s.at(dx * cos + dy * sin, dy * cos - dx * sin, foot);
                 if let Some(px) = line.get_mut(col * 4..col * 4 + 4) {
                     px.copy_from_slice(&[r, g, b, 255]);
@@ -10433,11 +10688,13 @@ fn in_box([a, b]: [P2; 2], w: f64, h: f64) -> Option<[P2; 2]> {
 
 /// A surface pattern over `ring`, where its lines are far enough apart to read: its courses turned by `placed`'s angle
 /// and its lines started at its origin, as a named fill pattern's are — one paving over every piece of a shaped slab.
-fn surface(d: &mut Drawing, ring: &[P2], pattern: Pattern, color: Rgb, (origin, angle): (P2, f64)) {
+fn surface(d: &mut Drawing, ring: &[P2], pattern: Pattern, color: Rgb, placed: impl Into<Placed>) {
+    let Placed { at: origin, angle, scale } = placed.into();
+    let module = MODULE * scale;
     // A solid one has no lines to run together.
-    if pattern == Pattern::Solid || MODULE * d.view.scale >= GAP / 2.0 {
+    if pattern == Pattern::Solid || module * d.view.scale >= GAP / 2.0 {
         let (sin, cos) = angle.to_radians().sin_cos();
-        hatch(d, ring, pattern, P2(cos, sin), color, MODULE, origin);
+        hatch(d, ring, pattern, P2(cos, sin), color, module, origin);
     }
 }
 
@@ -10616,9 +10873,9 @@ fn ceiling(
     if !no_fill {
         for (face, rise) in &slabs {
             for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
-                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle));
+                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle, c.pattern_scale));
                 if !replaced && let Some(x) = material {
-                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle));
+                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle, c.pattern_scale));
                 }
             }
         }
@@ -10630,6 +10887,33 @@ fn ceiling(
     // demolished override, as a floor's is in plan, seen here from below.
     if let Some(style) = look.demolished().map(|o| &o.projection).filter(|s| !s.is_empty())
         && !m.ceiling_demolished_layers_at(c, look.phase()).is_empty()
+    {
+        let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+        let pen = style.weight.unwrap_or(Pen::PROJECTION);
+        let wash = Rgb(
+            ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+            ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+            ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+        );
+        for (face, rise) in &slabs {
+            for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
+                d.fill(std::slice::from_ref(&piece), wash);
+                hatch(d, &piece, Pattern::Diagonal, P2(1.0, 0.0), color, 250.0, P2(0.0, 0.0));
+            }
+        }
+        for ring in std::iter::once(&c.boundary).chain(&c.openings) {
+            if style.dash.is_some() {
+                d.dashed(ring, pen, color, true);
+            } else {
+                d.line(ring, pen, color, true);
+            }
+        }
+    }
+    // An underside layer new in this view's phase: washed and hatched over the face
+    // in the new-work override, as a demolished one is, seen here from below. Only the
+    // layer the plan sees paints the face.
+    if let Some(style) = look.new_work().map(|o| &o.projection).filter(|s| !s.is_empty())
+        && m.ceiling_layer_statuses_at(c, look.phase()).last() == Some(&crate::model::LayerStatus::New)
     {
         let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
         let pen = style.weight.unwrap_or(Pen::PROJECTION);
@@ -12874,12 +13158,11 @@ fn roof_patterns(
     };
     let colour = |c: Option<[u8; 3]>| c.map_or(FAINT, |[r, g, b]| Rgb(r, g, b));
     let behind = x.surface_background.as_ref().filter(|_| over.as_ref().is_none_or(|s| s.background.is_none()));
-    let front = x.surface_pattern.as_ref().filter(|_| over.as_ref().is_none_or(|s| s.foreground.is_none()));
-    let layers: Vec<(&crate::fills::FillPattern, Rgb)> =
-        [behind.and_then(|b| Some((b.fill.as_ref()?, colour(b.color)))), front.map(|n| (n, colour(x.surface_color)))]
+    let front = surfaces::front(m, x).filter(|_| over.as_ref().is_none_or(|s| s.foreground.is_none()));
+    let layers: Vec<(surfaces::Named, Rgb)> =
+        [behind.and_then(|b| Some((surfaces::behind(m, b)?, colour(b.color)))), front.map(|p| (p, colour(x.surface_color)))]
             .into_iter()
             .flatten()
-            .filter_map(|(n, color)| Some((m.fill_patterns.get(n).filter(|p| !p.is_solid())?, color)))
             .collect();
     if layers.is_empty() {
         return;
@@ -12924,26 +13207,28 @@ fn roof_patterns(
         let across = P2(up.1, -up.0);
         // Where its pattern starts, in plan: where its slope says, else at the project's zero along it and its lowest point up it.
         let of = pieces.iter().flatten().find_map(|q| slopes.iter().find(|s| crate::fills::slope::same_plane(&s.top, top, *q)));
-        let (start, angle) = match of {
+        let (start, angle, scale) = match of {
             Some(s) => {
                 let [x, y, _] = s.starts();
-                (P2(x, y), s.is.angle)
+                (P2(x, y), s.is.angle, s.is.scale.0)
             }
-            None if k == 1.0 => (P2(0.0, 0.0), 0.0),
-            None => (up * pieces.iter().flatten().map(|q| q.dot(up)).fold(f64::INFINITY, f64::min), 0.0),
+            None if k == 1.0 => (P2(0.0, 0.0), 0.0, 1.0),
+            None => (up * pieces.iter().flatten().map(|q| q.dot(up)).fold(f64::INFINITY, f64::min), 0.0, 1.0),
         };
         // Points of the slope, across it and up it from there, and back.
         let on = |q: P2| P2((q - start).dot(across), (q - start).dot(up) / k);
         let seen = |q: P2| start + across * q.0 + up * (q.1 * k);
         let rings: Vec<Vec<P2>> = pieces.iter().map(|ring| ring.iter().map(|q| on(*q)).collect()).collect();
         let Some(window) = bounds(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(on)) else { continue };
-        for (p, color) in &layers {
+        for (named, color) in &layers {
+            let p = named.p;
             let size = match p.target {
                 Target::Drafting => sheet::DENSITY * f64::from(d.paper) / d.view.scale,
-                Target::Model => 1.0,
+                Target::Model => scale,
             };
             // As close as they show from above: under a pixel apart they can't be read.
-            if p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * size * d.view.scale * k < 1.0 {
+            let apart = p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * size * d.view.scale;
+            if apart * k < 1.0 || apart < named.least() {
                 continue;
             }
             for ring in &rings {
@@ -13002,7 +13287,15 @@ fn figure(x: f64) -> String {
 /// Fill pattern `p` over `rings` (model mm; `pieces`, the same with their holes cut out, for a solid one) in `color`, its
 /// lines thin, started at `placed`'s origin and turned its angle. Lines closer than a pixel are too dense to read: left out,
 /// and so are all of them when there would be more than a drawing can hold, which `d.notes` says.
-fn fill_pattern(d: &mut Drawing, p: &crate::fills::FillPattern, rings: &[Vec<P2>], pieces: &[Vec<P2>], color: Rgb, placed: (P2, f64)) {
+fn fill_pattern(
+    d: &mut Drawing,
+    p: &crate::fills::FillPattern,
+    rings: &[Vec<P2>],
+    pieces: &[Vec<P2>],
+    color: Rgb,
+    placed: impl Into<Placed>,
+) {
+    let placed = placed.into();
     let part = std::mem::replace(&mut d.part, Part::Pattern);
     if p.is_solid() {
         d.fill(pieces, color);
@@ -13014,11 +13307,11 @@ fn fill_pattern(d: &mut Drawing, p: &crate::fills::FillPattern, rings: &[Vec<P2>
     // A drafting pattern's mm are the view's paper's.
     let k = match p.target {
         crate::fills::Target::Drafting => (sheet::DENSITY as f32 * d.paper) as f64 / d.view.scale,
-        crate::fills::Target::Model => 1.0,
+        crate::fills::Target::Model => placed.scale,
     };
     let closest = p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * d.view.scale;
     if closest >= 1.0 {
-        match crate::fills::strokes_placed(p, rings, k, window, 50_000, placed) {
+        match crate::fills::strokes_placed(p, rings, k, window, 50_000, (placed.at, placed.angle)) {
             Some(strokes) => {
                 for [a, b] in strokes {
                     d.line(&[a, b], Pen::FINE, color, false);
@@ -13036,7 +13329,8 @@ fn pattern_style(d: &Drawing, cut: bool) -> Option<crate::graphics::Style> {
 }
 
 /// The overridden layers, clipped to the same pieces as the original surface. Whether its foreground replaces the material's.
-fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, placed: (P2, f64)) -> bool {
+fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, placed: impl Into<Placed>) -> bool {
+    let placed = placed.into();
     let Some(s) = pattern_style(d, cut) else { return false };
     for layer in [&s.background, &s.foreground].into_iter().flatten() {
         let Some(p) = layer.pattern.as_ref().and_then(|n| m.fill_patterns.get(n)) else { continue };
@@ -13500,6 +13794,40 @@ impl NoteFrame {
         let k = self.k.max(f32::EPSILON);
         (f64::from((dx * cos + dy * sin) / k), f64::from((-dx * sin + dy * cos) / k))
     }
+
+    /// Attachment, elbow and target in drawing pixels, shared by the stroke and its edit grips. The elbow is on the line drawn:
+    /// a leader given none has it in the middle of a straight line or an arc, where a drag bends it, or at its shoulder's corner.
+    pub fn leader(
+        &self,
+        view: View,
+        width: f64,
+        t: &crate::text::TextType,
+        kind: LeaderKind,
+        leader: crate::text::leaders::Leader,
+    ) -> [(f32, f32); 3] {
+        let to = view.px(leader.end());
+        let corner = leader.elbow().map(|p| view.px(p));
+        let off = if t.border { t.border_offset } else { 0.4 * t.size };
+        let right = self.mm(corner.unwrap_or(to)).0 > width / 2.0;
+        let (fx, fy) = (if right { width + off } else { -off }, t.size / 2.0);
+        let from = self.px((fx, fy));
+        // An automatic shoulder goes away from the note, at most one letter high and never past the target.
+        let elbow = corner.unwrap_or_else(|| {
+            if kind == LeaderKind::Straight {
+                return ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+            }
+            let side = if right { 1.0 } else { -1.0 };
+            let along = (self.mm(to).0 - fx) * side;
+            let reach = side * if along > 0.0 { t.size.min(along) } else { t.size };
+            let (x, y) = self.px((fx + reach, fy));
+            match kind {
+                // The middle of the arc that bows from the shoulder's corner.
+                LeaderKind::Curved => ((from.0 + 2.0 * x + to.0) / 4.0, (from.1 + 2.0 * y + to.1) / 4.0),
+                _ => (x, y),
+            }
+        });
+        [from, elbow, to]
+    }
 }
 
 impl Drawing {
@@ -13520,7 +13848,7 @@ pub(crate) fn opaque_note<'a>(m: &Model, e: &'a Element) -> Option<&'a Note> {
 }
 
 /// A text note: its lines down from its top left corner in its type's lettering, turned as it is, its border when its
-/// type has one, and its leader with its type's arrowhead at its end.
+/// type has one, and each of its leaders with its type's arrowhead at the end.
 pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     let t = m.text_types.get(&n.type_name).cloned().unwrap_or_default();
     let layout = note_layout(m, n);
@@ -13528,44 +13856,34 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     let color = Rgb(t.color[0], t.color[1], t.color[2]);
     text_background(d, &t, &layout, frame);
     lettering(d, &layout, frame, color);
-    let off = if t.border { t.border_offset } else { 0.4 * t.size };
     if t.border {
         let [l, top, r, b] = layout.frame(t.border_offset);
         let ring = [(l, top), (r, top), (r, b), (l, b)].into_iter().map(|p| frame.px(p)).collect();
         d.stroke(ring, t.border_pen, color, None, true);
     }
-    if let Some(to) = n.leader {
-        // From the side nearer where it points.
-        let to = d.view.px(to);
-        let right = frame.mm(to).0 > layout.width / 2.0;
-        let (fx, fy) = (if right { layout.width + off } else { -off }, t.size / 2.0);
-        let from = frame.px((fx, fy));
-        // A shoulder level with the note, its lettering's height long, always away from the note and never past the point:
-        // where two segments meet, and where an arc is pulled toward.
-        let side = if right { 1.0 } else { -1.0 };
-        let along = (frame.mm(to).0 - fx) * side;
-        let reach = side * if along > 0.0 { t.size.min(along) } else { t.size };
-        let elbow = frame.px((fx + reach, fy));
+    for leader in n.leaders() {
+        let [from, elbow, to] = frame.leader(d.view, layout.width, &t, n.leader_kind, leader);
         match n.leader_kind {
-            LeaderKind::Straight => {
+            LeaderKind::Straight if leader.elbow().is_none() => {
                 d.stroke(vec![from, to], Pen::PROJECTION, INK, None, false);
                 note_head(d, &t, from, to);
             }
-            LeaderKind::TwoSegment => {
+            LeaderKind::Straight | LeaderKind::TwoSegment => {
                 d.stroke(vec![from, elbow, to], Pen::PROJECTION, INK, None, false);
                 note_head(d, &t, elbow, to);
             }
             LeaderKind::Curved => {
-                // A quadratic curve from the note's side, level out of it and turned toward the point by the shoulder's
-                // corner: the same corner a two-segment leader bends at.
+                // A quadratic curve from the note's side to the point, its middle at the elbow. With none given it leaves the
+                // note level, bowing from the corner a two-segment leader bends at.
+                let bow = (2.0 * elbow.0 - (from.0 + to.0) / 2.0, 2.0 * elbow.1 - (from.1 + to.1) / 2.0);
                 let mut arc = Vec::with_capacity(17);
                 for step in 0..=16 {
                     let u = step as f32 / 16.0;
                     let (a, b, c) = ((1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u), u * u);
-                    arc.push((a * from.0 + b * elbow.0 + c * to.0, a * from.1 + b * elbow.1 + c * to.1));
+                    arc.push((a * from.0 + b * bow.0 + c * to.0, a * from.1 + b * bow.1 + c * to.1));
                 }
                 d.stroke(arc, Pen::PROJECTION, INK, None, false);
-                note_head(d, &t, elbow, to);
+                note_head(d, &t, bow, to);
             }
         }
     }
@@ -14089,11 +14407,7 @@ pub(crate) fn lettering(d: &mut Drawing, layout: &crate::text::Layout, frame: No
     let from = d.prims.len();
     lettering_fallback(d, layout, frame, color);
     let fallback = d.prims.split_off(from);
-    d.owners.truncate(from);
-    d.parts.truncate(from);
-    d.pens.truncate(from);
-    d.subs.truncate(from);
-    d.caps.truncate(from);
+    d.cut_back(from);
     if !fallback.is_empty() {
         let part = std::mem::replace(&mut d.part, Part::Text);
         d.push(Prim::Text { frame, layout: std::sync::Arc::new(layout.clone()), fallback });
@@ -15534,12 +15848,33 @@ fn path_data(pts: &[(f32, f32)], closed: bool) -> String {
 }
 
 pub fn svg(d: &Drawing) -> String {
+    svg_of(d, |_| None)
+}
+
+/// [`svg`], its shapes in groups that say what they draw: `of` tells the category and the id of the element primitive `i` is of.
+/// Shapes that follow each other and are of one element share a group, so the order they paint in stays; one of no element
+/// is in none.
+pub(crate) fn svg_of<'a>(d: &Drawing, of: impl Fn(usize) -> Option<(&'a str, Id)>) -> String {
     let (w, h) = (d.view.width, d.view.height);
     let mut s = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect width="{w}" height="{h}" fill="{}"/>"#,
         hex(PAPER)
     );
+    let mut group = None;
     for (i, p) in d.paint_prims() {
+        if matches!(p, Prim::Text { .. }) {
+            continue;
+        }
+        let element = of(i);
+        if element != group {
+            if group.is_some() {
+                s.push_str("</g>");
+            }
+            if let Some((category, id)) = element {
+                let _ = write!(s, r#"<g data-category="{category}" data-id="{id}">"#);
+            }
+            group = element;
+        }
         let _ = match p {
             Prim::Text { .. } => continue,
             Prim::Fill { rings, color } => {
@@ -15595,6 +15930,9 @@ pub fn svg(d: &Drawing) -> String {
                 }
             }
         };
+    }
+    if group.is_some() {
+        s.push_str("</g>");
     }
     s.push_str("</svg>\n");
     s
@@ -17128,6 +17466,37 @@ component {"family":"Cutter","at":[0,0]}"#,
         s.execute("scale", &serde_json::json!({"view": 100000, "scale": 100})).unwrap();
         let (t, _) = grid(&s, View { scale: 0.2, ..view });
         assert!((t - text * 4.0).abs() < 2.0, "{t}");
+    }
+
+    #[test]
+    fn annotation_keeps_its_size_in_the_model_however_far_in_or_out_the_view_is_zoomed() {
+        let mut s = house();
+        s.execute("scale", &serde_json::json!({"view": 100000, "scale": 48})).unwrap();
+        s.script("section {\"start\": [-1000, 3000], \"end\": [9000, 3000]}").unwrap();
+        s.execute("scale", &serde_json::json!({"view": 100010, "scale": 48})).unwrap();
+        // How tall the grid's lettering and how wide its bubble are in the model, mm: from a storey a few pixels across to the
+        // nearest the window zooms.
+        let sizes = |zoom: f64| {
+            let view = View { angle: 0.0, scale: zoom, cx: 0.0, cy: 8000.0, width: 1000, height: 800 };
+            let d = draw(&s.model, 100000, view);
+            [lettering(&d, 100009), bubble(&d, 100009)].map(|px| f64::from(px) / zoom)
+        };
+        let up = |zoom: f64| {
+            let view = View { angle: 0.0, scale: zoom, cx: 5000.0, cy: 1500.0, width: 1200, height: 800 };
+            f64::from(lettering(&section(&s.model, 100010, view), 100009)) / zoom
+        };
+        let (paper, level) = (sizes(0.1), up(0.1));
+        assert!(paper.iter().all(|mm| *mm > 0.0) && level > 0.0, "{paper:?} {level}");
+        for zoom in [0.002, 0.01, 1.0, 2.0, 10.0, 50.0] {
+            let now = sizes(zoom);
+            assert!(now.iter().zip(&paper).all(|(a, b)| (a - b).abs() < 0.01 * b), "{now:?} at {zoom} px to the mm, {paper:?} at 0.1");
+            assert!((up(zoom) - level).abs() < 0.01 * level, "{} at {zoom} px to the mm in the section, {level} at 0.1", up(zoom));
+        }
+        // A scale or a zoom that is no number, or past any, is a size still.
+        for (n, scale) in [(f64::NAN, 1.0), (48.0, f64::INFINITY), (0.0, 1.0), (1e300, 1e300), (48.0, -1.0)] {
+            let k = annotation_of(n, scale);
+            assert!(k.is_finite() && k > 0.0, "{k} at 1 : {n}, {scale} px to the mm");
+        }
     }
 
     #[test]

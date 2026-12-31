@@ -4,13 +4,15 @@
 
 use std::sync::Arc;
 
-use bimcraft_core::framing::Role;
+use bimcraft_core::framing::beams::SpacingRule;
+use bimcraft_core::framing::{Layout as Measured, Role, beams};
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, FramingMember, FramingSystem, Id, Model};
+use bimcraft_core::model::{Element, FramingMember, FramingSystem, FramingSystemType, Id, Model};
 use bimcraft_i18n::msg;
 use egui::{ComboBox, Context, Grid, Layout, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 
+use crate::framing_system_type::SPACING_RULES;
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
 use crate::{BimApp, Sheet, Status, Tool};
@@ -73,6 +75,13 @@ impl ReportDraft {
 pub(crate) struct SystemDraft {
     id: Option<Id>,
     name: String,
+    /// Whether it lays beams: as its type says, but for what is given here.
+    beams: bool,
+    beam_type: String,
+    layout: String,
+    spacing_rule: Option<SpacingRule>,
+    start: String,
+    end: String,
     kind: String,
     host: Option<Id>,
     /// A manual system's plan point, as typed `x, y`.
@@ -166,43 +175,33 @@ impl BimApp {
             Status { text: t("Draw the Framing System's contour, then Finish Edit Mode.").into(), error: false, folders: Vec::new() };
     }
 
-    /// The Framing System Type a new system takes: the project's default, else any type with a Framing Rule, else one made on
-    /// the project's default Framing Rule (or `2x4 @ 406`, made if the project has none).
+    /// The Framing System Type a new system takes, one that lays beams: the project's default, else any other, else one made of
+    /// the project's default beam type.
     pub(crate) fn ensure_system_type(&mut self) -> Option<String> {
-        {
-            let m = &self.session.model;
-            let usable = |name: &str| {
-                m.types
-                    .framing_system
-                    .get(name)
-                    .is_some_and(|t| t.framing_type.as_deref().is_some_and(|r| !r.trim().is_empty() && m.types.framing.contains_key(r)))
-            };
-            if let Some(name) = m.default_type("framingsystem").map(String::from).filter(|n| usable(n)) {
-                return Some(name);
-            }
-            if let Some((name, _)) = m.types.framing_system.iter().find(|(name, _)| usable(name)) {
-                return Some(name.clone());
-            }
+        let m = &self.session.model;
+        let lays = |name: &&str| m.types.framing_system.get(*name).is_some_and(FramingSystemType::lays_beams);
+        let default = m.default_type("framingsystem").filter(lays);
+        if let Some(name) = default.or_else(|| m.types.framing_system.keys().map(String::as_str).find(lays)) {
+            return Some(name.to_string());
         }
-        let rule = {
-            let m = &self.session.model;
-            m.default_type("framing")
-                .map(String::from)
-                .or_else(|| {
-                    m.types
-                        .framing
-                        .contains_key(bimcraft_core::framing::DEFAULT_TYPE)
-                        .then(|| bimcraft_core::framing::DEFAULT_TYPE.to_string())
-                })
-                .or_else(|| m.types.framing.keys().next().cloned())
+        let Some(beam) = m.default_type("beam").or_else(|| m.type_names("beam").first().copied()).map(String::from) else {
+            self.status = Status { text: t(msg!("The project has no beam type to lay")).into(), error: true, folders: Vec::new() };
+            return None;
         };
-        let rule = match rule {
-            Some(rule) => rule,
-            None => {
-                self.run("type", json!({"category": "framing", "name": bimcraft_core::framing::DEFAULT_TYPE}))?;
-                bimcraft_core::framing::DEFAULT_TYPE.to_string()
-            }
-        };
+        self.new_system_type(json!({"beam_type": beam}))
+    }
+
+    /// A Framing System Type that follows Framing Rule `rule`: one there is, else one made.
+    pub(crate) fn system_type_of_rule(&mut self, rule: &str) -> Option<String> {
+        let there = self.session.model.types.framing_system.iter().find(|(_, t)| t.framing_type.as_deref() == Some(rule));
+        match there.map(|(name, _)| name.clone()) {
+            Some(name) => Some(name),
+            None => self.new_system_type(json!({"framing_type": rule})),
+        }
+    }
+
+    /// A Framing System Type made of `what`, a beam type or a Framing Rule, under the next free name.
+    fn new_system_type(&mut self, what: Value) -> Option<String> {
         let name = {
             let m = &self.session.model;
             let mut name = "Framing System Type".to_string();
@@ -213,13 +212,18 @@ impl BimApp {
             }
             name
         };
-        self.run("type", json!({"category": "framingsystem", "name": name, "framing_type": rule}))?;
+        let mut p = what;
+        (p["category"], p["name"]) = (json!("framingsystem"), json!(name));
+        self.run("type", p)?;
         Some(name)
     }
 
-    /// A Framing System Type saved: every system of it takes its rule again and lays its members, so a rule picked or changed
-    /// there reaches the systems already made.
+    /// A Framing System Type that follows a Framing Rule saved: every system of it takes the rule again and lays its members, so
+    /// a rule picked or changed there reaches the systems already made. The systems of one that lays beams follow it as it is.
     pub(crate) fn sync_systems_of_type(&mut self, name: &str) {
+        if self.session.model.types.framing_system.get(name).is_none_or(|t| t.lays_beams()) {
+            return;
+        }
         let systems: Vec<Id> = self
             .session
             .model
@@ -260,6 +264,12 @@ impl BimApp {
         let mut draft = SystemDraft {
             id: None,
             name: String::new(),
+            beams: false,
+            beam_type: String::new(),
+            layout: String::new(),
+            spacing_rule: None,
+            start: String::new(),
+            end: String::new(),
             kind: "manual".into(),
             host: None,
             at: "0, 0".into(),
@@ -278,12 +288,17 @@ impl BimApp {
         if let Some(Element::FramingSystem(sys)) = self.selection.first().and_then(|id| m.elements.get(*id)) {
             draft.id = self.selection.first().copied();
             draft.name = sys.name.clone();
+            draft.beams = beams::settings(m, sys).is_some();
+            draft.beam_type = sys.rule.beam_type.clone().unwrap_or_default();
+            draft.spacing_rule = sys.rule.spacing_rule;
+            draft.layout = sys.rule.layout.map_or_else(String::new, |l| layout_name(l).into());
             draft.kind = sys.kind.name().into();
             draft.host = sys.host.and_then(|g| m.elements.id(g));
             draft.at = sys.at.map_or_else(|| "0, 0".into(), |[x, y]| format!("{}, {}", m.field(x), m.field(y)));
             let rule = &sys.rule;
             let len = |v: Option<f64>| v.map_or_else(String::new, |x| m.field(x));
             draft.framing_type = rule.framing_type.clone().unwrap_or_default();
+            (draft.start, draft.end) = (len(rule.start), len(rule.end));
             draft.spacing = len(rule.spacing);
             draft.thickness = len(rule.thickness);
             draft.depth = len(rule.depth);
@@ -305,6 +320,8 @@ impl BimApp {
             if draft.kind == "manual" {
                 draft.host = None;
             }
+            // Beams under a floor, unless it has framing of its own to take members from.
+            draft.beams = matches!(e, Element::Floor(_)) && !matches!(bimcraft_core::framing::of(m, id), Ok(Some(_)));
         }
         self.framing_dialog = Some(FramingDialog::System(Box::new(draft)));
     }
@@ -760,7 +777,84 @@ fn rule_fields_from_type(m: &Model, name: &str, d: &mut SystemDraft) {
     d.direction = ft.and_then(|t| t.direction.clone()).unwrap_or_default();
 }
 
+/// Where a system's beams are measured from, as the commands say it and as its lists do.
+const LAYOUTS: [(Measured, &str, &str); 3] =
+    [(Measured::Start, "start", msg!("Start")), (Measured::End, "end", msg!("End")), (Measured::Centre, "centre", msg!("Centre"))];
+
+fn layout_name(layout: Measured) -> &'static str {
+    LAYOUTS.iter().find(|(l, _, _)| *l == layout).map_or("start", |(_, name, _)| name)
+}
+
+/// The dialog of a system that lays beams: what is its own of them, each blank as its type says.
+fn beam_system_fields(ui: &mut Ui, model: &Model, d: &mut SystemDraft) {
+    let by_type = t("By Type");
+    let row = |ui: &mut Ui, label: &str, add: &mut dyn FnMut(&mut Ui, egui::Id)| {
+        let l = ui.label(t(label));
+        add(ui, l.id);
+        ui.end_row();
+    };
+    let typed = |value: &mut String, hint: &str, ui: &mut Ui, label: egui::Id| {
+        ui.add(TextEdit::singleline(value).desired_width(200.0).hint_text(hint)).labelled_by(label);
+    };
+    let host = d.host.map_or_else(|| t("None").to_string(), |id| tf("{} {}", &[&what(model, id), &model.shown(id)]));
+    Grid::new("framing-system-beams").num_columns(2).spacing(egui::vec2(12.0, 6.0)).show(ui, |ui| {
+        row(ui, "Name", &mut |ui, l| typed(&mut d.name, "", ui, l));
+        row(ui, "Host", &mut |ui, _| {
+            ui.label(&host);
+        });
+        row(ui, "Beam Type", &mut |ui, l| {
+            let shown = if d.beam_type.is_empty() { by_type } else { d.beam_type.as_str() };
+            let c = ComboBox::from_id_salt("framing-system-beam-type").selected_text(shown.to_string()).width(200.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.beam_type, String::new(), by_type);
+                for name in model.type_names("beam") {
+                    ui.selectable_value(&mut d.beam_type, name.to_string(), name);
+                }
+            });
+            c.response.labelled_by(l);
+        });
+        row(ui, "Start Offset", &mut |ui, l| typed(&mut d.start, by_type, ui, l));
+        row(ui, msg!("Spacing Rule"), &mut |ui, l| {
+            let now = SPACING_RULES.iter().find(|(rule, _)| Some(*rule) == d.spacing_rule).map_or(by_type, |(_, shown)| t(shown));
+            let c = ComboBox::from_id_salt("framing-system-spacing-rule").selected_text(now).width(200.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.spacing_rule, None, by_type);
+                for (rule, shown) in SPACING_RULES {
+                    ui.selectable_value(&mut d.spacing_rule, Some(rule), t(shown));
+                }
+            });
+            c.response.labelled_by(l);
+        });
+        row(ui, "Spacing", &mut |ui, l| typed(&mut d.spacing, by_type, ui, l));
+        row(ui, "End Offset", &mut |ui, l| typed(&mut d.end, by_type, ui, l));
+        let inherited = d.id.and_then(|id| match model.elements.get(id)? {
+            Element::FramingSystem(sys) => model.types.framing_system.get(&sys.type_name)?.spacing_rule,
+            _ => None,
+        });
+        if d.spacing_rule.or(inherited).unwrap_or_default() == SpacingRule::Fixed {
+            row(ui, "Layout", &mut |ui, l| {
+                let now = LAYOUTS.iter().find(|(_, name, _)| *name == d.layout).map_or(by_type, |(_, _, shown)| t(shown));
+                let c = ComboBox::from_id_salt("framing-system-layout").selected_text(now).width(200.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut d.layout, String::new(), by_type);
+                    for (_, name, shown) in LAYOUTS {
+                        ui.selectable_value(&mut d.layout, name.to_string(), t(shown));
+                    }
+                });
+                c.response.labelled_by(l);
+            });
+        }
+        row(ui, "Direction", &mut |ui, l| typed(&mut d.direction, by_type, ui, l));
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new(t(msg!("Blank, a setting is its type's: Edit Type changes it for every system of the type."))).weak());
+    if let Some(error) = &d.error {
+        ui.colored_label(crate::style::pal().error, error);
+    }
+}
+
 fn system_fields(ui: &mut Ui, model: &Model, d: &mut SystemDraft) {
+    if d.beams {
+        beam_system_fields(ui, model, d);
+        return;
+    }
     ui.horizontal(|ui| {
         let l = ui.label(t("Kind"));
         let c = egui::ComboBox::from_id_salt("framing-system-kind").selected_text(&d.kind).show_ui(ui, |ui| {
@@ -853,6 +947,31 @@ fn system_report(m: &Model, id: Id, sys: &FramingSystem) -> ReportDraft {
         && !rule.is_empty()
     {
         summary.push((t("Framing Rule").to_string(), rule.clone()));
+    }
+    if let Some(set) = beams::settings(m, sys) {
+        let rule = SPACING_RULES.iter().find(|(rule, _)| *rule == set.spacing_rule).map_or("", |(_, name)| t(name));
+        let layout = LAYOUTS.iter().find(|(l, _, _)| *l == set.layout).map_or("", |(_, _, shown)| t(shown));
+        let actual = beams::actual_spacing(m, sys, &set);
+        summary.extend([
+            (t("Beam Type").to_string(), set.beam_type),
+            (t("Spacing Rule").to_string(), rule.to_string()),
+            (t("Spacing").to_string(), m.field(set.spacing)),
+            (t("Direction").to_string(), format!("{}°", set.direction)),
+        ]);
+        if set.spacing_rule == SpacingRule::Fixed {
+            summary.push((t("Layout").to_string(), layout.to_string()));
+        } else if let Some(actual) = actual {
+            summary.push((t("Actual Spacing").to_string(), m.field(actual)));
+        }
+        let rows: Vec<Vec<String>> = beams::beams(m, sys)
+            .into_iter()
+            .filter_map(|id| m.elements.get(id)?.run().map(|r| vec![m.shown(id), r.type_name.clone(), m.field(r.start.dist(r.end))]))
+            .collect();
+        let warnings = beams::laid(m, sys).and_then(|laid| laid.map_or_else(Some, |laid| laid.note)).into_iter().collect();
+        let title = tf("Beams ({})", &[&rows.len().to_string()]);
+        let head = [msg!("Beam"), msg!("Beam Type"), msg!("Length")].iter().map(|h| t(h).to_string()).collect();
+        let tables = if rows.is_empty() { Vec::new() } else { vec![Table { title, head, rows }] };
+        return ReportDraft { title: tf("Framing of {}", &[&m.shown(id)]), summary, tables, warnings };
     }
     let rows: Vec<Vec<String>> = sys
         .members
@@ -1064,7 +1183,35 @@ fn members_fields(ui: &mut Ui, model: &Model, d: &mut MembersDraft) {
     }
 }
 
+/// What the dialog of a system that lays beams gives, as `framing_system` takes it: what is left blank is its type's.
+fn beam_system_params(model: &Model, d: &SystemDraft) -> Result<Value, String> {
+    let direction = d.direction.trim();
+    let direction = match direction {
+        "" => None,
+        given => Some(beams::bearing(Some(given)).map(beams::direction_name).map_err(|_| tf("`{}` is not an angle", &[given]))?),
+    };
+    let own = |text: &str| (!text.trim().is_empty()).then(|| text.trim().to_string());
+    let rule = json!({
+        "beam_type": own(&d.beam_type), "start": parse_len(model, &d.start)?, "spacing": parse_len(model, &d.spacing)?,
+        "end": parse_len(model, &d.end)?, "layout": own(&d.layout), "spacing_rule": d.spacing_rule, "direction": direction,
+    });
+    Ok(json!({"id": d.id, "name": d.name, "rule": rule}))
+}
+
 fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<(), String> {
+    if d.beams {
+        let mut p = beam_system_params(model, d)?;
+        if d.id.is_none() {
+            let ty = app.ensure_system_type().ok_or_else(|| app.status.text.clone())?;
+            (p["type"], p["host"]) = (json!(ty), json!(d.host));
+            if d.name.trim().is_empty() {
+                p["name"] = json!(free_system_name(model));
+            }
+        }
+        let made = app.run("framing_system", p).ok_or_else(|| app.status.text.clone())?;
+        select_system(app, &made);
+        return Ok(());
+    }
     let mut rule = serde_json::Map::new();
     if !d.framing_type.trim().is_empty() {
         rule.insert("framing_type".into(), json!(d.framing_type.trim()));
@@ -1105,6 +1252,11 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
     // OK lays the rule out into members, as Revit's system does: a framed host's own framing, else a grid across the contour.
     p["generate"] = json!(true);
     let made = app.run("framing_system", p).ok_or_else(|| "the framing system was refused".to_string())?;
+    select_system(app, &made);
+    Ok(())
+}
+
+fn select_system(app: &mut BimApp, made: &Value) {
     if let Some(id) = made["id"].as_u64() {
         app.selection = vec![id];
         // The system is what the next action works on: show the contextual Modify tab, as finishing a floor's sketch does,
@@ -1112,20 +1264,18 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
         app.set_tool(Tool::Modify);
         app.raise_context();
     }
-    app.status = generated_status(&made);
-    Ok(())
+    app.status = generated_status(made);
 }
 
-/// The status after a system is generated: how many members it laid, or the first warning that it could lay none.
+/// The status after a system is generated: how many members it has, or the first warning that it could lay none.
 pub(crate) fn generated_status(made: &Value) -> Status {
-    let created = made["generated"]["created"].as_u64().unwrap_or(0);
-    let updated = made["generated"]["updated"].as_u64().unwrap_or(0);
+    let members = made["members"].as_array().map_or(0, Vec::len);
     let warnings: Vec<String> = made["generated"]["warnings"]
         .as_array()
         .map(|w| w.iter().filter_map(Value::as_str).map(str::to_string).collect())
         .unwrap_or_default();
-    if created + updated > 0 {
-        Status { text: tf("Framing system saved with {} members.", &[&(created + updated).to_string()]), error: false, folders: Vec::new() }
+    if members > 0 {
+        Status { text: tf("Framing system saved with {} members.", &[&members.to_string()]), error: false, folders: Vec::new() }
     } else if let Some(warning) = warnings.first() {
         Status { text: tf("Framing system saved, but no members: {}", &[warning]), error: true, folders: Vec::new() }
     } else {

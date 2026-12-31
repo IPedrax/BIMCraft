@@ -652,6 +652,7 @@ pub(crate) struct Input {
     /// the view or off it.
     pub(crate) hover: Option<Pos2>,
     pub(crate) slid: egui::Vec2,
+    native_turn: Option<bool>,
     pub(crate) wheel: f32,
     pub(crate) pinch: f32,
     pub(crate) shift: bool,
@@ -688,6 +689,7 @@ impl Input {
     ) -> Input {
         let side = |v: f32| ((v * ppp).round().max(1.0) as u32).min(MAX_SIDE);
         let (slid, wheel) = crate::scrolling::read(ui);
+        let native_turn = crate::scrolling::native_turn(ui.ctx());
         let (hover, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
             let hover = i.pointer.hover_pos().filter(|_| response.hovered());
             let held = (i.modifiers.shift, i.modifiers.alt);
@@ -700,7 +702,7 @@ impl Input {
         let motion = device.filter(|_| focused);
         let (slid, wheel) = if motion.is_some() { (egui::Vec2::ZERO, 0.0) } else { (slid, wheel) };
         let size = (side(rect.width()), side(rect.height()));
-        Input { rect, ppp, size, hover, slid, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
+        Input { rect, ppp, size, hover, slid, native_turn, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
     }
 
     /// Screen point `p` as a pixel of the picture.
@@ -774,6 +776,8 @@ pub struct Orbit {
     /// Where the view showed last, in points, and the pixels a point holds.
     pub(crate) rect: Rect,
     pub(crate) ppp: f32,
+    /// What part of the screen's own pixels a point that is: 1, but in a view wider than the largest picture.
+    coarse: f64,
     /// The scene of the model shown last, in the 3D view or a section's.
     pub(crate) scene: Option<(Arc<Model>, Arc<Scene>)>,
     /// The view whose phase/filter produced `scene`.
@@ -975,6 +979,7 @@ impl Default for Orbit {
             camera: None,
             rect: Rect::ZERO,
             ppp: 1.0,
+            coarse: 1.0,
             scene: None,
             scene_view: None,
             scene_generation: 0,
@@ -1311,8 +1316,8 @@ fn on_screen(cam: &Camera, rect: Rect, ppp: f32, p: [f64; 3]) -> Pos2 {
 
 /// The view house's menu in the project's 3D view `active`: whether it is in perspective, the active axonometric preset,
 /// whether it is the un-oriented default 3D view, and the views of `model` it can be oriented to (`orient::targets`), a
-/// level twice, as its floor plan and its ceiling plan, with the one it currently matches.
-fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
+/// level twice, as its floor plan and its ceiling plan, with the one it currently matches. `drawn` is `model` with its links.
+pub(crate) fn house_menu(model: &Model, drawn: &Model, active: Option<Id>) -> crate::view_house::Menu {
     use bimcraft_core::orient::{Kind, orient, targets};
     let view = active.and_then(|id| match model.elements.get(id) {
         Some(bimcraft_core::model::Element::View3D(v)) => Some(v),
@@ -1354,7 +1359,7 @@ fn house_menu(model: &Model, active: Option<Id>) -> crate::view_house::Menu {
             if oblique.is_some() {
                 return false;
             }
-            let Some(o) = orient(model, id, ceiling) else { return false };
+            let Some(o) = orient(model, drawn, id, ceiling) else { return false };
             if (azimuth - o.azimuth).abs() >= 1e-6 || (elevation - o.elevation.clamp(-STEEPEST, STEEPEST)).abs() >= 1e-6 {
                 return false;
             }
@@ -2095,7 +2100,19 @@ impl Orbit {
                 self.triad_input(ui, nav.canvas, nav.corner, menu)
             }
         };
-        let mut input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device, self.modifier);
+        // A view wider than the largest picture has fewer pixels a point than the screen, so that what is picked in the picture and
+        // drawn over it stays on it; the camera counts in them, so what it shows keeps its size on screen as the window widens.
+        let screen = ui.ctx().pixels_per_point();
+        let ppp = crate::section_worker::density(f64::from(screen), f64::from(rect.width()), f64::from(rect.height()));
+        let coarse = ppp / f64::from(screen);
+        if coarse != self.coarse {
+            let by = coarse / self.coarse;
+            for cam in [&mut self.camera, &mut self.fit_target].into_iter().flatten() {
+                cam.scale *= by;
+            }
+            self.coarse = coarse;
+        }
+        let mut input = Input::read(ui, rect, response, ppp as f32, asked, device, self.modifier);
         input.house = house;
         (self.rect, self.ppp) = (rect, input.ppp);
         input
@@ -2145,7 +2162,7 @@ impl Orbit {
     pub(crate) fn zoom(&self, ctx: &egui::Context, input: &Input, mut cam: Camera, scene: Option<&Scene>) -> Camera {
         if let Some(at) = input.hover {
             if input.slid != egui::Vec2::ZERO {
-                cam = if input.shift {
+                cam = if input.native_turn.unwrap_or(input.shift) {
                     // As Shift and the middle button's drag does: round what is selected, else the point under the pointer.
                     let under = || self.picker.as_ref()?.surface(scene, &cam, input.px(at)).map(|s| s.at);
                     let pivot = self.about.or_else(under).unwrap_or(cam.target);
@@ -2892,9 +2909,10 @@ impl BimApp {
         // The view house's menu: the project's views to orient to, and whether the view is in perspective.
         let active = self.active_3d();
         let views_model = Arc::clone(&self.session.model);
+        let drawn = self.session.seen();
         let gizmo = self.gizmos.project;
         self.orbit.gizmo = gizmo;
-        let menu = move || crate::view_house::Menu { gizmo, ..house_menu(&views_model, active) };
+        let menu = move || crate::view_house::Menu { gizmo, ..house_menu(&views_model, &drawn, active) };
         let nav = crate::view_house::Nav { canvas: rect, corner: nav_corner };
         let mut input = self.orbit.input(ui, rect, &response, nav, device, &menu);
         // The press or the wheel that made a floating 3D view the active one is its own, its widget a frame too new to be hit.
@@ -3153,6 +3171,9 @@ impl BimApp {
         let surface = |picker: &Option<Picker>, cam: &Camera, at: Pos2| picker.as_ref()?.surface(fresh.then_some(scene), cam, px(at));
         // The wheel and a pinch zoom toward what's under the cursor; the 3D mouse moves the camera.
         if !placement_captured {
+            if input.native_turn == Some(true) && input.slid != egui::Vec2::ZERO {
+                o.about = scene.orbit_pivot(&cam, &self.selection);
+            }
             cam = o.zoom(ui.ctx(), &input, cam, fresh.then_some(scene));
         }
         if let Some(fly) = o.fly.as_mut().filter(|_| flying) {
@@ -4542,6 +4563,9 @@ impl BimApp {
                     self.place_routed_in_space(route, routed_to);
                 }
             }
+            Some(_) if drawing && !self.tool_works_in(Sheet::View3D) => {
+                self.click_elsewhere(Sheet::View3D);
+            }
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
                 None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },
@@ -4562,6 +4586,8 @@ impl BimApp {
                     self.site_click_3d(q, reach);
                 }
             }
+            // `align_material.rs` takes its own clicks.
+            Some(_) if self.tool == Tool::AlignMaterial => {}
             Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
             Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
@@ -4635,6 +4661,22 @@ impl BimApp {
             self.open_work_plane();
         }
         self.paint_dormer_cut(&p, &screen);
+        if self.tool == Tool::AlignMaterial {
+            let rays = |at: Pos2| {
+                let on = cam.point_at(px(at), 0.0);
+                let from = cam.eye().unwrap_or_else(|| cam.point_at(px(at), 1e6));
+                vec![(from, std::array::from_fn(|k| on[k] - from[k]))]
+            };
+            let hit = hover.filter(|at| rect.contains(*at)).and_then(|at| {
+                let o = &self.orbit;
+                o.picker.as_ref()?.surface(o.scene.as_ref().map(|(_, s)| s.as_ref()), &cam, px(at))
+            });
+            let seen = |_: Pos2| match hit {
+                Some(s) => crate::align_material::Seen::At(s.id, s.at, s.normal),
+                None => crate::align_material::Seen::Only(None),
+            };
+            self.align_material_in(ui, &response, &p, &crate::align_material::Eyes { rays: &rays, screen: &screen, seen: &seen });
+        }
         self.paint_by_camera(&p, &screen, !self.passive);
         self.paint_sweep_edit(ui, &p, &screen, Some(&(&cam).into()));
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));

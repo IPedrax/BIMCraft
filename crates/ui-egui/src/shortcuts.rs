@@ -432,6 +432,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "pipe",
     "irrigation_pipe",
     "duct",
+    "hanger",
     "conduit",
     "cable_tray",
     "wire",
@@ -924,6 +925,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "pipe"
         | "irrigation_pipe"
         | "duct"
+        | "hanger"
         | "conduit"
         | "cable_tray"
         | "wire"
@@ -1071,6 +1073,7 @@ pub const ACTIONS: &[&str] = &[
     "Plumbing Fixture",
     "Pipe Fitting",
     "Pipe Accessory",
+    "Hanger",
     "Electrical Equipment",
     "Device",
     "Lighting Fixture",
@@ -3287,6 +3290,7 @@ impl BimApp {
             "Plumbing Fixture" => self.set_tool(Tool::Fixture("plumbing")),
             "Pipe Fitting" => self.set_tool(Tool::Fixture("fitting")),
             "Pipe Accessory" => self.set_tool(Tool::Fixture("accessory")),
+            "Hanger" => self.set_tool(Tool::Fixture("hanger")),
             "Electrical Equipment" => self.set_tool(Tool::Fixture("equipment")),
             "Device" => self.set_tool(Tool::Fixture("device")),
             "Lighting Fixture" => self.set_tool(Tool::Fixture("lighting")),

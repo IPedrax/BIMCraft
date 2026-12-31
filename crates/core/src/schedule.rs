@@ -70,7 +70,8 @@ pub(crate) mod styles;
 pub mod titles;
 
 /// What a field holds, and so how a schedule shows it and a formula reads it: text, a number, a
-/// length (mm), an area (m²), a volume (m³), yes or no (1 or 0 to a formula), or a picture, by its name.
+/// length (mm), an area (m²), a volume (m³), a power (W), an airflow (m³/h), yes or no (1 or 0 to a formula), or a picture, by
+/// its name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -82,9 +83,23 @@ pub enum Kind {
     Volume,
     YesNo,
     Image,
+    /// Watts, shown in kW or Btu/h.
+    Power,
+    /// Cubic metres per hour, shown in m³/h or cfm.
+    Airflow,
 }
 
 impl Kind {
+    /// Whether its values are numbers a schedule totals, compares and formats.
+    pub fn numeric(self) -> bool {
+        matches!(self, Kind::Number | Kind::Length | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow)
+    }
+
+    /// Whether its values are shown in a unit, which a field's format may hide.
+    pub fn has_units(self) -> bool {
+        self.numeric() && self != Kind::Number
+    }
+
     /// Whether it is told in words: a text, or a picture by its name.
     pub fn worded(self) -> bool {
         matches!(self, Kind::Text | Kind::Image)
@@ -1122,6 +1137,9 @@ enum From {
     /// Its element's own category's field of the same name, holding the same; for an area, a wall's length by its
     /// height, a door's or a window's width by its height, a roof's plan area.
     Shared,
+    /// What its element's JSON holds under a key, and no value where it holds none: a number that may not be there (the
+    /// area of a part in conflict) is none, never 0.
+    Held(&'static str),
 }
 
 type Own = (&'static str, Kind, From);
@@ -1160,6 +1178,20 @@ const FITTING: &[Own] = &[
     PHASE_CREATED,
     PHASE_DEMOLISHED,
     DESIGN_OPTION,
+];
+/// A hanger's: what it holds; its rod and whether anything holds it up are its family's parameters
+/// ([`crate::hangers`]).
+const HANGER: &[Own] = &[
+    ID,
+    FAMILY,
+    TYPE,
+    LEVEL,
+    COUNT,
+    ("Host", Kind::Number, From::Ref("host_element")),
+    PHASE_CREATED,
+    PHASE_DEMOLISHED,
+    DESIGN_OPTION,
+    ("Elevation from Level", Kind::Length, From::Key("offset")),
 ];
 /// What an irrigation element is in, by its zone's name.
 const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
@@ -1379,6 +1411,32 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     // A roof's gutters (Revit's Roofs > Gutters), a row each.
     ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    (
+        "truss",
+        6,
+        &[
+            MARK,
+            TYPE,
+            (msg!("Span"), Kind::Length, From::Key("length")),
+            (msg!("Truss Height"), Kind::Length, From::Key("overall_height")),
+            (msg!("Plies"), Kind::Number, From::Key("plies")),
+            COUNT,
+            (msg!("Overhang at Start"), Kind::Length, From::Key("tail_start")),
+            (msg!("Overhang at End"), Kind::Length, From::Key("tail_end")),
+            (msg!("Heel at Start"), Kind::Length, From::Key("heel_start")),
+            (msg!("Heel at End"), Kind::Length, From::Key("heel_end")),
+            (msg!("Bearing Height"), Kind::Length, From::Key("bearing")),
+            (msg!("Truss Notes"), Kind::Text, From::Key("note")),
+            ID,
+            LEVEL,
+            OFFSET,
+            VOLUME,
+            WEIGHT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
@@ -1812,6 +1870,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("ductfitting", 9, FITTING),
     ("cabletrayfitting", 9, FITTING),
     ("conduitfitting", 9, FITTING),
+    ("hanger", 6, HANGER),
     (
         "cable",
         6,
@@ -2173,6 +2232,31 @@ const OWN: &[(&str, usize, &[Own])] = &[
             COUNT,
         ],
     ),
+    // A part of a building element ([`crate::parts`]): what it is of its host now, what it measures, and its conflict.
+    (
+        "part",
+        11,
+        &[
+            ID,
+            (msg!("Host"), Kind::Number, From::Ref("host")),
+            (msg!("Host Category"), Kind::Text, From::Key("host_category")),
+            (msg!("Host Type"), Kind::Text, From::Key("host_type")),
+            LEVEL,
+            (msg!("Layer"), Kind::Number, From::Held("layer")),
+            (msg!("Function"), Kind::Text, From::Key("function")),
+            (msg!("Material"), Kind::Text, From::Key("material")),
+            ("Thickness", Kind::Length, From::Held("thickness")),
+            (msg!("Net Area"), Kind::Area, From::Held("area_m2")),
+            (msg!("Net Volume"), Kind::Volume, From::Held("volume_m3")),
+            (msg!("Mass"), Kind::Number, From::Held("mass_kg")),
+            (msg!("Excluded"), Kind::YesNo, From::Flag("excluded")),
+            (msg!("Conflict"), Kind::Text, From::Key("conflict")),
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
 ];
 
 /// The fields of what schedules aren't of: annotation and views, what Filter on a selection goes by
@@ -2207,7 +2291,7 @@ pub fn all_categories() -> Vec<&'static str> {
 }
 
 /// The categories a multi-category schedule lists where it names none: what's built, not rooms, levels, masses
-/// and sheets.
+/// and sheets, nor parts, which would be counted beside what they are parts of.
 pub fn built() -> Vec<&'static str> {
     categories()
         .into_iter()
@@ -2231,6 +2315,7 @@ pub fn built() -> Vec<&'static str> {
                     | "view"
                     | "materiallayer"
                     | "annotation"
+                    | "part"
                     | "keynote"
                     | crate::revisions::LIST
                     | crate::revisions::CLOUD
@@ -2295,7 +2380,7 @@ fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 46] = [
+const OVER_LEVEL: [&str; 48] = [
     "propertyline",
     "room",
     "door",
@@ -2342,6 +2427,8 @@ const OVER_LEVEL: [&str; 46] = [
     "railing",
     "mass",
     "structuralframing",
+    "part",
+    "truss",
 ];
 
 /// The categories that are on a level by their host or their height, and had no field for it.
@@ -2375,11 +2462,12 @@ pub(crate) fn held(kind: ParameterKind) -> Kind {
 }
 
 /// The families whose parameters are fields of category `cat`: any for components, those of columns for
-/// columns, of doors for doors and of windows for windows.
+/// columns, of hangers for hangers, of doors for doors and of windows for windows.
 fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
     m.families.values().filter(move |f| match cat {
         "component" => true,
         "column" => f.category == family::Category::Column,
+        "hanger" => f.category == family::Category::Hanger,
         "door" => f.category == family::Category::Door,
         "window" => f.category == family::Category::Window,
         _ => false,
@@ -2468,6 +2556,8 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
                 // A price is a number here, so a schedule sorts and totals it.
                 family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
                 family::Kind::Volume => Kind::Volume,
+                family::Kind::Power => Kind::Power,
+                family::Kind::Airflow => Kind::Airflow,
                 family::Kind::Area => Kind::Area,
                 family::Kind::YesNo => Kind::YesNo,
                 family::Kind::Material
@@ -2558,8 +2648,14 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
     Some(shown_to(m.units, m.decimals, kind, &v))
 }
 
-/// [`field_text_with`] as words of their own say it, with no heading over them: an area or a volume with its unit, unless the
-/// project's units leave it off.
+/// `v`, of `kind`, in the project's units and with its unit.
+pub(crate) fn said_with_unit(m: &Model, kind: Kind, v: &Value) -> String {
+    let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
+    shown_style(show, kind, v)
+}
+
+/// [`field_text_with`] as words of their own say it, with no heading over them: an area, a volume, a power
+/// or an airflow with its unit, unless the project's units leave it off.
 pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
     let id = m.elements.id(id)?;
     match field_value_with(m, id, name, rooms)? {
@@ -2570,10 +2666,7 @@ pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, r
             Some(crate::areas::shown(m, v.as_f64().unwrap_or(0.0) * 1e6))
         }
         (Kind::Area, v) if v.is_number() => Some(area_said(m, v.as_f64().unwrap_or(0.0) * 1e6)),
-        (kind @ (Kind::Area | Kind::Volume), v) => {
-            let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
-            Some(shown_style(show, kind, &v))
-        }
+        (kind @ (Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow), v) => Some(said_with_unit(m, kind, &v)),
         _ => field_text_with(m, id, name, rooms),
     }
 }
@@ -2624,6 +2717,8 @@ pub(crate) fn holding(k: Kind) -> &'static str {
         Kind::Volume => "a volume",
         Kind::YesNo => "yes or no",
         Kind::Image => "a picture",
+        Kind::Power => "a power",
+        Kind::Airflow => "an airflow",
     }
 }
 
@@ -2749,6 +2844,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         | "view"
                         | "materiallayer"
                         | "annotation"
+                        | "part"
                         | "keynote"
                         | crate::revisions::LIST
                         | crate::revisions::CLOUD
@@ -2830,7 +2926,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
             check_format(&who, fmt, Some(kind))?;
         }
         if let Some(fmt) = &f.total_format {
-            if !matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume) {
+            if !matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow) {
                 return Err(format!("{who} holds {}; only numbers, lengths, areas and volumes have a format", holding(kind)));
             }
             check_format(&who, fmt, Some(kind))?;
@@ -2940,10 +3036,13 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
             _ => {}
         }
     }
-    if let Some(f) = fields
-        .iter()
-        .find(|f| f.reckons() && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume)))
-    {
+    if let Some(f) = fields.iter().find(|f| {
+        f.reckons()
+            && !matches!(
+                kinds.get(f.name.as_str()),
+                Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow)
+            )
+    }) {
         let k = kinds.get(f.name.as_str()).copied().unwrap_or_default();
         return Err(format!("field `{}` holds {}; only numbers, lengths and areas total or average", f.name, holding(k)));
     }
@@ -2988,7 +3087,7 @@ pub const CELL_PADDING_MM: std::ops::RangeInclusive<f64> = 0.0..=50.0;
 /// Whether `fmt` is a sound field format for a field holding `kind` (none when unknown, as in a named schedule style).
 fn check_format(who: &str, fmt: &FieldFormat, kind: Option<Kind>) -> Result<(), String> {
     if let Some(kind) = kind
-        && !matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume)
+        && !matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow)
     {
         return Err(format!("{who} holds {}; only numbers, lengths, areas and volumes have a format", holding(kind)));
     }
@@ -3218,7 +3317,7 @@ fn check_conditional(rules: &[ConditionalFormat], fields: &[Field], kinds: &BTre
             },
             (_, Kind::Text | Kind::Image, Value::String(s)) => s.chars().count() <= MAX_TEXT,
             (_, Kind::YesNo, Value::Bool(_)) => true,
-            (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume, v) => {
+            (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow, v) => {
                 v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
             }
             _ => false,
@@ -3292,7 +3391,7 @@ fn check_one(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&str) 
         },
         (_, Kind::Text | Kind::Image, Value::String(s)) => s.chars().count() <= MAX_TEXT,
         (_, Kind::YesNo, Value::Bool(_)) => true,
-        (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume, v) => {
+        (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow, v) => {
             v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
         }
         _ => false,
@@ -3302,6 +3401,8 @@ fn check_one(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&str) 
             Kind::Length => " (mm)",
             Kind::Area => " (m²)",
             Kind::Volume => " (m³)",
+            Kind::Power => " (W)",
+            Kind::Airflow => " (m³/h)",
             _ => "",
         };
         return Err(format!("{who}: it compares {}{unit}, not {}", holding(k), flt.value));
@@ -3431,6 +3532,11 @@ impl Reckoning<'_> {
     }
 }
 
+/// How many decimals a power is shown to where nothing else says: two of a kilowatt, none of a Btu/h.
+fn power_places(units: Units) -> u8 {
+    if units.imperial() { 0 } else { 2 }
+}
+
 impl Reckoning<'_> {
     /// Calculated field `f` worked out, its fields' values from `get`; nothing where it comes to none.
     fn worked(&self, m: &Model, f: &Formula, get: &mut dyn FnMut(&str) -> Value) -> Value {
@@ -3475,6 +3581,14 @@ fn as_shown(m: &Model, kind: Kind, format: Option<&FieldFormat>, v: Value) -> Va
         Kind::Number => {
             let scale = 10f64.powi(i32::from(places.unwrap_or(2)));
             (x * scale).round() / scale + 0.0
+        }
+        Kind::Power => {
+            let per = m.units.power(1.0).0;
+            finer(to(x * per, places.unwrap_or(power_places(m.units))) / per)
+        }
+        Kind::Airflow => {
+            let per = m.units.airflow(1.0).0;
+            finer(to(x * per, places.unwrap_or(0)) / per)
         }
         Kind::Text | Kind::YesNo | Kind::Image => return v,
     };
@@ -3593,6 +3707,7 @@ impl Row<'_> {
                 // What the irrigation can't work out is blank, not none of it.
                 From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
+                From::Held(k) => j.get(k).cloned().unwrap_or(Value::Null),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
                     serde_json::json!(to.and_then(|g| m.elements.id(g)).map_or(0.0, |id| id as f64))
@@ -4664,7 +4779,17 @@ pub fn heading(units: Units, column: &Column) -> String {
     match column.kind {
         Kind::Area => format!(ui_msg!("{} ({})"), column.heading, units.area(0.0).1),
         Kind::Volume => format!(ui_msg!("{} ({})"), column.heading, units.volume(0.0).1),
+        Kind::Power => format!(ui_msg!("{} ({})"), column.heading, units.power(0.0).1),
+        Kind::Airflow => format!(ui_msg!("{} ({})"), column.heading, units.airflow(0.0).1),
         _ => column.heading.clone(),
+    }
+}
+
+/// A column's heading over its values as they are stored, which commands tell: an area's says m², a power's W.
+pub fn heading_stored(column: &Column) -> String {
+    match column.kind {
+        Kind::Power => format!(ui_msg!("{} ({})"), column.heading, "W"),
+        _ => heading(Units::Millimetres, column),
     }
 }
 
@@ -4699,6 +4824,8 @@ pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: U
             Kind::Length if !units.imperial() => Some(units.name()),
             Kind::Area => Some(display.area(units, 0.0).1),
             Kind::Volume => Some(display.volume(units, 0.0).1),
+            Kind::Power => Some(units.power(0.0).1),
+            Kind::Airflow => Some(units.airflow(0.0).1),
             _ => None,
         },
         _ => None,
@@ -4850,6 +4977,11 @@ fn shown_places(show: Show<'_>, kind: Kind, places: Option<u8>, thousands: bool,
             let (volume, unit) = display.volume(units, v.as_f64().unwrap_or(0.0) * 1e9);
             let number = group(format!("{:.*}", usize::from(places.unwrap_or(3)), volume), thousands);
             with_unit(number, unit, show_units)
+        }
+        (v, Kind::Power | Kind::Airflow) if v.is_number() => {
+            let x = v.as_f64().unwrap_or(0.0);
+            let ((n, unit), own) = if kind == Kind::Power { (units.power(x), power_places(units)) } else { (units.airflow(x), 0) };
+            with_unit(group(format!("{:.*}", usize::from(places.unwrap_or(own)), n), thousands), unit, show_units)
         }
         (Value::Number(x), _) => match places {
             Some(d) => {
@@ -5099,12 +5231,12 @@ fn by_unit(maker: &rows::Maker, rows: Vec<Arc<rows::Made>>) -> Vec<Arc<rows::Mad
 
 /// The units a schedule's file is written in.
 pub struct FileUnits {
-    /// The project's lengths, and its own areas and volumes; none, millimetres, m² and m³ as commands tell them.
+    /// The project's lengths, and its own areas and volumes; none, millimetres, m², m³, W and m³/h as commands tell them.
     project: Option<(Units, crate::units::DisplayUnits)>,
 }
 
 impl FileUnits {
-    /// Millimetres, m² and m³ whatever the project's units: as commands tell a schedule's rows.
+    /// Millimetres, m², m³, W and m³/h whatever the project's units: as commands tell a schedule's rows.
     pub fn metric() -> FileUnits {
         FileUnits { project: None }
     }
@@ -5117,13 +5249,15 @@ impl FileUnits {
     /// A column's heading: its unit in parentheses after a length's, an area's and a volume's.
     fn heading(&self, c: &Column) -> String {
         let Some((units, display)) = &self.project else {
-            return heading(Units::Millimetres, &Column { heading: c.full_heading(), ..c.clone() });
+            return heading_stored(&Column { heading: c.full_heading(), ..c.clone() });
         };
         let (own, display) = in_unit(*units, display, c.kind, c.format.as_ref());
         let unit = match c.kind {
             Kind::Length => own.counted().1,
             Kind::Area => display.area(own, 0.0).1,
             Kind::Volume => display.volume(own, 0.0).1,
+            Kind::Power => own.power(0.0).1,
+            Kind::Airflow => own.airflow(0.0).1,
             _ => return c.full_heading(),
         };
         format!(ui_msg!("{} ({})"), c.full_heading(), unit)
@@ -5137,6 +5271,8 @@ impl FileUnits {
             Kind::Length => serde_json::json!(fine(x / own.counted().0)),
             Kind::Area => serde_json::json!(fine(display.area(own, x * 1e6).0)),
             Kind::Volume => serde_json::json!(fine(display.volume(own, x * 1e9).0)),
+            Kind::Power => serde_json::json!(fine(own.power(x).0)),
+            Kind::Airflow => serde_json::json!(fine(own.airflow(x).0)),
             _ => v.clone(),
         }
     }

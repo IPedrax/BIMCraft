@@ -383,7 +383,8 @@ impl App {
             .filter_map(|(id, e)| match e {
                 Element::FramingSystem(sys) => {
                     let touched = match category {
-                        "framingsystem" => sys.type_name == name,
+                        // One that lays beams has followed its type already.
+                        "framingsystem" => sys.type_name == name && bimcraft_core::framing::beams::settings(m, sys).is_none(),
                         "framing" => sys.rule.framing_type.as_deref() == Some(name) && !sys.type_name.is_empty(),
                         _ => false,
                     };

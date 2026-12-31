@@ -157,6 +157,7 @@ fn inert(e: &Element) -> bool {
             | Element::DetailView(_)
             | Element::PlanView(_)
             | Element::Circuit(_)
+            | Element::Part(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ColumnSchedule(_)
@@ -320,7 +321,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
     for _ in 0..TRIES {
         // Which of them the plan shows now: the rest look at what they did.
         let candidates: Vec<(Id, &Element)> = only.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
-        let near = near_only(m, candidates, how.near);
+        let near = near_only(m, how.key, candidates, how.near);
         let shown: BTreeSet<Id> = if how.up {
             near.into_iter()
                 .filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id))

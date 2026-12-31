@@ -99,6 +99,12 @@ pub static ALL: &[Capability] = &[
         docs: &["docs/areas/levels-walls-roofs.md"],
     },
     Capability {
+        topic: "parts",
+        question: "How do I take a wall, floor, ceiling or roof apart into its layers, and measure and schedule each one?",
+        commands: &["create_parts", "part", "parts", "schedule"],
+        docs: &["docs/areas/parts.md", "docs/areas/schedules.md"],
+    },
+    Capability {
         topic: "roofs",
         question: "How do I make a roof with its soffits, fascias, gutters and dormers?",
         commands: &[
@@ -271,6 +277,7 @@ pub static ALL: &[Capability] = &[
             "framing_member",
             "unframe",
             "timber_framing",
+            "truss",
             "column_schedule",
             "load_points",
         ],
@@ -298,6 +305,12 @@ pub static ALL: &[Capability] = &[
             "carrier_fill",
         ],
         docs: &["docs/areas/structure-and-mep.md"],
+    },
+    Capability {
+        topic: "hangers",
+        question: "How do I hang ducts, pipes, trays and units from the structure over them, and find what nothing holds?",
+        commands: &["hanger"],
+        docs: &["docs/areas/hvac.md"],
     },
     Capability {
         topic: "routing",
@@ -392,7 +405,7 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "materials",
         question: "How do I set materials, colours and paint?",
-        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint"],
+        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint", "align_material"],
         docs: &["docs/areas/materials.md", "docs/areas/material-priorities.md"],
     },
     Capability {
@@ -510,6 +523,7 @@ pub static ALL: &[Capability] = &[
             "align_pattern",
             "rotate_pattern",
             "move_pattern",
+            "align_material",
             "import_fill_patterns",
             "export_fill_patterns",
         ],

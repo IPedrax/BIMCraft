@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Hanger</title>
+<g fill="none" stroke="#353535" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 4.5h26" fill="none"/>
+<path d="M7 4.5v21 M25 4.5v21" fill="none"/>
+<rect x="10" y="12.5" width="12" height="9" fill="#dededc"/>
+<rect x="4.5" y="21.5" width="23" height="3" fill="#b3b3b1"/>
+</g>
+</svg>

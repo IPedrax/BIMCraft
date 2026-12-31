@@ -197,3 +197,46 @@ fn split_shots() {
         parts.iter().for_each(|i| println!("{n}: {}", volume(&s, &[*i])));
     }
 }
+
+/// What stood before the phase being worked in still did, all of it: a split is no new work.
+#[test]
+fn the_pieces_of_an_existing_column_are_existing_whatever_phase_it_is_split_in() {
+    let mut s = project();
+    let (first, last) = (s.model.phases.first().unwrap().clone(), s.model.phases.last().unwrap().clone());
+    assert_ne!(first, last);
+    s.phase = Some(first);
+    let column = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "Stack", "height": 6000}));
+    s.phase = Some(last);
+    let made = ids(&run(&mut s, "split_segments", json!({"id": column})));
+    let status = |id: &Id| crate::phasing::status(&s.model, s.model.elements.get(*id).unwrap(), s.model.phases.len() - 1);
+    let all: Vec<_> = made.iter().map(status).collect();
+    assert_eq!(all.len(), 3);
+    assert!(all.iter().all(|x| *x == all[0]), "{all:?}");
+}
+
+/// A beam a framing system laid stays the system's in all its pieces: they go when it does, and laid again it is whole beams.
+#[test]
+fn the_pieces_of_a_systems_beam_are_the_systems() {
+    let mut s = project();
+    let r = run(
+        &mut s,
+        "framing_system",
+        json!({"kind": "manual", "outline": [[0, 0], [6000, 0], [6000, 5000], [0, 5000]], "rule": {"beam_type": "Stack", "spacing": 1500, "direction": "0"}}),
+    );
+    let system = r["id"].as_u64().unwrap() as Id;
+    let laid = |s: &Session| {
+        let Some(Element::FramingSystem(sys)) = s.model.elements.get(system) else { panic!("{r}") };
+        crate::framing::beams::beams(&s.model, sys)
+    };
+    let before = laid(&s);
+    assert!(before.len() > 1, "{r}");
+    let pieces = ids(&run(&mut s, "split_segments", json!({"id": before[1]})));
+    assert_eq!(pieces.len(), 3);
+    assert!(pieces.iter().all(|id| crate::framing::beams::system_of(&s.model, *id) == Some(system)));
+    // In the beam's own place among them.
+    let mut want = before.clone();
+    want.splice(1..2, pieces.iter().copied());
+    assert_eq!(laid(&s), want);
+    run(&mut s, "delete", json!({"ids": [system]}));
+    assert!(want.iter().all(|id| s.model.elements.get(*id).is_none()));
+}

@@ -3112,7 +3112,8 @@ fn view_into(
             d.notes.push(note);
         }
     }
-    // Its own title, owned by no element, gives way to the viewport's. A tag with nothing to say, a question mark in its view, is blank.
+    // All of it, what no element owns too: a hidden door's opening, and what fills a demolished one's. A tag with nothing to say,
+    // a question mark in its view, is blank.
     let mut silent: std::collections::BTreeMap<Id, bool> = std::collections::BTreeMap::new();
     for ((prim, owner), part) in inner.prims.into_iter().zip(inner.owners).zip(inner.parts) {
         if let Some(owner) = owner {
@@ -3121,9 +3122,9 @@ fn view_into(
                 continue;
             }
             drawn.push((d.prims.len(), owner));
-            d.part(part);
-            d.push(prim.moved(ox, oy));
         }
+        d.part(part);
+        d.push(prim.moved(ox, oy));
     }
     Some(true)
 }
@@ -3594,6 +3595,45 @@ mod tests {
         let id = run(s, "sheet", json!({"name": "Views", "title_block": "none"}))["id"].as_u64().unwrap();
         let vp = run(s, "place", json!({"sheet": "A101", "view": view, "at": [210, 145], "scale": 50}))["id"].as_u64().unwrap();
         (id, vp)
+    }
+
+    #[test]
+    fn a_sheet_shows_a_hidden_doors_opening_and_a_demolished_ones_infill_as_its_plan_does() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [10000, 0], [10000, 5000], [0, 5000]], "closed": true}));
+        let gone = run(&mut s, "door", json!({"at": [2600, 0]}))["id"].as_u64().unwrap();
+        run(&mut s, "door", json!({"at": [7400, 0]}));
+        run(&mut s, "modify", json!({"id": gone, "params": {"Phase Demolished": "New Construction"}}));
+        let shown = json!({"view": "Level 1", "phase": "New Construction", "phase_filter": "Show Previous + New", "hide": ["door"]});
+        run(&mut s, "graphics", shown);
+        let plan = s.model.levels()[0].0;
+        let view = framing_alone(&s.model, plan, 50.0).unwrap();
+        let own = png(&render::draw_at(&s.model, plan, view, 1.0)).unwrap();
+        let sheeted = png(&draw_view(&s.model, plan, 50.0).unwrap()).unwrap();
+        let at = |png: &[u8], x: f64| pixel(png, view.px(P2(x, 0.0)));
+        let paper = pixel(&own, view.px(P2(5000.0, 2500.0)));
+        assert_eq!(at(&own, 7400.0), paper, "the plan leaves the hidden door's opening");
+        for x in [2600.0, 5000.0, 7400.0] {
+            assert_eq!(at(&sheeted, x), at(&own, x), "{x}");
+        }
+        // The jambs of the infill and of the opening too: the wall's whole length, a hair inside its face.
+        let row = |png: &[u8]| {
+            let (a, b) = (view.px(P2(-200.0, 40.0)), view.px(P2(10200.0, 40.0)));
+            (a.0 as u32..b.0 as u32).map(|x| pixel(png, (x as f32, a.1))).collect::<Vec<_>>()
+        };
+        assert_eq!(row(&sheeted), row(&own));
+    }
+
+    #[test]
+    fn a_section_on_a_sheet_has_the_viewports_title_and_not_its_own_too() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+        let id = run(&mut s, "section", json!({"start": [-500, -1000], "end": [4500, -1000], "name": "Long One"}))["id"].as_u64().unwrap();
+        let view = framing_alone(&s.model, id, 50.0).unwrap();
+        let own = render::section(&s.model, id, view);
+        let sheeted = render::section_at(&s.model, id, view, 1.0);
+        let named = |d: &Drawing| d.owners.iter().zip(&d.parts).any(|(o, part)| o.is_none() && *part == Part::Text);
+        assert_eq!((named(&own), named(&sheeted)), (true, false));
     }
 
     #[test]

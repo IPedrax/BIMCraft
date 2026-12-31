@@ -304,3 +304,71 @@ fn a_library_size_named_in_place_makes_its_type_round_tubes_too() {
     let mut s = Session::new();
     s.execute("beam", &json!({"points": [[0, 0], [3000, 0]], "type": tube})).expect("a tube for a beam");
 }
+
+#[test]
+fn a_beams_type_finish_goes_on_its_sides_and_soffit_and_leaves_its_top_bare() {
+    use crate::model::MemberSide;
+    let mut s = levels();
+    for (name, round, y) in [("Clad", false, 0), ("Clad round", true, 5000)] {
+        run(
+            &mut s,
+            "type",
+            json!({"category": "beam", "name": name, "width": 300, "depth": 300, "round": round, "material": "Concrete",
+                "finish": {"thickness": 20, "material": "Metal"}}),
+        );
+        let id = made(&mut s, "beam", json!({"points": [[0, y], [4000, y]], "type": name, "offset": 3000}));
+        let e = s.model.elements.get(id).unwrap();
+        for (side, thick) in [(MemberSide::Left, 20.0), (MemberSide::Right, 20.0), (MemberSide::Bottom, 20.0), (MemberSide::Top, 0.0)] {
+            assert_eq!(s.model.member_side_thickness(e, None, side), thick, "{name} {side:?}");
+            assert_eq!(s.model.member_max_side_thickness(e, side), thick, "{name} {side:?}");
+        }
+        let bands = s.model.member_bands(id, None);
+        assert_eq!(bands.len(), 3, "{name}");
+        // Round a round one it still goes all the way about, in three bands.
+        if round {
+            let ring = std::f64::consts::PI * (170.0_f64.powi(2) - 150.0_f64.powi(2)) * 4000.0;
+            let volume: f64 = bands.iter().map(|b| b.volume()).sum();
+            assert!((volume / ring - 1.0).abs() < 0.02, "{volume} of {ring}");
+        }
+    }
+}
+
+#[test]
+fn setting_one_side_of_a_member_keeps_its_types_finish_on_the_others() {
+    use crate::member_finish::MemberCompositionDraft;
+    use crate::model::MemberSide;
+    let mut s = levels();
+    let finish = json!({"thickness": 20, "material": "Metal"});
+    run(
+        &mut s,
+        "type",
+        json!({"category": "structuralcolumn", "name": "Clad", "width": 300, "depth": 300, "material": "Concrete", "finish": finish}),
+    );
+    let id = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "Clad"}));
+    let e = s.model.elements.get(id).unwrap();
+    let (phases, sides) = (s.model.phases.clone(), s.model.member_sides(e));
+    let (first, last) = (phases.first().unwrap(), phases.last().unwrap());
+
+    // The editor opens on what stands: the type's finish, in every phase and on every side.
+    let mut draft = MemberCompositionDraft::over(&s.model, e);
+    for side in sides {
+        assert_eq!(draft.enter(&[], &phases, sides, last, *side), s.model.member_layers_at(e, Some(last), *side).into_owned(), "{side:?}");
+    }
+    // Looked at and left, nothing is held.
+    let shown = draft.enter(&[], &phases, sides, first, MemberSide::Left);
+    draft.leave(sides, first, MemberSide::Left, shown, false, &[]);
+    assert!(draft.edited_in_phase_order(&phases).is_empty());
+
+    // One side made thicker: the others keep the type's.
+    let mut layers = draft.enter(&[], &phases, sides, last, MemberSide::Left);
+    layers[0].thickness = 45.0;
+    draft.leave(sides, last, MemberSide::Left, layers, false, &[]);
+    let edited = draft.edited_in_phase_order(&phases);
+    let composition = edited[0].1.as_ref().unwrap();
+    let thick = |side: MemberSide| composition.sides.iter().find(|s| s.side == side).map_or(0.0, |s| s.layers[0].thickness);
+    assert_eq!(sides.iter().map(|side| thick(*side)).fold(0.0, |a, b| a + b), 45.0 + 3.0 * 20.0);
+
+    // Taken off again, the type's is what stands.
+    draft.clear(last);
+    assert_eq!(draft.enter(&[], &phases, sides, last, MemberSide::Left)[0].thickness, 20.0);
+}
