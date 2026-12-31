@@ -4457,6 +4457,8 @@ mod tests {
         run(&mut s, "member_composition", json!({"id": id, "phase": "New Construction", "side": "right", "layers": marked}));
         let red = crate::render::Rgb(200, 40, 30);
         let wash = crate::render::Rgb(((200u16 + 3 * 255) / 4) as u8, ((40u16 + 3 * 255) / 4) as u8, ((30u16 + 3 * 255) / 4) as u8);
+        let filter = json!({"name": "Comparative", "new": "overridden", "existing": "overridden", "demolished": "overridden", "temporary": "overridden"});
+        run(&mut s, "phase_filter", filter);
         run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction", "phase_filter": "Comparative"}));
         let d = plan(&s, 100000);
         assert!(
