@@ -75,6 +75,7 @@ our own start for its units (`default_for`: metric or imperial columns, the mode
 and at 1 : 100 the pens' own widths, `Pen::mm`). A drawing keeps each line's pen (`Drawing::pens`, `stroke`), an override sets the pen
 (`Look::dress`), and the last step of drawing a plan, a section, a sketch or a sheet's own lines sizes each line (`Drawing::weigh`),
 as annotation where its owner is a dimension, tag, text, spot elevation, grid, level, room or mark (`annotates`), else as the model;
+a drafting view shows no model, so all it draws is annotation;
 a view on a sheet takes the line weights at its viewport's scale. A line right along where two pieces of one element meet, a gable roof's ridge, crosses neither piece; `view3d::seam_cuts` gives what both have there, so the roof is cut on its ridge as beside it. Cut outlines are inked over the poché: `cut_edges` keeps of each
 outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`, not clamped as lettering's size is), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
 file from before pens (format 3) held weights in pixels of a sheet's drawing, and opens with each the nearest pen (`pens_from_pixels`).
@@ -283,7 +284,8 @@ pattern; both are library entries (`Kind::LinePattern`, `Kind::LineStyle`), so a
 by GUID in a file, and a rename (`rename_entry`) follows everywhere. A project starts with ours, named in its language
 (`lines::patterns`, `lines::styles`); one in use can't be deleted. A `DetailLine` (category `line`, Lines in Visibility/Graphics) is
 drawn in one view, as a text note is: a level's plan or its ceiling plan (`ceiling`), a section or an elevation, or a sheet, in the view's own
-terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights, its colour and its
+terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights (the annotation's in a
+drafting view), its colour and its
 pattern's dashes in pixels at the view's paper (`LinePattern::dash`); a repeat under two pixels draws solid. A primitive's dash is
 any list of on and off lengths (`Prim::Line::dash`), which SVG, PDF, the PNG and the canvas all take. The desktop has Annotate >
 Detail Line (DL; a line a click, as walls are, chained until Enter or the first point again; the Options Bar's Line Style and
@@ -1910,6 +1912,9 @@ in its own 2D coordinates, in millimetres at 1 : 1, showing no model. In the int
 View**, and the browser lists it in the **Drafting Views** group. The model keeps its name, scale (1 to 100000, 1 by default),
 optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
 round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
+
+All it draws is in the annotation's pens, whatever its scale: a detail line, a region's boundary and a dimension in the same pen
+are as wide as one another, in the window, on a sheet and while a line is being drawn.
 
 The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
 annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a

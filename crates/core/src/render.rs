@@ -6788,8 +6788,8 @@ pub fn drafting_fit(m: &Model, id: impl Key, width: u32, height: u32) -> View {
     }
 }
 
-/// Drafting view `id` through `view`: its annotation alone, in its own coordinates. `k` is its annotation's size as it is laid
-/// out: [`annotation`] in an open view, 1.0 at paper size on a sheet.
+/// Drafting view `id` through `view`, in its own coordinates. It shows no model: all it draws is annotation, in the annotation's
+/// pens. `k` is its annotation's size as it is laid out: [`annotation`] in an open view, 1.0 at paper size on a sheet.
 pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     let n = f64::from(k) * sheet::DENSITY / view.scale;
     let mut d = Drawing::new(view);
@@ -6876,7 +6876,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     d.owner = None;
     d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     look.dress(&mut d);
-    d.weigh(|o| annotates(m, o));
+    d.weigh(|_| true);
     d
 }
 

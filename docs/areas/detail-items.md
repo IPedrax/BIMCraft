@@ -44,9 +44,9 @@ family's Scale with View off while it stands on a sheet. A file from before the 
 once allowed: it still opens, edits and draws at the sheet's size. `elements` says `detail_item: true`, and its `size_model` is its
 size at any scale.
 
-It is drawn in the model's line weights, as an annotation family that doesn't grow with the view is, and Visibility/Graphics
-hides or halftones it with the Generic Annotations (`graphics::category_of` is `annotation`). It is left out of the 3D
-view, IFC and glTF, as annotation is.
+It is drawn in the model's line weights, as an annotation family that doesn't grow with the view is (in a drafting view, in the
+annotation's, as all there is), and Visibility/Graphics hides or halftones it with the Generic Annotations
+(`graphics::category_of` is `annotation`). It is left out of the 3D view, IFC and glTF, as annotation is.
 
 ## Line-based
 

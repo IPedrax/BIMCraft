@@ -6077,8 +6077,8 @@ pub static ALL: &[Command] = &[
          Manage > Line Weights: what each pen draws on paper, mm. `model` gives, whole, the model's pens 1 to 16 at each of \
          its scales (1 to 32 of them, 1 : `scale`): a view draws its walls, doors, patterns and the rest of the model in the \
          column of the scale nearest its own (by how many times finer or coarser; the finer of two as near). `annotation` \
-         gives the 16 pens that dimensions, tags, text, grids, levels and marks draw in, at any scale. Each width is 0.01 to \
-         20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
+         gives the 16 pens that dimensions, tags, text, grids, levels, marks and all a drafting view shows draw in, at any \
+         scale. Each width is 0.01 to 20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
          wider at finer scales; at 1 : 100, pen 4 is 0.18 mm and pen 10 0.35 mm). Without any, it says what they are, each \
          scale named as the project's units name it, and `own` whether the project has set them. Under a built-in technical \
          standard they are read-only: `custom_standard` makes a copy where they are the project's to change",
