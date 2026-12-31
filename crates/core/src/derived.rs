@@ -198,6 +198,8 @@ pub const RARE: &[&str] = &[
     "downspout",
     // Floors: what hangs from the structure looks for the one over it (`hangers.rs`), a few to a storey.
     "floor",
+    // Trusses: each command looks for the ones its roof left with no room.
+    "truss",
     "pointcloud",
     "cadimport",
     "image",
@@ -875,6 +877,10 @@ pub struct Derived {
     /// Each roof's lines a fascia could hang from ([`crate::fascia::edge_lines`]), with the token and version of the elements and
     /// the types they were worked out from: the Fascia tool asks every roof's at each move of the pointer.
     fascia_lines: Mutex<Option<KeptFasciaLines>>,
+    /// The slopes from below of each roof a truss is under, with the token and version of the elements and the types.
+    roof_unders: Mutex<Option<KeptRoofUnders>>,
+    /// Each truss worked out ([`crate::truss::worked`]), with what it was worked out from: shared by the model's copies.
+    trusses: Arc<Mutex<HashMap<crate::model::Id, crate::truss::Kept>>>,
     /// Each attached wall's lowest base and highest top ([`crate::walls::heights`]), by what they're worked out from, with the
     /// token and version of the elements and the types: asked of every wall a join or a solid meets.
     wall_heights: Mutex<Option<KeptHeights>>,
@@ -1175,6 +1181,8 @@ pub(crate) type RoofBound = Arc<Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>
 type HeightKey = (String, crate::model::Location, [u64; 8], [Option<crate::ids::Guid>; 4]);
 type KeptHeights = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<HeightKey, (f64, f64)>);
 type FasciaLines = Arc<Vec<crate::fascia::EdgeLine>>;
+type RoofUnder = Arc<Result<Vec<crate::model::Slope>, String>>;
+type KeptRoofUnders = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, RoofUnder>);
 type KeptFasciaLines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, FasciaLines>);
 type KeptRoofBounds = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(crate::model::Id, bool), RoofBound>);
 
@@ -1803,6 +1811,60 @@ impl Derived {
         made
     }
 
+    /// The slopes of roof `id` of `m` from below, worked out by `make` and kept until the elements or the types change.
+    pub(crate) fn roof_under(
+        &self,
+        m: &crate::model::Model,
+        id: crate::model::Id,
+        make: impl FnOnce() -> Result<Vec<crate::model::Slope>, String>,
+    ) -> RoofUnder {
+        let (token, version) = m.elements.state();
+        if let Ok(now) = self.roof_unders.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(under) = kept.get(&id)
+        {
+            return Arc::clone(under);
+        }
+        let made: RoofUnder = Arc::new(make());
+        if let Ok(mut now) = self.roof_unders.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert(id, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
+    /// What is `read` of truss `id` as it is kept, if what it was made from still `holds`; else made again.
+    pub(crate) fn truss<T>(
+        &self,
+        id: crate::model::Id,
+        holds: impl Fn(&crate::truss::Kept) -> bool,
+        read: impl Fn(&crate::truss::Kept) -> T,
+        make: impl FnOnce() -> crate::truss::Kept,
+    ) -> T {
+        /// The most trusses kept: past them, those of projects closed since go with the rest.
+        const MOST: usize = 50_000;
+        if let Ok(kept) = self.trusses.lock()
+            && let Some(k) = kept.get(&id).filter(|k| holds(k))
+        {
+            return read(k);
+        }
+        let made = make();
+        let out = read(&made);
+        if let Ok(mut kept) = self.trusses.lock() {
+            if kept.len() >= MOST {
+                kept.clear();
+            }
+            kept.insert(id, made);
+        }
+        out
+    }
+
     /// Roof `id`'s plan pieces and planes, from above with `top` else from below, worked out by `make` and kept until the
     /// elements or the types change.
     pub(crate) fn roof_bound(
@@ -2000,6 +2062,9 @@ impl Derived {
         }
         if let Ok(mut lines) = self.fascia_lines.lock() {
             *lines = None;
+        }
+        if let Ok(mut unders) = self.roof_unders.lock() {
+            *unders = None;
         }
         if let Ok(mut heights) = self.wall_heights.lock() {
             *heights = None;
@@ -2396,6 +2461,8 @@ impl Clone for Derived {
             surfaces: Arc::clone(&self.surfaces),
             roof_bounds: Mutex::new(None),
             fascia_lines: Mutex::new(None),
+            roof_unders: Mutex::new(None),
+            trusses: Arc::clone(&self.trusses),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
             ceilings: Arc::clone(&self.ceilings),

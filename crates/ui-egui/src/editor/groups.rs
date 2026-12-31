@@ -170,6 +170,9 @@ impl FamilyEditor {
     /// Create Group (GP): the symbols selected made one group, or the forms and nested instances, named the next "Group n"
     /// free; or why not.
     pub(crate) fn create_group(&mut self) -> Result<Guid, String> {
+        if self.is_truss() {
+            return Err(t(msg!("A truss family's webs aren't grouped.")).to_string());
+        }
         let picked = self.picked_parts();
         if picked.is_empty() {
             return Err(t(msg!("Create Group: select the symbols, forms or nested families to group first.")).to_string());
@@ -1061,6 +1064,10 @@ impl BimApp {
                     ed.cancel_group_edit();
                 }
             });
+            return;
+        }
+        // A web is in no group: the truss lays it.
+        if ed.is_truss() {
             return;
         }
         ribbon::panel(ui, msg!("Create"), |ui| {

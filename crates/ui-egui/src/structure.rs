@@ -37,6 +37,7 @@ pub(crate) fn title(tool: &Tool) -> Option<&'static str> {
         Tool::Run("irrigationpipe", _) => Some(msg!("Place Irrigation Pipe")),
         Tool::Run(_, _) => Some(msg!("Place Wall Footing")),
         Tool::Member(_) => Some(msg!("Place Framing Member")),
+        Tool::Truss(_) => Some(msg!("Place Truss")),
         Tool::Stand("structuralcolumn") => Some(msg!("Place Structural Column")),
         Tool::Stand(_) => Some(msg!("Place Isolated Footing")),
         _ => None,
@@ -52,6 +53,8 @@ pub(crate) fn hint(tool: &Tool) -> Option<&'static str> {
             Some(msg!("Click the framing member's start; its role and section are the Options Bar's."))
         }
         Tool::Member(_) => Some(msg!("Click the framing member's end; another click starts the next, Esc ends it.")),
+        Tool::Truss(None) => Some(msg!("Click the wall the truss starts on: it takes its shape from the roof over it.")),
+        Tool::Truss(Some(_)) => Some(msg!("Click the wall the truss ends on. Esc starts it over.")),
         Tool::Stand("structuralcolumn") => Some(msg!("Click to place a structural column, as high as the Options Bar says.")),
         Tool::Stand(_) => Some(msg!("Click to place an isolated footing: its top at the Options Bar's offset, as thick as it says.")),
         _ => None,
@@ -173,6 +176,10 @@ impl BimApp {
                 } else {
                     self.new_framing_system();
                 }
+            }
+            let tip = msg!("Truss: click the wall it starts on, then the wall it ends on; its top follows the roof over it");
+            if big_button(ui, Icon::Truss, "Truss", same_tool(&self.tool, &Tool::Truss(None)), tip).clicked() {
+                self.set_tool(Tool::Truss(None));
             }
             let tip = msg!(
                 "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"

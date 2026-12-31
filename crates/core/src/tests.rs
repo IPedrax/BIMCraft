@@ -2451,13 +2451,14 @@ fn a_new_project_comes_with_a_library_of_families() {
         assert_eq!(
             names.len(),
             10 + 6
+                + 4
                 + crate::fixtures::library(language).len()
                 + 1
                 + 1
                 + 2
                 + crate::routing::starters::library(language).len()
                 + crate::irrigation::starters::library(language).len(),
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' \
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, four trusses' webs, the tabs' fixtures, the plant family, the fascias' \
              profile, the gutters' two, the built-in fittings and the irrigation's"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
@@ -2473,7 +2474,7 @@ fn a_new_project_comes_with_a_library_of_families() {
                 let (pieces, strokes) = s.model.opening_local(&s.model.elements[&id]).unwrap_or_else(|| panic!("{family}: {t}"));
                 assert!(!pieces.is_empty() && (f.category != crate::family::Category::Door || !strokes.is_empty()), "{family}: {t}");
             }
-            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile()) {
+            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile() && !f.is_truss()) {
                 let id = run(&mut s, "component", json!({"family": family, "type": t, "at": [0, 0]}))["id"].as_u64().unwrap();
                 let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("no component") };
                 assert!(!s.model.component_pieces(c).is_empty(), "{family}: {t}");
@@ -6156,7 +6157,9 @@ fn layers_pick_their_materials_from_the_projects_library() {
     assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Marble"], Value::Null);
     // The families use timber: it can't go, and renamed, they follow it.
     let e = s.execute("material", &json!({"name": "Timber", "delete": true})).unwrap_err();
-    assert!(e.contains("family"), "{e}");
+    assert!(e.contains("is used by"), "{e}");
+    let users = crate::assets::users_of_entry(&s.model, &crate::library::Kind::Material, "Timber");
+    assert!(users.iter().any(|u| matches!(u, crate::assets::User::Family(_))), "{users:?}");
     run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
     assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
@@ -7968,7 +7971,9 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 81 a layer marked new in its phase.
     // 82 a beam's finish on its top, the beam having four sides.
     // 83 is framing systems of beams, and a framing system's level.
-    assert_eq!(FORMAT, 83);
+    // 84 is trusses, an element of their own, and their types.
+    // 85 is truss families, which draw a truss type's webs.
+    assert_eq!(FORMAT, 85);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

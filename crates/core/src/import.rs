@@ -4652,9 +4652,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             m.families.insert(name, f);
         }
     };
-    // A new project's profiles, which its fascia types name: a wall sweep comes back as a family of solids named after its
-    // profile, and takes no profile's name.
-    let profiles: HashSet<String> = m.families.iter().filter(|(_, f)| f.is_profile()).map(|(n, _)| n.clone()).collect();
+    // A new project's profiles, which its fascia types name, and its truss families: a wall sweep comes back as a family of solids
+    // named after its profile, and takes no profile's name.
+    let profiles: HashSet<String> = m.families.iter().filter(|(_, f)| f.is_profile() || f.is_truss()).map(|(n, _)| n.clone()).collect();
     let (mut made, mut placed) = (BTreeMap::new(), Vec::new());
     let read = Category::read_classes();
     let readable = named(&read);

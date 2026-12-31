@@ -134,6 +134,9 @@ const CODES_CLASSIFIED: u64 = 101;
 /// A framed wall's, floor's or roof's members, and their material.
 const FRAMING_MEMBER: u64 = 102;
 const FRAMING_MATERIALS: u64 = 103;
+/// A truss's pieces, and what they are made of.
+const TRUSS_PIECE: u64 = 140;
+const TRUSS_MATERIALS: u64 = 141;
 /// A railing's parts, each a product of its own; the railing made of them; and each one's material.
 const RAILING_PART: u64 = 104;
 const RAILING_PARTS: u64 = 105;
@@ -1707,6 +1710,69 @@ impl Step {
         self.shell(&b, &t)
     }
 
+    /// Truss `id`'s pieces, one of each for each of its plies, in the truss's placement `at` (its start, along its line, at
+    /// `base`): each an `IfcMember`, a chord a CHORD, an end post a POST and a web a MEMBER, its outline as it is cut swept
+    /// across it. Each has its role for its name, its size for its object type and its key for its tag, and its GlobalId from
+    /// the truss's GUID, its ply and its key, so it stays while the piece does.
+    fn truss_pieces(
+        &mut self,
+        m: &Model,
+        id: Id,
+        (ty, t, shape): (&crate::truss::TrussType, &crate::truss::Truss, &crate::truss::Shape),
+        at: u64,
+        base: f64,
+    ) -> Vec<u64> {
+        use crate::framing::Role;
+        let hashed = |t: &str| t.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+        let host = self.own.get(&id).map_or(id, |g| fold(*g));
+        let mut out = Vec::new();
+        let mut made: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
+        for (ply, middle) in crate::truss::plies(t, crate::truss::ply_width(ty)).enumerate() {
+            // A web's key is its GUID, which a tag is no place for: its number in the truss.
+            let mut webs = 0;
+            for piece in &shape.pieces {
+                let tag = if piece.key.starts_with("web/") {
+                    webs += 1;
+                    format!("web {webs}")
+                } else {
+                    piece.key.clone()
+                };
+                let x = ty.section(piece.role);
+                // Its outline, along the truss and up, swept across it: the profile's x is along, its y up, so it goes to the right.
+                let ring: Vec<P2> = piece.ring.iter().map(|q| P2(q.0, q.1 - base)).collect();
+                let profile = self.profile(&ring, &[]);
+                let from = self.aim([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+                let body = self.body_along(profile, from, x.width);
+                let kind = match piece.role {
+                    Role::TopChord | Role::BottomChord => "CHORD",
+                    Role::EndPost => "POST",
+                    _ => "MEMBER",
+                };
+                let place = self.place(Some(at), (0.0, middle + x.width / 2.0, 0.0), None);
+                let key = format!("{ply}/{}", piece.key);
+                // Named by its size, as every product by its type: a name of its own would be read back as its mark.
+                let size = s(&x.called());
+                let ent = self.add(format!(
+                    "IFCMEMBER({},$,{size},{},{size},#{place},#{body},{},.{kind}.)",
+                    self.guid(TRUSS_PIECE, mix(host ^ hashed(&key))),
+                    s(piece.role.name()),
+                    s(&tag),
+                ));
+                made.entry(x.material.as_str()).or_default().push(ent);
+                out.push(ent);
+            }
+        }
+        for (material, ents) in made {
+            if material.is_empty() {
+                continue;
+            }
+            let of = self.material(m, material);
+            let key = mix(host ^ hashed(material));
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{of})", self.guid(TRUSS_MATERIALS, key), refs(&ents)));
+        }
+        out
+    }
+
     /// Framing `f`'s members, wall, floor or roof `id`'s, each placed in the placement `at` of the framing's frame (its origin,
     /// its `s` axis, at `base`), or a member's own frame in that: a box swept up, or a bevelled or sloped one's closed shell. A
     /// wall's are each an `IfcMember`, a stud, a king, a jack or a cripple a STUD, a plate or a sill a PLATE, a header or
@@ -1741,7 +1807,16 @@ impl Step {
                 Role::Rafter => ("IFCMEMBER", "RAFTER"),
                 Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", "STUD"),
                 Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", "PLATE"),
-                Role::Header | Role::Blocking | Role::Joist | Role::Rim | Role::Trimmer | Role::Ridge => ("IFCMEMBER", "MEMBER"),
+                Role::Header
+                | Role::Blocking
+                | Role::Joist
+                | Role::Rim
+                | Role::Trimmer
+                | Role::Ridge
+                | Role::TopChord
+                | Role::BottomChord
+                | Role::Web
+                | Role::EndPost => ("IFCMEMBER", "MEMBER"),
             };
             // A wall's in its wall's placement, which is the framing's frame. A floor's or a roof's in its own placement,
             // which is in plan: the member's own frame, or the framing's, placed there directly, since IFC2x3 lets a
@@ -2782,6 +2857,27 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let values = [("Length", "LENGTH", shape.length()), ("GrossCrossSectionArea", "AREA", shape.area() / 1e6)];
                 w.quantities(ent, "Qto_PipeSegmentBaseQuantities", &values, id);
             }
+            // A truss: an assembly of its pieces, each a member swept across it from its outline.
+            Element::Truss(t) => {
+                let Some(ty) = m.types.truss.get(&t.type_name) else { continue };
+                let (Some(&(_, storey)), Some(worked)) = (storeys.get(&t.level), crate::truss::worked(m, id)) else { continue };
+                let Ok(shape) = worked.as_ref() else { continue };
+                let base = m.elevation(t.level);
+                let at = w.place(Some(storey), (t.start.0, t.start.1, 0.0), Some(t.along()));
+                let ent = w.add(format!(
+                    "IFCELEMENTASSEMBLY({},$,{},$,{},#{at},$,{},.FACTORY.,.TRUSS.)",
+                    w.guid(ELEMENT, id),
+                    s(&t.type_name),
+                    s(&t.type_name),
+                    s(&id.to_string())
+                ));
+                contained.entry(t.level).or_default().push(ent);
+                products.insert(id, ent);
+                w.typed("IFCELEMENTASSEMBLYTYPE", ".TRUSS.", &t.type_name, ent);
+                framed.push((id, w.truss_pieces(m, id, (ty, t, shape), at, base)));
+                let values = [("Length", "LENGTH", t.span()), ("Height", "LENGTH", shape.outline.height())];
+                w.quantities(ent, "BaseQuantities", &values, id);
+            }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
@@ -2970,7 +3066,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     Role::Ridge => ("IFCBEAM", ".BEAM.", Some("Ridge")),
                     Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", ".STUD.", None),
                     Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", ".PLATE.", None),
-                    Role::Header | Role::Blocking => ("IFCMEMBER", ".MEMBER.", None),
+                    Role::Header | Role::Blocking | Role::Web | Role::EndPost => ("IFCMEMBER", ".MEMBER.", None),
+                    Role::TopChord | Role::BottomChord => ("IFCMEMBER", ".CHORD.", None),
                 };
                 let role = s(mb.role.name());
                 let object = s(object.unwrap_or(mb.role.name()));

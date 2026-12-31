@@ -213,6 +213,7 @@ mod titlebar;
 mod tool_tab;
 mod tool_views;
 mod triad;
+mod truss_ui;
 mod typeprops;
 mod underlay;
 mod updates;
@@ -525,6 +526,8 @@ pub enum Tool {
     /// A framing member placed by two clicks in a plan (`framing_ui`): its section, where it belongs, and the start once
     /// clicked.
     Member(crate::framing_ui::MemberPlacement),
+    /// A roof truss from bearing to bearing, by two clicks in a plan (`truss_ui`): its start, once clicked.
+    Truss(Option<P2>),
     /// A structural column or an isolated footing (`structuralcolumn`, `footing`) where clicked.
     Stand(&'static str),
     /// A family's type where clicked: the one picked, turned by Space.
@@ -1252,6 +1255,8 @@ pub struct BimApp {
     pub(crate) sketch_line_chain: Option<(usize, usize)>,
     run_justify: Justify,
     beam_offset: String,
+    /// How many trusses side by side the Truss tool's next one is, as typed.
+    pub(crate) truss_plies: String,
     /// The Options Bar's justification and offset of the run tools not on screen, by category, and whose are.
     run_kept: BTreeMap<&'static str, (Justify, String)>,
     run_loaded: &'static str,
@@ -3092,6 +3097,7 @@ impl BimApp {
             sketch_line_chain: None,
             run_justify: Justify::Top,
             beam_offset: units.length(0.0),
+            truss_plies: "1".into(),
             run_kept: BTreeMap::new(),
             run_loaded: "beam",
             footing_thickness: units.length(400.0),
@@ -3593,6 +3599,7 @@ impl BimApp {
                 let text = said
                     .into_iter()
                     .chain(notes.take(4))
+                    .chain(truss_ui::notes(&v).take(4))
                     .chain(pattern_pick::unlocked(&self.session.model, &v))
                     .chain(self.annotation_hidden(id, &params, &v).then(|| t(ANNOTATION_HIDDEN).to_string()))
                     .collect::<Vec<_>>()
@@ -3845,7 +3852,7 @@ impl BimApp {
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
-            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(tool),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) | Tool::Truss(_) => structure::title(tool),
             Tool::Component if self.placing_detail_item().is_some() => Some(msg!("Place Detail Component")),
             Tool::ConnectInto(_) => Some(msg!("Connect Into")),
             Tool::Component => Some(msg!("Place Component")),
@@ -4041,7 +4048,7 @@ impl BimApp {
             }
             Sheet::Schedule(_) | Sheet::Table(_) => "Schedule",
             Sheet::Family(id, view) => {
-                return self.family_of(id).map(|ed| format!("{} - {}", ed.title(), editor::views::view_title(view))).unwrap_or_default();
+                return self.family_of(id).map(|ed| format!("{} - {}", ed.title(), ed.view_title(view))).unwrap_or_default();
             }
         };
         format!("{}: {}", t(kind), self.view_name(sheet))
@@ -6406,7 +6413,7 @@ impl BimApp {
     fn base(&self) -> Option<P2> {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),
-            Tool::Run(_, start) => *start,
+            Tool::Run(_, start) | Tool::Truss(start) => *start,
             Tool::Member(pl) => pl.start,
             Tool::Grid(start)
             | Tool::ReferencePlane(start)
@@ -6608,6 +6615,7 @@ impl BimApp {
             Tool::ReferencePlane(Some(_)) => Tool::ReferencePlane(None),
             Tool::RoomSeparator(Some(_)) => Tool::RoomSeparator(None),
             Tool::Run(c, Some(_)) => Tool::Run(c, None),
+            Tool::Truss(Some(_)) => Tool::Truss(None),
             Tool::Member(mut pl) if pl.start.is_some() => {
                 pl.start = None;
                 Tool::Member(pl)
@@ -6975,7 +6983,9 @@ impl BimApp {
         }
         match &mut self.tool {
             Tool::Wall(chain) => chain.clear(),
-            Tool::Grid(start) | Tool::ReferencePlane(start) | Tool::RoomSeparator(start) | Tool::Run(_, start) => *start = None,
+            Tool::Grid(start) | Tool::ReferencePlane(start) | Tool::RoomSeparator(start) | Tool::Run(_, start) | Tool::Truss(start) => {
+                *start = None
+            }
             Tool::Member(pl) => pl.start = None,
             Tool::Dimension(_, refs) | Tool::Angular(refs) => refs.clear(),
             Tool::Round(_, picked) => picked.clear(),
@@ -10741,6 +10751,7 @@ impl BimApp {
                     self.note_selected_options(ui);
                 }
                 Tool::Member(_) => self.member_options(ui),
+                Tool::Truss(_) => self.truss_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
                     if let Some(level) = self.plan_level() {
@@ -11982,7 +11993,7 @@ impl BimApp {
             Tool::Camera(None) => msg!("Click where the camera's eye stands: it looks at the point you click next."),
             Tool::Camera(Some(_)) => msg!("Click what the camera looks at; its eye and target heights are the Options Bar's."),
             Tool::Column => msg!("Click to place a column, as high as the Options Bar says."),
-            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::hint(&self.tool).unwrap_or_default(),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) | Tool::Truss(_) => structure::hint(&self.tool).unwrap_or_default(),
             Tool::Component if self.placing_line_based().is_some() && self.detail_start.is_some() => {
                 msg!("Click where the detail item ends: it stretches from its start to here.")
             }
@@ -12314,6 +12325,7 @@ impl BimApp {
             // A column of a family is the Column tool's.
             _ => {
                 !f.is_profile()
+                    && !f.is_truss()
                     && !matches!(f.category, bimcraft_core::family::Category::Baluster | bimcraft_core::family::Category::Column)
             }
         };

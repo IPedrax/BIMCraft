@@ -2624,7 +2624,8 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::Measure(start)
         | Tool::LabelContours(_, start)
         | Tool::Grade(_, start)
-        | Tool::Run(_, start) => start.as_slice(),
+        | Tool::Run(_, start)
+        | Tool::Truss(start) => start.as_slice(),
         Tool::InterpolatePoint(_, picked) => picked.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
@@ -2689,7 +2690,8 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::Measure(p)
         | Tool::LabelContours(_, p)
         | Tool::Grade(_, p)
-        | Tool::Run(_, p) => p.iter().copied().collect(),
+        | Tool::Run(_, p)
+        | Tool::Truss(p) => p.iter().copied().collect(),
         Tool::InterpolatePoint(_, picked) => picked.last().copied().into_iter().collect(),
         Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
@@ -6395,6 +6397,7 @@ impl BimApp {
             | Tool::Section(_)
             | Tool::Camera(_)
             | Tool::Run(..)
+            | Tool::Truss(_)
             | Tool::Member(_) => {
                 let chain: Vec<P2> = match &self.tool {
                     Tool::Wall(chain) => chain.clone(),
@@ -6405,7 +6408,8 @@ impl BimApp {
                     | Tool::Copy(start)
                     | Tool::Section(start)
                     | Tool::Camera(start)
-                    | Tool::Run(_, start) => start.iter().copied().collect(),
+                    | Tool::Run(_, start)
+                    | Tool::Truss(start) => start.iter().copied().collect(),
                     Tool::Member(pl) => pl.start.iter().copied().collect(),
                     _ => Vec::new(),
                 };
@@ -7875,6 +7879,9 @@ impl BimApp {
         }
         if matches!(self.tool, Tool::Member(_)) {
             return self.place_member(p);
+        }
+        if matches!(self.tool, Tool::Truss(_)) {
+            return self.place_truss(level, p);
         }
         // In the plan on screen, a plan view's own rather than its level's.
         if matches!(self.tool, Tool::DetailLine(_)) {
@@ -10698,6 +10705,19 @@ impl BimApp {
                     sketched(&e);
                 }
                 label(cursor, m.length(start.dist(end)));
+                return;
+            }
+            // The truss a second click would make, on its walls, and its span.
+            &Tool::Truss(Some(start)) => {
+                let end = self.found(sc, q, &[start], shift);
+                match self.truss_sketch(m, level, start, end) {
+                    Some(e) => {
+                        sketched(&e);
+                        let span = if let Element::Truss(t) = &e { t.span() } else { start.dist(end) };
+                        label(cursor, m.length(span));
+                    }
+                    None => dashed(sc.screen(start), sc.screen(end)),
+                }
                 return;
             }
             // The framing member a second click would make, from its start to the cursor.

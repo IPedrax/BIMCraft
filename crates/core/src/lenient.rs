@@ -53,6 +53,7 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
         "structuralframing" => FramingMember,
         "framingsystem" => FramingSystem,
         "part" => crate::parts::BuildingPart,
+        "truss" => crate::truss::Truss,
     }
 }
 

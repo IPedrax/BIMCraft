@@ -790,7 +790,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 83: a framing system may lay beams of a beam type (`beam_type`, `layout`, `start` and `end` on its type and its rule), its
 /// `members` then beams, and has a `level` and an `offset`; a direction may be degrees. A build that reads up to 82 would refuse
 /// a system whose member is a beam. A file of 82 holds none and needs no step.
-pub const FORMAT: u32 = 83;
+///
+/// 84: trusses ([`crate::truss`]), an element of their own, and their types. A file of 83 needs no step: it holds none.
+///
+/// 85: a truss type names a truss family that draws its webs (`TrussType::family`, `family_type`; [`crate::family::truss`]) in place
+/// of one of four layouts. A type of a file of 84 takes the ready-made family of its layout once names are read
+/// ([`crate::truss::starters::of_layouts`]).
+pub const FORMAT: u32 = 85;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6794,6 +6800,10 @@ macro_rules! visit_refs {
                 f(& $($m)? d.level);
                 if let Some(g) = & $($m)? d.wall { f(g) }
             }
+            Element::Truss(t) => {
+                f(& $($m)? t.level);
+                if let Some(g) = & $($m)? t.attach_top { f(g) }
+            }
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
                 for g in & $($m)? c.devices {
@@ -7399,6 +7409,8 @@ pub enum Element {
     /// A framing member: one stud, plate, joist or rafter placed in the model.
     #[serde(rename = "structuralframing")]
     FramingMember(FramingMember),
+    /// A truss: a line from bearing to bearing, its pieces worked out ([`crate::truss`]).
+    Truss(crate::truss::Truss),
     /// A framing system: the owner of a set of framing members.
     #[serde(rename = "framingsystem")]
     FramingSystem(FramingSystem),
@@ -7439,6 +7451,7 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::Truss(crate::truss::Truss { params, .. })
             | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             // A shared nested instance's are its host's phases and design option, worked out from it: never changed on it.
@@ -7525,6 +7538,7 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::Truss(crate::truss::Truss { params, .. })
             | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             Element::Part(p) => Some(&mut p.params),
@@ -7781,6 +7795,7 @@ impl Element {
             Element::FramingMember(_) => "structuralframing",
             Element::FramingSystem(_) => "framingsystem",
             Element::Part(_) => "part",
+            Element::Truss(_) => "truss",
         }
     }
 }
@@ -9697,6 +9712,9 @@ pub struct Types {
     /// Framing System types: the kind, the rule and the section of each role's members.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing_system: BTreeMap<String, FramingSystemType>,
+    /// Truss types: how the webs go, and what the chords and the webs are cut from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub truss: BTreeMap<String, crate::truss::TrussType>,
     /// Sheet types: the title block each draws its sheets with.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sheet: BTreeMap<String, SheetType>,
@@ -9802,7 +9820,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 40] = [
+pub const PARAMETER_CATEGORIES: [&str; 41] = [
     "wall",
     "floor",
     "ceiling",
@@ -9826,6 +9844,7 @@ pub const PARAMETER_CATEGORIES: [&str; 40] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "truss",
     "stripfooting",
     "pipe",
     "duct",
@@ -11514,6 +11533,8 @@ impl Model {
         crate::gutter::starters::types(&mut m, language);
         let downspout = crate::downspout::default_type(&m);
         m.types.downspout.insert(crate::downspout::DEFAULT_TYPE.into(), downspout);
+        let truss = crate::truss::default_type(&m);
+        m.types.truss.insert(crate::truss::DEFAULT_TYPE.into(), truss);
         // The routed pipes, ducts, trays and conduits: types whose routing preferences name the built-in fittings.
         for (category, name, t) in crate::routing::starters::run_types(&m, language) {
             m.types.runs.entry(category.to_string()).or_default().insert(name.to_string(), t);
@@ -12335,6 +12356,10 @@ impl Model {
         if was <= 20 {
             m.place_old_groups(budget)?;
         }
+        if was < 85 {
+            crate::truss::starters::of_layouts(&mut m);
+            m.sync_library();
+        }
         // Changes to parts of railings are found by their places from 50 on, not by their numbers.
         if was < 50 {
             crate::railings::place_edits(&mut m);
@@ -12466,6 +12491,7 @@ impl Model {
         // 58 to 59 (dimension types' narrow numbers) has no step. 59 to 60: a file from before revision systems has all its revisions in the one a project starts with.
         self.revisions_in_one_system();
         // 60 to 61 (the parameters every project has from the start) has no step: one of their names is the project's own.
+        // 83 to 85 (trusses, and their families) has none here either: an older file holds none, and `after_read` names the families.
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
         // missing weight may have been cleared, so leave it unknown.
@@ -13399,7 +13425,7 @@ impl Model {
     }
 
     /// How high `e` is over the level it is on, mm, by its own base reference, the point its height setting measures: an
-    /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's or a soffit's underside, a downspout's foot, a run's
+    /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's or a soffit's underside, a downspout's foot, a truss's bearing, a run's
     /// centre line at its lower end. None for what stands on no level.
     pub fn elevation_from_level(&self, e: &Element) -> Option<f64> {
         let up = match e {
@@ -13409,6 +13435,7 @@ impl Model {
             Element::Ceiling(c) => c.offset,
             Element::Soffit(so) => so.offset,
             Element::Downspout(d) => d.offset,
+            Element::Truss(t) => t.offset,
             Element::Roof(r) => r.offset,
             Element::Toposolid(t) => t.offset,
             Element::PlantingArea(a) => a.offset,
@@ -13773,6 +13800,7 @@ impl Model {
             "downspout" => names(&self.types.downspout),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
+            "truss" => names(&self.types.truss),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
             _ => Vec::new(),
         }
@@ -13798,6 +13826,7 @@ impl Model {
             "toposolid" => "Generic - 300mm",
             "soffit" => crate::soffit::DEFAULT_TYPE,
             "downspout" => crate::downspout::DEFAULT_TYPE,
+            "truss" => crate::truss::DEFAULT_TYPE,
             "door" => "Single 900 x 2100",
             "column" => "Rectangular 400 x 400",
             "roof" => "Generic - 300mm",
@@ -14440,6 +14469,7 @@ impl Model {
             Element::Toposolid(t) => Some(t.level),
             Element::Soffit(so) => Some(so.level),
             Element::Downspout(d) => Some(d.level),
+            Element::Truss(t) => Some(t.level),
             Element::Room(r) => Some(r.level),
             Element::RoomSeparator(rs) => Some(rs.level),
             Element::Area(a) => Some(a.level),
@@ -19461,6 +19491,7 @@ impl Model {
         self.check_revisions()?;
         crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
+        crate::truss::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -20283,6 +20314,7 @@ impl Model {
         crate::fascia::check_types(self)?;
         crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
+        crate::truss::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -21091,6 +21123,7 @@ impl Model {
                 crate::soffit::check(self, so, &who)?;
             }
             Element::Downspout(d) => crate::downspout::check(self, d, &who)?,
+            Element::Truss(t) => crate::truss::check(self, t, &who)?,
             Element::Shaft(sh) => {
                 level_ok(sh.level)?;
                 boundary(&who, &sh.boundary)?;
@@ -22162,6 +22195,13 @@ impl Model {
                     return Err(format!(
                         "{who}: family `{}` is a baluster or a newel: a railing type's posts and balusters are shaped by it \
                          (`family`), it isn't placed on its own",
+                        c.family
+                    ));
+                }
+                if f.is_truss() {
+                    return Err(format!(
+                        "{who}: family `{}` is a truss's webs: a truss type names it (`type {{category: truss, family}}`) and `truss` \
+                         places one, it isn't placed on its own",
                         c.family
                     ));
                 }

@@ -268,6 +268,9 @@ fn relevant(e: &Value, key: &str) -> bool {
     match (e["shape"].as_str(), key) {
         (Some(shape), "centre_mark") => matches!(shape, "arc" | "circle"),
         (Some(_), "revision") => !e["cloud"].is_null(),
+        // A truss's height is its roof's while it is under one, and typed while it isn't.
+        (_, "overall_height") if e["category"] == "truss" => !e["attach_top"].is_null(),
+        (_, "height") if e["category"] == "truss" => e["attach_top"].is_null(),
         // A wall's Top Offset is from its top constraint: an unconnected wall stands `height` tall and has none.
         (_, "top_offset") => !e["top_level"].is_null(),
         // Opening Area is for a family that cuts its host, or a door's or a window's rectangle.
@@ -496,6 +499,22 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "wall", "Host Wall", Link),
             ("Constraints", "back", msg!("Distance Back from Gutter"), Limit(msg!("Automatic"))),
             ("Dimensions", "length", "Length", LengthShown),
+            ("Identity Data", "mark", "Mark", Text),
+        ],
+        "truss" => &[
+            ("Constraints", "level", msg!("Reference Level"), Level),
+            ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Constraints", "attach_top", "Top is Attached", Attached),
+            ("Constraints", "note", msg!("Truss Notes"), ShownIf),
+            ("Structural", "plies", msg!("Plies"), Number),
+            ("Dimensions", "length", msg!("Span"), LengthShown),
+            ("Dimensions", "overall_height", msg!("Truss Height"), LengthShown),
+            ("Dimensions", "height", msg!("Truss Height"), Length),
+            ("Dimensions", "heel_start", msg!("Heel at Start"), LengthShown),
+            ("Dimensions", "heel_end", msg!("Heel at End"), LengthShown),
+            ("Dimensions", "overhang_start", msg!("Overhang at Start"), Limit(msg!("To the roof's edge"))),
+            ("Dimensions", "overhang_end", msg!("Overhang at End"), Limit(msg!("To the roof's edge"))),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Identity Data", "mark", "Mark", Text),
         ],
         "hardscape" => &[
@@ -1343,6 +1362,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,
         "downspout" => Icon::Downspout,
+        "truss" => Icon::Truss,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -2076,7 +2096,7 @@ pub(crate) struct OriginalLength {
 }
 
 impl OriginalLength {
-    fn new(m: &Model, value: f64) -> Self {
+    pub(crate) fn new(m: &Model, value: f64) -> Self {
         Self { text: m.field(value), value, edited: false }
     }
 
@@ -2085,7 +2105,7 @@ impl OriginalLength {
         (!self.edited && typed == self.text).then_some(self.value)
     }
 
-    fn parse(&self, units: Units, typed: &str) -> Option<f64> {
+    pub(crate) fn parse(&self, units: Units, typed: &str) -> Option<f64> {
         self.untouched(typed).or_else(|| units.parse(typed))
     }
 }
@@ -2360,6 +2380,8 @@ pub(crate) struct TypeDialog {
     pub(crate) fascia_profile: Option<Option<Choice>>,
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
+    /// A truss type's own: its layout and its sections.
+    pub(crate) truss: Option<crate::truss_ui::TrussRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
     pub(crate) framing: Option<FramingRows>,
     /// A wall's, floor's or roof's framing type, as picked and as it was ("" for none): every element of the type is framed
@@ -3085,6 +3107,7 @@ impl TypeDialog {
             shape,
             fascia_profile,
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
+            truss: (category == "truss").then(|| crate::truss_ui::TrussRows::new(m, &name_of)).flatten(),
             framing,
             framing_for: None,
             system: (category == "framingsystem").then(|| SystemRows::new(m, &name_of)),
@@ -3311,6 +3334,9 @@ impl TypeDialog {
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
         }
+        if let Some(truss) = &self.truss {
+            truss.params(&mut p, units, copy)?;
+        }
         if let Some(stair) = &self.stair {
             stair.params(&mut p, units)?;
         }
@@ -3480,6 +3506,7 @@ impl BimApp {
             ([], Tool::Fascia, _) => Subject::New("fascia"),
             ([], Tool::Gutter, _) => Subject::New("gutter"),
             ([], Tool::Downspout, _) => Subject::New("downspout"),
+            ([], Tool::Truss(_), _) => Subject::New("truss"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
@@ -5961,7 +5988,7 @@ impl BimApp {
                 ("component", Tool::Fixture(key)) => crate::mep::kinds(key).contains(&x.category),
                 ("component", _) => {
                     use bimcraft_core::family::Category;
-                    !x.category.hosted() && !x.is_profile() && !matches!(x.category, Category::Baluster | Category::Column)
+                    !x.category.hosted() && !x.is_profile() && !x.is_truss() && !matches!(x.category, Category::Baluster | Category::Column)
                 }
                 ("annotation", _) => title_block && x.is_title_block(),
                 _ => hosted == Some(x.category),
@@ -8377,9 +8404,10 @@ impl BimApp {
                     (d.railing.is_some(), GRAPHICS),
                 ];
                 let part = d.curtain_part();
+                let truss = d.truss.as_ref().map_or(&[][..], |_| &crate::truss_ui::GROUPS[..]);
                 let framing = d.framing.as_ref().map_or(&[][..], |f| framing_groups(f.on));
                 for g in
-                    d.fields.iter().map(|f| f.0).chain(extra.iter().filter(|(on, _)| *on).map(|(_, g)| *g)).chain(framing.iter().copied())
+                    d.fields.iter().map(|f| f.0).chain(extra.iter().filter(|(on, _)| *on).map(|(_, g)| *g)).chain(framing.iter().copied()).chain(truss.iter().copied())
                 {
                     if !groups.contains(&g) {
                         groups.push(g);
@@ -8536,6 +8564,9 @@ impl BimApp {
                         }
                         if let Some(room) = &mut d.room {
                             room.rows(tb, g, &model);
+                        }
+                        if let Some(truss) = &mut d.truss {
+                            truss.rows(tb, g, &model, &materials);
                         }
                         if g == "Construction"
                             && let Some(profile) = &mut d.fascia_profile
@@ -8754,6 +8785,9 @@ impl BimApp {
                 d.show(&self.session.model, new);
             }
         }
+        // Edit Family beside a truss type's family: the type saved as it is, then the family's document.
+        let edit_family = d.truss.as_mut().and_then(crate::truss_ui::TrussRows::take_edit);
+        ok |= edit_family.is_some();
         if (apply || ok) && d.name.trim().is_empty() {
             d.error = Some(t("A type needs a name").into());
             ok = false;
@@ -8898,6 +8932,9 @@ impl BimApp {
                     }
                 }
                 self.type_dialog = Some(back);
+            }
+            if ok && let Some(name) = edit_family {
+                self.edit_family(&name);
             }
         } else {
             self.type_dialog = Some(d);

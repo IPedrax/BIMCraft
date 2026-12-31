@@ -1411,6 +1411,32 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     // A roof's gutters (Revit's Roofs > Gutters), a row each.
     ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    (
+        "truss",
+        6,
+        &[
+            MARK,
+            TYPE,
+            (msg!("Span"), Kind::Length, From::Key("length")),
+            (msg!("Truss Height"), Kind::Length, From::Key("overall_height")),
+            (msg!("Plies"), Kind::Number, From::Key("plies")),
+            COUNT,
+            (msg!("Overhang at Start"), Kind::Length, From::Key("tail_start")),
+            (msg!("Overhang at End"), Kind::Length, From::Key("tail_end")),
+            (msg!("Heel at Start"), Kind::Length, From::Key("heel_start")),
+            (msg!("Heel at End"), Kind::Length, From::Key("heel_end")),
+            (msg!("Bearing Height"), Kind::Length, From::Key("bearing")),
+            (msg!("Truss Notes"), Kind::Text, From::Key("note")),
+            ID,
+            LEVEL,
+            OFFSET,
+            VOLUME,
+            WEIGHT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
@@ -2354,7 +2380,7 @@ fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 47] = [
+const OVER_LEVEL: [&str; 48] = [
     "propertyline",
     "room",
     "door",
@@ -2402,6 +2428,7 @@ const OVER_LEVEL: [&str; 47] = [
     "mass",
     "structuralframing",
     "part",
+    "truss",
 ];
 
 /// The categories that are on a level by their host or their height, and had no field for it.

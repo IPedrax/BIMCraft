@@ -51,9 +51,10 @@ fn draft(base: &Model, load: &Value) -> Result<Session, String> {
         let m = s.model_mut();
         // A new session starts with the starter families: the draft holds one family, the one that is edited.
         m.families = Default::default();
-        // The starter fascia and gutter types name starter profiles, so they go with them.
+        // The starter fascia and gutter types name starter profiles, and the truss types starter truss families, so they go with them.
         m.types.fascia.clear();
         m.types.gutter.clear();
+        m.types.truss.clear();
         m.materials = base.materials.clone();
         m.images = base.images.clone();
     }

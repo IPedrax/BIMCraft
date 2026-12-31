@@ -92,6 +92,7 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
             a_type(s, "gutter", json!({"profile": "Band", "profile_type": "Small", "material": "Oak"}));
         }),
         ("downspout type", false, |s| a_type(s, "downspout", json!({"width": 80, "depth": 60, "material": "Oak"}))),
+        ("truss type's chord", false, |s| a_type(s, "truss", json!({"top_chord": {"width": 40, "depth": 90, "material": "Oak"}}))),
         ("soffit type", false, |s| {
             a_type(s, "soffit", json!({"layers": [{"function": "structure", "material": "Oak", "thickness": 12}]}));
         }),
@@ -373,6 +374,7 @@ fn categories() -> Vec<(&'static str, &'static str, Value, Place)> {
             run(s, "gutter", json!({"roof": roof, "edges": [0], "type": "Plain"}));
             run(s, "downspout", json!({"roof": roof, "at": [2000, 20000], "type": t}))
         }),
+        ("truss", "truss", json!({"family": "Howe Truss"}), |s, t| run(s, "truss", json!({"start": [0, 0], "end": [6000, 0], "type": t}))),
         ("soffit", "soffit", layered.clone(), |s, t| run(s, "soffit", json!({"boundary": square(0.0), "offset": 2500, "type": t}))),
         ("framing", "framing", json!({"spacing": 400}), |s, t| {
             let framed = json!([{"function": "structure", "thickness": 90, "framed": true}]);
