@@ -273,7 +273,9 @@ jobs:
             echo "deb [arch=riscv64] https://ports.ubuntu.com/ubuntu-ports $suite main universe restricted multiverse"
           done | sudo tee /etc/apt/sources.list.d/riscv64.list
           sudo apt-get update
-          # Multi-Arch wants one libc6 version on both, and the ports archive can be an update ahead of the runner's amd64 mirror.
+          # Multi-Arch wants one libc6 version on both. The runner's image can hold one the archives have since dropped, so its
+          # own comes up to the archive's first; the ports archive can still be an update ahead of the runner's amd64 mirror.
+          sudo apt-get install -y --no-install-recommends --only-upgrade libc6 libc6-dev
           libc="$(dpkg-query -W -f='${Version}' libc6:amd64)"
           sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
             libc6-dev-riscv64-cross libc6:riscv64="$libc" libc6-dev:riscv64="$libc" qemu-user pkg-config desktop-file-utils appstream \
