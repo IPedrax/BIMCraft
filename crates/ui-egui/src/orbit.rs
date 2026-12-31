@@ -2918,7 +2918,7 @@ impl BimApp {
             && self.selection == [drag.id]
             && Arc::ptr_eq(&drag.base, &model)
             && ui.input(|i| i.focused)
-            && let (Some(camera), Some(now)) = (self.orbit.camera, latest)
+            && let (Some(camera), Some(now)) = (self.orbit.camera, crate::canvas::primary_release(ui).or(latest))
         {
             // Native pointer events carry the modifiers at mouse-up, even when keyboard
             // and mouse changes are grouped into one frame.
@@ -3292,7 +3292,10 @@ impl BimApp {
         }
         let stretch = o.handle.and_then(|(id, h, ..)| Stretch::of(&model, id, h));
         // Arrows move on a plumb line. Wall ends on their plane have their own length and wall-reference detents.
-        let held_to = match (o.handle, latest) {
+        // A captured handle can travel beyond a click within one short frame.
+        let released_handle = o.handle.is_some() && response.drag_stopped_by(PointerButton::Primary);
+        let handle_at_release = if released_handle { crate::canvas::primary_release(ui).or(latest) } else { latest };
+        let held_to = match (o.handle, handle_at_release) {
             (Some((_, _, q, _)), Some(now)) if let Some(stretch) = &stretch => cam.on_plane(px(now), q[2]).and_then(|at| {
                 let distance = |at: P2| on_screen(&cam, rect, ppp, [at.0, at.1, q[2]]).distance(now);
                 wall_drag::Lock::update(
@@ -3321,9 +3324,9 @@ impl BimApp {
             _ => None,
         };
         let mut handled = None;
-        if response.drag_stopped()
-            && let (Some((id, h, ..)), Some((to, z))) = (o.handle.take(), held_to)
-            && !self.canvas.quick()
+        if released_handle
+            && let (Some((id, h, _, origin)), Some((to, z))) = (o.handle.take(), held_to)
+            && (!self.canvas.quick() || handle_at_release.is_some_and(|p| p.distance(origin) > 4.))
         {
             handled = handles::command(&model, id, h, to, z);
             if matches!(h, Handle::Start | Handle::End)
@@ -3448,6 +3451,7 @@ impl BimApp {
         let grabbed = o.grip.is_some()
             || o.boxing.is_some()
             || o.handle.is_some()
+            || released_handle
             || held
             || o.lift.is_some()
             || o.sweep_edit.grip.is_some()
@@ -4414,7 +4418,7 @@ impl BimApp {
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
         // Drawn out of a connector: let go where the run goes.
         let click = if self.canvas.pull.on() { self.canvas.pull.let_go(&self.tool, ui.ctx()) } else { click };
-        let click = click.filter(|_| !placement_captured);
+        let click = click.filter(|_| !placement_captured && !released_handle);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
         let patched = click.is_some_and(|at| on_patch(&o.picker, &cam, at));

@@ -987,6 +987,55 @@ fn a_flick_from_a_walls_end_grip_leaves_the_wall_as_it_was() {
 }
 
 #[test]
+fn a_fast_drag_that_continues_after_taking_a_grip_moves_only_that_end() {
+    for category in ["wall", "beam"] {
+        let mut h = app_at(&format!(r#"{category} {{"points": [[0,0],[8000,0]]}}"#), 0.01);
+        let id = ids(&h, category)[0];
+        h.state_mut().selection = vec![id];
+        h.run();
+        let point = |x| h.state().screen(P2(x, 0.));
+        let (start, a, b, to) = (point(8000.), point(7700.), point(7500.), point(7200.));
+        let ends = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id).unwrap() {
+            Element::Wall(w) => (w.start, w.end),
+            e => {
+                let r = e.run().unwrap();
+                (r.start, r.end)
+            }
+        };
+        let before = ends(&h);
+        deliver(&mut h, vec![Event::PointerMoved(start), button(start, true)]);
+        for p in [a, b] {
+            deliver(&mut h, vec![Event::PointerMoved(p)]);
+        }
+        // The mouse can move again before this frame is drawn.
+        deliver(&mut h, vec![Event::PointerMoved(to), button(to, false), Event::PointerMoved(b)]);
+        h.run();
+        assert_eq!(ends(&h), (before.0, P2(7200., 0.)), "{category}");
+        assert_eq!(h.state().selection, [id]);
+        h.state_mut().run("undo", json!({}));
+        h.run();
+        assert_eq!(ends(&h), before);
+    }
+}
+
+#[test]
+fn a_release_point_is_used_even_if_the_pointer_has_moved_on_in_the_same_frame() {
+    let mut h = app(r#"wall {"points":[[0,0],[8000,0]]}"#);
+    let id = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let point = |x| h.state().screen(P2(x, 0.));
+    let (a, b, to) = (point(8000.), point(7600.), point(7200.));
+    deliver(&mut h, vec![Event::PointerMoved(a), button(a, true)]);
+    deliver(&mut h, vec![Event::PointerMoved(b)]);
+    // Supply this frame directly, without pace separating the release from the next move.
+    h.input_mut().events.extend([Event::PointerMoved(to), button(to, false), Event::PointerMoved(b)]);
+    h.step();
+    h.run();
+    assert_eq!(h.state().session.model.wall(id).unwrap().end, P2(7200., 0.));
+}
+
+#[test]
 fn a_flick_from_a_crop_regions_grip_leaves_the_crop_as_it_was() {
     let mut h = app_at(BOX, 0.05);
     press(&mut h, "View");

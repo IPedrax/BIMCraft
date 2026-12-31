@@ -153,6 +153,29 @@ fn handle_of(h: &Harness<BimApp>, id: Id, which: bimcraft_core::handles::Handle)
 }
 
 #[test]
+fn in_3d_a_fast_handle_drag_respects_release_and_does_not_pick_behind_it() {
+    use bimcraft_core::handles::Handle;
+    let mut h = app_at(STOREY, 0.016);
+    press(&mut h, "Default 3D View");
+    let id = all(&h, "wall")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let was = h.state().session.model.wall(id).unwrap().top_offset;
+    let top = handle_of(&h, id, Handle::Top);
+    let to = top - vec2(0., 40.);
+    deliver(&mut h, vec![Event::PointerMoved(top), button(top, true)]);
+    deliver(&mut h, vec![Event::PointerMoved(to)]);
+    h.input_mut().events.extend([button(to, false), Event::PointerMoved(top)]);
+    h.step();
+    h.run();
+    let now = h.state().session.model.wall(id).unwrap().top_offset;
+    assert!(now > was, "{was} -> {now}: {}", h.state().status.text);
+    assert_eq!(h.state().selection, [id]);
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(h.state().session.model.wall(id).unwrap().top_offset, was);
+}
+
+#[test]
 fn in_3d_a_wall_s_top_arrow_and_end_grip_drag_without_turning_the_view_or_losing_the_selection() {
     use bimcraft_core::handles::Handle;
     let mut h = three_d(STOREY);

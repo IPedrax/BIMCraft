@@ -2868,6 +2868,16 @@ fn reference_for(m: &Model, kind: DimKind, first: Option<&Reference>, id: Id, p:
     m.reference_at(id, p, keep).filter(|(_, d)| *d <= near).map(|(r, _)| r)
 }
 
+/// Motion later in the same frame must not change the drop point.
+pub(crate) fn primary_release(ui: &Ui) -> Option<Pos2> {
+    ui.input(|i| {
+        i.events.iter().rev().find_map(|e| match e {
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, .. } => Some(*pos),
+            _ => None,
+        })
+    })
+}
+
 /// The modifier keys held at the last primary-button release (else now): Ctrl adds to the
 /// selection, Shift takes away.
 pub(crate) fn click_modifiers(ui: &Ui) -> Modifiers {
@@ -8599,10 +8609,18 @@ impl BimApp {
             self.canvas.grip = None;
             return;
         }
+        // A single quick move may still be a click. A second movement with the
+        // grip held makes this a drag, even if the frames are very close together.
+        if response.dragged_by(PointerButton::Primary)
+            && !response.drag_started_by(PointerButton::Primary)
+            && ui.input(|i| i.pointer.primary_down() && i.pointer.delta().length_sq() > 0.)
+        {
+            self.canvas.press = None;
+        }
         if response.drag_stopped() {
             self.canvas.grip = None;
             if !self.canvas.quick()
-                && let Some(q) = ui.input(|i| i.pointer.latest_pos())
+                && let Some(q) = primary_release(ui).or_else(|| ui.input(|i| i.pointer.latest_pos()))
             {
                 let mods = ui.input(|i| i.modifiers);
                 let (_, to) = self.grip_target(&m, level, view, (ends, start), (q.x - rect.min.x, q.y - rect.min.y), mods);
