@@ -48,6 +48,7 @@ mod crop;
 mod dimensions;
 mod family_elevation;
 pub(crate) use family_elevation::{ElevationCapture, family_elevation};
+mod hidden;
 mod joins;
 pub mod lit;
 pub(crate) mod pick;
@@ -7455,20 +7456,22 @@ pub(crate) mod stage {
     /// What fills the opening of a door or window its phase takes down.
     pub(crate) const INFILL: u16 = 20;
     pub(crate) const OPENING: u16 = 21;
-    pub(crate) const PROJECTION: u16 = 22;
+    /// What the cut hides of the elements whose hidden lines the view shows, over the cut ([`super::hidden`]).
+    pub(crate) const HIDDEN: u16 = 22;
+    pub(crate) const PROJECTION: u16 = 23;
     /// Valve boxes' symbols, over the pipes in them, and then their valves'.
-    pub(crate) const BOX: u16 = 23;
-    pub(crate) const BOXED: u16 = 24;
-    pub(crate) const PROPERTY: u16 = 25;
+    pub(crate) const BOX: u16 = 24;
+    pub(crate) const BOXED: u16 = 25;
+    pub(crate) const PROPERTY: u16 = 26;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 26;
+    pub(crate) const FRONT: u16 = 27;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 27;
+    pub(crate) const REGION: u16 = 28;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 28;
-    pub(crate) const ANNOTATION: u16 = 29;
+    pub(crate) const ORIGIN: u16 = 29;
+    pub(crate) const ANNOTATION: u16 = 30;
     /// Notes with an opaque background, over the annotation they hide ([`super::opaque_note`]).
-    pub(crate) const OPAQUE_NOTE: u16 = 30;
+    pub(crate) const OPAQUE_NOTE: u16 = 31;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -8374,6 +8377,9 @@ fn plan_raw_with_shapes(
         }
     };
     d.stage(stage::UNION);
+    // What it has drawn so far lies below the cut: the lines to draw again where the cut covers them.
+    let show_hidden = !up && resolved.shows_hidden_lines();
+    let below = if show_hidden && !outlines.is_empty() { hidden::below(&d) } else { Vec::new() };
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
     // view fills them in, so no seam shows where two fills meet.
@@ -8750,6 +8756,8 @@ fn plan_raw_with_shapes(
             }
         }
     }
+    d.stage(stage::HIDDEN);
+    hidden::draw(&mut d, m, &look, below, &outlines);
     let mut room_labels = Vec::new();
     d.stage(stage::PROJECTION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
@@ -9025,9 +9033,21 @@ fn plan_raw_with_shapes(
             .collect();
         pipe_slopes(&mut d, m, &pipes, crate::graphics::scale_of(m, key));
     }
-    // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
+    // A slab the edit did not touch may still cover a member drawn again. Use every visible slab, even on a partial draw.
     if !up {
-        under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
+        let mut covers = under_roofs::Covers::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id)));
+        d.mark();
+        if d.stages.iter().any(|s| matches!(*s, stage::SEEN | stage::RUN_LINE | stage::COMPONENT | stage::PROJECTION)) {
+            for &(id, e) in &elements {
+                if let Element::Floor(f) = e
+                    && shown(id)
+                    && !look.no_fill(id, false)
+                {
+                    covers.add_floor(id, f, &range, look.phase(), &shafts_not_cutting, &omitted);
+                }
+            }
+        }
+        covers.hide(&mut d, show_hidden);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
