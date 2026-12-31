@@ -325,14 +325,13 @@ fn apply_dialog(h: &mut Harness<'static, BimApp>, dialog: serde_json::Value) {
     h.run();
 }
 
-/// A window with one loaded ABI 5 plugin that needs no built fixture: a tiny WAT module that describes a `summary`
-/// function and answers the same JSON to every call, under a minimal manifest.
-fn window_with_wat_plugin(dir: &Path) -> Harness<'static, BimApp> {
+/// A window with one loaded ABI 5 plugin that needs no built fixture: a tiny WAT module that answers `described`
+/// to `describe` and the same JSON to every call, under a minimal manifest.
+fn window_with_described(dir: &Path, described: &str) -> Harness<'static, BimApp> {
     let plugin = dir.join("sample");
     std::fs::create_dir_all(&plugin).unwrap();
     let manifest = json!({"id": "sample", "version": "0.1.0", "name": "Sample", "abi": 5, "module": "plugin.wasm"});
     std::fs::write(plugin.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
-    let described = r#"{"settings":null,"panels":[],"functions":[{"id":"summary","label":"Area Summary"}]}"#;
     let data = described.replace('"', "\\\"");
     let module = wat::parse_str(format!(
         r#"(module
@@ -350,6 +349,48 @@ fn window_with_wat_plugin(dir: &Path) -> Harness<'static, BimApp> {
     h.state_mut().use_plugins(plugins);
     h.run();
     h
+}
+
+/// A window with one loaded ABI 5 plugin that needs no built fixture: a tiny WAT module that describes a `summary`
+/// function and answers the same JSON to every call, under a minimal manifest.
+fn window_with_wat_plugin(dir: &Path) -> Harness<'static, BimApp> {
+    let described = r#"{"settings":null,"panels":[],"functions":[{"id":"summary","label":"Area Summary"}]}"#;
+    window_with_described(dir, described)
+}
+
+#[test]
+fn a_describe_answer_with_a_dialog_function_loads_and_its_dialog_opens() {
+    use bimcraft_plugin::FunctionUi;
+
+    let dir = tempfile::tempdir().unwrap();
+    let described = r#"{"settings":null,"panels":[],"functions":[{"id":"open_materials","label":"Materials","ui":"dialog"}]}"#;
+    let mut h = window_with_described(dir.path(), described);
+    let loaded = h.state().plugins.plugins.first().expect("a loaded plugin");
+    assert!(loaded.status.is_loaded(), "{:?}", loaded.status);
+    let f = loaded.manifest.functions.first().expect("its function");
+    assert_eq!(f.id, "open_materials");
+    assert_eq!(f.ui, FunctionUi::Dialog);
+    assert!(!f.ui.on_ribbon(), "a dialog function has no ribbon button");
+    assert!(h.state().session.external_command("plugin:sample:open_materials").is_some(), "its command is registered");
+    let ribbon_ids: Vec<String> =
+        h.state().plugins.tabs().iter().flat_map(|t| &t.panels).flat_map(|p| &p.commands).map(|c| c.id.clone()).collect();
+    assert!(!ribbon_ids.iter().any(|id| id == "plugin:sample:open_materials"), "{ribbon_ids:?}");
+    // The plugin's notice dialog opens with its warning, link and empty list, as the Free limit does.
+    apply_dialog(
+        &mut h,
+        json!({
+            "title": "Free monthly runs used up",
+            "message": "Upgrade to Pro for unlimited runs.",
+            "tone": "warning",
+            "search": false,
+            "rows": [],
+            "link": {"url": "https://bimcraft-scripts.pages.dev/pricing", "label": "Buy Pro"}
+        }),
+    );
+    assert!(h.state().plugin_dialog.is_some(), "the dialog is shown");
+    assert!(h.query_by_label("Free monthly runs used up").is_some());
+    assert!(h.query_by_label("Warning").is_some());
+    assert!(h.query_by_label("Buy Pro").is_some());
 }
 
 #[test]

@@ -726,6 +726,8 @@ mod plan_view_tests;
 #[cfg(test)]
 mod plugin_query_tests;
 #[cfg(test)]
+mod plugin_workflow_tests;
+#[cfg(test)]
 mod purge_tests;
 #[cfg(test)]
 mod room_outline_tests;
