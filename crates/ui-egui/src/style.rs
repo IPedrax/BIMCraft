@@ -367,7 +367,7 @@ fn grounds(p: &Palette) -> Vec<Color32> {
 }
 
 /// `from` stepped toward `to` a twentieth at a time until it holds `least`:1 on every one of `grounds`; `to` if it never does.
-fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 {
+pub(crate) fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 {
     (0..=20).map(|i| mix(from, to, i as f32 / 20.0)).find(|c| grounds.iter().all(|g| contrast(*c, *g) >= least)).unwrap_or(to)
 }
 

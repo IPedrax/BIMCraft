@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>MakeAdaptive</title>
 <g transform="translate(-2.23 -2.16) scale(1.4943)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="7.7" cy="16.6" r="3.7" fill="#dededc"/>
-<path d="M10.5 13.8l3-3 M14.5 7l3.4-3v10 M15.4 14h5" fill="none"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="7.7" cy="16.6" r="3.7" fill="#3A88EE" stroke="#1F2021" stroke-width="0.703"/>
+<path d="M10.5 13.8l3-3 " fill="none" stroke="#8C95A3" stroke-width="0.99"/>
+<path d="M14.5 7l3.4-3v10 " fill="none" stroke="#3A88EE" stroke-width="0.99"/>
+<path d="M15.4 14h5" fill="none" stroke="#3A88EE" stroke-width="0.99"/>
 </g>
 </g>
 </svg>

@@ -1,8 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>View3D</title>
-<g transform="translate(0.4 0.4) scale(1.3000)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M6.75 7.50 L15.75 3.00 L21.00 9.75 L12.00 14.25 Z M2.85 10.50 L6.75 7.50 M3.50 10.00 L3.50 16.75 L12.00 21.00 L20.50 16.75 L20.50 10.00 M12.00 14.25 L12.00 21.00 M6.25 18.12 L6.25 12.88 L8.75 14.12 L8.75 19.38" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M30.84 60.42 L3.00 46.50 L3.00 26.78 L16.92 18.66 L30.84 40.70Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M30.84 60.42 L61.00 45.34 L61.00 25.62 L30.84 40.70Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M30.84 40.70 L61.00 25.62 L47.08 3.58 L16.92 18.66Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M20.98 55.49 L12.86 51.43 L12.86 37.51 L20.98 41.57Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.6"/>
 </g>
 </svg>
