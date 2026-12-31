@@ -6,7 +6,8 @@
  "references": [
   "Building Standards Law Enforcement Order, articles 23 to 25 (stairs, landings, handrails)"
  ],
- "note": "The row for buildings not otherwise listed; schools, theatres and large shops have stricter rows, a dwelling a looser one. A winder's going is measured 300 from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count or uniformity: those are forgiving numbers.",
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 23 to 25) on e-Gov (laws.e-gov.go.jp), in force 24 November 2026, by Daii1414.",
+ "note": "The row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, large shops and floors with large habitable rooms have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers.",
  "sections": {
   "stairs": {
    "riser": 180,
@@ -37,28 +38,48 @@
   }
  },
  "sources": {
-  "stairs.riser_max": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.going_min": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.width_min": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.winder_narrow_min": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.walk_line_offset": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.flight_rise_max": "Enforcement Order article 24 (unchecked)",
-  "stairs.handrail_min": "Enforcement Order article 25 (unchecked)",
-  "stairs.riser_min": "Not in the code: a forgiving number",
+  "stairs.riser": "Not in the code: a default for a new stair",
+  "stairs.going": "Not in the code: a default for a new stair",
+  "stairs.riser_min": "Not in the code: the Enforcement Order sets no minimum riser (article 23)",
+  "stairs.riser_max": "Building Standards Act Enforcement Order, article 23, table row (4), 22 cm at most",
+  "stairs.going_min": "Building Standards Act Enforcement Order, article 23, table row (4), 21 cm at least",
   "stairs.going_max": "Not in the code: a forgiving number",
-  "stairs.step_min": "Not in the code: a forgiving number",
-  "stairs.step_max": "Not in the code: a forgiving number",
-  "stairs.headroom": "Not in the code: a forgiving number",
+  "stairs.step_min": "Not in the code: Japan has no combined riser-and-going check",
+  "stairs.step_max": "Not in the code: Japan has no combined riser-and-going check",
+  "stairs.width_min": "Building Standards Act Enforcement Order, article 23, table row (4), 75 cm at least (60 cm for other outdoor stairs, 90 cm for direct ones)",
+  "stairs.headroom": "Not in the code: the Enforcement Order sets no headroom over a stair (article 21 covers habitable rooms only)",
+  "stairs.flight_rise_max": "Building Standards Act Enforcement Order, article 24, 4 m between landings (3 m for rows (1) and (2))",
   "stairs.flight_risers_max": "Not in the code: a forgiving number",
-  "stairs.uniformity": "Not in the code: a forgiving number"
+  "stairs.landing_rule": "Building Standards Act Enforcement Order, article 24, a straight stair's landing 1.2 m deep",
+  "stairs.landing_length": "Building Standards Act Enforcement Order, article 24, 1.2 m",
+  "stairs.winders": "Not in the code: the Enforcement Order does not address winders",
+  "stairs.walk_line": "Building Standards Act Enforcement Order, article 23, paragraph 2",
+  "stairs.walk_line_offset": "Building Standards Act Enforcement Order, article 23, paragraph 2, 30 cm",
+  "stairs.winder_going_min": "Building Standards Act Enforcement Order, article 23, table row (4), 21 cm at the walk line",
+  "stairs.winder_narrow_min": "Not in the code: the Enforcement Order sets no minimum at the narrow end",
+  "stairs.nosing_max": "Not in the code: the Enforcement Order sets no nosing",
+  "stairs.open_risers": "Not in the code: the Enforcement Order does not address open risers",
+  "stairs.uniformity": "Not in the code: a forgiving number",
+  "stairs.handrail_min": "Not in the code: the Enforcement Order sets no handrail height (article 25)",
+  "stairs.handrail_max": "Not in the code: the Enforcement Order sets no handrail height (article 25)",
+  "stairs.guard_min": "Not in the code: the Enforcement Order sets no guard height for stairs (article 25); 1.1 m is the balcony guard (article 126)"
  },
  "kinds": {
+  "stairs.riser": "forgiving",
+  "stairs.going": "forgiving",
   "stairs.riser_min": "forgiving",
   "stairs.going_max": "forgiving",
   "stairs.step_min": "forgiving",
   "stairs.step_max": "forgiving",
   "stairs.headroom": "forgiving",
   "stairs.flight_risers_max": "forgiving",
-  "stairs.uniformity": "forgiving"
+  "stairs.winders": "forgiving",
+  "stairs.winder_narrow_min": "forgiving",
+  "stairs.nosing_max": "forgiving",
+  "stairs.open_risers": "forgiving",
+  "stairs.uniformity": "forgiving",
+  "stairs.handrail_min": "forgiving",
+  "stairs.handrail_max": "forgiving",
+  "stairs.guard_min": "forgiving"
  }
 }
