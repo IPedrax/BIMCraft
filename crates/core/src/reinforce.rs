@@ -104,16 +104,15 @@ pub(crate) fn member_frame(m: &Model, host: &Element) -> Option<Located> {
     match host {
         Element::Beam(_) => beam_frame(m, host),
         Element::Column(col) | Element::StructuralColumn(col) => {
-            let t = m.column_type(host)?;
+            let (width, depth, round) = m.column_size(host)?;
             let (bottom, top) = m.column_span(host);
-            let (width, depth) = if t.round { (t.width, t.width) } else { (t.width, t.depth) };
             Some(Located {
                 kind: Kind::Column,
                 frame: column_frame(m, col, bottom),
                 length: top - bottom,
                 width,
                 depth,
-                round: t.round,
+                round,
                 lo: [0.0, -width / 2.0, -depth / 2.0],
                 rings: Vec::new(),
             })

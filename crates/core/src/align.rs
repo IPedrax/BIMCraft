@@ -44,9 +44,9 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         // Its sides lie on its walls' faces, which are aligned to instead.
         Element::DormerCut(_) => Vec::new(),
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
-            let Some(t) = m.column_type(e) else { return Vec::new() };
-            let mut out = if t.round { Vec::new() } else { path(&m.column_finished_outline(e, None), true) };
-            out.extend(axes(c.at, c.angle, t.width.max(t.depth) / 2.0));
+            let Some((width, depth, round)) = m.column_size(e) else { return Vec::new() };
+            let mut out = if round { Vec::new() } else { path(&m.column_finished_outline(e, None), true) };
+            out.extend(axes(c.at, c.angle, width.max(depth) / 2.0));
             out
         }
         Element::Curb(crate::model::Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(m, e).map_or_else(Vec::new, |b| {

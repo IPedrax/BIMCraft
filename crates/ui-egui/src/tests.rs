@@ -9051,6 +9051,7 @@ mod live_edit3d;
 mod look;
 mod manage_links;
 mod materials;
+mod membertype;
 mod mep;
 mod minimap;
 mod notes;

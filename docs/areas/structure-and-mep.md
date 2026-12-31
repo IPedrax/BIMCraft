@@ -859,10 +859,70 @@ into the layer along `depth_axis`, and up. Repeating the query creates no projec
 A bay key names its vertical region and adjacent members. A placement whose bay disappears on a new query
 keeps its last intended position for conflict review. Outlet and niche placement are exercised as test consumers.
 
+## Columns' and beams' types: three kinds, and segments
+
+A column's (architectural or structural) or a beam's type is one of three kinds (`segments::Build`), the first choice Type
+Properties offers:
+
+1. **Rectangular or circular** (`width`, `depth`, `round`), with an optional `finish` {thickness, material} round it.
+2. **A standard steel section** (`profile`, a name of the [steel library](#the-steel-library), or a `shape` with its plates).
+3. **A custom family** (`family` {family, type}): one loaded into the project (of the column or the structural column category for
+   a column, of the beam category for a beam), drawn as it was modelled. It has no segments and no finish here; the
+   type's width and depth are the family's box.
+
+`segments.rs` holds them. A type of the first two kinds may be a **stack**: `segments: [{width, depth, round | profile | shape…,
+material?, finish?, length?}, …]`, at most `MAX_SEGMENTS`, a column's from its base up and a beam's from its start on. The first
+one is the type's own section (`ColumnType`'s and `RunType`'s own fields, so everything that knew one section reads the first);
+the rest are in `segments`. `length` 0 or left out shares equally what the segments with a length leave, and the last always takes
+the rest, so a stack fits any height. A stacked element is **one element**: one id, one mark, one row of a schedule, one IFC product.
+
+A column holds each segment's top itself, `segment_tops: [null | {level, offset?} | {height}, …]` on `column`,
+`structural_column` and `modify`: null as the type says, a level (the segment stretches when the level moves), or a height of its
+own. Tops never cross (`segments::joints`): a segment a level leaves no room for has no length, and isn't drawn, until the level
+moves back. The last segment ends at the column's own top.
+
+What draws, cuts, counts or measures one goes through `Model::member_parts(e)`: the element itself, or a copy for each segment
+with its `segment` set and its span its own, so a consumer that loops over the parts is right for both. `Model::column_size` is the
+box round every segment (snaps, alignment, dimensions); `segments_json` is what the element's JSON and Properties show.
+
+A **finish** lies outside the section and is no part of it: `width` and `depth` are the core's. It goes round a column and a round
+beam, and on a rectangular beam's sides and soffit, its top being bare for the slab. The layers one element is given by
+`member_composition` replace it. It is drawn in the subcategory Column Finish or Beam Finish
+(`columnfinish`, `structuralcolumnfinish`, `beamfinish`), under its category in Visibility/Graphics, and counted by
+`takeoff` in its own material. **Reinforcement goes into the core**: `reinforce` measures its cover from the core's faces, never the
+finish's. In a stacked host each segment of a plain section is armed, or the one `segment` (from 1) names; a steel segment takes no bars.
+
+IFC writes one `IfcColumn` or `IfcBeam` with a solid a segment (`ifc/members.rs`) and the type and the tops in the property set
+`BIMCraft_Member`, from which BIMCraft reads the stack back; another program sees its solids and quantities. A family's member
+comes back as a plain section.
+
+In the desktop: `ui-egui/src/membertype.rs` ([the desktop](desktop.md#a-columns-or-a-beams-type)). Tests: `segment_tests.rs`,
+`ui-egui/src/tests/membertype.rs`.
+
+## The steel library
+
+`steel_library.rs` reads the standard sizes from `data/codes/steel/*.csv`, a file a region, each with its region, standard and
+source in its first lines:
+
+| List | Region | Series |
+| --- | --- | --- |
+| `en` | Continental Europe (EN) | HEA, HEB, HEM, IPE, IPN, UPN, UPE |
+| `uk` | United Kingdom (BS) | UB, UC, PFC |
+| `us` | United States (AISC) | W, S, HP, C, MC |
+| `ca` | Canada (CISC) | W, S, HSS |
+| `anz` | Australia and New Zealand (AS/NZS) | UB, UC, PFC |
+| `jp` | Japan (JIS) | H |
+| `cn` | China (GB) | HW, HM, HN |
+
+Which lists a project is offered is a rule of its **structural building code**: section `steel`, rule `lists` (keys as above; none:
+all of them). `Model::steel_lists` reads it, the `steel_library` command lists them, and any name of any list still works in `type`.
+Dimensions and masses are the standards' facts; the tables' own words and drawings aren't copied. Tapered flanges (IPN, UPN, S, C,
+MC) carry their `slope`, and rounded hollow sections their corner `radius`.
+
 ## Steel sections
 
-`profiles.rs` gives beam and structural-column types an optional `profile`. The public `type` command accepts a catalogue
-name (`profile: "IPE 300"`; IPE 80–600, HEA/HEB 100–600), or `shape` I/H, U, L, T, RHS/SHS, CHS and plate dimensions in mm.
+`profiles.rs` gives beam and column types an optional `profile`. The public `type` command accepts a name of the steel
+library (`profile: "IPE 300"`, `"W14X90"`), or `shape` I/H, U, L, T, RHS/SHS, CHS and plate dimensions in mm.
 I/U/T use `width`, `depth`, `web`, `flange`, and optional root `radius` (a T's flange on top); `turned: true` turns any
 section half round in its plane, as IFC turns a profile by its own axes, so an inverted T (a foundation beam) is a T turned,
 and IFC import reads an `IfcTShapeProfileDef` whose axes point down as one; L uses `width`, `depth`, `thickness`, optional root
@@ -876,7 +936,7 @@ Where a steel beam joins another run, each plate and fillet runs on and is cut b
 (`runs::joined_cap`, `Geom::swept`), so its flanges meet the other beam's on the outline the plan fills, as a rectangular
 beam's prism does; an end that joins nothing, and a sloped member, which never joins, stays upright. Fillets are circular
 arcs approximated by four chords per quarter in native drawings/meshes; circular hollow sections use 24 sides. RHS sections
-have sharp corners. This is geometric section support, not a steel connection, fabrication, structural sizing or
+have sharp corners unless given a corner `radius`. This is geometric section support, not a steel connection, fabrication, structural sizing or
 code-compliance model.
 
 Schedules expose `Profile`, `Section Area` (cm²), `Weight per Metre` (kg/m) and `Weight` (kg). Mass assumes steel density
@@ -887,8 +947,8 @@ existing type material profile set. Existing cardinal points and quantity conven
 lateral surface area (including hollow interiors), gross volume, without inventing net deductions or adding end faces.
 Native files use format 18 or later: a reader of 17 or before rejects them before lenient field removal, preventing a steel section
 from becoming its solid bounding rectangle/circle. Older files (format 17 and before) migrate without data conversion: absent
-profiles keep their original plain sections. GUID references and prior migrations stay unchanged. Existing desktop Edit Type dimensions and Duplicate retain the
-section; the CLI/MCP `type` command is the entry point for profile authoring. IFC section recognition currently reads direct
+profiles keep their original plain sections. GUID references and prior migrations stay unchanged. The desktop picks a section from the steel library in
+Type Properties; one of plates of its own comes from the `type` command, and is kept there as Custom. IFC section recognition currently reads direct
 parameterized extruded Body representations; mapped or otherwise unsupported representations retain the existing import
 fallback. Columns retain steel metadata when IFC marks them load-bearing.
 

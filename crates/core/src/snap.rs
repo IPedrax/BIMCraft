@@ -670,14 +670,14 @@ impl<'a> Scene<'a> {
                 Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) if c.level == level => {
                     // Only the columns near the cursor are worked out: the box its type can fill, turned any way. One whose type is
                     // gone has no outline and keeps its centre, as it always had.
-                    let half = m.column_type(e).map_or(0.0, |t| t.width.hypot(t.depth) / 2.0)
+                    let half = m.column_size(e).map_or(0.0, |(w, d, _)| w.hypot(d) / 2.0)
                         + crate::model::MemberSide::COLUMN.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
                     if !near(&[c.at - P2(half, half), c.at + P2(half, half)]) {
                         continue;
                     }
                     let outline = m.column_finished_outline(e, None);
                     s.points.push((c.at, Kind::Centre, of));
-                    if m.column_type(e).is_some_and(|t| t.round) {
+                    if m.column_size(e).is_some_and(|(.., round)| round) {
                         // A round one has no corners: the 24-gon's vertices due east, north, west and south of its centre.
                         s.points.extend(outline.iter().step_by(6).map(|q| (*q, Kind::Quadrant, of)));
                     } else {

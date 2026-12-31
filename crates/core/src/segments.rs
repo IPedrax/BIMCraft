@@ -551,6 +551,13 @@ impl Model {
         }
     }
 
+    /// The box a column's sections fill between them, across and deep, and whether it is round: every one of its segments is.
+    pub fn column_size(&self, e: &Element) -> Option<(f64, f64, bool)> {
+        let t = self.column_type(e)?;
+        let (w, d) = t.all().fold((0.0_f64, 0.0_f64), |(w, d), s| (w.max(s.width), d.max(s.depth)));
+        Some((w, d, t.all().all(|s| s.round)))
+    }
+
     /// The heights column `e`'s segments meet at, its base first and its top last.
     pub fn column_joints(&self, e: &Element) -> Vec<f64> {
         let (bottom, top) = self.column_span(e);

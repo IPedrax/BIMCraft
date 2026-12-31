@@ -2222,6 +2222,7 @@ pub static ALL: &[Command] = &[
          `bars` {diameter, x?, y?, hook?, jog?} (`hook`, a leg turned into the section at the foot and the top, or {below, above}; `jog` {by, from_top, slope?} steps the bars in `by` mm toward the axis, starting `from_top` mm below the top and running `slope` mm up for each mm across (6 unless told), to leave room for the column above; bars along each face across its width and across its depth, corners counted, \
          2 each; a round column takes `count` instead of x and y, evenly round its circle, with hoops of 24 sides), `stirrup`, `ties` {diameter, hook?} \
          across a rectangular section between bars that are not at a corner (`hook`, a tail in mm at each end), `anchor` {below?, above?}. \
+         Bars go in the core, never in a type's finish; a column or beam of several segments has each plain one armed, or the one `segment` (from 1) names. \
          Footing: `mesh` {x?, y?: {diameter, spacing}, hook?} (hook turns the ends up; a round footing's bars stop at its circle). \
          Strip footing: `transverse` {diameter, spacing} across it on the bottom cover, spaced along it, with `hook` mm turned up at their ends, and \
          `longitudinal` {diameter, spacing} along it over them, spaced across it, a cover short of its ends; where another strip footing \
@@ -27155,6 +27156,7 @@ fn segment_tops(c: &str, m: &Model, p: &Value) -> Result<Vec<Option<crate::segme
 }
 
 fn column(s: &mut Session, p: &Value) -> R {
+    from_catalogue(s, p, "column");
     let e = stood_of(&s.model, p, "column")?;
     Ok(json!({"id": s.model_mut().insert(e)}))
 }
@@ -28374,10 +28376,12 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
     let Some(name) = p.get("type").and_then(Value::as_str) else { return };
     let has = match category {
         "structuralcolumn" => s.model.types.structural_column.contains_key(name),
+        "column" => s.model.types.column.contains_key(name),
         "beam" => s.model.types.runs.get("beam").is_some_and(|t| t.contains_key(name)),
         _ => return,
     };
     let Some((width, depth, profile)) = crate::profiles::catalogue(name).filter(|_| !has) else { return };
+    let round = profile.shape == crate::profiles::Shape::Chs;
     let m = s.model_mut();
     let material = steel_material(&m.language, &m.materials).unwrap_or_default();
     if category == "beam" {
@@ -28385,7 +28389,7 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             routing: None,
             width,
             depth,
-            round: false,
+            round,
             material,
             profile: Some(profile),
             clear_section: None,
@@ -28397,9 +28401,8 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
-        m.types
-            .structural_column
-            .insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile), material, ..Default::default() });
+        let types = if category == "column" { &mut m.types.column } else { &mut m.types.structural_column };
+        types.insert(name.to_string(), ColumnType { width, depth, round, profile: Some(profile), material, ..Default::default() });
     }
 }
 

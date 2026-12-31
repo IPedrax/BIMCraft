@@ -285,3 +285,22 @@ fn a_file_with_them_reads_back_the_same() {
     assert_eq!(back.types.structural_column["Stack"], s.model.types.structural_column["Stack"]);
     assert_eq!(back.elements, s.model.elements);
 }
+
+/// A name of the steel library is a type wherever a column or a beam is placed, a round tube's as a round one.
+#[test]
+fn a_library_size_named_in_place_makes_its_type_round_tubes_too() {
+    let tube = crate::steel_library::lists()
+        .iter()
+        .flat_map(|l| &l.sizes)
+        .find(|z| z.profile.shape == crate::profiles::Shape::Chs)
+        .map(|z| z.profile.name.clone())
+        .expect("a round tube");
+    for command in ["column", "structural_column"] {
+        for name in [tube.as_str(), "HEB 300"] {
+            let mut s = Session::new();
+            s.execute(command, &json!({"at": [0, 0], "type": name})).unwrap_or_else(|e| panic!("{command} {name}: {e}"));
+        }
+    }
+    let mut s = Session::new();
+    s.execute("beam", &json!({"points": [[0, 0], [3000, 0]], "type": tube})).expect("a tube for a beam");
+}

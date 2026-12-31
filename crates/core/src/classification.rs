@@ -1508,6 +1508,17 @@ fn materials_of(m: &Model, e: &Element) -> Vec<String> {
     if let Some(r) = m.run_type(e).filter(|r| !r.material.is_empty()) {
         out.push(r.material.clone());
     }
+    // What the segments of a stacked column or beam, and the finish of any, are made of.
+    if m.is_built_up(e) {
+        for part in m.member_parts(e) {
+            let own = m.column_type(&part).map(|t| &t.material).or_else(|| m.run_type(&part).map(|t| &t.material));
+            for x in own.cloned().into_iter().chain(m.type_finish(&part).map(|l| l.material)) {
+                if !x.is_empty() && !out.contains(&x) {
+                    out.push(x);
+                }
+            }
+        }
+    }
     out
 }
 

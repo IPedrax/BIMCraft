@@ -3,6 +3,7 @@
 //! What is typed goes to `type` as its `segments`, or its `family`.
 
 use bimcraft_core::geom::P2;
+use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Model, Profile};
 use bimcraft_core::segments::{BEAM_FAMILIES, Build, COLUMN_FAMILIES, MAX_SEGMENTS, MemberFamily, MemberType, SectionOf, joints};
 use bimcraft_core::steel_library::{self, List, Size};
@@ -11,8 +12,9 @@ use bimcraft_i18n::msg;
 use egui::{Align2, Button, Color32, FontId, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use serde_json::{Value, json};
 
+use crate::BimApp;
 use crate::lang::{t, tf};
-use crate::properties::OriginalLength;
+use crate::properties::{OriginalLength, combo, grid, group_header};
 use crate::style::pal;
 use crate::typeprops::Table;
 
@@ -244,7 +246,6 @@ impl MemberRows {
         let many = self.rows.len() > 1;
         let last = self.picked + 1 == self.rows.len();
         let units = m.units;
-        let Some(row) = self.rows.get_mut(self.picked) else { return };
         tb.group("Dimensions");
         if many {
             let which = tf("{} of {}", &[&(self.picked + 1).to_string(), &self.rows.len().to_string()]);
@@ -571,5 +572,84 @@ fn section(ui: &Ui, m: &Model, rect: Rect, row: &Row) {
         let size = galley.size();
         let place = pos2(rect.left() + 14.0 - size.y / 2.0, room.center().y + size.x / 2.0);
         painter.add(egui::epaint::TextShape::new(place, galley, pal().muted).with_angle(-std::f32::consts::FRAC_PI_2));
+    }
+}
+
+impl BimApp {
+    /// A segmented column's or beam's segments in Properties: how long each comes out, and what a column holds the top of each
+    /// to: what its type says, a height of its own, or a level and an offset from it. The last ends where the element does.
+    pub(crate) fn member_segments(&mut self, ui: &mut Ui, model: &Model, id: Id) {
+        let Some(e) = model.elements.get(id).filter(|e| model.segment_count(e) > 1) else { return };
+        let group = msg!("Segments");
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        let column = e.column();
+        let at = if column.is_some() { model.column_joints(e) } else { model.beam_joints(e) };
+        let last = at.len().saturating_sub(2);
+        let mut tops: Vec<Value> = column.map_or_else(Vec::new, |c| (0..last).map(|i| json!(c.segment_top(i))).collect());
+        let (mut changed, mut failed) = (false, None);
+        let units = model.units;
+        let levels: Vec<(Id, String)> = model.levels().iter().map(|(i, l)| (*i, l.name.clone())).collect();
+        let (by_type, unconnected) = (t(msg!("By Type")).to_string(), t("Unconnected").to_string());
+        grid(ui, ("member-segments", id), |ui| {
+            for (i, span) in at.windows(2).enumerate() {
+                let &[from, to] = span else { continue };
+                let which = (i + 1).to_string();
+                ui.label(tf(msg!("Segment {} Length"), &[&which]));
+                ui.label(units.length(to - from));
+                ui.end_row();
+                let (Some(c), Some(top)) = (column, tops.get_mut(i)) else { continue };
+                let name = ui.label(tf(msg!("Segment {} Top"), &[&which]));
+                let held = c.segment_top(i);
+                let on = held.and_then(|s| s.level).and_then(|g| model.elements.id(g));
+                let now = match held {
+                    None => by_type.clone(),
+                    Some(_) => levels.iter().find(|(l, _)| Some(*l) == on).map_or_else(|| unconnected.clone(), |(_, n)| n.clone()),
+                };
+                let options: Vec<String> =
+                    [by_type.clone(), unconnected.clone()].into_iter().chain(levels.iter().map(|(_, n)| n.clone())).collect();
+                if let Some(picked) = combo(ui, (id, &format!("segment-top-{i}")), name.id, &now, &options) {
+                    // Where it is now is kept: as its height, or as the offset from the level picked.
+                    *top = if picked == by_type {
+                        Value::Null
+                    } else if let Some((l, _)) = levels.iter().find(|(_, n)| *n == picked) {
+                        json!({"level": l, "offset": 0.0})
+                    } else {
+                        json!({"height": to - from})
+                    };
+                    changed = true;
+                }
+                ui.end_row();
+                let Some(held) = held else { continue };
+                let (label, value) = match on {
+                    Some(_) => (msg!("Segment {} Top Offset"), held.offset),
+                    None => (msg!("Segment {} Height"), held.height.unwrap_or(to - from)),
+                };
+                let name = ui.label(tf(label, &[&which]));
+                if let Some(typed) = self.field(ui, id, &format!("segment-at-{i}"), model.field(value), name.id, units.name()) {
+                    match units.parse(&typed) {
+                        Some(x) => {
+                            *top = match on {
+                                Some(l) => json!({"level": l, "offset": x}),
+                                None => json!({"height": x}),
+                            };
+                            changed = true;
+                        }
+                        None => failed = Some(tf("`{}` is not a length", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(text) = failed {
+            self.status = crate::Status { text, error: true, folders: Vec::new() };
+        } else if changed {
+            self.run("modify", json!({"id": id, "segment_tops": tops}));
+        }
     }
 }

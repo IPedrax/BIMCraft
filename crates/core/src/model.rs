@@ -12072,6 +12072,7 @@ impl Model {
         // 58 to 59 (dimension types' narrow numbers) has no step. 59 to 60: a file from before revision systems has all its revisions in the one a project starts with.
         self.revisions_in_one_system();
         // 60 to 61 (the parameters every project has from the start) has no step: one of their names is the project's own.
+        // Nor has 86 (columns' and beams' segments, finishes and families, and tapered flanges): an older file holds none of them.
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
         // missing weight may have been cleared, so leave it unknown.
@@ -16794,12 +16795,12 @@ impl Model {
     /// The line of column `e` that `face` names: its centre line along its angle, the line across
     /// it, its left and right faces, or its start and end caps.
     fn column_reference_line(&self, e: &Element, face: Face, id: Guid) -> Result<Line, String> {
-        let (Some(c), Some(t)) = (e.column(), self.column_type(e)) else {
+        let (Some(c), Some((width, depth, round))) = (e.column(), self.column_size(e)) else {
             return Err(format!("{} {} has no type to measure", e.category(), id));
         };
-        let (u, w, d) = (heading(c.angle), t.width / 2.0, t.depth / 2.0);
+        let (u, w, d) = (heading(c.angle), width / 2.0, depth / 2.0);
         let v = u.perp();
-        if t.round {
+        if round {
             return match face {
                 Face::Centre => Ok((c.at - u * w, c.at + u * w)),
                 Face::Across => Ok((c.at - v * d, c.at + v * d)),
@@ -17254,8 +17255,8 @@ impl Model {
             return Err(format!("{what} of the project's own, not of a linked model"));
         }
         match self.elements.get(r.id) {
-            Some(e) if e.column().is_some() => match (e.column(), self.column_type(e)) {
-                (Some(c), Some(t)) if t.round => Ok((c.at, t.width / 2.0)),
+            Some(e) if e.column().is_some() => match (e.column(), self.column_size(e)) {
+                (Some(c), Some((width, _, true))) => Ok((c.at, width / 2.0)),
                 _ => Err(format!("{} {} isn't round; {what}", e.category(), r.id)),
             },
             Some(Element::Wall(w)) => {
