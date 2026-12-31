@@ -7,6 +7,8 @@
 //! held to the paper by dimensions labelled with its width and height (its left and bottom edges are the centre datums), and
 //! the standard's border and title box drawn as lines that follow every type.
 
+pub mod labels;
+
 use std::collections::{BTreeMap, HashMap};
 
 use bimcraft_i18n::msg;

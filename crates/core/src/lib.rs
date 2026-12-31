@@ -620,6 +620,8 @@ mod timber;
 #[cfg(test)]
 mod title_block_family_tests;
 #[cfg(test)]
+mod title_block_labels_tests;
+#[cfg(test)]
 mod title_block_sheet_tests;
 #[cfg(test)]
 mod toposurface_tests;

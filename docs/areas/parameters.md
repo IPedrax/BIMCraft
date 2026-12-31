@@ -211,7 +211,8 @@ params}`, the sheet's Properties), and one for `titleblock` on each title block 
 `titleblock` for an annotation of a title block family, `annotation` for any other). A title block family that holds a parameter of
 the same name letters it in a label: the sheet's value for one for sheets, its own for one for title blocks, the project's
 information for one for `project` (`title_block::values_on`). A placed title block can't be given a value of one for sheets or the
-project (`title_block::read_from`), and its Properties leave those out.
+project (`title_block::read_from`), and its Properties leave those out. Typed over in its label on the sheet, or given to
+`title_block {sheet, values}`, each goes where it is kept ([title blocks](views-and-graphics.md#title-blocks)).
 
 A parameter for `sheet` may be a type parameter: its values are each sheet type's (`type_parameter {category: sheet, type,
 values}`, Edit Type of a sheet), keyed by the type's GUID, and a sheet's is its type's. Every sheet also has built-in

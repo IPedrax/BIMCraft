@@ -1914,6 +1914,18 @@ Co-Work's presence, what is saved as open) asks `BimApp::tab_sheet`. Nothing els
   filling are the grid's own code, which both go through (`schedgrid::Cells`: where a cell stands); fields, sorting and filters stay
   in the schedule's tab. The totals and headings are no cells.
 
+## A title block's labels
+
+A click on a sheet's title block selects it; with it alone selected, a click on one of its labels types over the label
+(`title_block_labels.rs`), so a double click does both. The labels that can be typed over are framed while it is selected, one
+that says nothing yet too, and the one under the pointer is lit. The field stands over the label, as tall as its lettering where
+that can be read, with a line under it saying what else the value changes; a label of several parameters has a field for each.
+Enter or a click elsewhere writes through `title_block {sheet, values}`, one undo step, and a click on another label goes on to
+that one; Shift+Enter starts a line where the value may have several, Tab goes to the label's next parameter and Escape leaves
+it as it was. A value refused on Enter keeps the field open with the reason under it. A label worked out from the model (the
+scale, the sheet count, the current revision) says so in the status bar and opens nothing. Opening another view writes first
+(`BimApp::finish_label`).
+
 ## The selection and the right-click menu
 
 The selection is the model's, not a view's: opening any view (a plan, a section, the 3D view, a sheet, a schedule) keeps it

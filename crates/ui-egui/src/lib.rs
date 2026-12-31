@@ -206,6 +206,7 @@ mod templates;
 mod tests;
 mod textformat;
 mod texttypes;
+mod title_block_labels;
 mod titlebar;
 mod tool_tab;
 mod tool_views;
@@ -4750,6 +4751,11 @@ impl BimApp {
             self.status = Status::default();
             return;
         }
+        // So it does the label of a title block being typed over on its sheet.
+        if self.paper.labels.typing() && pressed(Modifiers::NONE, Key::Escape) {
+            self.paper.labels.cancel();
+            return;
+        }
         // So it does the heading or the cell being written in a schedule.
         if self.schedule_writes() && pressed(Modifiers::NONE, Key::Escape) {
             self.schedule_escape();
@@ -6849,8 +6855,9 @@ impl BimApp {
 
     /// Open a view in a tab, or bring its tab forward.
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
-        // A view edited on its sheet is finished first.
+        // A view edited on its sheet is finished first, and a title block's label typed over.
         self.leave_view();
+        self.finish_label();
         self.ac_remember(self.sheet);
         self.ac_remember(sheet);
         if matches!(sheet, Sheet::View3D | Sheet::Section(_)) {

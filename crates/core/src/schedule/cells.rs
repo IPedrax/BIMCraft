@@ -42,12 +42,12 @@ enum Kept {
     FamilyType(String, String),
 }
 
-const WORKED_OUT: &str = ui_msg!("Worked out from the model: it changes with what it is worked out from");
+pub(crate) const WORKED_OUT: &str = ui_msg!("Worked out from the model: it changes with what it is worked out from");
 const FORMULA: &str = ui_msg!("Worked out by a formula");
 const LINKED: &str = ui_msg!("It is of a linked model: change it in that project");
 const ON_TYPE: &str = ui_msg!("Set by the layers or the section of its type: edit the type");
-const DICTIONARY: &str = ui_msg!("A read-only parameter: only its source sets it");
-const NONE_HERE: &str = ui_msg!("This element has no such field");
+pub(crate) const DICTIONARY: &str = ui_msg!("A read-only parameter: only its source sets it");
+pub(crate) const NONE_HERE: &str = ui_msg!("This element has no such field");
 const LOOKED_UP: &str = ui_msg!("Read from a key table: change it there, or pick another row");
 const BY_LEVEL: &str = ui_msg!("Its height is up to a level: change its top constraint");
 
@@ -248,6 +248,11 @@ pub fn editable(m: &Model, sc: &Schedule, id: Id, name: &str) -> Result<(), &'st
     kept(m, e, name).map(|_| ())
 }
 
+/// Whether field `name` of element `id` can be written, in a schedule or not ([`set`]), and when it can't, why.
+pub(crate) fn writable(m: &Model, id: Id, name: &str) -> Result<(), &'static str> {
+    kept(m, m.elements.get(id).ok_or(NONE_HERE)?, name).map(|_| ())
+}
+
 /// The type a cell's value is of, and how many elements are of it: what else changes with the cell. None for a value of the
 /// element's own.
 pub fn shared_with(m: &Model, id: Id, name: &str) -> Option<(String, usize)> {
@@ -426,7 +431,7 @@ pub fn series(from: &[String], more: usize) -> Vec<String> {
 }
 
 /// Runs command `id` within this one.
-fn run(s: &mut Session, id: &str, p: &Value) -> R {
+pub(crate) fn run(s: &mut Session, id: &str, p: &Value) -> R {
     let c = find(id).ok_or_else(|| format!("no command `{id}`"))?;
     (c.run)(s, p)
 }
@@ -480,6 +485,24 @@ fn write(s: &mut Session, id: Id, name: &str, at: &Kept, value: &Value) -> Resul
         Kept::FamilyType(f, t) => run(s, "family", &json!({"name": f, "types": map(t, map(name, stored))})),
     };
     done.map(|_| ())
+}
+
+/// Whether `value` is a row of its table, where `name`, kept `at`, is a pick from one; if not, why.
+fn in_its_table(m: &Model, name: &str, at: &Kept, value: &Value) -> Result<(), String> {
+    match m.parameters.get(name).filter(|_| matches!(at, Kept::Params | Kept::TypeParameter(..)) && !value.is_null()) {
+        Some(p) if !crate::key_tables::picks(m, p, value) => Err(crate::key_tables::no_row(m, name, p, value)),
+        _ => Ok(()),
+    }
+}
+
+/// Writes `value`, as the model keeps it ([`typed`]), in field `name` of element `id` as its cell in a schedule is written, for
+/// what shows the field elsewhere: a title block's label on its sheet.
+pub(crate) fn set(s: &mut Session, id: Id, name: &str, value: &Value) -> Result<(), String> {
+    let m = Arc::clone(&s.model);
+    let e = m.elements.get(id).ok_or(NONE_HERE)?;
+    let at = kept(&m, e, name)?;
+    in_its_table(&m, held(&m, e, name), &at, value)?;
+    write(s, id, name, &at, value)
 }
 
 /// Whether a cell says `value` now that it is written.
@@ -636,12 +659,7 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                 if at == Kept::Own("type") && value.is_null() {
                     return Err("it needs a type".into());
                 }
-                let name = held(m, e, field);
-                if let Some(p) = m.parameters.get(name).filter(|_| matches!(at, Kept::Params | Kept::TypeParameter(..)) && !value.is_null())
-                    && !crate::key_tables::picks(m, p, &value)
-                {
-                    return Err(crate::key_tables::no_row(m, name, p, &value));
-                }
+                in_its_table(m, held(m, e, field), &at, &value)?;
                 if at == Kept::Own("number") && value.is_number() {
                     value = json!(value.to_string());
                 }

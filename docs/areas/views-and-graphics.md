@@ -1740,6 +1740,7 @@ lettering are the family's symbols, drawn by `sheet::draw` as any annotation is,
   sheet type with a title block, else No Title Block. The reply says its `type` and `title_block`.
 - **`title_block {sheet, type}`** gives a sheet the sheet type of that title block, the same way; `modify {type}` gives it
   another sheet type. Without a sheet it lists the title block families, the sheet types and the parameters a label may read.
+  `sheet` alone reads what its labels say, and `values: {parameter: value}` changes it (below).
   `annotation` refuses a title block family, and `rotate_project_north` passes title blocks by.
 - **A sheet's built-in parameters** (`model::SHEET_FIELDS`), which every sheet has, `modify` changes, schedules list and
   title block labels letter by name: Sheet Number (`number`), Sheet Name (`name`), Created By, Approved By, Revision, Date,
@@ -1751,6 +1752,13 @@ lettering are the family's symbols, drawn by `sheet::draw` as any annotation is,
   type's, for a type parameter), one for Title Blocks the placed title block's, one for the project its value there. A placed
   title block's value of a parameter for sheets or the project is refused (`title_block::read_from`).
   `title_block::lettered` says what a sheet's title block letters.
+- **Labels typed over** (`family/title_block/labels.rs`): `labels::on` lists a sheet's labels that read a parameter, each with
+  its box on the paper, its text and, for every parameter it reads, the value as it is typed and whose it is (`Of`: the project,
+  the sheet, its sheet type, the title block or its type), or why it can't be typed (worked out, read-only, a picture). A label
+  that says nothing has the box its parameters' names would take. `title_block {sheet, values}` writes each value where it is
+  kept, by `project_info` or as the parameter's cell in a schedule is written (`schedule::cells::set`), all in one undo step or
+  not at all; whose a value is follows the order `values_on` reads it in, so the label always says what was typed. The desktop's
+  field over a label is `crates/ui-egui/src/title_block_labels.rs` ([the desktop](desktop.md#a-title-blocks-labels)).
 - **Making one:** `family {category: "title_block"}` in full, or New Family > Title Blocks in the desktop, which starts from
   `title_block::starter`: one type of the standard's paper, its edges reference planes held to Sheet Width and Sheet Height,
   no lines, and a drawing area 10 mm in from each edge. The Family Editor's Edit Label lists, under Project Parameters, the
