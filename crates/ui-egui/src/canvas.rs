@@ -4874,6 +4874,18 @@ impl BimApp {
                 }
             }
         }
+        // A double click on an element, picked by its clicks, edits it.
+        if double_clicked
+            && !dragged
+            && !writing
+            && !picking
+            && !self.passive
+            && !click_modifiers(ui).any()
+            && let Some(id) = hovered
+            && self.selection == self.group_picks(&model, &[id], true)
+        {
+            self.open_double_clicked();
+        }
         // A double click ends a spline or a polyline at the point clicked, as Enter does.
         if double_clicked && !dragged && !writing && self.finishable() {
             self.finish_open_shape();
