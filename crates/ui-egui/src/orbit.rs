@@ -22,32 +22,40 @@
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
 //! `BimApp::view3d`, between them.
 
+pub(crate) mod by_camera;
+mod downspouts;
 mod fascias;
+pub(crate) use fascias::FROM_PROFILES;
+mod gutters;
 mod openings;
 mod placement;
 mod sweep_edit;
 pub(crate) use sweep_edit::ReturnOptions;
+pub(crate) mod reveals;
 mod sweeps;
+pub(crate) use reveals::RevealUi;
 mod tools3d;
+mod wall_drag;
 use placement::PlacementDrag;
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bimcraft_i18n::msg;
 
 use bimcraft_core::dims3d;
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::graphics::{Look, VisualStyle};
-use bimcraft_core::handles::{self, Handle};
-use bimcraft_core::model::{Axonometric, Dimension3D, Element, Id, Model, Ref3, TOL, ViewCamera};
+use bimcraft_core::handles::{self, Handle, wall_drag::Stretch};
+use bimcraft_core::model::{Axonometric, Dimension3D, Element, FaceRole, Id, Model, Ref3, TOL, ViewCamera};
 use bimcraft_core::render::{self, Rgb};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d;
 use bimcraft_core::view3d::background::Background;
 use bimcraft_core::view3d::gpu::{CapPicker, Hit, Mesh, Patched};
+use bimcraft_core::view3d::shadow::ShadowMap;
 use bimcraft_core::view3d::{
     AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, STEEPEST, Scene, Surface, box_grips,
-    move_box_face, on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
+    move_box_face, on_floor_top, shape_pick_3d, shape_snap_3d,
 };
 use bimcraft_core::workplane::{CursorPlane, Frame, cursor_plane};
 use egui::{
@@ -64,7 +72,7 @@ use crate::sketch3d::Plane;
 use crate::style::{canvas_pal, pal};
 use crate::triad::Ask;
 use crate::workplane::Picking;
-use crate::{BimApp, Status, Tool, icon_button};
+use crate::{BimApp, Sheet, Status, Tool, icon_button};
 
 /// What a picture is of: the model, the camera, the elements tinted, the ground it is drawn on (which says whether it is dark
 /// too), whether the card drew it, the section box it is cut to while one is dragged, and the caps it shows.
@@ -222,6 +230,8 @@ struct SceneDone {
     /// An edit's patch over `mesh`, which is then the mesh of `base`'s scene (`scene`), drawn for `model`.
     patched: Option<Arc<Patched>>,
     base: Option<(Arc<Model>, Arc<Scene>)>,
+    /// The shadows the card draws `model` with, where its view casts them: the scene's map, or the patch's.
+    shadow: Option<Arc<ShadowMap>>,
 }
 
 /// An edit's patch over the scene and mesh of a model before the job's, drawn for the job's model: the scene and mesh as they
@@ -231,8 +241,9 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
     let Some((base_model, base, mesh)) = job.patch_over.as_ref().filter(|_| job.card && job.scene.is_none() && !job.fit) else {
         return Ok(None);
     };
+    // A change of light alone keeps the mesh: the card is handed the light as it draws (`Orbit::paint`).
     let look = Look::of_3d_view(&job.model, job.view);
-    if look != Look::of_3d_view(base_model, job.view) {
+    if !look.same_but_light(&Look::of_3d_view(base_model, job.view)) {
         return Ok(None);
     }
     let cancelled = || cancel.cancelled();
@@ -246,6 +257,11 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
         Ok(None) => return Err(()),
         Err(_) => return Ok(None),
     };
+    // The shadows of the model as edited: the scene's own map after a change of light, the patch's after an edit.
+    let shadow = cast_by(&look, &|toward| base.shadow_map_over(&look, toward, &patch, &job.model, &cancelled));
+    if cancelled() {
+        return Err(());
+    }
     let patched = Patched::new(Arc::clone(mesh), Arc::new(own), patch.gone);
     if !patched.prepare_picking_cancellable(&cancelled) {
         return Err(());
@@ -259,7 +275,17 @@ fn patch_scene(job: &SceneJob, cancel: &crate::view_worker::Cancel) -> Result<Op
         mesh: Some(Ok(Arc::clone(mesh))),
         patched: Some(Arc::new(patched)),
         base: Some((Arc::clone(base_model), Arc::clone(base))),
+        shadow,
     }))
+}
+
+/// The shadow map the card draws a view that looks as `look` with, which `make` makes for a light: made here, on the
+/// worker, so the interface's thread only hands the card what the scene keeps. None for a view that casts none.
+fn cast_by(look: &Look, make: &dyn Fn([f64; 3]) -> Option<Arc<ShadowMap>>) -> Option<Arc<ShadowMap>> {
+    match look.lit() {
+        view3d::light::Lit::From(toward) if look.casts_shadows() => make(toward),
+        _ => None,
+    }
 }
 
 fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<SceneDone> {
@@ -284,6 +310,7 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
             mesh: None,
             patched: None,
             base: None,
+            shadow: None,
         });
     }
     let scene = match (job.scene, job.from) {
@@ -317,10 +344,72 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         return None;
     }
     // What snapping near the pointer looks through (the Measure tool's, a 3D dimension's), made beside the view as it shows,
-    // not at the first move of the pointer over a big model.
+    // not at the first move of the pointer over a big model: Modify's goes without it until it is made (`Scene::picks_ready`).
+    // Here where no thread can be had.
     let picks = Arc::clone(&scene);
-    let _ = std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks());
-    Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh, patched: None, base: None })
+    if std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks()).is_err() {
+        scene.ready_for_picks();
+    }
+    // The card's shadows are the scene's map, which it keeps for every camera.
+    let shadow = mesh.as_ref().and_then(|_| cast_by(&look, &|toward| scene.shadow_map(&look, toward, &|| cancel.cancelled())));
+    if cancel.cancelled() {
+        return None;
+    }
+    Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh, patched: None, base: None, shadow })
+}
+
+/// Seconds a camera remains still before chord refinement starts.
+const SETTLE: f64 = 0.2;
+
+#[derive(Clone, Copy, PartialEq)]
+struct RefineAt {
+    cam: Camera,
+    cut: Option<(P3, P3)>,
+    card: bool,
+}
+
+#[derive(Clone)]
+struct RefineJob {
+    model: Arc<Model>,
+    scene: Arc<Scene>,
+    before: Option<Arc<Model>>,
+    view: Option<Id>,
+    at: RefineAt,
+}
+
+impl RefineJob {
+    fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.model, &other.model) && Arc::ptr_eq(&self.scene, &other.scene) && self.view == other.view && self.at == other.at
+    }
+}
+
+struct RefineDone {
+    source: RefineJob,
+    scene: Arc<Scene>,
+    mesh: Option<Arc<Mesh>>,
+    shadow: Option<Arc<ShadowMap>>,
+}
+
+fn refine_scene(job: RefineJob, cancel: &crate::view_worker::Cancel) -> Option<RefineDone> {
+    let cancelled = || cancel.cancelled();
+    let look = Look::of_3d_view(&job.model, job.view);
+    let sight = look.clone().with_section_box(job.at.cut);
+    let scene = match &job.before {
+        Some(before) => job.scene.refined_after_cancellable(before, &job.model, &job.at.cam, &sight, &cancelled),
+        None => job.scene.refined_cancellable(&job.model, &job.at.cam, &sight, &cancelled),
+    }?;
+    let mesh = if job.at.card {
+        let mesh = Mesh::new_cancellable(&scene, &look, &cancelled).ok()??;
+        if !mesh.prepare_picking_cancellable(&cancelled) {
+            return None;
+        }
+        Some(Arc::new(mesh))
+    } else {
+        None
+    };
+    let shadow = mesh.as_ref().and_then(|_| cast_by(&look, &|toward| scene.shadow_map(&look, toward, &cancelled)));
+    scene.ready_for_picks();
+    (!cancelled()).then(|| RefineDone { source: job, scene: Arc::new(scene), mesh, shadow })
 }
 
 /// How many of their points the 3D view draws at most, unless the user said (Settings > Graphics): on the card, and on the processor.
@@ -329,12 +418,29 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
 pub(crate) const DETAIL_CARD: usize = 10_000_000;
 pub(crate) const DETAIL_PROCESSOR: usize = 10_000_000;
 
-/// Caps made: of which model, for which box.
-type Capped = (Arc<Model>, (P3, P3), Arc<CapPicker>);
+/// A cap source follows the model and, when its geometry is refined, the scene that supplies its chord bands.
+#[derive(Clone)]
+struct CapOf {
+    model: Arc<Model>,
+    refined: Option<Weak<Scene>>,
+}
+
+impl CapOf {
+    fn same_scene(&self, other: &Self) -> bool {
+        match (&self.refined, &other.refined) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Weak::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+type Capped = (CapOf, (P3, P3), Arc<CapPicker>);
 
 /// The caps of a section box: of which model, cut from the solids found before where they are still the model's, and the box.
 struct CapJob {
-    model: Arc<Model>,
+    of: CapOf,
+    refined: Option<Arc<Scene>>,
     /// The 3D view whose box it is (none: the default `{3D}`).
     view: Option<Id>,
     source: Option<Arc<CapSource>>,
@@ -342,7 +448,7 @@ struct CapJob {
 }
 
 struct CapDone {
-    model: Arc<Model>,
+    of: CapOf,
     view: Option<Id>,
     source: Arc<CapSource>,
     cut: (P3, P3),
@@ -353,15 +459,18 @@ struct CapDone {
 fn build_caps(job: CapJob, cancel: &crate::view_worker::Cancel) -> Option<CapDone> {
     let source = match job.source {
         Some(source) => source,
-        None => Arc::new(CapSource::new_for_view_cancellable(&job.model, job.view, &|| cancel.cancelled())?),
+        None => Arc::new(match &job.refined {
+            Some(scene) => CapSource::from_scene_cancellable(scene, &job.of.model, &|| cancel.cancelled())?,
+            None => CapSource::new_for_view_cancellable(&job.of.model, job.view, &|| cancel.cancelled())?,
+        }),
     };
     if cancel.cancelled() {
         return None;
     }
-    let look = Look::of_3d_view(&job.model, job.view).with_section_box(Some(job.cut));
-    let caps = Arc::new(source.caps_in(&job.model, job.view.or_else(|| job.model.default_3d()), &look));
+    let look = Look::of_3d_view(&job.of.model, job.view).with_section_box(Some(job.cut));
+    let caps = Arc::new(source.caps_in(&job.of.model, job.view.or_else(|| job.of.model.default_3d()), &look));
     let caps = Arc::new(CapPicker::new(caps, &|| cancel.cancelled())?);
-    (!cancel.cancelled()).then_some(CapDone { model: job.model, view: job.view, source, cut: job.cut, caps })
+    (!cancel.cancelled()).then_some(CapDone { of: job.of, view: job.view, source, cut: job.cut, caps })
 }
 
 struct FitJob {
@@ -538,9 +647,11 @@ pub(crate) struct Input {
     pub(crate) rect: Rect,
     pub(crate) ppp: f32,
     pub(crate) size: (u32, u32),
-    /// The pointer over the view (none off it, or over the triad), the wheel's and a pinch's zoom, Shift and Alt (Option on a
-    /// Mac) held, and where the pointer was last, on the view or off it.
+    /// The pointer over the view (none off it, or over the triad), how far two fingers on a trackpad pan it, points
+    /// (`scrolling.rs`), the wheel's and a pinch's zoom, Shift and Alt (Option on a Mac) held, and where the pointer was last, on
+    /// the view or off it.
     pub(crate) hover: Option<Pos2>,
+    pub(crate) slid: egui::Vec2,
     pub(crate) wheel: f32,
     pub(crate) pinch: f32,
     pub(crate) shift: bool,
@@ -576,16 +687,20 @@ impl Input {
         modifier: OrbitModifier,
     ) -> Input {
         let side = |v: f32| ((v * ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let (hover, wheel, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
+        let (slid, wheel) = crate::scrolling::read(ui);
+        let (hover, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
             let hover = i.pointer.hover_pos().filter(|_| response.hovered());
             let held = (i.modifiers.shift, i.modifiers.alt);
             let orbit = modifier.held(&i.modifiers);
-            (hover, i.smooth_scroll_delta.y, i.zoom_delta(), held, orbit, i.pointer.latest_pos(), i.focused, f64::from(i.stable_dt))
+            (hover, i.zoom_delta(), held, orbit, i.pointer.latest_pos(), i.focused, f64::from(i.stable_dt))
         });
+        if hover.is_some() {
+            crate::scrolling::over_3d(ui.ctx());
+        }
         let motion = device.filter(|_| focused);
-        let wheel = if motion.is_some() { 0.0 } else { wheel };
+        let (slid, wheel) = if motion.is_some() { (egui::Vec2::ZERO, 0.0) } else { (slid, wheel) };
         let size = (side(rect.width()), side(rect.height()));
-        Input { rect, ppp, size, hover, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
+        Input { rect, ppp, size, hover, slid, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
     }
 
     /// Screen point `p` as a pixel of the picture.
@@ -609,6 +724,17 @@ pub(crate) enum OnCard {
     Ready(Option<Arc<Mesh>>, Option<Status>),
     /// Still going up to the card: the view waits.
     Loading,
+}
+
+/// Where an agent asked a 3D view to go (`agent_show.rs`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Asked {
+    /// The box from its least corner to its greatest.
+    Box(P3, P3),
+    /// All the view shows.
+    Fit,
+    /// The fit asked for is being worked out.
+    Fitting,
 }
 
 /// What a picture shows: the model and its scene, the camera, the tints, the work plane's marks, the section box it is cut
@@ -638,6 +764,9 @@ pub(crate) fn card_failed(e: &str) -> Status {
     crate::updates::failed(crate::lang::tf("The graphics card couldn't draw the 3D view ({}): it is drawn on the processor", &[e]))
 }
 
+/// What a selection box asked the scene with: its corners, the camera, and the scene and model shown.
+type BoxAsked = (Pos2, Pos2, Camera, [usize; 2]);
+
 /// The 3D view between frames.
 pub struct Orbit {
     /// `None` until the view first shows, which fits it to the model.
@@ -661,6 +790,8 @@ pub struct Orbit {
     /// both stand for the model now until the patch is big ([`big`]), editing pauses for [`COMPACT`] and the scene is made
     /// whole on the worker.
     pub(crate) patched: Option<Arc<Patched>>,
+    /// The shadow map the card draws the view's shadows from, as the worker made it with the scene or the patch.
+    pub(crate) shadow: Option<Arc<ShadowMap>>,
     base: Option<(Arc<Model>, Arc<Scene>)>,
     pub(crate) patched_at: Option<std::time::Instant>,
     /// The model the scene is being made whole for, under a patch.
@@ -696,11 +827,22 @@ pub struct Orbit {
     fit_target: Option<Camera>,
     fit_requested: Option<Camera>,
     fit_from: Option<Camera>,
+    /// What an agent asked this view to go to (`agent_show.rs`), until it has a camera to bring there.
+    pub(crate) asked: Option<Asked>,
+    /// The camera an agent left: the project's own is written over once the user's hand moves on from it, never by the agent.
+    lent: Option<Camera>,
     /// A drag under way: whether it orbits (else it pans), where the pointer was last, and the model point it orbits about,
     /// the one under the pointer where it began (none: the target).
     drag: Option<(bool, Pos2, Option<P3>)>,
+    /// What an orbit turns about rather than the point under the pointer: the middle of what is selected, set by the view
+    /// for the frame a drag begins in (`Scene::orbit_pivot`), none while nothing selected is in the picture.
+    pub(crate) about: Option<P3>,
     /// A selection box being dragged with Shift and the primary button: where it began.
-    select: Option<Pos2>,
+    pub(crate) select: Option<Pos2>,
+    /// What that box would change in the selection, were it let go now: lit while it is dragged.
+    pub(crate) boxed: Vec<Id>,
+    /// What that box takes, and what it was asked with.
+    box_found: Option<(BoxAsked, Vec<Id>)>,
     /// The camera as that drag found it, for a drag that turns out a click.
     before: Option<Camera>,
     /// A selected level's grip being dragged: the level, and which edge of its plane (as
@@ -713,6 +855,8 @@ pub struct Orbit {
     pub(crate) waiting_since: Option<std::time::Instant>,
     /// Holds a scene being made back, for a test to see the view wait.
     pub(crate) hold_build: bool,
+    /// Whether a scene is made on the worker; where it is asked for in the tests, but for one of the worker.
+    pub(crate) in_background: bool,
     /// A section box's grip being dragged: which face (as `view3d::box_grips` orders them), and where the drag began.
     boxing: Option<(usize, Pos2)>,
     /// A shaped floor's point or corner being dragged up or down: where it is in plan and in the model, and where the drag
@@ -745,15 +889,34 @@ pub struct Orbit {
     glide_fit: bool,
     /// What the Aligned Dimension tool has picked in the 3D view so far: its references, before a click places its line.
     pub(crate) dim3: Vec<Ref3>,
+    pub(crate) dim_witness: Option<(Id, usize, Ref3)>,
     placement_drag: Option<PlacementDrag>,
     /// The door or window the Door or Window tool would place where the cursor is (`openings.rs`).
     opening: Option<openings::OpeningAim>,
+    /// Whether the wall under the pointer doesn't face the section or the elevation the pointer is in.
+    opening_end_on: bool,
+    /// The heights a section's or an elevation's windows can take, kept till the model or the view is another.
+    opening_heights: Option<openings::Heights>,
+    /// The face Place on Face would place on in the section or the elevation the pointer is in, and where on it.
+    placing_face: Option<(Id, FaceRole, P3)>,
     /// The sweep the Wall: Sweep tool would add where the cursor is (`sweeps.rs`).
     sweep: Option<sweeps::SweepAim>,
     /// The eave the Roof: Fascia tool would give or take a fascia where the cursor is (`fascias.rs`).
     fascia: Option<fascias::FasciaAim>,
+    /// The eave the Roof: Gutter tool would give or take a gutter where the cursor is (`gutters.rs`).
+    gutter: Option<gutters::GutterAim>,
+    /// The edge a click just hung a gutter on, until the cursor leaves it: it doesn't light as one to take off meanwhile.
+    gutter_fresh: Option<[P3; 2]>,
+    /// The gutter under the pointer in Modify, lit in place of its roof; Tab goes on to the roof.
+    gutter_hot: Option<(Id, usize)>,
+    /// The gutter under the pointer that Tab went on from, to its roof, until the pointer leaves it.
+    gutter_passed: Option<(Id, usize)>,
+    /// Where the Roof: Downspout tool would put a downspout (`downspouts.rs`).
+    downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
+    /// How a section or an elevation saw the pointer when a tool last looked: a click says why an edge there is not taken.
+    missed: Option<by_camera::Missed>,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -771,6 +934,7 @@ pub struct Orbit {
     pub(crate) modifier: OrbitModifier,
     /// The handle of the selected wall or column being dragged: the element, which, its place and where the drag began.
     pub(crate) handle: Option<(Id, Handle, P3, Pos2)>,
+    wall_end_lock: Option<wall_drag::Lock>,
     /// The handle under the pointer.
     pub(crate) hot_handle: Option<Handle>,
     /// The Measure tool in the 3D view: the chain of points clicked, and whether it is done (closed back to its start, or ended
@@ -779,10 +943,10 @@ pub struct Orbit {
     pub(crate) chain_done: Option<bool>,
     /// What the section box's caps are cut from, and for which model; the caps last made, of which model and box; the worker
     /// that makes them, and what was asked of it.
-    cap_source: Option<(Arc<Model>, Arc<CapSource>)>,
+    cap_source: Option<(CapOf, Arc<CapSource>)>,
     caps: Option<Capped>,
     cap_worker: Option<crate::view_worker::Latest<CapJob, CapDone>>,
-    caps_requested: Option<(Arc<Model>, (P3, P3))>,
+    caps_requested: Option<(CapOf, (P3, P3))>,
     /// Fly mode, while the view flies (`fly.rs`); and whether the window holds the pointer for it.
     pub(crate) fly: Option<crate::fly::Fly>,
     pub(crate) fly_held: bool,
@@ -792,6 +956,11 @@ pub struct Orbit {
     painted_nodes: Option<(bool, u64)>,
     /// How many of those points it draws at most (Settings > Graphics): none for [`DETAIL_CARD`] or [`DETAIL_PROCESSOR`].
     pub(crate) detail_most: Option<u32>,
+    pub(crate) refines: bool,
+    still: Option<(RefineAt, f64)>,
+    refine_asked: Option<RefineJob>,
+    refine_worker: Option<crate::view_worker::Latest<RefineJob, RefineDone>>,
+    staged_refinement: Option<RefineDone>,
 }
 
 /// The next view's slot on the card.
@@ -814,6 +983,7 @@ impl Default for Orbit {
             extent: None,
             last: None,
             patched: None,
+            shadow: None,
             base: None,
             patched_at: None,
             compacting: None,
@@ -837,14 +1007,20 @@ impl Default for Orbit {
             fit_target: None,
             fit_requested: None,
             fit_from: None,
+            asked: None,
+            lent: None,
             drag: None,
+            about: None,
             select: None,
+            boxed: Vec::new(),
+            box_found: None,
             before: None,
             grip: None,
             hot_grip: None,
             waiting: None,
             waiting_since: None,
             hold_build: false,
+            in_background: !cfg!(test),
             boxing: None,
             lift: None,
             built: None,
@@ -859,11 +1035,21 @@ impl Default for Orbit {
             glide: None,
             glide_fit: false,
             dim3: Vec::new(),
+            dim_witness: None,
             placement_drag: None,
             opening: None,
+            opening_end_on: false,
+            opening_heights: None,
+            placing_face: None,
             sweep: None,
+            downspout: None,
             fascia: None,
+            gutter: None,
+            gutter_fresh: None,
+            gutter_hot: None,
+            gutter_passed: None,
             sweep_edit: Default::default(),
+            missed: None,
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -871,6 +1057,7 @@ impl Default for Orbit {
             hand_orbits: false,
             modifier: OrbitModifier::default(),
             handle: None,
+            wall_end_lock: None,
             hot_handle: None,
             chain: Vec::new(),
             chain_done: None,
@@ -883,6 +1070,11 @@ impl Default for Orbit {
             stream: crate::stream::Stream::default(),
             painted_nodes: None,
             detail_most: None,
+            refines: !cfg!(test),
+            still: None,
+            refine_asked: None,
+            refine_worker: None,
+            staged_refinement: None,
         }
     }
 }
@@ -904,6 +1096,16 @@ fn aim(
         (None, _, under) => cursor_plane(m, cam, at, under)?,
     };
     Some((cam.on_plane(at, plane.z)?, plane))
+}
+
+/// The level plane through the point of the ground the line of sight meets at `under`: a toposolid's top, or a
+/// sub-division's, at whatever slope, on the toposolid's level. None for anything else, or for its side or its underside.
+fn ground_plane(m: &Model, under: Surface) -> Option<CursorPlane> {
+    let ground = m.ground_of(under.id).filter(|_| under.normal[2] > 0.05)?;
+    let level = m.elements.id(m.level_of(m.elements.get(ground)?)?)?;
+    let z = under.at[2];
+    let offset = ((z - m.elevation(level)) * 1e3).round() / 1e3 + 0.0;
+    z.is_finite().then(|| CursorPlane { on: under.id, level, offset, z: m.elevation(level) + offset })
 }
 
 /// Where a point aimed at `q` on `plane`, at pixel `at` (`ppp` pixels a point), lands: snapped as its level's plan snaps
@@ -934,7 +1136,7 @@ fn dim_ref(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surface>, 
 }
 
 /// Whether Attach Top/Base takes element `id`: a roof or a floor.
-fn attach_target(m: &Model, id: Id) -> bool {
+pub(crate) fn attach_target(m: &Model, id: Id) -> bool {
     use bimcraft_core::model::Element;
     // A roof or a floor; or the ground, a toposolid of its own, which a wall's base stands on.
     matches!(m.elements.get(id), Some(Element::Roof(_) | Element::Floor(_)))
@@ -1040,9 +1242,11 @@ fn draw_chain(p: &egui::Painter, m: &bimcraft_core::model::Model, points: &[P3],
     crate::canvas::tag(p, at + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, text);
 }
 
-/// Whether `tool` draws in the 3D view on the face under the cursor.
+/// Whether `tool` draws in the 3D view on the face under the cursor. A pipe, a duct, a cable tray or a conduit is drawn on
+/// the active work plane instead (`route_draw.rs`).
 fn draws_on_faces(tool: &Tool) -> bool {
-    matches!(tool, Tool::Wall(_) | Tool::Run(..) | Tool::Column | Tool::Stand(_) | Tool::Component | Tool::Fixture(_))
+    !crate::route_draw::routes(tool)
+        && matches!(tool, Tool::Wall(_) | Tool::Run(..) | Tool::Column | Tool::Stand(_) | Tool::Component | Tool::Fixture(_))
 }
 
 /// The point the tool's next goes on from, in plan: a wall chain's last, a run's start.
@@ -1179,6 +1383,25 @@ pub(crate) fn rgb(c: Color32) -> Rgb {
 
 /// What tests read of a view's picture.
 impl Orbit {
+    /// The camera the view was last drawn with.
+    pub(crate) fn camera(&self) -> Option<Camera> {
+        self.camera
+    }
+
+    /// How many of the camera's pixels a point of the window is.
+    pub(crate) fn pixels(&self) -> f64 {
+        f64::from(self.ppp)
+    }
+
+    /// The element under pixel `at`, and the point of it there.
+    pub(crate) fn under(&self, at: (f64, f64)) -> Option<(Id, P3)> {
+        let scene = self.scene.as_ref().map(|(_, s)| s.as_ref());
+        let hit = self.picker.as_ref()?.surface(scene, &self.camera?, at)?;
+        Some((hit.id, hit.at))
+    }
+}
+
+impl Orbit {
     /// The scale of the picture on screen, for a test of what a moving camera draws.
     #[cfg(test)]
     pub(crate) fn shown_scale(&self) -> Option<PictureScale> {
@@ -1205,6 +1428,18 @@ impl Orbit {
         Orbit { name, hand_orbits: true, ..Orbit::default() }
     }
 
+    /// The camera brought to the box from `lo` to `hi`, looking the way it does, with room round it and no closer than a 2 m cube
+    /// fills the view.
+    pub(crate) fn show(&mut self, lo: P3, hi: P3) {
+        let Some(cam) = self.camera else { return };
+        let across = (0..3).map(|i| (hi[i] - lo[i]).powi(2)).sum::<f64>().sqrt().max(2000.0);
+        let scale = (0.7 * f64::from(cam.width.min(cam.height)) / across).clamp(1e-6, 50.0);
+        let target = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+        if scale.is_finite() && target.iter().all(|x: &f64| x.is_finite()) {
+            self.camera = Some(Camera { scale, target, ..cam });
+        }
+    }
+
     /// Zoom to Fit: all the view shows of its model, from where the camera is, fitted on the worker.
     pub(crate) fn fit(&mut self) {
         if let Some(c) = self.camera {
@@ -1212,6 +1447,42 @@ impl Orbit {
             self.fit_requested = None;
             self.fit_from = None;
         }
+    }
+
+    /// Goes where an agent asked, now that there is a camera; and notes the camera it leaves as lent. A frame's picture is prepared,
+    /// a fit's included, before this.
+    fn go_asked(&mut self) {
+        if self.camera.is_none() {
+            return;
+        }
+        match self.asked.take() {
+            Some(Asked::Box(lo, hi)) => {
+                self.cancel_fit();
+                self.glide = None;
+                self.show(lo, hi);
+                self.lent = self.camera;
+            }
+            Some(Asked::Fit) => {
+                self.glide = None;
+                self.fit();
+                self.asked = Some(Asked::Fitting);
+            }
+            Some(Asked::Fitting) if self.fitting() => self.asked = Some(Asked::Fitting),
+            Some(Asked::Fitting) => self.lent = self.camera,
+            None => {}
+        }
+    }
+
+    /// Whether `cam` is the one an agent left, whatever size the picture has been given since.
+    fn is_lent(&self, cam: &Camera) -> bool {
+        self.lent.is_some_and(|l| {
+            let now = cam.sized(l.width, l.height, l.lens);
+            let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * a.abs().max(1.0);
+            now.target.iter().zip(l.target).all(|(a, b)| near(*a, b))
+                && near(now.azimuth, l.azimuth)
+                && near(now.elevation, l.elevation)
+                && (now.scale / l.scale - 1.0).abs() <= 1e-6
+        })
     }
 
     /// Whether a fit asked for (Zoom to Fit, Home) is still to come.
@@ -1333,6 +1604,8 @@ impl Orbit {
         self.worker.as_ref().is_some_and(Latest::busy)
             || self.fit_worker.as_ref().is_some_and(Latest::busy)
             || self.cap_worker.as_ref().is_some_and(Latest::busy)
+            || self.refine_worker.as_ref().is_some_and(Latest::busy)
+            || self.staged_refinement.is_some()
     }
 
     /// The picture background `b` names, as a texture, made once for each picture.
@@ -1377,6 +1650,7 @@ impl Orbit {
         self.picker = None;
         self.shown = None;
         self.caps = None;
+        let_go(&mut self.cap_source, None);
         self.caps_requested = None;
         self.cap_worker = None;
     }
@@ -1388,7 +1662,14 @@ impl Orbit {
 
     pub(crate) fn suspend(&mut self) {
         self.pending_tab = None;
+        self.dim_witness = None;
+        self.handle = None;
+        self.wall_end_lock = None;
         self.cancel_placement_drag();
+        self.refine_worker = None;
+        self.refine_asked = None;
+        let_go(&mut self.staged_refinement, None);
+        self.still = None;
         self.worker = None;
         self.requested = None;
         self.fit_worker = None;
@@ -1396,6 +1677,7 @@ impl Orbit {
         self.fit_requested = None;
         self.fit_from = None;
         self.fitting = false;
+        self.asked = None;
     }
 
     /// A model that differs from the last only in its section box, or in what the scene doesn't draw (a camera view's camera
@@ -1418,29 +1700,33 @@ impl Orbit {
     /// The caps of section box `cut` on `model`: those made already, else asked of the worker (with the solids found for a model
     /// they are still the solids of, so a box moved only cuts its faces again); none until they come back.
     pub(crate) fn caps_for(&mut self, ctx: &egui::Context, model: &Arc<Model>, cut: (P3, P3)) -> Option<Arc<CapPicker>> {
-        if let Some(done) = self.cap_worker.as_ref().and_then(crate::view_worker::Latest::take)
-            && done.view == self.view
-        {
-            self.cap_source = Some((Arc::clone(&done.model), done.source));
-            self.caps = Some((done.model, done.cut, done.caps));
-        }
+        let refined = self.scene.as_ref().filter(|(m, scene)| Arc::ptr_eq(m, model) && scene.refined_count() > 0).map(|(_, scene)| scene);
+        let of = CapOf { model: Arc::clone(model), refined: refined.map(Arc::downgrade) };
         let view = self.view;
-        let same = |m: &Arc<Model>| Arc::ptr_eq(m, model) || bimcraft_core::view3d::scene_kept_in(m, model, view);
-        if let Some((m, c, caps)) = &mut self.caps
-            && *c == cut
-            && same(m)
+        let same =
+            |other: &CapOf| other.same_scene(&of) && (Arc::ptr_eq(&other.model, model) || view3d::scene_kept_in(&other.model, model, view));
+        if let Some(done) = self.cap_worker.as_ref().and_then(crate::view_worker::Latest::take)
+            && done.view == view
+            && same(&done.of)
         {
-            *m = Arc::clone(model);
+            self.cap_source = Some((done.of.clone(), done.source));
+            self.caps = Some((done.of, done.cut, done.caps));
+        }
+        if let Some((held, c, caps)) = &mut self.caps
+            && *c == cut
+            && same(held)
+        {
+            *held = of;
             return Some(Arc::clone(caps));
         }
-        if !self.caps_requested.as_ref().is_some_and(|(m, c)| Arc::ptr_eq(m, model) && *c == cut) {
-            let source = self.cap_source.as_ref().filter(|(m, _)| same(m)).map(|(_, s)| Arc::clone(s));
-            let job = CapJob { model: Arc::clone(model), view: self.view, source, cut };
-            self.caps_requested = Some((Arc::clone(model), cut));
+        if !self.caps_requested.as_ref().is_some_and(|(held, c)| held.same_scene(&of) && Arc::ptr_eq(&held.model, model) && *c == cut) {
+            let source = self.cap_source.as_ref().filter(|(held, _)| same(held)).map(|(_, s)| Arc::clone(s));
+            let job = CapJob { of: of.clone(), view, source, refined: refined.cloned(), cut };
+            self.caps_requested = Some((of, cut));
             if cfg!(test) {
                 let done = build_caps(job, &crate::view_worker::Cancel::default())?;
-                self.cap_source = Some((Arc::clone(&done.model), done.source));
-                self.caps = Some((done.model, done.cut, Arc::clone(&done.caps)));
+                self.cap_source = Some((done.of.clone(), done.source));
+                self.caps = Some((done.of, done.cut, Arc::clone(&done.caps)));
                 return Some(done.caps);
             }
             let wake = ctx.clone();
@@ -1536,6 +1822,9 @@ impl Orbit {
                 fit: self.camera.is_none(),
             };
             if !current {
+                self.refine_worker = None;
+                self.refine_asked = None;
+                self.still = None;
                 if self.scene_view != self.view {
                     // Another view's scene, mesh and picker are not this view's picture: nothing of them stays drawn.
                     let old = self.scene.take().or_else(|| self.last.take());
@@ -1554,7 +1843,7 @@ impl Orbit {
             self.loading_error = None;
             self.fitting = true;
             if self.hold_build {
-            } else if cfg!(test) {
+            } else if !self.in_background {
                 if let Some(done) = build_scene(job, &crate::view_worker::Cancel::default()) {
                     self.install(done);
                 }
@@ -1568,7 +1857,8 @@ impl Orbit {
             self.requested_card = card;
         }
         self.compact(ctx, model, (width, height), lens, card);
-        if (!self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) || needs_mesh || self.compacting.is_some())
+        // `fitting`: a job asked for only to stand the view (opened again, its scene made already) is one to start too.
+        if (self.fitting || !self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) || needs_mesh || self.compacting.is_some())
             && let Some(worker) = &self.worker
         {
             if let Err(error) = worker.start() {
@@ -1701,6 +1991,7 @@ impl Orbit {
         }
         let_go(&mut self.patched, done.patched);
         let_go(&mut self.base, done.base);
+        self.shadow = done.shadow;
         self.compacting = None;
         match done.mesh {
             Some(mesh) => let_go(&mut self.mesh, Some((Arc::clone(&done.model), mesh))),
@@ -1847,11 +2138,23 @@ impl Orbit {
         Some(cam)
     }
 
-    /// `cam` zoomed by the wheel and a pinch, a notch (about 50 points) a fifth, toward what the picture on screen shows under the
-    /// cursor (found in `scene`, the one it was drawn from; none while it is of another model), else toward the cursor.
+    /// `cam` panned by two fingers on a trackpad (turned, with Shift), and zoomed by the wheel and a pinch, a notch (about 50
+    /// points) a fifth, toward what the picture on screen shows under the cursor (found in `scene`, the one it was drawn from; none
+    /// while it is of another model), else toward the cursor.
     /// Then the 3D mouse's cap moves it, and asks for the next frame.
     pub(crate) fn zoom(&self, ctx: &egui::Context, input: &Input, mut cam: Camera, scene: Option<&Scene>) -> Camera {
         if let Some(at) = input.hover {
+            if input.slid != egui::Vec2::ZERO {
+                cam = if input.shift {
+                    // As Shift and the middle button's drag does: round what is selected, else the point under the pointer.
+                    let under = || self.picker.as_ref()?.surface(scene, &cam, input.px(at)).map(|s| s.at);
+                    let pivot = self.about.or_else(under).unwrap_or(cam.target);
+                    cam.orbit_about(-f64::from(input.slid.x) * 0.4, f64::from(input.slid.y) * 0.4, pivot)
+                } else {
+                    cam.pan(input.px(at), input.px(at + input.slid))
+                };
+                ctx.request_repaint();
+            }
             let factor = (f64::from(input.wheel) * 0.004).exp() * f64::from(input.pinch);
             if factor.is_finite() && factor != 1.0 {
                 let factor = factor.clamp(0.2, 5.0);
@@ -1903,10 +2206,17 @@ impl Orbit {
                 self.select = Some(origin);
             } else if (primary && self.hand_orbits) || middle {
                 let orbit = (primary && self.hand_orbits) || input.shift || turns;
-                let pivot = orbit.then(|| self.picker.as_ref()?.surface(scene, &cam, input.px(origin))).flatten().map(|s| s.at);
+                // Round what is selected, while that is in the picture; else round the point under the pointer.
+                let pivot = orbit
+                    .then(|| self.about.or_else(|| self.picker.as_ref()?.surface(scene, &cam, input.px(origin)).map(|s| s.at)))
+                    .flatten();
                 self.drag = Some((orbit, origin, pivot));
                 self.before = Some(cam);
             }
+        }
+        // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+        if !response.dragged() && !response.drag_stopped() {
+            self.select = None;
         }
         let mut selected_box = None;
         if response.drag_stopped()
@@ -1936,7 +2246,12 @@ impl Orbit {
             cam = bimcraft_core::triad::turned(cam, end);
         }
         // The hand, the wheel and the triad take the camera from a glide the view house began.
-        let moved = self.drag.is_some() || input.wheel != 0.0 || input.pinch != 1.0 || input.motion.is_some() || input.asked.is_some();
+        let moved = self.drag.is_some()
+            || input.slid != egui::Vec2::ZERO
+            || input.wheel != 0.0
+            || input.pinch != 1.0
+            || input.motion.is_some()
+            || input.asked.is_some();
         match input.house {
             Some(crate::view_house::Ask::Look(azimuth, elevation)) => self.turn_to(cam, azimuth, elevation),
             // A drag on the house orbits round the middle of what the view shows, as the hand's does.
@@ -1953,8 +2268,125 @@ impl Orbit {
         }
         self.camera = Some(cam);
         // The hand, the wheel and the 3D mouse have let the camera be.
-        let settled = self.drag.is_none() && self.glide.is_none() && input.wheel == 0.0 && input.pinch == 1.0 && input.motion.is_none();
+        let settled = self.drag.is_none()
+            && self.glide.is_none()
+            && input.slid == egui::Vec2::ZERO
+            && input.wheel == 0.0
+            && input.pinch == 1.0
+            && input.motion.is_none();
         Nav { cam, settled, selected_box }
+    }
+
+    /// Update the refinement for the settled camera before taking the snapshot used to draw.
+    pub(crate) fn refine(
+        &mut self,
+        ctx: &egui::Context,
+        model: &Arc<Model>,
+        settled: Option<(Camera, Option<(P3, P3)>)>,
+        may_swap: bool,
+        card: &mut crate::gpu::Card,
+        card_ready: bool,
+    ) {
+        let steady = self.refines && self.scene_view == self.view && self.whole.is_none() && self.fit_target.is_none();
+        let job = settled.filter(|_| steady).and_then(|(cam, cut)| {
+            let (current, scene) = self.scene.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model))?;
+            Some(RefineJob {
+                model: Arc::clone(current),
+                scene: Arc::clone(scene),
+                before: self.base.as_ref().map(|(before, _)| Arc::clone(before)),
+                view: self.view,
+                at: RefineAt { cam, cut, card: card_ready },
+            })
+        });
+        if self.refine_asked.as_ref().is_some_and(|asked| job.as_ref().is_none_or(|job| !asked.same(job))) {
+            self.refine_worker = None;
+            self.refine_asked = None;
+        }
+        if self.staged_refinement.as_ref().is_some_and(|done| job.as_ref().is_none_or(|job| !done.source.same(job)))
+            && let Some(done) = self.staged_refinement.take()
+        {
+            if let (Some(mesh), Some(gpu)) = (&done.mesh, &mut card.gpu) {
+                gpu.cancel_upload_for(mesh);
+            }
+            crate::view_worker::drop_later(done);
+        }
+        let Some(job) = job else {
+            self.still = None;
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        if self.still.is_none_or(|(at, _)| at != job.at) {
+            self.still = Some((job.at, now));
+        }
+        let elapsed = now - self.still.map_or(now, |(_, since)| since);
+        if elapsed < SETTLE {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(SETTLE - elapsed));
+            return;
+        }
+        if self.refine_asked.is_none() {
+            let wake = ctx.clone();
+            let worker =
+                self.refine_worker.get_or_insert_with(|| crate::view_worker::Latest::new(refine_scene, move || wake.request_repaint()));
+            worker.request(job.clone());
+            self.refine_asked = Some(job.clone());
+        }
+        if let Some(worker) = &self.refine_worker {
+            let _ = worker.start();
+            let _ = worker.take_error();
+            if worker.busy() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            }
+            if let Some(done) = worker.take().filter(|done| done.source.same(&job)) {
+                self.staged_refinement = Some(done);
+            }
+        }
+        if !may_swap {
+            if self.staged_refinement.is_some() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            }
+            return;
+        }
+        let Some(done) = self.staged_refinement.take() else { return };
+        if !cfg!(test)
+            && let (Some(mesh), Some(gpu)) = (&done.mesh, card.gpu.as_mut().filter(|_| card_ready))
+        {
+            if gpu.hold_for(self.slot) {
+                self.shown = None;
+            }
+            if self.mesh.as_ref().and_then(|(_, mesh)| mesh.as_ref().ok()).is_some_and(|old| !gpu.holds_mesh(old)) {
+                self.staged_refinement = Some(done);
+                return;
+            }
+            match gpu.preload_refinement(ctx, mesh) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.staged_refinement = Some(done);
+                    return;
+                }
+                Err(_) => {
+                    gpu.cancel_upload_for(mesh);
+                    crate::view_worker::drop_later(done);
+                    return;
+                }
+            }
+        }
+        self.refine_asked = Some(RefineJob { scene: Arc::clone(&done.scene), before: None, ..job });
+        self.install_now(SceneDone {
+            heavy: None,
+            model: Arc::clone(model),
+            view: self.view,
+            scene: Ok(done.scene),
+            fitted: None,
+            mesh: done.mesh.map(Ok),
+            patched: None,
+            base: None,
+            shadow: done.shadow,
+        });
+        if !card_ready {
+            let_go(&mut self.mesh, None);
+            self.requested = None;
+        }
+        ctx.request_repaint();
     }
 
     /// The mesh the card draws the picture from, where the card is `ready` and the mesh is made: put on the card off the
@@ -1975,10 +2407,6 @@ impl Orbit {
         match (card.gpu.as_mut().filter(|_| !cfg!(test)), &held) {
             // An error: no room for both, so it is sent up in place of the one drawn, as any mesh is.
             (Some(gpu), Some(next)) => self.whole_ready |= gpu.preload(ctx, Some(next)).unwrap_or(true),
-            // Nothing held: a mesh sent up for a scene let go is let go too.
-            (Some(gpu), None) if self.whole.is_none() => {
-                let _ = gpu.preload(ctx, None);
-            }
             (Some(_), None) => {}
             (None, _) => self.whole_ready |= held.is_some(),
         }
@@ -2000,6 +2428,12 @@ impl Orbit {
                     mesh = None;
                 }
             }
+        }
+        if self.whole.is_none()
+            && self.staged_refinement.is_none()
+            && let Some(gpu) = &mut card.gpu
+        {
+            let _ = gpu.preload(ctx, None);
         }
         // Why not, where the mesh says; a card that failed keeps what it said.
         if !card.failed {
@@ -2106,6 +2540,11 @@ impl Orbit {
                 // An edit's patch over this mesh, drawn and picked with it.
                 let patched = self.patched.as_ref().filter(|p| Arc::ptr_eq(&p.base, mesh));
                 gpu.set_patch(patched);
+                // The view's light as the model has it now: the mesh may have been made under another.
+                let look = self.look(model);
+                gpu.light = Some(look.lit());
+                // Its shadows, from the map the worker made with the scene or the patch: none while the view casts none.
+                gpu.shadow = self.shadow.clone().filter(|_| look.casts_shadows());
                 match gpu.draw_capped(mesh, &cam, tints, rgb(color(render::PAPER)), cut, caps.as_ref()) {
                     Ok(whole) => {
                         self.picker = Some(match patched {
@@ -2124,7 +2563,7 @@ impl Orbit {
             if !drawn {
                 // As the view shown says: what it hides, and the colours it draws in.
                 let look = self.look(model);
-                let look = if reboxed.is_some() { look.with_section_box(reboxed) } else { look };
+                let look = if reboxed.is_some() { look.dragging_section_box(reboxed) } else { look };
                 // The nodes the indexes' cache holds of those the picture wants; the loaders read the rest.
                 let detail = nodes.map(|_| view3d::scan_detail(model, &cam, &look, self.nodes_most(false), false)).unwrap_or_default();
                 let mut image = scene.render_detailed_scaled(&cam, tints, &look, &detail, scale);
@@ -2259,11 +2698,47 @@ impl BimApp {
         self.run("paint", json!({"id": id, "face": face, "material": material}));
     }
 
+    /// Paint or Remove Paint clicked in a section or an elevation on surface `on`, which paint names `face`: empty where it has no
+    /// name for it, none on a cut. A component's face where its family names one, else the element's. Says what it did, as the
+    /// view may not show it: it draws a surface's pattern, not its colour.
+    pub(crate) fn paint_seen(&mut self, m: &Model, on: view3d::Surface, face: Option<&'static str>) {
+        let remove = self.tool == Tool::Unpaint;
+        let Some(face) = face else {
+            let text = t("The section cuts it there, and a cut has no face to paint: click a face it shows beyond the line.");
+            self.status = Status { text: text.into(), error: true, folders: Vec::new() };
+            return;
+        };
+        let before = self.session.history().len();
+        // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.
+        match m.component_face(on.id, on.at, on.normal).filter(|at| !at.form.is_nil()) {
+            Some(at) => self.paint_component_face(on.id, at, remove),
+            None => self.paint_face(on.id, Some(face).filter(|f| !f.is_empty()), remove),
+        }
+        if self.session.history().len() == before {
+            return;
+        }
+        let text = match self.painting() {
+            _ if remove => t("The paint is off that face.").to_string(),
+            Some(name) if bimcraft_core::render::paint_shows_in_section(&self.session.model, &name) => {
+                tf("Painted with {}.", &[name.as_str()])
+            }
+            Some(name) => tf(
+                "Painted with {}. It has no surface pattern, which is all this view shows of a material: a 3D view shows its color.",
+                &[name.as_str()],
+            ),
+            None => return,
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
     /// Paint (PT) on component `id`: the face `at` of it clicked takes the material in the Options Bar, painted on the shared
     /// nested instance it is part of where it is one's; with `remove`, that face's paint comes off, or, where it has
     /// none of its own, the whole component's, as Remove Paint took off before.
     pub(crate) fn paint_component_face(&mut self, id: bimcraft_core::model::Id, at: bimcraft_core::paint::FaceAt, remove: bool) {
         let model = Arc::clone(&self.session.model);
+        if model.component_nested_cut_face(id, &at) {
+            return;
+        }
         // An imported object's material parts can have form GUIDs after a library sync. They still
         // belong to one imported object, so a click paints the whole component as before.
         if let Some(bimcraft_core::model::Element::Component(c)) = model.elements.get(id)
@@ -2319,10 +2794,19 @@ impl BimApp {
                         error: true,
                         folders: Vec::new(),
                     };
+                } else if self.placing_detail_item().is_some() {
+                    self.status = Status {
+                        text: t("Detail items go in a plan, a section, an elevation or a callout: open one from the Project Browser.")
+                            .into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
                 } else if let Some((family, ty)) = self.placing() {
                     let p = json!({"family": family, "type": ty, "at": [at.0, at.1], "level": plane.level, "offset": plane.offset,
                                    "angle": self.component_angle});
-                    self.place_component(p, plane.z);
+                    if !self.place_on_the_ground(&p, m.ground_of(plane.on)) {
+                        self.place_component(p, plane.z);
+                    }
                 }
             }
             _ => {}
@@ -2388,7 +2872,10 @@ impl BimApp {
                 &[title],
             )
         } else {
-            tf("{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one", &[title])
+            tf(
+                "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level) or on a toposolid: point at one",
+                &[title],
+            )
         }
     }
 
@@ -2396,6 +2883,7 @@ impl BimApp {
     pub(crate) fn view3d(&mut self, ui: &mut Ui) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         self.canvas.track(ui, &response);
+        self.press_connector(ui, &response, &|q| P2(q[0], q[1]));
         // What the hand, the wheel, the 3D mouse and the navigation triad did; what the triad asks for is done below. The 3D
         // mouse's cap, while it is held off rest (`spacemouse.rs`), moves the camera when this is the active view and the window
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
@@ -2417,8 +2905,8 @@ impl BimApp {
         let flying = self.orbit.fly.is_some() && !self.passive;
         let fly_keys = if flying && !self.keys_taken(ui.ctx()) { crate::fly::Keys::held(ui.ctx()) } else { crate::fly::Keys::default() };
         let fly_look = if flying { crate::fly::look(ui.ctx()) } else { egui::Vec2::ZERO };
-        let fly_wheel = if flying { input.wheel } else { 0.0 };
-        let input = if flying { Input { wheel: 0.0, pinch: 1.0, ..input } } else { input };
+        let fly_wheel = if flying { input.slid.y + input.wheel } else { 0.0 };
+        let input = if flying { Input { slid: egui::Vec2::ZERO, wheel: 0.0, pinch: 1.0, ..input } } else { input };
         let Input { ppp, size: (w, h), hover, wheel, pinch, shift, latest, asked, .. } = input;
         let px = |p: Pos2| input.px(p);
         let mut model = self.view_model();
@@ -2453,14 +2941,14 @@ impl BimApp {
                 self.orbit.placement_drag = Some(drag);
             }
         }
-        // Door and Window: the opening a click would make in the wall under the cursor.
+        // What a click of a tool that picks by the camera would do under the cursor.
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
-            self.opening_hover(&model, on_view);
-            self.sweep_hover(&model, on_view);
-            self.fascia_hover(&model, on_view);
-            self.hold_sweep_height(&model);
-            self.sweep_edit_hover(&model, on_view);
+            self.dormer_hover_3d(on_view);
+        }
+        // What it finds is every pane's: a 3D view beside the active view leaves it alone.
+        if !placement_captured && !self.passive {
+            self.camera_hover_3d(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -2478,6 +2966,8 @@ impl BimApp {
         let (modify, demolish, selection) = (self.tool == Tool::Modify, self.tool == Tool::Demolish, self.selection.clone());
         let (paint, unpaint) = (self.tool == Tool::Paint, self.tool == Tool::Unpaint);
         let attaching = self.tool == Tool::Attach;
+        // Join Roofs: the roof selected, which runs into the one clicked.
+        let joining = if self.tool == Tool::JoinRoofs { self.selected_roof() } else { None };
         // Excavate picks what digs the ground in the 3D view as in a plan.
         let digging = match &self.tool {
             Tool::Excavate(ground, _) => Some(*ground),
@@ -2507,16 +2997,15 @@ impl BimApp {
             (self.tool == Tool::AddRemovePoint, model.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0));
         let offset = model.units.parse(&self.shape_offset).unwrap_or(0.0);
         let typed_z = model.units.parse(&self.shape_z);
-        let handles = shaping.as_ref().map(|f| shape_handles(&model, f).0).unwrap_or_default();
         let base = self.shape_base;
         // Modify Sub Elements' selection, shown only while it's on.
         let picked = if self.tool == Tool::ModifySubElements { self.shape_picked.clone() } else { Vec::new() };
         let shaped = self.shaping();
+        // Its marks, what can be picked of it and its contours, kept while the model stays; and how high its top lies.
+        let kept = shaped.zip(shaping.as_ref()).map(|(id, f)| self.shape_cache.marks(&model, id, f));
+        let tops = shaping.as_ref().map(|f| model.shape_tops(f));
         // Where the floor's top is over plan point `q`; an edge's middle, between its ends.
-        let top_at = |q: P2| -> Option<P3> {
-            let f = shaping.as_ref()?;
-            Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
-        };
+        let top_at = |q: P2| -> Option<P3> { Some([q.0, q.1, tops.as_ref()?(q)]) };
         let anchor = |ends: &[P2]| -> Option<P3> {
             let tops: Vec<P3> = ends.iter().filter_map(|q| top_at(*q)).collect();
             let n = tops.len().max(1) as f64;
@@ -2541,6 +3030,7 @@ impl BimApp {
             }
         });
         let snaps = self.snaps_now();
+        let route = self.route_in_space(&self.session.model, active);
         // The points a drawing tool's next snaps from (guides, perpendiculars), as in a plan.
         let from: Vec<P2> = match (&self.tool, self.shape()) {
             (Tool::Wall(chain), crate::draw::Shape::Line) => chain.clone(),
@@ -2549,16 +3039,18 @@ impl BimApp {
             _ => Vec::new(),
         };
         // Place on Face: the Component tool placing a work plane-based family on the face clicked.
-        let placing_on_face = matches!(self.tool, Tool::Component) && self.place_on_face && self.placing_on_work_plane();
+        let placing_on_face =
+            matches!(self.tool, Tool::Component) && (self.placing_sprinkler() || self.placing_valve() || self.placing_on_a_face());
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
         // selection's tint nor the hover's takes.
         let mut lit_ids = self.lit_in_3d();
-        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
+        let lit_alone = self.parts_lit_alone();
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
+        let box_takes = self.box_takes();
         // Paste from Clipboard: the view's work plane it is put on, and the box of what's pasted, in plan.
         let pasting = self.tool == Tool::Paste && sketch_z.is_none() && !picking;
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
@@ -2587,7 +3079,14 @@ impl BimApp {
                 }
             }
         };
-        if elsewhere && o.camera.is_some() && o.drag.is_none() && wheel == 0.0 && pinch == 1.0 && input.motion.is_none() {
+        if elsewhere
+            && o.camera.is_some()
+            && o.drag.is_none()
+            && input.slid == egui::Vec2::ZERO
+            && wheel == 0.0
+            && pinch == 1.0
+            && input.motion.is_none()
+        {
             o.camera = None;
         }
         // The view stands from the model anew: a camera view where its camera looks from, which needs no fitting; another is
@@ -2614,6 +3113,10 @@ impl BimApp {
         }
         if let Some(error) = o.prepare_fit(ui.ctx(), &model) {
             self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true, folders: Vec::new() };
+        }
+        if o.asked.is_some() {
+            o.go_asked();
+            ui.ctx().request_repaint();
         }
         // A model needing more memory than the machine has free is shown whole all the same: the view says so, plainly.
         if let Some(heavy) = o.heavy {
@@ -2708,7 +3211,8 @@ impl BimApp {
         }
         // The section box, while it's on; in Modify a drag from one of its grips moves that face along its axis, and the view
         // shows the cut as it goes. The command runs when the drag ends.
-        let boxed = o.look(&model).section_box();
+        let look3 = o.look(&model);
+        let boxed = look3.section_box();
         if let Some(b) = boxed
             && modify
             && o.grip.is_none()
@@ -2744,7 +3248,7 @@ impl BimApp {
         // from one changes that, and the command runs when the drag ends (`handles.rs`).
         let single = match selection.as_slice() {
             // A sweep picked is what's selected, not its wall: the wall's handles stay away.
-            &[id] if modify && !lifting && sketch_z.is_none() && self.sweep_sel.is_none() => Some(id),
+            &[id] if modify && !lifting && sketch_z.is_none() && self.sweep_sel.is_none() && self.reveal.sel.is_none() => Some(id),
             _ => None,
         };
         let wall_line = single.filter(|id| !picking && self.sketch.is_none() && self.session.model.wall(*id).is_some()).and_then(|id| {
@@ -2778,13 +3282,30 @@ impl BimApp {
             && let Some((h, q)) = handle_at(&cam, origin)
         {
             o.handle = Some((id, h, q, origin));
+            o.wall_end_lock = None;
         }
-        if !o.handle.is_some_and(|(id, ..)| Some(id) == single) {
+        if !o.handle.is_some_and(|(id, ..)| Some(id) == single)
+            || ui.input(|i| !i.focused || i.key_pressed(egui::Key::Escape) || !(i.pointer.primary_down() || i.pointer.primary_released()))
+        {
             o.handle = None;
+            o.wall_end_lock = None;
         }
-        // Where the held handle is now: an arrow at its height, up or down its plumb line and on a level within a few pixels; the
-        // rest over its level's plane under the pointer, snapped as a plan snaps.
+        let stretch = o.handle.and_then(|(id, h, ..)| Stretch::of(&model, id, h));
+        // Arrows move on a plumb line. Wall ends on their plane have their own length and wall-reference detents.
         let held_to = match (o.handle, latest) {
+            (Some((_, _, q, _)), Some(now)) if let Some(stretch) = &stretch => cam.on_plane(px(now), q[2]).and_then(|at| {
+                let distance = |at: P2| on_screen(&cam, rect, ppp, [at.0, at.1, q[2]]).distance(now);
+                wall_drag::Lock::update(
+                    &mut o.wall_end_lock,
+                    stretch,
+                    P2(at[0], at[1]),
+                    self.wall_end_drag,
+                    snaps.alignment_tolerance,
+                    |id| look3.shows(id),
+                    distance,
+                )
+                .map(|at| (at, q[2]))
+            }),
             (Some((_, h, q, from)), Some(now)) if h.vertical() => cam.along(2, q, px(from), px(now)).map(|by| {
                 let reach = f64::from(crate::section_box::GRIP) / cam.scale.max(1e-9);
                 (P2(q[0], q[1]), handles::settled(&model, (q[2] + by).round(), reach))
@@ -2805,39 +3326,23 @@ impl BimApp {
             && !self.canvas.quick()
         {
             handled = handles::command(&model, id, h, to, z);
+            if matches!(h, Handle::Start | Handle::End)
+                && model.wall(id).is_some()
+                && let Some((_, params)) = &mut handled
+            {
+                params["keep_wall_connections"] = json!(true);
+            }
+        }
+        if o.handle.is_none() {
+            o.wall_end_lock = None;
         }
         // A selected sweep's end grips (`sweep_edit.rs`): a drag along the wall moves that end, shortening or lengthening it.
         let sweep_grips = sweep_edit::grips(&model, self.sweep_sel.filter(|_| modify));
-        let sweep_grip_at = |cam: &Camera, at: Pos2| {
-            sweep_grips.iter().find(|g| on_screen(cam, rect, ppp, g.at).distance(at) <= crate::section_box::GRIP + 2.0).cloned()
-        };
-        if o.sweep_edit.grip.is_none()
-            && o.grip.is_none()
-            && o.handle.is_none()
-            && o.boxing.is_none()
-            && !held
-            && response.drag_started_by(PointerButton::Primary)
-            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
-            && let Some(g) = sweep_grip_at(&cam, origin)
-        {
-            o.sweep_edit.grip = Some(g);
-        }
-        if sweep_grips.is_empty() {
-            o.sweep_edit.grip = None;
-        }
-        o.sweep_edit.held = match (&o.sweep_edit.grip, latest) {
-            (Some(g), Some(now)) => cam.on_plane(px(now), g.at[2]).map(|q| g.offset_to(q)),
-            _ => None,
-        };
-        let mut sweep_extent = None;
-        if response.drag_stopped()
-            && let (Some(g), Some(to)) = (o.sweep_edit.grip.take(), o.sweep_edit.held.take())
-        {
-            sweep_extent = g.command(to);
-        }
-        o.sweep_edit.hot_grip = (o.sweep_edit.grip.is_none() && o.handle.is_none() && o.drag.is_none())
-            .then(|| hover.and_then(|at| sweep_grip_at(&cam, at)))
-            .flatten();
+        let free = o.grip.is_none() && o.handle.is_none() && o.boxing.is_none() && o.drag.is_none() && !held;
+        let to = |g: &sweep_edit::Grip, at: Pos2| cam.on_plane(px(at), g.at[2]).map(|q| g.offset_to(q));
+        // The drag's state is every pane's: a 3D view beside the active view leaves it alone.
+        let mut drag = || o.sweep_edit.drag(ui, &response, &sweep_grips, free, &|q| on_screen(&cam, rect, ppp, q), &to);
+        let sweep_extent = if self.passive { None } else { drag() };
         o.hot_handle = if o.grip.is_none() && o.boxing.is_none() && o.drag.is_none() && o.handle.is_none() {
             hover.and_then(|at| handle_at(&cam, at)).map(|(h, _)| h)
         } else {
@@ -2860,11 +3365,8 @@ impl BimApp {
                 near.then(|| (s.ends(), at, origin))
             });
             o.lift = arrows.or_else(|| {
-                handles
-                    .iter()
-                    .filter(|(_, p)| off(p) <= 8.0)
-                    .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
-                    .map(|(q, p)| (vec![*q], *p, origin))
+                let handles = kept.iter().flat_map(|k| &k.picks.handles);
+                handles.filter(|(_, p)| off(p) <= 8.0).min_by(|a, b| off(&a.1).total_cmp(&off(&b.1))).map(|(q, p)| (vec![*q], *p, origin))
             });
         }
         if !lifting {
@@ -2892,8 +3394,64 @@ impl BimApp {
         let still = o.lift.is_some();
         // The hand's drag turns or pans the view (Shift and the middle button, the middle button), unless a grip or the sketch
         // holds it; the primary button boxes, in Modify (the sketch's lines while sketching). A click on the triad's end turns it too.
-        let grabbed =
-            o.grip.is_some() || o.boxing.is_some() || o.handle.is_some() || held || o.lift.is_some() || o.sweep_edit.grip.is_some();
+        let witness_look = o.look(&model).with_section_box(reboxed.or(boxed));
+        let witness = single.and_then(|id| match model.elements.get(id) {
+            Some(Element::Dimension3D(d))
+                if active.is_some_and(|v| model.same(v, d.view)) && witness_look.shows(id) && !model.is_pinned(id) =>
+            {
+                Some((id, d))
+            }
+            _ => None,
+        });
+        if !ui.input(|i| i.focused && (i.pointer.primary_down() || i.pointer.primary_released()))
+            || o.dim_witness.is_some_and(|(id, i, r)| !witness.is_some_and(|(own, d)| own == id && d.refs[i] == r))
+        {
+            o.dim_witness = None;
+        }
+        let grips = witness.map(|(_, d)| {
+            let (a, b) = dims3d::measured(d);
+            let (x, y) = dims3d::line(d);
+            [[a, x], [b, y]].map(|pair| pair.map(|q| on_screen(&cam, rect, ppp, q)))
+        });
+        if let (Some((id, d)), Some(grips)) = (witness, grips)
+            && response.drag_started_by(PointerButton::Primary)
+            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+            && let Some(i) = grips.iter().position(|pair| pair.iter().any(|p| p.distance(origin) <= 6.0))
+        {
+            o.dim_witness = Some((id, i, d.refs[i]));
+        }
+        let witness_preview = o.dim_witness.and_then(|(_, i, old)| {
+            let (id, d) = witness?;
+            let at = latest.filter(|at| rect.contains(*at))?;
+            // The same model edges as Measure. An edge midpoint measures as a point.
+            let mut r = measure_point(scene, &cam, px(at), None, ppp, &witness_look)?;
+            if let Some([a, b]) = r.edge
+                && r.at == [0, 1, 2].map(|k| f64::midpoint(a[k], b[k]))
+            {
+                r.edge = None;
+            }
+            if old == r {
+                return None;
+            }
+            let mut next = d.clone();
+            next.refs[i] = r;
+            (dims3d::length(&next) > TOL).then_some((id, next, r))
+        });
+        let witness_held = o.dim_witness.is_some();
+        if response.drag_stopped()
+            && o.dim_witness.take().is_some()
+            && let Some((id, next, _)) = &witness_preview
+            && !self.canvas.quick()
+        {
+            handled = Some(("dimension_3d", json!({"id": id, "refs": next.refs})));
+        }
+        let grabbed = o.grip.is_some()
+            || o.boxing.is_some()
+            || o.handle.is_some()
+            || held
+            || o.lift.is_some()
+            || o.sweep_edit.grip.is_some()
+            || witness_held;
         if response.drag_started_by(PointerButton::Primary)
             && !grabbed
             && !placement_captured
@@ -2919,6 +3477,12 @@ impl BimApp {
                 ui.ctx().request_repaint();
             }
         }
+        // An orbit begun with something selected turns about it: asked as the drag begins, and forgotten once no drag is on.
+        if response.drag_started() {
+            o.about = scene.orbit_pivot(&cam, &self.selection);
+        } else if !response.dragged() {
+            o.about = None;
+        }
         let Nav { cam, settled, selected_box } = o.navigate(
             ui,
             &response,
@@ -2935,6 +3499,16 @@ impl BimApp {
             .map(|(from, to)| scene.in_box(&cam, px(from), px(to), to.x < from.x, &o.look(&model)))
             // The scene before an edit may hold what the edit removed.
             .map(|ids| ids.into_iter().filter(|id| model.elements.contains_key(*id)).collect::<Vec<_>>());
+        let section_box = reboxed.or(boxed);
+        let moving = !settled || o.select.is_some() || reboxed.is_some();
+        let may_swap =
+            !response.clicked() && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released() || i.key_pressed(egui::Key::Tab));
+        o.refine(ui.ctx(), &model, (!moving).then_some((cam, section_box)), may_swap, &mut self.card, card_ready);
+        let Some((_, scene)) = &o.scene else { return };
+        let drawn = Arc::clone(scene);
+        let scene = &*drawn;
+        let fresh = o.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &model));
+        let surface = |picker: &Option<Picker>, cam: &Camera, at: Pos2| picker.as_ref()?.surface(fresh.then_some(scene), cam, px(at));
         // On the card when the user asked for it and it can draw what the view shows; else on the processor.
         let mesh = match o.card_mesh(ui.ctx(), &mut self.card, card_ready) {
             OnCard::Loading => {
@@ -2948,15 +3522,25 @@ impl BimApp {
                 mesh
             }
         };
-        let section_box = reboxed.or(boxed);
         let look3 = o.look(&model).with_section_box(section_box);
         let cut_now = section_box.filter(|_| self.cut_fills_3d && look3.style() != VisualStyle::Wireframe);
         let caps = cut_now.and_then(|cut| o.caps_for(ui.ctx(), &model, cut));
         // The processor's temporary half-resolution picture leaves the caps hollow while a grip moves.
-        let moving = !settled || o.select.is_some() || reboxed.is_some();
         let scale = if moving { PictureScale::Half } else { PictureScale::Full };
         let shown_caps = caps.as_deref().filter(|_| scale.is_full() || mesh.is_some() && self.card.gpu.is_some());
         let reach = f64::from(PICK) * f64::from(ppp);
+        // What a pick near the pointer looks through is made on another thread, seconds on a big model: until it is there the
+        // pointer lights what its pixel shows, and never makes the window wait for it. Then what is near it shows.
+        let picks_ready = scene.picks_ready();
+        if !picks_ready && hover.is_some() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        // Paint, Remove Paint and Trim act on the face under the pointer: a line has none, so a line or an edge near the pointer
+        // is not picked for them. For Attach it is only where it is of what Attach takes.
+        let lines_pick = picks_ready && !(paint || unpaint || trimming);
+        // Under an edit's patch the scene is the one before it: what the edit made again is not where that has it.
+        let unpatched = o.patched.as_ref().map(|p| look3.clone().without(&p.gone));
+        let near_look = unpatched.as_ref().unwrap_or(&look3);
         let pick = |picker: &Option<Picker>, at: Pos2| {
             let (x, y) = px(at);
             // A scope box's edges are too fine and dashed to click on their pixels: near one, it is picked, unless what the
@@ -2964,7 +3548,16 @@ impl BimApp {
             let edge = view3d::box_at(&model, &cam, &look3, (x, y), reach)
                 .filter(|(_, z)| surface(picker, &cam, at).is_none_or(|s| cam.project(s.at).2 <= z + cam.slack(1.5, *z)));
             edge.map(|(id, _)| Hit { id, face: "" })
-                .or_else(|| picker.as_ref().and_then(|p| p.at(&cam, x, y)))
+                .or_else(|| {
+                    // A model line or an edge near the pointer is picked as in a plan, unless what the pixel shows hides it.
+                    let hit = picker.as_ref().and_then(|p| p.at(&cam, x, y));
+                    let under = hit.as_ref().map(|h| (h.id, surface(picker, &cam, at).map_or(f64::INFINITY, |s| cam.project(s.at).2)));
+                    let line = lines_pick.then(|| scene.line_at(&model, &cam, (x, y), reach, near_look, under)).flatten();
+                    match line.map(|c| c.owner).filter(|id| !attaching || attach_target(&model, *id)) {
+                        Some(id) if hit.as_ref().is_none_or(|h| h.id != id) => Some(Hit { id, face: "" }),
+                        _ => hit,
+                    }
+                })
                 // The scene before an edit is drawn while the model's own is made: what the edit removed isn't picked.
                 .filter(|hit| model.elements.contains_key(hit.id))
         };
@@ -2975,12 +3568,14 @@ impl BimApp {
         let points: Vec<_> = shown_points.into_iter().map(|(pt, q)| (pt, on_screen(&cam, rect, ppp, q))).collect();
         let point_at = |at: Pos2| points.iter().filter(move |(_, p)| p.distance(at) <= 10.0).filter_map(|(pt, _)| pt.id(&model));
         let overlay = hover
-            .filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
+            .filter(|_| modify && o.drag.is_none() && o.select.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
         let hovered = hover
             .filter(|_| {
-                (modify || demolish || paint || unpaint || attaching || trimming || digging.is_some())
+                (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
                     && o.drag.is_none()
+                    // Under a selection box nothing lies under the pointer: the box lights what it takes.
+                    && o.select.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
                     && sketch_z.is_none()
@@ -2989,6 +3584,7 @@ impl BimApp {
             .and_then(|at| pick(&o.picker, at))
             .map(|h| h.id)
             .filter(|id| !attaching || attach_target(&model, *id))
+            .filter(|id| joining.is_none_or(|roof| model.roof_join_refusal(roof, *id).is_none()))
             .filter(|id| {
                 digging.is_none_or(|ground| bimcraft_core::site::excavate::refusal(&model, ground, model.guid(ground), *id).is_none())
             })
@@ -3003,6 +3599,7 @@ impl BimApp {
         let pending = o.pending_tab.take().filter(|(at, _)| Some(*at) == hover);
         let reverse = pending.map_or(back || shift, |(_, reverse)| reverse);
         let mut tabbed = (hooked || back || tab || pending.is_some()) && !self.passive && hover.is_some();
+        tabbed = tabbed && !(modify && self.reveal.tab());
         let current_picker = if let (Some(mesh), Some(_)) = (&mesh, &self.card.gpu) {
             match &o.picker {
                 Some(Picker::Mesh(m, _, cut, cap)) => {
@@ -3105,7 +3702,8 @@ impl BimApp {
                     return false;
                 };
                 let Some(Element::Railing(rl)) = model.elements.get(id) else { return false };
-                let list = bimcraft_core::railings::parts_on_ray(&model, rl, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
+                let sight = cam.sight(px(at));
+                let list = bimcraft_core::railings::parts_on_ray(&model, rl, sight[0], sight[1]);
                 if list.is_empty() {
                     return false;
                 }
@@ -3146,7 +3744,9 @@ impl BimApp {
         let candidates = |front| {
             let Some(at) = hover else { return (vec![front], Vec::new()) };
             let pixel = px(at);
-            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).collect();
+            // The lines and edges near the pointer that it sees, nearest first, before what lies along its ray.
+            let near = picks_ready.then(|| scene.pointer_candidates(&cam, pixel, reach, near_look)).into_iter().flatten().map(|c| c.owner);
+            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).chain(near).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
             let tints = o.shown.as_ref().map(|s| s.2.as_slice()).unwrap_or_default();
@@ -3171,7 +3771,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
+                (self.chain_note, self.status) = crate::chain_said(crate::chain::status(n, self.canvas.chain_truncated()));
             }
         }
         if cycling && tabbed && !self.canvas.chain_active && (finished_parts || !curtain_tabbed && !railing_tabbed && !member_tabbed) {
@@ -3188,34 +3788,57 @@ impl BimApp {
         // selected stays as it is drawn, for the part Tab picks to be seen on it.
         let mut hover_lit: Vec<Id> =
             if modify { crate::groups::hover_lit(&model, hovered, scope.as_ref(), pick_mode) } else { hovered.into_iter().collect() };
-        // A wall's sweep under the pointer lights alone, as Revit preselects it (`sweep_edit.rs` paints it); Tab goes on to the wall.
-        let on_sweep = if modify { sweep_edit::hovered_sweep(&model, hovered, &o.sweep_edit) } else { None };
-        if tabbed && on_sweep.is_some() {
-            o.sweep_edit.passed = on_sweep;
-        }
-        if o.sweep_edit.passed != on_sweep {
-            o.sweep_edit.passed = None;
-        }
-        let hot_sweep = on_sweep.filter(|_| o.sweep_edit.passed.is_none());
-        o.sweep_edit.hot = hot_sweep;
-        if let Some((wall, _)) = hot_sweep {
-            hover_lit.retain(|id| *id != wall);
+        // A wall's sweep under the pointer lights alone, as Revit preselects it (`sweep_edit.rs` paints it); Tab goes on to the
+        // wall. So does a roof's fascia (`fascias.rs`), Tab going on to the roof.
+        // A roof's gutter too: what a click takes is what lights (`by_camera.rs`). Another pane's stands while it has the pointer.
+        if !self.passive {
+            let hosts = o.light_parts(&model, hovered, modify, tabbed);
+            hover_lit.retain(|id| !hosts.contains(&Some(*id)));
+            // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
+            if let Some(wall) = self.reveal.light(hovered, modify && hosts[0].is_none()) {
+                hover_lit.retain(|id| *id != wall);
+            }
         }
         for id in self.canvas.chain_members() {
             if !hover_lit.contains(&id) {
                 hover_lit.push(id);
             }
         }
+        // While a selection box is dragged, what it would take, were it let go here, is lit: found as it is on release.
+        let boxing = o
+            .select
+            .zip(latest)
+            .filter(|(from, to)| from != to && sketch_z.is_none() && self.roof_edge_edit.is_none() && self.canvas.holds(ui));
+        // Asked again only when the box, the camera or what is shown is not the last frame's.
+        o.box_found = boxing.map(|(from, to)| {
+            let asked = (from, to, cam, [std::ptr::from_ref(scene) as usize, Arc::as_ptr(&model) as usize]);
+            let found = match o.box_found.take() {
+                Some((before, found)) if before == asked => found,
+                _ => {
+                    let found = scene.in_box(&cam, px(from), px(to), to.x < from.x, &o.look(&model));
+                    crate::groups::picks(&model, &found, scope.as_ref(), pick_mode, true)
+                }
+            };
+            (asked, found)
+        });
+        o.boxed = match &o.box_found {
+            Some((_, found)) => crate::canvas::box_lights(&model, &self.selection, found, box_takes, click_modifiers(ui)),
+            None => Vec::new(),
+        };
+        if boxing.is_some() {
+            hover_lit.clone_from(&o.boxed);
+        }
+        let boxed_set: std::collections::HashSet<Id> = o.boxed.iter().copied().collect();
         let tinted = crate::curtain::tinted_selection(&model, &lit_ids);
         let mut tints: Vec<(Id, Rgb)> = tinted
             .iter()
             .chain(trim_first.iter())
-            .filter(|id| Some(**id) != shaped)
+            .filter(|id| Some(**id) != shaped && !boxed_set.contains(id))
             .map(|id| (*id, rgb(canvas_pal().accent)))
             .chain(
                 hover_lit
                     .iter()
-                    .filter(|id| self.roof_edge_edit.is_none() && !lit_ids.contains(id))
+                    .filter(|id| self.roof_edge_edit.is_none() && (boxing.is_some() || !lit_ids.contains(id)))
                     // Nor the wall of a sweep picked: the sweep is what's lit.
                     .filter(|id| !lit_alone.contains(&Some(**id)))
                     .map(|id| (*id, rgb(canvas_pal().hover))),
@@ -3259,6 +3882,23 @@ impl BimApp {
                 color(c)
             }
         });
+        for at in grips.into_iter().flatten().flatten().filter(|at| at.is_finite()) {
+            p.circle_filled(at, 3.5, pal().accent);
+        }
+        if let Some((id, next, r)) = witness_preview {
+            draw_marks(&dims3d::marks_of(&model, id, &next, &cam, dims3d::SCREEN * f64::from(ppp)), &|_, _| pal().accent);
+            if let Some(edge) = r.edge {
+                let edge = edge.map(|q| on_screen(&cam, rect, ppp, q));
+                if edge.iter().all(|at| at.is_finite()) {
+                    p.line_segment(edge, Stroke::new(2.0, pal().accent));
+                }
+            } else {
+                let at = on_screen(&cam, rect, ppp, r.at);
+                if at.is_finite() {
+                    p.circle_stroke(at, 5.0, Stroke::new(2.0, pal().accent));
+                }
+            }
+        }
         // The Aligned Dimension tool: what a click would pick, and once two are picked, the dimension its line would make.
         let dimming = matches!(self.tool, Tool::Dimension(..)) && sketch_z.is_none() && !picking;
         if !dimming {
@@ -3395,7 +4035,11 @@ impl BimApp {
             }
         }
         // The section box's frame, as the held grip would leave it.
-        let screen = |p: P3| on_screen(&cam, rect, ppp, p);
+        let projected = cam.projected();
+        let screen = |p: P3| {
+            let (x, y, _) = projected(p);
+            rect.min + vec2(x as f32 / ppp, y as f32 / ppp)
+        };
         // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
         if self.curtain_part.is_none() {
             for w in selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
@@ -3448,6 +4092,16 @@ impl BimApp {
                 crate::framing_members::mark_edges(&p, &edges, picked);
             }
         }
+        // The column or beam side whose finish is being set in its dialog: that face lit and
+        // named in 3D, as on the plan.
+        if let Some((id, side, phase)) = &self.member_face_lit
+            && let Some(e) = model.elements.get(*id)
+            && let Some(face) = model.member_side_face(e, Some(phase), *side)
+        {
+            let ring: Vec<egui::Pos2> = face.quad.iter().map(|q| screen(*q)).collect();
+            let mid = ring.iter().fold(egui::Vec2::ZERO, |a, q| a + q.to_vec2()) / ring.len() as f32;
+            crate::properties::mark_member_face(&p, ring, *side, egui::pos2(mid.x, mid.y));
+        }
         // The part of a railing Tab has picked.
         crate::railingtype::mark_part(&p, &model, self.railing_part.as_ref(), &self.selection, |q| {
             let at = screen(q);
@@ -3496,6 +4150,31 @@ impl BimApp {
             if h.vertical() && at.is_finite() {
                 crate::canvas::tag(&p, at + vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, model.with_unit(z));
             }
+            if let Some(stretch) = &stretch
+                && at.is_finite()
+            {
+                let length = model.with_unit(stretch.length(to));
+                let detail = match o.wall_end_lock {
+                    Some(wall_drag::Lock::Reference(r)) => {
+                        let guide = r.guide.map(|q| screen([q.0, q.1, z]));
+                        if guide.iter().all(|q| q.is_finite()) {
+                            p.extend(egui::Shape::dashed_line(&guide, Stroke::new(2.0, pal().accent), 6.0, 4.0));
+                        }
+                        p.circle_stroke(at, 6.0, Stroke::new(2.0, pal().accent));
+                        match r.clearance {
+                            Some(gap) => tf("Wall clearance {}", &[&model.with_unit(gap)]),
+                            None => t("Aligned to wall").to_string(),
+                        }
+                    }
+                    Some(wall_drag::Lock::Length { major, .. }) => {
+                        p.circle_stroke(at, if major { 8.0 } else { 5.0 }, Stroke::new(if major { 3.0 } else { 2.0 }, pal().accent));
+                        String::new()
+                    }
+                    None => String::new(),
+                };
+                let label = if detail.is_empty() { length } else { format!("{length} · {detail}") };
+                crate::canvas::tag(&p, at + vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, label);
+            }
         }
         if let Some(id) = single.filter(|_| o.placement_drag.is_none()) {
             placement::selected_window(&p, &model, id, screen, |at| pick(&o.picker, at).is_some_and(|hit| hit.id == id));
@@ -3521,9 +4200,15 @@ impl BimApp {
         let last3 = o.plane.filter(|(q, _)| base_point(&self.tool) == Some(*q));
         let held = last3.filter(|_| matches!(self.tool, Tool::Wall(_))).map(|(_, p)| p);
         let fallback = last3.filter(|_| matches!(self.tool, Tool::Run(..))).map(|(_, p)| p);
+        let standing = matches!(self.tool, Tool::Component | Tool::Fixture(_));
         let aimed = |picker: &Option<Picker>, at: Pos2| -> Option<(P3, CursorPlane, Found)> {
             let under = picker.as_ref().and_then(|k| k.surface(Some(scene), &cam, px(at)));
-            let (q, plane) = aim(&model, &cam, px(at), held, fallback, under)?;
+            // A component stands on the ground however it slopes; the other tools take level faces.
+            let ground = under.filter(|_| standing).and_then(|u| Some((u.at, ground_plane(&model, u)?)));
+            let (q, plane) = match ground {
+                Some(found) => found,
+                None => aim(&model, &cam, px(at), held, fallback, under)?,
+            };
             let f = snap3d(&model, &cam, px(at), ppp, q, plane, &from, shift, &snaps);
             Some(([f.at.0, f.at.1, plane.z], plane, f))
         };
@@ -3554,6 +4239,24 @@ impl BimApp {
             };
             crate::canvas::tag(&p, at + vec2(12.0, 14.0), egui::Align2::LEFT_TOP, name);
         }
+        // A pipe, a duct, a cable tray or a conduit goes on the active work plane, whatever its angle.
+        let routed = |at: Pos2| {
+            let r = route.as_ref()?.as_ref().ok()?;
+            r.land(
+                &model,
+                &cam,
+                px(at),
+                f64::from(ppp),
+                shift,
+                &|id| look3.shows(id),
+                crate::connectors::marked(&self.routing, &self.tool, at, r.carrier),
+            )
+        };
+        if let Some(Ok(r)) = &route
+            && let Some(l) = hover.filter(|_| sketch_z.is_none() && o.drag.is_none()).and_then(routed)
+        {
+            r.show(&p, &model, l, &screen);
+        }
         // Where a click lands on the floor being shaped, in plan: a point or corner within reach of it, else on an edge within
         // reach (the edge, to light up), else its top there.
         let snapped = |at: Pos2| -> Option<(P2, Option<[P3; 2]>, Option<bimcraft_core::view3d::ShapeSnap>)> {
@@ -3566,24 +4269,42 @@ impl BimApp {
         // What a click there would pick, lit: a point or an edge.
         let lit = hover
             .filter(|_| lifting && o.lift.is_none())
-            .and_then(|h| crate::shape::Sub::of(&shape_pick_3d(&model, shaping.as_ref()?, &cam, px(h), 8.0 * f64::from(ppp))));
+            .and_then(|h| crate::shape::Sub::of(&kept.as_ref()?.picks.in_3d(&cam, px(h), 8.0 * f64::from(ppp))));
         let mut labels: Vec<(Pos2, P2, Vec<P2>, String)> = Vec::new();
-        // Where the floor's top is over plan point `q`.
-        let on_top = |q: P2| -> Option<P3> {
-            let f = shaping.as_ref()?;
-            Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
+        // Pick New Host on a component: the face under the pointer, looking through the component and its nested parts.
+        let rehosting = self.rehost.as_ref().filter(|_| self.tool == Tool::PickNewHost && sketch_z.is_none() && !picking);
+        let rehosting = rehosting.and_then(|r| Some((r, r.own()?)));
+        let new_host = |picker: &Option<Picker>, at: Pos2| {
+            let (r, own) = rehosting?;
+            let under = surface(picker, &cam, at);
+            let under = if under.is_some_and(|s| own.contains(&s.id)) { scene.surface_past(&cam, px(at), &look3, own) } else { under };
+            Some(r.in_space(under))
         };
-        if let Some(f) = &shaping {
-            // The creases the drag would leave, dashed over the ones there are.
-            for [a, b] in preview.as_ref().map(|f| model.shape_creases(f)).unwrap_or_default() {
-                let (a, b) = (screen(a), screen(b));
-                if a.is_finite() && b.is_finite() {
-                    p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+        if let (Some((r, _)), Some(at)) = (rehosting, hover.filter(|_| o.drag.is_none()))
+            && let Some(aimed) = new_host(&o.picker, at)
+        {
+            match aimed.and_then(|params| r.ghost(&params)) {
+                Ok(ghost) => openings::paint_component(&p, &ghost, &screen),
+                Err(why) => crate::canvas::tag(&p, at + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, why),
+            }
+        }
+        if let (Some(f), Some(height)) = (&shaping, &tops) {
+            // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
+            if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
+                let kept = self.shape_cache.change(&model, id, now, f, held);
+                let seen = |[a, b]: &[P3; 2]| Some([screen(*a), screen(*b)]).filter(|[a, b]| a.is_finite() && b.is_finite());
+                for e in kept.change.creases.iter().filter_map(seen) {
+                    p.extend(egui::Shape::dashed_line(&e, Stroke::new(1.5, pal().accent), 6.0, 4.0));
+                }
+                for e in kept.change.contours.iter().filter_map(seen) {
+                    p.line_segment(e, Stroke::new(2.0, pal().accent));
                 }
             }
             // Its points, edges, split lines and creases as edit mode colours them; the grip under the cursor lit, the
             // selection thick.
-            crate::shape::draw_marks(&p, &crate::shape::marks(&model, f), screen, &picked, lit);
+            if let Some(kept) = &kept {
+                crate::shape::draw_marks(&p, &kept.marks, screen, &picked, lit);
+            }
             let held: Vec<P2> = o.lift.as_ref().map(|(qs, ..)| qs.clone()).unwrap_or_default();
             let by = lifted_by.unwrap_or(0.0);
             // A selected point's offset from the top as it would be without the shape, as Revit dimensions it: plumb, an
@@ -3618,7 +4339,18 @@ impl BimApp {
             }
             // Each point's height beside it, and the selection's (an edge's at its middle, ▲/▼ beside it): a click on one
             // types it; a held one's follows the drag.
-            let mut items: Vec<(P2, Vec<P2>)> = f.shape.points.iter().map(|x| (x.at, vec![x.at])).collect();
+            // Only those in sight, and none but the selection's when they are too many to read.
+            let sight = rect.expand(40.0);
+            let mut items: Vec<(P2, Vec<P2>)> = f
+                .shape
+                .points
+                .iter()
+                .filter(|x| sight.contains(screen([x.at.0, x.at.1, height(x.at)])))
+                .map(|x| (x.at, vec![x.at]))
+                .collect();
+            if items.len() > crate::shape::LABELS {
+                items.clear();
+            }
             for s in &picked {
                 if !items.iter().any(|(q, _)| q.dist(s.at()) <= TOL) {
                     items.push((s.at(), s.ends()));
@@ -3632,7 +4364,7 @@ impl BimApp {
                 if !to.is_finite() {
                     continue;
                 }
-                let text = crate::shape::heights_text(&model, f, &ends, base, lift);
+                let text = crate::shape::heights_text(&model, f, height, &ends, base, lift);
                 if is_held {
                     crate::canvas::tag(&p, to + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, text);
                 } else {
@@ -3650,7 +4382,7 @@ impl BimApp {
                         p.line_segment([a, b], Stroke::new(3.0, pal().accent));
                     }
                 }
-                if let Some(at) = on_top(q) {
+                if let Some(at) = top_at(q) {
                     let to = screen(at);
                     let surface = at[2] - base.at(&model, f, q);
                     let z = if add_remove {
@@ -3663,7 +4395,7 @@ impl BimApp {
                         }
                     };
                     crate::canvas::tag(&p, to + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, model.length(z));
-                    match split_start.and_then(on_top) {
+                    match split_start.and_then(top_at) {
                         Some(start) => {
                             p.line_segment([screen(start), to], Stroke::new(1.5, pal().accent));
                         }
@@ -3680,6 +4412,8 @@ impl BimApp {
         }
         // A click on a grip picks nothing behind it.
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+        // Drawn out of a connector: let go where the run goes.
+        let click = if self.canvas.pull.on() { self.canvas.pull.let_go(&self.tool, ui.ctx()) } else { click };
         let click = click.filter(|_| !placement_captured);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
@@ -3751,6 +4485,8 @@ impl BimApp {
             let under = o.picker.as_ref().and_then(|k| k.surface(Some(scene), &cam, px(at)));
             under.and_then(|u| Some((u.id, model.face_role(u.id, u.at, u.normal)?, u.at)))
         });
+        let routed_to = click.filter(|_| route.is_some()).and_then(routed);
+        let host_click = click.filter(|_| rehosting.is_some()).and_then(|at| new_host(&o.picker, at));
         let target = click.filter(|_| drawing && !on_face).and_then(|at| aimed(&o.picker, at));
         let roof_edge_hit =
             click.and_then(|at| self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| on_screen(&cam, rect, ppp, q))));
@@ -3759,6 +4495,13 @@ impl BimApp {
         }
         // What an edit tool's click is on: the element and the point of it.
         let edit_hit = click.filter(|_| editing).and_then(|at| surface(&o.picker, &cam, at)).map(|s| (s.id, s.at));
+        // Array: the cursor on the work plane, what is under it for a path, and whether this frame clicked.
+        let arraying = matches!(self.tool, Tool::Array(_));
+        let array_under = hover.filter(|_| arraying).and_then(|at| pick(&o.picker, at)).map(|h| h.id);
+        let array_at = hover.filter(|at| arraying && rect.contains(*at)).map(px);
+        // What Array's point snaps to: a corner or an edge seen near the cursor, as Measure's does.
+        let array_snap = array_at.and_then(|at| measure_point(scene, &cam, at, None, ppp, &look3)).map(|r| (r.at, r.edge));
+        let array_click = arraying && clicked.is_some();
         match clicked {
             Some(_) if self.roof_edge_edit.is_some() => self.roof_edge_pick(roof_edge_hit, click_modifiers(ui)),
             Some(_) if self.curtain_face_tool() => {
@@ -3768,11 +4511,12 @@ impl BimApp {
             // A member of a group is picked as its group, as in a plan.
             Some(found) if modify => {
                 let chain = self.canvas.chain_members();
+                // A dormer cut by its outline, over the roof and the wall that meet there.
+                let found = click.and_then(|at| self.dormer_cut_under(px(at))).or(found);
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));
-                self.sweep_pick_up(&model, &found);
-                self.fascia_pick_up(&model, &found);
+                self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -3793,12 +4537,18 @@ impl BimApp {
                     }
                 }
             },
+            Some(_) if route.is_some() && sketch_z.is_none() => {
+                if let Some(route) = route {
+                    self.place_routed_in_space(route, routed_to);
+                }
+            }
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
                 None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },
             },
-            Some(_) if dimming || measuring || specifying || pasting => {}
+            Some(_) if dimming || measuring || specifying || pasting || host_click.is_some() => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
+            Some(on) if joining.is_some() => self.join_roof_to(on),
             Some(Some(id)) if digging.is_some() => self.excavate_pick(id),
             Some(_) if digging.is_some() => {}
             Some(Some(id)) if trimming && model.wall(id).is_some() => {
@@ -3812,21 +4562,15 @@ impl BimApp {
                     self.site_click_3d(q, reach);
                 }
             }
-            Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
-            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
-            Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
-            Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
-            Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
-            Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
+            Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
+            Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
+            Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
-            Some(_) => {
-                self.status = Status {
-                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
-                    error: true,
-                    folders: Vec::new(),
-                }
-            }
+            Some(_) => self.click_unplaced(Sheet::View3D),
             None => {}
+        }
+        if let Some(params) = host_click {
+            self.rehost_commit(params);
         }
         if let Some(r) = specify_click {
             self.specify_at(r.at);
@@ -3890,16 +4634,18 @@ impl BimApp {
         if patched {
             self.open_work_plane();
         }
-        // The opening the Door or Window tool would place, as a shadow.
-        self.paint_opening(&p, &screen);
-        self.paint_sweep(&p, &screen);
-        self.paint_fascia_selected(&p, &screen);
-        self.paint_fascia(&p, &screen);
-        self.paint_sweep_edit(ui, &p, &screen, hover);
+        self.paint_dormer_cut(&p, &screen);
+        self.paint_by_camera(&p, &screen, !self.passive);
+        self.paint_sweep_edit(ui, &p, &screen, Some(&(&cam).into()));
+        let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
+        crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
             self.paint_edit(&p, edit_point, &screen);
             self.paint_facing(&p, rect);
+        }
+        if arraying {
+            self.array_3d(&p, &cam, (array_at, array_snap), array_under, array_click, &screen);
         }
         // What a Pick of the work plane would take.
         let m = &self.session.model;
@@ -3926,6 +4672,12 @@ impl BimApp {
                 self.pick_up(chain, egui::Modifiers::NONE);
                 self.canvas.chain_clear();
             }
+            let at = response.interact_pointer_pos();
+            self.right_click_railing(&model, |rl| {
+                let at = at?;
+                let sight = cam.sight(px(at));
+                bimcraft_core::railings::point_on_ray(&model, rl, sight[0], sight[1])
+            });
         }
         self.context_menu(&response);
         if let Some((id, [lo, hi])) = moved {
@@ -3993,6 +4745,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
+            && !self.orbit.is_lent(&cam)
             && stored.is_some()
             && built_key(&self.session.model, active) == current_built
             && let (Some(eye), Some(lens)) = (cam.eye(), lens)
@@ -4004,7 +4757,7 @@ impl BimApp {
             };
             let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
             if !stored.is_some_and(|c| near(c.eye, eye) && near(c.target, cam.target))
-                && self.run("camera", json!({"view": id, "eye": eye, "target": cam.target, "lens": lens})).is_some()
+                && self.write_camera(json!({"view": id, "eye": eye, "target": cam.target, "lens": lens}))
             {
                 // What the model holds now is what the picture shows.
                 self.orbit.built = Some(built_key(&self.session.model, Some(id)));
@@ -4015,6 +4768,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
+            && !self.orbit.is_lent(&cam)
             && lens.is_none()
             && built_key(&self.session.model, active) == current_built
             && let Some(id) = active
@@ -4127,7 +4881,12 @@ impl BimApp {
 
     /// The navigation bar, at the view's top right: Home (Revit's default orientation), fit, zoom.
     fn nav_bar3d(&mut self, ui: &mut Ui, p: &egui::Painter, rect: Rect) {
+        // The Archicad workspace puts navigation on the view control bar, where one exists.
+        if crate::style::archicad() && self.graphic_view().is_some() {
+            return;
+        }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 104.0));
+        self.canvas.bar = bar;
         p.rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
@@ -4169,6 +4928,57 @@ mod edits {
     use super::*;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn refine3d_discards_a_worker_result_for_a_camera_that_moved() {
+        let mut s = bimcraft_core::engine::Session::new();
+        s.script(
+            r#"family {"name":"Drum", "types":{"T":{}}, "forms":[{"sketch":[{"centre":[0,0],"radius":800}],"to":2000}]}
+               component {"family":"Drum","type":"T","at":[0,0]}"#,
+        )
+        .unwrap();
+        let model = s.model;
+        let scene = Arc::new(Scene::new(&model));
+        let near = Camera {
+            target: [0.0, 0.0, 1000.0],
+            azimuth: -90.0,
+            elevation: 0.0,
+            scale: 2.0,
+            width: 400,
+            height: 300,
+            lens: None,
+            oblique: None,
+        };
+        let far = Camera { target: [50_000.0, 0.0, 1000.0], ..near };
+        let mut orbit = Orbit { refines: true, scene: Some((Arc::clone(&model), Arc::clone(&scene))), ..Orbit::default() };
+        let ctx = egui::Context::default();
+        let mut card = crate::gpu::Card::default();
+        let (entered, enter) = mpsc::channel();
+        let (release, wait) = mpsc::channel();
+        orbit.refine_worker = Some(crate::view_worker::Latest::new(
+            move |job, cancel| {
+                // Hold a completed result to exercise the generation check on arrival.
+                let made = refine_scene(job, cancel);
+                entered.send(made.is_some()).ok()?;
+                wait.recv_timeout(Duration::from_secs(20)).ok()?;
+                made
+            },
+            || {},
+        ));
+        let mut frame = |time, cam| {
+            let mut output = ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |ui| {
+                orbit.refine(ui.ctx(), &model, Some((cam, None)), true, &mut card, false);
+            });
+            output.textures_delta.clear();
+        };
+        frame(0.0, near);
+        frame(0.5, near);
+        assert!(enter.recv_timeout(Duration::from_secs(20)).unwrap(), "the close camera made a refinement");
+        frame(0.6, far);
+        release.send(()).unwrap();
+        frame(1.0, far);
+        assert!(Arc::ptr_eq(&orbit.scene.unwrap().1, &scene));
+    }
 
     #[test]
     fn after_an_edit_the_worker_brings_the_last_scene_up_to_date_and_draws_the_whole_scene_s_picture() {

@@ -263,6 +263,7 @@ pub fn plan(m: &Model, registry: &Registry, name: &str, root: &Path) -> Result<V
                     combine,
                     overwrite: set.overwrite,
                     options: e.options.clone(),
+                    vector_projected_edges: false,
                     tokens: [("PrintSet".to_string(), e.print_set.clone()), ("PublishSet".to_string(), name.to_string())].into(),
                 })
             });

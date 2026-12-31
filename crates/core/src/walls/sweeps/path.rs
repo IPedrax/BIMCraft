@@ -15,6 +15,10 @@ impl Run {
         self.0.length()
     }
 
+    pub(in crate::walls) fn is_curved(self) -> bool {
+        self.0.arc().is_some()
+    }
+
     pub(in crate::walls) fn tangent(self, t: f64) -> P2 {
         self.0.tangent(t)
     }
@@ -59,12 +63,12 @@ impl Run {
         (self.at(t), right(self.tangent(t)))
     }
 
-    pub(super) fn stations(self, from: f64, to: f64) -> Vec<f64> {
+    pub(in crate::walls) fn stations(self, from: f64, to: f64) -> Vec<f64> {
         self.0.stations(from, to)
     }
 
     /// Intersect a plan ray with both sides of the circle, then trim to the actual arc.
-    pub(super) fn intersections(self, p: P2, d: P2) -> impl Iterator<Item = f64> {
+    pub(in crate::walls) fn intersections(self, p: P2, d: P2) -> impl Iterator<Item = f64> {
         let roots = self.0.arc().and_then(|(c, r, _, _)| {
             let l2 = d.dot(d);
             if l2 <= 1e-24 {
@@ -84,13 +88,30 @@ impl Run {
 }
 
 pub(in crate::walls) fn run(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Option<Run> {
-    finish(m, id, w, s.face, index)
+    run_in_phase(m, id, w, s, index, None)
+}
+
+/// [`run`], along the face of the composition in force in `phase` (`None`: the last phase).
+pub(in crate::walls) fn run_in_phase(
+    m: &Model,
+    id: Id,
+    w: &Wall,
+    s: &WallSweep,
+    index: Option<&Index>,
+    phase: Option<&str>,
+) -> Option<Run> {
+    finish_in_phase(m, id, w, s.face, index, phase)
 }
 
 pub(super) fn finish(m: &Model, id: Id, w: &Wall, side: SweepFace, index: Option<&Index>) -> Option<Run> {
+    finish_in_phase(m, id, w, side, index, None)
+}
+
+/// [`finish`] in `phase` (`None`: the last phase).
+pub(super) fn finish_in_phase(m: &Model, id: Id, w: &Wall, side: SweepFace, index: Option<&Index>, phase: Option<&str>) -> Option<Run> {
     let exterior = side == SweepFace::Exterior;
     let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
-    let line = walls::face_line_in(m, id, face, 0.0, index)?;
+    let line = walls::face_line_in_phase(m, id, face, 0.0, index, phase)?;
     let (a, b) = (line.start(), line.end());
     if a.dist(b) <= TOL {
         return None;
@@ -100,7 +121,7 @@ pub(super) fn finish(m: &Model, id: Id, w: &Wall, side: SweepFace, index: Option
         let (a, b) = if ((b - a).dot(w.end - w.start) >= 0.0) == exterior { (b, a) } else { (a, b) };
         return Some(Run(Axis::new(a, b, 0.0)));
     };
-    let radius = r - sweep.signum() * walls::face_offset(m, w, face)?;
+    let radius = r - sweep.signum() * walls::face_offset_in_phase(m, w, face, phase)?;
     if radius <= TOL {
         return None;
     }

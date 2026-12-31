@@ -1100,32 +1100,35 @@ impl Glide {
 /// House Colors: the roof's, the walls', the door's and the window's swatches, and Reset. Whether it stays open.
 pub(crate) fn colours_dialog(ctx: &egui::Context, colours: &mut Colours) -> bool {
     let mut open = true;
-    let modal = crate::popup::Modal::new(egui::Id::unique("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
-        crate::popup::body(ui, |ui| {
-            ui.label(t(msg!("The colours of the view house in the corner of the 3D views.")));
-            ui.add_space(6.0);
-            egui::Grid::new("view-house-colours-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                for (label, c) in [
-                    (msg!("Roof"), &mut colours.roof),
-                    (msg!("Walls"), &mut colours.walls),
-                    (msg!("Door"), &mut colours.door),
-                    (msg!("Window"), &mut colours.window),
-                ] {
-                    ui.label(t(label));
-                    crate::colour::srgb(ui, c);
-                    ui.end_row();
+    let modal = crate::popup::Modal::new(egui::Id::unique("view-house-colours"), t(msg!("House Colors")))
+        .icon(crate::icons::Icon::Theme)
+        .width(320.0)
+        .show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.label(t(msg!("The colours of the view house in the corner of the 3D views.")));
+                ui.add_space(6.0);
+                egui::Grid::new("view-house-colours-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                    for (label, c) in [
+                        (msg!("Roof"), &mut colours.roof),
+                        (msg!("Walls"), &mut colours.walls),
+                        (msg!("Door"), &mut colours.door),
+                        (msg!("Window"), &mut colours.window),
+                    ] {
+                        ui.label(t(label));
+                        crate::colour::srgb(ui, c);
+                        ui.end_row();
+                    }
+                });
+            });
+            crate::popup::footer(ui, |ui| {
+                if ui.button(t("Close")).clicked() {
+                    open = false;
+                }
+                if ui.button(t(msg!("Reset"))).clicked() {
+                    *colours = Colours::default();
                 }
             });
         });
-        crate::popup::footer(ui, |ui| {
-            if ui.button(t("Close")).clicked() {
-                open = false;
-            }
-            if ui.button(t(msg!("Reset"))).clicked() {
-                *colours = Colours::default();
-            }
-        });
-    });
     open && !modal.should_close()
 }
 

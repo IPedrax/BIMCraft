@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SchedSpreadsheet</title>
+<g transform="translate(0.16 0.16) scale(1.32)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 3L13.5 3L13.5 21L2.5 21Z" fill="#f4f4f2"/>
+<path d="M8 3L8 21"/>
+<path d="M2.5 9L13.5 9"/>
+<path d="M2.5 15L13.5 15"/>
+<path d="M15.5 8.5L21.4 8.5"/>
+<path d="M19 6L21.4 8.5L19 11"/>
+<path d="M21.4 16L15.5 16"/>
+<path d="M18 13.5L15.5 16L18 18.5"/>
+</g>
+</g>
+</svg>

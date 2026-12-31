@@ -12,6 +12,7 @@
 //! and writes each file whole or not at all. Area: [export](../../../docs/areas/export.md).
 
 pub mod formats;
+pub mod links;
 pub mod naming;
 pub mod page;
 
@@ -83,6 +84,10 @@ pub enum Kind {
     Schedule,
     /// A reinforced member's detail drawing.
     RebarDetail,
+    /// The columns drawn against the levels.
+    ColumnSchedule,
+    /// A drafting view: drawing of the project's own, showing no model.
+    Drafting,
     /// The whole project.
     Project,
 }
@@ -98,6 +103,8 @@ impl Kind {
             Kind::Sheet => "Sheet",
             Kind::Schedule => "Schedule",
             Kind::RebarDetail => "Reinforcement Detail",
+            Kind::ColumnSchedule => "Graphical Column Schedule",
+            Kind::Drafting => "Drafting View",
             Kind::Project => "Project",
         }
     }
@@ -105,7 +112,9 @@ impl Kind {
     /// What content it can be made into.
     pub fn gives(self) -> &'static [Takes] {
         match self {
-            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail => &[Takes::Drawing],
+            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet | Kind::RebarDetail | Kind::ColumnSchedule | Kind::Drafting => {
+                &[Takes::Drawing]
+            }
             Kind::View3D => &[Takes::Drawing, Takes::Model],
             Kind::Schedule => &[Takes::Table, Takes::Drawing],
             Kind::Project => &[Takes::Model],
@@ -118,12 +127,15 @@ pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
     let Some(id) = id else { return Some(Kind::Project) };
     Some(match m.elements.get(id)? {
         Element::Level(_) | Element::PlanView(_) => Kind::Plan,
-        Element::Section(_) => Kind::Section,
+        // A reference section is a mark: what exports is the section it opens.
+        Element::Section(v) if v.target.is_none() => Kind::Section,
         Element::Elevation(_) => Kind::Elevation,
         Element::View3D(_) => Kind::View3D,
         Element::Sheet(_) => Kind::Sheet,
         Element::Schedule(_) => Kind::Schedule,
         Element::RebarDetail(_) => Kind::RebarDetail,
+        Element::ColumnSchedule(_) => Kind::ColumnSchedule,
+        Element::DraftingView(_) => Kind::Drafting,
         _ => return None,
     })
 }
@@ -144,6 +156,8 @@ pub struct Paged {
     /// The imported CAD drawings a plan shows, from their own entities in the model's mm, so a line format writes them on
     /// their own layers and their text as text rather than as what the plan draws of them. Empty for other drawings.
     pub cad: Vec<CadDrawn>,
+    /// The marks drawn that open a view and the views printed, for a format whose pages link to one another.
+    pub links: links::Links,
 }
 
 /// One entity of an imported CAD drawing as a plan shows it: on its own layer, in the model's mm.
@@ -310,6 +324,7 @@ impl Paged {
                 Some(v) => self.cad.iter().filter(|c| c.shape.within(extent_mm(&v))).cloned().collect(),
                 None => Vec::new(),
             },
+            links: self.links.clone(),
         })
     }
 
@@ -331,16 +346,17 @@ impl Paged {
     }
 }
 
+/// The photos in a table's cells, each with its row and column.
+pub type InTable = Vec<((usize, usize), crate::texture::Picture)>;
+
 /// What a writer is given, made of a source.
 pub enum Content {
     /// Boxed: a drawing's display list is far bigger than the others.
     Drawing(Box<Paged>),
-    Table(crate::schedule::Table),
+    /// A schedule's table, the units its file is written in (the project's), and the photos it shows.
+    Table(Box<crate::schedule::Table>, crate::schedule::FileUnits, InTable),
     /// The model as its links make it, and the 3D view it is seen through, if it is one's.
-    Model {
-        model: Arc<Model>,
-        view: Option<Id>,
-    },
+    Model { model: Arc<Model>, view: Option<Id> },
 }
 
 /// One source made ready for a writer: its content, its name, and the kind it is.
@@ -465,6 +481,17 @@ impl Registry {
 /// model's writer is given (a writer that wants its links' elements too asks `link::seen`); `m` is it as its links make it,
 /// what its views draw.
 pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Takes) -> Result<Prepared, String> {
+    prepare_with_projection(project, m, id, takes, false)
+}
+
+/// Like [`prepare`], with optional projected edge tracing for sheets. Enable only for vector PDF.
+pub fn prepare_with_projection(
+    project: &Arc<Model>,
+    m: &Arc<Model>,
+    id: Option<Id>,
+    takes: Takes,
+    vector_edges: bool,
+) -> Result<Prepared, String> {
     let kind = kind_of(m, id).ok_or_else(|| match id {
         Some(id) => format!("element {id} isn't a view, a sheet or a schedule to export"),
         None => "nothing to export".to_string(),
@@ -473,12 +500,19 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
     let content = match (takes, id) {
         (Takes::Model, _) => Content::Model { model: project.clone(), view: id.filter(|_| kind == Kind::View3D) },
         (Takes::Table, Some(id)) => match m.elements.get(id) {
-            Some(Element::Schedule(sc)) => Content::Table(crate::schedule::table(m, sc)?),
+            Some(Element::Schedule(sc)) => {
+                let t = crate::schedule::groups::laid_out(m, sc, crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?));
+                let photos = crate::photos::in_table(m, &t);
+                Content::Table(Box::new(t), crate::schedule::FileUnits::of(m), photos)
+            }
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
-            let own = m.sheet(id).and_then(|s| s.paper());
-            let (drawing, traced) = crate::sheet::draw_traced(m, id).ok_or_else(|| format!("sheet {title} can't be drawn"))?;
+            let own = m.sheet_paper(id);
+            let edges = if vector_edges { crate::sheet::Edges::Traced } else { crate::sheet::Edges::Pictured };
+            let (drawing, traced) = crate::sheet::draw_with_projection(m, id, edges)
+                .map_err(|viewport| format!("viewport {viewport} exceeded the projected edge trace budget"))?
+                .ok_or_else(|| format!("sheet {title} can't be drawn"))?;
             let mut drawn = drawing.owners.clone();
             for (i, element) in traced {
                 if let Some(d) = drawn.get_mut(i) {
@@ -486,7 +520,8 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
                 }
             }
             let categories = categories(m, &drawn);
-            Content::Drawing(Box::new(Paged { drawing, n: 1.0, own, world: None, drawn, categories, cad: Vec::new() }))
+            let links = links::Links::of(m, id, kind, &drawing, &drawn);
+            Content::Drawing(Box::new(Paged { drawing, n: 1.0, own, world: None, drawn, categories, cad: Vec::new(), links }))
         }
         (Takes::Drawing, Some(id)) => {
             // A schedule keeps its own size; a view is drawn at its scale.
@@ -494,7 +529,7 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
             let n = if n.is_finite() && n > 0.0 { n } else { 100.0 };
             let drawing = crate::sheet::draw_view(m, id, n).ok_or_else(|| format!("{title} has nothing to draw"))?;
             let world = match kind {
-                Kind::Plan | Kind::Section | Kind::Elevation => crate::sheet::framing(m, id, n),
+                Kind::Plan | Kind::Section | Kind::Elevation => crate::sheet::framing_alone(m, id, n),
                 _ => None,
             };
             let drawn = drawing.owners.clone();
@@ -504,7 +539,8 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
                 (Kind::Plan, Some(v)) => cad_drawn(m, id, &drawn, Some(extent_mm(&v))),
                 _ => Vec::new(),
             };
-            Content::Drawing(Box::new(Paged { drawing, n, own: None, world, drawn, categories, cad }))
+            let links = links::Links::of(m, id, kind, &drawing, &drawn);
+            Content::Drawing(Box::new(Paged { drawing, n, own: None, world, drawn, categories, cad, links }))
         }
         (_, None) => return Err("the whole project exports only as a model (IFC, glTF, OBJ, STL)".to_string()),
     };
@@ -607,7 +643,7 @@ impl naming::Tokens for ModelTokens<'_> {
                 })
                 .unwrap_or_default(),
             "Scale" => match kind {
-                Some(Kind::Plan | Kind::Section | Kind::Elevation | Kind::View3D) => {
+                Some(Kind::Plan | Kind::Section | Kind::Elevation | Kind::View3D | Kind::Drafting) => {
                     self.id.map(|id| format!("1-{}", crate::graphics::scale_of(m, id).round())).unwrap_or_default()
                 }
                 _ => String::new(),
@@ -675,6 +711,8 @@ pub struct Job {
     /// Whether a file already there is written over; otherwise the new one is numbered.
     pub overwrite: bool,
     pub options: Options,
+    /// Trace the projected edges of placed sections and elevations in vector PDF sheets.
+    pub vector_projected_edges: bool,
     /// Tokens of its own, by name, beside the project's: a publishing set's `PrintSet` and `PublishSet`.
     pub tokens: BTreeMap<String, String>,
 }
@@ -786,6 +824,7 @@ pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx) -> Res
             break;
         }
         let combined = ids.len() > 1;
+        let vector_edges = job.vector_projected_edges && format.id() == "pdf" && !job.options.pdf.raster;
         let mut prepared = Vec::new();
         for id in &ids {
             let what = kind_of(&m, *id).map_or_else(String::new, |k| title(&m, *id, k));
@@ -794,7 +833,9 @@ pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx) -> Res
                 report.cancelled = true;
                 break;
             }
-            match prepare_for(model, &m, *id, format.as_ref()).and_then(|p| region(p, job.options.page.region)) {
+            match prepare_for_with_projection(model, &m, *id, format.as_ref(), vector_edges)
+                .and_then(|p| region(p, job.options.page.region))
+            {
                 Ok(p) => prepared.push(p),
                 Err(error) => report.failed.push(Failed { of: what, format: format.id().to_string(), error }),
             }
@@ -872,6 +913,16 @@ fn batch_id(m: &Model, batch: &[Prepared], ids: &[Option<Id>]) -> Option<Id> {
 
 /// [`prepare`] in the first kind of content `format` takes that the source gives.
 pub fn prepare_for(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, format: &dyn Format) -> Result<Prepared, String> {
+    prepare_for_with_projection(project, m, id, format, false)
+}
+
+fn prepare_for_with_projection(
+    project: &Arc<Model>,
+    m: &Arc<Model>,
+    id: Option<Id>,
+    format: &dyn Format,
+    vector_edges: bool,
+) -> Result<Prepared, String> {
     if format.status() == Status::Planned {
         return Err(format!("{} export isn't written yet", format.label()));
     }
@@ -879,7 +930,7 @@ pub fn prepare_for(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, format:
     let takes = format.takes().iter().find(|t| kind.gives().contains(t)).ok_or_else(|| {
         format!("{} can't be written as {}: it takes {}", kind.name().to_lowercase(), format.label(), describe(format.takes()))
     })?;
-    prepare(project, m, id, *takes)
+    prepare_with_projection(project, m, id, *takes, vector_edges)
 }
 
 fn describe(takes: &[Takes]) -> String {

@@ -10,13 +10,14 @@ fn said(h: &Harness<BimApp>) -> Option<String> {
 
 fn open(h: &mut Harness<BimApp>) {
     press(h, "Manage");
-    press(h, "Electrical Settings");
+    // From Settings' list: a window 1280 wide shows Object Styles, Snaps and Project Units and hands this one over.
+    from_list(h, "Settings", "Electrical Settings");
     assert!(h.state().codes_dialog.as_ref().is_some_and(|d| d.on_electrical_settings()), "the button opens the Electrical tab's settings");
 }
 
 #[test]
 fn the_dialog_lists_the_projects_voltages_systems_and_wire_types() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     open(&mut h);
     // The starter voltages, one row each, in the order of their names.
     for (row, name) in [(1, "127 V"), (3, "230 V"), (7, "480 V")] {
@@ -33,7 +34,7 @@ fn the_dialog_lists_the_projects_voltages_systems_and_wire_types() {
 
 #[test]
 fn a_voltage_and_a_system_that_names_it_are_applied_as_one_undo_step() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     let steps = h.state().session.history().len();
     open(&mut h);
     press(&mut h, "Add Voltage");
@@ -61,7 +62,7 @@ fn a_voltage_and_a_system_that_names_it_are_applied_as_one_undo_step() {
 
 #[test]
 fn rows_renamed_and_taken_away_are_applied_in_an_order_the_core_accepts() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     open(&mut h);
     // 230 V renamed (the systems that name it follow); the 277/480 V system and then the 480 V and 277 V it named taken away.
     type_into(&mut h, "Voltage 3 name", "Mains 230");
@@ -83,7 +84,7 @@ fn rows_renamed_and_taken_away_are_applied_in_an_order_the_core_accepts() {
 
 #[test]
 fn a_voltage_a_system_supplies_is_not_taken_away() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     open(&mut h);
     pick(&mut h, Role::Button, "Delete voltage 3");
     let e = said(&h).expect("the dialog says why");
@@ -93,7 +94,7 @@ fn a_voltage_a_system_supplies_is_not_taken_away() {
 
 #[test]
 fn a_name_left_blank_or_used_twice_is_said_in_the_dialog_and_nothing_changes() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     let steps = h.state().session.history().len();
     open(&mut h);
     press(&mut h, "Add Voltage");
@@ -109,7 +110,7 @@ fn a_name_left_blank_or_used_twice_is_said_in_the_dialog_and_nothing_changes() {
 
 #[test]
 fn what_the_core_refuses_is_said_in_the_dialog_and_nothing_changes() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     let steps = h.state().session.history().len();
     open(&mut h);
     press(&mut h, "Distribution Systems");
@@ -129,7 +130,7 @@ fn what_the_core_refuses_is_said_in_the_dialog_and_nothing_changes() {
 
 #[test]
 fn a_wire_type_is_a_table_of_sections_and_ampacities() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     open(&mut h);
     press(&mut h, "Wire Types");
     press(&mut h, "Add Wire Type");
@@ -162,7 +163,7 @@ fn a_wire_type_is_a_table_of_sections_and_ampacities() {
 
 #[test]
 fn apply_keeps_the_dialog_open_on_what_the_project_now_has() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     open(&mut h);
     press(&mut h, "Add Voltage");
     type_into(&mut h, "Voltage 8 name", "690 V");
@@ -178,7 +179,7 @@ fn apply_keeps_the_dialog_open_on_what_the_project_now_has() {
 
 #[test]
 fn the_settings_are_saved_into_the_code_and_into_the_amendment_edited() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     // With no amendment, a voltage added is the project's change of its electrical code.
     open(&mut h);
     press(&mut h, "Add Voltage");

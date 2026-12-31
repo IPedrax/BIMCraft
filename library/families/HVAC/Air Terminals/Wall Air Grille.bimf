@@ -1,0 +1,219 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    "Duct Depth + 40",
+    "Centre Height"
+   ],
+   "depth": "Height - 60",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "supply_air",
+   "flow": "out",
+   "guid": "673e2777-d98a-4f12-a5de-0450a236ad81",
+   "id": 998487,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 60"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet z = p.Centre_Height;\no.push(ring(-w / 2, z - h / 2, w / 2, z + h / 2, 24, -10, 0).material(p.Finish_Material));\no.push(bx(-w / 2 + 24, 6, z - h / 2 + 24, w / 2 - 24, p.Duct_Depth, z + h / 2 - 24).material(\"Galvanized Steel\"));\nlet n = max(floor((h - 48) / 22.0).to_int(), 2);\nfor i in 0..n { o.push(bx(-w / 2 + 24, -9, -1.5, w / 2 - 24, 9, 1.5).rotate_x(-18).move(0, 0, z - h / 2 + 24 + (i + 0.5) * (h - 48.0) / n).material(p.Finish_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "1e8aef53-ae4a-452a-a0f9-2445b90bbdc9",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998486,
+   "to": 0.0
+  },
+  {
+   "code": "fn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Supply air\no.push(mt(port([0, p.Duct_Depth + 40, p.Centre_Height], [0, 1, 0], 45, rect(-(p.Width - 60) / 2.0 - 0, -(p.Height - 60) / 2.0 - 0, (p.Width - 60) / 2.0 + 0, (p.Height - 60) / 2.0 + 0), rect(-(p.Width - 60) / 2.0 - 20, -(p.Height - 60) / 2.0 - 20, (p.Width - 60) / 2.0 + 20, (p.Height - 60) / 2.0 + 20)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "2ec0b7d9-d5c4-4b5a-9424-5e9769c1bfa9",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998485,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCAIRTERMINAL",
+  "predefined": "GRILLE"
+ },
+ "name": "Wall Air Grille",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Centre Height",
+   "value": 2300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Duct Depth",
+   "value": 150
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Finish Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "42cb43e2-60a5-4ab9-a4b6-00d7f296d106",
+   "id": 998488,
+   "line": [
+    [
+     "-Width / 2",
+     "-10"
+    ],
+    [
+     "Width / 2",
+     "-10"
+    ],
+    [
+     "Width / 2",
+     "Duct Depth"
+    ],
+    [
+     "-Width / 2",
+     "Duct Depth"
+    ],
+    [
+     "-Width / 2",
+     "-10"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "300 x 150": {
+   "Height": 150,
+   "Width": 300
+  },
+  "500 x 200": {},
+  "800 x 300": {
+   "Height": 300,
+   "Width": 800
+  }
+ },
+ "materials": {
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

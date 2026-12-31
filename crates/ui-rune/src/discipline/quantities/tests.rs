@@ -103,5 +103,5 @@ fn create_schedules_makes_them_in_one_step_and_the_file_is_written_where_the_dia
     assert!(d.error().is_none(), "{:?}", d.error());
     assert!(std::fs::metadata(&path).is_ok_and(|m| m.len() > 0), "the file was written");
     assert!(std::fs::remove_file(&path).is_ok());
-    assert!(d.foot().iter().any(|f| f.action == "export" && f.file == Some("quantities.csv") && f.on));
+    assert!(d.foot().iter().any(|f| f.action == "export" && f.file.as_deref() == Some("quantities.csv") && f.on));
 }

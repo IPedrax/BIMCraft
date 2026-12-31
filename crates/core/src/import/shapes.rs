@@ -6,7 +6,7 @@
 //!
 //! - A revolved solid is its profile turned in `TURN` steps a whole turn, its holes cut as an extrusion's are (convex
 //!   pieces); a tapered one is its first profile turned, as a tapered extrusion is read. A positive angle turns it the way
-//!   IfcOpenShell does, against the right hand about the axis: about y, from x toward z.
+//!   IFC4 says, clockwise looking along the axis, as the right hand turns: about y, from z toward x.
 //! - A sweep along a curve (a fixed reference sweep, or one along a curve on a plane) has its profile square to the curve,
 //!   its x toward the fixed direction or the plane's normal (ISO 10303-42's swept area solids), mitred at each bend; a
 //!   bend that turns back on itself ends one piece and starts the next. Its start and end parameters are read on a polyline
@@ -551,7 +551,7 @@ impl Reader<'_> {
     }
 
     /// A profile turned about an axis in its plane through its angle (`IfcRevolvedAreaSolid`): a ring a step, a whole turn
-    /// closed on itself. A positive angle turns it against the right hand, as IfcOpenShell reads it (about y, x toward z).
+    /// closed on itself. A positive angle turns it as the right hand turns about the axis (about y, z toward x).
     pub(super) fn revolved(&self, e: &Entity, depth: usize, out: &mut Vec<Vec<P3>>) {
         let a = |i: usize| e.args.get(i);
         let Some(axis) = self.at(a(2)) else { return };
@@ -568,7 +568,7 @@ impl Reader<'_> {
         for piece in pieces {
             let rings: Vec<Vec<P3>> = (0..if whole { steps } else { steps + 1 })
                 .map(|k| {
-                    let t = -angle * k as f64 / steps as f64;
+                    let t = angle * k as f64 / steps as f64;
                     piece.iter().map(|p| pos.at(turn([p.0, p.1, 0.0], o, d, t))).collect()
                 })
                 .collect();

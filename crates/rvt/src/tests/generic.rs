@@ -124,12 +124,34 @@ fn a_pipe_or_a_duct_accessory_comes_in_in_a_family_of_its_category_and_a_space_i
         let got: Vec<&str> = components(&i).iter().map(|c| c.family.as_str()).collect();
         assert_eq!(got, ["Pipe Accessories", "Pipe Accessories", "Duct Accessories"], "Revit {release}: {:?}", i.skipped);
         assert_eq!(i.model.families["Pipe Accessories"].category, Category::PipeAccessory);
-        assert_eq!(i.model.families["Duct Accessories"].category, Category::Generic);
+        assert_eq!(i.model.families["Duct Accessories"].category, Category::DuctAccessory);
         let says = |what: &str| i.skipped.iter().any(|s| s.contains(what));
         assert!(says("2 pipe accessories: comes in as a box") && says("1 duct accessory: comes in as a box"), "{:?}", i.skipped);
         assert!(!says("category -2008055") && !says("category -2008016"), "{:?}", i.skipped);
         assert!(says("2 spaces left out, it is a space") && says("ids 302, 303)"), "{:?}", i.skipped);
         assert!(!i.skipped.iter().any(|s| s.contains("no reader")), "{:?}", i.skipped);
+        assert!(i.model.check().is_ok());
+    }
+}
+
+#[test]
+fn revit_duct_fittings_come_in_as_duct_fittings() {
+    for release in [2019, 2024] {
+        let mut p = base(release);
+        // A duct fitting, a cable tray fitting and a conduit fitting, each a foot cube.
+        p.recs.push(Rec::new(300, -2_008_010).at([1.0, 2.0, 0.0, 2.0, 3.0, 1.0], &[]));
+        p.recs.push(Rec::new(301, -2_008_126).at([4.0, 4.0, 1.0, 5.0, 5.0, 2.0], &[]));
+        p.recs.push(Rec::new(302, -2_008_128).at([7.0, 2.0, 0.0, 8.0, 3.0, 1.0], &[]));
+        let i = import(&p);
+        let got: Vec<&str> = components(&i).iter().map(|c| c.family.as_str()).collect();
+        assert_eq!(got, ["Duct Fittings", "Cable Tray Fittings", "Conduit Fittings"], "Revit {release}: {:?}", i.skipped);
+        for (family, category) in [
+            ("Duct Fittings", Category::DuctFitting),
+            ("Cable Tray Fittings", Category::CableTrayFitting),
+            ("Conduit Fittings", Category::ConduitFitting),
+        ] {
+            assert_eq!(i.model.families[family].category, category, "Revit {release}");
+        }
         assert!(i.model.check().is_ok());
     }
 }

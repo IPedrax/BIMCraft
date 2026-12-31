@@ -40,7 +40,7 @@ const RULES: [Rule; 8] = [
 ];
 
 /// The sizes of the type, as the core names each: the label it has and which constructions it applies to.
-const SIZES: [(&str, &str); 13] = [
+const SIZES: [(&str, &str); 15] = [
     ("waist", "Slab Thickness"),
     ("nosing", "Nosing"),
     ("tread_thickness", "Tread Thickness"),
@@ -54,6 +54,8 @@ const SIZES: [(&str, &str); 13] = [
     ("riser_cover", "Riser Finish Thickness"),
     ("cover_nosing", "Finish Nosing"),
     ("cover_side", "Finish Side Overhang"),
+    ("nosing_return", "Tread Return"),
+    ("nosing_cove", "Cove Under Nosing"),
 ];
 
 /// What carries a stair's treads: as the core names each, as it reads, and what it means.
@@ -65,6 +67,7 @@ const CONSTRUCTIONS: [(&str, &str, &str); 4] = [
 ];
 
 const PROFILES: [(&str, &str); 2] = [("square", "Square"), ("slanted", "Slanted Riser")];
+const SIDES: [(&str, &str); 3] = [("closed", "Closed"), ("open", "Open (Cut to the Steps)"), ("none", "None")];
 const FINISH_PROFILES: [(&str, &str); 4] =
     [("square", "Square"), ("rounded", "Rounded Top Edge"), ("chamfered", "Chamfered Top Edge"), ("bullnose", "Bullnose (Half Round)")];
 pub(super) const ARROWS: [(&str, &str); 5] =
@@ -100,6 +103,9 @@ const LINE_VISIBLE: usize = 9;
 const LINE_HIDDEN: usize = 10;
 /// The three ways it shows in plan: this and the two after it.
 const PLAN: usize = 11;
+/// The left stringer; the right is the one after it.
+const SIDE: usize = 14;
+const SIDE_RIGHT: usize = SIDE + 1;
 
 /// The checks, by the place `press("check", ..)` is given.
 const BEGIN_RISER: usize = 0;
@@ -199,7 +205,7 @@ impl StairType {
         checks[LANDING_STRINGERS] = kind.landing_stringers;
         checks[WALK_ROUNDED] = kind.walk_rounded;
         checks[NUMBERS] = kind.numbers;
-        let mut picked = vec![String::new(); PLAN + 3];
+        let mut picked = vec![String::new(); SIDE + 2];
         picked[CONSTRUCTION] = construction;
         picked[PROFILE] = key_of(&PROFILES, &word(serde_json::to_value(kind.profile))).to_string();
         picked[FINISH_PROFILE] = key_of(&FINISH_PROFILES, &word(serde_json::to_value(kind.finish_profile))).to_string();
@@ -211,6 +217,9 @@ impl StairType {
         picked[FILL] = kind.fill.clone();
         picked[LINE_VISIBLE] = usual_style(m, kind.line_visible.clone(), bimcraft_core::lines::MEDIUM);
         picked[LINE_HIDDEN] = usual_style(m, kind.line_hidden.clone(), bimcraft_core::lines::HIDDEN);
+        for (i, side) in [kind.left_stringer, kind.right_stringer].into_iter().enumerate() {
+            picked[SIDE + i] = key_of(&SIDES, &word(serde_json::to_value(side))).to_string();
+        }
         for (i, w) in ["below", "same", "above"].into_iter().enumerate() {
             picked[PLAN + i] = plan(w);
         }
@@ -246,7 +255,8 @@ impl StairType {
             "nosing" => c != "monolithic" || self.slanted(),
             "stringer_width" | "stringer_depth" => c == "stringers",
             "carriage_width" | "carriage_depth" => matches!(c, "stringers" | "carriage"),
-            "cover_side" => c != "stringers",
+            "cover_side" | "nosing_return" => c != "stringers" || self.picked[SIDE..SIDE + 2].iter().any(|s| s != "closed"),
+            "nosing_cove" => c != "monolithic",
             _ => true,
         }
     }
@@ -305,6 +315,8 @@ impl StairType {
         p["profile"] = json!(if mono { self.picked[PROFILE].as_str() } else { "square" });
         p["construction"] = json!(self.construction());
         p["landing_stringers"] = json!(self.checks[LANDING_STRINGERS] && matches!(self.construction(), "stringers" | "carriage"));
+        p["left_stringer"] = json!(self.picked[SIDE]);
+        p["right_stringer"] = json!(self.picked[SIDE + 1]);
         p["finish_profile"] = json!(self.picked[FINISH_PROFILE]);
         p["arrow"] = json!(self.picked[ARROW]);
         p["walk_start"] = json!(self.picked[WALK_START]);
@@ -322,6 +334,7 @@ impl StairType {
         match pick {
             CONSTRUCTION => CONSTRUCTIONS.iter().map(|(k, l, _)| (k.to_string(), t(l).to_string())).collect(),
             PROFILE => of(&PROFILES),
+            SIDE | SIDE_RIGHT => of(&SIDES),
             FINISH_PROFILE => of(&FINISH_PROFILES),
             ARROW => of(&ARROWS),
             WALK_START => of(&WALK_STARTS),
@@ -379,6 +392,10 @@ impl Discipline for StairType {
         let mut model = vec![pick("Construction", CONSTRUCTION), vec![Cell::text(t(about), 520.0)]];
         if c == "monolithic" {
             model.push(pick("Step Profile", PROFILE));
+        }
+        if c == "stringers" {
+            model.push(pick("Left Side", SIDE));
+            model.push(pick("Right Side", SIDE_RIGHT));
         }
         for (i, (key, english)) in SIZES.iter().enumerate().filter(|(_, (key, _))| self.used(key)) {
             model.push(vec![Cell::text(self.label(key, english), 220.0), Cell::field(i, self.label(key, english), hint, 100.0)]);

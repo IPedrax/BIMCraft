@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 
 use crate::BimApp;
 
+pub(crate) mod catalog;
 pub(crate) mod tree;
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
@@ -70,7 +71,7 @@ const TYPE_LABELS: [(&str, &str); 6] = [
 
 /// What the rules of the other sections are called, by section and rule, and how their numbers read: `mm` a length in the
 /// project's units, `%`, `m²`, or a plain number.
-const RULES: [(&str, &str, &str, &str); 26] = [
+const RULES: [(&str, &str, &str, &str); 32] = [
     ("ramps", "slope", "New Ramp Slope", "%"),
     ("ramps", "width", "New Ramp Width", "mm"),
     ("ramps", "slope_max", "Steepest Slope", "%"),
@@ -90,6 +91,12 @@ const RULES: [(&str, &str, &str, &str); 26] = [
     ("rooms", "side_min", "Minimum Width", "mm"),
     ("rooms", "height_min", "Minimum Height", "mm"),
     ("rooms", "light_min", "Natural Light", "%"),
+    ("zoning", "max_coverage_pct", "Largest Coverage of the Plot (%, 0 = no limit)", ""),
+    ("zoning", "max_far", "Largest Floor Area Ratio (0 = no limit)", ""),
+    ("zoning", "min_setback_front", "Least Front Setback", "mm"),
+    ("zoning", "min_setback_side", "Least Side Setback", "mm"),
+    ("zoning", "min_setback_rear", "Least Rear Setback", "mm"),
+    ("zoning", "max_height", "Highest Building (0 = no limit)", "mm"),
     ("cold_water", "max_speed", "Maximum Speed (m/s)", ""),
     ("cold_water", "min_use_kpa", "Minimum Pressure at a Fixture (kPa)", ""),
     ("drainage", "main_min_dn", "Minimum Building Drain DN", ""),
@@ -115,6 +122,23 @@ fn advice(category: &str, rule: &str) -> Option<&'static str> {
         ("room", "side_min") => msg!("The room is too narrow for its kind. Move a wall to widen it."),
         ("room", "light_min") => msg!("The room's windows are too small for its floor. Add a window, or use larger windows."),
         ("room", "height_min") => msg!("The room's ceiling is too low. Raise the room's upper limit, or what is above it."),
+        ("railing", "guard_min") => msg!("The guard is too low. Raise it."),
+        ("railing", "opening") => msg!("The gaps in the guard are too wide. Stand its balusters or rails nearer to each other."),
+        ("railing", "triangle") => msg!("The gap between the steps and the bottom rail is too wide. Lower that rail."),
+        ("railing", "handrail_min") => msg!("The handrail is too low. Raise it."),
+        ("railing", "handrail_max") => msg!("The handrail is too high. Lower it."),
+        ("railing", "wall_clearance") => msg!("There is too little room for a hand behind the handrail. Stand it further off."),
+        ("railing", "projection_max") => {
+            msg!("The handrail stands too far out and narrows the stair. Bring it nearer, or widen the stair.")
+        }
+        ("railing", "grip_min" | "perimeter_min") => msg!("The handrail is too thin to hold well. Make it thicker."),
+        ("railing", "grip_max" | "perimeter_max" | "across_max") => {
+            msg!("The handrail is too thick for a hand to close on. Make it thinner.")
+        }
+        ("railing", "extension_top" | "extension_bottom_treads") => {
+            msg!("The handrail stops too soon. In Edit Railing, under Past the Stair, press Set to Building Code.")
+        }
+        ("railing", "returned") => msg!("The handrail ends in the air. End it at a wall, a guard or the floor."),
         (_, "riser_max") => msg!("The risers are too high. Add more risers so each one is lower, or lower the Riser in the Options Bar."),
         (_, "riser_min") => msg!("The risers are too low. Use fewer, higher risers."),
         (_, "going_min") => msg!("The treads are too shallow. Make them deeper."),
@@ -149,6 +173,19 @@ fn advice(category: &str, rule: &str) -> Option<&'static str> {
     })
 }
 
+/// What is said of a stair at the cursor, on the canvas's own colour: read over the stair's lines, which it stands on.
+pub(crate) fn say_at(p: &egui::Painter, at: egui::Pos2, align: egui::Align2, said: String, color: Color32) {
+    let galley = p.layout_no_wrap(said, egui::FontId::proportional(11.5), color);
+    let r = align.anchor_size(at, galley.size());
+    p.rect_filled(r.expand2(egui::vec2(3.0, 1.0)), 2.0, crate::style::canvas_pal().surface);
+    p.galley(r.min, galley, color);
+}
+
+/// What is said of a stair two of whose flights are `by` across each other.
+pub(crate) fn overlap_label(m: &Model, by: f64) -> String {
+    tf("Flights overlap by {}", &[&bimcraft_core::stairs::overlap_said(m, by)])
+}
+
 /// What a rule is called, in the interface's language: a stair's by its name, another's as the window lists it, else its
 /// key in words.
 pub(crate) fn rule_label(rule: &str) -> &str {
@@ -162,11 +199,46 @@ fn named(section: &str, rule: &str) -> (String, &'static str) {
         let unit = if rule == "flight_risers_max" { "" } else { "mm" };
         return (rule_label(rule).to_string(), unit);
     }
+    if let Some((_, label, unit)) = RAILINGS.iter().find(|(r, ..)| section == "railings" && *r == rule) {
+        return (t(label).to_string(), unit);
+    }
     if let Some((_, _, label, unit)) = RULES.iter().find(|(s, r, _, _)| *s == section && *r == rule) {
         return (t(label).to_string(), unit);
     }
     // Its key in words: `clear_width_min` is "Clear width min", `breaker_a` "Breaker (A)".
     (tree::human(rule), "")
+}
+
+/// What the rules for railings are called where one is broken, and how their numbers read. The rail each is about is the one
+/// Edit Railing has as its guard or its handrail.
+const RAILINGS: [(&str, &str, &str); 15] = [
+    ("guard_min", msg!("Guard height"), "mm"),
+    ("opening", msg!("Gap in the guard"), "mm"),
+    ("triangle", msg!("Gap over the steps"), "mm"),
+    ("handrail_min", msg!("Handrail height"), "mm"),
+    ("handrail_max", msg!("Handrail height"), "mm"),
+    ("wall_clearance", msg!("Space behind the handrail"), "mm"),
+    ("projection_max", msg!("Handrail out from the wall"), "mm"),
+    ("grip_min", msg!("Handrail thickness"), "mm"),
+    ("grip_max", msg!("Handrail thickness"), "mm"),
+    ("perimeter_min", msg!("Distance round the handrail"), "mm"),
+    ("perimeter_max", msg!("Distance round the handrail"), "mm"),
+    ("across_max", msg!("Handrail width"), "mm"),
+    ("extension_top", msg!("Handrail past the top step"), "mm"),
+    ("extension_bottom_treads", msg!("Handrail past the bottom step, in treads"), ""),
+    ("returned", msg!("Handrail ends in the air"), ""),
+];
+
+/// A railing's finding `f` in a line, its numbers in the project's units: what it has, and what the rule asks.
+pub(crate) fn railing_said(units: Units, f: &Value) -> String {
+    let rule = f["rule"].as_str().unwrap_or_default();
+    let (label, unit) = named("railings", rule);
+    if rule == "returned" {
+        return label;
+    }
+    let least = !matches!(rule, "opening" | "triangle") && !rule.ends_with("_max");
+    let words = if least { msg!("{} {}, at least {}") } else { msg!("{} {}, at most {}") };
+    tf(words, &[&label, &said(units, rule, unit, &f["value"]), &said(units, rule, unit, &f["limit"])])
 }
 
 /// What a stair rule that is a choice may be, as the core names each and as it is shown.
@@ -387,6 +459,8 @@ pub(crate) struct CodesDialog {
     pub(crate) outside: BTreeMap<Discipline, usize>,
     /// The name a new amendment is being given.
     pub(crate) amendment: String,
+    /// The name typed for a catalogue's new, copied or renamed entry (routing's segments and systems).
+    pub(crate) entry: String,
     /// Manage > Electrical Settings, which the Electrical tab holds: the voltages, distribution systems and wire types.
     pub(crate) electrical: crate::electrical::ElectricalDialog,
 }
@@ -414,6 +488,7 @@ impl CodesDialog {
             pasted: String::new(),
             outside,
             amendment: String::new(),
+            entry: String::new(),
             electrical: crate::electrical::ElectricalDialog::new(m),
         }
     }
@@ -424,6 +499,20 @@ impl CodesDialog {
         d.tab = Discipline::ALL.iter().position(|x| *x == Discipline::Electrical).map_or(1, |i| i + 1);
         d.tab_mut(Discipline::Electrical).section = SETTINGS[0].to_string();
         d
+    }
+
+    /// Opened on section `key` of discipline `d`'s tab: what a discipline's settings button opens (Plumbing > Pipe Settings
+    /// shows the plumbing code's pipe segments).
+    pub(crate) fn at_section(m: &Model, d: Discipline, key: &str) -> CodesDialog {
+        let mut dialog = CodesDialog::new(m);
+        dialog.tab = Discipline::ALL.iter().position(|x| *x == d).map_or(1, |i| i + 1);
+        dialog.tab_mut(d).section = key.to_string();
+        dialog
+    }
+
+    /// Whether it shows one of `keys` of discipline `d`.
+    pub(crate) fn on_section(&self, d: Discipline, keys: &[&str]) -> bool {
+        self.shown().is_some_and(|t| t.discipline == d && keys.contains(&t.section.as_str()))
     }
 
     /// Whether it shows the electrical settings.
@@ -472,12 +561,13 @@ pub(crate) fn findings(ui: &mut Ui, m: &Model, category: &str, list: &Value) {
             "ramp" => "ramps",
             "door" => "doors",
             "room" => "rooms",
+            "railing" => "railings",
             _ => "stairs",
         };
         let (label, unit) = named(section, rule);
         ui.label(RichText::new(label).color(OUTSIDE).strong());
         // What it has and what the rule asks; a yes or no rule has no numbers.
-        if rule != "winders" {
+        if rule != "winders" && rule != "returned" {
             let (has, asks) = (f["value"].as_f64().unwrap_or(0.0), f["limit"].as_f64().unwrap_or(0.0));
             // Natural light is a share of the floor, read as a percentage.
             let (has, asks) =
@@ -1151,6 +1241,8 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
             let base_holds = all.iter().any(|(c, _)| c.code == tab.code && c.section(&key).is_some());
             let tab_target = tab.target.clone();
             let mut take_out: Vec<(String, String)> = Vec::new();
+            // A plumbing rule `segment` names one of the round pipe segments the tab holds now, picked from a list.
+            let pipe_segments = if disc == Discipline::Plumbing { catalog::round(tab.rules.get("pipe_segments")) } else { Vec::new() };
             let Some(rules) = tab.rules.get_mut(&key) else { return };
             if rules.is_empty() {
                 ui.label(RichText::new(t("None of the chosen codes has this section yet.")).color(pal().muted));
@@ -1159,6 +1251,19 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
             about(ui, rules);
             ui.add_space(4.0);
             let mut open = None;
+            // A catalogue (routing's segments and systems): entries added, copied, renamed and deleted; systems as one table.
+            let catalog = codes::is_catalog(disc, &key).then(|| catalog::carrier_of(&key)).flatten();
+            if catalog.is_some() {
+                let selected = d.card.as_ref().filter(|(s, _)| *s == key).map(|(_, r)| r.clone());
+                if let Some(picked) = catalog::tools(ui, &key, rules, &layered.value, &mut d.entry, selected.as_deref()) {
+                    d.card = picked.clone().map(|r| (key.clone(), r));
+                    d.table = picked.filter(|_| catalog.is_some_and(|(_, systems)| !systems)).map(|r| (key.clone(), r));
+                }
+                ui.add_space(4.0);
+            }
+            if let Some((carrier, true)) = catalog {
+                catalog::systems(ui, &key, carrier, rules, &layered, tab_target.as_deref(), &mut d.card);
+            } else {
             Grid::new(("building-code-rules", disc.key(), key.as_str())).striped(true).num_columns(4).min_col_width(110.0).show(ui, |ui| {
                 ui.label(RichText::new(t("Rule")).color(pal().muted).small());
                 ui.label(RichText::new(t("Value")).color(pal().muted).small());
@@ -1166,6 +1271,10 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                 ui.label(RichText::new(t("Source")).color(pal().muted).small());
                 ui.end_row();
                 for (group, keys) in rows(&key, rules) {
+                    // An entry deleted is listed under the table, with the way back.
+                    if catalog.is_some() && keys.iter().all(|k| rules.get(k).is_some_and(Value::is_null)) {
+                        continue;
+                    }
                     if keys.is_empty() {
                         ui.label(RichText::new(group).strong());
                         ui.end_row();
@@ -1180,6 +1289,10 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                     let row_label = pair.map_or_else(|| named(&key, &keys[0]).0, |(_, _, l)| t(l).to_string());
                     if ui.selectable_label(d.card.as_ref().is_some_and(|(s, r)| *s == key && keys.contains(r)), &row_label).clicked() {
                         d.card = Some((key.clone(), keys[0].clone()));
+                        // A segment picked opens its sizes.
+                        if catalog.is_some() {
+                            open = Some(keys[0].clone());
+                        }
                     }
                     ui.horizontal(|ui| {
                         for (n, k) in keys.iter().enumerate() {
@@ -1187,7 +1300,18 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                                 ui.label(RichText::new(t(if n == 0 { "min." } else { "max." })).color(pal().muted));
                             }
                             let (label, unit) = named(&key, k);
-                            if let Some(v) = rules.get_mut(k)
+                            if catalog.is_some()
+                                && let Some(v) = rules.get(k).filter(|v| v.is_object())
+                            {
+                                if ui.button(catalog::summary(v)).on_hover_text(t("Edit its sizes")).clicked() {
+                                    open = Some(k.clone());
+                                }
+                            } else if k == "segment"
+                                && !pipe_segments.is_empty()
+                                && let Some(v) = rules.get_mut(k)
+                            {
+                                catalog::pick(ui, (key.as_str(), k.as_str()), v, &pipe_segments);
+                            } else if let Some(v) = rules.get_mut(k)
                                 && rule_field(ui, units, k, unit, &label, v)
                             {
                                 open = Some(k.clone());
@@ -1233,6 +1357,12 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                         }
                     } else {
                         ui.label(RichText::new(tab_target.as_deref().unwrap_or(t("project"))).color(OUTSIDE).small());
+                        // A catalogue's entry no code holds is the project's own: nothing to go back to but Delete.
+                        if catalog.is_some() && moved.iter().all(|(_, code)| code.is_null()) {
+                            ui.label(RichText::new(t("new in this project")).color(OUTSIDE).small());
+                            ui.end_row();
+                            continue;
+                        }
                         ui.horizontal(|ui| {
                             let was: Vec<String> = moved.iter().map(|(k, code)| said(units, k, named(&key, k).1, code)).collect();
                             let was = if pair.is_some() && moved.len() == 1 {
@@ -1256,6 +1386,10 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                     ui.end_row();
                 }
             });
+            }
+            if catalog.is_some() {
+                catalog::deleted(ui, rules, &layered.value);
+            }
             if let Some(k) = open {
                 d.table = Some((key.clone(), k.clone()));
                 d.card = Some((key.clone(), k));
@@ -1571,64 +1705,69 @@ impl BimApp {
         let mut apply = None;
         let mut open_floor = false;
         let low = list.as_array().is_some_and(|l| l.iter().any(|f| f["rule"] == "headroom"));
-        let r = Modal::new(UiId::unique("stair-code-findings"), t("Building Code Check")).width(460.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                    findings(ui, &m, category, &list);
-                    if proposals.is_empty() {
-                        return;
-                    }
-                    ui.add_space(6.0);
-                    let fits = proposals.iter().any(|p| p.findings.is_empty());
-                    let head = if fits {
-                        "Stairs that fit the rules, the nearest first:"
-                    } else {
-                        "No similar stair follows every rule. The closest ones:"
-                    };
-                    ui.label(RichText::new(t(head)).strong());
-                    for (i, p) in proposals.iter().enumerate() {
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            let label = tf("Apply {}", &[&(i + 1).to_string()]);
-                            if ui.button(label).on_hover_text(t("Change the stair to this one. You can undo it.")).clicked() {
-                                apply = Some(i + 1);
-                            }
-                            ui.vertical(|ui| {
-                                for c in &p.changes {
-                                    ui.add(egui::Label::new(c.replace('`', "")).wrap());
+        let r = Modal::new(UiId::unique("stair-code-findings"), t("Building Code Check")).icon(crate::icons::Icon::Code).width(460.0).show(
+            ctx,
+            |ui| {
+                popup::body(ui, |ui| {
+                    ScrollArea::vertical().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
+                        findings(ui, &m, category, &list);
+                        if proposals.is_empty() {
+                            return;
+                        }
+                        ui.add_space(6.0);
+                        let fits = proposals.iter().any(|p| p.findings.is_empty());
+                        let head = if fits {
+                            "Stairs that fit the rules, the nearest first:"
+                        } else {
+                            "No similar stair follows every rule. The closest ones:"
+                        };
+                        ui.label(RichText::new(t(head)).strong());
+                        for (i, p) in proposals.iter().enumerate() {
+                            ui.separator();
+                            ui.horizontal(|ui| {
+                                let label = tf("Apply {}", &[&(i + 1).to_string()]);
+                                if ui.button(label).on_hover_text(t("Change the stair to this one. You can undo it.")).clicked() {
+                                    apply = Some(i + 1);
                                 }
-                                if !p.findings.is_empty() {
-                                    let left: Vec<&str> = p.findings.iter().map(|f| rule_label(f.rule)).collect();
-                                    ui.add(
-                                        egui::Label::new(RichText::new(tf("Still breaks: {}", &[&left.join(", ")])).color(OUTSIDE).small())
+                                ui.vertical(|ui| {
+                                    for c in &p.changes {
+                                        ui.add(egui::Label::new(c.replace('`', "")).wrap());
+                                    }
+                                    if !p.findings.is_empty() {
+                                        let left: Vec<&str> = p.findings.iter().map(|f| rule_label(f.rule)).collect();
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(tf("Still breaks: {}", &[&left.join(", ")])).color(OUTSIDE).small(),
+                                            )
                                             .wrap(),
-                                    );
-                                }
+                                        );
+                                    }
+                                });
                             });
-                        });
-                    }
-                });
-            });
-            popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if low
-                        && ui
-                            .button(t("Cut Opening"))
-                            .on_hover_text(t("Cut an opening in the floor above the stair where the headroom is too low"))
-                            .clicked()
-                    {
-                        open_floor = true;
-                    }
-                    if ui.button(t("Building Codes…")).on_hover_text(t("Open the project's building codes")).clicked() {
-                        self.codes_dialog = Some(CodesDialog::new(&m));
-                        close = true;
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        close |= ui.button(t("Close")).clicked();
+                        }
                     });
                 });
-            });
-        });
+                popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if low
+                            && ui
+                                .button(t("Cut Opening"))
+                                .on_hover_text(t("Cut an opening in the floor above the stair where the headroom is too low"))
+                                .clicked()
+                        {
+                            open_floor = true;
+                        }
+                        if ui.button(t("Building Codes…")).on_hover_text(t("Open the project's building codes")).clicked() {
+                            self.codes_dialog = Some(CodesDialog::new(&m));
+                            close = true;
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            close |= ui.button(t("Close")).clicked();
+                        });
+                    });
+                });
+            },
+        );
         if let Some(n) = apply {
             self.run("stair_solve", json!({"id": id, "apply": n}));
         }
@@ -1716,7 +1855,7 @@ impl BimApp {
         let m = self.session.model.clone();
         let m = &m;
 
-        let r = Modal::new(UiId::unique("building-codes-dialog"), t("Building Codes")).width(1000.0).min_height(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("building-codes-dialog"), t("Building Codes")).icon(crate::icons::Icon::Code).width(1000.0).min_height(560.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.label(RichText::new(t(
                     "The building codes this project follows, one tab for each discipline. You can change any rule, for example to match a state or city rule. Elements that break a rule are still built, and they are marked.",
@@ -1751,7 +1890,7 @@ impl BimApp {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         a.apply = ui.button(t("Apply")).clicked();
                         a.cancel = ui.button(t("Cancel")).clicked();
-                        a.ok = ui.button(t("OK")).clicked();
+                        a.ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });

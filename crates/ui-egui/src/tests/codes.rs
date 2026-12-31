@@ -76,6 +76,21 @@ fn a_stair_outside_its_code_lists_the_rules_in_a_popup() {
 }
 
 #[test]
+fn a_stair_whose_flights_overlap_says_so_in_its_properties() {
+    let mut h = app(BOX);
+    let path = json!([{"to": [2240, 0]}, {"to": [2850, 0], "landing": true}, {"to": [2850, -1300], "landing": true},
+        {"to": [2240, -1300], "landing": true}, {"to": [-300, -1300]}]);
+    let made = h.state_mut().run("stair", json!({"start": [0, 0], "width": 1200, "height": 3000, "path": path})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert!(h.query_by_label_contains("Flights overlap").is_none());
+    h.state_mut().run("modify", json!({"id": id, "width": 1400}));
+    h.run();
+    assert!(h.query_by_label_contains("Flights overlap by").is_some(), "in place of Inside the rules");
+}
+
+#[test]
 fn a_code_changed_is_custom_and_is_saved_under_a_name_and_deleted() {
     let mut h = app(BOX);
     press(&mut h, "Manage");
@@ -193,6 +208,8 @@ fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
         shortcut(&mut h, "CK");
         assert_eq!(h.state().code_findings, Some(id), "CK: its code check (rev {rev})");
         h.state_mut().code_findings = None;
+        // The frame that closes it: a dialog on top keeps the keys from the window until it is gone.
+        h.run();
         shortcut(&mut h, "SY");
         assert_eq!(ids(&h, "stair").len(), 2, "SY: a stair for each storey (rev {rev})");
         shortcut(&mut h, "TS");
@@ -485,7 +502,7 @@ fn the_overview_picks_a_region_and_keeps_the_site_s_numbers() {
 /// The kinds of room are rows: a name, the room names that make one, the least area, width and height, and natural light.
 #[test]
 fn the_kinds_of_room_are_rows_with_their_area_height_and_natural_light() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     h.state_mut().run("building_code", json!({"set": "ibc"}));
     press(&mut h, "Manage");
     press(&mut h, "Building Codes");
@@ -620,21 +637,21 @@ fn a_table_is_edited_and_rows_are_pasted_from_a_spreadsheet() {
     press(&mut h, "Building Codes");
     h.state_mut().codes_dialog.as_mut().unwrap().tab = 5;
     h.run();
-    press(&mut h, "Cold Water");
+    press(&mut h, "Sanitary Drainage and Vents");
     {
         let d = h.state_mut().codes_dialog.as_mut().unwrap();
-        d.table = Some(("cold_water".into(), "pipes".into()));
-        d.pasted = "20\t1.5\n25\t1.7\n32\t2.1".into();
+        d.table = Some(("drainage".into(), "trap_to_vent".into()));
+        d.pasted = "40\t1000\n50\t1200\n75\t1800\n100\t2500".into();
     }
     h.run();
     // Below the rules, where the dialog scrolls: clicked as an assistive tool clicks it.
     h.get_by_label("Use Pasted Rows").click_accesskit();
     h.run();
     let d = h.state_mut().codes_dialog.as_mut().unwrap();
-    assert_eq!(d.tab_mut(Discipline::Plumbing).rules["cold_water"]["pipes"], json!([[20, 1.5], [25, 1.7], [32, 2.1]]));
+    assert_eq!(d.tab_mut(Discipline::Plumbing).rules["drainage"]["trap_to_vent"][3], json!([100, 2500]));
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    assert_eq!(m.rules::<bimcraft_core::water::WaterRules>().pipes.len(), 3, "three pipes, as pasted");
+    assert_eq!(m.rules::<bimcraft_core::drainage::DrainageRules>().trap_to_vent[3], [100.0, 2500.0], "as pasted");
 }
 
 #[test]
@@ -717,7 +734,7 @@ fn building_codes_screenshots() {
 
 #[test]
 fn a_section_shows_its_words_as_text_and_its_tables_as_tables() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     h.state_mut().run("building_code", json!({"discipline": "electrical", "set": "nbr-5410", "amendments": ["copel"]})).unwrap();
     press(&mut h, "Manage");
     press(&mut h, "Building Codes");

@@ -27,6 +27,45 @@ fn tag() -> Value {
 }
 
 #[test]
+fn the_object_styles_picker_only_restricts_patterns_used_by_subcategories() {
+    let long = "x".repeat(crate::subcategory::MAX_NAME + 1);
+    let mut s = Session::new();
+    let mut lamp = json!({
+        "name": "Lamp", "category": "lighting", "types": {"A": {}},
+        "line_patterns": {long.clone(): [{"dash": 2}, {"space": 1}]},
+        "subcategories": [{"name": "Lens"}]
+    });
+    run(&mut s, "family", lamp.clone());
+    lamp["subcategories"][0]["pattern"] = json!(long);
+    assert!(s.execute("family", &lamp).unwrap_err().contains("one line"));
+    let mut paper = tag();
+    paper["subcategories"] = json!([{"name": "Lens"}]);
+    assert!(s.execute("family", &paper).unwrap_err().contains("does not support custom subcategories"));
+}
+
+#[test]
+fn a_line_style_and_a_subcategory_use_the_same_family_pattern_table() {
+    let mut s = Session::new();
+    let stroke = json!([{"dash": 2}, {"space": 1}]);
+    let lamp = json!({
+        "name": "Lamp", "category": "lighting", "types": {"A": {}},
+        "line_styles": {"Red Dash": {"pen": 3, "pattern": "Tick"}},
+        "subcategories": [{"name": "Lens", "pattern": "Lens Dash"}],
+        "symbols": [{"line": [[0, 0], [10, 0]], "style": "Red Dash", "subcategory": "Lens"}],
+        "line_patterns": {"Tick": stroke, "Lens Dash": stroke, "Spare": stroke}
+    });
+    run(&mut s, "family", lamp);
+    let back = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap().0;
+    assert_eq!(back.line_styles["Red Dash"].pattern.as_deref(), Some("Tick"));
+    assert_eq!(back.object_style("lighting:lens").pattern.as_deref(), Some("Lens Dash"));
+    for name in ["Tick", "Lens Dash"] {
+        assert_eq!(back.line_patterns[name], back.families["Lamp"].line_patterns[name]);
+    }
+    assert!(back.families["Lamp"].line_patterns.contains_key("Spare"));
+    assert!(!back.line_patterns.contains_key("Spare"));
+}
+
+#[test]
 fn a_family_carries_its_own_styles_and_loading_it_brings_the_ones_it_uses_into_the_project() {
     let mut s = Session::new();
     let r = run(&mut s, "family", tag());
@@ -101,4 +140,22 @@ fn a_family_keeps_a_copy_of_the_projects_styles_it_uses_and_its_own_are_drawn_ov
     let mut m = (*s.model).clone();
     crate::family::styles::lay_over(&mut m, &f);
     assert_eq!(m.line_styles["Blue"].color, [9, 9, 9]);
+}
+
+#[test]
+fn a_family_keeps_a_copy_of_the_projects_patterns_its_own_styles_name_even_unused() {
+    let mut s = Session::new();
+    run(&mut s, "line_pattern", json!({"name": "Long", "segments": [{"dash": 6}, {"space": 2}]}));
+    run(&mut s, "fill_pattern", json!({"name": "Grid", "target": "drafting", "lines": [{"angle": 0, "spacing": 3}]}));
+    // It carries a style and a region type that nothing of it draws in, on the project's patterns.
+    let mut f: crate::family::Family = serde_json::from_value(json!({
+        "category": "annotation", "types": {"A": {}},
+        "line_styles": {"Spare": {"pen": 1, "pattern": "Long"}},
+        "region_types": {"Squares": {"foreground": "Grid"}},
+    }))
+    .unwrap();
+    assert!(crate::family::styles::keep_used(&mut f, &s.model));
+    assert!(f.line_patterns.contains_key("Long"), "the pattern its own style names");
+    assert!(f.fill_patterns.contains_key("Grid"), "the pattern its own region type names");
+    f.check_styles().unwrap();
 }

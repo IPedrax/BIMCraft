@@ -125,7 +125,7 @@ pub(crate) fn material<'a>(m: &'a Model, r: &Roof) -> Option<&'a str> {
 /// The piece of framed roof `r`'s slab over plan point `p` whose underside slopes as `g`: that underside, and how far the
 /// roof's top lies over it, plumb. What a piece of its solid cut at its structure layer lies on, so its layers can be found.
 pub(crate) fn under_at(m: &Model, r: &Roof, p: P2, g: P2) -> Option<(Plane, f64)> {
-    m.roof_prisms(r)
+    m.roof_layer_prisms(r)
         .into_iter()
         .filter(|(ring, bottom, _)| (bottom.g - g).length() < 1e-9 && geom::contains(ring, p))
         .map(|(_, bottom, top)| (bottom, top.at(p) - bottom.at(p)))
@@ -401,8 +401,7 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     shafts.sort();
     shafts.dedup();
     let holes: Vec<Vec<P2>> = r
-        .openings
-        .iter()
+        .holes()
         .cloned()
         .chain(shafts.iter().filter_map(|sid| match m.elements.get(*sid) {
             Some(Element::Shaft(sh)) => Some(sh.boundary.clone()),
@@ -568,7 +567,7 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
         let outline = f.loops.first().cloned().unwrap_or_default();
         let shafts = m.less_shafts(&f.plane.lift(&outline), rise).1;
         let courtyards = f.loops.iter().skip(1).enumerate().map(|(i, c)| (format!("courtyard {i}"), format!("courtyard/{i}"), c.clone()));
-        let openings = r.openings.iter().enumerate().map(|(i, o)| (format!("opening {i}"), format!("opening/{i}"), o.clone())).chain(
+        let openings = r.holes().enumerate().map(|(i, o)| (format!("opening {i}"), format!("opening/{i}"), o.clone())).chain(
             shafts.iter().filter_map(|sid| match m.elements.get(*sid) {
                 Some(Element::Shaft(sh)) => Some((format!("shaft {sid}"), format!("opening/{}", m.guid(*sid)), sh.boundary.clone())),
                 _ => None,

@@ -1,4 +1,4 @@
-//! Structure > Reinforce (RF) as a discipline dialog: arms the selected beam, column, footing or floor by the `reinforce` command. The engineer types how
+//! Structure > Reinforce (RF) as a discipline dialog: arms the selected beam, column, footing, strip footing or floor by the `reinforce` command. The engineer types how
 //! many bars, how thick and how far apart; the dialog builds the command's parameters from the fields that are filled and the command
 //! checks them, so a refusal is the command's words, said inside the dialog. Presets save and load the fields for a kind of host. The groups
 //! of fields for each kind are the removed egui dialog's, kept here as data.
@@ -135,6 +135,18 @@ const FOOTING: &[Group] = &[
     },
     Group { name: "Ends turned up", fields: &[field("mesh.hook", "Hook", Read::Length)] },
 ];
+const STRIP_FOOTING: &[Group] = &[
+    Group {
+        name: "Bars across",
+        fields: &[field("transverse.diameter", "Diameter", Read::Diameter), field("transverse.spacing", "Spacing", Read::Length)],
+    },
+    Group {
+        name: "Bars along",
+        fields: &[field("longitudinal.diameter", "Diameter", Read::Diameter), field("longitudinal.spacing", "Spacing", Read::Length)],
+    },
+    Group { name: "Ends turned up", fields: &[field("hook", "Hook", Read::Length)] },
+    Group { name: "Corners", fields: &[field("corner_arm.diameters", "Arm (diameters)", Read::Number)] },
+];
 const FLOOR: &[Group] = &[
     Group { name: "Bottom ends turned up", fields: &[field("bottom.hook", "Hook", Read::Length)] },
     Group { name: "Top ends turned down", fields: &[field("top.hook", "Hook", Read::Length)] },
@@ -164,7 +176,8 @@ const EN1992: &str = "EN 1992-1-1";
 const COVER: [(&str, &str); 4] = [("cover", "Cover"), ("cover_top", "Top"), ("cover_bottom", "Bottom"), ("cover_sides", "Sides")];
 
 /// The fields that are not a group's: the steel, the check, the room between bars and the name a preset is saved under.
-const OTHER: [&str; 9] = ["grade", "grade_stirrup", "clearance", "check", "exposure", "aggressiveness", "fck", "fyk", "save_as"];
+const OTHER: [&str; 10] =
+    ["grade", "grade_stirrup", "clearance", "check", "exposure", "aggressiveness", "fck", "fyk", "aggregate", "save_as"];
 
 /// What a host is armed as: the form it has.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -173,6 +186,7 @@ enum Form {
     Column,
     RoundColumn,
     Footing,
+    StripFooting,
     Floor,
 }
 
@@ -183,6 +197,7 @@ impl Form {
             Element::Column(_) | Element::StructuralColumn(_) if m.column_type(e).is_some_and(|t| t.round) => Some(Form::RoundColumn),
             Element::Column(_) | Element::StructuralColumn(_) => Some(Form::Column),
             Element::Footing(_) => Some(Form::Footing),
+            Element::StripFooting(_) => Some(Form::StripFooting),
             Element::Floor(_) => Some(Form::Floor),
             _ => None,
         }
@@ -194,6 +209,7 @@ impl Form {
             Form::Beam => "beam",
             Form::Column | Form::RoundColumn => "column",
             Form::Footing => "footing",
+            Form::StripFooting => "strip_footing",
             Form::Floor => "floor",
         }
     }
@@ -204,6 +220,7 @@ impl Form {
             Form::Column => COLUMN,
             Form::RoundColumn => ROUND_COLUMN,
             Form::Footing => FOOTING,
+            Form::StripFooting => STRIP_FOOTING,
             Form::Floor => FLOOR,
         }
     }
@@ -236,6 +253,8 @@ pub struct Reinforce {
     preset: String,
     made: Vec<Id>,
     notes: Vec<String>,
+    /// What the check couldn't check, and why: said after the bars, and under the notes when they keep the dialog open.
+    not_checked: Vec<String>,
     error: Option<String>,
 }
 
@@ -245,10 +264,12 @@ impl Reinforce {
         let picked: Vec<(Id, &'static str, Form)> =
             selection.iter().filter_map(|id| m.elements.get(*id).and_then(|e| Form::of(m, e).map(|f| (*id, e.category(), f)))).collect();
         let Some(&(_, category, form)) = picked.first().filter(|_| picked.len() == selection.len()) else {
-            return Err(t("Select a beam, a column, a footing or a floor to reinforce first.").to_string());
+            return Err(t("Select a beam, a column, a footing, a strip footing or a floor to reinforce first.").to_string());
         };
         if picked.iter().any(|(_, _, f)| *f != form) {
-            return Err(t("Select elements of one kind: all beams, all columns, all footings or all floors.").to_string());
+            return Err(
+                t("Select elements of one kind: all beams, all columns, all footings, all strip footings or all floors.").to_string()
+            );
         }
         let guids: std::collections::BTreeSet<_> = picked.iter().map(|(id, _, _)| m.guid(*id)).collect();
         let made = m
@@ -271,6 +292,7 @@ impl Reinforce {
             preset: String::new(),
             made,
             notes: Vec::new(),
+            not_checked: Vec::new(),
             error: None,
         };
         d.refresh(m);
@@ -363,7 +385,7 @@ impl Reinforce {
                 self.put(key, g.to_string());
             }
         }
-        for key in ["aggressiveness", "fck", "fyk"] {
+        for key in ["aggressiveness", "fck", "fyk", "aggregate"] {
             if let Some(v) = p.get(key).and_then(Value::as_f64) {
                 self.put(key, format!("{v}"));
             }
@@ -422,6 +444,7 @@ impl Reinforce {
             ("aggressiveness", Read::Count, "Check: Aggressiveness class", !en),
             ("fck", Read::Number, "Check: fck", true),
             ("fyk", Read::Number, "Check: fyk", en),
+            ("aggregate", Read::Number, "Check: dg", true),
         ] {
             if own && let Some(v) = self.read(key, read, t(label))? {
                 p[key] = v;
@@ -442,9 +465,21 @@ impl Reinforce {
         match host.execute("reinforce", &params) {
             Ok(reply) => {
                 let (count, kg) = (reply["count"].as_u64().unwrap_or(0), reply["weight_kg"].as_f64().unwrap_or(0.0));
-                host.say(tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()]));
+                let list = |key: &str| -> Vec<String> {
+                    reply[key].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
+                };
+                self.not_checked = list("not_checked");
+                // What wasn't checked is said with the bars, which stays when the dialog closes.
+                host.say(if self.not_checked.is_empty() {
+                    tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()])
+                } else {
+                    tf(
+                        "Reinforced: {} bars, {} kg of steel; not checked: {}.",
+                        &[&count.to_string(), &kg.to_string(), &self.not_checked.join(", ")],
+                    )
+                });
                 self.error = None;
-                self.notes = reply["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
+                self.notes = list("notes");
                 if self.notes.is_empty() {
                     return Outcome::Close;
                 }
@@ -576,6 +611,7 @@ impl Discipline for Reinforce {
         if en {
             check.extend([label("fyk (MPa)"), at("fyk", t("Check: fyk").to_string(), "", 56.0)]);
         }
+        check.extend([label("dg (mm)"), at("aggregate", t("Check: dg").to_string(), "", 56.0)]);
         out.push(Section::new("", vec![check]));
         out
     }
@@ -662,7 +698,11 @@ impl Discipline for Reinforce {
     }
 
     fn notes(&self) -> Vec<String> {
-        self.notes.clone()
+        let mut out = self.notes.clone();
+        if !out.is_empty() && !self.not_checked.is_empty() {
+            out.push(tf("Not checked: {}.", &[&self.not_checked.join(", ")]));
+        }
+        out
     }
 
     fn error(&self) -> Option<&str> {

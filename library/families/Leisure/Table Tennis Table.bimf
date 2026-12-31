@@ -1,0 +1,164 @@
+{
+ "category": "specialty",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet a = p.Length / 2;\nlet b = w / 2;\nfor s in [-1, 1] {\n    o.push(bx(min(s * 4, s * a), -b, h - 25, max(s * 4, s * a), b, h).material(p.Top_Material));\n    for y in [-1, 1] { o.push(rod([[s * (a - 350), y * (b - 200), 40], [s * (a - 350), y * (b - 200), h - 25]], 18).material(p.Frame_Material)); o.push(rod([[s * 250, y * (b - 200), 40], [s * 250, y * (b - 200), h - 25]], 18).material(p.Frame_Material)); o.push(rod([[s * 250, y * (b - 200), 60], [s * (a - 350), y * (b - 200), 60]], 16).material(p.Frame_Material)); }\n    for y in [-1, 1] { o.push(bx(min(s * 4, s * a), min(y * b, y * (b - 20)), h, max(s * 4, s * a), max(y * b, y * (b - 20)), h + 1).material(p.Lines_Material)); }\n    o.push(bx(min(s * a, s * (a - 20)), -b + 20, h, max(s * a, s * (a - 20)), b - 20, h + 1).material(p.Lines_Material));\n}\no.push(bx(-a + 20, -2, h, a - 20, 2, h + 1).material(p.Lines_Material));\no.push(bx(-2, -b - 150, h + 1, 2, b + 150, h + 145).material(\"Frosted Glass\"));\nfor y in [-1, 1] { o.push(cyl(0, y * (b + 150), 8, h - 20, h + 155).material(p.Frame_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "efd425e3-dfc8-4e0f-af97-68f40dce6819",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998527,
+   "to": 0.0
+  }
+ ],
+ "name": "Table Tennis Table",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 2740
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1525
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 760
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Top Material",
+   "value": "Ink Blue Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Lines Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Blue": {},
+  "Green": {
+   "Top Material": "Meadow Green"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Frosted Glass": {
+   "color": [
+    222,
+    232,
+    236
+   ],
+   "transparency": 35
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Meadow Green": {
+   "color": [
+    74,
+    128,
+    88
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

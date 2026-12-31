@@ -12,7 +12,7 @@ use crate::spots::{Arrowhead, SpotCoordinateType, Symbol, TextLocation};
 pub const END: f64 = 8.0;
 
 /// How many model mm a mm on paper is in drawing `d`.
-fn paper_mm(d: &Drawing) -> f64 {
+pub(super) fn paper_mm(d: &Drawing) -> f64 {
     f64::from(d.k) / d.view.scale * sheet::DENSITY
 }
 
@@ -74,7 +74,7 @@ pub(super) fn spot_coordinate(d: &mut Drawing, m: &Model, sp: &Spot) {
     let end = end_in(d, sp);
     d.line(&[p, end], t.leader_pen, ink, false);
     if p.dist(end) > 1e-9 {
-        arrowhead(d, &t, p, (p - end).unit(), t.arrowhead_size * mm, ink);
+        arrowhead(d, (t.leader_arrowhead, t.arrowhead_pen), p, (p - end).unit(), t.arrowhead_size * mm, ink);
     }
     // The shoulder runs on the side the leader leaves the point to, as long as the text and its offsets.
     let side = if (end - p).dot(along) < 0.0 { -1.0 } else { 1.0 };
@@ -96,22 +96,22 @@ fn circle(c: P2, r: f64) -> Vec<P2> {
     (0..32).map(|i| c + P2((f64::from(i) * PI / 16.0).cos(), (f64::from(i) * PI / 16.0).sin()) * r).collect()
 }
 
-/// An arrowhead `size` long on point `p`, the leader coming to it along `dir`: a triangle 15° either side of it, filled or
-/// outlined, or a dot `size` / 2 across, filled or outlined.
-fn arrowhead(d: &mut Drawing, t: &SpotCoordinateType, p: P2, dir: P2, size: f64, ink: Rgb) {
-    let (back, wide) = (p - dir * size, dir.perp() * (size * 0.268));
-    match t.leader_arrowhead {
+/// An arrowhead `size` long on point `p`, the leader coming to it along `dir`: a triangle 15° either side of it (a wide
+/// one 22°), filled or outlined in the pen given, or a dot `size` / 2 across, filled or outlined.
+pub(super) fn arrowhead(d: &mut Drawing, (kind, pen): (Arrowhead, Pen), p: P2, dir: P2, size: f64, ink: Rgb) {
+    let (back, wide) = (p - dir * size, dir.perp() * (size * kind.half_width()));
+    match kind {
         Arrowhead::None => {}
-        Arrowhead::Filled => d.fill(&[vec![p, back + wide, back - wide]], ink),
+        Arrowhead::Filled | Arrowhead::FilledWide => d.fill(&[vec![p, back + wide, back - wide]], ink),
         Arrowhead::Empty => {
             // The paper inside, so the leader doesn't show through it.
             d.fill(&[vec![p, back + wide, back - wide]], PAPER);
-            d.line(&[p, back + wide, back - wide], t.arrowhead_pen, ink, true);
+            d.line(&[p, back + wide, back - wide], pen, ink, true);
         }
         Arrowhead::Dot => d.fill(&[circle(p, size / 4.0)], ink),
         Arrowhead::EmptyDot => {
             d.fill(&[circle(p, size / 4.0)], PAPER);
-            d.line(&circle(p, size / 4.0), t.arrowhead_pen, ink, true);
+            d.line(&circle(p, size / 4.0), pen, ink, true);
         }
     }
 }

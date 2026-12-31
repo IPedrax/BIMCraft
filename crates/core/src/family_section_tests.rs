@@ -201,7 +201,7 @@ fn a_form_with_no_exact_solid_is_cut_from_its_mesh_as_before() {
 
 /// The cut lines component `id` draws in its family's plan of level `level` through `view`, mm.
 fn plan_cut_lines(s: &Session, level: Id, id: Id, view: render::View) -> Vec<Vec<P2>> {
-    let d = render::family_plan(&s.model, level, view, None);
+    let d = render::family_plan(&s.model, level, view, None).0;
     (0..d.prims.len())
         .filter(|i| d.owners[*i] == Some(id) && d.parts[*i] == render::Part::Cut)
         .filter_map(|i| match &d.prims[i] {
@@ -412,7 +412,7 @@ fn time_exact_cuts_against_mesh_cuts() {
             }),
             ("family plan", |s, _, level| {
                 let view = render::View { scale: 0.05, cx: 15000.0, cy: 7000.0, width: 1600, height: 1000, angle: 0.0 };
-                render::family_plan(&s.model, level, view, None).prims.len()
+                render::family_plan(&s.model, level, view, None).0.prims.len()
             }),
         ];
         for (what, draw) in draws {
@@ -459,16 +459,13 @@ fn time_exact_cuts_against_mesh_cuts() {
                         continue;
                     }
                     let ours = if exact { components.exact_cuts(c, &plane) } else { None };
-                    let pieces = if ours.as_ref().is_some_and(|x| x.iter().all(|(_, cut)| cut.is_some())) {
-                        Vec::new()
-                    } else {
-                        components.pieces(c)
-                    };
+                    let pieces =
+                        if ours.as_ref().is_some_and(|x| x.iter().all(|p| p.cut.is_some())) { Vec::new() } else { components.pieces(c) };
                     let count = ours.as_ref().map_or(pieces.len(), Vec::len);
                     for i in 0..count {
-                        rings += match ours.as_ref().and_then(|x| x[i].1.as_ref()) {
+                        rings += match ours.as_ref().and_then(|x| x[i].cut.as_ref()) {
                             Some(cut) => cut.regions(0.1).len(),
-                            None if level => crate::view3d::level_outlines(&pieces[i].tris, 1200.0).len(),
+                            None if level => crate::view3d::level_outlines(&pieces[i].tris, 1200.0).map_or(0, |r| r.len()),
                             None => crate::view3d::slice(&pieces[i].tris, p, u, 40_000.0).map_or(0, |r| r.len()),
                         };
                     }

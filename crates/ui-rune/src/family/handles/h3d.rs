@@ -59,6 +59,7 @@ fn middle(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64, String>)
         .map(|l| match &l.curve {
             FormCurve::Line { start, .. } => Some(P2(num(&start[0]).ok()?, num(&start[1]).ok()?)),
             FormCurve::Circle { centre, .. } => Some(P2(num(&centre[0]).ok()?, num(&centre[1]).ok()?)),
+            _ => l.curve(&mut |e| num(e)).ok().map(|c| c.start()),
         })
         .collect::<Option<_>>()?;
     (!pts.is_empty()).then(|| bimcraft_core::geom::centroid(&pts))
@@ -89,9 +90,9 @@ pub fn handles_3d(drawn: &Family, ty: &str, values: &BTreeMap<String, Val>, i: u
     let depth = if kind == FormKind::Extrusion { (from + to) / 2.0 } else { from };
     for h in hs::edge_handles(&flexed.sketch, &mut num) {
         let way: [f64; 3] = std::array::from_fn(|k| frame.x[k] * h.out.0 + frame.y[k] * h.out.1);
-        let Some((blocked, param)) = drive_of(Target::Edge(h.line, h.out)) else { continue };
+        let Some((blocked, param)) = drive_of(Target::Edge(h.side(), h.out)) else { continue };
         let at = frame.point(h.at, depth);
-        let edge = ShapeHandle { at: h.at, way, line: h.line, out: h.out, blocked: blocked.clone(), param: param.clone() };
+        let edge = ShapeHandle { at: h.at, way, side: h.side(), out: h.out, blocked: blocked.clone(), param: param.clone() };
         out.push(Handle3d { at, way, grab: Grab::Edge(edge), blocked, param });
     }
     // The End and the Start, at the middle of the profile there (a Blend's top at its End).

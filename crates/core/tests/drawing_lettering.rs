@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn a_sheet_and_its_pdf_letter_ukrainian_names_without_a_question_mark() {
         let mut session = room("Кухня-вітальня");
-        session.execute("sheet", &json!({"number": "S-02", "name": "Кухня-вітальня", "size": "A3"})).unwrap();
+        session.execute("sheet", &json!({"number": "S-02", "name": "Кухня-вітальня"})).unwrap();
         session.execute("place", &json!({"sheet": "S-02", "view": "Level 1", "scale": 100, "at": [210, 165]})).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let png = dir.path().join("ukrainian-sheet.png");

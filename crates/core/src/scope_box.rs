@@ -293,13 +293,17 @@ pub fn follow(m: &Model, e: &Element) -> Option<Element> {
                 l.extent = Some(extent);
             }
             if let Some(b) = boxed(l.view_scope_box) {
-                l.crop = Some(b.bounds_turned(-b.turn()));
+                let crop = Some(b.bounds_turned(-b.turn()));
+                crate::annotation_crop::start(&mut l.annotation_crop, l.crop, crop, m.units);
+                l.crop = crop;
             }
         }
         // A plan on a turned box turns with it ([`crop_turn`]): its crop is the box upright, in the turned plan's terms.
         Element::PlanView(v) => {
             let b = boxed(v.scope_box)?;
-            v.crop = Some(b.bounds_turned(-b.turn()));
+            let crop = Some(b.bounds_turned(-b.turn()));
+            crate::annotation_crop::start(&mut v.annotation_crop, v.crop, crop, m.units);
+            v.crop = crop;
         }
         Element::Section(v) | Element::Elevation(v) => {
             let (start, end, crop) = boxed(v.scope_box)?.section_frame(v)?;

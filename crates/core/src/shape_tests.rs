@@ -896,7 +896,7 @@ fn a_spot_slope_reads_how_steeply_a_shaped_top_falls_and_which_way() {
     let r = run(&mut s, "spot_slope", json!({"at": [22000, 2000], "host": level}));
     assert_eq!((r["slope"].clone(), r["toward"].clone()), (json!(0.0), json!(null)), "{r}");
     let e = fails(&mut s, "spot_slope", json!({"at": [50000, 50000]}));
-    assert!(e.contains("floor or a roof"), "{e}");
+    assert!(e.contains("a floor, a roof or a ceiling"), "{e}");
     let section = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["id"].as_u64().unwrap();
     let e = fails(&mut s, "spot_slope", json!({"at": [1000, 0], "view": section}));
     assert!(e.contains("plan"), "{e}");
