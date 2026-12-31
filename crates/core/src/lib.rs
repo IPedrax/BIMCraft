@@ -83,6 +83,9 @@ mod component_paint_plan_tests;
 #[cfg(test)]
 mod component_paint_tests;
 pub mod conduit;
+pub mod connection;
+#[cfg(test)]
+mod connection_tests;
 mod constraints;
 pub mod coordinates;
 #[cfg(test)]

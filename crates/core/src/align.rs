@@ -75,6 +75,8 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
         // Its place along its gutter.
         Element::Downspout(d) => axes(d.at, 0.0, 100.0),
+        // It goes where its members do.
+        Element::Connection(_) => Vec::new(),
         Element::Component(c) => {
             let mut out: Vec<Line> = m.component_pieces(c).into_iter().filter(|p| !p.round).flat_map(|p| path(&p.outline, true)).collect();
             out.extend(axes(c.at, c.angle, 100.0));

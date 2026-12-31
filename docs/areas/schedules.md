@@ -44,7 +44,7 @@ Every placed element has a Level and an Elevation from Level (`schedule::FROM_LE
 is on, else the highest building story at or below it, worked out and never stored ([levels](levels-walls-roofs.md)); the
 elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
 wall's, a column's or a stair's base, a floor's top, a ceiling's or a soffit's underside, a
-downspout's foot, a run's centre line at its lower end. A fascia and a gutter stand as their roof does, and a part as its host.
+downspout's foot, a run's centre line at its lower end, a steel connection's lowest point. A fascia and a gutter stand as their roof does, and a part as its host.
 
 Windows joined into one (`window_units.rs`) are worked out, never stored: `Model::window_units(wall)` reads one wall's openings, kept
 until the elements, types or families change. Two are of one unit when a gap of up to 25 mm parts them side by side with their heads or

@@ -90,6 +90,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Stand(_)
         | Tool::Fixture(_)
         | Tool::DormerCut
+        | Tool::Connection(_)
         | Tool::SpecifyPoint
         | Tool::ModifySubElements
         | Tool::AddPoint

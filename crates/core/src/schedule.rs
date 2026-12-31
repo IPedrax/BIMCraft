@@ -1455,6 +1455,23 @@ const OWN: &[(&str, usize, &[Own])] = &[
             DESIGN_OPTION,
         ],
     ),
+    (
+        crate::connection::CATEGORY,
+        6,
+        &[
+            ID,
+            TYPE,
+            (msg!("Kind"), Kind::Text, From::Key("kind")),
+            (msg!("Member"), Kind::Number, From::Key("member")),
+            (msg!("Support"), Kind::Number, From::Key("support")),
+            (msg!("Bolts"), Kind::Number, From::Key("bolts")),
+            WEIGHT,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
@@ -2399,7 +2416,7 @@ fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 49] = [
+const OVER_LEVEL: [&str; 50] = [
     "propertyline",
     "room",
     "door",
@@ -2423,6 +2440,7 @@ const OVER_LEVEL: [&str; 49] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "connection",
     "stripfooting",
     "pipe",
     "conduit",
@@ -2452,7 +2470,7 @@ const OVER_LEVEL: [&str; 49] = [
 ];
 
 /// The categories that are on a level by their host or their height, and had no field for it.
-const LEVEL_WORKED_OUT: [&str; 4] = ["curtainpanel", "mullion", "toposurface", "circuit"];
+const LEVEL_WORKED_OUT: [&str; 5] = ["curtainpanel", "mullion", "toposurface", "circuit", "connection"];
 
 /// Whether `name` is how high an element of `cat` is over its level, and not a project parameter of the name.
 fn over_level(m: &Model, cat: &str, name: &str) -> bool {

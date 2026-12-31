@@ -221,6 +221,10 @@ pub fn value<'a>(m: &'a Model, e: &'a Element, key: &str) -> Option<&'a str> {
     own.or_else(|| match e {
         Element::Door(o) | Element::Window(o) => m.wall(o.host)?.params.get(key)?.as_str(),
         Element::Part(p) => m.part_inherited_value(p, key),
+        // A connection comes down with either of what it joins.
+        Element::Connection(c) => {
+            [Some(c.member), c.support].into_iter().flatten().find_map(|g| m.elements.get(g)?.params()?.get(key)?.as_str())
+        }
         _ => None,
     })
 }

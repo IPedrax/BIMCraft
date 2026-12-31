@@ -3,7 +3,7 @@
 //! Physical constants and the safety caps stay in Rust.
 
 /// The modules that read a code's rules: none may hold a numeric constant or table of its own, but those `ALLOWED` names.
-const READERS: [&str; 22] = [
+const READERS: [&str; 23] = [
     "codes.rs",
     "codes/guards.rs",
     "codes/handrails.rs",
@@ -26,10 +26,11 @@ const READERS: [&str; 22] = [
     "conduit.rs",
     "dps.rs",
     "demand.rs",
+    "connection.rs",
 ];
 
 /// What a reader may keep: caps on what it takes, tolerances, and physics.
-const ALLOWED: [&str; 16] = [
+const ALLOWED: [&str; 20] = [
     "MAX_OWN",
     "MAX_NAME",
     // How many names of rooms a row may hold in each list.
@@ -51,6 +52,11 @@ const ALLOWED: [&str; 16] = [
     // Site and Climate's ranges, a guard on what a project types, not a code's numbers.
     "SITE_NUMBERS",
     "SITE_TEXTS",
+    // Caps on a steel connection, and how near a beam's line is to come to its support to meet it.
+    "NEAR",
+    "MAX_GAP",
+    "MAX_SIZE",
+    "MAX_BOLTS",
 ];
 
 /// A `const` or `static` of `text` whose value holds a number: its name, where it isn't allowed.

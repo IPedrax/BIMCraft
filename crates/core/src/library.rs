@@ -1006,6 +1006,7 @@ impl Model {
                 "gutter" => self.types.gutter.remove(name).is_some(),
                 "downspout" => self.types.downspout.remove(name).is_some(),
                 "creeper" => self.types.creeper.remove(name).is_some(),
+                "connection" => self.types.connection.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "truss" => self.types.truss.remove(name).is_some(),
@@ -1068,6 +1069,7 @@ impl Model {
                 "gutter" => mv(&mut self.types.gutter, from, to),
                 "downspout" => mv(&mut self.types.downspout, from, to),
                 "creeper" => mv(&mut self.types.creeper, from, to),
+                "connection" => mv(&mut self.types.connection, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "truss" => mv(&mut self.types.truss, from, to),
@@ -1198,6 +1200,7 @@ impl Model {
         add(Kind::Type("gutter".into()), &mut t.gutter.keys());
         add(Kind::Type("downspout".into()), &mut t.downspout.keys());
         add(Kind::Type("creeper".into()), &mut t.creeper.keys());
+        add(Kind::Type("connection".into()), &mut t.connection.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("truss".into()), &mut t.truss.keys());
@@ -2156,6 +2159,7 @@ impl crate::model::Element {
             Element::Soffit(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Downspout(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Truss(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Connection(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
                 for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {

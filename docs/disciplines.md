@@ -101,6 +101,7 @@ IFC4 (ISO 16739-1:2018). Class names are checked against the IFC4 and IFC4X3_ADD
 |---|---|---|
 | `beam` | `IfcBeam` `.BEAM.`; braces `IfcMember` `.BRACE.` | beam (braces are a sloped beam of a brace type: not yet) |
 | `structuralcolumn` | `IfcColumn` `.COLUMN.`, with `Pset_ColumnCommon.LoadBearing` | yes |
+| `connection` | `IfcElementAssembly` `.ACCESSORY_ASSEMBLY.` of `IfcPlate`, `IfcMember` (angles) and `IfcMechanicalFastener` | yes |
 | `footing` | `IfcFooting` `.PAD_FOOTING.` | yes |
 | `stripfooting` | `IfcFooting` `.STRIP_FOOTING.` (a grade beam, baldrame, is `.FOOTING_BEAM.`) | yes |
 | structural `floor` | `IfcSlab` `.FLOOR.` (`.BASESLAB.` for a foundation slab) with `Pset_SlabCommon.LoadBearing` | yes |

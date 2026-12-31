@@ -8457,6 +8457,27 @@ fn plan_raw_with_shapes(
             }
             continue;
         }
+        // A connection: what the cut plane crosses of it in the cut pen; under the cut, each part as it is seen from above.
+        if let Element::Connection(c) = e {
+            let Ok(shape) = crate::connection::shape(m, c) else { continue };
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            for solid in shape.parts.iter().flat_map(|p| &p.solids) {
+                let heights = solid.iter().flatten().map(|p| p[2]);
+                let (lo, hi) = heights.fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+                if hi <= range.depth - TOL || lo > range.cut {
+                    continue;
+                }
+                if hi > range.cut {
+                    for ring in crate::family::views::plan_cut_outlines(solid, range.cut) {
+                        d.line(&ring, Pen::CUT, INK, true);
+                    }
+                } else {
+                    d.line(&crate::connection::seen_from_above(solid), BY_CATEGORY, INK, true);
+                }
+            }
+            continue;
+        }
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         // Its sweeps ([`walls::sweeps`]): one the cut plane crosses, its cut outline in the cut pen; one under it, down to the

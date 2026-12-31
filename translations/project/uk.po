@@ -2991,6 +2991,34 @@ msgstr "Підсходинок: {count} по {each} = {total}"
 msgid "{count} treads at {each} = {total}"
 msgstr "Проступів: {count} по {each} = {total}"
 
+#: crates/core/src/schedule.rs:1391
+msgid "Bolts"
+msgstr "Болти"
+
+#: crates/core/src/commands.rs:5377
+msgid "Connection"
+msgstr "З’єднання"
+
+#: crates/core/src/import.rs:4779
+msgid "End"
+msgstr "Кінець"
+
+#: crates/core/src/schedule.rs:1388
+msgid "Kind"
+msgstr "Вид"
+
+#: crates/core/src/schedule.rs:1389
+msgid "Member"
+msgstr "Елемент"
+
+#: crates/core/src/connection/command.rs:139
+msgid "Steel"
+msgstr "Сталь"
+
+#: crates/core/src/schedule.rs:1390
+msgid "Support"
+msgstr ""
+
 #~ msgid "Project number"
 #~ msgstr ""
 #~ msgid "Plain Title Block"

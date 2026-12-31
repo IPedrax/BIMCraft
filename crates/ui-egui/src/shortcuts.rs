@@ -865,6 +865,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "column"
         | "structural_column"
         | "beam"
+        | "connection"
         | "footing"
         | "rebar"
         | "reinforce"
@@ -992,6 +993,7 @@ pub const ACTIONS: &[&str] = &[
     "Column",
     "Structural Column",
     "Beam",
+    "Connection",
     "Isolated Footing",
     "Wall Footing",
     "Frame",
@@ -3304,6 +3306,7 @@ impl BimApp {
             "Voice Outlet" => self.set_tool(Tool::Fixture("voiceoutlet")),
             "Rack" => self.set_tool(Tool::Fixture("rack")),
             "Patch Panel" => self.set_tool(Tool::Fixture("patchpanel")),
+            "Connection" => self.set_tool(Tool::Connection(None)),
             "Isolated Footing" => self.set_tool(Tool::Stand("footing")),
             "Wall Footing" => self.set_tool(Tool::Run("stripfooting", None)),
             "Frame" => self.frame_selection(None),

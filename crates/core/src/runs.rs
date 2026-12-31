@@ -557,7 +557,8 @@ fn cap_with_ext(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls:
     let n = arms.len();
     let Some(i) = arms.iter().position(|a| a.mine) else { return Vec::new() };
     let (prev, me, next) = (&arms[(i + n - 1) % n], &arms[i], &arms[(i + 1) % n]);
-    let mut pts = if n < 2 {
+    // An end a connection holds off its support stands there square, whatever else is at the node.
+    let mut pts = if n < 2 || (ext != 0.0 && crate::connection::holds(m, id, at_end)) {
         vec![me.cw, me.ccw]
     } else {
         let node = if at_end { P2(g.b[0], g.b[1]) } else { P2(g.a[0], g.a[1]) };

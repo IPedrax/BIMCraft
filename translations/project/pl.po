@@ -2991,6 +2991,34 @@ msgstr ""
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1391
+msgid "Bolts"
+msgstr ""
+
+#: crates/core/src/commands.rs:5377
+msgid "Connection"
+msgstr ""
+
+#: crates/core/src/import.rs:4779
+msgid "End"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1388
+msgid "Kind"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1389
+msgid "Member"
+msgstr ""
+
+#: crates/core/src/connection/command.rs:139
+msgid "Steel"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1390
+msgid "Support"
+msgstr ""
+
 #~ msgid "bath"
 #~ msgstr "Łazienka"
 #~ msgid "bwc"

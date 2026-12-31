@@ -169,6 +169,12 @@ const PORT_NESTS: u64 = 133;
 const PORT_JOINS: u64 = 134;
 /// The reinforcing bars of one steel, each steel's a relation of its own.
 const REBAR_MATERIALS: u64 = 144;
+/// A steel connection's parts, their relation to it, their material, and what it joins.
+const CONNECTION_PART: u64 = 145;
+const CONNECTION_PARTS: u64 = 146;
+const CONNECTION_MATERIAL: u64 = 147;
+const CONNECTION_PROPERTIES: u64 = 148;
+const CONNECTION_DEFINES: u64 = 149;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -248,6 +254,10 @@ pub const CREEPER: &str = "BIMCraft_Creeper";
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
 /// board's GUID) and `Wires` (JSON). Its devices are what is assigned to it, with its breaker, an `IfcProtectiveDevice`.
 pub const CIRCUIT_SET: &str = "BIMCraft_Circuit";
+
+/// The property set of a steel connection's assembly: what it joins (`Member` and `Support`, their GlobalIds), its `End`, `Side` and
+/// `Gap`, and its type (`Type`, JSON), which the import makes it again from.
+pub const CONNECTION: &str = "BIMCraft_Connection";
 
 /// The property set a lofted mass records its ordered footprint and top outlines in: `Loft`, JSON `{bottom, top}`.
 /// The closed face set may add vertices along these outlines to join the two.
@@ -1895,6 +1905,80 @@ impl Step {
         }
     }
 
+    /// Steel connection `c`, on the storey placed at `storey.0` whose height is `storey.1`: an assembly with no body of its own, its
+    /// parts an `IfcPlate`, an `IfcMember` for an angle and an `IfcMechanicalFastener` for a bolt.
+    fn connection(
+        &mut self,
+        m: &Model,
+        id: Id,
+        c: &crate::connection::Connection,
+        t: &crate::connection::ConnectionType,
+        shape: &crate::connection::Shape,
+        (storey, base): (u64, f64),
+    ) -> u64 {
+        use crate::connection::PartKind;
+        let at = self.place(Some(storey), (0.0, 0.0, 0.0), None);
+        let whole = self.add(format!(
+            "IFCELEMENTASSEMBLY({},$,{},$,{},#{at},$,'{id}',$,.ACCESSORY_ASSEMBLY.)",
+            self.guid(ELEMENT, id),
+            s(&c.type_name),
+            s(t.kind.starter())
+        ));
+        let made = Some(t.material.as_str()).filter(|x| !x.is_empty()).map(|x| self.material_style(m, x));
+        let mut parts = Vec::new();
+        for (k, part) in shape.parts.iter().enumerate() {
+            let mut items = Vec::new();
+            for solid in &part.solids {
+                let tris: Vec<[P3; 3]> = solid.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                let item = self.faceset(&tris);
+                if let Some((_, Some(style))) = made {
+                    self.add(format!("IFCSTYLEDITEM(#{item},(#{style}),$)"));
+                }
+                items.push(item);
+            }
+            let body = self.tessellated(&items);
+            let place = self.place(Some(at), (0.0, 0.0, 0.0), None);
+            let (class, name, object, tail) = match part.kind {
+                PartKind::Plate => ("IFCPLATE", "Plate", "$".to_string(), ".SHEET.".to_string()),
+                PartKind::Angle => ("IFCMEMBER", "Angle", s("Angle"), ".USERDEFINED.".to_string()),
+                PartKind::Bolt | PartKind::Anchor => {
+                    let kind = if part.kind == PartKind::Bolt { ("Bolt", "BOLT") } else { ("Anchor Bolt", "ANCHORBOLT") };
+                    (
+                        "IFCMECHANICALFASTENER",
+                        kind.0,
+                        "$".to_string(),
+                        format!("{},{},.{}.", real(part.diameter), real(part.length), kind.1),
+                    )
+                }
+            };
+            parts.push(self.add(format!(
+                "{class}({},$,{},$,{object},#{place},#{body},{},{tail})",
+                self.guid(CONNECTION_PART, mix(id ^ ((k as u64 + 1) << 40))),
+                s(name),
+                s(&format!("{id}/{}", part.key))
+            )));
+        }
+        if let Some((material, _)) = made {
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{material})", self.guid(CONNECTION_MATERIAL, id), refs(&parts)));
+        }
+        self.add(format!("IFCRELAGGREGATES({},$,$,$,#{whole},({}))", self.guid(CONNECTION_PARTS, id), refs(&parts)));
+        let word = |v: serde_json::Result<serde_json::Value>| v.ok().and_then(|v| v.as_str().map(s)).unwrap_or_else(|| "''".into());
+        let mut props = vec![
+            self.typed_property("Member", "IFCIDENTIFIER", &s(&compress(c.member.as_u128()))),
+            self.typed_property("End", "IFCLABEL", &word(serde_json::to_value(c.end))),
+            self.typed_property("Side", "IFCLABEL", &word(serde_json::to_value(c.side))),
+            self.typed_property("Type", "IFCTEXT", &s(&serde_json::to_string(t).unwrap_or_default())),
+        ];
+        if let Some(g) = c.support {
+            props.push(self.typed_property("Support", "IFCIDENTIFIER", &s(&compress(g.as_u128()))));
+        }
+        if let Some(gap) = c.gap {
+            props.push(self.typed_property("Gap", "IFCREAL", &real(gap)));
+        }
+        self.define(whole, CONNECTION, &props, (CONNECTION_PROPERTIES, CONNECTION_DEFINES), id);
+        whole
+    }
+
     /// A railing, placed in `at`: made of its parts, each a product of its own as IFC has it (a rail an `IfcRailing` of kind
     /// HANDRAIL, a post an `IfcMember` POST, a baluster an `IfcMember` BALUSTER, a panel an `IfcPlate` INFILLPANEL), its
     /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
@@ -2889,6 +2973,18 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 contained.entry(*level).or_default().push(ent);
                 products.insert(id, ent);
                 w.quantities(ent, TERRAIN_QUANTITIES, &[("GrossArea", "AREA", t.area() / 1e6)], id);
+            }
+            // A steel connection: an assembly of its plates, its angles and its bolts, each a product of its own.
+            Element::Connection(c) => {
+                let (Some(level), Ok(shape), Some(t)) =
+                    (m.level_of(e), crate::connection::shape(m, c), m.types.connection.get(&c.type_name))
+                else {
+                    continue;
+                };
+                let Some(&(_, storey)) = storeys.get(&level) else { continue };
+                let whole = w.connection(m, id, c, t, &shape, (storey, m.elevation(level)));
+                contained.entry(level).or_default().push(whole);
+                products.insert(id, whole);
             }
             // A downspout: a pipe segment, bent at its elbows, so its body is a closed face set.
             Element::Downspout(d) => {

@@ -91,7 +91,8 @@ impl BimApp {
     /// The Structure tab: Revit's Structure panel (a column, a beam, a structural floor) and its Foundation panel.
     pub(crate) fn structure_tab(&mut self, ui: &mut Ui) {
         self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
-        panel(ui, "Structure", |ui| {
+        // In a narrow window Connection goes to the panel's list, and the others stay as they were.
+        crate::ribbon::yielding_past(ui, "Structure", 3, |ui| {
             let tools: [(Icon, &str, &str, Tool); 2] = [
                 (Icon::Column, "Column", msg!("Structural Column (CL): click where it stands"), Tool::Stand("structuralcolumn")),
                 (
@@ -109,6 +110,10 @@ impl BimApp {
             let tip = msg!("Floor: Structural (SB): click inside the walls to floor them with a slab that carries load");
             if big_button(ui, Icon::Floor, "Floor: Structural", self.tool == Tool::Floor && self.floor_structural, tip).clicked() {
                 self.structural_floor();
+            }
+            let on = matches!(self.tool, Tool::Connection(_));
+            if big_button(ui, Icon::Connection, crate::connections::TOOL, on, crate::connections::TIP).clicked() {
+                self.set_tool(Tool::Connection(None));
             }
         });
         panel(ui, msg!("Reinforcement"), |ui| {

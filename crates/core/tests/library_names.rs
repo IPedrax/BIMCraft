@@ -93,6 +93,7 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
         }),
         ("downspout type", false, |s| a_type(s, "downspout", json!({"width": 80, "depth": 60, "material": "Oak"}))),
         ("truss type's chord", false, |s| a_type(s, "truss", json!({"top_chord": {"width": 40, "depth": 90, "material": "Oak"}}))),
+        ("connection type", false, |s| a_type(s, "connection", json!({"kind": "base_plate", "material": "Oak"}))),
         ("soffit type", false, |s| {
             a_type(s, "soffit", json!({"layers": [{"function": "structure", "material": "Oak", "thickness": 12}]}));
         }),
@@ -376,6 +377,11 @@ fn categories() -> Vec<(&'static str, &'static str, Value, Place)> {
             run(s, "downspout", json!({"roof": roof, "at": [2000, 20000], "type": t}))
         }),
         ("truss", "truss", json!({"family": "Howe Truss"}), |s, t| run(s, "truss", json!({"start": [0, 0], "end": [6000, 0], "type": t}))),
+        ("connection", "connection", json!({"kind": "base_plate"}), |s, t| {
+            run(s, "type", json!({"category": "structuralcolumn", "name": "Post", "profile": "HEA 200"}));
+            let post = run(s, "structural_column", json!({"at": [0, 0], "type": "Post"}))["id"].clone();
+            run(s, "connection", json!({"member": post, "type": t}))
+        }),
         ("soffit", "soffit", layered.clone(), |s, t| run(s, "soffit", json!({"boundary": square(0.0), "offset": 2500, "type": t}))),
         ("framing", "framing", json!({"spacing": 400}), |s, t| {
             let framed = json!([{"function": "structure", "thickness": 90, "framed": true}]);

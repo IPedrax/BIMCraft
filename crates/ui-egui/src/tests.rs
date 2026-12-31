@@ -6199,8 +6199,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        65,
-        "with Views, Creepers, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, stairs by storey, hangers, trusses and Parts"
+        66,
+        "with Views, Creepers, Material Takeoff, Generic Annotations, Downspouts, Connections, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, stairs by storey, hangers, trusses and Parts"
     );
     assert!(categories.contains(&"part"));
     assert!(categories.contains(&"wallsweep"));
@@ -9269,6 +9269,7 @@ mod codes;
 mod column_families;
 mod column_schedule;
 mod component_paint;
+mod connections;
 mod connectors;
 mod contour;
 mod control;

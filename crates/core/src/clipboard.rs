@@ -309,6 +309,8 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     take.extend(crate::framing::beams::with_members(m, &systems));
     // A dormer's roof and walls bring the cut under them, as they do copied in place.
     take.extend(crate::dormer_cut::copied_with(m, take.iter().copied().collect()).unwrap_or_default());
+    // And members joined, their connections; one without its members stays.
+    take = crate::connection::copied_with(m, take.into_iter().collect()).into_iter().collect();
     // A part has no place of its own: it goes with what it is a part of, found once everything hosted is.
     let hosts: BTreeSet<Guid> = take.iter().map(|id| m.guid(*id)).collect();
     take.retain(|id| match m.elements.get(*id) {
@@ -879,6 +881,11 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             Element::Truss(t) if t.attach_top.is_some_and(|g| !copied(&g) && !here(&g)) => {
                 // Off its roof it stands as it stood under it.
                 t.attach_top = None;
+            }
+            Element::Connection(x) => {
+                if [Some(x.member), x.support].iter().flatten().any(|g| !copied(g)) {
+                    need = Some("it goes with the members it joins; copy those too");
+                }
             }
             Element::Downspout(d) => {
                 if !copied(&d.roof) && !here(&d.roof) && to.elements.id(d.roof).is_none() {

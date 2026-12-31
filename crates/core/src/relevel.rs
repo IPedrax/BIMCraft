@@ -43,6 +43,7 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         Element::Component(_) => Some(format!("component {id} is hosted: it goes where its host goes")),
         Element::Railing(r) if r.host.is_none() => None,
         Element::Railing(_) => Some(format!("railing {id} follows its stair or ramp")),
+        Element::Connection(_) => Some(format!("connection {id} follows what it joins: select its members alone")),
         Element::Door(_) | Element::Window(_) => Some(format!("{kind} {id} stands on its wall's level")),
         Element::Part(_) => Some(format!("part {id} stands on the level of what it is a part of")),
         _ if m.level_of(e).is_some() => Some(format!("{kind} {id} has no offset from its level to keep it where it is")),

@@ -5444,6 +5444,27 @@ pub static ALL: &[Command] = &[
         gutter_remove,
     ),
     edit(
+        "connection",
+        msg!("Connection"),
+        &[],
+        "{kind: shear_tab | clip_angles | seat | cap_plate | base_plate, member: id, support?: id, type?, end?, side?: left | right, \
+         gap?} joins steel: a plate or angles and their bolts, worked out from the members and following them. The first three \
+         join the end of beam `member` to `support`, a beam square to it or a structural column: a shear tab on the `side` of the \
+         beam's web (looking from its start), an angle on each side of it, or an angle under its bottom flange; `end` (start or \
+         end) is the one that meets the support unless given. `cap_plate` is on top of structural column `member`, bolted to `support`, \
+         the beam over it (the one that rests there unless given; null for none); `base_plate` at its foot, with anchor bolts. The first of a kind makes its type in the structural code's \
+         usual sizes; `type` names another (`type {category: connection, name, kind, thickness?, leg?, bolt?, pitch?, edge?, \
+         rows?, columns?, width?, depth?, overhang?, embed?, material?}`, mm; rows, columns, width and depth of 0 are worked \
+         out). `gap` holds the beam's end that far off the support by setting its extension there, and puts it back when \
+         the connection goes: to a column the code's gap unless the end has an extension of its own; to a beam none, since a beam \
+         already ends at a girder's flange; null for none. A connection whose members a command moves apart is deleted, and the \
+         reply lists it in `connections` as {id, note}. An end has one connection; beams are level. No holes, copes, welds or strength. \
+         Returns {id, kind, member, end, support, gap, parts, bolts, weight_kg}",
+        crate::connection::command::connection,
+    )
+    .keywords(&["steel", "bolt", "plate", "tab", "shear", "clip", "angle", "seat", "joint", "anchor"])
+    .menu("Structure > Connection"),
+    edit(
         "downspout",
         msg!("Roof: Downspout"),
         &[],
@@ -9974,6 +9995,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
         }
+        Element::Connection(x) => extra.extend(crate::connection::command::said(m, x).into_iter().map(|(k, v)| (k.to_string(), v))),
         // As it is worked out now: how long it is, its foot, and why it can't be, where it can't.
         Element::Downspout(d) => match crate::downspout::shape(m, d) {
             Ok(shape) => {
@@ -37290,6 +37312,12 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             m.types.gutter.insert(name.clone(), t.clone());
             json!(t)
         }
+        // A steel connection type: its kind, its plates or angles and its bolts.
+        "connection" => {
+            let t = crate::connection::command::type_from(m, c, p, m.types.connection.get(&name).cloned())?;
+            m.types.connection.insert(name.clone(), t.clone());
+            json!(t)
+        }
         // A downspout type: round, or rectangular, its size and its material.
         "downspout" => {
             let old = m.types.downspout.get(&name).cloned();
@@ -37340,7 +37368,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion, fascia, gutter, downspout, truss, creeper, framing or framingsystem"
+                     curtain panel, mullion, corner mullion, fascia, gutter, downspout, connection, truss, creeper, framing or framingsystem"
                 ),
             ));
         }
@@ -39431,6 +39459,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             _ => return Err(bad(c, format!("{category} {id} turns and mirrors only with its wall; select the wall too"))),
         },
         Element::Door(_) | Element::Window(_) => {}
+        // It is where its members are; turned over with them, its tab is on the web's other side.
+        Element::Connection(x) => {
+            if mo.mirror {
+                x.side = x.side.flipped();
+            }
+        }
         // It slides along its gutter (`downspout::keep`).
         Element::Downspout(d) => d.at = f(d.at),
         // Its run goes to the left of its line: a mirror image's to the right of it.
@@ -40306,6 +40340,11 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     }
     // A dormer copied, its roof and its walls, brings the cut under it, which opens the main roof there too.
     let kept = crate::dormer_cut::copied_with(m, kept).map_err(|e| bad(c, e))?;
+    // The connections between members copied together come with them.
+    let kept = crate::connection::copied_with(m, kept);
+    if kept.is_empty() && !ids.is_empty() {
+        return Err(bad(c, "a connection is copied with what it joins: select its members too"));
+    }
     let ids = kept.as_slice();
     let copying: BTreeSet<Id> = ids.iter().copied().collect();
     let mut copying_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
@@ -40516,6 +40555,10 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             Some(Element::FramingMember(mb)) => {
                 mb.system = mb.system.and_then(|g| hosts.get(&g).copied());
                 vec![&mut mb.host]
+            }
+            Some(Element::Connection(x)) => {
+                x.point_at(|g| hosts.get(&g).copied().unwrap_or(g));
+                Vec::new()
             }
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
@@ -43169,7 +43212,15 @@ fn mirror(s: &mut Session, p: &Value) -> R {
     if flag(c, p, "copy")? {
         return duplicate(c, s, &ids, &mo);
     }
-    relocate(c, s, &crate::groups::with_members(&s.model, &ids), &mo, None)?;
+    let mut all = crate::groups::with_members(&s.model, &ids);
+    // Turned over with what it joins, a connection's tab is on the web's other side.
+    let joints = crate::connection::copied_with(&s.model, all.clone());
+    for id in joints {
+        if !all.contains(&id) {
+            all.push(id);
+        }
+    }
+    relocate(c, s, &all, &mo, None)?;
     Ok(json!({"mirrored": ids}))
 }
 
@@ -44448,6 +44499,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::DormerCut(x)) => x.goes_with(&gone),
                 // A downspout goes with its roof.
                 Some(Element::Downspout(d)) => gone.contains(&d.roof),
+                // A connection goes with either of what it joins.
+                Some(Element::Connection(x)) => x.goes_with(&gone),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
                 // A sub-division goes with its toposolid.
                 Some(Element::Toposolid(t)) => t.host.is_some_and(|h| gone.contains(&h)),
@@ -44746,6 +44799,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
                         Element::DormerCut(x) => x.goes_with(&gone),
                         Element::Downspout(d) => gone.contains(&d.roof),
+                        Element::Connection(x) => x.goes_with(&gone),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
                         Element::Toposolid(t) => t.host.is_some_and(|h| gone.contains(&h)),
                         Element::Component(cp) => {

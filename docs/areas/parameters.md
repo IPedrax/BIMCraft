@@ -38,7 +38,7 @@ parameter of the name, or a family's, is the one that is read.
 
 | Whose | Parameters | Categories |
 | --- | --- | --- |
-| Type | Type Mark, Type Comments, Description | every one with types: walls, floors, ceilings, roofs, soffits, downspouts, doors, windows, columns, structural columns, components, railings, footings, strip footings, beams, curbs, pipes, ducts, conduits, cable trays, wires, conductors, irrigation pipes (Type Mark: toposolids too) |
+| Type | Type Mark, Type Comments, Description | every one with types: walls, floors, ceilings, roofs, soffits, downspouts, doors, windows, columns, structural columns, components, railings, footings, strip footings, beams, steel connections, curbs, pipes, ducts, conduits, cable trays, wires, conductors, irrigation pipes (Type Mark: toposolids too) |
 | Type | Manufacturer, Model, URL | those, but not footings and strip footings, which are poured on site |
 | Type | Fire Rating | walls, floors, ceilings, roofs, soffits, doors, windows, columns, structural columns, beams, components |
 | Type | Acoustic Rating | walls, floors, ceilings, roofs, doors, windows |

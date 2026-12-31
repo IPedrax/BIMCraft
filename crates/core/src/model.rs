@@ -836,7 +836,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 97: creepers ([`crate::site::creeper`]), an element of their own, and their types. A build that reads up to 96 would leave them
 /// out, and drop them on save. A file of 96 holds none and needs no step.
-pub const FORMAT: u32 = 97;
+///
+/// 98: a project may hold steel connections (the `connection` category) and their types; a build that reads up to 97 would leave
+/// them out of a file and lose them on save. A file of 97 holds none and needs no step.
+pub const FORMAT: u32 = 98;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6875,6 +6878,10 @@ macro_rules! visit_refs {
                 f(& $($m)? t.level);
                 if let Some(g) = & $($m)? t.attach_top { f(g) }
             }
+            Element::Connection(c) => {
+                f(& $($m)? c.member);
+                if let Some(g) = & $($m)? c.support { f(g) }
+            }
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
                 for g in & $($m)? c.devices {
@@ -7364,6 +7371,8 @@ pub enum Element {
     Soffit(crate::soffit::Soffit),
     /// A downspout: a pipe from a roof's gutter down to the ground ([`crate::downspout`]).
     Downspout(crate::downspout::Downspout),
+    /// A steel connection: a plate or angles and their bolts at a member's end ([`crate::connection`]).
+    Connection(crate::connection::Connection),
     Door(Opening),
     Window(Opening),
     Room(Room),
@@ -7517,6 +7526,7 @@ impl Element {
             | Element::Soffit(crate::soffit::Soffit { params, .. })
             | Element::Downspout(crate::downspout::Downspout { params, .. })
             | Element::Creeper(crate::site::creeper::Creeper { params, .. })
+            | Element::Connection(crate::connection::Connection { params, .. })
             | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
@@ -7605,6 +7615,7 @@ impl Element {
             | Element::Soffit(crate::soffit::Soffit { params, .. })
             | Element::Downspout(crate::downspout::Downspout { params, .. })
             | Element::Creeper(crate::site::creeper::Creeper { params, .. })
+            | Element::Connection(crate::connection::Connection { params, .. })
             | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
@@ -7833,6 +7844,7 @@ impl Element {
             Element::Toposolid(_) => "toposolid",
             Element::Soffit(_) => "soffit",
             Element::Downspout(_) => "downspout",
+            Element::Connection(_) => crate::connection::CATEGORY,
             Element::Toposurface(_) => "toposurface",
             Element::Door(_) => "door",
             Element::Window(_) => "window",
@@ -9863,6 +9875,9 @@ pub struct Types {
     /// Creeper types: their plant, their leaves and what those are made of. A project's first creeper brings the first.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub creeper: BTreeMap<String, crate::site::creeper::CreeperType>,
+    /// Steel connection types: a kind, its plates or angles and its bolts. A new project has none; `connection` makes the first.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub connection: BTreeMap<String, crate::connection::ConnectionType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -9977,7 +9992,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 43] = [
+pub const PARAMETER_CATEGORIES: [&str; 44] = [
     "wall",
     "floor",
     "ceiling",
@@ -9985,6 +10000,7 @@ pub const PARAMETER_CATEGORIES: [&str; 43] = [
     "soffit",
     "downspout",
     "creeper",
+    "connection",
     "toposolid",
     "door",
     "window",
@@ -13605,7 +13621,7 @@ impl Model {
 
     /// How high `e` is over the level it is on, mm, by its own base reference, the point its height setting measures: an
     /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's or a soffit's underside, a downspout's foot, a truss's bearing, a run's
-    /// centre line at its lower end. None for what stands on no level.
+    /// centre line at its lower end, a steel connection's lowest point. None for what stands on no level.
     pub fn elevation_from_level(&self, e: &Element) -> Option<f64> {
         let up = match e {
             Element::Door(o) | Element::Window(o) => self.own_base(self.wall(o.host)?) + o.sill - self.elevation(self.opening_level(e)?),
@@ -13644,6 +13660,8 @@ impl Model {
             Element::Circuit(c) => self.elevation_from_level(self.elements.get(c.panel)?)?,
             // As its host; a part is no host.
             Element::Part(p) => self.elevation_from_level(self.elements.get(p.host).filter(|h| !matches!(h, Element::Part(_)))?)?,
+            // Its lowest point.
+            Element::Connection(c) => crate::connection::shape(self, c).ok()?.span().0 - self.elevation(self.level_of(e)?),
             _ => return None,
         };
         Some((up * 1e3).round() / 1e3 + 0.0)
@@ -14005,6 +14023,7 @@ impl Model {
             "gutter" => names(&self.types.gutter),
             "downspout" => names(&self.types.downspout),
             "creeper" => names(&self.types.creeper),
+            "connection" => names(&self.types.connection),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             "truss" => names(&self.types.truss),
@@ -14678,6 +14697,8 @@ impl Model {
             Element::Soffit(so) => Some(so.level),
             Element::Downspout(d) => Some(d.level),
             Element::Truss(t) => Some(t.level),
+            // Its member's.
+            Element::Connection(c) => self.elements.get(c.member).and_then(|e| self.level_of(e)),
             Element::Room(r) => Some(r.level),
             Element::RoomSeparator(rs) => Some(rs.level),
             Element::Area(a) => Some(a.level),
@@ -19782,6 +19803,7 @@ impl Model {
         crate::downspout::check_types(self)?;
         crate::truss::check_types(self)?;
         crate::site::creeper::check_types(self)?;
+        crate::connection::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -20612,6 +20634,7 @@ impl Model {
         crate::downspout::check_types(self)?;
         crate::truss::check_types(self)?;
         crate::site::creeper::check_types(self)?;
+        crate::connection::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -21435,6 +21458,7 @@ impl Model {
             }
             Element::Downspout(d) => crate::downspout::check(self, d, &who)?,
             Element::Truss(t) => crate::truss::check(self, t, &who)?,
+            Element::Connection(x) => crate::connection::check(self, x, &who)?,
             Element::Shaft(sh) => {
                 level_ok(sh.level)?;
                 boundary(&who, &sh.boundary)?;

@@ -87,6 +87,7 @@ fn apart(s: &mut Session, id: Id) -> Result<Vec<Id>, String> {
             r.host = Some(to);
         }
     }
+    crate::connection::split(s.model_mut(), host, &made);
     Ok(made)
 }
 

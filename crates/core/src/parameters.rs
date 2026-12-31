@@ -133,6 +133,7 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Downspout(x) => &x.type_name,
         Element::Truss(x) => &x.type_name,
         Element::Creeper(x) => &x.type_name,
+        Element::Connection(x) => &x.type_name,
         Element::UnplacedRoom(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,

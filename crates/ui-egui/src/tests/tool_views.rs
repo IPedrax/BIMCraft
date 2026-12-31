@@ -30,6 +30,7 @@ fn every(wall: Id, roof: Id, glass: Id) -> Vec<Tool> {
         Tool::Door,
         Tool::DormerCut,
         Tool::AlignMaterial,
+        Tool::Connection(None),
         Tool::CeilingSlopes(None),
         Tool::Window,
         Tool::WallSweep,

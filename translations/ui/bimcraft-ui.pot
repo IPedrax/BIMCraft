@@ -50917,3 +50917,140 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:1190
+msgid "Angle Leg"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:28
+msgid "Base Plate"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1198
+msgid "Bolt Columns"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1194
+msgid "Bolt Diameter"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1197
+msgid "Bolt Rows"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1195
+msgid "Bolt Spacing"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1391
+#: crates/ui-egui/src/properties.rs:452
+msgid "Bolts"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:27
+msgid "Cap Plate"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:63
+msgid "Click a structural column for the plate at its foot. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:65
+msgid "Click a structural column for the plate on its top, bolted to a beam that rests there. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:68
+msgid "Click the beam to connect, then what carries it. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:67
+msgid "Click the girder or the structural column the beam meets. Esc picks another beam."
+msgstr ""
+
+#: crates/core/src/commands.rs:5377
+#: crates/ui-egui/src/connections.rs:16
+msgid "Connection"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3580
+msgid "Connection {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:18
+msgid "Connection: click a beam, then the girder or the column it meets, for a shear tab, clip angles or a seat; a column for its cap or base plate"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:25
+msgid "Double-Angle Clip"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1196
+msgid "Edge Distance"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1199
+msgid "Embedment"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1389
+#: crates/ui-egui/src/properties.rs:447
+msgid "Member"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:449
+msgid "Member End"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1193
+msgid "Overhang"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3849
+msgid "Place Connection"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:26
+msgid "Seat Angle"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:24
+msgid "Shear Tab"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:450
+msgid "Side of Web"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:128
+msgid "Side:"
+msgstr ""
+
+#: crates/core/src/codes.rs:719
+msgid "Steel Connections"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1390
+#: crates/ui-egui/src/properties.rs:448
+msgid "Support"
+msgstr ""
+
+#: crates/core/src/codes.rs:720
+msgid "The sizes a project's first connection types have: bolts, their spacing and edges, plates, angles and anchors, and the gap at a column."
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:128
+msgid "Which side of the beam's web, looking from its start"
+msgstr ""
+
+#: crates/ui-egui/src/connections.rs:96
+msgid "{}: {} bolts, {} kg."
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:372
+msgctxt "category"
+msgid "Connection"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:372
+msgctxt "category-plural"
+msgid "Connections"
+msgstr ""

@@ -2339,6 +2339,33 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
         .collect()
 }
 
+/// Connection `id` ([`crate::connection`]), a mesh for each plate, angle and bolt in its type's material's colour; none where it
+/// can't be worked out.
+fn connection_solids(m: &Model, id: Id, c: &crate::connection::Connection) -> Vec<Solid> {
+    let (Ok(shape), Some(t)) = (crate::connection::shape(m, c), m.types.connection.get(&c.type_name)) else { return Vec::new() };
+    let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+    let solids = shape.parts.into_iter().flat_map(|p| {
+        let round = p.bolt();
+        p.solids.into_iter().map(move |tris| (round, tris))
+    });
+    solids
+        .map(|(round, tris)| Solid::Mesh {
+            owner: id,
+            color,
+            tex: skin(m, &t.material),
+            caps: 0,
+            round,
+            shared: false,
+            cut: true,
+            tris,
+            vis: 0,
+            part: 0,
+            flat_top: false,
+            details: None,
+        })
+        .collect()
+}
+
 /// Downspout `id` ([`crate::downspout`]), a mesh in its type's material's colour; none where it can't be worked out.
 fn downspout_solid(m: &Model, id: Id, d: &crate::downspout::Downspout) -> Option<Solid> {
     let shape = crate::downspout::shape(m, d).ok()?;
@@ -3999,6 +4026,7 @@ fn unwoven(
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e, omitted, phase)),
             Element::Downspout(d) => out.extend(downspout_solid(m, id, d)),
             Element::Truss(t) => out.extend(truss_solids(m, id, t)),
+            Element::Connection(c) => out.extend(connection_solids(m, id, c)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
                 if let Some(c) = m.member_family(e) {
                     out.extend(component_solids(m, id, &c, components.solids_at(&c, finer.get(&id).copied().unwrap_or_default()), None));

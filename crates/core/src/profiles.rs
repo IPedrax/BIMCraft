@@ -224,7 +224,7 @@ impl Profile {
     }
 
     /// How thick a tapered flange is at its edge and at the web's face; the same where it doesn't taper.
-    fn taper(&self, width: f64) -> (f64, f64) {
+    pub(crate) fn taper(&self, width: f64) -> (f64, f64) {
         let (at, face) = match self.shape {
             Shape::I => (width / 4.0, width / 2.0 - self.web / 2.0),
             _ => (width / 2.0, width - self.web),

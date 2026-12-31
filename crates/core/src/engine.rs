@@ -1205,6 +1205,15 @@ impl Session {
                     {
                         o.insert("trusses".into(), Value::Array(trusses));
                     }
+                    // A connection holds its beam's end off its support, and goes when what it joins comes apart; the reply says so.
+                    if !REPLACES.contains(&cmd.id) {
+                        let unmade = crate::connection::keep(self, &before)?;
+                        if !unmade.is_empty()
+                            && let Some(o) = v.as_object_mut()
+                        {
+                            o.insert("connections".into(), Value::Array(unmade));
+                        }
+                    }
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.
