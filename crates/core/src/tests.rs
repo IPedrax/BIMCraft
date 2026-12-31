@@ -7935,7 +7935,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 75 is compositions of ceilings by phase.
     // 76 is trusses, an element of their own, and their types.
     // 77 is truss families, which draw a truss type's webs.
-    assert_eq!(FORMAT, 77);
+    // 78 is a truss's run and spacing, a row of them as one element.
+    assert_eq!(FORMAT, 78);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
