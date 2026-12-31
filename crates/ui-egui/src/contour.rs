@@ -446,7 +446,7 @@ impl BimApp {
 
     /// The level, offset and Options Bar values a sketched roof is made with, or None and the status says which number is wrong.
     fn roof_plan(&mut self, level: Id, surface: Option<Plane>) -> Option<(Id, f64, f64, f64, bool, bool)> {
-        let Some(slope) = crate::properties::roof_pitch(&self.roof_slope) else {
+        let Some(slope) = self.typed_pitch(&self.roof_slope) else {
             self.bad_roof_options();
             return None;
         };

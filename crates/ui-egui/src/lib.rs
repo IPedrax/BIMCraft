@@ -3094,7 +3094,7 @@ impl BimApp {
             stair_offer: std::cell::Cell::new(None),
             stair_line: Default::default(),
             stair_offset: units.length(0.0),
-            roof_slope: "30".into(),
+            roof_slope: "30°".into(),
             scale_text: String::new(),
             roof_overhang: units.length(500.0),
             roof_gable: false,
@@ -10929,7 +10929,7 @@ impl BimApp {
                     ui.add(
                         TextEdit::singleline(&mut self.roof_slope)
                             .desired_width(48.0)
-                            .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+                            .hint_text(crate::roof_edges::pitch_hint(&self.session.model)),
                     )
                     .labelled_by(l.id);
                     let l = ui.label(t("Overhang:"));
@@ -10942,7 +10942,7 @@ impl BimApp {
                     ui.add(
                         TextEdit::singleline(&mut self.roof_slope)
                             .desired_width(48.0)
-                            .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+                            .hint_text(crate::roof_edges::pitch_hint(&self.session.model)),
                     )
                     .labelled_by(l.id);
                     ui.checkbox(&mut self.roof_shed, t("Shed"));
@@ -10957,7 +10957,7 @@ impl BimApp {
                     ui.add(
                         TextEdit::singleline(&mut self.roof_slope)
                             .desired_width(48.0)
-                            .hint_text(crate::roof_edges::pitch_hint(self.session.model.units)),
+                            .hint_text(crate::roof_edges::pitch_hint(&self.session.model)),
                     )
                     .labelled_by(l.id);
                     ui.checkbox(&mut self.dormer_window, t("Window"));

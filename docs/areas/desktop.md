@@ -1657,7 +1657,9 @@ opens Roof slope change: keep individual pitches or apply to all defining edges,
 and movement in project units. The core's `roof_with_pitch` and `roof_eave_height` supply the preview, and Apply sends the
 choice and explicit eave acknowledgment through `modify`. A project change invalidates the preview before it can apply.
 Overall, selected-edge and sketch pitch fields accept an optional degree suffix as well as ratios and percentages.
-They show full-precision degree text, preserving an unchanged angle through a focus/Enter cycle. Roof Area is net
+They show full-precision degree text, preserving an unchanged angle through a focus/Enter cycle. Where Project Units has
+Slope in percent (`Model::display.slope`) they show the percentage as its format says, and a plain number typed there, on a roof
+tool's Options Bar or in Edit Slopes is one (`BimApp::typed_pitch`); `°`, `%` and a ratio always say their own unit. Roof Area is net
 sloped surface; Plan Area is its net projection, and Openings Area is measured on the surface, as in `quantities.md`.
 Tests and capture switches: `tests/sketch.rs`, `BIMCRAFT_ROOF_MULTI_DUMP` and `BIMCRAFT_ROOF_CHOICE_DUMP`.
 
@@ -1928,7 +1930,10 @@ Every view has the right-click menu of `context.rs`: an item is an `Action`, off
 Length, Area, Volume, Angle, Slope, Mass Density, Time, Speed and Currency — each with the format it is shown in, and a format
 dialog of its own for the row picked. Length takes its units, rounding and places; Area and Volume take their own square and
 cubic units; Slope degrees or percent; Mass Density kg/m³ or lb/ft³; Time s, min or h; Speed m/s, km/h, ft/s or mph; Currency
-its symbol. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
+its symbol. The Slope unit is what a roof's pitch fields, a floor's slope arrow and spot slopes in plans (`Model::slope_text`), a
+roof's or a ramp's Slope in a tag and their schedules' Slope column show (`SlopeRead`, and in the files `schedule_export` writes); a
+schedule's filters, formulas, looks by value and snapshots still read the degrees (a ramp's percent) the model keeps, and a Slope
+column that is totalled stays in them. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
 with the project, and undone as one step. The dialog also holds the user's **Show units in values** (on by default); Settings
 has no Units page. Signs are the project's, set in each Format dialog: **Show + for positive values**, **Show ± for zero**,
 **Sign after the number** and **Text by the sign**. A dimensional value in Properties, in a component's parameters and in Family Types then reads the number and its unit

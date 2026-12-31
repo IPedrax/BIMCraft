@@ -31,7 +31,7 @@ use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::matching::Match;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
-use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
+use bimcraft_core::units::{AreaUnit, SlopeUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
     ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, pos2, vec2,
@@ -1317,8 +1317,12 @@ pub(crate) fn number(s: &str) -> Option<f64> {
 
 /// Roof instances and footprint edges store degrees. Zero is an edge's inherit sentinel, so
 /// ratios and percentages must stay positive even at floating-point limits. Plain zero still means flat/inherit.
-pub(crate) fn roof_pitch(input: &str) -> Option<f64> {
-    let degrees = if let Some(percent) = input.trim().strip_suffix('%') {
+/// A plain number is in `unit`, the project's slope unit: `35` is 35% where slopes are percentages.
+pub(crate) fn roof_pitch(input: &str, unit: SlopeUnit) -> Option<f64> {
+    let plain = number(input).filter(|n| *n != 0.0 && unit == SlopeUnit::Percent);
+    let degrees = if let Some(percent) = plain {
+        Some(percent.atan2(100.0).to_degrees()).filter(|n| *n > 0.0)?
+    } else if let Some(percent) = input.trim().strip_suffix('%') {
         let percent = number(percent).filter(|n| *n > 0.0)?;
         Some(percent.atan2(100.0).to_degrees()).filter(|n| *n > 0.0)?
     } else if let Some((rise, run)) = input.split_once([':', '/']) {
@@ -1332,13 +1336,26 @@ pub(crate) fn roof_pitch(input: &str) -> Option<f64> {
 }
 
 /// A pitch as a roof's fields show it: `8:12` in an imperial project where it is a whole one, to a quarter of an inch in 12;
-/// else in degrees, not rounded, so a stored pitch comes back from an edit as it was.
-pub(crate) fn roof_pitch_text(pitch: f64, units: Units) -> String {
+/// else in degrees, not rounded, so a stored pitch comes back from an edit as it was. Where the project's slopes are
+/// percentages, a percentage as Project Units writes them; a field left as it was changes nothing, so rounding it loses nothing.
+pub(crate) fn roof_pitch_text(pitch: f64, f: &Format) -> String {
+    if f.slope_unit() == SlopeUnit::Percent {
+        return shown(Slope, &json!(pitch), f);
+    }
+    let units = f.units;
     let rise = (pitch.to_radians().tan() * 48.0).round() / 4.0;
     if units.imperial() && rise > 0.0 && (rise.atan2(12.0).to_degrees() - pitch).abs() < 1e-9 {
         return format!("{rise}:12");
     }
     format!("{pitch}°")
+}
+
+/// What a roof's empty pitch field says it takes, a plain number's unit first.
+pub(crate) fn roof_pitch_takes(unit: SlopeUnit) -> &'static str {
+    match unit {
+        SlopeUnit::Degrees => t("Degrees or pitch (6:12, 6/12 or 50%)"),
+        SlopeUnit::Percent => t("Percent, degrees (30°) or pitch (6:12)"),
+    }
 }
 
 /// How the palette writes a value: the project's units and decimals, the user's unit switch, and the project's signs.
@@ -1354,6 +1371,11 @@ pub(crate) struct Format {
 impl Format {
     pub(crate) fn of(m: &Model, show_units: bool) -> Format {
         Format { units: m.units, display: m.display.clone(), decimals: m.decimals, show_units, rounding: m.rounding }
+    }
+
+    /// The unit the project's slopes are shown and typed in.
+    fn slope_unit(&self) -> SlopeUnit {
+        self.display.slope.unwrap_or_default()
     }
 
     /// A length rounded as the project rounds, before the point.
@@ -1579,9 +1601,15 @@ pub(crate) fn parameter_parsed(kind: ParameterKind, typed: &str, units: Units) -
 fn parse_slope(s: &str, f: &Format) -> Result<Value, String> {
     let typed = s.trim();
     let percent = typed.ends_with('%');
-    let degrees = typed.ends_with('°') || (!percent && f.display.slope.unwrap_or_default() == bimcraft_core::units::SlopeUnit::Degrees);
+    let degrees = typed.ends_with('°') || (!percent && f.slope_unit() == SlopeUnit::Degrees);
     let value = number(typed.trim_end_matches(['°', '%']).trim()).ok_or_else(|| tf("`{}` is not a slope", &[typed]))?;
     Ok(json!(if degrees { value } else { (value / 100.0).atan().to_degrees() }))
+}
+
+/// A roof's pitch typed, as the degrees the model stores.
+fn parse_pitch(s: &str, f: &Format) -> Result<Value, String> {
+    let unit = f.slope_unit();
+    roof_pitch(s, unit).map(|x| json!(x)).ok_or_else(|| roof_pitch_takes(unit).to_string())
 }
 
 /// A type selector card as the palette's top shows one: `icon` in its swatch, `top` (the category) over `current`, and a list of
@@ -1718,7 +1746,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             let number = format!("{:.*}", f.places(q), f.round_for(q, degrees));
             f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
-        RoofPitch => each(&|x| roof_pitch_text(x, f.units)),
+        RoofPitch => each(&|x| roof_pitch_text(x, f)),
         Slope => each(&|x| {
             let q = bimcraft_core::units::Quantity::Slope;
             let (value, unit) = f.display.slope(x);
@@ -1735,7 +1763,6 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
     let length = |typed: &str| units.parse(typed).ok_or_else(|| tf("`{}` is not a length", &[typed.trim()]));
     match kind {
         Number => number(s).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[s])),
-        RoofPitch => roof_pitch(s).map(|x| json!(x)).ok_or_else(|| t("Degrees or pitch (6:12, 6/12 or 50%)").to_string()),
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Paper => paper_parsed(s, units).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a length", &[s.trim()])),
@@ -5437,12 +5464,13 @@ impl BimApp {
         let (true, Some(&i)) = (roof, picked.first()) else { return };
         let lines: Vec<_> = picked.iter().filter_map(|i| sk.lines.get(*i)).collect();
         let Some(line) = lines.first() else { return };
+        let f = Format::of(&self.session.model, self.show_units);
         let slope = line.slope.unwrap_or(0.0);
         let mixed_pitch = lines.iter().any(|l| l.slope.unwrap_or(0.0) != slope);
         let current = if mixed_pitch {
             t("Varies").to_string()
         } else if slope > 0.0 {
-            roof_pitch_text(slope, self.session.model.units)
+            roof_pitch_text(slope, &f)
         } else {
             String::new()
         };
@@ -5466,12 +5494,12 @@ impl BimApp {
         let mut typed = None;
         grid(ui, ("sketch-slope", &picked), |ui| {
             let name = ui.label(t("Slope"));
-            typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Degrees or pitch (6:12, 6/12 or 50%)"));
+            typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, roof_pitch_takes(f.slope_unit()));
             ui.end_row();
         });
         let Some(typed) = typed else { return };
         let max = bimcraft_core::model::MAX_SLOPE;
-        match if typed.trim().is_empty() { Some(0.0) } else { roof_pitch(&typed) } {
+        match if typed.trim().is_empty() { Some(0.0) } else { roof_pitch(&typed, f.slope_unit()) } {
             Some(slope) => {
                 if let Some(sk) = &mut self.sketch {
                     for &i in &picked {
@@ -6455,12 +6483,12 @@ impl BimApp {
                                 .and_then(|p| p.common)
                                 .filter(|p| pitches.iter().all(|s| s.common.is_some_and(|s| (s - *p).abs() < 1e-9)));
                             let current = if pitches.len() == ids.len() {
-                                common.map_or_else(|| t("Varies").to_string(), |p| roof_pitch_text(p, units))
+                                common.map_or_else(|| t("Varies").to_string(), |p| roof_pitch_text(p, &f))
                             } else {
                                 shown(kind, val, &f)
                             };
-                            if let Some(typed) = self.field(ui, id, key, current, name.id, t("Degrees or pitch (6:12, 6/12 or 50%)")) {
-                                change = Some((key, parse(kind, &typed, units)));
+                            if let Some(typed) = self.field(ui, id, key, current, name.id, roof_pitch_takes(f.slope_unit())) {
+                                change = Some((key, parse_pitch(&typed, &f)));
                             }
                         }
                         Font => {
@@ -6617,13 +6645,19 @@ impl BimApp {
             return;
         }
         let pitch = d.params["slope"].as_f64().unwrap_or(0.0);
+        // As the Slope field that opened this says it.
+        let f = Format::of(&d.before, self.show_units);
+        let said = |pitch: f64| match f.slope_unit() {
+            SlopeUnit::Degrees => format!("{}°", text(&json!(pitch))),
+            SlopeUnit::Percent => roof_pitch_text(pitch, &f),
+        };
         let mut apply = false;
         let mut cancel = false;
         let r = Modal::new(UiId::unique("roof-slope-change"), t("Roof slope change")).icon(crate::icons::Icon::Roof).width(520.0).show(
             ctx,
             |ui| {
                 crate::popup::body(ui, |ui| {
-                    ui.label(tf("New pitch: {}°", &[&text(&json!(pitch))]));
+                    ui.label(tf("New pitch: {}", &[&said(pitch)]));
                     ui.radio_value(&mut d.all, false, t("Keep individual edge pitches"));
                     ui.radio_value(&mut d.all, true, t("Apply to all defining edges"));
                     ui.label(t(if pitch == 0.0 {
@@ -6642,13 +6676,8 @@ impl BimApp {
                         let length =
                             |mm| if units.imperial() { units.length(mm) } else { format!("{} {}", units.length(mm), units.name()) };
                         ui.separator();
-                        let effective = |r| {
-                            d.before
-                                .roof_pitch_summary(r)
-                                .ok()
-                                .and_then(|s| s.common)
-                                .map_or_else(|| t("Varies").to_string(), |p| format!("{}°", text(&json!(p))))
-                        };
+                        let effective =
+                            |r| d.before.roof_pitch_summary(r).ok().and_then(|s| s.common).map_or_else(|| t("Varies").to_string(), &said);
                         ui.label(tf("Effective pitches: {} → {}", &[&effective(old), &effective(&next)]));
                         ui.label(tf("Roof {}: eave elevation {} → {}", &[&id.to_string(), &length(before), &length(after)]));
                         let note = if delta.abs() < 1e-6 {
@@ -12177,23 +12206,43 @@ mod roof_angle_tests {
 
     #[test]
     fn roof_angle_text_preserves_the_exact_pitch_and_degree_suffix() {
-        for pitch in [roof_pitch("6:12").unwrap(), 23.123456789012345, 0.0, 75.0] {
+        for pitch in [roof_pitch("6:12", SlopeUnit::Degrees).unwrap(), 23.123456789012345, 0.0, 75.0] {
             let displayed = shown(RoofPitch, &json!(pitch), &Format::of(&Model::new("Roof"), true));
             assert_eq!(displayed, format!("{pitch}°"));
-            assert_eq!(roof_pitch(&displayed).unwrap().to_bits(), pitch.to_bits());
+            assert_eq!(roof_pitch(&displayed, SlopeUnit::Degrees).unwrap().to_bits(), pitch.to_bits());
         }
     }
 
     #[test]
     fn roof_angles_accept_degrees_ratios_and_percentages_with_the_same_limits() {
-        let six_in_twelve = roof_pitch("6:12").unwrap();
+        let six_in_twelve = roof_pitch("6:12", SlopeUnit::Degrees).unwrap();
         for typed in ["6/12", "50%", "26.56505117707799°", " 26.56505117707799 ° "] {
-            assert_eq!(roof_pitch(typed).unwrap().to_bits(), six_in_twelve.to_bits(), "{typed}");
+            assert_eq!(roof_pitch(typed, SlopeUnit::Degrees).unwrap().to_bits(), six_in_twelve.to_bits(), "{typed}");
         }
         for typed in ["76°", "-1°", "NaN°", "inf°", "6:12°", "50%°", "0:12", "0%", "400%"] {
-            assert_eq!(roof_pitch(typed), None, "{typed}");
+            assert_eq!(roof_pitch(typed, SlopeUnit::Degrees), None, "{typed}");
         }
-        assert_eq!(roof_pitch("0°"), Some(0.0));
+        assert_eq!(roof_pitch("0°", SlopeUnit::Degrees), Some(0.0));
+    }
+
+    #[test]
+    fn a_percent_projects_roof_angles_read_a_plain_number_as_percent_and_show_percent() {
+        let mut m = Model::new("Roof");
+        m.display.slope = Some(SlopeUnit::Percent);
+        let f = Format::of(&m, true);
+        let pitch = roof_pitch("35%", SlopeUnit::Degrees).unwrap();
+        for typed in ["35", " 35 ", "35%", "35:100"] {
+            assert_eq!(roof_pitch(typed, SlopeUnit::Percent).unwrap().to_bits(), pitch.to_bits(), "{typed}");
+        }
+        assert_eq!(roof_pitch("30°", SlopeUnit::Percent), Some(30.0), "a sign says otherwise");
+        assert_eq!(roof_pitch("0", SlopeUnit::Percent), Some(0.0), "flat, or inherited");
+        for typed in ["-5", "400", "NaN", "inf", "1e-324%", "0%", ""] {
+            assert_eq!(roof_pitch(typed, SlopeUnit::Percent), None, "{typed}");
+        }
+        assert_eq!(roof_pitch_text(pitch, &f), "35.00%");
+        assert_eq!(roof_pitch_text(pitch, &Format::of(&m, false)), "35.00", "unsigned, and read back as percent");
+        m.units = Units::FeetInches;
+        assert_eq!(roof_pitch_text(pitch, &Format::of(&m, true)), "35.00%", "the unit chosen wins over a pitch over 12");
     }
 }
 

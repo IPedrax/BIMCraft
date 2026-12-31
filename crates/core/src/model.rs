@@ -10380,6 +10380,20 @@ impl Model {
         self.display.slope(degrees)
     }
 
+    /// A slope in degrees as a drawing or a tag letters it: in the project's unit, and as its Slope format writes it, to the
+    /// hundredth where the format doesn't say how fine: `35%`, `19.29°`.
+    pub fn slope_text(&self, degrees: f64) -> String {
+        let options = self.display.options(crate::units::Quantity::Slope);
+        let (value, unit) = self.slope(degrees);
+        let value = options.round_value(value);
+        let number = match options.decimals {
+            Some(places) => options.without_trailing_zeros(format!("{value:.*}", usize::from(places))),
+            None => format!("{}", (value * 100.0).round() / 100.0 + 0.0),
+        };
+        let number = self.display.decimal_style.apply(number, options.digit_grouping);
+        if options.show_units == Some(false) { number } else { options.with_unit(number, unit) }
+    }
+
     /// A mass density in kg/m³ as the project shows it, with its unit.
     pub fn mass_density(&self, kg_m3: f64) -> (f64, &'static str) {
         self.display.mass_density(kg_m3)

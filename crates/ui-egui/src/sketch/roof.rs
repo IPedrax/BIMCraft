@@ -103,8 +103,7 @@ impl BimApp {
         let Some(sk) = &self.sketch else { return false };
         match sk.of {
             Of::Contour(draft) if matches!(draft.target, ContourTarget::Roof { .. }) => {
-                crate::properties::roof_pitch(&self.roof_slope) != Some(0.0)
-                    && !(self.roof_gable && sk.lines.iter().all(|l| l.defines_slope.is_none()))
+                self.typed_pitch(&self.roof_slope) != Some(0.0) && !(self.roof_gable && sk.lines.iter().all(|l| l.defines_slope.is_none()))
             }
             Of::Edit(id) => {
                 matches!(self.session.model.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none() && r.slope != 0.0)
