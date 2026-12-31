@@ -4727,7 +4727,7 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
     if regions::wanted(m, id) {
         over.regions.projected(&image, view, &projection.prims);
     }
-    let mut over = section_finish(m, id, over);
+    let mut over = section_finish(m, id, over, false);
     let caps = over.take_caps();
     for (((prim, owner), part), cap) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(caps) {
         keep(&mut projection, prim, owner, part, None, cap);
@@ -4749,10 +4749,10 @@ pub fn section_over(m: &Model, id: impl Key, view: View, picture: &Image) -> Dra
     section_in(m, &SectionWork::new_for_view(m, id), id, view, annotation(m, id, view), scale_of(m, id), Some(picture))
 }
 
-/// Section or elevation `id` as `section` draws it, its annotation `k` times the size it is laid out at: a sheet's, at
-/// paper size. Its pens are the line weights' at the scale `k` and `view` make, a viewport's.
+/// Section or elevation `id` as `section` draws it but for its name, its annotation `k` times the size it is laid out at: a
+/// sheet's, at paper size, whose viewport has a title of its own. Its pens are the line weights' at the scale `k` and `view` make, a viewport's.
 pub fn section_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
-    section_in(m, &SectionWork::new_for_view(m, id), id, view, k, f64::from(k) * sheet::DENSITY / view.scale, None)
+    section_drawn(m, &SectionWork::new_for_view(m, id), id, view, k, f64::from(k) * sheet::DENSITY / view.scale, None, false)
 }
 
 /// [`section_at`], over `picture` as [`section_over`] is.
@@ -4762,7 +4762,7 @@ pub fn section_at_over(m: &Model, id: impl Key, view: View, k: f32, picture: &Im
 
 /// [`section_at_over`], of `w`'s solids and points.
 pub(crate) fn section_at_over_in(m: &Model, w: &SectionWork, id: impl Key, view: View, k: f32, picture: &Image) -> Drawing {
-    section_in(m, w, id, view, k, f64::from(k) * sheet::DENSITY / view.scale, Some(picture))
+    section_drawn(m, w, id, view, k, f64::from(k) * sheet::DENSITY / view.scale, Some(picture), false)
 }
 
 /// The model cut and datums for one immutable snapshot and framing. Repainting
@@ -4917,13 +4917,28 @@ fn shown_interfaces<'a>(geometry: &'a walls::LayerGeometry, layers: &'a [Layer],
 }
 
 fn section_in(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64, picture: Option<&Image>) -> Drawing {
+    section_drawn(m, work, id, view, k, n, picture, true)
+}
+
+/// [`section_in`], its name lettered on it where it is `titled`.
+#[allow(clippy::too_many_arguments)]
+fn section_drawn(
+    m: &Model,
+    work: &SectionWork,
+    id: impl Key,
+    view: View,
+    k: f32,
+    n: f64,
+    picture: Option<&Image>,
+    titled: bool,
+) -> Drawing {
     let mut d = section_base(m, work, id, view, k, n);
     let Some(id) = m.elements.id(id) else { return d };
     if let Some(image) = picture {
         surfaces::draw(&mut d, m, id, image);
         d.picture(m, id, image);
     }
-    section_finish(m, id, d)
+    section_finish(m, id, d, titled)
 }
 
 fn section_base(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64) -> Drawing {
@@ -6194,9 +6209,9 @@ pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Draw
     Some(d)
 }
 
-fn section_finish(m: &Model, id: Id, d: Drawing) -> Drawing {
+fn section_finish(m: &Model, id: Id, d: Drawing, titled: bool) -> Drawing {
     let view = d.view;
-    section_finish_cancellable(m, id, d, true, &|| false).unwrap_or_else(|| Drawing::new(view))
+    section_finish_cancellable(m, id, d, titled, &|| false).unwrap_or_else(|| Drawing::new(view))
 }
 
 fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Drawing> {

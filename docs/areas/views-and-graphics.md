@@ -580,7 +580,9 @@ the filters' (the first applied prevailing), which beat the category's, and hidi
 view to what it hides and how it paints the rest; the drawing code asks `look.shows(id)` wherever it loops over elements (plans,
 sections, `cut_outlines`, `seen_below`, `view3d::Scene::picture`) and `look.dress` recolours the finished `Drawing` by owner and
 by `Part` (`Drawing::part` marks what is drawn as projection, cut, lettering or hatching (and the lines between layers), so a
-new drawing of what a view cuts sets `Part::Cut`; a hidden door's opening is drawn owned by none, the wall's; the cut walls' union fill has no owner and takes its colour at the draw site, `cut_unions`). A view template
+new drawing of what a view cuts sets `Part::Cut`; a hidden door's opening is drawn owned by none, the wall's; the cut walls' union fill has no owner and takes its colour at the draw site, `cut_unions`).
+A sheet's viewport has all of its view's drawing, what no element owns too (`sheet::view_into`): a hidden door's opening, the infill
+where one was demolished. So a drawing made for a sheet (`draw_at`, `section_at`) leaves out its own name, which the viewport letters. A view template
 (`Model::view_templates`), for a kind of view (`ViewKind`: plans, elevations and sections, or 3D views; `from` sets it, none is any),
 controls groups of the views that follow it (categories, filters, a plan's view range through
 `Model::view_range_of`, a phase with its phase filter, design options, scale, detail level, visual style), and they can't change those
