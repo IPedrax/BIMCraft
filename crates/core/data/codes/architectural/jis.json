@@ -4,11 +4,11 @@
  "name": "Building Standards Law of Japan",
  "region": "Japan",
  "references": [
-  "Building Standards Act Enforcement Order, articles 19, 21, 23 to 27, 119 and 126 (stairs, handrails, guards, ramps, doors, rooms, egress)",
+  "Building Standards Act Enforcement Order, articles 19, 21, 23 to 27, 107 to 112, 119 and 126 (stairs, handrails, guards, ramps, doors, rooms, fire, egress)",
   "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order article 19 (accessibility)"
  ],
- "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, 119 and 126) on e-Gov (laws.e-gov.go.jp), in force 24 November 2026, by Daii1414.",
- "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25), width over 3 m needs a middle one, and article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard height is the stairs section's guard_min. Ramps: slope 1 in 8 at most (article 26), and articles 23 to 25 apply to ramps except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress and accessibility are reference sections: shown and kept, checked by nothing yet, but their values are now taken from the Enforcement Order (article 119) and the barrier-free order (article 19). Travel distance in article 120 depends on the building type and is left as a list.",
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, 107 to 112, 119 and 126) on e-Gov (laws.e-gov.go.jp), in force 24 November 2026, by Daii1414.",
+ "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25), width over 3 m needs a middle one, and article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard height is the stairs section's guard_min. Ramps: slope 1 in 8 at most (article 26), and articles 23 to 25 apply to ramps except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress and accessibility are reference sections: shown and kept, checked by nothing yet, but their values are now taken from the Enforcement Order (article 119) and the barrier-free order (article 19). Travel distance in article 120 depends on the building type and is left as a list.Fire is a reference section: fire-resistance hours and the 1500 m2 compartment come from articles 107 to 112.",
  "sections": {
   "stairs": {
    "riser": 180,
@@ -187,6 +187,17 @@
    "ramp_landing_min": 1500,
    "turning_space_every": 50000,
    "passing_space": 0
+  },
+  "fire": {
+   "fire_resistance_wall_min": 1.0,
+   "fire_resistance_column_min": 1.0,
+   "fire_resistance_floor_min": 1.0,
+   "fire_resistance_beam_min": 1.0,
+   "fire_resistance_roof_min": 0.5,
+   "fire_resistance_stair_min": 0.5,
+   "fire_resistance_exterior_wall_min": 0.5,
+   "compartment_area_max": 1500,
+   "compartment_area_max_sprinklered": 3000
   }
  },
  "sources": {
@@ -263,7 +274,17 @@
   "accessibility.ramp_width_alongside_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp beside a stair 90 cm",
   "accessibility.ramp_landing_every_height": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a 150 cm landing every 75 cm of height",
   "accessibility.ramp_landing_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, landing 150 cm",
-  "accessibility.turning_space_every": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a turning space every 50 m"
+  "accessibility.turning_space_every": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a turning space every 50 m",
+  "fire": "Building Standards Act Enforcement Order, articles 107 to 112 (fire resistance, fire prevention, fire compartments); reference section, not checked",
+  "fire.fire_resistance_wall_min": "Building Standards Act Enforcement Order, article 107, table, wall: 1 hour at least (up to 3 hours by storey count)",
+  "fire.fire_resistance_column_min": "Building Standards Act Enforcement Order, article 107, table, column: 1 hour at least (up to 3 hours)",
+  "fire.fire_resistance_floor_min": "Building Standards Act Enforcement Order, article 107, table, floor: 1 hour at least (up to 2 hours)",
+  "fire.fire_resistance_beam_min": "Building Standards Act Enforcement Order, article 107, table, beam: 1 hour at least (up to 3 hours)",
+  "fire.fire_resistance_roof_min": "Building Standards Act Enforcement Order, article 107, table, roof: 30 minutes",
+  "fire.fire_resistance_stair_min": "Building Standards Act Enforcement Order, article 107, table, stair: 30 minutes",
+  "fire.fire_resistance_exterior_wall_min": "Building Standards Act Enforcement Order, article 108, exterior wall: 30 minutes",
+  "fire.compartment_area_max": "Building Standards Act Enforcement Order, article 112, a fire compartment every 1500 m2",
+  "fire.compartment_area_max_sprinklered": "Building Standards Act Enforcement Order, article 112, portions with an automatic sprinkler count as half their area"
  },
  "kinds": {
   "stairs.riser": "forgiving",
