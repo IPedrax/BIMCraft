@@ -318,6 +318,14 @@ fn reading_along(t: &DimensionType, along: P2) -> P2 {
     if t.read == Read::UpThenRight && along.1.abs() > along.0.abs() { along * -1.0 } else { along }
 }
 
+/// The value and its lower text either straddle a dimension line or sit together beside it.
+enum Rows {
+    /// The segment's centre and the point on the line used for automatic placement (possibly outside the segment).
+    Across { anchor: P2, auto: P2 },
+    /// Radial labels and three-line stair labels already have a centre beyond the line.
+    Beside { anchor: P2, centre: P2 },
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spot(
     t: &DimensionType,
@@ -325,15 +333,21 @@ fn spot(
     label: &str,
     above: &str,
     below: &str,
-    anchor: P2,
-    natural: P2,
-    auto_center: P2,
+    rows: Rows,
     along: P2,
     up: P2,
     manual: Option<[f64; 2]>,
 ) -> Spot {
     let size = t.text_size * mm;
     let off = t.text_offset * mm;
+    let (anchor, natural, auto_center, row_step) = match rows {
+        Rows::Across { anchor, auto } => {
+            // Leave the type's offset on each side of the line, measured normal to it in paper units.
+            let rise = off + size / 2.0;
+            (anchor, anchor + up * rise, auto + up * rise, 2.0 * rise)
+        }
+        Rows::Beside { anchor, centre } => (anchor, centre, centre, off + size),
+    };
     let at = match manual {
         Some([x, y]) => natural + P2(x, y),
         None => auto_center,
@@ -342,7 +356,7 @@ fn spot(
     Spot {
         at,
         above: at + up * (size * 1.5),
-        below: at - up * (off + size),
+        below: at - up * row_step,
         anchor,
         base: natural,
         auto: auto_center,
@@ -457,7 +471,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                             };
                             let (anchor, centre) = (on(mid, 0.0), on(mid, 0.0) + u * out_by);
                             let manual = d.text_offset(i);
-                            let mut placed = spot(t, mm, label, above, below, anchor, centre, centre, along, up, manual);
+                            let mut placed = spot(t, mm, label, above, below, Rows::Beside { anchor, centre }, along, up, manual);
                             placed.leader = (placed.at - centre).length() > leader_distance(t, mm);
                             out.push(placed);
                             continue;
@@ -477,10 +491,8 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         } else {
                             mid
                         };
-                        let anchor = on(mid, 0.0);
-                        let natural = anchor + u * (off + size / 2.0);
-                        let auto_center = on(s, 0.0) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, above, below, anchor, natural, auto_center, n, u, d.text_offset(i)));
+                        let rows = Rows::Across { anchor: on(mid, 0.0), auto: on(s, 0.0) };
+                        out.push(spot(t, mm, label, above, below, rows, n, u, d.text_offset(i)));
                     }
                 }
                 DimString::Baseline => {
@@ -494,18 +506,15 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let span = s1 - prev;
                         let mid = (prev + s1) / 2.0;
                         let s = if outside && width > span { s1 + gap + width / 2.0 } else { mid };
-                        let anchor = on(mid, w);
-                        let natural = anchor + u * (off + size / 2.0);
-                        let auto_center = on(s, w) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, auto_center, n, u, d.text_offset(k)));
+                        let rows = Rows::Across { anchor: on(mid, w), auto: on(s, w) };
+                        out.push(spot(t, mm, label, &above, &below, rows, n, u, d.text_offset(k)));
                     }
                 }
                 DimString::Ordinate => {
                     for (i, (&(s, _), label)) in cross.iter().zip(&labels).enumerate() {
                         let (above, below) = m.dimension_extra(d, i);
                         let anchor = on(s, 0.0);
-                        let natural = anchor + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, n, u, d.text_offset(i)));
+                        out.push(spot(t, mm, label, &above, &below, Rows::Across { anchor, auto: anchor }, n, u, d.text_offset(i)));
                     }
                 }
             }
@@ -523,8 +532,8 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
             if let Some(label) = labels.first() {
                 let (above, below) = m.dimension_extra(d, 0);
                 let anchor = o + mid * r;
-                let natural = anchor + up * (off + size / 2.0);
-                out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, along, up, d.text_offset(0)));
+                let rows = Rows::Across { anchor, auto: anchor };
+                out.push(spot(t, mm, label, &above, &below, rows, along, up, d.text_offset(0)));
             }
         }
         DimKind::Radial | DimKind::Diameter => {
@@ -536,8 +545,9 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
             if let Some(label) = labels.first() {
                 let (above, below) = m.dimension_extra(d, 0);
                 let wide = label_width(t, label, mm);
-                let natural = end + u * (wide / 2.0 + off);
-                out.push(spot(t, mm, label, &above, &below, natural, natural, natural, along, up, d.text_offset(0)));
+                let centre = end + u * (wide / 2.0 + off);
+                let rows = Rows::Beside { anchor: centre, centre };
+                out.push(spot(t, mm, label, &above, &below, rows, along, up, d.text_offset(0)));
             }
         }
         DimKind::ArcLength => {
@@ -553,8 +563,8 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
             if let Some(label) = labels.first() {
                 let (above, below) = m.dimension_extra(d, 0);
                 let anchor = o + mid * r;
-                let natural = anchor + up * (off + size / 2.0);
-                out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, along, up, d.text_offset(0)));
+                let rows = Rows::Across { anchor, auto: anchor };
+                out.push(spot(t, mm, label, &above, &below, rows, along, up, d.text_offset(0)));
             }
         }
     }
