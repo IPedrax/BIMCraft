@@ -639,7 +639,8 @@ pub static ALL: &[Command] = &[
          what tells a contour map. With `family` it brings the drawing into that family instead, exploded (Import CAD in the \
          Family Editor): {family, path, as, at?, angle?, units?, scale?, layers?: [names]}, `as` profile (lines, arcs and circles \
          added to a profile family's outline, which builds) or symbolic (its lines added to the family's symbols, drawn and never \
-         built: a profile's show where its wall sweeps are cut square); its origin on `at`. Returns `lines` brought in and \
+         built: a profile's show where its wall sweeps are cut square; more of them than a family holds have those that meet joined, as \
+         `family`'s `join_lines` does); its origin on `at`. Returns `lines` brought in, how many were `joined` into others and \
          what was `left_out`",
         import_cad,
         Files::Read,
@@ -4697,7 +4698,7 @@ pub static ALL: &[Command] = &[
          {line: guid, face: horizontal|vertical|start|end} | {model_line: guid, point?: start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
          locked?: [{segment, length}], equal?, alignment?}], \
          dimension?: {id | guid, …a dimension's fields} (none: one added), delete_dimension?: [id | guid, …], \
-         invalid_dimensions?: delete, solve?: type, wall_thickness?: mm, \
+         invalid_dimensions?: delete, join_lines?: true, solve?: type, wall_thickness?: mm, \
          operation?: swing|double-swing|sliding|double-sliding|folding|fixed|sectional|roller (a door's or window's, for IFC and schedules), \
          kind?: which fixture or fitting it is, for IFC's predefined type (plumbing: wc|lav|sink|laundry|shower|bath|bidet|urinal; \
          drain: floor_drain|floor_waste|roof_drain; pipefitting: bend|tee|cross|transition|coupling; \"\" clears it), \
@@ -4732,7 +4733,10 @@ pub static ALL: &[Command] = &[
          and symbols replaced, patched and deleted by id, the `rename`) instead of doing it; a change that's refused comes back \
          as an error, as it would without it. `form` merges its fields over the one form of that `id` or `guid` (a `null` takes \
          a field away; its place, its id and its GUID stay), `delete_form` takes those forms away; `symbol` and `delete_symbol` \
-         do the same for symbols — where `forms` and `symbols` still replace whole lists. A form, reference plane, reference line, \
+         do the same for symbols — where `forms` and `symbols` still replace whole lists. `join_lines`, with any change or alone, makes \
+         the straight symbolic lines that meet end to end polylines of up to 64 points, so that a drawing of many short lines takes few \
+         of the 256 symbols a family holds; only lines alike in all but their points, drawn solid, that look the same joined, and never one \
+         pinned, grouped or measured to by a dimension; the reply's `joined` is how many symbols fewer there are. A form, reference plane, reference line, \
          dimension, symbol, connector or nested instance with `pinned` set to true stays in place in the family editor. \
          `visibility` controls the Visibility Settings, drawing only (IFC, schedules and `visible` are untouched; it ANDs with `visible`): {plan?, front_back?, \
          left_right?, coarse?, medium?, fine?, only_when_cut?}, each true by default but `only_when_cut`; `plan` is plans and \
@@ -17790,11 +17794,14 @@ fn import_cad_into_family(s: &mut Session, p: &Value) -> R {
     // Added to what the family has: through `family`, which gives each its id and GUID and checks the whole.
     let key = if profile { "profile" } else { "symbols" };
     let mut all = if profile { serde_json::to_value(&f.profile) } else { serde_json::to_value(&f.symbols) }.map_err(|e| bad(c, e))?;
+    // A drawing is of many short lines: where they are more symbols than the family holds, those that meet are one.
+    let mut join = false;
     if let Value::Array(a) = &mut all {
         a.extend(lines);
+        join = !profile && a.len() > f.most_symbols();
     }
-    family(s, &json!({"name": name, key: all})).map_err(|e| bad(c, format!("{path} into `{name}`: {e}")))?;
-    Ok(json!({"family": name, "as": key, "lines": brought, "scale": scale, "left_out": left_out, "notes": notes}))
+    let r = family(s, &json!({"name": name, key: all, "join_lines": join})).map_err(|e| bad(c, format!("{path} into `{name}`: {e}")))?;
+    Ok(json!({"family": name, "as": key, "lines": brought, "joined": r["joined"], "scale": scale, "left_out": left_out, "notes": notes}))
 }
 
 fn dxf_layers(s: &mut Session, p: &Value) -> R {
@@ -33293,6 +33300,8 @@ struct Patches {
     symbols_replaced: usize,
     symbols_patched: Vec<Id>,
     symbols_deleted: Vec<Id>,
+    /// Symbols gone into others that `join_lines` made polylines.
+    symbols_joined: usize,
     planes_replaced: usize,
     planes_patched: Vec<Id>,
     planes_deleted: Vec<String>,
@@ -34034,6 +34043,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         if let Some(v) = p.get("invalid_dimensions") {
             family.insert("invalid_dimensions".into(), v.clone());
         }
+        // So is joining the lines of a file that holds too many.
+        if let Some(join) = p.get("join_lines") {
+            family.insert("join_lines".into(), join.clone());
+        }
         // `dry_run` is the caller's, not the file's: a dry run of a file loads nothing.
         if let Some(dry) = p.get("dry_run") {
             family.insert("dry_run".into(), dry.clone());
@@ -34163,6 +34176,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "join_lines",
         "paint",
         "text_types",
         "line_styles",
@@ -34652,6 +34666,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     // The instances inside what it nests, each by a GUID of its own, which the elements of shared ones are named by (T6b).
     f.give_inner_guids();
     f.normalize_parameters().map_err(|e| bad(c, e))?;
+    // Before it is checked for how many symbols it has.
+    if flag(c, &p, "join_lines")? {
+        patches.symbols_joined = f.join_lines(None, &s.model).gone.len();
+    }
     let mut imported = BTreeMap::new();
     f.take_pictures(&mut imported).map_err(|e| bad(c, e))?;
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
@@ -34766,7 +34784,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
     warnings.extend(style_warnings);
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
-        "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
+        "joined": patches.symbols_joined, "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }
 
 /// A family as `family` reads it: what it is, each of its types' parameters worked out (formulas and
@@ -34839,7 +34857,8 @@ fn family_changes(was: Option<&crate::family::Family>, now: &crate::family::Fami
         "parameters": parameters,
         "types": types,
         "forms": {"replaced": patches.forms_replaced, "patched": patches.forms_patched, "deleted": patches.forms_deleted},
-        "symbols": {"replaced": patches.symbols_replaced, "patched": patches.symbols_patched, "deleted": patches.symbols_deleted},
+        "symbols": {"replaced": patches.symbols_replaced, "patched": patches.symbols_patched, "deleted": patches.symbols_deleted,
+            "joined": patches.symbols_joined},
         "ref_planes": {"replaced": patches.planes_replaced, "patched": patches.planes_patched, "deleted": patches.planes_deleted},
         "ref_lines": {"replaced": patches.lines_replaced, "patched": patches.lines_patched, "deleted": patches.lines_deleted},
         "model_lines": {"replaced": patches.model_lines_replaced, "patched": patches.model_lines_patched, "deleted": patches.model_lines_deleted},

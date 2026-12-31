@@ -1539,13 +1539,23 @@ impl BimApp {
                     }
                     // Symbolic lines selected: sketched again, together. Not while the line tool draws, whose shapes need the room.
                     if !ed.drawing_lines() && !ed.selected_linework().is_empty() {
-                        let mut edit = false;
+                        let selected = ed.selected_linework();
+                        let (mut edit, mut join) = (false, false);
                         ribbon::panel(ui, msg!("Mode"), |ui| {
                             let tip = msg!("Edit Lines: sketch them again, with every shape, their handles and Trim/Extend");
                             edit = big_button(ui, Icon::Line, msg!("Edit Lines"), false, tip).clicked();
+                            if selected.len() > 1 {
+                                let tip = msg!(
+                                    "Join into Polyline: make those that meet end to end polylines, each one symbol, where they look the same joined"
+                                );
+                                join = big_button(ui, Icon::JoinPolyline, msg!("Join into Polyline"), false, tip).clicked();
+                            }
                         });
                         if edit && let Err(e) = ed.edit_linework() {
                             self.status = Status { text: e, error: true, folders: Vec::new() };
+                        }
+                        if join {
+                            self.status = join_lines(ed, &selected, &self.session.model);
                         }
                     }
                     // A fill's rings sketched again.
@@ -2023,6 +2033,7 @@ impl BimApp {
             Symbol(usize),
             Symbols(Vec<usize>),
             Move(usize, isize),
+            Join,
             Connector(usize),
             Delete(Picked),
             Edit(usize),
@@ -2067,6 +2078,8 @@ impl BimApp {
         // Its notes (a template's) are text, not lines: named so when it has them.
         let (texts, all) =
             self.active_family().map_or((0, 0), |ed| (ed.symbols.iter().filter(|s| s.part == super::Part::Text).count(), ed.symbols.len()));
+        // How many there are of the most a family holds, which a drawing of many short lines comes to.
+        let most = self.active_family().map_or(0, |ed| ed.most_symbols());
         let symbols_heading = match (profile, texts) {
             (false, _) => t("Symbols"),
             (true, 0) => t("Symbolic Profile Lines"),
@@ -2153,7 +2166,9 @@ impl BimApp {
                     // One entry for each line style (and region type, text, label, dot) with how many it has, folded: a
                     // family drawn from a CAD file has thousands of lines. Unfolded, each is listed; its right-click menu
                     // selects them all.
-                    egui::CollapsingHeader::new(symbols_heading).id_salt("family-symbols").default_open(true).show(ui, |ui| {
+                    let heading = RichText::new(tf("{} ({} of {})", &[symbols_heading, &all.to_string(), &most.to_string()]));
+                    let heading = if all > most { heading.color(pal().error) } else { heading };
+                    let shown = egui::CollapsingHeader::new(heading).id_salt("family-symbols").default_open(true).show(ui, |ui| {
                         for (key, items) in &symbols {
                             let r = egui::CollapsingHeader::new(format!("{key} ({})", items.len()))
                                 .id_salt(("family-symbols", key.as_str()))
@@ -2182,6 +2197,11 @@ impl BimApp {
                             });
                         }
                     });
+                    shown.header_response.context_menu(|ui| {
+                        if ui.button(t("Join into Polyline")).clicked() {
+                            asked = Some(Asked::Join);
+                        }
+                    });
                 }
                 // Its connectors, as Revit's browser lists none but its Properties show each: a click selects one.
                 if !connectors.is_empty() {
@@ -2204,6 +2224,7 @@ impl BimApp {
                 }
             });
         });
+        let project = Arc::clone(&self.session.model);
         let Some(ed) = self.active_family_mut() else { return };
         match asked {
             // Selected, as Revit's browser selects what it lists: its Properties show.
@@ -2220,6 +2241,7 @@ impl BimApp {
                 ed.selection.apply(&all, super::select_box::How::Replace);
             }
             Some(Asked::Move(i, by)) => ed.move_form(i, by),
+            Some(Asked::Join) => self.status = join_lines(ed, &[], &project),
             Some(Asked::Connector(i)) => ed.select_connector(i),
             Some(Asked::Delete(p)) => {
                 if let Err(e) = ed.delete_items(&[p]) {
@@ -4258,4 +4280,17 @@ impl BimApp {
         }
         ed.orbit.nav_draw(&ui.painter_at(canvas), gizmo_at, &cam, &self.house_colours);
     }
+}
+
+/// Join into Polyline on the symbols at `of` of family `ed`, all of them when none: what the status bar says of it.
+fn join_lines(ed: &mut FamilyEditor, of: &[usize], m: &Model) -> Status {
+    let (text, error) = match ed.join_linework(of, m) {
+        Ok(0) => (t("Join into Polyline: no two of these lines meet end to end and look the same joined").to_string(), true),
+        Ok(fewer) => {
+            let (now, most) = (ed.symbols.len(), ed.most_symbols());
+            (tf("Join into Polyline: {} symbols fewer, {} of {} now", &[&fewer.to_string(), &now.to_string(), &most.to_string()]), false)
+        }
+        Err(e) => (e, true),
+    };
+    Status { text, error, folders: Vec::new() }
 }
