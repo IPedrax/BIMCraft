@@ -114,6 +114,19 @@ struct Skin {
     level: vec4<u32>,
 }
 
+struct Lay {
+    // xyz: where it is measured from (from the mesh's origin; of a copy's shape, in its axes). w: 0 a plane, 1 a cylinder
+    // or a cone, 2 a sphere.
+    origin: vec4<f32>,
+    // xyz: its axes. w: the radius; how much longer its slope is than its axis; and the texture.
+    x: vec4<f32>,
+    y: vec4<f32>,
+    z: vec4<f32>,
+    // The picture turned (two rows), then moved.
+    turn: vec4<f32>,
+    shift: vec4<f32>,
+}
+
 struct Seg {
     // xyz: an end; w: how many px wide.
     a: vec4<f32>,
@@ -128,6 +141,8 @@ struct Seg {
 @group(0) @binding(4) var<storage, read> texels: array<u32>;
 // Each copy's triangles' plane numbers, from where its instance says.
 @group(0) @binding(5) var<storage, read> planes: array<u32>;
+// How each curved surface's picture is rolled round it, as the core's `gpu::Lay` packs it.
+@group(0) @binding(6) var<storage, read> lays: array<Lay>;
 
 @group(1) @binding(0) var scene_color: texture_2d<f32>;
 @group(1) @binding(1) var scene_ids: texture_2d<u32>;
@@ -162,11 +177,8 @@ fn texel(s: Skin, x: i32, y: i32) -> vec3<f32> {
 // A face as high up as this is a ground's: its texture lies in plan, as the processor's `basis` has it.
 const PAVED: f32 = 0.5;
 
-fn skin_color(id: u32, world: vec3<f32>, n: vec3<f32>, frame: vec4<f32>) -> vec3<f32> {
-    let s = skins[id];
-    if s.level.y == 0u || s.level.z == 0u {
-        return vec3<f32>(128.0);
-    }
+// Where a point of a flat face is across it and up it.
+fn flat_at(world: vec3<f32>, n: vec3<f32>, frame: vec4<f32>) -> vec2<f32> {
     // A ground's top takes the plan's axes, turned by the element's pattern angle, so one paving runs over its folds;
     // anything steeper takes the level across its own face. The processor's `basis` and `textured` ask it the same way.
     var across = vec3<f32>(1.0, 0.0, 0.0);
@@ -184,8 +196,31 @@ fn skin_color(id: u32, world: vec3<f32>, n: vec3<f32>, frame: vec4<f32>) -> vec3
         }
         up = normalize(cross(n, across));
     }
-    let ox = dot(p, across) - s.offset.x;
-    let oy = dot(p, up) - s.offset.y;
+    return vec2<f32>(dot(p, across), dot(p, up));
+}
+
+// Where a point of a curved surface is across it and up it, rolled out as the core's `Lay::at` does.
+fn laid_at(l: Lay, p: vec3<f32>) -> vec2<f32> {
+    let d = p - l.origin.xyz;
+    let q = vec3<f32>(dot(d, l.x.xyz), dot(d, l.y.xyz), dot(d, l.z.xyz));
+    let roll = u32(l.origin.w);
+    var at = q.xy;
+    if roll == 1u {
+        at = vec2<f32>(l.x.w * atan2(q.y, q.x), q.z * l.y.w);
+    } else if roll == 2u {
+        at = vec2<f32>(l.x.w * atan2(q.y, q.x), l.x.w * atan2(q.z, length(q.xy)));
+    }
+    return vec2<f32>(dot(at, l.turn.xy), dot(at, l.turn.zw)) + l.shift.xy;
+}
+
+// The texture `id` at `at`, mm across and up.
+fn skin_color(id: u32, at: vec2<f32>) -> vec3<f32> {
+    let s = skins[id];
+    if s.level.y == 0u || s.level.z == 0u {
+        return vec3<f32>(128.0);
+    }
+    let ox = at.x - s.offset.x;
+    let oy = at.y - s.offset.y;
     let x = ox * s.turn.y + oy * s.turn.x;
     let y = oy * s.turn.y - ox * s.turn.x;
     let fu = x / s.size.x;
@@ -218,6 +253,8 @@ struct SceneIn {
 }
 
 const TEXTURED: u32 = 0x80000000u;
+// Of a look's texture: it is a curved surface's, and the rest its place in `lays`.
+const LAID: u32 = 0x40000000u;
 
 // A look's texture, 0 for none.
 fn tex_of(look: u32) -> u32 {
@@ -233,6 +270,8 @@ struct SceneOut {
     @location(3) world: vec3<f32>,
     @location(4) @interpolate(flat) face: vec3<f32>,
     @location(5) @interpolate(flat) tex: u32,
+    // Where a curved surface's picture is laid by: from the mesh's origin, or in a copy's shape's axes.
+    @location(6) laid: vec3<f32>,
 }
 
 // A surface's corner: where it is from the mesh's origin, its normal and its face's, and the rest as a vertex holds them.
@@ -244,6 +283,7 @@ fn scene_out(position: vec3<f32>, normal: vec3<f32>, face: vec3<f32>, color: u32
     o.base = vec3<f32>(f32(color & 255u), f32((color >> 8u) & 255u), f32((color >> 16u) & 255u));
     o.ids = ids;
     o.world = position;
+    o.laid = position;
     o.face = normalize(face);
     o.tex = tex;
     return o;
@@ -297,7 +337,8 @@ fn normal_of(n: vec3<f32>, c: InstanceIn) -> vec3<f32> {
 fn placed(v: SceneIn, c: InstanceIn, k: u32, owner: u32) -> SceneOut {
     let plane = planes[c.planes + k / 3u];
     let position = moved(v.position, c) + c.at;
-    let o = scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
+    var o = scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
+    o.laid = v.position;
     if left_out(owner) {
         return gone(o);
     }
@@ -382,12 +423,15 @@ fn cast_leaves(world: vec3<f32>, face: vec3<f32>) -> f32 {
 // A surface's colour, lit (0 to 255), untinted: the tint is the picture's (fs_post), so a selection changes no surface.
 fn shaded(in: SceneOut, front: bool) -> vec3<f32> {
     var c = in.base;
-    if in.tex != 0u {
+    if (in.tex & LAID) != 0u {
+        let l = lays[in.tex & ~LAID];
+        c = skin_color(u32(l.z.w), laid_at(l, in.laid));
+    } else if in.tex != 0u {
         var frame = vec4<f32>(0.0);
         if in.ids.y != 0u {
             frame = owners[in.ids.y - 1u].frame;
         }
-        c = skin_color(in.tex, in.world, in.face, frame);
+        c = skin_color(in.tex, flat_at(in.world, in.face, frame));
     }
     return floor(c * select(in.light.y, in.light.x, front) + vec3<f32>(0.5));
 }
