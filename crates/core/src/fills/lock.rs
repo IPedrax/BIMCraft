@@ -393,9 +393,15 @@ fn only_patterns(was: &Element, now: &Element) -> bool {
         (Element::FilledRegion(n), Element::FilledRegion(w)) => {
             (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle);
         }
-        (Element::Floor(n), Element::Floor(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
-        (Element::Ceiling(n), Element::Ceiling(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
-        (Element::Toposolid(n), Element::Toposolid(w)) => (n.pattern_origin, n.pattern_angle) = (w.pattern_origin, w.pattern_angle),
+        (Element::Floor(n), Element::Floor(w)) => {
+            (n.pattern_origin, n.pattern_angle, n.pattern_scale) = (w.pattern_origin, w.pattern_angle, w.pattern_scale);
+        }
+        (Element::Ceiling(n), Element::Ceiling(w)) => {
+            (n.pattern_origin, n.pattern_angle, n.pattern_scale) = (w.pattern_origin, w.pattern_angle, w.pattern_scale);
+        }
+        (Element::Toposolid(n), Element::Toposolid(w)) => {
+            (n.pattern_origin, n.pattern_angle, n.pattern_scale) = (w.pattern_origin, w.pattern_angle, w.pattern_scale);
+        }
         _ => return false,
     }
     now == *was

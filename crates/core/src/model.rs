@@ -768,7 +768,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 78: hangers (`docs/areas/hvac.md`): the family category `hanger`, and what a hanger holds (`Component::hangs`). A build that reads
 /// up to 77 would leave out such a family, its components and their holds. A file of 77 needs no step: it holds none of them.
-pub const FORMAT: u32 = 78;
+///
+/// 79: a face of an element says where its material's picture and pattern start on it, how far they are turned and how many times
+/// as big they are (`view3d::face_align`): a `scale` in `surface_patterns` and a `pattern_scale` beside `pattern_angle`, and, of a face that has neither,
+/// a list in the element's `params` under `Material Alignment`. A build that reads up to 78 would refuse that name and lose the rest on
+/// save. A file of 78 needs no step: a face says nothing of it, and lies as it did.
+pub const FORMAT: u32 = 79;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1071,6 +1076,9 @@ pub struct Toposolid {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// How many times as big they are, with the pictures of their materials.
+    #[serde(default, skip_serializing_if = "crate::fills::Scale::is_one")]
+    pub pattern_scale: crate::fills::Scale,
     /// What its patterns are locked to, and follow ([`crate::fills::lock`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern_lock: Option<crate::fills::lock::PatternLock>,
@@ -1145,6 +1153,7 @@ impl Toposolid {
             interval: self.interval,
             pattern_origin: self.pattern_origin,
             pattern_angle: self.pattern_angle,
+            pattern_scale: self.pattern_scale,
             pattern_lock: self.pattern_lock,
             name: self.name.clone(),
             params: self.params.clone(),
@@ -2123,6 +2132,9 @@ pub struct Floor {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// How many times as big they are, with the pictures of their materials.
+    #[serde(default, skip_serializing_if = "crate::fills::Scale::is_one")]
+    pub pattern_scale: crate::fills::Scale,
     /// What its patterns are locked to, and follow ([`crate::fills::lock`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern_lock: Option<crate::fills::lock::PatternLock>,
@@ -2254,6 +2266,9 @@ pub struct Ceiling {
     /// How far its tiles and its pattern are turned, degrees counter-clockwise.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// How many times as big its pattern is, with its material's picture; its tiles are the size they are.
+    #[serde(default, skip_serializing_if = "crate::fills::Scale::is_one")]
+    pub pattern_scale: crate::fills::Scale,
     /// What its pattern is locked to, and follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern_lock: Option<crate::fills::lock::PatternLock>,
@@ -14235,6 +14250,7 @@ impl Model {
             exterior: false,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
+            pattern_scale: Default::default(),
             pattern_lock: None,
             sketch: Vec::new(),
             shape: r.shape.clone(),
@@ -14267,6 +14283,7 @@ impl Model {
             exterior: false,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
+            pattern_scale: Default::default(),
             pattern_lock: None,
             sketch: Vec::new(),
             shape: t.shape.clone(),
@@ -20149,6 +20166,7 @@ impl Model {
             Element::Toposolid(t) => {
                 point(&format!("{who} pattern origin"), t.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), t.pattern_angle)?;
+                t.pattern_scale.check(&who, "pattern_scale")?;
                 t.pattern_lock.map_or(Ok(()), |l| l.check(&who))?;
                 level_ok(t.level)?;
                 known(&who, &t.type_name, &self.types.toposolid)?;
@@ -20384,6 +20402,7 @@ impl Model {
                 Self::check_marks_only(&f.framing_edits).map_err(|e| format!("{who}: {e}"))?;
                 point(&format!("{who} pattern origin"), f.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), f.pattern_angle)?;
+                f.pattern_scale.check(&who, "pattern_scale")?;
                 f.pattern_lock.map_or(Ok(()), |l| l.check(&who))?;
                 let of = known(&who, &f.type_name, &self.types.floor)?;
                 // A hardscape is of a hardscape type, a floor of a floor type.
@@ -20421,6 +20440,7 @@ impl Model {
             Element::Ceiling(c) => {
                 c.pattern_origin.map_or(Ok(()), |p| point(&format!("{who} pattern origin"), p))?;
                 coord(&format!("{who} pattern angle"), c.pattern_angle)?;
+                c.pattern_scale.check(&who, "pattern_scale")?;
                 c.pattern_lock.map_or(Ok(()), |l| l.check(&who))?;
                 known(&who, &c.type_name, &self.types.ceiling)?;
                 level_ok(c.level)?;

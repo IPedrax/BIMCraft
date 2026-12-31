@@ -15,6 +15,7 @@ mod adaptive_editor;
 mod adaptive_place;
 mod adaptive_view;
 mod agent_show;
+mod align_material;
 mod archicad;
 mod areas;
 mod assistant;
@@ -553,6 +554,8 @@ pub enum Tool {
     CeilingSlopes(Option<usize>),
     /// Dormer Cut: the main roof, the dormer's roof, then each side of the hole (`dormercut.rs`).
     DormerCut,
+    /// Align Material: a face of the selection, then where its picture and pattern start on it (`align_material.rs`).
+    AlignMaterial,
     /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
     JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -1294,6 +1297,7 @@ pub struct BimApp {
     dormer_window: bool,
     /// Dormer Cut's picks and Options Bar (`dormercut.rs`).
     dormer_cut: dormercut::DormerCutting,
+    aligning: align_material::AligningMaterial,
     /// Stairs and ramps made with a railing down each side; the Ramp tool's top, width and slope.
     railings: bool,
     /// The Railing tool's types down a side along a wall and up the middle of a wide stair, where they aren't the one picked.
@@ -3103,6 +3107,7 @@ impl BimApp {
             dormer_height: units.length(1200.0),
             dormer_window: true,
             dormer_cut: Default::default(),
+            aligning: Default::default(),
             railings: true,
             railing_wall: None,
             railing_middle: None,
@@ -3834,6 +3839,7 @@ impl BimApp {
             Tool::ExtrusionRoof(_) => Some(msg!("Create Extrusion Roof")),
             Tool::Dormer => Some("Dormer"),
             Tool::DormerCut => Some(dormercut::CUT_TOOL),
+            Tool::AlignMaterial => Some(align_material::TOOL),
             Tool::Floor => Some(msg!("Create Floor")),
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
@@ -4946,6 +4952,10 @@ impl BimApp {
             self.dormer_cut_finish();
             enter = false;
         }
+        if enter && self.tool == Tool::AlignMaterial {
+            self.finish_align_material();
+            enter = false;
+        }
         if enter && matches!(self.tool, Tool::Excavate(..)) {
             self.excavate_picked();
             enter = false;
@@ -5843,6 +5853,9 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
+        if self.tool == Tool::AlignMaterial {
+            self.align_material_done();
+        }
         if tool == Tool::DormerCut {
             self.dormer_cut_begin();
         }
@@ -6444,7 +6457,7 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
-        if self.dormer_cut_escape() {
+        if self.dormer_cut_escape() || self.align_material_escape() {
             return;
         }
         // Place Fascia, Place Gutter and Place Wall Sweep: the first Esc ends the run being placed and keeps the tool (the
@@ -6662,6 +6675,7 @@ impl BimApp {
                 | Tool::CurtainGrid { .. }
                 | Tool::CurtainSegment { .. }
                 | Tool::PickNewHost
+                | Tool::AlignMaterial
                 | Tool::Excavate(..)
                 | Tool::Grade(..)
                 | Tool::LabelContours(..)
@@ -10963,6 +10977,7 @@ impl BimApp {
                     ui.checkbox(&mut self.dormer_window, t("Window"));
                 }
                 Tool::DormerCut => self.dormer_cut_options(ui),
+                Tool::AlignMaterial => self.align_material_options(ui),
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                 Tool::Align(_) => {
@@ -11618,6 +11633,7 @@ impl BimApp {
                 );
             }
             (Sheet::View3D, Tool::DormerCut) => return self.dormer_cut_prompt(),
+            (_, Tool::AlignMaterial) => return self.align_material_prompt(),
             (Sheet::View3D | Sheet::Section(_), Tool::Gutter) => {
                 return msg!(
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
@@ -12002,6 +12018,7 @@ impl BimApp {
             }
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
             Tool::DormerCut => self.dormer_cut_prompt(),
+            Tool::AlignMaterial => self.align_material_prompt(),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
             Tool::RoofEdge { slopes: true } => msg!("Click an edge of a roof's footprint: it raises a slope again."),
             Tool::RoofEdge { slopes: false } => {

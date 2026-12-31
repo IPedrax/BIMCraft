@@ -85,6 +85,8 @@ pub(crate) enum Action {
     EditGroup,
     /// The sides of the dormer cut selected, picked again.
     EditDormerCut,
+    /// Align Material: a face of the selection, and where its picture and pattern start on it.
+    AlignMaterial,
     /// The members selected excluded from their groups, or every excluded member of the groups selected back.
     ExcludeMember,
     RestoreExcluded,
@@ -178,6 +180,7 @@ impl Action {
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
             Action::EditDormerCut => msg!("Edit Dormer Cut"),
+            Action::AlignMaterial => crate::align_material::TOOL,
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
@@ -392,6 +395,9 @@ impl BimApp {
                 }
                 if self.dormer_cut_in_hand().is_some() {
                     edits.push(Item::new(Action::EditDormerCut, true));
+                }
+                if self.can_align_material() && self.tool == Tool::Modify && self.sketch.is_none() {
+                    edits.push(Item::new(Action::AlignMaterial, true));
                 }
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
@@ -618,6 +624,7 @@ impl BimApp {
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
+            Action::AlignMaterial => self.align_material(),
             Action::EditDormerCut => {
                 if let Some(id) = self.dormer_cut_in_hand() {
                     self.edit_dormer_cut(id);

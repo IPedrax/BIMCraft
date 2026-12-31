@@ -7936,7 +7936,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 75 is compositions of ceilings by phase.
     // 76 is a text note's list of leaders, each with an optional elbow.
     // 77 is power and airflow as kinds of family parameter. 78 is hangers.
-    assert_eq!(FORMAT, 78);
+    // 79 where a face's picture and pattern start on it, how far they are turned and how many times as big they are.
+    assert_eq!(FORMAT, 79);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

@@ -49802,6 +49802,59 @@ msgctxt "category-plural"
 msgid "Hangers"
 msgstr "Suportes"
 
+#: crates/core/src/commands.rs:5628
+#: crates/ui-egui/src/align_material.rs:25
+msgid "Align Material"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:430
+msgid "Angle: a number of degrees"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2452
+msgid "Cancel Align Material"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:27
+msgid "Cancel Edit Mode: put the face's material back as it was"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:403
+msgid "Click a face of the selection"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:234
+msgid "Click the face to align the material on: it lights under the cursor. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:231
+msgid "Drag the point to where the material starts, and the line's end to turn it or, longer or shorter, to scale it. Shift turns it 15° at a time. Enter finishes, Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2448
+msgid "Finish Align Material"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:26
+msgid "Finish Edit Mode: keep the material as it lies on the face now. Enter does the same"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:262
+msgid "Nothing of the selection has a face there: click one that lights."
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:431
+msgid "Scale: a number from 0.01 to 100"
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:267
+msgid "That face shows no picture and no pattern: give its material a texture or a surface pattern first."
+msgstr ""
+
+#: crates/ui-egui/src/align_material.rs:417
+msgid "The face's material as it was before it was aligned: from where the material itself puts it, at its own size"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

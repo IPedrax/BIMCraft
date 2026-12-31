@@ -200,7 +200,7 @@ impl BimApp {
     pub(crate) fn can_finish_view(&self) -> bool {
         self.through.is_some()
             && self.sketch.is_none()
-            && !matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut)
+            && !matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut | Tool::AlignMaterial)
             && self.editing_group().is_none()
             && self.railing_hosts.is_none()
             && self.dimension_refs_edit.is_none()

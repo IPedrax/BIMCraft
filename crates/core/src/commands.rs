@@ -5702,6 +5702,21 @@ pub static ALL: &[Command] = &[
         move_pattern,
     ),
     edit(
+        "align_material",
+        ui_msg!("Align Material"),
+        &[],
+        "{id, at: [x, y, z], normal?: [x, y, z], origin?: [x, y, z], angle?, scale?} | {id, at, normal?, reset: true} lays the material's picture and its \
+         surface pattern on one face of element `id`: the face nearest the point `at` of the model, mm, of those that face about `normal` \
+         where that is given. They start at `origin`, a point of the face (any point of its plane), are turned `angle` degrees \
+         counter-clockwise there as whoever looks at the face sees them, and are `scale` times as big as the material makes them, 0.01 to 100; what \
+         isn't given stays as it is. Round a curved face they run on at their real size. A 3D view shows the picture so, and a plan, a section or an elevation the \
+         pattern, both from the one start: a wall's side holds it in `surface_patterns`, as a pitched roof's slope does, a floor, a ceiling and a \
+         toposolid in `pattern_origin`, `pattern_angle` and `pattern_scale`, and any other face (a wall's end, a side of a column, a \
+         component's) in the element, which takes it along. `reset` puts the face back as it was made. To run one wall's bricks on into the next, give \
+         both faces an `origin` on the edge they share, at one height. Returns the `face`, its `origin`, `angle`, `scale`, and whether it is `aligned`",
+        align_material,
+    ),
+    edit(
         "make_line_pattern",
         ui_msg!("Make Line Pattern"),
         &[],
@@ -8841,6 +8856,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
             extra.insert("pattern_angle".into(), json!(t.pattern_angle));
+            if !t.pattern_scale.is_one() {
+                extra.insert("pattern_scale".into(), json!(t.pattern_scale));
+            }
         }
         Element::Area(a) => areas::describe(m, rooms.areas(), id, a, &mut extra),
         Element::AreaLine(l) => {
@@ -9382,6 +9400,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(f.pattern_origin));
             extra.insert("pattern_angle".into(), json!(f.pattern_angle));
+            if !f.pattern_scale.is_one() {
+                extra.insert("pattern_scale".into(), json!(f.pattern_scale));
+            }
             // The room it follows, when it is a room's own.
             if let Some((room, _)) = m.finish_of(id) {
                 extra.insert("room".into(), json!(room));
@@ -9417,6 +9438,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Where its tiles and its pattern start, null through its middle, and how far they're turned, to be set by modify.
             extra.insert("pattern_origin".into(), json!(cl.pattern_origin));
             extra.insert("pattern_angle".into(), json!(cl.pattern_angle));
+            if !cl.pattern_scale.is_one() {
+                extra.insert("pattern_scale".into(), json!(cl.pattern_scale));
+            }
             if let Some((room, _)) = m.finish_of(id) {
                 extra.insert("room".into(), json!(room));
             }
@@ -18595,6 +18619,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         interval,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         name: name.clone(),
         params: BTreeMap::new(),
@@ -20698,6 +20723,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
         framing_edits: Vec::new(),
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
@@ -21269,6 +21295,7 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         sketch: unslope(&sketch),
         pattern_origin: None,
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
@@ -36843,6 +36870,7 @@ const PLACED_BY: &[&str] = &[
     "section_box",
     "pattern_origin",
     "pattern_angle",
+    "pattern_scale",
     "pattern_lock",
     "surface_patterns",
     "join",
@@ -38716,6 +38744,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
     }
+    crate::view3d::face_align::moved(m, &mut e, f);
     Ok(e)
 }
 
@@ -45847,6 +45876,61 @@ fn move_pattern(s: &mut Session, p: &Value) -> R {
         lock::put(s.model_mut(), id, at, (micron(origin + by), angle, now));
     }
     Ok(pattern_reply(&s.model, id, at))
+}
+
+fn align_material(s: &mut Session, p: &Value) -> R {
+    use crate::view3d::face_align::{self, Faces};
+    let c = "align_material";
+    only(c, p, &["id", "at", "normal", "origin", "angle", "scale", "reset"])?;
+    let m = &s.model;
+    let id = p.get("id").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`id`, whose face it is, is required"))?;
+    let id = element_id(c, m, id)?;
+    let point = |key: &str| -> Result<Option<[f64; 3]>, String> {
+        let Some(q) = shaped::<[f64; 3]>(c, p, key, "[x, y, z], mm")? else { return Ok(None) };
+        if q.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD) {
+            return Ok(Some(q));
+        }
+        Err(bad(c, format!("`{key}` is a point within {MAX_COORD} mm")))
+    };
+    let at = point("at")?.ok_or_else(|| bad(c, "`at` is required: a point of the face, [x, y, z] in mm"))?;
+    let way = point("normal")?;
+    if way.is_some_and(|n| n.iter().all(|v| v.abs() < 1e-9)) {
+        return Err(bad(c, "`normal` is the way the face looks, not nothing"));
+    }
+    let origin = point("origin")?;
+    let angle = num(c, p, "angle")?;
+    if angle.is_some_and(|a| a.abs() > 360.0) {
+        return Err(bad(c, "`angle` is degrees between -360 and 360"));
+    }
+    let scale = num(c, p, "scale")?;
+    if let Some(k) = scale {
+        crate::fills::Scale(k).check(c, "scale")?;
+    }
+    let reset = flag(c, p, "reset")?;
+    if reset && (origin.is_some() || angle.is_some() || scale.is_some()) {
+        return Err(bad(c, "`reset` puts the face back as it was made: give it no `origin`, `angle` or `scale`"));
+    }
+    if !reset && origin.is_none() && angle.is_none() && scale.is_none() {
+        return Err(bad(c, "give the face an `origin`, an `angle` or a `scale`, or `reset` it"));
+    }
+    let none = || bad(c, format!("{} has no face there whose material can be aligned", m.shown(id)));
+    let face = Faces::of(m, id).ok_or_else(none)?.at(m, at, way).ok_or_else(none)?;
+    if !reset && !face.shows {
+        return Err(bad(
+            c,
+            format!("the {} there shows no picture and no pattern: give its material a texture or a surface pattern", face.name),
+        ));
+    }
+    let start = origin.unwrap_or_else(|| face.point(face.start));
+    let now = face.aligned(face.start, angle.unwrap_or(face.angle), scale.unwrap_or(face.scale));
+    let name = face.name;
+    face_align::put(s.model_mut(), &now, start, reset).map_err(|e| bad(c, e))?;
+    let m = &s.model;
+    let after = Faces::of(m, id).and_then(|f| f.at(m, at, Some(face.normal)));
+    let after = after.ok_or_else(|| bad(c, format!("{} lost the face", m.shown(id))))?;
+    Ok(
+        json!({"ids": [id], "face": name, "origin": after.point(after.start), "angle": after.angle, "scale": after.scale, "aligned": after.told}),
+    )
 }
 
 fn make_line_pattern(s: &mut Session, p: &Value) -> R {

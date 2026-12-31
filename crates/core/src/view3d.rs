@@ -757,6 +757,9 @@ impl PreparedSolids {
 }
 
 mod caps;
+pub mod face_align;
+#[cfg(test)]
+mod face_align_tests;
 mod fragments;
 mod lay;
 #[cfg(test)]
@@ -8950,7 +8953,7 @@ impl Scene {
             // A curved surface's picture is rolled round the whole of it.
             if let Some(lay) = laying.then(|| self.lay_of(t)).flatten() {
                 let (u, v) = lay.at(at);
-                return Some(sampler.at(u, v, foot));
+                return Some(sampler.at(u, v, foot / lay.scale()));
             }
             let frame = self.frames.get(&tri.owner).copied();
             let [ox, oy] = frame.map_or([0.0, 0.0], |[x, y, _]| [x, y]);

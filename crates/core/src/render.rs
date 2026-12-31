@@ -23,6 +23,7 @@ use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder,
 
 use crate::component_geometry::{PlanShapes, index as component_index};
 use crate::family::views::DisplayedForms;
+use crate::fills::Placed;
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::level_heads::End;
@@ -69,7 +70,7 @@ mod regions;
 mod section_again;
 mod spots;
 mod surfaces;
-pub(crate) use surfaces::surface_pattern;
+pub(crate) use surfaces::{material_of, surface_pattern};
 mod under_roofs;
 
 pub use again::PlanKept;
@@ -7627,13 +7628,18 @@ fn plan_raw_with_shapes(
                     let rise = m.toposolid_thickness(t);
                     for (ring, plane) in m.toposolid_faces(t).iter() {
                         for piece in m.less_shafts_omitting(&plane.lift(ring), rise, Some(&shafts_not_cutting)).0 {
-                            let replaced =
-                                override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
+                            let replaced = override_patterns(
+                                &mut d,
+                                m,
+                                std::slice::from_ref(&piece),
+                                false,
+                                (t.pattern_origin, t.pattern_angle, t.pattern_scale),
+                            );
                             if !replaced
                                 && d.detail == Detail::Fine
                                 && let Some(x) = material
                             {
-                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
+                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle, t.pattern_scale));
                             }
                         }
                     }
@@ -7838,12 +7844,18 @@ fn plan_raw_with_shapes(
         if !look.no_fill(id, false) {
             for (face, rise) in m.floor_slabs_at(f, look.phase()) {
                 for piece in less_holes(m.less_shafts_excluding(&face, rise, Some(&shafts_not_cutting), &f.shaft_exclusions).0, &cut_by) {
-                    let replaced = override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (f.pattern_origin, f.pattern_angle));
+                    let replaced = override_patterns(
+                        &mut d,
+                        m,
+                        std::slice::from_ref(&piece),
+                        false,
+                        (f.pattern_origin, f.pattern_angle, f.pattern_scale),
+                    );
                     if !replaced
                         && d.detail == Detail::Fine
                         && let Some(x) = material
                     {
-                        material_surface(&mut d, m, x, &piece, FAINT, (f.pattern_origin, f.pattern_angle));
+                        material_surface(&mut d, m, x, &piece, FAINT, (f.pattern_origin, f.pattern_angle, f.pattern_scale));
                     }
                 }
             }
@@ -10268,7 +10280,8 @@ fn average(rgba: &[u8]) -> Option<Rgb> {
 
 /// What material `x` shows on a surface over `piece`: its background, then its foreground over it, each in its colour, else in
 /// `ink`, placed as `placed` says.
-fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink: Rgb, placed: (P2, f64)) {
+fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink: Rgb, placed: impl Into<Placed>) {
+    let placed = placed.into();
     if let Some(s) = x.surface_image.as_ref().and_then(|t| Sampler::new(t, x.color, &m.images)) {
         image_fill(d, &s, piece, placed);
         return;
@@ -10293,7 +10306,8 @@ pub const MAX_IMAGE_FILL: usize = 8_000_000;
 
 /// A picture laid over `ring` (mm), as image fill `s` says, placed as `placed` says (an origin, and degrees turned): the pixels
 /// of the drawing inside the ring, each the colour of the picture there, as one picture over the ring's box on the view.
-fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
+fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: impl Into<Placed>) {
+    let placed = placed.into();
     if ring.len() < 3 {
         return;
     }
@@ -10321,8 +10335,9 @@ fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
         return;
     }
     d.pictured += w * h;
-    let foot = 1.0 / d.view.scale.max(f64::MIN_POSITIVE);
-    let (sin, cos) = placed.1.to_radians().sin_cos();
+    let foot = 1.0 / (d.view.scale * placed.scale).max(f64::MIN_POSITIVE);
+    let (sin, cos) = placed.angle.to_radians().sin_cos();
+    let (sin, cos) = (sin / placed.scale, cos / placed.scale);
     let mut rgba = vec![0_u8; w * h * 4];
     let mut crossings = Vec::new();
     for (row, line) in rgba.chunks_exact_mut(w * 4).enumerate() {
@@ -10339,7 +10354,7 @@ fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
             let (from, to) = ((a - x0 - 0.5).ceil().max(0.0) as usize, ((b - x0 - 0.5).floor() + 1.0).max(0.0) as usize);
             for col in from..to.min(w) {
                 let q = d.view.mm(((x0 + col as f64 + 0.5) as f32, y as f32));
-                let (dx, dy) = (q.0 - placed.0.0, q.1 - placed.0.1);
+                let (dx, dy) = (q.0 - placed.at.0, q.1 - placed.at.1);
                 let Rgb(r, g, b) = s.at(dx * cos + dy * sin, dy * cos - dx * sin, foot);
                 if let Some(px) = line.get_mut(col * 4..col * 4 + 4) {
                     px.copy_from_slice(&[r, g, b, 255]);
@@ -10400,11 +10415,13 @@ fn in_box([a, b]: [P2; 2], w: f64, h: f64) -> Option<[P2; 2]> {
 
 /// A surface pattern over `ring`, where its lines are far enough apart to read: its courses turned by `placed`'s angle
 /// and its lines started at its origin, as a named fill pattern's are — one paving over every piece of a shaped slab.
-fn surface(d: &mut Drawing, ring: &[P2], pattern: Pattern, color: Rgb, (origin, angle): (P2, f64)) {
+fn surface(d: &mut Drawing, ring: &[P2], pattern: Pattern, color: Rgb, placed: impl Into<Placed>) {
+    let Placed { at: origin, angle, scale } = placed.into();
+    let module = MODULE * scale;
     // A solid one has no lines to run together.
-    if pattern == Pattern::Solid || MODULE * d.view.scale >= GAP / 2.0 {
+    if pattern == Pattern::Solid || module * d.view.scale >= GAP / 2.0 {
         let (sin, cos) = angle.to_radians().sin_cos();
-        hatch(d, ring, pattern, P2(cos, sin), color, MODULE, origin);
+        hatch(d, ring, pattern, P2(cos, sin), color, module, origin);
     }
 }
 
@@ -10583,9 +10600,9 @@ fn ceiling(
     if !no_fill {
         for (face, rise) in &slabs {
             for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
-                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle));
+                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (start, c.pattern_angle, c.pattern_scale));
                 if !replaced && let Some(x) = material {
-                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle));
+                    material_surface(d, m, x, &piece, INK, (start, c.pattern_angle, c.pattern_scale));
                 }
             }
         }
@@ -12891,13 +12908,13 @@ fn roof_patterns(
         let across = P2(up.1, -up.0);
         // Where its pattern starts, in plan: where its slope says, else at the project's zero along it and its lowest point up it.
         let of = pieces.iter().flatten().find_map(|q| slopes.iter().find(|s| crate::fills::slope::same_plane(&s.top, top, *q)));
-        let (start, angle) = match of {
+        let (start, angle, scale) = match of {
             Some(s) => {
                 let [x, y, _] = s.starts();
-                (P2(x, y), s.is.angle)
+                (P2(x, y), s.is.angle, s.is.scale.0)
             }
-            None if k == 1.0 => (P2(0.0, 0.0), 0.0),
-            None => (up * pieces.iter().flatten().map(|q| q.dot(up)).fold(f64::INFINITY, f64::min), 0.0),
+            None if k == 1.0 => (P2(0.0, 0.0), 0.0, 1.0),
+            None => (up * pieces.iter().flatten().map(|q| q.dot(up)).fold(f64::INFINITY, f64::min), 0.0, 1.0),
         };
         // Points of the slope, across it and up it from there, and back.
         let on = |q: P2| P2((q - start).dot(across), (q - start).dot(up) / k);
@@ -12907,7 +12924,7 @@ fn roof_patterns(
         for (p, color) in &layers {
             let size = match p.target {
                 Target::Drafting => sheet::DENSITY * f64::from(d.paper) / d.view.scale,
-                Target::Model => 1.0,
+                Target::Model => scale,
             };
             // As close as they show from above: under a pixel apart they can't be read.
             if p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * size * d.view.scale * k < 1.0 {
@@ -12969,7 +12986,15 @@ fn figure(x: f64) -> String {
 /// Fill pattern `p` over `rings` (model mm; `pieces`, the same with their holes cut out, for a solid one) in `color`, its
 /// lines thin, started at `placed`'s origin and turned its angle. Lines closer than a pixel are too dense to read: left out,
 /// and so are all of them when there would be more than a drawing can hold, which `d.notes` says.
-fn fill_pattern(d: &mut Drawing, p: &crate::fills::FillPattern, rings: &[Vec<P2>], pieces: &[Vec<P2>], color: Rgb, placed: (P2, f64)) {
+fn fill_pattern(
+    d: &mut Drawing,
+    p: &crate::fills::FillPattern,
+    rings: &[Vec<P2>],
+    pieces: &[Vec<P2>],
+    color: Rgb,
+    placed: impl Into<Placed>,
+) {
+    let placed = placed.into();
     let part = std::mem::replace(&mut d.part, Part::Pattern);
     if p.is_solid() {
         d.fill(pieces, color);
@@ -12981,11 +13006,11 @@ fn fill_pattern(d: &mut Drawing, p: &crate::fills::FillPattern, rings: &[Vec<P2>
     // A drafting pattern's mm are the view's paper's.
     let k = match p.target {
         crate::fills::Target::Drafting => (sheet::DENSITY as f32 * d.paper) as f64 / d.view.scale,
-        crate::fills::Target::Model => 1.0,
+        crate::fills::Target::Model => placed.scale,
     };
     let closest = p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * d.view.scale;
     if closest >= 1.0 {
-        match crate::fills::strokes_placed(p, rings, k, window, 50_000, placed) {
+        match crate::fills::strokes_placed(p, rings, k, window, 50_000, (placed.at, placed.angle)) {
             Some(strokes) => {
                 for [a, b] in strokes {
                     d.line(&[a, b], Pen::FINE, color, false);
@@ -13003,7 +13028,8 @@ fn pattern_style(d: &Drawing, cut: bool) -> Option<crate::graphics::Style> {
 }
 
 /// The overridden layers, clipped to the same pieces as the original surface. Whether its foreground replaces the material's.
-fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, placed: (P2, f64)) -> bool {
+fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, placed: impl Into<Placed>) -> bool {
+    let placed = placed.into();
     let Some(s) = pattern_style(d, cut) else { return false };
     for layer in [&s.background, &s.foreground].into_iter().flatten() {
         let Some(p) = layer.pattern.as_ref().and_then(|n| m.fill_patterns.get(n)) else { continue };

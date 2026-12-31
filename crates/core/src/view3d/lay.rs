@@ -74,6 +74,12 @@ impl Lay {
         (a * ax + b * bx + self.shift[0], a * ay + b * by + self.shift[1])
     }
 
+    /// How many times as big as it is made the picture is laid.
+    pub(crate) fn scale(&self) -> f64 {
+        let [[a, b], [c, d]] = self.turn;
+        1.0 / (a * d - b * c).abs().sqrt().max(1e-9)
+    }
+
     /// The same lay where `place` puts it (its axes unit and square to each other).
     fn placed(&self, place: &Place) -> Lay {
         let turned = |v: P3| add(add(mul(place.axes[0], v[0]), mul(place.axes[1], v[1])), mul(place.axes[2], v[2]));
@@ -128,6 +134,8 @@ impl Place {
 pub(crate) struct Laid {
     of: Vec<u16>,
     pub(crate) lays: Vec<Lay>,
+    /// Whether a face of it is laid as it was told (`face_align`), so it is like no other copy of its shape.
+    pub(crate) told: bool,
 }
 
 impl Laid {
@@ -141,7 +149,7 @@ impl Laid {
         usize::from(*self.of.get(k)?).checked_sub(1)
     }
 
-    fn put(&mut self, tris: impl IntoIterator<Item = usize>, lay: Lay) {
+    pub(super) fn put(&mut self, tris: impl IntoIterator<Item = usize>, lay: Lay) {
         if !lay.origin.iter().chain(&lay.shift).all(|v| v.is_finite()) {
             return;
         }
@@ -158,14 +166,27 @@ impl Laid {
 /// How the curved textured surfaces of element `id` are laid, whose triangles `own` are; none where it has none, which one look at
 /// them tells.
 pub(super) fn laid(m: &Model, id: Id, own: &[Tri]) -> Option<Arc<Laid>> {
-    let turning = turning(own);
-    if turning.is_empty() && !own.iter().any(|t| t.curve.is_some() && t.texture() != 0) {
-        return None;
+    let told = super::face_align::told(m, id);
+    let (mut out, curved) = plain(m, id, own, false);
+    if !told.is_empty() {
+        out.of.resize(own.len(), 0);
+        super::face_align::compose(m, id, own, &curved, &told, &mut out);
+    }
+    (!out.lays.is_empty()).then(|| Arc::new(out))
+}
+
+/// [`laid`] before anybody tells the element's faces otherwise, and which curved surface each triangle is of, if one: nothing of either
+/// for an element with none. `all`: of those with no texture too.
+pub(super) fn plain(m: &Model, id: Id, own: &[Tri], all: bool) -> (Laid, Vec<Option<usize>>) {
+    let counts = |t: &Tri| all || t.texture() != 0;
+    let turning = turning(own, all);
+    if turning.is_empty() && !own.iter().any(|t| t.curve.is_some() && counts(t)) {
+        return Default::default();
     }
     let e = m.elements.get(id);
     // The ground's pattern lies in plan, however it folds.
     if matches!(e, Some(Element::Toposolid(_))) {
-        return None;
+        return Default::default();
     }
     let place = match e {
         Some(Element::Component(c)) => {
@@ -187,7 +208,7 @@ pub(super) fn laid(m: &Model, id: Id, own: &[Tri]) -> Option<Arc<Laid>> {
     let mut facets: Vec<Option<Facet>> = Vec::with_capacity(own.len());
     for (k, t) in own.iter().enumerate() {
         let surface = t.curve.map(|(_, k)| k).or_else(|| turning.get(&k).copied());
-        let facet = surface.filter(|_| t.texture() != 0).and_then(|surface| {
+        let facet = surface.filter(|_| counts(t)).and_then(|surface| {
             let f = Facet::of(t.p.map(|p| place.local(p)))?;
             let away = bend.as_ref().map_or(0.0, |b| dot(f.n, sub(f.middle, [b.centre.0, b.centre.1, 0.0])));
             surfaces.entry((surface, away.round() as i64)).or_default().push(k);
@@ -195,30 +216,33 @@ pub(super) fn laid(m: &Model, id: Id, own: &[Tri]) -> Option<Arc<Laid>> {
         });
         facets.push(facet);
     }
-    let mut out = Laid { of: vec![0; own.len()], lays: Vec::new() };
-    for tris in surfaces.values() {
+    let mut out = Laid { of: vec![0; own.len()], lays: Vec::new(), told: false };
+    let mut curved = vec![None; own.len()];
+    for (n, tris) in surfaces.values().enumerate() {
+        for k in tris {
+            if let Some(slot) = curved.get_mut(*k) {
+                *slot = Some(n);
+            }
+        }
         let of: Vec<(usize, Facet)> = tris.iter().filter_map(|&k| Some((k, (*facets.get(k)?)?))).collect();
         lay_surface(&of, bend.as_ref(), &mut out);
-    }
-    if out.lays.is_empty() {
-        return None;
     }
     if place != Place::PROJECT {
         for lay in &mut out.lays {
             *lay = lay.placed(&place);
         }
     }
-    Some(Arc::new(out))
+    (out, curved)
 }
 
 /// The upright facets of `own` that are a round side told as flat ones (a round column's, a slab's edge along an arc), drawn a facet
 /// at a time: each with its surface's number, past any a curved surface has. Told by its normals alone where there is none: beside a
 /// facet of a round side comes one that turns a little from it, which no straight wall, box or slab has.
-fn turning(own: &[Tri]) -> HashMap<usize, usize> {
+fn turning(own: &[Tri], all: bool) -> HashMap<usize, usize> {
     let upright = |t: &Tri| {
         let n = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
         let level = n[0].hypot(n[1]);
-        (t.curve.is_none() && t.texture() != 0 && level > 1e-9 && n[2].abs() < level * 1e-6).then(|| [n[0] / level, n[1] / level])
+        (t.curve.is_none() && (all || t.texture() != 0) && level > 1e-9 && n[2].abs() < level * 1e-6).then(|| [n[0] / level, n[1] / level])
     };
     let little = SMOOTH.to_radians().cos();
     let mut last: Option<[f64; 2]> = None;

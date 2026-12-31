@@ -60,6 +60,8 @@ pub struct Lay {
     pub along: f32,
     pub turn: [[f32; 2]; 2],
     pub shift: [f32; 2],
+    /// How many times as big as the material makes it, which says how fine a level of it a pixel looks up in.
+    pub scale: f32,
 }
 
 impl Lay {
@@ -91,6 +93,7 @@ impl Lay {
             along: along as f32,
             turn: lay.turn.map(|r| r.map(|v| v as f32)),
             shift: shift.map(|v| v as f32),
+            scale: lay.scale() as f32,
         }
     }
 
@@ -107,7 +110,7 @@ impl Lay {
             [f(y[0]), f(y[1]), f(y[2]), f(self.along)],
             [f(z[0]), f(z[1]), f(z[2]), f(self.skin as f32)],
             [f(a), f(b), f(c), f(d)],
-            [f(self.shift[0]), f(self.shift[1]), 0, 0],
+            [f(self.shift[0]), f(self.shift[1]), f(self.scale), 0],
         ]
         .as_flattened()
         .try_into()
@@ -714,6 +717,10 @@ impl Mesh {
             if place_of(&place).is_none() && laid_of(first).is_some_and(|(l, k)| (k..k + local.len()).any(|k| l.index(k).is_some())) {
                 return false;
             }
+            // One with a face told how to lie is drawn of its own triangles: led by it, a shape would have no other copy.
+            if laid_of(first).is_some_and(|(l, _)| l.told) {
+                return false;
+            }
             !clear_alphas.next().is_some_and(|a| clear_alphas.any(|b| b != a))
         };
         let placements: &[(usize, ComponentInstance)] = if instancing { &scene.placements } else { &[] };
@@ -1233,7 +1240,9 @@ impl Mesh {
     }
 
     /// Each skin as a card reads it for pictures of `cam`: its size, turn and offset, then (as words) where in
-    /// [`texels`](Self::texels) the level a pixel looks up in starts, its width and its height, and a spare.
+    /// [`texels`](Self::texels) the level a pixel looks up in starts, its width and its height, and how many of the finest level's
+    /// pixels a pixel covers (a float). Before those, where the finest level starts and its width and height in a half each: from
+    /// these a picture drawn bigger or smaller than it is ([`Lay::scale`]) finds a level of its own.
     pub fn lookups(&self, cam: &Camera) -> Vec<[u32; 12]> {
         let foot = 1.0 / cam.scale.max(1e-9);
         self.skins
@@ -1242,7 +1251,10 @@ impl Mesh {
                 let level = crate::texture::level_for(s.texel, foot, s.levels.len());
                 let (start, w, h) = s.levels.get(level).copied().unwrap_or_default();
                 let f = |v: f32| v.to_bits();
-                [f(s.size[0]), f(s.size[1]), f(s.turn[0]), f(s.turn[1]), f(s.offset[0]), f(s.offset[1]), 0, 0, start, w, h, 0]
+                let (finest, fw, fh) = s.levels.first().copied().unwrap_or_default();
+                let sides = fw.min(0xffff) | fh.min(0xffff) << 16;
+                let covers = f((foot / s.texel.max(1e-12)) as f32);
+                [f(s.size[0]), f(s.size[1]), f(s.turn[0]), f(s.turn[1]), f(s.offset[0]), f(s.offset[1]), finest, sides, start, w, h, covers]
             })
             .collect()
     }
