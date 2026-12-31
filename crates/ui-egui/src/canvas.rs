@@ -2629,6 +2629,7 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::Grade(_, start)
         | Tool::Run(_, start)
         | Tool::Truss(start) => start.as_slice(),
+        Tool::TrussRun(ends) => ends,
         Tool::InterpolatePoint(_, picked) => picked.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
@@ -2695,6 +2696,7 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::Grade(_, p)
         | Tool::Run(_, p)
         | Tool::Truss(p) => p.iter().copied().collect(),
+        Tool::TrussRun([_, end]) => vec![*end],
         Tool::InterpolatePoint(_, picked) => picked.last().copied().into_iter().collect(),
         Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
@@ -4459,7 +4461,12 @@ impl BimApp {
                 // A framed host, the one the callout started on once it has.
                 Tool::FramingCallout(Some((host, _))) => Some(*host),
                 Tool::FramingCallout(None) | Tool::FramingTag => {
-                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::framing::tags::framing(&model, *id).is_some())
+                    let run = matches!(tool, Tool::FramingCallout(_));
+                    let framed = |id: &Id| {
+                        run && bimcraft_core::truss::callout::is_run(&model, *id)
+                            || bimcraft_core::framing::tags::framing(&model, *id).is_some()
+                    };
+                    d.pick_all(q, PICK).into_iter().find(framed)
                 }
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
@@ -5486,6 +5493,7 @@ impl BimApp {
             self.right_click_railing(&model, |rl| {
                 local.map(|q| view.mm(q)).filter(|q| !bimcraft_core::railings::parts_near(&model, rl, *q, reach).is_empty())
             });
+            self.truss_here = local.and_then(|q| self.truss_under(&model, view.mm(q)));
             if self.tool == Tool::Modify
                 && let Some(q) = local
             {
@@ -6379,6 +6387,7 @@ impl BimApp {
             | Tool::Camera(_)
             | Tool::Run(..)
             | Tool::Truss(_)
+            | Tool::TrussRun(_)
             | Tool::Member(_) => {
                 let chain: Vec<P2> = match &self.tool {
                     Tool::Wall(chain) => chain.clone(),
@@ -6391,6 +6400,7 @@ impl BimApp {
                     | Tool::Camera(start)
                     | Tool::Run(_, start)
                     | Tool::Truss(start) => start.iter().copied().collect(),
+                    Tool::TrussRun([_, end]) => vec![*end],
                     Tool::Member(pl) => pl.start.iter().copied().collect(),
                     _ => Vec::new(),
                 };
@@ -7858,7 +7868,7 @@ impl BimApp {
         if matches!(self.tool, Tool::Member(_)) {
             return self.place_member(p);
         }
-        if matches!(self.tool, Tool::Truss(_)) {
+        if matches!(self.tool, Tool::Truss(_) | Tool::TrussRun(_)) {
             return self.place_truss(level, p);
         }
         // In the plan on screen, a plan view's own rather than its level's.
@@ -10346,11 +10356,17 @@ impl BimApp {
             // The callout a second click would make, and what it would read.
             &Tool::FramingCallout(Some((host, a))) => {
                 let b = round(v.mm(q));
+                let said = || {
+                    bimcraft_core::truss::callout::text(m, host, [a, b]).or_else(|| {
+                        let f = bimcraft_core::framing::tags::framing(m, host)?;
+                        Some(bimcraft_core::framing::tags::callout_text(m, &f, [a, b]))
+                    })
+                };
                 if a.dist(b) * v.scale >= 6.0
-                    && let Some(f) = bimcraft_core::framing::tags::framing(m, host)
+                    && let Some(said) = said()
                 {
                     p.line_segment([sc.screen(a), sc.screen(b)], stroke);
-                    label(cursor, bimcraft_core::framing::tags::callout_text(m, &f, [a, b]));
+                    label(cursor, said);
                 }
                 return;
             }
@@ -10677,8 +10693,21 @@ impl BimApp {
                 match self.truss_sketch(m, level, start, end) {
                     Some(e) => {
                         sketched(&e);
-                        let span = if let Element::Truss(t) = &e { t.span() } else { start.dist(end) };
-                        label(cursor, m.length(span));
+                        label(cursor, if let Element::Truss(t) = &e { self.truss_run_label(m, t) } else { m.length(start.dist(end)) });
+                    }
+                    None => dashed(sc.screen(start), sc.screen(end)),
+                }
+                return;
+            }
+            // The row of them a third click would make, how many and how far.
+            &Tool::TrussRun([start, end]) => {
+                let to = self.found(sc, q, &[end], shift);
+                match self.truss_run_sketch(m, level, [start, end], Some(to)) {
+                    Some(e) => {
+                        sketched(&e);
+                        if let Element::Truss(t) = &e {
+                            label(cursor, self.truss_run_label(m, t));
+                        }
                     }
                     None => dashed(sc.screen(start), sc.screen(end)),
                 }

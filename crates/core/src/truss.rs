@@ -15,6 +15,9 @@
 //! made until they are made again, and its pieces are cut to each other and follow the roof at once. It shares their roles and
 //! their keys.
 //!
+//! One element may stand for a run of them, laid across a roof at a spacing ([`Truss::run`]): each is worked out where it stands, so
+//! they differ under a hip as they are built ([`Laid`]), and those alike share one shape.
+//!
 //! In its own plane a point is `P2(s, z)`: `s` along its line from its start, `z` its height, both mm.
 
 use std::collections::BTreeMap;
@@ -29,6 +32,7 @@ use crate::ids::{Guid, Id};
 use crate::model::{Element, MAX_TEXT, Model, TOL};
 use crate::view3d::P3;
 
+pub mod callout;
 pub mod layout;
 pub mod outline;
 pub mod place;
@@ -48,6 +52,9 @@ pub const PANELS: (f64, f64) = (300.0, 20_000.0);
 pub const TALLEST: f64 = 100_000.0;
 /// The shortest a truss's line may be, mm.
 pub const SHORTEST: f64 = 300.0;
+/// The closest a run's trusses may stand, middle to middle, and the most of them there are in one.
+pub const CLOSEST: f64 = 100.0;
+pub const MOST: usize = 500;
 
 /// What a truss's pieces of a role are cut from: `width` across the truss, `depth` in its plane.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -168,6 +175,8 @@ fn is_zero(x: &f64) -> bool {
 /// A truss of type `type_name` from `start` to `end`, the two ends of its bottom chord, its overhangs apart; its plies stand
 /// side by side about that line. Where a wall holds it up, an end is on the wall's outside face, but that is the tool's doing: a
 /// truss knows no wall. It bears `offset` mm above `level`, a height of its own: its walls don't rise when its roof does.
+///
+/// With a `run` it is a row of them: the first on its line, one every `spacing` beside it, and the last at the end of the run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Truss {
@@ -192,6 +201,13 @@ pub struct Truss {
     /// How many alike stand side by side, as a girder's.
     #[serde(default = "one", deserialize_with = "whole", skip_serializing_if = "is_one")]
     pub plies: u32,
+    /// How far it is from its line to the last truss of its run, mm, to the left of its line from start to end, to the right where it
+    /// is less than 0; none, it is one truss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<f64>,
+    /// How far apart the trusses of its run stand, middle to middle, mm. The last two stand as near as they come.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<f64>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mark: String,
     /// Its values of the project's parameters, by name.
@@ -213,6 +229,8 @@ impl Truss {
             overhang_start: None,
             overhang_end: None,
             plies: 1,
+            run: None,
+            spacing: None,
             mark: String::new(),
             params: BTreeMap::new(),
         }
@@ -233,6 +251,42 @@ impl Truss {
         let u = self.along();
         self.start + u * s + u.perp() * across
     }
+
+    /// How far `at` is off its line, to its left: the run whose last truss goes through it.
+    pub fn off(&self, at: P2) -> f64 {
+        (at - self.start).dot(self.along().perp())
+    }
+
+    /// How far across its line each of its run stands, the first at 0, plies `wide` in all: one every `spacing`, and one at the
+    /// end, in place of the last before it where the two would run into each other.
+    pub fn stations(&self, wide: f64) -> Vec<f64> {
+        let (Some(run), Some(by)) = (self.run, self.spacing) else { return vec![0.0] };
+        let far = run.abs();
+        if !(far.is_finite() && by.is_finite() && far > 1.0 && by >= 1.0) {
+            return vec![0.0];
+        }
+        let whole = ((far + 0.5) / by).floor().min(MOST as f64) as usize;
+        let mut at: Vec<f64> = (0..=whole).map(|i| i as f64 * by).collect();
+        let last = whole as f64 * by;
+        if whole > 0 && far - last < wide.max(0.5) {
+            at.pop();
+        }
+        at.push(far);
+        at.truncate(MOST);
+        at.into_iter().map(|x| x.copysign(run)).collect()
+    }
+
+    /// The one of its run that stands `across` its line, a truss by itself.
+    pub fn one(&self, across: f64) -> Truss {
+        let (start, end) = (self.at(0.0, across), self.at(self.span(), across));
+        let (start, end) = if across == 0.0 { (self.start, self.end) } else { (start, end) };
+        Truss { start, end, run: None, spacing: None, params: BTreeMap::new(), ..self.clone() }
+    }
+}
+
+/// How far apart a run's trusses stand where nothing says: 24 inches, or 600 mm in a metric project.
+pub fn usual_spacing(units: crate::units::Units) -> f64 {
+    if units.imperial() { 609.6 } else { 600.0 }
 }
 
 /// One of a truss's pieces, in one of its plies: what a body hands on to drawings, schedules and IFC. Its section is its type's
@@ -268,6 +322,88 @@ impl Shape {
     }
 }
 
+/// One of a truss's run, where it stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    /// Its number from the first, 1: what it is known by for as long as the run keeps it. One more at the far end changes no other's.
+    pub number: u32,
+    /// The truss there, by itself.
+    pub truss: Truss,
+    /// Its shape, the same one as each like it has.
+    pub shape: Arc<Shape>,
+}
+
+/// A truss worked out as the model is now: every one of its run there is room for, or the one it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Laid {
+    pub places: Vec<Placed>,
+    /// How many its run asks for, those with no room for them too.
+    pub asked: usize,
+    /// What isn't as asked, and of which.
+    pub notes: Vec<String>,
+}
+
+/// Those of a run with one shape, by number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Alike<'a> {
+    pub shape: &'a Shape,
+    pub numbers: Vec<u32>,
+}
+
+impl Laid {
+    /// Its shapes, each with those that have it: what a truss maker counts as one truss. In the order of their first.
+    pub fn alike(&self) -> Vec<Alike<'_>> {
+        let mut out: Vec<Alike> = Vec::new();
+        for p in &self.places {
+            match out.iter_mut().find(|x| std::ptr::eq(x.shape, Arc::as_ptr(&p.shape))) {
+                Some(x) => x.numbers.push(p.number),
+                None => out.push(Alike { shape: &p.shape, numbers: vec![p.number] }),
+            }
+        }
+        out
+    }
+
+    /// The shape most of them have, the first of those as many.
+    pub fn usual(&self) -> Option<&Shape> {
+        self.alike().into_iter().rev().max_by_key(|x| x.numbers.len()).map(|x| x.shape)
+    }
+
+    /// How low and how high they reach, mm.
+    pub fn heights(&self) -> (f64, f64) {
+        let all = self.alike();
+        all.iter().map(|x| x.shape.heights()).fold((f64::MAX, f64::MIN), |(lo, hi), (a, b)| (lo.min(a), hi.max(b)))
+    }
+
+    /// The number of the one whose line in plan `at` is nearest to.
+    pub fn nearest(&self, at: P2) -> Option<u32> {
+        let far = |p: &Placed| geom::dist_to_segment(at, p.truss.start, p.truss.end);
+        self.places.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map(|p| p.number)
+    }
+}
+
+/// `numbers`, in order, as a sentence lists them: `1 to 3, 5 and 12`.
+pub(crate) fn listed(numbers: &[u32]) -> String {
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for &n in numbers {
+        match runs.last_mut() {
+            Some((_, b)) if *b + 1 == n => *b = n,
+            _ => runs.push((n, n)),
+        }
+    }
+    let mut words: Vec<String> = Vec::new();
+    for (a, b) in runs {
+        match b - a {
+            0 => words.push(a.to_string()),
+            1 => words.extend([a.to_string(), b.to_string()]),
+            _ => words.push(format!("{a} to {b}")),
+        }
+    }
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => words.concat(),
+    }
+}
+
 /// The Fink a new project has, 2x4 (38 x 89) throughout, in the project's timber.
 pub const DEFAULT_TYPE: &str = "Fink 2x4";
 
@@ -288,11 +424,11 @@ pub(crate) fn default_type(m: &Model) -> TrussType {
     }
 }
 
-/// Truss `t` worked out as the model is now; why it can't be, if it can't.
-pub fn shape(m: &Model, t: &Truss) -> Result<Shape, String> {
+/// Truss `t` worked out as the model is now, and not kept: one that isn't in it yet. Why it can't be, if it can't.
+pub fn lay_out(m: &Model, t: &Truss) -> Result<Laid, String> {
     let ty = m.types.truss.get(&t.type_name).ok_or("it has no type")?;
     let family = m.families.get(&ty.family).ok_or("its type's truss family isn't in the project")?;
-    made(t, ty, family, bearing(m, t), under(m, t).as_deref(), m.units)
+    laid(t, ty, family, bearing(m, t), under(m, t).as_deref(), m.units, None)
 }
 
 /// The height `t` bears at.
@@ -307,15 +443,8 @@ fn under(m: &Model, t: &Truss) -> Option<Arc<Result<outline::Under, String>>> {
     Some(m.derived.roof_under(m, id, || m.roof_faces(r)))
 }
 
-fn made(
-    t: &Truss,
-    ty: &TrussType,
-    family: &Family,
-    bearing: f64,
-    under: Option<&Result<outline::Under, String>>,
-    units: crate::units::Units,
-) -> Result<Shape, String> {
-    let outline = outline::of(t, ty, bearing, under, 0.0)?;
+/// One truss's shape under `outline`.
+fn made(ty: &TrussType, family: &Family, outline: Outline, units: crate::units::Units) -> Result<Shape, String> {
     let mut notes = outline.notes(units);
     let laid = layout::lay(ty, family, &outline);
     notes.extend(laid.notes);
@@ -327,6 +456,71 @@ fn made(
     }
     Ok(Shape { outline, pieces, notes })
 }
+
+/// Each of `t`'s run under its own stretch of the roof. One whose outline is one before it has its shape; one that had it in `old`, the
+/// run as it was worked out before from the same type and family, has it still: a roof's edit over one end makes no other again.
+fn laid(
+    t: &Truss,
+    ty: &TrussType,
+    family: &Family,
+    bearing: f64,
+    under: Option<&Result<outline::Under, String>>,
+    units: crate::units::Units,
+    old: Option<&Laid>,
+) -> Result<Laid, String> {
+    let stations = t.stations(ply_width(ty) * f64::from(t.plies));
+    let mut places: Vec<Placed> = Vec::with_capacity(stations.len());
+    let mut shapes: Vec<Arc<Shape>> = Vec::new();
+    let kept: Vec<&Arc<Shape>> = old.into_iter().flat_map(|l| &l.places).map(|p| &p.shape).collect();
+    // What is said, and of which: of the run's own, those left out first.
+    let mut out: Vec<(String, Vec<u32>)> = Vec::new();
+    let mut said: Vec<(String, Vec<u32>)> = Vec::new();
+    let note = |list: &mut Vec<(String, Vec<u32>)>, what: String, n: u32| match list.iter_mut().find(|x| x.0 == what) {
+        Some(x) => x.1.push(n),
+        None => list.push((what, vec![n])),
+    };
+    let asked = stations.len();
+    for (number, across) in (1u32..).zip(stations) {
+        let one = t.one(across);
+        let shape = outline::of(&one, ty, bearing, under, 0.0).and_then(|o| {
+            if let Some(like) = shapes.iter().find(|x| x.outline.like(&o)) {
+                return Ok(Arc::clone(like));
+            }
+            let shape = match kept.iter().find(|x| x.outline == o) {
+                Some(same) => Arc::clone(same),
+                None => Arc::new(made(ty, family, o, units)?),
+            };
+            shapes.push(Arc::clone(&shape));
+            Ok(shape)
+        });
+        match shape {
+            Ok(shape) => {
+                shape.notes.iter().for_each(|x| note(&mut said, x.clone(), number));
+                places.push(Placed { number, truss: one, shape });
+            }
+            Err(why) => note(&mut out, why, number),
+        }
+    }
+    if places.is_empty() {
+        return Err(out.into_iter().next().map_or_else(|| "it has no place".into(), |x| x.0));
+    }
+    let are = |n: &[u32]| if n.len() == 1 { "is" } else { "are" };
+    let trusses = |n: &[u32]| format!("truss{} {}", if n.len() == 1 { "" } else { "es" }, listed(n));
+    let mut notes: Vec<String> =
+        out.into_iter().map(|(why, n)| format!("{} of {asked} {} left out: {why}", trusses(&n), are(&n))).collect();
+    let all = places.len();
+    notes.extend(said.into_iter().map(|(what, n)| if n.len() == all { what } else { format!("{}: {what}", trusses(&n)) }));
+    // A long run under a hip has as much to say of each: a few say what is wrong.
+    if notes.len() > MOST_NOTES {
+        let more = notes.len() - MOST_NOTES;
+        notes.truncate(MOST_NOTES);
+        notes.push(format!("and {more} more like {}", if more == 1 { "it" } else { "them" }));
+    }
+    Ok(Laid { places, asked, notes })
+}
+
+/// The most said of one run.
+const MOST_NOTES: usize = 6;
 
 /// What a truss takes of its family: its webs, and what their formulas read.
 #[derive(Clone, PartialEq)]
@@ -351,12 +545,12 @@ pub(crate) struct Kept {
     bearing: f64,
     units: crate::units::Units,
     under: Option<Arc<Result<outline::Under, String>>>,
-    shape: Arc<Result<Shape, String>>,
+    laid: Arc<Result<Laid, String>>,
 }
 
-/// Truss `id` worked out, and kept until it, its type, its roof's slopes or the height it bears at change; none where it isn't a
-/// truss or has no type.
-pub fn worked(m: &Model, id: Id) -> Option<Arc<Result<Shape, String>>> {
+/// Truss `id` worked out, each of its run, and kept until it, its type, its roof's slopes or the height it bears at change; none
+/// where it isn't a truss or has no type. Even then the shapes nothing changed for are the ones it had.
+pub fn worked(m: &Model, id: Id) -> Option<Arc<Result<Laid, String>>> {
     let Some(Element::Truss(t)) = m.elements.get(id) else { return None };
     let ty = m.types.truss.get(&t.type_name)?;
     let family = m.families.get(&ty.family)?;
@@ -372,14 +566,18 @@ pub fn worked(m: &Model, id: Id) -> Option<Arc<Result<Shape, String>>> {
     Some(m.derived.truss(
         id,
         holds,
-        |k| Arc::clone(&k.shape),
-        || Kept {
+        |k| Arc::clone(&k.laid),
+        |old| Kept {
             truss: t.clone(),
             ty: ty.clone(),
             webs: Webs::of(family, &ty.family_type),
             bearing: at,
             units: m.units,
-            shape: Arc::new(made(t, ty, family, at, under.as_deref(), m.units)),
+            laid: {
+                let same = old.filter(|k| k.ty == *ty && k.webs.hold(family, &ty.family_type) && k.units == m.units);
+                let before = same.and_then(|k| k.laid.as_ref().as_ref().ok());
+                Arc::new(laid(t, ty, family, at, under.as_deref(), m.units, before))
+            },
             under: under.clone(),
         },
     ))
@@ -388,7 +586,7 @@ pub fn worked(m: &Model, id: Id) -> Option<Arc<Result<Shape, String>>> {
 /// What is to be said of truss `id`: why it can't be drawn, or what isn't as asked.
 pub fn notes(m: &Model, id: Id) -> Vec<String> {
     match worked(m, id).as_deref() {
-        Some(Ok(shape)) => shape.notes.clone(),
+        Some(Ok(laid)) => laid.notes.clone(),
         Some(Err(why)) => vec![why.clone()],
         None => Vec::new(),
     }
@@ -414,7 +612,7 @@ pub(crate) fn plies(t: &Truss, width: f64) -> impl Iterator<Item = f64> {
 }
 
 /// How far apart `ty`'s plies stand: as far as its widest piece.
-pub(crate) fn ply_width(ty: &TrussType) -> f64 {
+pub fn ply_width(ty: &TrussType) -> f64 {
     ty.top_chord.width.max(ty.bottom_chord.width).max(ty.web.width)
 }
 
@@ -470,11 +668,13 @@ pub struct Cut {
     pub count: usize,
 }
 
-/// What `t` is cut from, its longest pieces of each role first.
-pub fn cut_list(ty: &TrussType, t: &Truss, shape: &Shape) -> Vec<Cut> {
+/// What those of `t`'s run of `shapes` are cut from together, the longest pieces of each role first.
+pub fn cut_list(ty: &TrussType, t: &Truss, shapes: &[Alike]) -> Vec<Cut> {
     let mut rows: BTreeMap<(Role, std::cmp::Reverse<i64>), usize> = BTreeMap::new();
-    for p in &shape.pieces {
-        *rows.entry((p.role, std::cmp::Reverse(p.length.round() as i64))).or_insert(0) += t.plies as usize;
+    for x in shapes {
+        for p in &x.shape.pieces {
+            *rows.entry((p.role, std::cmp::Reverse(p.length.round() as i64))).or_insert(0) += t.plies as usize * x.numbers.len();
+        }
     }
     rows.into_iter()
         .map(|((role, length), count)| {
@@ -484,25 +684,34 @@ pub fn cut_list(ty: &TrussType, t: &Truss, shape: &Shape) -> Vec<Cut> {
         .collect()
 }
 
-/// How much wood truss `t` has, mm³, all its plies.
-pub fn volume(ty: &TrussType, t: &Truss, shape: &Shape) -> f64 {
-    shape.pieces.iter().map(|p| geom::area(&p.ring).abs() * ty.section(p.role).width).sum::<f64>() * f64::from(t.plies)
+/// How much wood those of `t`'s run of `shapes` have together, mm³, all their plies.
+pub fn volume(ty: &TrussType, t: &Truss, shapes: &[Alike]) -> f64 {
+    let one = |x: &Shape| x.pieces.iter().map(|p| geom::area(&p.ring).abs() * ty.section(p.role).width).sum::<f64>();
+    shapes.iter().map(|x| one(x.shape) * x.numbers.len() as f64).sum::<f64>() * f64::from(t.plies)
 }
 
-/// How heavy truss `t` is, kg, all its plies; none where a section's weight isn't known.
-pub fn mass(m: &Model, ty: &TrussType, t: &Truss, shape: &Shape) -> Option<f64> {
-    let one = shape.pieces.iter().try_fold(0.0, |sum, p| {
-        let x = ty.section(p.role);
-        let density = x.density.or_else(|| m.materials.get(&x.material).map(|y| y.density)).filter(|d| *d > 0.0)?;
-        Some(sum + geom::area(&p.ring).abs() * x.width / 1e9 * density)
-    })?;
-    Some(one * f64::from(t.plies))
+/// How heavy those of `t`'s run of `shapes` are together, kg, all their plies; none where a section's weight isn't known.
+pub fn mass(m: &Model, ty: &TrussType, t: &Truss, shapes: &[Alike]) -> Option<f64> {
+    let mut all = 0.0;
+    for x in shapes {
+        let one = x.shape.pieces.iter().try_fold(0.0, |sum, p| {
+            let x = ty.section(p.role);
+            let density = x.density.or_else(|| m.materials.get(&x.material).map(|y| y.density)).filter(|d| *d > 0.0)?;
+            Some(sum + geom::area(&p.ring).abs() * x.width / 1e9 * density)
+        })?;
+        all += one * x.numbers.len() as f64;
+    }
+    Some(all * f64::from(t.plies))
 }
 
-/// Truss `t` taken off its roof as the model is now: a gable as high, its tails as long, so it stands as near as it did.
+/// Truss `t` taken off its roof as the model is now: a gable as high, its tails as long, so it stands as near as it did. A run, whose
+/// trusses are then all alike, as its highest does.
 pub(crate) fn detached(m: &Model, t: &Truss) -> Truss {
     let mut t = t.clone();
-    if let Ok(shape) = shape(m, &t) {
+    let high = |p: &Placed| p.shape.outline.height();
+    if let Ok(laid) = lay_out(m, &t)
+        && let Some(Placed { shape, .. }) = laid.places.iter().rev().max_by(|a, b| high(a).total_cmp(&high(b)))
+    {
         let round = |x: f64| (x * 100.0).round() / 100.0;
         t.height = round(shape.outline.height());
         [t.overhang_start, t.overhang_end] = shape.outline.overhangs().map(|x| Some(round(x)));
@@ -553,6 +762,25 @@ pub(crate) fn check(m: &Model, t: &Truss, who: &str) -> Result<(), String> {
     }
     if !(1..=MAX_PLIES).contains(&t.plies) {
         return Err(format!("{who}: it has 1 to {MAX_PLIES} plies, not {}", t.plies));
+    }
+    if let Some(by) = t.spacing
+        && !(CLOSEST..=crate::model::MAX_COORD).contains(&by)
+    {
+        return Err(format!("{who}: its `spacing` is {CLOSEST} mm or more, middle to middle, not {by}"));
+    }
+    if let Some(run) = t.run {
+        crate::model::coord(&format!("{who} run"), run)?;
+        let Some(by) = t.spacing else {
+            return Err(format!("{who}: its `run` has no `spacing`: give how far apart its trusses stand, or `run: null` for one truss"));
+        };
+        if run.abs() < CLOSEST {
+            return Err(format!(
+                "{who}: its `run`, from its line to its last truss, is {CLOSEST} mm or more either way, or null for one truss"
+            ));
+        }
+        if run.abs() / by + 2.0 > MOST as f64 {
+            return Err(format!("{who}: its run would have more than {MOST} trusses: widen its `spacing`"));
+        }
     }
     if t.mark.len() > MAX_TEXT {
         return Err(format!("{who}: `mark` is up to {MAX_TEXT} bytes"));

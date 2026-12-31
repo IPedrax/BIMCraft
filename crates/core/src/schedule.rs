@@ -3919,6 +3919,26 @@ fn revisions(m: &Model, on: Option<Id>) -> Vec<(Id, &Element, Value)> {
         .collect()
 }
 
+/// The rows of truss `id`, whose JSON is `facts`: one, or of a run whose trusses differ one for each kind there is, with how many of it.
+fn trusses(m: &Model, id: Id, facts: Value) -> Vec<Value> {
+    let Some(Element::Truss(t)) = m.elements.get(id) else { return vec![facts] };
+    let worked = crate::truss::worked(m, id);
+    let (Some(ty), Some(Ok(laid))) = (m.types.truss.get(&t.type_name), worked.as_deref()) else { return vec![facts] };
+    let kinds = laid.alike();
+    let one = kinds.len() == 1;
+    let row = |x: &crate::truss::Alike| {
+        let mut row = facts.clone();
+        if let Some(o) = row.as_object_mut() {
+            o.insert(crate::plants::schedule::ROW_COUNT.into(), serde_json::json!(x.numbers.len()));
+            if !one {
+                crate::commands::truss_kind(o, m, ty, t, x);
+            }
+        }
+        row
+    };
+    kinds.iter().map(row).collect()
+}
+
 /// A row for each fascia of the project's roofs: its type, length along its origin, mark and roof.
 fn fascias(m: &Model) -> Vec<(Id, &Element, Value)> {
     let mut out = Vec::new();

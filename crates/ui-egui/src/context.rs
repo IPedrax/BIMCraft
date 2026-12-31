@@ -121,6 +121,9 @@ pub(crate) enum Action {
     DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
     SelectAlongGrid,
+    /// Of a run of trusses: the one under the pointer by itself, a run on each side; and a run for each of their shapes (`truss_split`).
+    SplitTruss,
+    SplitTrussShapes,
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
     /// list of levels; `Some` the level picked from it.
     ChangeLevel(Option<bimcraft_core::model::Id>),
@@ -201,6 +204,8 @@ impl Action {
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
             Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
+            Action::SplitTruss => msg!("Split Off This Truss"),
+            Action::SplitTrussShapes => msg!("Split Where Their Shape Changes"),
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
@@ -413,6 +418,10 @@ impl BimApp {
                 ]);
                 if self.selected_ceiling().is_some() && !matches!(self.tool, Tool::CeilingSlopes(_)) {
                     edits.insert(0, Item::new(Action::EditSlopes, self.can_edit_slopes()));
+                }
+                if let Some((here, shapes)) = self.trusses_to_split() {
+                    edits.insert(0, Item::new(Action::SplitTrussShapes, shapes));
+                    edits.insert(0, Item::new(Action::SplitTruss, here));
                 }
                 if self.keynote_selected().is_some() {
                     edits.insert(0, Item::new(Action::ChangeKeynote, true));
@@ -634,6 +643,8 @@ impl BimApp {
             }
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
+            Action::SplitTruss => self.split_trusses(false),
+            Action::SplitTrussShapes => self.split_trusses(true),
             Action::ResetCrop => self.uncrop_pictures(),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {

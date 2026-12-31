@@ -2311,12 +2311,13 @@ fn downspout_solid(m: &Model, id: Id, d: &crate::downspout::Downspout) -> Option
     })
 }
 
-/// Truss `id`'s pieces ([`crate::truss`]), a mesh for each in its section's material's colour; none where it can't be worked out.
+/// Truss `id`'s pieces ([`crate::truss`]), of every one of its run, a mesh for each in its section's material's colour; none where it can't be worked out.
 fn truss_solids(m: &Model, id: Id, t: &crate::truss::Truss) -> Vec<Solid> {
     let (Some(ty), Some(worked)) = (m.types.truss.get(&t.type_name), crate::truss::worked(m, id)) else { return Vec::new() };
-    let Ok(shape) = worked.as_ref() else { return Vec::new() };
-    crate::truss::solids(ty, t, shape)
-        .into_iter()
+    let Ok(laid) = worked.as_ref() else { return Vec::new() };
+    laid.places
+        .iter()
+        .flat_map(|p| crate::truss::solids(ty, &p.truss, &p.shape))
         .map(|(role, tris)| {
             let material = &ty.section(role).material;
             Solid::Mesh {

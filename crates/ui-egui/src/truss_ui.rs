@@ -6,7 +6,7 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::truss::{self, Section, Truss, TrussType};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{TextEdit, Ui};
+use egui::{ComboBox, TextEdit, Ui};
 use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
@@ -26,44 +26,117 @@ impl BimApp {
         n.filter(|n| (1..=most).contains(n)).ok_or_else(|| tf("Plies: a whole number from 1 to {}, not `{}`", &[&most.to_string(), typed]))
     }
 
-    /// The Options Bar of the Truss tool: how many stand side by side, as a girder's do.
+    /// How far apart the Options Bar asks for, or why it can't be read: left empty, the usual.
+    fn truss_apart(&self) -> Result<f64, String> {
+        let (m, typed) = (&self.session.model, self.truss_spacing.trim());
+        if typed.is_empty() {
+            return Ok(truss::usual_spacing(m.units));
+        }
+        let by = m.units.parse(typed).filter(|x| *x >= truss::CLOSEST);
+        by.ok_or_else(|| tf("Spacing: {} or more, not `{}`", &[&m.length(truss::CLOSEST), typed]))
+    }
+
+    /// The Options Bar of the Truss tool: how many stand side by side, as a girder's do; one of them or a row, and how far apart.
     pub(crate) fn truss_options(&mut self, ui: &mut Ui) {
         let l = ui.label(t("Plies:"));
         ui.add(TextEdit::singleline(&mut self.truss_plies).desired_width(40.0)).labelled_by(l.id);
+        let l = ui.label(t("Lay Out:"));
+        let before = self.truss_lay;
+        let c = ComboBox::from_id_salt("truss-lay").selected_text(t(self.truss_lay.name())).width(150.0).show_ui(ui, |ui| {
+            for lay in Lay::ALL {
+                ui.selectable_value(&mut self.truss_lay, lay, t(lay.name()));
+            }
+        });
+        c.response
+            .on_hover_text(t("One truss; a row of them to a third click; or a row along all of the walls it stands on"))
+            .labelled_by(l.id);
+        // A row half drawn is no other kind's.
+        if before != self.truss_lay && matches!(self.tool, Tool::TrussRun(_)) {
+            self.tool = Tool::Truss(None);
+        }
+        if self.truss_lay != Lay::One {
+            let usual = self.session.model.length(truss::usual_spacing(self.session.model.units));
+            let l = ui.label(t("Spacing:"));
+            ui.add(TextEdit::singleline(&mut self.truss_spacing).desired_width(64.0).hint_text(usual)).labelled_by(l.id);
+        }
     }
 
-    /// The truss a second click at `end` would make, drawn from `start` on the plan of `level`: on the walls, under the roof.
+    /// The truss a second click at `end` would make, drawn from `start` on the plan of `level`: on the walls, under the roof, a row
+    /// along them where that is asked for.
     pub(crate) fn truss_sketch(&self, m: &Model, level: Id, start: P2, end: P2) -> Option<Element> {
+        self.truss_run_sketch(m, level, [start, end], None)
+    }
+
+    /// [`Self::truss_sketch`] between `ends`, and with `to` the row a third click there would make.
+    pub(crate) fn truss_run_sketch(&self, m: &Model, level: Id, [start, end]: [P2; 2], to: Option<P2>) -> Option<Element> {
         if start.dist(end) < truss::SHORTEST {
             return None;
         }
-        let found = truss::place::between(m, m.elements.guid(level)?, start, end);
+        let mut found = truss::place::between(m, m.elements.guid(level)?, start, end);
+        let type_name = self.types.get("truss").cloned().or_else(|| m.default_type("truss").map(String::from))?;
+        let (plies, by) = (self.truss_plies().unwrap_or(1), self.truss_apart().unwrap_or_else(|_| truss::usual_spacing(m.units)));
+        let mut run = to.map(|to| Truss::plain(found.level, found.start, found.end).off(to)).filter(|x| x.abs() >= truss::CLOSEST);
+        if self.truss_lay == Lay::Walls {
+            let wide = m.types.truss.get(&type_name).map_or(0.0, truss::ply_width) * f64::from(plies);
+            if let Some((first, far)) = truss::place::along(m, &found, wide) {
+                (found, run) = (first, Some(far));
+            }
+        }
         let mut made = Truss::plain(found.level, found.start, found.end);
-        made.type_name = self.types.get("truss").cloned().or_else(|| m.default_type("truss").map(String::from))?;
-        (made.offset, made.attach_top, made.plies) = (found.offset, found.roof, self.truss_plies().unwrap_or(1));
+        (made.type_name, made.plies, made.offset, made.attach_top) = (type_name, plies, found.offset, found.roof);
         [made.overhang_start, made.overhang_end] = found.overhangs;
+        (made.run, made.spacing) = (run, run.map(|_| by));
         Some(Element::Truss(made))
     }
 
-    /// A click of the Truss tool: its start, then its end, which makes it. The tool stays on for the next one.
+    /// What is said at the cursor of truss `t` as it is drawn: its span, or how many it is and how far they go.
+    pub(crate) fn truss_run_label(&self, m: &Model, t: &Truss) -> String {
+        let Some(run) = t.run else { return m.length(t.span()) };
+        let wide = m.types.truss.get(&t.type_name).map_or(0.0, truss::ply_width) * f64::from(t.plies);
+        tf("{} trusses, {}", &[&t.stations(wide).len().to_string(), &m.length(run.abs())])
+    }
+
+    /// A click of the Truss tool: its start, then its end, which makes it, or the row of them along its walls; to a third click, where
+    /// a row at a spacing is asked for. The tool stays on for the next one.
     pub(crate) fn place_truss(&mut self, level: Id, p: P2) {
-        let Tool::Truss(start) = self.tool else { return };
-        let Some(a) = start else {
-            self.tool = Tool::Truss(Some(p));
-            return;
+        let (ends, to) = match self.tool {
+            Tool::Truss(None) => {
+                self.tool = Tool::Truss(Some(p));
+                return;
+            }
+            Tool::Truss(Some(a)) => {
+                if a.dist(p) <= bimcraft_core::model::TOL {
+                    return;
+                }
+                if self.truss_lay == Lay::Spaced {
+                    self.tool = Tool::TrussRun([a, p]);
+                    return;
+                }
+                ([a, p], None)
+            }
+            Tool::TrussRun(ends) => (ends, Some(p)),
+            _ => return,
         };
-        if a.dist(p) <= bimcraft_core::model::TOL {
-            return;
-        }
-        let plies = match self.truss_plies() {
-            Ok(n) => n,
-            Err(text) => {
+        let (plies, by) = match (self.truss_plies(), self.truss_apart()) {
+            (Ok(n), Ok(by)) => (n, by),
+            (Err(text), _) | (_, Err(text)) if self.truss_lay != Lay::One || self.truss_plies().is_err() => {
                 self.status = Status { text, error: true, folders: Vec::new() };
                 return;
             }
+            (n, _) => (n.unwrap_or(1), 0.0),
         };
         // On the level of the plan it is drawn in, which shows it whatever roof or wall it is on.
-        let params = json!({"start": [a.0, a.1], "end": [p.0, p.1], "level": level, "on_walls": true, "plies": plies});
+        let [a, b] = ends;
+        let mut params = json!({"start": [a.0, a.1], "end": [b.0, b.1], "level": level, "on_walls": true, "plies": plies});
+        if self.truss_lay == Lay::Walls {
+            (params["run"], params["spacing"]) = (json!("walls"), json!(by));
+        } else if let Some(to) = to {
+            let run = Truss::plain(self.session.model.guid(level), a, b).off(to);
+            if run.abs() < truss::CLOSEST {
+                return;
+            }
+            (params["run"], params["spacing"]) = (json!((run * 1e3).round() / 1e3), json!(by));
+        }
         let params = self.typed("truss", params);
         let Some(made) = self.run("truss", params) else { return };
         self.tool = Tool::Truss(None);
@@ -72,9 +145,73 @@ impl BimApp {
             (false, _) => tf("Truss: {}", &[&notes.join("; ")]),
             // With no roof over it, it is a plain gable: said, since most are drawn for a roof.
             (true, true) => t("No roof covers this truss, so it is a plain gable. Draw it under a roof to follow the roof's shape.").into(),
-            (true, false) => return,
+            (true, false) => match made["trusses"].as_u64() {
+                Some(n) => tf(
+                    "{} trusses laid. Right-click one to split it off, or call them out with Annotate > Framing Callout.",
+                    &[&n.to_string()],
+                ),
+                None => return,
+            },
         };
         self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
+    /// The truss of the selected run nearest to plan point `at`: whose run, and its number.
+    pub(crate) fn truss_under(&self, m: &Model, at: P2) -> Option<(Id, u32)> {
+        let &[id] = self.selection.as_slice() else { return None };
+        let laid = truss::callout::is_run(m, id).then(|| truss::worked(m, id)).flatten()?;
+        Some((id, laid.as_ref().as_ref().ok()?.nearest(at)?))
+    }
+
+    /// Whether a run of trusses is selected alone, whether the menu opened over one of them, and whether they have more than one shape.
+    pub(crate) fn trusses_to_split(&self) -> Option<(bool, bool)> {
+        let &[id] = self.selection.as_slice() else { return None };
+        let m = &self.session.model;
+        let laid = truss::callout::is_run(m, id).then(|| truss::worked(m, id)).flatten()?;
+        let laid = laid.as_ref().as_ref().ok()?;
+        Some((self.truss_here.is_some_and(|(of, _)| of == id), laid.alike().len() > 1 || laid.places.len() < laid.asked))
+    }
+
+    /// Splits the selected run: the truss the menu opened over by itself, or a run for each shape; then what was made is selected.
+    pub(crate) fn split_trusses(&mut self, shapes: bool) {
+        let &[id] = self.selection.as_slice() else { return };
+        let here = self.truss_here.filter(|(of, _)| *of == id).map(|(_, n)| n);
+        let at = match (shapes, here) {
+            (true, _) => json!("changes"),
+            (false, Some(n)) => json!(n),
+            (false, None) => return,
+        };
+        let Some(made) = self.run("truss_split", json!({"id": id, "at": at})) else { return };
+        let ids: Vec<Id> = made["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+        // The one split off, to be made another type or given its plies; of shapes, all of them.
+        let one = here.filter(|_| !shapes).and_then(|n| {
+            let numbers = made["numbers"].as_array()?;
+            ids.get(numbers.iter().position(|x| x[0] == json!(n) && x[1] == json!(n))?).copied()
+        });
+        self.selection = one.map_or(ids, |id| vec![id]);
+    }
+}
+
+/// How the Truss tool lays them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Lay {
+    #[default]
+    One,
+    /// A row to a third click.
+    Spaced,
+    /// A row along all of the walls it stands on.
+    Walls,
+}
+
+impl Lay {
+    const ALL: [Lay; 3] = [Lay::One, Lay::Spaced, Lay::Walls];
+
+    fn name(self) -> &'static str {
+        match self {
+            Lay::One => msg!("One Truss"),
+            Lay::Spaced => msg!("At a Spacing"),
+            Lay::Walls => msg!("Along the Walls"),
+        }
     }
 }
 

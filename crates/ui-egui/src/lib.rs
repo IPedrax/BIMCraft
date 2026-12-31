@@ -525,6 +525,8 @@ pub enum Tool {
     Member(crate::framing_ui::MemberPlacement),
     /// A roof truss from bearing to bearing, by two clicks in a plan (`truss_ui`): its start, once clicked.
     Truss(Option<P2>),
+    /// A row of them: the ends of the first, before the click that says how far the last is.
+    TrussRun([P2; 2]),
     /// A structural column or an isolated footing (`structuralcolumn`, `footing`) where clicked.
     Stand(&'static str),
     /// A family's type where clicked: the one picked, turned by Space.
@@ -1250,6 +1252,11 @@ pub struct BimApp {
     beam_offset: String,
     /// How many trusses side by side the Truss tool's next one is, as typed.
     pub(crate) truss_plies: String,
+    /// How the Truss tool lays them, and how far apart, as typed (empty, the usual).
+    pub(crate) truss_lay: truss_ui::Lay,
+    pub(crate) truss_spacing: String,
+    /// The truss of a run the pointer was over when the right-click menu opened on a plan, by its run and its number.
+    pub(crate) truss_here: Option<(Id, u32)>,
     /// The Options Bar's justification and offset of the run tools not on screen, by category, and whose are.
     run_kept: BTreeMap<&'static str, (Justify, String)>,
     run_loaded: &'static str,
@@ -3080,6 +3087,9 @@ impl BimApp {
             run_justify: Justify::Top,
             beam_offset: units.length(0.0),
             truss_plies: "1".into(),
+            truss_lay: truss_ui::Lay::default(),
+            truss_spacing: String::new(),
+            truss_here: None,
             run_kept: BTreeMap::new(),
             run_loaded: "beam",
             footing_thickness: units.length(400.0),
@@ -3829,7 +3839,7 @@ impl BimApp {
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
-            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) | Tool::Truss(_) => structure::title(tool),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) | Tool::Truss(_) | Tool::TrussRun(_) => structure::title(tool),
             Tool::Component if self.placing_detail_item().is_some() => Some(msg!("Place Detail Component")),
             Tool::ConnectInto(_) => Some(msg!("Connect Into")),
             Tool::Component => Some(msg!("Place Component")),
@@ -6383,6 +6393,7 @@ impl BimApp {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),
             Tool::Run(_, start) | Tool::Truss(start) => *start,
+            Tool::TrussRun([_, end]) => Some(*end),
             Tool::Member(pl) => pl.start,
             Tool::Grid(start)
             | Tool::ReferencePlane(start)
@@ -6584,7 +6595,7 @@ impl BimApp {
             Tool::ReferencePlane(Some(_)) => Tool::ReferencePlane(None),
             Tool::RoomSeparator(Some(_)) => Tool::RoomSeparator(None),
             Tool::Run(c, Some(_)) => Tool::Run(c, None),
-            Tool::Truss(Some(_)) => Tool::Truss(None),
+            Tool::Truss(Some(_)) | Tool::TrussRun(_) => Tool::Truss(None),
             Tool::Member(mut pl) if pl.start.is_some() => {
                 pl.start = None;
                 Tool::Member(pl)
@@ -6952,6 +6963,7 @@ impl BimApp {
             Tool::Grid(start) | Tool::ReferencePlane(start) | Tool::RoomSeparator(start) | Tool::Run(_, start) | Tool::Truss(start) => {
                 *start = None
             }
+            Tool::TrussRun(_) => self.tool = Tool::Truss(None),
             Tool::Member(pl) => pl.start = None,
             Tool::Dimension(_, refs) | Tool::Angular(refs) => refs.clear(),
             Tool::Round(_, picked) => picked.clear(),
@@ -10715,7 +10727,7 @@ impl BimApp {
                     self.note_selected_options(ui);
                 }
                 Tool::Member(_) => self.member_options(ui),
-                Tool::Truss(_) => self.truss_options(ui),
+                Tool::Truss(_) | Tool::TrussRun(_) => self.truss_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
                     if let Some(level) = self.plan_level() {
@@ -11931,7 +11943,9 @@ impl BimApp {
             Tool::Keynote if self.keynote_of_place().is_some() => msg!("Click the place the note is about."),
             Tool::Keynote => msg!("Click a layer or an element to number it. Tab switches between the layer and the whole element."),
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
-            Tool::FramingCallout(None) => msg!("Click a framed floor, roof or wall where the callout starts. Esc cancels."),
+            Tool::FramingCallout(None) => {
+                msg!("Click a framed floor, roof or wall, or a run of trusses, where the callout starts. Esc cancels.")
+            }
             Tool::FramingCallout(Some(_)) => {
                 msg!("Click where the callout ends, or the same spot again to lay it across the field. Esc cancels.")
             }
@@ -11955,7 +11969,9 @@ impl BimApp {
             Tool::Camera(None) => msg!("Click where the camera's eye stands: it looks at the point you click next."),
             Tool::Camera(Some(_)) => msg!("Click what the camera looks at; its eye and target heights are the Options Bar's."),
             Tool::Column => msg!("Click to place a column, as high as the Options Bar says."),
-            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) | Tool::Truss(_) => structure::hint(&self.tool).unwrap_or_default(),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) | Tool::Truss(_) | Tool::TrussRun(_) => {
+                structure::hint(&self.tool).unwrap_or_default()
+            }
             Tool::Component if self.placing_line_based().is_some() && self.detail_start.is_some() => {
                 msg!("Click where the detail item ends: it stretches from its start to here.")
             }
