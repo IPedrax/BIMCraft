@@ -5837,7 +5837,7 @@ impl BimApp {
                 ("component", Tool::Fixture(key)) => crate::mep::kinds(key).contains(&x.category),
                 ("component", _) => {
                     use bimcraft_core::family::Category;
-                    !x.category.hosted() && !x.is_profile() && !matches!(x.category, Category::Baluster | Category::Column)
+                    !x.category.hosted() && !x.is_profile() && !x.is_truss() && !matches!(x.category, Category::Baluster | Category::Column)
                 }
                 ("annotation", _) => title_block && x.is_title_block(),
                 _ => hosted == Some(x.category),
@@ -8614,6 +8614,9 @@ impl BimApp {
                 d.show(&self.session.model, new);
             }
         }
+        // Edit Family beside a truss type's family: the type saved as it is, then the family's document.
+        let edit_family = d.truss.as_mut().and_then(crate::truss_ui::TrussRows::take_edit);
+        ok |= edit_family.is_some();
         if (apply || ok) && d.name.trim().is_empty() {
             d.error = Some(t("A type needs a name").into());
             ok = false;
@@ -8722,6 +8725,9 @@ impl BimApp {
                 let name = back.name.clone();
                 back.show(&Arc::clone(&self.session.model), name);
                 self.type_dialog = Some(back);
+            }
+            if ok && let Some(name) = edit_family {
+                self.edit_family(&name);
             }
         } else {
             self.type_dialog = Some(d);

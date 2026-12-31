@@ -97,14 +97,24 @@ fn a_trusses_properties_and_type_properties_change_it() {
     let name = truss(&h, id).type_name;
     let before = h.state().session.model.types.truss[&name].clone();
     press(&mut h, "Edit Type");
-    h.get_by_role_and_label(Role::ComboBox, "Web Layout").click();
+    h.get_by_role_and_label(Role::ComboBox, "Truss Family").click();
     h.run();
-    press(&mut h, "Howe");
+    press(&mut h, "Howe Truss");
     type_into(&mut h, "Longest Panel", "1200");
     press(&mut h, "OK");
     let now = &h.state().session.model.types.truss[&name];
-    assert_eq!((now.layout, now.panel), (bimcraft_core::truss::Layout::Howe, 1200.0), "{}", h.state().status.text);
+    assert_eq!((now.family.as_str(), now.panel), ("Howe Truss", 1200.0), "{}", h.state().status.text);
     assert_eq!((&now.top_chord, &now.web), (&before.top_chord, &before.web), "what wasn't typed stays");
+    // A family whose webs are drawn once has no panels, and Edit Family opens it with what was typed kept.
+    press(&mut h, "Edit Type");
+    h.get_by_role_and_label(Role::ComboBox, "Truss Family").click();
+    h.run();
+    press(&mut h, "Fink Truss");
+    assert!(h.query_by_label("Longest Panel").is_none());
+    press(&mut h, "Edit Family");
+    h.run();
+    assert_eq!(h.state().session.model.types.truss[&name].family, "Fink Truss", "{}", h.state().status.text);
+    assert_eq!(super::family_views::editor(&h).title(), "Fink Truss", "{}", h.state().status.text);
 }
 
 /// Screenshots of the tool, for a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui truss_shots -- --ignored`.

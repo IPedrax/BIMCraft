@@ -783,7 +783,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 82: a composition snapshot's layer may be marked new in its phase (`Layer::new`), as it may be marked
 /// demolished; a build that reads up to 81 refuses the field and the whole model with it. A file of 81 holds
 /// no such mark and needs no step: a layer new in its phase is read from the build-up before it.
-pub const FORMAT: u32 = 82;
+///
+/// 83: a truss type names a truss family that draws its webs (`TrussType::family`, `family_type`; [`crate::family::truss`]) in place
+/// of one of four layouts. A type of a file of 82 or older takes the ready-made family of its layout once names are read
+/// ([`crate::truss::starters::of_layouts`]).
+pub const FORMAT: u32 = 83;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -12242,6 +12246,10 @@ impl Model {
         if was <= 20 {
             m.place_old_groups(budget)?;
         }
+        if was < 83 {
+            crate::truss::starters::of_layouts(&mut m);
+            m.sync_library();
+        }
         // Changes to parts of railings are found by their places from 50 on, not by their numbers.
         if was < 50 {
             crate::railings::place_edits(&mut m);
@@ -22060,6 +22068,13 @@ impl Model {
                     return Err(format!(
                         "{who}: family `{}` is a baluster or a newel: a railing type's posts and balusters are shaped by it \
                          (`family`), it isn't placed on its own",
+                        c.family
+                    ));
+                }
+                if f.is_truss() {
+                    return Err(format!(
+                        "{who}: family `{}` is a truss's webs: a truss type names it (`type {{category: truss, family}}`) and `truss` \
+                         places one, it isn't placed on its own",
                         c.family
                     ));
                 }

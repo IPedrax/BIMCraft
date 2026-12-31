@@ -4094,7 +4094,7 @@ pub static ALL: &[Command] = &[
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?\
-         | layout?, panel?, top_chord?, bottom_chord?, web?} creates the type, or \
+         | family?, family_type?, panel?, top_chord?, bottom_chord?, web?} creates the type, or \
          changes it everywhere it's used. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
          has, and so its paper: changing it swaps the title block on each. \
@@ -4669,7 +4669,10 @@ pub static ALL: &[Command] = &[
          profile's y points out of `on_face`, else the first of `between`, and its x out past the edge), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`), subcategory? (solid forms only)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | curve?: {centre, radii: [a, b], angle?, span?: [from, to]} | \
+         its origin what a sweep places, the host's face along y and the shape toward +x), webs?: [{bottom, top, repeat?}] (a truss \
+         family's webs: how far along the truss each one's foot is on the bottom chord and its head on the top one, mm or formulas of its \
+         `Span`, `Peak` and `Height`, which the truss sets, as it does `Panel`: with `repeat` the web is laid in every panel, from 0, its \
+         lower end, to `Panel`), web?: {id | guid, …a web's fields}, symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | curve?: {centre, radii: [a, b], angle?, span?: [from, to]} | \
          {control: [[x, y], …], knots?} | {fit: [[x, y], …], start_tangent?, end_tangent?} | \
          text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, \
          parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | \
@@ -6492,8 +6495,9 @@ pub static ALL: &[Command] = &[
          walls its ends are on, else the roof's base. `overhang_start` and `overhang_end` are how far its top chords run past its \
          ends, mm; null, to the roof's edge, as when left out, but that with `on_walls` an end inside the roof, another wall \
          between it and the edge, has none. `plies` (1 to 12) stand side by side about the line, as a girder's. A truss type (`type {category: truss, name, \
-         layout: king_post|fink|howe|pratt, panel?, top_chord?, bottom_chord?, web?}`) says how its webs go, the longest a chord runs \
-         between two joints in a howe or a pratt, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
+         family?, family_type?, panel?, top_chord?, bottom_chord?, web?}`) names the truss family that draws its webs (a new project has \
+         `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss`; `family {category: truss, webs}` makes another), the longest a \
+         panel is that a repeated web is laid in, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
          It is for drawing and layout, not for engineering: no loads, plates or design values. A truss its roof has no room for is \
          never refused: `notes` say what is wrong, and a later command whose roof leaves it so replies with `trusses`: [{id, note}]. \
          `elements` gives its span, height, heels, slopes, `cut_list`, and as `tail_start` and `tail_end` the overhangs it has; `modify` changes any of these, and with \
@@ -9805,7 +9809,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 {
                     extra.insert(key.into(), json!(hundredth(x)));
                 }
-                extra.insert("layout".into(), json!(shape.layout));
+                extra.insert("family".into(), json!(ty.family));
                 extra.insert("slopes".into(), json!(o.slopes().into_iter().map(hundredth).collect::<Vec<_>>()));
                 put_measure(&mut extra, "volume_m3", crate::truss::volume(ty, t, shape), M3);
                 if let Some(kg) = crate::truss::mass(m, ty, t, shape) {
@@ -34147,6 +34151,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             "types",
             "forms",
             "profile",
+            "webs",
             "symbols",
             "subcategories",
             "operation",
@@ -34313,6 +34318,8 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         "images",
         "forms",
         "profile",
+        "webs",
+        "web",
         "symbols",
         "subcategories",
         "operation",
@@ -34451,6 +34458,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         return Ok(reply);
     }
     let was = s.model.families.get(&name).cloned();
+    let new = was.is_none();
     let mut f = if overwrite.is_some() { Default::default() } else { was.clone().unwrap_or_default() };
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     let mut patches = Patches::default();
@@ -34486,6 +34494,14 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+    }
+    // A new truss family has the lengths a truss sets, whichever it is given, and a type.
+    if new && f.is_truss() {
+        if absent(p.get("types")) {
+            f.types.insert(crate::truss::starters::TYPE.into(), Default::default());
+        }
+        let given = crate::family::truss::template().parameters;
+        f.parameters.extend(given.into_iter().filter(|q| !f.parameters.iter().any(|x| x.name == q.name)).collect::<Vec<_>>());
     }
     // One parameter edited, renamed or switched between type and instance, and parameters taken away.
     if let Some(v) = p.get("parameter").filter(|v| !v.is_null()) {
@@ -34593,6 +34609,20 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             }
         }
         f.profile = lines;
+    }
+    // A truss family's webs, the whole list replaced, or one patched by its id or GUID.
+    if let Some(v) = p.get("webs").filter(|v| !v.is_null()) {
+        let mut webs: Vec<crate::family::truss::Web> = serde_json::from_value(v.clone()).map_err(|e| field("webs", e))?;
+        // By what each says, so one taken out hands its GUID to no other.
+        let says =
+            |a: &crate::family::truss::Web, b: &crate::family::truss::Web| (&a.bottom, &a.top, a.repeat) == (&b.bottom, &b.top, b.repeat);
+        let like =
+            |a: &crate::family::truss::Web, b: &crate::family::truss::Web| a.repeat == b.repeat && (a.bottom == b.bottom || a.top == b.top);
+        crate::library::keep_known_parts(&f.webs, &mut webs, says, like);
+        f.webs = webs;
+    }
+    if let Some(v) = p.get("web").filter(|v| !v.is_null()) {
+        patch_part(c, &name, &mut f.webs, v, "web")?;
     }
     // Its own text types, the whole map replaced: what its texts and labels are lettered in.
     if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
@@ -36756,17 +36786,22 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         // A truss type: how its webs go, and what its chords and its webs are cut from.
         "truss" => {
+            if !absent(p.get("layout")) {
+                return Err(bad(c, "`layout` is a truss family now: name it with `family`, such as `Howe Truss`"));
+            }
             let old = m.types.truss.get(&name).cloned().unwrap_or_else(|| crate::truss::default_type(m));
-            let layout = match string(c, p, "layout")? {
-                Some(l) => crate::truss::Layout::parse(&l).ok_or_else(|| {
-                    let names: Vec<&str> = crate::truss::Layout::ALL.iter().map(|l| l.name()).collect();
-                    bad(c, format!("`layout` is one of {}, not `{l}`", names.join(", ")))
-                })?,
-                None => old.layout,
+            let family = string(c, p, "family")?.unwrap_or_else(|| old.family.clone());
+            // Another family's types are its own: the one it had where the new one has it too, else its first.
+            let family_type = match (string(c, p, "family_type")?, m.families.get(&family)) {
+                (Some(t), _) => t,
+                (None, Some(f)) if !f.types.contains_key(&old.family_type) => f.types.keys().next().cloned().unwrap_or_default(),
+                (None, _) => old.family_type.clone(),
             };
             let t = crate::truss::TrussType {
                 construction: old.construction,
-                layout,
+                family,
+                family_type,
+                layout: None,
                 panel: num(c, p, "panel")?.unwrap_or(old.panel),
                 top_chord: truss_section(c, p, "top_chord", old.top_chord)?,
                 bottom_chord: truss_section(c, p, "bottom_chord", old.bottom_chord)?,
@@ -41539,7 +41574,8 @@ fn truss(s: &mut Session, p: &Value) -> R {
     )?;
     // A project from before trusses has no type of them: it gets the one a new project has.
     if s.model.types.truss.is_empty() {
-        let t = truss::default_type(&s.model);
+        let mut t = truss::default_type(&s.model);
+        t.family = truss::starters::give(s.model_mut(), "fink");
         s.model_mut().types.truss.insert(truss::DEFAULT_TYPE.into(), t);
     }
     let m = &s.model;

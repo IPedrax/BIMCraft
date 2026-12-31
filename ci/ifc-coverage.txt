@@ -136,5 +136,5 @@ hanger {"ids": ["@coil"]}
 # Trusses: one that follows its roof, and a gable of three plies on none; each an assembly with a member for each piece.
 roof {"boundary":[[0,80000],[8000,80000],[8000,86000],[0,86000]],"gables":[1,3],"slope":30,"level":100000,"offset":2700,"overhang":500}
 truss {"start":[4000,80000],"end":[4000,86000],"level":100000,"offset":2700}
-type {"category":"truss","name":"Howe 2x6","layout":"howe","top_chord":{"width":38,"depth":140,"size":"2x6"}}
+type {"category":"truss","name":"Howe 2x6","family":"Howe Truss","top_chord":{"width":38,"depth":140,"size":"2x6"}}
 truss {"start":[12000,80000],"end":[12000,92000],"level":100000,"offset":2700,"attach_top":null,"height":3000,"overhang_start":600,"overhang_end":600,"plies":3,"type":"Howe 2x6"}

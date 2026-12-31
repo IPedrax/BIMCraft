@@ -857,11 +857,14 @@ what follows keeps wood and any later one (steel) apart only in the third step.
 - **The outline** (`truss/outline.rs`) is the truss seen from its side: the roof's underside along its line, read from the
   roof's own slopes, so it breaks at each ridge, hip and valley the line crosses; the bearing; the heels and the overhangs.
 - **The layout** (`truss/layout.rs`) turns the outline into bars, each with a role (`TopChord`, `BottomChord`, `Web`,
-  `EndPost`) and a lasting key counted from the nearer end (`web/s0`, `web/e0`, `end_post/s`), so a longer span doesn't rename the
-  pieces by the walls. `king_post` and `fink` have the joints they have and need a single peak; `howe` and `pratt` have as many
-  panels as keep a chord within the type's `panel` between joints. Under a roof a layout can't fill, another is laid and a note
-  says so: a Howe for a king post or a Fink with no single peak, chords alone under a valley. An end post stands where a heel is
-  higher than a web is deep.
+  `EndPost`) and a lasting key. The chords follow the outline; the webs are the truss family's ([truss families](families.md#truss-families)),
+  drawn once or in every panel. An end post stands where a heel is higher than a web is deep. The family's `Peak` is where the top is
+  highest, the middle of the level part under a flat top. A panel runs between two joints of the top (a bearing, a post, a bend) and
+  even divisions no longer than the type's `panel`; its 0 is its lower end, or under a level top its end toward the middle, which is
+  what makes a Howe's diagonals push and a Pratt's pull on both sides. Webs in one place are one; one into a heel with no post, or
+  along a post, is left out. Under a valley there are chords alone. A note says so, as it does of a web that is off a truss, or a
+  family with webs drawn once under a top with no single peak. A web's key is its GUID in the family, and in a panel which panel, counted from the
+  nearer end (`web/<guid>/s0`, `web/<guid>/e0`), so a longer truss, or another web in the family, doesn't rename those that stay.
 - **The pieces** (`truss/wood.rs`) are what is drawn: each bar as sawn lumber in one plane, its ends cut to what they meet (a
   plumb cut at the peak, the bottom chord to the slope at the heel, webs to the chords and to each other). A section's `working`
   line is a sawn piece's middle.
@@ -875,20 +878,20 @@ An edit is never refused because a truss no longer fits its roof: it is drawn as
 have a note that says what is wrong, and a command that leaves one so replies with `trusses`: `[{id, note}]`, which the window's
 status bar shows. When its roof is deleted, or `attach_top` is cleared, a truss keeps the height and the overhangs it had.
 
-A truss type (`type {category: truss}`) has a `layout`, a `panel`, and a section each for its top chords, bottom chord and webs:
-`width`, `depth`, `size` (what a plan calls it), `material`, `species`, `grade` and `density`. New projects have one, `Fink 2x4`.
+A truss type (`type {category: truss}`) names a truss family and one of its types (`family`, `family_type`), and has a `panel`, the longest a repeated web's panel is, and a section each for its top chords, bottom chord and webs:
+`width`, `depth`, `size` (what a plan calls it), `material`, `species`, `grade` and `density`. New projects have one, `Fink 2x4`, and four families, `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss` (`truss/starters.rs`); a project from before trusses is given them with its first truss.
 
 Plans of its level draw each ply, its overhangs too, at its real width at the Fine detail level and as a line with a tick at
 each bearing at Coarse and Medium: dashed where it is over the plan's cut, or under a roof the plan sees from above. The 3D view and sections draw its pieces. What is worked out is kept
-(`Derived::truss`) until the truss, its roof or its type changes, so turning the camera or editing something else rebuilds
+(`Derived::truss`) until the truss, its roof, its type or its family's webs change, so turning the camera or editing something else rebuilds
 nothing. In Properties the tails are typed, blank for the roof's edge, and the height too while it is under no roof. A Trusses schedule has Span, Truss Height, the heels, the overhangs, Plies and Truss Notes; `elements` has a `cut_list`. IFC
 writes an `IfcElementAssembly` `TRUSS` with an `IfcMember` for each piece.
 
 In the window, **Structure > Framing > Truss** takes two clicks in a plan, wall to wall, and shows the truss itself before the
-second (`truss_ui.rs`). The Options Bar has its plies, the Type Selector its type, and Edit Type the layout and the sections.
+second (`truss_ui.rs`). The Options Bar has its plies, the Type Selector its type, and Edit Type the truss family, with Edit Family beside it, and the sections.
 
 Not yet: trusses laid across a roof at a spacing, and their callout; scissor, attic and gable-end trusses; a truss carried by
-another; a truss template in the Family Editor, which the four layouts give way to; bearing at the top chord; steel.
+another; a family that sets the outline of a truss under no roof; bearing at the top chord; steel.
 
 ### Timber wall framing
 

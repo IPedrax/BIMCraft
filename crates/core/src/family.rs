@@ -59,6 +59,7 @@ pub mod sketch;
 pub mod styles;
 pub mod suggest;
 pub mod title_block;
+pub mod truss;
 mod validate;
 pub mod views;
 pub mod visibility;
@@ -240,6 +241,9 @@ pub enum Category {
     /// A baluster or a newel (`railings/uprights.rs`): what a railing type's posts and balusters are shaped by, standing on
     /// its origin with its x along the railing, its `Height` parameter set by the railing. Never placed by itself.
     Baluster,
+    /// A truss's webs, drawn flat (`truss.rs`): a truss type names it, and the roof over a truss gives the rest. Never placed by
+    /// itself.
+    Truss,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -384,7 +388,7 @@ impl Category {
             Category::Hanger => ("IFCDISCRETEACCESSORY", ".USERDEFINED.", Some("Hanger")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
-            Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
+            Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster | Category::Truss => ("", "", None),
         }
     }
 
@@ -2018,6 +2022,10 @@ pub struct Family {
     /// parameters, closing into loops around its origin. Only a family of [`Category::Profile`] has them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile: Vec<sketch::FormLine>,
+    /// A truss family's webs ([`truss`]): where along a truss each one's foot and head are, numbers or formulas over its
+    /// parameters. Only a family of [`Category::Truss`] has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub webs: Vec<truss::Web>,
     /// Its dimensions (F7): between its planes and its extrusions' ends, labelled, locked and EQ, and the locks Align leaves;
     /// what they hold is solved when a type is built (`constraints.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2144,6 +2152,7 @@ impl Default for Family {
             model_lines: Vec::new(),
             forms: Vec::new(),
             profile: Vec::new(),
+            webs: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
             subcategories: Vec::new(),
@@ -3266,6 +3275,7 @@ impl Family {
             }
         }
         self.profile.iter_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
+        self.webs.iter_mut().flat_map(|w| [&mut w.bottom, &mut w.top]).for_each(&mut expr);
         // A form's code reads it by name (`p.Old`, `p["Old"]`): the names it has now, to read the code's by.
         let names: Vec<String> = self.parameters.iter().map(|p| p.name.clone()).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -3628,6 +3638,7 @@ impl Family {
             m.check()?;
         }
         self.check_profiles()?;
+        self.check_webs()?;
         self.check_planes()?;
         self.check_dimensions()?;
         self.check_pivots()?;
@@ -5739,6 +5750,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     families.extend(crate::routing::starters::library(language));
     families.extend(crate::plants::generic::library(language));
     families.push(crate::fascia::starters::family(language));
+    families.extend(crate::truss::starters::library(language));
     families.extend(crate::gutter::starters::library(language));
     families.extend(crate::irrigation::starters::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()

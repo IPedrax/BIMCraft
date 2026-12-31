@@ -2945,3 +2945,27 @@ msgstr ""
 #: crates/core/src/schedule.rs:1397
 msgid "Truss Notes"
 msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Fink Truss"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Howe Truss"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "King Post Truss"
+msgstr ""
+
+#: crates/core/src/family/truss.rs:26
+msgid "Peak"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Pratt Truss"
+msgstr ""
+
+#: crates/core/src/family/truss/sketch.rs:17
+msgid "Repeating Webs"
+msgstr ""

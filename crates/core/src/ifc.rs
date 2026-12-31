@@ -1728,7 +1728,15 @@ impl Step {
         let mut out = Vec::new();
         let mut made: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
         for (ply, middle) in crate::truss::plies(t, crate::truss::ply_width(ty)).enumerate() {
+            // A web's key is its GUID, which a tag is no place for: its number in the truss.
+            let mut webs = 0;
             for piece in &shape.pieces {
+                let tag = if piece.key.starts_with("web/") {
+                    webs += 1;
+                    format!("web {webs}")
+                } else {
+                    piece.key.clone()
+                };
                 let x = ty.section(piece.role);
                 // Its outline, along the truss and up, swept across it: the profile's x is along, its y up, so it goes to the right.
                 let ring: Vec<P2> = piece.ring.iter().map(|q| P2(q.0, q.1 - base)).collect();
@@ -1748,7 +1756,7 @@ impl Step {
                     "IFCMEMBER({},$,{size},{},{size},#{place},#{body},{},.{kind}.)",
                     self.guid(TRUSS_PIECE, mix(host ^ hashed(&key))),
                     s(piece.role.name()),
-                    s(&piece.key),
+                    s(&tag),
                 ));
                 made.entry(x.material.as_str()).or_default().push(ent);
                 out.push(ent);

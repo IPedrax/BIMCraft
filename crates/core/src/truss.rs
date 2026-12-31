@@ -5,7 +5,7 @@
 //! It is worked out in three steps, and only the last knows what the truss is made of. The first two are told what they need of
 //! it: how far under the roof the top chord keeps, how deep each section is and where its working line runs.
 //! 1. its outline ([`outline`]): the line its top chord keeps under, and the height it bears at;
-//! 2. its layout ([`layout`]): the joints and the bars between them, by its type's rule;
+//! 2. its layout ([`layout`]): the joints and the bars between them, its webs as its type's family draws them;
 //! 3. its pieces ([`wood`]): each bar as it is cut, a flat piece of lumber in the truss's plane.
 //!
 //! It is drawing and layout, for a framing plan and its schedule: no loads, no plates and no design values. What can't be
@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::family::Family;
 use crate::framing::Role;
 use crate::geom::{self, P2};
 use crate::ids::{Guid, Id};
@@ -31,9 +32,10 @@ use crate::view3d::P3;
 pub mod layout;
 pub mod outline;
 pub mod place;
+pub mod starters;
 pub mod wood;
 
-pub use layout::{Bar, Layout};
+pub use layout::Bar;
 pub use outline::Outline;
 
 /// The most trusses side by side as one girder.
@@ -94,14 +96,22 @@ pub enum Construction {
     Wood,
 }
 
-/// A truss type: the rule its webs go by, and what its top chords, its bottom chord and its webs are cut from.
+/// A truss type: the family that draws its webs, and what its top chords, its bottom chord and its webs are cut from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TrussType {
     #[serde(default, skip_serializing_if = "is_wood")]
     pub construction: Construction,
-    pub layout: Layout,
-    /// The longest a chord runs between two joints, mm: how many panels a Howe or a Pratt has.
+    /// The truss family its webs are drawn in ([`crate::family::truss`]), and which of its types.
+    #[serde(default)]
+    pub family: String,
+    #[serde(default)]
+    pub family_type: String,
+    /// What a file of format 81 or 82 says in place of a family, one of the program's four layouts then: read, and turned into the family
+    /// ([`starters::of_layouts`]).
+    #[serde(default, skip_serializing)]
+    pub layout: Option<String>,
+    /// The longest a panel is that the family's repeated webs are laid in, mm: how many panels a Howe or a Pratt has.
     pub panel: f64,
     pub top_chord: Section,
     pub bottom_chord: Section,
@@ -120,7 +130,8 @@ impl TrussType {
 
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let TrussType { construction: _, layout: _, panel: _, top_chord, bottom_chord, web } = self;
+        let TrussType { construction: _, family, family_type, layout: _, panel: _, top_chord, bottom_chord, web } = self;
+        crate::library::family_and_type(family, family_type, &mut |k, n| f(crate::names::Slot::on("family"), k, n));
         for x in [top_chord, bottom_chord, web] {
             let Section { width: _, depth: _, size: _, material, species: _, grade: _, density: _ } = x;
             crate::names::material(material, crate::names::Slot::MATERIAL, f);
@@ -243,8 +254,6 @@ pub struct Piece {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     pub outline: Outline,
-    /// The layout it has: its type's, unless that can't be laid under this outline.
-    pub layout: Layout,
     /// One ply's pieces; every ply has the same.
     pub pieces: Vec<Piece>,
     /// What isn't as asked, and what to do about it.
@@ -269,7 +278,9 @@ pub(crate) fn default_type(m: &Model) -> TrussType {
     let lumber = || Section::lumber(38.0, 89.0, "2x4", material);
     TrussType {
         construction: Construction::Wood,
-        layout: Layout::Fink,
+        family: m.language.word(starters::LAYOUTS[1].1).to_string(),
+        family_type: starters::TYPE.into(),
+        layout: None,
         panel: 2400.0,
         top_chord: lumber(),
         bottom_chord: lumber(),
@@ -280,7 +291,8 @@ pub(crate) fn default_type(m: &Model) -> TrussType {
 /// Truss `t` worked out as the model is now; why it can't be, if it can't.
 pub fn shape(m: &Model, t: &Truss) -> Result<Shape, String> {
     let ty = m.types.truss.get(&t.type_name).ok_or("it has no type")?;
-    made(t, ty, bearing(m, t), under(m, t).as_deref(), m.units)
+    let family = m.families.get(&ty.family).ok_or("its type's truss family isn't in the project")?;
+    made(t, ty, family, bearing(m, t), under(m, t).as_deref(), m.units)
 }
 
 /// The height `t` bears at.
@@ -298,27 +310,44 @@ fn under(m: &Model, t: &Truss) -> Option<Arc<Result<outline::Under, String>>> {
 fn made(
     t: &Truss,
     ty: &TrussType,
+    family: &Family,
     bearing: f64,
     under: Option<&Result<outline::Under, String>>,
     units: crate::units::Units,
 ) -> Result<Shape, String> {
     let outline = outline::of(t, ty, bearing, under, 0.0)?;
     let mut notes = outline.notes(units);
-    let laid = layout::lay(ty, &outline);
-    notes.extend(laid.note);
+    let laid = layout::lay(ty, family, &outline);
+    notes.extend(laid.notes);
     let pieces = match ty.construction {
         Construction::Wood => wood::pieces(ty, &outline, &laid.bars),
     };
     if pieces.is_empty() {
         return Err("there is no room for its chords under its roof: raise the roof or lower the truss".into());
     }
-    Ok(Shape { outline, layout: laid.layout, pieces, notes })
+    Ok(Shape { outline, pieces, notes })
+}
+
+/// What a truss takes of its family: its webs, and what their formulas read.
+#[derive(Clone, PartialEq)]
+struct Webs(Vec<crate::family::truss::Web>, Vec<crate::family::Parameter>, Option<BTreeMap<String, serde_json::Value>>);
+
+impl Webs {
+    fn of(f: &Family, type_name: &str) -> Webs {
+        Webs(f.webs.clone(), f.parameters.clone(), f.types.get(type_name).cloned())
+    }
+
+    /// Whether `f` draws them still.
+    fn hold(&self, f: &Family, type_name: &str) -> bool {
+        self.0 == f.webs && self.1 == f.parameters && self.2.as_ref() == f.types.get(type_name)
+    }
 }
 
 /// All a truss's shape is worked out from, and the shape: it holds as long as they do, whatever else the project changes.
 pub(crate) struct Kept {
     truss: Truss,
     ty: TrussType,
+    webs: Webs,
     bearing: f64,
     units: crate::units::Units,
     under: Option<Arc<Result<outline::Under, String>>>,
@@ -330,8 +359,16 @@ pub(crate) struct Kept {
 pub fn worked(m: &Model, id: Id) -> Option<Arc<Result<Shape, String>>> {
     let Some(Element::Truss(t)) = m.elements.get(id) else { return None };
     let ty = m.types.truss.get(&t.type_name)?;
+    let family = m.families.get(&ty.family)?;
     let (at, under) = (bearing(m, t), under(m, t));
-    let holds = |k: &Kept| k.truss == *t && k.ty == *ty && k.bearing == at && k.units == m.units && k.under.as_deref() == under.as_deref();
+    let holds = |k: &Kept| {
+        k.truss == *t
+            && k.ty == *ty
+            && k.webs.hold(family, &ty.family_type)
+            && k.bearing == at
+            && k.units == m.units
+            && k.under.as_deref() == under.as_deref()
+    };
     Some(m.derived.truss(
         id,
         holds,
@@ -339,9 +376,10 @@ pub fn worked(m: &Model, id: Id) -> Option<Arc<Result<Shape, String>>> {
         || Kept {
             truss: t.clone(),
             ty: ty.clone(),
+            webs: Webs::of(family, &ty.family_type),
             bearing: at,
             units: m.units,
-            shape: Arc::new(made(t, ty, at, under.as_deref(), m.units)),
+            shape: Arc::new(made(t, ty, family, at, under.as_deref(), m.units)),
             under: under.clone(),
         },
     ))
@@ -526,6 +564,17 @@ pub(crate) fn check(m: &Model, t: &Truss, who: &str) -> Result<(), String> {
 pub(crate) fn check_types(m: &Model) -> Result<(), String> {
     for (name, t) in &m.types.truss {
         let who = format!("truss type `{name}`");
+        let family = m
+            .families
+            .get(&t.family)
+            .ok_or_else(|| format!("{who}: there's no family `{}`; load a truss family (`category: truss`) first", t.family))?;
+        if !family.is_truss() {
+            return Err(format!("{who}: `{}` isn't a truss family (`category: truss`)", t.family));
+        }
+        if !family.types.contains_key(&t.family_type) {
+            let names: Vec<&str> = family.types.keys().map(String::as_str).collect();
+            return Err(format!("{who}: family `{}` has no type `{}` (there are: {})", t.family, t.family_type, names.join(", ")));
+        }
         if !t.panel.is_finite() || !(PANELS.0..=PANELS.1).contains(&t.panel) {
             return Err(format!("{who}: its `panel` is {} to {} mm, not {}", PANELS.0, PANELS.1, t.panel));
         }

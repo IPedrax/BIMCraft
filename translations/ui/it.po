@@ -49849,6 +49849,84 @@ msgstr ""
 msgid "Show Hidden Lines"
 msgstr ""
 
+#: crates/ui-egui/src/editor/groups.rs:174
+msgid "A truss family's webs aren't grouped."
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:153
+msgid "Along the Chords"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Fink Truss"
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:159
+msgid "Foot"
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:155
+msgid "How far along its chord this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:157
+msgid "How far along its chord this end is, from the truss's start: a number in mm, or a formula, such as Peak / 2"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Howe Truss"
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:182
+#: crates/ui-egui/src/editor/truss.rs:186
+#: crates/ui-egui/src/editor/truss.rs:266
+msgid "In Every Panel"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "King Post Truss"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:666
+msgid "Modify | Webs"
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:19
+msgid "On: laid in each panel of the truss, however many it has. Off: drawn once, where it is."
+msgstr ""
+
+#: crates/core/src/family/truss.rs:26
+msgid "Peak"
+msgstr ""
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Pratt Truss"
+msgstr ""
+
+#: crates/core/src/family/truss/sketch.rs:17
+msgid "Repeating Webs"
+msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:150
+msgid "Truss Family"
+msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:167
+msgid "Truss Family Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1862
+msgid "Trusses"
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:274
+msgid "Web draws a web from chord to chord. Click a web to select it, and drag an end along its chord to move it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/truss.rs:236
+msgid "Web: draw a line from chord to chord of the sample truss; its ends go to the chords and keep their share of the truss"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
@@ -71049,4 +71127,19 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1717
 #~ msgid "Shown dashed"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/truss.rs:158
+#~ msgid "Foot on Bottom Chord"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/truss.rs:158
+#~ msgid "Head on Top Chord"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/truss.rs:154
+#~ msgid "How far along its panel this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/truss.rs:156
+#~ msgid "How far along the truss this end is, from its start: a number in mm, or a formula, such as Peak / 2"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/truss.rs:273
+#~ msgid "Repeating Webs are drawn in one panel and laid in every panel of the truss, however many it has."
 #~ msgstr ""

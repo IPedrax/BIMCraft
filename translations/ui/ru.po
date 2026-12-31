@@ -17234,8 +17234,9 @@ msgid "Have a survey drawing or a linked model already sitting in the right plac
 msgstr "Если чертёж съёмки или связанная модель уже размещены правильно, получите из них координаты проекта. Выберите источник ниже или укажите его на виде. Действие выполняется сразу, его можно отменить. Неприменённые изменения в окне сбрасываются."
 
 #: crates/ui-egui/src/editor/starter.rs:56
+#: crates/ui-egui/src/editor/truss.rs:159
 msgid "Head"
-msgstr ""
+msgstr "Верх"
 
 #: crates/ui-egui/src/schedgrid.rs:577
 msgid "Head Columns by Date"
@@ -49851,6 +49852,84 @@ msgstr ""
 msgid "Show Hidden Lines"
 msgstr ""
 
+#: crates/ui-egui/src/editor/groups.rs:174
+msgid "A truss family's webs aren't grouped."
+msgstr "Решётку семейства фермы не группируют."
+
+#: crates/ui-egui/src/editor/truss.rs:153
+msgid "Along the Chords"
+msgstr "Вдоль поясов"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Fink Truss"
+msgstr "Ферма Финка"
+
+#: crates/ui-egui/src/editor/truss.rs:159
+msgid "Foot"
+msgstr "Низ"
+
+#: crates/ui-egui/src/editor/truss.rs:155
+msgid "How far along its chord this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2"
+msgstr "Расстояние этого конца вдоль пояса, от нижнего конца панели: число в мм или формула, например Panel / 2"
+
+#: crates/ui-egui/src/editor/truss.rs:157
+msgid "How far along its chord this end is, from the truss's start: a number in mm, or a formula, such as Peak / 2"
+msgstr "Расстояние этого конца вдоль пояса, от начала фермы: число в мм или формула, например Peak / 2"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Howe Truss"
+msgstr "Ферма Гау"
+
+#: crates/ui-egui/src/editor/truss.rs:182
+#: crates/ui-egui/src/editor/truss.rs:186
+#: crates/ui-egui/src/editor/truss.rs:266
+msgid "In Every Panel"
+msgstr "В каждой панели"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "King Post Truss"
+msgstr "Ферма с бабкой"
+
+#: crates/ui-egui/src/editor/document.rs:666
+msgid "Modify | Webs"
+msgstr "Изменить | Решётка"
+
+#: crates/ui-egui/src/editor/truss.rs:19
+msgid "On: laid in each panel of the truss, however many it has. Off: drawn once, where it is."
+msgstr "Включено: стоит в каждой панели фермы, сколько бы их ни было. Выключено: стоит один раз, там, где начерчено."
+
+#: crates/core/src/family/truss.rs:26
+msgid "Peak"
+msgstr "Конёк"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Pratt Truss"
+msgstr "Ферма Пратта"
+
+#: crates/core/src/family/truss/sketch.rs:17
+msgid "Repeating Webs"
+msgstr "Повторяющаяся решётка"
+
+#: crates/ui-egui/src/truss_ui.rs:150
+msgid "Truss Family"
+msgstr "Семейство фермы"
+
+#: crates/ui-egui/src/truss_ui.rs:167
+msgid "Truss Family Type"
+msgstr "Тип семейства фермы"
+
+#: crates/ui-egui/src/editor.rs:1862
+msgid "Trusses"
+msgstr "Фермы"
+
+#: crates/ui-egui/src/editor/truss.rs:274
+msgid "Web draws a web from chord to chord. Click a web to select it, and drag an end along its chord to move it."
+msgstr "«Элемент решётки» чертит элемент от пояса до пояса. Щёлкните элемент, чтобы выбрать его, и тяните конец вдоль пояса, чтобы переместить."
+
+#: crates/ui-egui/src/editor/truss.rs:236
+msgid "Web: draw a line from chord to chord of the sample truss; its ends go to the chords and keep their share of the truss"
+msgstr "Элемент решётки: начертите линию от пояса до пояса фермы-образца; её концы встают на пояса и сохраняют свою долю фермы"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"
@@ -51338,3 +51417,18 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1717
 #~ msgid "Shown dashed"
 #~ msgstr ""
+#: crates/ui-egui/src/editor/truss.rs:158
+#~ msgid "Foot on Bottom Chord"
+#~ msgstr "Низ на нижнем поясе"
+#: crates/ui-egui/src/editor/truss.rs:158
+#~ msgid "Head on Top Chord"
+#~ msgstr "Верх на верхнем поясе"
+#: crates/ui-egui/src/editor/truss.rs:154
+#~ msgid "How far along its panel this end is, from the panel's lower end: a number in mm, or a formula, such as Panel / 2"
+#~ msgstr "Расстояние этого конца вдоль панели, от её нижнего конца: число в мм или формула, например Panel / 2"
+#: crates/ui-egui/src/editor/truss.rs:156
+#~ msgid "How far along the truss this end is, from its start: a number in mm, or a formula, such as Peak / 2"
+#~ msgstr "Расстояние этого конца вдоль фермы, от её начала: число в мм или формула, например Peak / 2"
+#: crates/ui-egui/src/editor/truss.rs:273
+#~ msgid "Repeating Webs are drawn in one panel and laid in every panel of the truss, however many it has."
+#~ msgstr "Повторяющуюся решётку чертят в одной панели, а стоит она в каждой панели фермы, сколько бы их ни было."

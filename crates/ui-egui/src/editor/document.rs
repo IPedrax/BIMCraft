@@ -662,6 +662,9 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
         if ed.lines_selected().is_some() {
             return Some(msg!("Modify | Lines"));
         }
+        if !ed.picked_webs().is_empty() {
+            return Some(msg!("Modify | Webs"));
+        }
         if let Some(i) = ed.selected_symbol() {
             return Some(if profile && ed.symbol_is_line(i) { msg!("Modify | Lines") } else { msg!("Modify | Symbols") });
         }
@@ -777,8 +780,7 @@ impl BimApp {
     /// The title the window and its title bar give a family document: the family and its view.
     pub(crate) fn family_title(&self) -> Option<String> {
         let ed = self.active_family()?;
-        let view =
-            if ed.category.is_paper() { super::paper_view_name(ed.category).to_string() } else { super::views::view_title(ed.views.shown) };
+        let view = if ed.category.is_paper() { super::paper_view_name(ed.category).to_string() } else { ed.view_title(ed.views.shown) };
         Some(format!("{} · {}", ed.title(), view))
     }
 
@@ -886,6 +888,7 @@ impl BimApp {
             // A profile is drawn with lines, as Revit's Profile template is: its Detail panel, the outline's lines (which a
             // sweep builds) or its symbolic lines (drawn where a sweep is cut square), by the Subcategory chosen.
             DocTab::Create if ed.category == bimcraft_core::family::Category::Profile => profile_detail_panel(ui, ed),
+            DocTab::Create if ed.is_truss() => super::truss::webs_panel(ui, ed),
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
                 // Extrusion and Revolve sketch on the work plane (F5); Blend, Sweep and Swept Blend too (F6).
                 use bimcraft_core::family::forms::FormKind;
@@ -941,7 +944,7 @@ impl BimApp {
             DocTab::Create => {
                 // Model and Datum make room first in a narrow window: their last tools are greyed, not in BIMCraft yet. A
                 // profile has no Model panel, as Revit's Profile template has none: it is a flat section, never placed.
-                let profile = ed.category == Category::Profile;
+                let profile = ed.is_flat();
                 if !profile {
                     ribbon::yielding(ui, msg!("Model"), |ui| {
                         // A family loaded into this one placed (T6a): in a plan or an elevation, on the view's work plane.
@@ -1013,7 +1016,7 @@ impl BimApp {
                 // family keeps the Annotate tab as it was; its symbols are plan marks made in Properties, not drawn here.
                 if !adaptive && ed.category.is_paper() {
                     self.paper_detail_panel(ui, ed);
-                } else if !adaptive {
+                } else if !adaptive && !ed.is_truss() {
                     // A component family's plan symbols: a line or an arc, text and a dot, made selected so Properties show
                     // their numbers. They are plan marks, not annotation paper.
                     use super::Part;
@@ -1410,7 +1413,7 @@ impl BimApp {
                 let mut painting: Option<bool> = None;
                 let mut cutting: Option<super::cutting::CutTool> = None;
                 // A profile's lines are never solids, so there is nothing to cut, join or paint.
-                let solids = ed.category != bimcraft_core::family::Category::Profile;
+                let solids = !ed.is_flat();
                 if solids {
                     ribbon::panel(ui, msg!("Geometry"), |ui| {
                         use super::cutting::CutTool;
@@ -1517,6 +1520,7 @@ impl BimApp {
                         self.form_mode_panel(ui, ed, i);
                         visibility_panel(ui, ed, super::visibility::Target::Form(i));
                     }
+                    super::truss::webs_kind_panel(ui, ed);
                     // A profile's lines: their Subcategory and Convert Lines, as Revit's Modify | Lines.
                     let base = Arc::clone(&self.session.model);
                     if ed.category == bimcraft_core::family::Category::Profile
@@ -1538,7 +1542,7 @@ impl BimApp {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
                     // Symbolic lines selected: sketched again, together. Not while the line tool draws, whose shapes need the room.
-                    if !ed.drawing_lines() && !ed.selected_linework().is_empty() {
+                    if !ed.drawing_lines() && !ed.is_truss() && !ed.selected_linework().is_empty() {
                         let mut edit = false;
                         ribbon::panel(ui, msg!("Mode"), |ui| {
                             let tip = msg!("Edit Lines: sketch them again, with every shape, their handles and Trim/Extend");
@@ -1581,11 +1585,11 @@ impl BimApp {
         // Where the family joins a system (#269), as Revit's Connectors panel, before Family Editor, in every category's family:
         // each placed at the family's origin and selected, its place and what it carries typed in Properties.
         // A profile joins no system: it is only lines, swept.
-        if tab == DocTab::Create && ed.adaptive.is_none() && ed.category != bimcraft_core::family::Category::Profile {
+        if tab == DocTab::Create && ed.adaptive.is_none() && !ed.is_flat() {
             connectors_panel(ui, ed);
         }
         // What turns its instances over in a project: a 2D family has no arrows, nor one its points place.
-        if tab == DocTab::Annotate && ed.adaptive.is_none() && !ed.category.is_paper() && ed.category != Category::Profile {
+        if tab == DocTab::Annotate && ed.adaptive.is_none() && !ed.category.is_paper() && !ed.is_flat() {
             control_panel(ui, ed);
         }
         let into_host = ed.into_host;
@@ -1901,6 +1905,13 @@ impl BimApp {
         }
         // A symbol selected: its own rows.
         if let Some(i) = ed.selected_symbol() {
+            if ed.is_web(i) {
+                selector(ui, Icon::Line, &ed.symbol_name(i));
+                ui.add_space(6.0);
+                ed.web_properties(ui, i);
+                self.put_family(ed);
+                return;
+            }
             // An annotation's text or label: its Type Selector and Edit Type, as a note's in a project.
             if ed.category.is_paper() && ed.symbols.get(i).is_some_and(|y| y.part.lettered()) {
                 self.text_type_head(ui, &mut ed, i);
@@ -2067,7 +2078,9 @@ impl BimApp {
         // Its notes (a template's) are text, not lines: named so when it has them.
         let (texts, all) =
             self.active_family().map_or((0, 0), |ed| (ed.symbols.iter().filter(|s| s.part == super::Part::Text).count(), ed.symbols.len()));
+        let truss = self.active_family().is_some_and(FamilyEditor::is_truss);
         let symbols_heading = match (profile, texts) {
+            (false, _) if truss => t("Webs"),
             (false, _) => t("Symbols"),
             (true, 0) => t("Symbolic Profile Lines"),
             (true, n) if n == all => t("Text"),
@@ -2084,9 +2097,12 @@ impl BimApp {
                     // An annotation family is drawn in its plan alone: no ceiling plan, no 3D view, no elevations.
                     let paper = self.active_family().map(|ed| ed.category).filter(|c| c.is_paper());
                     // Nor a profile, a flat cross-section, as Revit's Profile template has only its Ref. Level plan.
-                    let profile = self.active_family().is_some_and(|ed| ed.category == bimcraft_core::family::Category::Profile);
+                    let profile = self.active_family().is_some_and(FamilyEditor::is_flat);
                     let groups: Vec<(&str, Entries)> = if let Some(c) = paper {
                         vec![(super::paper_view_name(c), vec![(Some(Which::Plan), "Ref. Level")])]
+                    } else if self.active_family().is_some_and(FamilyEditor::is_truss) {
+                        // Its one view, a plan to the program, shows a truss from its side.
+                        vec![(msg!("Elevations"), vec![(Some(Which::Plan), Side::Front.name())])]
                     } else if profile {
                         vec![(msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
@@ -2323,6 +2339,9 @@ impl BimApp {
                     let base = Arc::clone(&self.session.model);
                     if let Some(e) = ed.view_2d(draw_ui, &base, which, tile, self.thin, accepts_input) {
                         self.status = Status { text: e, error: true, folders: Vec::new() };
+                    }
+                    if let Some(scale) = ed.views.cache.as_ref().map(|c| c.view.scale) {
+                        ed.settle_webs(scale);
                     }
                     if let Some(text) = ed.views.said.take() {
                         self.status = Status { text, error: false, folders: Vec::new() };
@@ -2717,6 +2736,7 @@ impl BimApp {
             (Some(_), false) if ed.category == bimcraft_core::family::Category::Profile => msg!(
                 "Click a profile line, a symbolic line, a reference plane or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing)."
             ),
+            (Some(_), false) if ed.is_truss() => super::truss::prompt(),
             (Some(_), false) if ed.selected_form().is_some() => msg!(
                 "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
             ),

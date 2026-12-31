@@ -2946,6 +2946,30 @@ msgstr "Высота фермы"
 msgid "Truss Notes"
 msgstr "Примечания к ферме"
 
+#: crates/core/src/truss/starters.rs:17
+msgid "Fink Truss"
+msgstr "Ферма Финка"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Howe Truss"
+msgstr "Ферма Гау"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "King Post Truss"
+msgstr "Ферма с бабкой"
+
+#: crates/core/src/family/truss.rs:26
+msgid "Peak"
+msgstr "Конёк"
+
+#: crates/core/src/truss/starters.rs:17
+msgid "Pratt Truss"
+msgstr "Ферма Пратта"
+
+#: crates/core/src/family/truss/sketch.rs:17
+msgid "Repeating Webs"
+msgstr "Повторяющаяся решётка"
+
 #~ msgid "Project number"
 #~ msgstr ""
 #~ msgid "Plain Title Block"

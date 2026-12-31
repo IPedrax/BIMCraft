@@ -1,56 +1,29 @@
-//! How a truss's joints and bars go under its outline: a rule for each layout, whatever the truss is made of. The bars run
-//! along the working lines of the pieces they stand for, so this step asks each section how far that is from its outer edge
-//! ([`super::Section::working`]) and reads nothing else of it.
+//! How a truss's joints and bars go under its outline: its chords by the outline, its webs by its type's family
+//! ([`crate::family::truss`]), whatever the truss is made of. The bars run along the working lines of the pieces they stand for, so
+//! this step asks each section how far that is from its outer edge ([`super::Section::working`]) and reads nothing else of it.
 //!
-//! What each layout does under each outline: a Howe and a Pratt go under any that has no valley, one slope, two or more; a
-//! king post and a Fink need one peak with a slope down each side, and under another are laid as a Howe. Under a valley there
-//! are no webs, the chords alone. Each says so in a note.
+//! A web drawn once goes where its family says, along the truss. One that repeats is laid in every panel: the truss is cut into
+//! panels at each break of its top and evenly between two, none longer than its type's `panel`. A panel's 0 is at its lower end, and
+//! under a level stretch at its end toward the truss's middle, so the two sides of a truss mirror each other. Two webs in one place
+//! are one, and none goes into a heel with no post, where the chords meet, or stands on the post at an end.
 //!
-//! A bar's key is what it is and its number: a top chord's counts from the start; a web's from the end it is nearer to, inward
-//! (`web/s0` from the start, `web/e0` from the far end), so the ones by the bearings keep theirs when a longer span has more.
-
-use serde::{Deserialize, Serialize};
+//! A family's `Peak` is where the truss's top is highest, the middle of the level part where that is level; where that is no peak, a
+//! note says so. Under a valley there are no webs, the chords alone.
+//!
+//! A bar's key is what it is and which: a top chord's counts from the start; a web's is its family's web by GUID, with, for one that
+//! repeats, its panel from the end it is nearer to, inward (`s0` from the start, `e0` from the far end). So a web keeps its key when a
+//! longer span has more panels, and when the family draws another.
 
 use super::{Outline, TrussType};
+use crate::family::Family;
+use crate::family::truss::{Drawn, Given};
 use crate::framing::Role;
 use crate::geom::P2;
 
 /// The most panels a chord is cut in between two breaks of the outline: a short `panel` under a long roof stops here.
 const MAX_PANELS: f64 = 64.0;
-
-/// The rule a truss's webs go by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Layout {
-    /// A post under the peak and no other web.
-    KingPost,
-    /// Four webs in a W: each slope's middle, the bottom chord's thirds and the peak.
-    Fink,
-    /// A vertical at each joint, and the diagonals that push.
-    Howe,
-    /// A vertical at each joint, and the diagonals that pull.
-    Pratt,
-}
-
-impl Layout {
-    pub const ALL: [Layout; 4] = [Layout::KingPost, Layout::Fink, Layout::Howe, Layout::Pratt];
-
-    /// Its name, as a file and a command write it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Layout::KingPost => "king_post",
-            Layout::Fink => "fink",
-            Layout::Howe => "howe",
-            Layout::Pratt => "pratt",
-        }
-    }
-
-    /// The layout `name` spells.
-    pub fn parse(name: &str) -> Option<Layout> {
-        let name = name.trim().to_lowercase().replace([' ', '-'], "_");
-        Layout::ALL.into_iter().find(|l| l.name() == name)
-    }
-}
+/// The most webs one truss has.
+const MAX_WEBS: usize = 2000;
 
 /// A bar between two joints, in the truss's plane.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,17 +34,16 @@ pub struct Bar {
     pub to: P2,
 }
 
-/// The bars of a truss, and the layout they are of.
+/// The bars of a truss.
 pub struct Laid {
-    pub layout: Layout,
     pub bars: Vec<Bar>,
-    /// Why that isn't the type's.
-    pub note: Option<String>,
+    /// What isn't as its family draws it, and why.
+    pub notes: Vec<String>,
 }
 
-/// `ty`'s bars under outline `o`: the chords, a piece for each straight stretch of the top one; a post at each end that
-/// stands higher than its chords; and the webs. A layout that needs a peak and has none is laid as a Howe.
-pub fn lay(ty: &TrussType, o: &Outline) -> Laid {
+/// `ty`'s bars under outline `o`, its webs as `family` draws them: the chords, a piece for each straight stretch of the top one; a
+/// post at each end that stands higher than its chords; and the webs.
+pub fn lay(ty: &TrussType, family: &Family, o: &Outline) -> Laid {
     let span = o.span;
     let breaks: Vec<f64> = o.top.iter().map(|q| q.0).filter(|s| *s > 1.0 && *s < span - 1.0).collect();
     let working = ty.top_chord.working() / ty.top_chord.depth;
@@ -100,71 +72,106 @@ pub fn lay(ty: &TrussType, o: &Outline) -> Laid {
     // A valley: the top goes down and then up again.
     let slopes: Vec<f64> = o.slopes();
     if slopes.windows(2).any(|w| w[1] > w[0] + 0.01) {
-        let note = "its roof has a valley or a fold over it, which no layout goes under: only its chords are laid".to_string();
-        return Laid { layout: ty.layout, bars, note: Some(note) };
+        let note = "its roof has a valley or a fold over it, which no webs go under: only its chords are laid".to_string();
+        return Laid { bars, notes: vec![note] };
     }
-    let one_peak = match breaks.as_slice() {
-        [p] if o.top_at(*p) > o.top_at(0.0) && o.top_at(*p) > o.top_at(span) => Some(*p),
-        _ => None,
-    };
-    let (layout, note) = match (ty.layout, one_peak) {
-        (Layout::Howe | Layout::Pratt, _) | (_, Some(_)) => (ty.layout, None),
-        (l, None) => (
-            Layout::Howe,
-            Some(format!(
-                "a {} needs one peak with a slope each side, which its roof doesn't have here, so it is laid as a howe",
-                l.name()
-            )),
-        ),
-    };
-    let mut webs: Vec<(P2, P2)> = Vec::new();
-    match (layout, one_peak) {
-        (Layout::KingPost, Some(p)) => webs.push((bottom(p), top(p))),
-        (Layout::Fink, Some(p)) => {
-            let (b0, b1) = (p * 2.0 / 3.0, p + (span - p) / 3.0);
-            let (t0, t1) = (p / 2.0, (p + span) / 2.0);
-            webs.extend([(bottom(b0), top(t0)), (bottom(b0), top(p)), (bottom(b1), top(p)), (bottom(b1), top(t1))]);
-        }
-        _ => {
-            // The joints: each break of the top chord, and as many between two as keep a panel no longer than asked.
-            let mut at = vec![posts[0].unwrap_or(0.0)];
-            let last = posts[1].unwrap_or(span);
-            for to in breaks.iter().copied().chain([last]) {
-                let from = at.last().copied().unwrap_or_default();
-                let n = ((to - from) / ty.panel - 1e-6).ceil().clamp(1.0, MAX_PANELS);
-                let step = (to - from) / n;
-                at.extend((1..=n as usize).map(|k| if k as f64 == n { to } else { from + step * k as f64 }));
+    let (peak, odd) = highest(&o.top, span);
+    let given = |panel: f64| Given { span, peak, height: o.top_at(peak) - o.bearing, panel };
+    let mut notes: Vec<String> = Vec::new();
+    let mut lay = |panel: f64, repeat: bool| -> Vec<Drawn> {
+        let (webs, wrong) = match family.webs_drawn(&ty.family_type, given(panel), repeat) {
+            Ok(x) => x,
+            Err(why) => (Vec::new(), vec![why]),
+        };
+        for why in wrong {
+            // Panels of other lengths say the same with other numbers: the first is enough.
+            if notes.iter().all(|n| n.split(':').next() != why.split(':').next()) {
+                notes.push(why);
             }
-            let n = at.len();
-            let meets = |i: usize| (i > 0 || posts[0].is_some()) && (i + 1 < n || posts[1].is_some());
-            for (i, w) in at.windows(2).enumerate() {
-                let &[a, b] = w else { continue };
-                if i > 0 {
-                    webs.push((bottom(a), top(a)));
-                }
-                // Toward the higher side a pitched truss's diagonals that push run down, and a level one's run up toward
-                // its middle; the ones that pull run the other way in each.
+        }
+        webs
+    };
+    let (first, last) = (posts[0].unwrap_or(0.0), posts[1].unwrap_or(span));
+    // Each web's key, its foot and its head along the truss.
+    let mut at: Vec<(String, f64, f64)> = Vec::new();
+    if family.has_webs(false) {
+        at.extend(lay(ty.panel, false).into_iter().map(|w| (format!("{}", w.web), w.bottom, w.top)));
+    }
+    if family.has_webs(true) {
+        // The joints: each break of the top chord, and as many between two as keep a panel no longer than asked.
+        let mut from = first;
+        let stretches: Vec<(f64, f64, usize)> = breaks
+            .iter()
+            .copied()
+            .chain([last])
+            .map(|to| {
+                let a = std::mem::replace(&mut from, to);
+                (a, to, ((to - a) / ty.panel - 1e-6).ceil().clamp(1.0, MAX_PANELS) as usize)
+            })
+            .collect();
+        let all: usize = stretches.iter().map(|(.., n)| n).sum();
+        let mut panel = 0;
+        for (from, to, n) in stretches {
+            let step = (to - from) / n as f64;
+            // All the panels between two breaks are alike.
+            let webs = lay(step, true);
+            for k in 0..n {
+                let a = from + step * k as f64;
+                let b = if k + 1 == n { to } else { from + step * (k + 1) as f64 };
                 let rise = o.top_at(b) - o.top_at(a);
-                let level = rise.abs() <= 1.0;
-                let onward = if level { (a + b) / 2.0 <= span / 2.0 } else { rise > 0.0 };
-                let (outer, inner) = if onward { ((i, a), (i + 1, b)) } else { ((i + 1, b), (i, a)) };
-                let from_outer_top = (layout == Layout::Howe) != level;
-                let (foot, head) = if from_outer_top { (inner, outer) } else { (outer, inner) };
-                // None into a heel with no post: the chords meet there.
-                if meets(foot.0) && meets(head.0) {
-                    webs.push((bottom(foot.1), top(head.1)));
-                }
+                // Its 0 at its lower end; a level one's toward the middle.
+                let onward = if rise.abs() <= 1.0 { (a + b) / 2.0 > span / 2.0 } else { rise > 0.0 };
+                let (zero, far) = if onward { (a, b) } else { (b, a) };
+                // On an end of the panel, on it exactly: the next one's is the same place.
+                let along = |x: f64| match () {
+                    () if x <= 0.0 => zero,
+                    () if x >= step => far,
+                    () => zero + (far - zero) * (x / step),
+                };
+                let end = if panel < all - panel { format!("s{panel}") } else { format!("e{}", all - 1 - panel) };
+                at.extend(webs.iter().map(|w| (format!("{}/{end}", w.web), along(w.bottom), along(w.top))));
+                panel += 1;
             }
         }
     }
-    // Counted from each end inward, a web at the very middle with those from the start.
-    let middle = |w: &(P2, P2)| (w.0.0 + w.1.0) / 2.0;
-    webs.sort_by(|a, b| middle(a).total_cmp(&middle(b)));
-    let first = webs.iter().filter(|w| middle(w) <= span / 2.0 + 1.0).count();
-    let n = webs.len();
-    bars.extend(webs.into_iter().enumerate().map(|(i, (from, to))| {
-        let key = if i < first { format!("s{i}") } else { format!("e{}", n - 1 - i) };
-        bar(Role::Web, key, from, to)
-    }));
-    Laid { layout, bars, note }
+    if odd && family.has_webs(false) {
+        notes.push(format!(
+            "its roof has no peak over it, so the webs of `{}` go by where it is highest; a family with repeating webs, such as a Howe truss's, \
+             suits a level top better",
+            ty.family
+        ));
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
+    let mut webs: Vec<(String, f64, f64)> = Vec::new();
+    for (key, foot, head) in at {
+        let (foot, head) = (foot.clamp(first, last), head.clamp(first, last));
+        // None into a heel with no post: the chords meet there. None along a post.
+        let heel = |x: f64| near(x, first) && posts[0].is_none() || near(x, last) && posts[1].is_none();
+        let on_post = near(foot, head) && (near(foot, first) || near(foot, last));
+        let there = webs.iter().any(|(_, f, h)| near(*f, foot) && near(*h, head));
+        if heel(foot) || heel(head) || on_post || there {
+            continue;
+        }
+        if webs.len() == MAX_WEBS {
+            notes.push(format!("it has more than {MAX_WEBS} webs: the rest are left out"));
+            break;
+        }
+        webs.push((key, foot, head));
+    }
+    webs.sort_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)));
+    bars.extend(webs.into_iter().map(|(key, foot, head)| bar(Role::Web, key, bottom(foot), top(head))));
+    Laid { bars, notes }
+}
+
+/// How far along `top`, a truss's top with no valley in it, is highest, the middle of the level part where that is level, and whether that
+/// is no peak: a level part, or an end.
+fn highest(top: &[P2], span: f64) -> (f64, bool) {
+    let most = top.iter().map(|q| q.1).fold(f64::MIN, f64::max);
+    let at = || top.iter().filter(|q| q.1 >= most - 1.0).map(|q| q.0.clamp(0.0, span));
+    let (a, b) = (at().fold(f64::MAX, f64::min), at().fold(f64::MIN, f64::max));
+    if a > b {
+        return (span / 2.0, true);
+    }
+    let peak = (a + b) / 2.0;
+    (peak, b - a > 1.0 || peak < 1.0 || peak > span - 1.0)
 }

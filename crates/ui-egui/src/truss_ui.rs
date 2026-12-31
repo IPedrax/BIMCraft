@@ -3,7 +3,7 @@
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::truss::{self, Layout, Section, Truss, TrussType};
+use bimcraft_core::truss::{self, Section, Truss, TrussType};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{TextEdit, Ui};
@@ -16,16 +16,6 @@ use crate::{BimApp, Status, Tool, typeprops};
 /// The groups of a truss type's parameters, in order: how it is laid out, then each section.
 pub(crate) const GROUPS: [&str; 4] = ["Construction", msg!("Top Chord"), msg!("Bottom Chord"), msg!("Webs")];
 const SECTIONS: [&str; 3] = ["top_chord", "bottom_chord", "web"];
-
-/// What a layout is called in the window.
-fn layout_name(l: Layout) -> &'static str {
-    match l {
-        Layout::KingPost => msg!("King Post"),
-        Layout::Fink => msg!("Fink"),
-        Layout::Howe => msg!("Howe"),
-        Layout::Pratt => msg!("Pratt"),
-    }
-}
 
 impl BimApp {
     /// How many trusses side by side the Options Bar asks for, or why it can't be read.
@@ -123,7 +113,11 @@ impl SectionRows {
 /// A truss type's parameters, as picked and typed.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TrussRows {
-    layout: Layout,
+    /// The truss family that draws its webs, and which of its types.
+    family: String,
+    family_type: String,
+    /// Edit Family pressed: the family is opened once the type is saved.
+    edit: bool,
     panel: String,
     panel_was: OriginalLength,
     sections: [SectionRows; 3],
@@ -135,7 +129,9 @@ impl TrussRows {
     pub(crate) fn new(m: &Model, name: &str) -> Option<TrussRows> {
         let ty: &TrussType = m.types.truss.get(name).or_else(|| m.types.truss.values().next())?;
         let rows = TrussRows {
-            layout: ty.layout,
+            family: ty.family.clone(),
+            family_type: ty.family_type.clone(),
+            edit: false,
             panel: m.field(ty.panel),
             panel_was: OriginalLength::new(m, ty.panel),
             sections: [&ty.top_chord, &ty.bottom_chord, &ty.web].map(|s| SectionRows::new(m, s)),
@@ -149,14 +145,29 @@ impl TrussRows {
         let hint = m.units.name();
         let Some(at) = GROUPS.iter().position(|g| *g == group) else { return };
         let Some(at) = at.checked_sub(1) else {
-            let names = Layout::ALL.map(|l| t(layout_name(l)).to_string());
-            let mut shown = t(layout_name(self.layout)).to_string();
-            tb.pick(t(msg!("Web Layout")), &mut shown, &names);
-            if let Some(i) = names.iter().position(|n| *n == shown) {
-                self.layout = Layout::ALL[i];
+            let names: Vec<String> = m.families.iter().filter(|(_, f)| f.is_truss()).map(|(n, _)| n.clone()).collect();
+            let was = self.family.clone();
+            tb.row(t(msg!("Truss Family")), |ui, l| {
+                self.edit |= typeprops::picker_with_button(ui, t("Edit Family"), |ui| {
+                    if let Some(picked) =
+                        crate::properties::combo(ui, (egui::Id::unique("truss-type").value(), "family"), l, &self.family, &names)
+                    {
+                        self.family = picked;
+                    }
+                    m.families.contains_key(&self.family)
+                });
+            });
+            let Some(family) = m.families.get(&self.family) else { return };
+            // Another family's types are its own.
+            if self.family != was && !family.types.contains_key(&self.family_type) {
+                self.family_type = family.types.keys().next().cloned().unwrap_or_default();
             }
-            // The Fink and the king post have the joints they have.
-            if matches!(self.layout, Layout::Howe | Layout::Pratt) {
+            if family.types.len() > 1 {
+                let types: Vec<String> = family.types.keys().cloned().collect();
+                tb.pick(t(msg!("Truss Family Type")), &mut self.family_type, &types);
+            }
+            // A family whose webs are all drawn once, as a Fink's, has the joints it has.
+            if family.webs.iter().any(|w| w.repeat) {
                 self.panel_was.edited |= tb.text_changed(
                     t(msg!("Longest Panel")),
                     &mut self.panel,
@@ -175,14 +186,20 @@ impl TrussRows {
         tb.text(t("Grade"), &mut s.grade, "");
     }
 
+    /// The family Edit Family was pressed on, once.
+    pub(crate) fn take_edit(&mut self) -> Option<String> {
+        std::mem::take(&mut self.edit).then(|| self.family.clone())
+    }
+
     /// What the `type` command is given for them: all of it for a copy, else what changed.
     pub(crate) fn params(&self, p: &mut Value, units: Units, copy: bool) -> Result<(), String> {
         let was = self.was.as_deref().filter(|_| !copy);
         let length = |original: &OriginalLength, label: &str, typed: &str| {
             original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))
         };
-        if was.is_none_or(|w| w.layout != self.layout) {
-            p["layout"] = json!(self.layout.name());
+        if was.is_none_or(|w| (&w.family, &w.family_type) != (&self.family, &self.family_type)) {
+            p["family"] = json!(self.family);
+            p["family_type"] = json!(self.family_type);
         }
         if was.is_none_or(|w| w.panel != self.panel) {
             p["panel"] = json!(length(&self.panel_was, "Longest Panel", &self.panel)?);
