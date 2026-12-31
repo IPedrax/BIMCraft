@@ -294,6 +294,33 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let (old, new) = (before.lookup(), after.lookup());
     // The walls' and runs' index kept with the model, brought up to date from the one before by what changed.
     let index = after.wall_index();
+    // A freestanding instance cannot join a wall or change another solid just by being nearby.
+    // Check both snapshots: a removed reference or a void still needs propagation.
+    let independent = |m: &Model, id: Id| {
+        let Some(Element::Component(c)) = m.elements.get(id) else { return false };
+        c.host.is_none()
+            && c.adaptive.is_none()
+            && c.panel.is_none()
+            && c.void_cuts.is_empty()
+            && m.families.get(&c.family).is_some_and(|f| !f.cut_with_voids_when_loaded)
+            && m.lookup().referrers(&m.guid(id)).next().is_none()
+    };
+    if !changed.is_empty()
+        && changed.len() <= 32
+        && changed
+            .iter()
+            .all(|&id| before.elements.guid(id) == after.elements.guid(id) && independent(before, id) && independent(after, id))
+    {
+        if cancelled() {
+            return Made::Cancelled;
+        }
+        let elements: Vec<_> = changed.iter().filter_map(|&id| Some((id, after.elements.get(id)?))).collect();
+        let mut made = kept.make(after, &elements, &index);
+        for id in changed {
+            made.entry(id).or_default();
+        }
+        return Made::Some(made);
+    }
     let index_before = after.material_priorities.then(|| before.wall_index());
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
@@ -872,6 +899,34 @@ mod tests {
 
     fn of(s: &Session, category: &str) -> Vec<Id> {
         s.model.elements.iter().filter(|(_, e)| e.category() == category).map(|(id, _)| *id).collect()
+    }
+
+    #[test]
+    fn moving_a_freestanding_table_only_rebuilds_that_table() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               floor {}
+               component {"family":"Table","type":"1600 x 900","at":[1300,600]}
+               component {"family":"Table","type":"1600 x 900","at":[3000,600]}"#,
+        )
+        .unwrap();
+        let table = of(&s, "component")[0];
+        let mut scene = Scene::new(&s.model);
+        for (cmd, edit) in [
+            ("move", json!({"ids":[table],"by":[200,0]})),
+            ("rotate", json!({"ids":[table],"angle":30,"about":[1500,600]})),
+            ("undo", json!({})),
+            ("redo", json!({})),
+        ] {
+            let before = Arc::clone(&s.model);
+            s.execute(cmd, &edit).unwrap();
+            assert!(matches!(scene.made_again(&before, &s.model, &|| true), Made::Cancelled));
+            let Made::Some(made) = scene.made_again(&before, &s.model, &|| false) else { panic!("whole scene for {cmd}") };
+            assert_eq!(made.keys().copied().collect::<Vec<_>>(), [table]);
+            scene = scene.update(&before, &s.model);
+            same(&scene, &Scene::new(&s.model), cmd);
+        }
     }
 
     #[test]
