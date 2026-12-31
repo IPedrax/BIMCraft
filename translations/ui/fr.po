@@ -11316,7 +11316,7 @@ msgstr "Ligne de détail (DL): chaque clic trace une ligne depuis le précédent
 
 #: crates/core/src/schedule.rs:2126
 msgid "Detail Number"
-msgstr ""
+msgstr "Numéro de détail"
 
 #: crates/core/src/schedule/lists.rs:25
 msgid "Detail View"

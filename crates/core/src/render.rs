@@ -3054,6 +3054,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 extent.extend([v.start, v.end].into_iter().chain(v.mark));
                 extent.extend([v.start + shift, v.end + shift].into_iter().chain(v.mark.map(|q| q + shift)));
             }
+            Element::DetailView(v) if m.same(v.parent, key) => extent.extend(callout_extent(m, *id, v)),
             Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_points(t).into_iter().skip(1)),
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
@@ -6276,7 +6277,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
-                detail_mark(&mut d, m, dv);
+                detail_mark(&mut d, m, nid, dv);
             }
             // A tag of what the view sees, pointing at it in the view's drawing plane.
             Element::Tag(t) if section_letters(m, id, &noted, t) => {
@@ -9124,7 +9125,7 @@ fn plan_raw_with_shapes(
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);
                 if inside(v.middle()) {
-                    detail_mark(&mut d, m, v);
+                    detail_mark(&mut d, m, id, v);
                 }
             }
             // A camera stands on its level's plan: a symbol at its eye, and a line to what it looks at.
@@ -14905,11 +14906,16 @@ fn looking_px(view: &View, v: &Section) -> (f32, f32) {
     ((x / n) as f32, (y / n) as f32)
 }
 
-/// The section's reference from its one viewport, using the sheet's current number: `3/A301`; of a reference section, the
-/// section's it opens.
-fn section_reference(m: &Model, id: Id) -> Option<String> {
-    let (port, sheet) = m.placed_on(m.elements.guid(m.section_opened(id)?)?)?;
+/// Where view `view` is drawn, as the marks that open it say it: its number on its one sheet and that sheet's current number,
+/// `3/A301`. None while it is on no sheet, or has no number there.
+fn sheet_reference(m: &Model, view: Guid) -> Option<String> {
+    let (port, sheet) = m.placed_on(view)?;
     Some(format!("{}/{}", port.detail_number?, sheet.number))
+}
+
+/// The section's reference ([`sheet_reference`]); of a reference section, the section's it opens.
+fn section_reference(m: &Model, id: Id) -> Option<String> {
+    sheet_reference(m, m.elements.guid(m.section_opened(id)?)?)
 }
 
 /// How far a section's or elevation's label moves from its base place, in annotation pixels at `k = 1`: `offset` is mm on
@@ -15018,9 +15024,10 @@ fn detail_boundary(d: &mut Drawing, v: &crate::model::DetailView) {
     d.stroke(pts, Pen::MEDIUM, INK, None, true);
 }
 
-/// A detail view's callout in its parent: a circle 8 mm across on the paper, holding its number, and a line to the middle
-/// of the fragment it shows. It grows with the view's annotation, as a section's mark does.
-fn detail_mark(d: &mut Drawing, m: &Model, v: &crate::model::DetailView) {
+/// The callout of detail view `id` in its parent: a circle 8 mm across on the paper, holding its number, and a line to the middle
+/// of the fragment it shows. Beside the circle, the reference of the view it opens ([`sheet_reference`]), as at a section's head. It
+/// grows with the view's annotation, as a section's mark does.
+fn detail_mark(d: &mut Drawing, m: &Model, id: Id, v: &crate::model::DetailView) {
     // Its circle stands where its mark is, or just outside the fragment's north-east corner before it is moved: 4 mm on
     // the paper, as big as the view's annotation.
     let k = d.k;
@@ -15053,6 +15060,53 @@ fn detail_mark(d: &mut Drawing, m: &Model, v: &crate::model::DetailView) {
     let per_pixel = font::width(text, 1.0).max(1e-6);
     let height = (10.0 * k).min(1.6 * r / per_pixel).max(4.0 * k);
     d.text(text, at, height, INK);
+    // On the circle's other side from the leader, over it or under it.
+    if let Some(reference) = callout_reference(m, id, v) {
+        let size = 10.0 * k;
+        let away = if dy > 0.0 { -(r + size) } else { r + size };
+        d.text(&reference, (at.0, at.1 + away), size, INK);
+    }
+}
+
+/// What the callout of detail view `id` prints beside its circle: the reference of the view it opens ([`sheet_reference`]).
+fn callout_reference(m: &Model, id: Id, v: &crate::model::DetailView) -> Option<String> {
+    sheet_reference(m, v.target.or_else(|| m.elements.guid(id))?)
+}
+
+/// What the callout of detail view `id` takes of its plan while it prints a reference: the corners of its boundary, and of the box
+/// round its circle and what is lettered beside it ([`detail_mark`]), mm. Nothing without a reference: a plan has never kept room
+/// for a callout, whose circle its margin takes.
+fn callout_extent(m: &Model, id: Id, v: &crate::model::DetailView) -> Vec<P2> {
+    let Some(reference) = callout_reference(m, id, v) else { return Vec::new() };
+    let n = scale_of(m, v.parent);
+    let (r, size) = (4.0 * n, 10.0 / sheet::DENSITY * n);
+    // Upright on the paper, whichever way the plan is turned.
+    let (sin, cos) = view_angle(m, v.parent).to_radians().sin_cos();
+    let up = |p: P2| P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos);
+    let back = |p: P2| P2(p.0 * cos + p.1 * sin, p.1 * cos - p.0 * sin);
+    let (at, target) = match v.mark {
+        Some(mark) => (up(mark), up(detail_boundary_point(v.region, mark))),
+        None => (up(v.region[1]) + P2(0.9 * r, 0.9 * r), up(v.region[1])),
+    };
+    let line = at.1 + if target.1 < at.1 { r + size } else { -(r + size) };
+    let wide = r.max(f64::from(font::width(&reference, 1.0)) * size / 2.0);
+    let (low, high) = ((at.1 - r).min(line - size / 2.0), (at.1 + r).max(line + size / 2.0));
+    let corners = |lo: P2, hi: P2| [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)];
+    let mark = corners(P2(at.0 - wide, low), P2(at.0 + wide, high)).map(back);
+    corners(v.region[0], v.region[1]).into_iter().chain(mark).collect()
+}
+
+/// [`callout_extent`] of every callout in a plan that opens view `view`, each point with its plan: what the viewport of that view
+/// changes of those plans.
+pub(crate) fn callouts_extent(m: &Model, view: Guid) -> Vec<(Guid, P2)> {
+    let own = m.elements.id(view);
+    let opens = |id: Id| match m.elements.get(id) {
+        Some(Element::DetailView(v)) if v.target.map_or(own == Some(id), |t| t == view) && m.plan_level(v.parent).is_some() => {
+            callout_extent(m, id, v).into_iter().map(|p| (v.parent, p)).collect::<Vec<_>>()
+        }
+        _ => Vec::new(),
+    };
+    m.lookup().referrers(&view).chain(own).flat_map(opens).collect()
 }
 
 /// Where the ray from the middle of `region` through `from` meets its boundary, mm. A mark outside the fragment draws

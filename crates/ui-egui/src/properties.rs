@@ -7814,9 +7814,10 @@ impl BimApp {
         }
     }
 
-    /// A viewport title's position: Title Offset X/Y (`title_offset`, paper mm from the title's base place: +x right,
-    /// +y up), the viewport instance's own so each viewport can place its title where its sheet needs it. Every other title
-    /// setting is its viewport type's and is edited in Viewport Type Properties (Edit Type).
+    /// A viewport's own part of its title: Detail Number (`detail_number`, its view's number on the sheet, blank for none; one
+    /// viewport at a time, since no two there share one) and Title Offset X/Y (`title_offset`, paper mm from the title's base
+    /// place: +x right, +y up), so each viewport can place its title where its sheet needs it. Every other title setting is its
+    /// viewport type's and is edited in Viewport Type Properties (Edit Type).
     fn viewport_title_offset_properties(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let mut vps: Vec<&bimcraft_core::model::Viewport> = Vec::with_capacity(ids.len());
         for &id in ids {
@@ -7836,14 +7837,29 @@ impl BimApp {
         if !open {
             return;
         }
-        let mut change: Option<Value> = None;
+        let mut change: Option<(&str, Value)> = None;
         let mut field_error: Option<String> = None;
         grid(ui, ("viewport-title-offset", ids[0]), |ui| {
+            if let ([id], [vp]) = (ids, vps.as_slice()) {
+                let number = vp.detail_number.map(|n| n.to_string()).unwrap_or_default();
+                let l = ui.label(t("Detail Number"));
+                if let Some(typed) = self.field(ui, *id, "detail_number", number, l.id, "") {
+                    match typed.trim() {
+                        "" => change = Some(("detail_number", Value::Null)),
+                        n => match n.parse::<u64>() {
+                            Ok(n) => change = Some(("detail_number", json!(n))),
+                            Err(_) => field_error = Some(tf("`{}` is not a number", &[n])),
+                        },
+                    }
+                }
+                ui.end_row();
+            }
+
             let xc = if same_offset { format!("{x}") } else { String::new() };
             let l = ui.label(t("Title Offset X"));
             if let Some(typed) = self.field(ui, ids[0], "title_offset_x", xc, l.id, "mm") {
                 match typed.trim().parse::<f64>() {
-                    Ok(v) if v.is_finite() => change = Some(json!([v, y])),
+                    Ok(v) if v.is_finite() => change = Some(("title_offset", json!([v, y]))),
                     _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
                 }
             }
@@ -7853,7 +7869,7 @@ impl BimApp {
             let l = ui.label(t("Title Offset Y"));
             if let Some(typed) = self.field(ui, ids[0], "title_offset_y", yc, l.id, "mm") {
                 match typed.trim().parse::<f64>() {
-                    Ok(v) if v.is_finite() => change = Some(json!([x, v])),
+                    Ok(v) if v.is_finite() => change = Some(("title_offset", json!([x, v]))),
                     _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
                 }
             }
@@ -7861,8 +7877,8 @@ impl BimApp {
         });
         if let Some(e) = field_error {
             self.status = Status { text: e, error: true, folders: Vec::new() };
-        } else if let Some(val) = change {
-            self.run("modify", json!({"ids": ids, "title_offset": val}));
+        } else if let Some((field, val)) = change {
+            self.run("modify", json!({"ids": ids, field: val}));
         }
     }
 
