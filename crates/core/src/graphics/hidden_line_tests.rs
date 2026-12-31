@@ -209,3 +209,32 @@ fn a_plan_drawn_again_after_an_edit_shows_what_the_cut_hides_now() {
     }
     assert!(again >= 4, "only {again} of the edits drawn again rather than whole");
 }
+
+#[test]
+fn a_plan_template_styles_only_the_edges_hidden_under_the_wall() {
+    let (mut s, _, [under, half]) = storeys();
+    run(&mut s, "line_pattern", json!({"name":"Short","segments":[{"dash":0.75},{"space":0.68}]}));
+    run(&mut s, "line_style", json!({"name":"Support","pen":7,"color":[12,34,56],"pattern":"Short","cap":"butt"}));
+    run(&mut s, "template", json!({"name":"Structure","kind":"plan","discipline":"structural","hidden_line_style":"Support"}));
+    run(&mut s, "graphics", json!({"view":UPPER,"template":"Structure"}));
+    let get = |s: &mut Session| run(s, "graphics", json!({"view":UPPER}))["hidden_line_style"].clone();
+    assert_eq!(get(&mut s), "Support");
+    let draw = render::draw(&s.model, UPPER, VIEW);
+    let custom = render::Rgb(12, 34, 56);
+    let k = draw.paper() * crate::sheet::DENSITY as f32;
+    for id in [under, half] {
+        let strokes = lines(&draw, id);
+        assert!(strokes.iter().any(|(_, c, dash)| *c == custom && dash.as_deref() == Some(&[0.75 * k, 0.68 * k][..])));
+        assert!(strokes.iter().any(|(_, c, dash)| *c != custom && dash.is_none()));
+    }
+    assert!(s.execute("graphics", &json!({"view":UPPER,"hidden_line_style":null})).is_err());
+    assert!(s.execute("line_style", &json!({"name":"Support","delete":true})).is_err());
+    run(&mut s, "line_style", json!({"name":"Support","rename":"Post"}));
+    assert_eq!(get(&mut s), "Post");
+    let (back, left) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left.is_empty() && back == *s.model);
+    run(&mut s, "template", json!({"name":"Structure","hidden_line_style":null}));
+    assert!(get(&mut s).is_null());
+    assert!(s.execute("template", &json!({"name":"Structure","hidden_line_style":"missing"})).is_err());
+    assert!(s.execute("graphics", &json!({"view":"{3D}","hidden_line_style":"Post"})).is_err());
+}
