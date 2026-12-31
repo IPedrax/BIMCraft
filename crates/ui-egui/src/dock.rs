@@ -1609,7 +1609,7 @@ impl BimApp {
             // It draws with nothing of what the hand is doing in the active view, takes no clicks, and what drawing it
             // leaves behind (the cursor) is put back as the active view had it. What it draws is its own, kept until the
             // project or its size changes (`panes.rs`), so the active view alone costs a frame anything.
-            let rest = self.canvas.at_rest();
+            let rest = Box::new(self.canvas.at_rest());
             let (canvas, view_rect) = (std::mem::replace(&mut self.canvas, rest), self.view_rect);
             let active = (std::mem::replace(&mut self.sheet, sheet), self.through.take());
             // The active view's: a click there is still its number's or grip's.
@@ -1625,7 +1625,7 @@ impl BimApp {
             self.passive = false;
             self.over_dimension_control = over;
             let seen = std::mem::replace(&mut self.canvas, canvas);
-            self.canvas.keep_fitted(seen);
+            self.canvas.keep_fitted(*seen);
             ((self.sheet, self.through), self.view_rect) = (active, view_rect);
             let activate = ui.interact(rect, ui.scope_id().with("activate"), Sense::click());
             if activate.clicked() {

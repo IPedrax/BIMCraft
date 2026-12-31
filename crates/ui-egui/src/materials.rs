@@ -1446,7 +1446,7 @@ impl BimApp {
     pub(crate) fn open_standard_colors(&mut self) {
         let mut d = MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
         d.colors = Some(ColorPicker::new(self.colors_path().as_deref()));
-        self.materials_dialog = Some(d);
+        self.materials_dialog = Some(Box::new(d));
     }
 
     /// The Standard Colors window, over the Materials window.

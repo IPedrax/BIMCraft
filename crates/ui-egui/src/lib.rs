@@ -988,6 +988,7 @@ fn import_note(file: &str, reply: &Value) -> String {
 /// Elements' JSON (`element_json`) by id, and the model it was found in.
 type KeptJson = (Weak<Model>, HashMap<Id, Arc<Value>>);
 
+/// The window's state. A test's harness holds it whole, and a thread's stack is 2 MB: a member of kilobytes goes in a `Box`.
 pub struct BimApp {
     pub session: Session,
     /// A scenario being run on the window (`bimcraft --bench`): it drives the window and times its frames.
@@ -1464,7 +1465,7 @@ pub struct BimApp {
     pub(crate) pdf_page_box: Option<mesh::PdfPageBox>,
     curtain_editor: Option<curtain::CurtainEditor>,
     /// Edit Railing: a railing type's rails, posts, balusters and panel.
-    railing_editor: Option<railingtype::RailingEditor>,
+    railing_editor: Option<Box<railingtype::RailingEditor>>,
     /// Edit Hosts: the railing whose hosts are being picked, and whether a click adds one or takes one out.
     railing_hosts: Option<railingtype::HostEdit>,
     /// The one part of the selected railing Tab has gone to: what Properties and Delete then act on.
@@ -1620,8 +1621,8 @@ pub struct BimApp {
     pub active_shortcut_preset: Option<String>,
     /// Where the Options Bar was drawn last frame, for a view's navigation bar to keep clear of it (nothing when it isn't there).
     options_rect: Rect,
-    canvas: canvas::Canvas,
-    orbit: orbit::Orbit,
+    canvas: Box<canvas::Canvas>,
+    orbit: Box<orbit::Orbit>,
     /// Which 3D view the 3D tab shows: a view's id, or none for the default `{3D}` (made when it is first changed). Set by
     /// opening a camera view (`open_3d`), as Revit's 3D views each have their own tab.
     active_3d: Option<Id>,
@@ -1654,7 +1655,7 @@ pub struct BimApp {
     /// What Delete was asked to take while it asks whether rooms' floors and ceilings go with them.
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
-    materials_dialog: Option<materials::MaterialsDialog>,
+    materials_dialog: Option<Box<materials::MaterialsDialog>>,
     /// Manage > Key Tables, open.
     key_tables_dialog: Option<key_tables::KeyTablesDialog>,
     /// Manage > Keynotes, while it's open.
@@ -1785,7 +1786,7 @@ pub struct BimApp {
     pub(crate) plugin_tabs: Vec<bimcraft_plugin::RibbonTab>,
     pub(crate) plugins_dialog: bool,
     /// The site tools' boxes (the Massing tab's Site and Context panels) and the fetch running for one.
-    site: site::Site,
+    site: Box<site::Site>,
     /// A report a plugin's function asked the window to show, while it is open.
     pub(crate) plugin_report: Option<plugins::PluginReport>,
     /// The confirmation before installing a plugin's newer version, while it is open.
@@ -3298,14 +3299,14 @@ impl BimApp {
             place_anchor: canvas::Anchor::Centre,
             measured: None,
             options_rect: Rect::NOTHING,
-            canvas: canvas::Canvas::default(),
+            canvas: Box::default(),
             bench: None,
             frames: None,
             frame_limit: pacing::Limit::Auto,
             software_adapter: None,
             draw_on: software::Drawing::Auto,
             drawn_on_processor: None,
-            orbit: orbit::Orbit::default(),
+            orbit: Box::default(),
             active_3d: None,
             card: gpu::Card::default(),
             cut: section::Cut::default(),
@@ -3401,7 +3402,7 @@ impl BimApp {
             plugins: bimcraft_plugin::Plugins::empty(),
             plugin_tabs: Vec::new(),
             plugins_dialog: false,
-            site: site::Site::default(),
+            site: Box::default(),
             plugin_report: None,
             plugin_update_prompt: None,
             plugin_pick: None,
@@ -9592,7 +9593,7 @@ impl BimApp {
             let tip = msg!("Materials: the project's library, each material's colour in 3D and the patterns its cut and its surfaces show");
             if big_button(ui, Icon::Materials, "Materials", self.materials_dialog.is_some(), tip).clicked() {
                 let d = materials::MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
-                self.materials_dialog = Some(d.on(&self.session.model, &self.selection));
+                self.materials_dialog = Some(Box::new(d.on(&self.session.model, &self.selection)));
             }
             let tip = msg!("Favorites: the materials and families you keep for every project; add one to this project with a click");
             if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {

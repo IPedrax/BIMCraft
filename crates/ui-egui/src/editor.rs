@@ -2906,7 +2906,7 @@ impl BimApp {
             Manage::Materials => {
                 let mut d = crate::materials::MaterialsDialog::new(&model, self.favorites_path.as_ref());
                 d.from_family = true;
-                self.materials_dialog = Some(d);
+                self.materials_dialog = Some(Box::new(d));
             }
             Manage::Purge => {
                 let name = ed.original.clone().unwrap_or_default();

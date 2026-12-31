@@ -1862,9 +1862,19 @@ fn saving_writes_the_project_and_exports_by_extension() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A test's harness holds the window's state by value, some tests several of them, on a stack of 2 MB, and an unoptimized build
+/// keeps a copy for each move: at 92 KB the export test below ran out of stack on Windows.
+#[test]
+fn the_windows_state_stays_small_enough_to_move_about_a_stack() {
+    let size = std::mem::size_of::<BimApp>();
+    assert!(size < 80_000, "BimApp is {size} bytes: put a large member of it in a Box");
+}
+
 #[test]
 fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
+    // One window at a time: an array would hold both whole on the test's stack.
+    for (name, open) in [("Rev", app as fn(&str) -> Harness<'static, BimApp>), ("BIMCraft", bimcraft)] {
+        let mut h = open(SAMPLE);
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
