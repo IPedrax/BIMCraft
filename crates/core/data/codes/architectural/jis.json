@@ -221,6 +221,156 @@
     0.6,
     null
    ]
+  },
+  "stairs_table": {
+   "rows": [
+    {
+     "row": "(1)",
+     "use": "elementary school children",
+     "width_min": 1400,
+     "riser_max": 160,
+     "going_min": 260
+    },
+    {
+     "row": "(2)",
+     "use": "middle/high school students, or stores >1500m2, theatres, cinemas, halls",
+     "width_min": 1400,
+     "riser_max": 180,
+     "going_min": 260
+    },
+    {
+     "row": "(3)",
+     "use": "upper floor room area >200m2, or basement/underground >100m2",
+     "width_min": 1200,
+     "riser_max": 200,
+     "going_min": 240
+    },
+    {
+     "row": "(4)",
+     "use": "other",
+     "width_min": 750,
+     "riser_max": 220,
+     "going_min": 210
+    }
+   ],
+   "outdoor_width_min": {
+    "direct_stair_art120_121": 900,
+    "other": 600
+   },
+   "dwelling_non_common": {
+    "riser_max": 230,
+    "going_min": 150
+   },
+   "winder_going_measure": "at 300mm from the narrow end",
+   "handrail_deduction": "handrails up to 500mm high may be deducted, 100mm max width each"
+  },
+  "zoning_districts": {
+   "coverage_pct_by_district": {
+    "first_second_low_rise_residential": [
+     30,
+     40,
+     50,
+     60
+    ],
+    "first_second_mid_high_rise_residential": [
+     50,
+     60,
+     80
+    ],
+    "semi_residential": [
+     50,
+     60,
+     80
+    ],
+    "neighbourhood_commercial": [
+     60,
+     80
+    ],
+    "commercial": [
+     80
+    ],
+    "industrial": [
+     50,
+     60
+    ],
+    "exclusively_industrial": [
+     30,
+     40,
+     50,
+     60
+    ],
+    "quasi_industrial": [
+     50,
+     60,
+     80
+    ],
+    "no_use_zone": [
+     30,
+     40,
+     50,
+     60,
+     70
+    ]
+   },
+   "far_by_district": {
+    "first_second_low_rise_or_rural_residential": [
+     50,
+     60,
+     80,
+     100,
+     150,
+     200
+    ],
+    "first_second_mid_high_rise_or_residential_semi_neighbourhood_quasi_industrial": [
+     100,
+     150,
+     200,
+     300,
+     400,
+     500
+    ],
+    "commercial": [
+     200,
+     300,
+     400,
+     500,
+     600,
+     700,
+     800,
+     900,
+     1000,
+     1100,
+     1200,
+     1300
+    ],
+    "industrial_or_exclusively_industrial": [
+     100,
+     150,
+     200,
+     300,
+     400
+    ],
+    "no_use_zone": [
+     50,
+     80,
+     100,
+     200,
+     300,
+     400
+    ]
+   },
+   "front_road_width_factor": {
+    "low_rise": 0.4,
+    "mid_high_residential": 0.4,
+    "others": 0.6
+   },
+   "setback_min_m": {
+    "low_rise_district": [
+     1.0,
+     1.5
+    ]
+   },
+   "height_note": "height limits set by district urban plan; front-road width factor applies where road < 12m"
   }
  },
  "sources": {
@@ -310,7 +460,9 @@
   "fire.compartment_area_max_sprinklered": "Building Standards Act Enforcement Order, article 112, portions with an automatic sprinkler count as half their area",
   "envelope": "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, tables 1 and 2 (UA values by climate region 1 to 8); reference section, not checked",
   "envelope.ua_values_table_1": "Ministerial Ordinance, table 1, first row: UA values by climate region 1 to 8 (region 8 has no limit)",
-  "envelope.ua_values_table_2": "Ministerial Ordinance, table 1, second row: UA values by climate region 1 to 8 (region 8 has no limit)"
+  "envelope.ua_values_table_2": "Ministerial Ordinance, table 1, second row: UA values by climate region 1 to 8 (region 8 has no limit)",
+  "stairs_table": "Building Standards Act Enforcement Order, article 23 (table and proviso)",
+  "zoning_districts": "Building Standards Act, articles 52, 53 and 54"
  },
  "kinds": {
   "stairs.riser": "forgiving",
@@ -352,6 +504,8 @@
   "doors.frame_allowance": "assumption",
   "doors.exempt": "assumption",
   "rooms.area_measure": "assumption",
-  "rooms.unit_boundary": "assumption"
+  "rooms.unit_boundary": "assumption",
+  "stairs_table": "practice",
+  "zoning_districts": "assumption"
  }
 }

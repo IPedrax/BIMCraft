@@ -530,6 +530,22 @@ pub fn sections() -> &'static [SectionDef] {
                 reference,
             ),
             s(
+                Architectural,
+                "stairs_table",
+                ui_msg!("Stair table (article 23)"),
+                ui_msg!("The width, riser and tread by use of stair, from article 23 of the Enforcement Order."),
+                &[],
+                reference,
+            ),
+            s(
+                Architectural,
+                "zoning_districts",
+                ui_msg!("Zoning districts"),
+                ui_msg!("Building coverage, floor area ratio, setbacks and height by district (Building Standards Act articles 53 to 56)."),
+                &[],
+                reference,
+            ),
+            s(
                 Structural,
                 "loads",
                 ui_msg!("Loads and Combinations"),
