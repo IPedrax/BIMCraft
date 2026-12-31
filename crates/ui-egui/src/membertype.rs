@@ -664,10 +664,19 @@ impl BimApp {
                 ui.end_row();
             }
         });
+        let split = ui
+            .add_enabled(!model.is_pinned(id), Button::new(t(msg!("Split by Segments"))))
+            .on_hover_text(t(msg!("Makes each segment an element of its own, where it stands")));
         if let Some(text) = failed {
             self.status = crate::Status { text, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "segment_tops": tops}));
+        } else if split.clicked()
+            && let Some(made) = self.run("split_segments", json!({"id": id}))
+        {
+            // What it was is still what is selected, in its pieces.
+            self.selection =
+                made["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|i| Id::try_from(i).ok()).collect();
         }
     }
 }

@@ -624,6 +624,7 @@ pub static ALL: &[Capability] = &[
             "corner",
             "trim_extend",
             "split",
+            "split_segments",
             "fillet",
             "vertex",
             "match_properties",

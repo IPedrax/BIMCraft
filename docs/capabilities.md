@@ -274,7 +274,7 @@ How do I group elements and repeat the group?
 
 How do I move, copy, array, mirror, trim, split or delete elements?
 
-- Commands: `modify`, `move`, `copy`, `copy_to_clipboard`, `cut_to_clipboard`, `paste`, `rotate`, `mirror`, `scale_elements`, `align`, `array`, `edit_array`, `offset`, `corner`, `trim_extend`, `split`, `fillet`, `vertex`, `match_properties`, `pin`, `unpin`, `delete`, `undo`, `redo`
+- Commands: `modify`, `move`, `copy`, `copy_to_clipboard`, `cut_to_clipboard`, `paste`, `rotate`, `mirror`, `scale_elements`, `align`, `array`, `edit_array`, `offset`, `corner`, `trim_extend`, `split`, `split_segments`, `fillet`, `vertex`, `match_properties`, `pin`, `unpin`, `delete`, `undo`, `redo`
 - Docs: `docs/areas/arrays.md`, `docs/areas/copy-paste.md`
 
 ## finding

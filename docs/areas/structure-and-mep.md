@@ -899,6 +899,13 @@ comes back as a plain section.
 In the desktop: `ui-egui/src/membertype.rs` ([the desktop](desktop.md#a-columns-or-a-beams-type)). Tests: `segment_tests.rs`,
 `ui-egui/src/tests/membertype.rs`.
 
+**Split by Segments** (`split_segments`, the button under a stacked member's segments in Properties;
+`commands/split_segments.rs`) takes one apart: each of its parts becomes an element where it stands, of a type of that one section. A
+type the project has that is the same is used, else one is made, named by its steel section or `<type> - <segment>`. The lowest (a
+beam's first) stays the element it was, id and GUID, so what points at it holds; what held a segment's top to a level holds the
+new element's top, and the next one's base; bars go with the segment they are in. One undo puts it back. Tests:
+`split_segments_tests.rs`.
+
 ## Slanted columns, curved and sloped beams, and end cuts
 
 A column leans (`slant`), a beam slopes (`offset` and `end_offset`) and bows (`curve`), and either has its two ends cut as told.

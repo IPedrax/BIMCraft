@@ -761,6 +761,8 @@ mod project_void_tests;
 #[cfg(test)]
 mod segment_tests;
 #[cfg(test)]
+mod split_segments_tests;
+#[cfg(test)]
 mod wall_quantity_tests;
 
 #[cfg(test)]

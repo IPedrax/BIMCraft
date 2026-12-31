@@ -70,6 +70,7 @@ mod rebar_detail;
 mod revisions;
 mod route;
 mod routing_display;
+mod split_segments;
 mod type_catalog;
 mod work_plane;
 pub(crate) use work_plane::pick_component;
@@ -5543,6 +5544,18 @@ pub static ALL: &[Command] = &[
          Revit's Trim/Extend Single Element, and Multiple Elements with several",
         trim_extend,
     ),
+    edit(
+        "split_segments",
+        ui_msg!("Split by Segments"),
+        &[],
+        "{id | ids} takes a column or a beam whose type has several segments apart: each segment becomes an element of its own where it \
+         stands, of a type of that one section (one the project has that is the same, else a new one, named by its steel section or \
+         `<type> - <segment>`), in its finish. The lowest (a beam's first) stays the element it was, by its id and GUID; what a \
+         segment's top is held to a level by holds the one element's top and the next one's base; a lean, an arc and the ends' cuts \
+         stay as they are; each bar goes with the segment it is in. Returns `ids`, and `split`, those of each element given",
+        split_segments::split_segments,
+    )
+    .keywords(&["stacked", "column", "beam", "segments", "separate", "explode"]),
     edit(
         "split",
         ui_msg!("Split"),
