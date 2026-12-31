@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, Tag};
 use bimcraft_core::render::{self, Rgb, View};
-use bimcraft_core::view3d::{Image, MAX_SIDE};
+use bimcraft_core::view3d::Image;
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
 use serde_json::json;
 
@@ -402,8 +402,7 @@ impl BimApp {
         }
         // The picture at the screen's pixels, framed as the drawing is in points.
         let ppp = f64::from(ui.ctx().pixels_per_point());
-        let side = |v: u32| ((f64::from(v) * ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let pixels = View { scale: view.scale * ppp, width: side(view.width), height: side(view.height), ..view };
+        let pixels = crate::section_worker::pixels(view, ppp);
         let ground = color(render::PAPER);
         // Framing/model changes rebuild visibility; interaction changes only paint.
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.

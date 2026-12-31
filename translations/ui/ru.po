@@ -3187,9 +3187,10 @@ msgstr ""
 msgid "Arabic"
 msgstr "Арабские цифры"
 
-#: crates/core/src/schedule.rs:1712
+#: crates/ui-egui/src/editor/document.rs:907
+#: crates/ui-egui/src/editor/document.rs:949
 msgid "Arc"
-msgstr ""
+msgstr "Дуга"
 
 #: crates/ui-egui/src/lib.rs:8844
 #: crates/ui-egui/src/properties.rs:620
@@ -39701,9 +39702,9 @@ msgstr ""
 msgid "There's no ceiling here to place it on."
 msgstr "Здесь нет потолка для размещения элемента."
 
-#: crates/ui-egui/src/rehost.rs:198
+#: crates/ui-egui/src/lib.rs:9163
 msgid "There's no floor or roof here to place it on."
-msgstr ""
+msgstr "Здесь нет перекрытия или крыши для размещения элемента."
 
 #: crates/ui-egui/src/lib.rs:11278
 msgid "There's no floor, roof or toposolid here to place it on."

@@ -39700,9 +39700,9 @@ msgstr ""
 msgid "There's no ceiling here to place it on."
 msgstr "Hier ist keine Decke, auf der es platziert werden kann."
 
-#: crates/ui-egui/src/rehost.rs:198
+#: crates/ui-egui/src/lib.rs:9163
 msgid "There's no floor or roof here to place it on."
-msgstr ""
+msgstr "Hier ist kein Boden und kein Dach, auf dem es platziert werden kann."
 
 #: crates/ui-egui/src/lib.rs:11278
 msgid "There's no floor, roof or toposolid here to place it on."

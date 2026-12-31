@@ -1594,9 +1594,9 @@ msgstr "Distributiesysteem toevoegen"
 msgid "Add Family Parameters"
 msgstr "Familieparameters toevoegen"
 
-#: crates/ui-egui/src/schedscope.rs:91
+#: crates/ui-egui/src/titleblocks.rs:187
 msgid "Add Field"
-msgstr ""
+msgstr "Veld toevoegen"
 
 #: crates/ui-egui/src/schedwindow.rs:256
 msgid "Add Field…"
@@ -6039,10 +6039,12 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
-#: crates/ui-egui/src/schedstyle.rs:68
-#: crates/ui-egui/src/tagtypes.rs:579
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
 msgid "Center"
-msgstr ""
+msgstr "Midden"
 
 #: crates/ui-egui/src/adaptive_editor.rs:273
 #: crates/ui-rune/src/messages.rs:59
@@ -39701,9 +39703,9 @@ msgstr ""
 msgid "There's no ceiling here to place it on."
 msgstr "Hier is geen plafond om het op te plaatsen."
 
-#: crates/ui-egui/src/rehost.rs:198
+#: crates/ui-egui/src/lib.rs:9163
 msgid "There's no floor or roof here to place it on."
-msgstr ""
+msgstr "Hier is geen vloer of dak om het op te plaatsen."
 
 #: crates/ui-egui/src/lib.rs:11278
 msgid "There's no floor, roof or toposolid here to place it on."

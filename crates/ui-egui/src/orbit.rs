@@ -774,6 +774,8 @@ pub struct Orbit {
     /// Where the view showed last, in points, and the pixels a point holds.
     pub(crate) rect: Rect,
     pub(crate) ppp: f32,
+    /// What part of the screen's own pixels a point that is: 1, but in a view wider than the largest picture.
+    coarse: f64,
     /// The scene of the model shown last, in the 3D view or a section's.
     pub(crate) scene: Option<(Arc<Model>, Arc<Scene>)>,
     /// The view whose phase/filter produced `scene`.
@@ -975,6 +977,7 @@ impl Default for Orbit {
             camera: None,
             rect: Rect::ZERO,
             ppp: 1.0,
+            coarse: 1.0,
             scene: None,
             scene_view: None,
             scene_generation: 0,
@@ -2095,7 +2098,19 @@ impl Orbit {
                 self.triad_input(ui, nav.canvas, nav.corner, menu)
             }
         };
-        let mut input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device, self.modifier);
+        // A view wider than the largest picture has fewer pixels a point than the screen, so that what is picked in the picture and
+        // drawn over it stays on it; the camera counts in them, so what it shows keeps its size on screen as the window widens.
+        let screen = ui.ctx().pixels_per_point();
+        let ppp = crate::section_worker::density(f64::from(screen), f64::from(rect.width()), f64::from(rect.height()));
+        let coarse = ppp / f64::from(screen);
+        if coarse != self.coarse {
+            let by = coarse / self.coarse;
+            for cam in [&mut self.camera, &mut self.fit_target].into_iter().flatten() {
+                cam.scale *= by;
+            }
+            self.coarse = coarse;
+        }
+        let mut input = Input::read(ui, rect, response, ppp as f32, asked, device, self.modifier);
         input.house = house;
         (self.rect, self.ppp) = (rect, input.ppp);
         input

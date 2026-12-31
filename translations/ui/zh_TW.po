@@ -39701,9 +39701,9 @@ msgstr ""
 msgid "There's no ceiling here to place it on."
 msgstr "此處沒有可放置的天花板。"
 
-#: crates/ui-egui/src/rehost.rs:198
+#: crates/ui-egui/src/lib.rs:9163
 msgid "There's no floor or roof here to place it on."
-msgstr ""
+msgstr "此處沒有可放置的樓板或屋頂。"
 
 #: crates/ui-egui/src/lib.rs:11278
 msgid "There's no floor, roof or toposolid here to place it on."

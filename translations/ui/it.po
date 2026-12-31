@@ -1594,9 +1594,9 @@ msgstr "Aggiungi sistema di distribuzione"
 msgid "Add Family Parameters"
 msgstr "Aggiungi parametri della famiglia"
 
-#: crates/ui-egui/src/schedscope.rs:91
+#: crates/ui-egui/src/titleblocks.rs:187
 msgid "Add Field"
-msgstr ""
+msgstr "Aggiungi campo"
 
 #: crates/ui-egui/src/schedwindow.rs:256
 msgid "Add Field…"
@@ -39701,9 +39701,9 @@ msgstr ""
 msgid "There's no ceiling here to place it on."
 msgstr "Qui non c'è un controsoffitto su cui posizionarlo."
 
-#: crates/ui-egui/src/rehost.rs:198
+#: crates/ui-egui/src/lib.rs:9163
 msgid "There's no floor or roof here to place it on."
-msgstr ""
+msgstr "Qui non c'è un solaio o una copertura su cui posizionarlo."
 
 #: crates/ui-egui/src/lib.rs:11278
 msgid "There's no floor, roof or toposolid here to place it on."
