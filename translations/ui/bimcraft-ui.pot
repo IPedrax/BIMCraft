@@ -11053,9 +11053,9 @@ msgid "Demolished in this phase: shown in red here, gone from the next phase"
 msgstr ""
 
 #: crates/core/src/phasing.rs:119
-#: crates/core/src/phasing.rs:268
 #: crates/core/src/phasing.rs:275
-#: crates/core/src/phasing.rs:309
+#: crates/core/src/phasing.rs:282
+#: crates/core/src/phasing.rs:316
 #: crates/core/src/site/graded.rs:83
 #: crates/ui-egui/src/phasing.rs:75
 #: crates/ui-egui/src/site/toposolid.rs:603
