@@ -350,7 +350,8 @@ impl BimApp {
     /// can (zooming, but not in a schedule).
     pub(crate) fn context_items(&self) -> Vec<Vec<Item>> {
         let some = !self.selection.is_empty();
-        let mut first = vec![Item::new(Action::Cancel, some || self.tool != Tool::Modify)];
+        let section_box = self.section_box_selected().is_some();
+        let mut first = vec![Item::new(Action::Cancel, some || section_box || self.tool != Tool::Modify)];
         if self.finishable() {
             first.insert(0, Item::new(Action::Finish, true));
         }
@@ -371,6 +372,14 @@ impl BimApp {
             && self.placed_view(*viewport).is_some()
         {
             groups.push(vec![Item::new(Action::EditOnSheet, self.edits_on_sheet(*viewport)), Item::new(Action::OpenPlaced, true)]);
+        }
+        // The section box selected: what of it the view can change is whether it is seen, and how.
+        if section_box {
+            groups.push(vec![
+                Item::new(Action::HideElement, true),
+                Item::new(Action::HideCategory, true),
+                Item::new(Action::OverrideGraphics, true),
+            ]);
         }
         if some {
             let m = &self.session.model;

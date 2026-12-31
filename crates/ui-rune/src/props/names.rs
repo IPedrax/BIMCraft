@@ -20,6 +20,7 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("section", msg!("category", "Section"), msg!("category-plural", "Sections")),
     ("elevation", msg!("category", "Elevation"), msg!("category-plural", "Elevations")),
     ("camera", msg!("category", "Camera"), msg!("category-plural", "Cameras")),
+    ("sectionbox", msg!("category", "Section Box"), msg!("category-plural", "Section Boxes")),
     ("sheet", msg!("category", "Sheet"), msg!("category-plural", "Sheets")),
     ("viewport", msg!("category", "Viewport"), msg!("category-plural", "Viewports")),
     ("column", msg!("category", "Column"), msg!("category-plural", "Columns")),

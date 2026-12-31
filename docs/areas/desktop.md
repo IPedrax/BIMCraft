@@ -307,10 +307,10 @@ Chinese on such a machine starts the window in English. The app holds the finder
 
 What a view hides or reveals for now (Temporary Hide/Isolate, Reveal Hidden Elements; `footer.rs`) is the window's, per `Sheet`, never the
 project's: the plan, the section and the 3D view draw `BimApp::view_model`, a copy of the model whose view graphics went through the `graphics`
-command on a scratch `Session`, made once for each model and each setting. A tool that needs the view's real model (select all, commands)
+command on a scratch `Session`, made once for each model, 3D view and setting. A tool that needs the view's real model (select all, commands)
 still reads `session.model`. What may be hidden, for the moment or for good (Hide in View, Override Graphics by element), is what
-`graphics::draws` says views draw, a camera view's mark on a plan among it, and its category is `graphics::category_of`'s (`camera`,
-Cameras). The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
+`graphics::draws_in` says the view draws, a camera view's mark on a plan and a 3D view's own section box among it, and its category is
+`graphics::category_in`'s (`camera`, Cameras; `sectionbox`, Section Boxes). The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
 sketch is the element the click makes (`render::sketch`). When placing a door in plan, Space turns it left/right (a swing door's hinge jamb) and moving the pointer across the wall centre
 swaps the side it opens to; a window's face follows the pointer's side, and Space turns it over, then left/right with it.
 A click takes the pending flips and the next one starts as placed (`BimApp::place_space`). With doors or windows selected, Space
@@ -1201,7 +1201,13 @@ West, East, South, North, Bottom and Top faces as lengths in the project's units
 `section_box`. In the view, `orbit.rs` draws the box's edges and, in Modify, an arrow on each face pointing out along its axis (a square
 for a face square to the screen); a primary drag from one (`section_box::grip_at`, within `GRIP` points) moves that face by
 `Camera::along` and `move_box_face`, the picture cut to the box as it goes (`Look::with_section_box`, part of the `Shot` it caches), and
-runs `section_box` when the drag ends. The grip takes the drag, not the camera, and a click on a grip picks nothing behind it. A
+runs `section_box` when the drag ends. The grip takes the drag, not the camera, and a click on a grip picks nothing behind it.
+In Modify a click on the frame, within `PICK` points of an edge (`section_box::on_edge`), selects the box as Revit does: `section_box_sel`
+holds its view, never `selection`, which is the model's elements (Delete would take the view); `BimApp::section_box_selected` says whether
+it still stands. The frame is lit under the pointer and accented while selected, the green tab is Modify | Section Boxes, and Hide Element
+and Hide Category (EH, VH), Override Graphics, Temporary Hide/Isolate and Unhide (EU, VU, under Reveal Hidden Elements) act on it through
+`graphics.rs` and `footer.rs` as on an element, from the tab, the keys and the right-click menu. Hidden (`graphics::section_box_frame`),
+neither the frame nor a grip is drawn or taken, and the view is cut as before. A
 plan's (and a plan view's) Properties have Section Box under Extents too, a `Flag` row: ticked, the plan shows what the box keeps.
 
 Linked 3D View (VIEW-13; `section_box.rs`, a button on a plan's view control bar in both profiles). On, the 3D view floats beside the plan

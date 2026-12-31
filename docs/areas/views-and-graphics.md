@@ -656,6 +656,13 @@ come back. Settings > Performance > Fill what the section box cuts turns it off 
 3D viewport are capped too. A mesh that isn't closed (some imports) or a component's form stays hollow. Its grips are the core's: `box_grips` (the middle of each face: west,
 east, south, north, bottom, top), `box_edges`, `move_box_face` (a face moved along its axis to 10 mm, stopping short of the face across
 from it) and `Camera::along` (how far, mm, a drag on the picture moves a point along an axis; none for an axis pointing at the camera).
+The box is a setting of its view, hidden in it as Revit hides one: its frame and grips go, and the cut stays. It is no element, so in
+its view's graphics the view's own id names it (`graphics::is_section_box`), and `sectionbox` (`graphics::SECTION_BOX`, Section Boxes
+among the annotation categories) is its category: `graphics` takes that id in `hide_elements`, `show_elements` and `elements`, in that
+view alone, and a view template hides the category (FORMAT 76). `graphics::section_box_frame` is what a front end asks: how the frame is drawn (the
+box's own override over its category's), or none where either hides it. `category_in` and `draws_in` are `category_of` and `draws` for
+one view, which knows its own box. Nothing of it goes into a `Look`, so hiding the box keeps the scene and the mesh. A copy of the view
+(`duplicate_view`) hides its own box, by its own id.
 A plan may follow the box (`section_box` on a `Level` or a `PlanView`, set by `modify`; a dependent view follows its parent's,
 `Model::plan_box`; Duplicate View copies it): while the default 3D view's box is on, the plan shows what the box keeps, its range
 from the box's bottom up to its top, where it cuts (`Model::shown_range`), and its crop the box's sides, within its own crop if it has
@@ -666,7 +673,8 @@ Visibility/Graphics lists each tab's categories alphabetically by the name the i
 cells edit independent foreground and background overrides, using the project's fill patterns (including imported PAT patterns),
 colours and a combined preview. Unchecked layers inherit; `<None>` explicitly hides a layer. OK/Apply submits the draft as one
 `graphics` command; Clear Overrides clears only that cell. Annotation categories expose projection patterns for filled regions.
-The Annotation Categories tab lists `graphics::ANNOTATION`, Cameras (a camera view's mark on a plan) among them.
+The Annotation Categories tab lists `graphics::ANNOTATION`, Cameras (a camera view's mark on a plan) and Section Boxes (a 3D view's
+own box) among them.
 Styles hold `foreground` and `background` as optional `{pattern: name | null, color: [r,g,b]}` layers, alongside the existing
 `fill` colour. Element, filter and category precedence resolves each layer separately. Plans, reflected ceiling plans, section
 cuts and regions draw the layers with the same bounded pattern renderer as filled region types; the pattern's drafting/model
@@ -736,7 +744,8 @@ Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it 
 stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
 `graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
 neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
-`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`.
+`graphics::draws_in` is what every hide path asks of an element (whether views draw its `category_of`, not its `category()`) or of the
+view's own section box.
 A camera view selected alone in Modify shows the mark's interactive grips in the window: a square at the eye (`E`) and a
 circle at the target (`T`) with the sight line highlighted, drawn as overlay (`BimApp::camera_grip_overlay`) and never in
 `render::camera_mark`, `render::plan`, export or sheets. `render::camera_part_at` gives the visible camera part under a
