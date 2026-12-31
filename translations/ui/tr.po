@@ -19504,7 +19504,7 @@ msgstr ""
 
 #: crates/ui-egui/src/double_click.rs:126
 msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
-msgstr ""
+msgstr "Taslağı bir planda veya 3B görünümde çizilir: düzenlemek için birini açın"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
