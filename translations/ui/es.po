@@ -1508,6 +1508,11 @@ msgstr "Altura real de contrahuella"
 msgid "Actual Run Width"
 msgstr "Ancho real del tramo"
 
+#: crates/ui-egui/src/framing_ui.rs:964
+#: crates/ui-egui/src/properties.rs:820
+msgid "Actual Spacing"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:896
 #: crates/ui-rune/src/props/table.rs:355
 msgid "Actual Tread Depth"
@@ -3703,6 +3708,10 @@ msgstr ""
 msgid "Associated Level"
 msgstr "Nivel asociado"
 
+#: crates/ui-egui/src/framing_system_type.rs:39
+msgid "At an Angle"
+msgstr "En ángulo"
+
 #: crates/ui-egui/src/orbit/reveals.rs:318
 msgid "At cursor"
 msgstr ""
@@ -4353,6 +4362,13 @@ msgstr "Viga (BM): haz clic en el inicio y el final; una cadena de clics hace un
 msgid "Beam Tag"
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:142
+#: crates/ui-egui/src/framing_ui.rs:956
+#: crates/ui-egui/src/framing_ui.rs:972
+#: crates/ui-egui/src/properties.rs:811
+msgid "Beam Type"
+msgstr "Tipo de viga"
+
 #: crates/core/src/commands.rs:2783
 msgid "Beam and Column Composition"
 msgstr ""
@@ -4360,6 +4376,10 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1838
 msgid "Beams"
 msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:971
+msgid "Beams ({})"
+msgstr "Vigas ({})"
 
 #: crates/ui-egui/src/presets.rs:76
 msgid "Beams, foundations, framing and reinforcement, with the building they carry"
@@ -4449,6 +4469,10 @@ msgstr ""
 #: crates/ui-egui/src/schedfields.rs:198
 msgid "Blank line"
 msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:847
+msgid "Blank, a setting is its type's: Edit Type changes it for every system of the type."
+msgstr "En blanco, un ajuste es el de su tipo: Editar tipo lo cambia en todos los sistemas del tipo."
 
 #: crates/ui-egui/src/site/stormwater.rs:219
 msgid "Blank: 10 mm apart on the view's paper, 2 m at 1:200"
@@ -4821,6 +4845,10 @@ msgstr "Ladrillo 225 x 75"
 msgid "Bridge Deck"
 msgstr ""
 
+#: crates/ui-egui/src/framing_diagram.rs:167
+msgid "Bridging"
+msgstr "Riostras"
+
 #: crates/ui-egui/src/properties.rs:2516
 msgid "Bridging Spacing"
 msgstr "Separación del bloqueo entre viguetas"
@@ -5158,14 +5186,20 @@ msgstr "Según la capa estructural"
 msgid "By System"
 msgstr "Por sistema"
 
-#: crates/ui-egui/src/lib.rs:11007
-#: crates/ui-egui/src/properties.rs:610
-#: crates/ui-egui/src/properties.rs:611
-#: crates/ui-egui/src/properties.rs:6403
+#: crates/ui-egui/src/framing_ui.rs:790
+#: crates/ui-egui/src/lib.rs:10987
+#: crates/ui-egui/src/properties.rs:593
+#: crates/ui-egui/src/properties.rs:594
+#: crates/ui-egui/src/properties.rs:812
+#: crates/ui-egui/src/properties.rs:817
+#: crates/ui-egui/src/properties.rs:826
+#: crates/ui-egui/src/properties.rs:6253
+#: crates/ui-egui/src/properties.rs:6420
+#: crates/ui-egui/src/properties.rs:6545
 #: crates/ui-egui/src/stairdisplay.rs:102
 #: crates/ui-egui/src/stairdisplay.rs:112
 msgid "By Type"
-msgstr ""
+msgstr "Por tipo"
 
 #: crates/ui-egui/src/site/irrigation.rs:201
 msgid "By Valve"
@@ -6624,6 +6658,11 @@ msgstr ""
 #: crates/ui-rune/src/ui/family/adaptive.rs:490
 msgid "Choose Point and click on the work plane."
 msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:217
+#: crates/ui-egui/src/framing_system_type.rs:293
+msgid "Choose a Beam Type"
+msgstr "Elija un tipo de viga"
 
 #: crates/ui-egui/src/properties.rs:2812
 msgid "Choose a Framing Rule, or make one with New"
@@ -12795,6 +12834,10 @@ msgstr "Indicador Este / Oeste"
 msgid "East, north (mm)"
 msgstr ""
 
+#: crates/ui-egui/src/framing_diagram.rs:164
+msgid "Eave Board"
+msgstr "Tabla de alero"
+
 #: crates/ui-egui/src/properties.rs:6849
 msgid "Eave height is unchanged."
 msgstr ""
@@ -12875,6 +12918,10 @@ msgstr "Editar base"
 #: crates/ui-egui/src/editor/sketch.rs:2379
 msgid "Edit Base: sketch the blend's base, at its First End"
 msgstr "Editar base: dibuja la base del fundido, en su primer extremo"
+
+#: crates/ui-egui/src/framing_system_type.rs:145
+msgid "Edit Beam Type"
+msgstr "Editar tipo de viga"
 
 #: crates/ui-egui/src/editor/extrusion.rs:574
 #: crates/ui-egui/src/editor/sketch.rs:2644
@@ -13627,10 +13674,11 @@ msgstr ""
 msgid "End Newel"
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:157
 #: crates/ui-egui/src/orbit/reveals.rs:451
-#: crates/ui-egui/src/properties.rs:581
+#: crates/ui-egui/src/properties.rs:564
 msgid "End Offset"
-msgstr ""
+msgstr "Desfase final"
 
 #: crates/ui-egui/src/cowork.rs:778
 #: crates/ui-rune/src/ui/cowork.rs:285
@@ -16179,6 +16227,10 @@ msgstr ""
 #: crates/ui-rune/src/ui/types.rs:262
 msgid "Framing System Type"
 msgstr ""
+
+#: crates/ui-egui/src/structure.rs:164
+msgid "Framing System: draw a new system's contour, and Finish lays beams of its type's beam type across it; or change the selected one"
+msgstr "Sistema de entramado: dibuje el contorno de un sistema nuevo y Finalizar coloca en él vigas del tipo elegido; o cambie el seleccionado"
 
 #: crates/ui-egui/src/structure.rs:164
 msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
@@ -21651,6 +21703,10 @@ msgstr ""
 msgid "Macros"
 msgstr "Macros"
 
+#: crates/ui-egui/src/framing_system_type.rs:136
+msgid "Made Of"
+msgstr "Hecho de"
+
 #: crates/ui-egui/src/fillpatterns.rs:658
 msgid "Made of detail lines picked in the plan, repeating the rectangle between two corners"
 msgstr "Hecho de líneas de detalle elegidas en la planta, repitiendo el rectángulo entre dos esquinas"
@@ -26876,6 +26932,14 @@ msgstr "Elipse parcial: haga clic en los extremos del eje y luego hasta donde se
 msgid "Partial factors, imposed loads by use and unit weights."
 msgstr "Coeficientes parciales, sobrecargas de uso y pesos específicos."
 
+#: crates/ui-egui/src/framing_diagram.rs:501
+msgid "Partition"
+msgstr "Tabique"
+
+#: crates/ui-egui/src/framing_diagram.rs:161
+msgid "Partition Along the Joists"
+msgstr "Tabique a lo largo de las viguetas"
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:107
 msgid "Passed over: {}"
 msgstr ""
@@ -31747,6 +31811,10 @@ msgstr ""
 msgid "Rim"
 msgstr ""
 
+#: crates/ui-egui/src/framing_diagram.rs:160
+msgid "Rim Joist"
+msgstr "Vigueta de borde"
+
 #: crates/ui-egui/src/properties.rs:2523
 msgid "Rim Joists and Eave Boards"
 msgstr "Viguetas de borde y tablas de alero"
@@ -33523,6 +33591,10 @@ msgstr ""
 msgid "Select Elements by Face: on, a click on a face selects what it is of and a crossing box inside one takes it; off, only its edges do"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:170
+msgid "Select Framing System"
+msgstr "Seleccionar el sistema de entramado"
+
 #: crates/ui-egui/src/editor/document.rs:2780
 #: crates/ui-egui/src/shortcuts.rs:546
 msgid "Select Pinned Elements"
@@ -34044,6 +34116,10 @@ msgstr ""
 #: crates/ui-egui/src/welcome.rs:468
 msgid "Settings ({}) > User Interface"
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2650
+msgid "Settings for:"
+msgstr "Ajustes para:"
 
 #: crates/ui-egui/src/lib.rs:8417
 #: crates/ui-egui/src/publisher.rs:814
@@ -35487,6 +35563,13 @@ msgstr "Espaciado (mm)"
 msgid "Spacing 0 puts a bracket at each post. The wall is to the left of the railing, or to its right when it is flipped."
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:155
+#: crates/ui-egui/src/framing_ui.rs:816
+#: crates/ui-egui/src/framing_ui.rs:957
+#: crates/ui-egui/src/properties.rs:816
+msgid "Spacing Rule"
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:119
 msgid "Spacing fixed"
 msgstr ""
@@ -35957,10 +36040,11 @@ msgstr ""
 msgid "Start Newel"
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:154
 #: crates/ui-egui/src/orbit/reveals.rs:450
-#: crates/ui-egui/src/properties.rs:580
+#: crates/ui-egui/src/properties.rs:563
 msgid "Start Offset"
-msgstr ""
+msgstr "Desfase inicial"
 
 #: crates/ui-egui/src/rehost.rs:71
 #: crates/ui-egui/src/rehost.rs:190
@@ -38940,6 +39024,10 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1515
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
 msgstr "El proyecto no tiene dibujos CAD: Insertar > Importar CAD trae uno."
+
+#: crates/ui-egui/src/framing_ui.rs:188
+msgid "The project has no beam type to lay"
+msgstr "El proyecto no tiene ningún tipo de viga que colocar"
 
 #: crates/ui-egui/src/graphics.rs:1545
 msgid "The project has no design options: Manage > Design Options makes them."

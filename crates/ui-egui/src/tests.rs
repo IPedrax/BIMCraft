@@ -9070,6 +9070,7 @@ mod filter;
 mod filter_groups;
 mod fonts;
 mod framing;
+mod framing_beams;
 mod framing_floors;
 mod framing_members;
 mod framing_roofs;

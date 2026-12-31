@@ -304,6 +304,9 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
             take.insert(id);
         }
     }
+    // A framing system brings its members, as Copy does.
+    let systems: Vec<Id> = take.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))).collect();
+    take.extend(crate::framing::beams::with_members(m, &systems));
     // A dormer's roof and walls bring the cut under them, as they do copied in place.
     take.extend(crate::dormer_cut::copied_with(m, take.iter().copied().collect()).unwrap_or_default());
     // A part has no place of its own: it goes with what it is a part of, found once everything hosted is.
@@ -927,6 +930,17 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 {
                     (l.host, l.edges) = (None, Vec::new());
                 }
+            }
+            // A framing system has the members copied with it; a member without its system or its host stands by itself.
+            Element::FramingSystem(sys) => {
+                sys.members.retain(&copied);
+                if sys.host.is_some_and(|h| !copied(&h) && !here(&h)) {
+                    need = Some("it goes with what it frames; copy that too");
+                }
+            }
+            Element::FramingMember(mb) => {
+                mb.system = mb.system.filter(copied);
+                mb.host = mb.host.filter(|h| copied(h) || here(h));
             }
             Element::Railing(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with its stair or ramp; copy that too")

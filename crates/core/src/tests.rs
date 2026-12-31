@@ -7967,7 +7967,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 80 where a face's picture and pattern start on it, how far they are turned and how many times as big they are.
     // 81 a layer marked new in its phase.
     // 82 a beam's finish on its top, the beam having four sides.
-    assert_eq!(FORMAT, 82);
+    // 83 is framing systems of beams, and a framing system's level.
+    assert_eq!(FORMAT, 83);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

@@ -2120,7 +2120,11 @@ impl BimApp {
             {
                 items.push((msg!("Edit Type"), Act::EditType("framingsystem", sys.type_name.clone())));
             }
-            items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            // One that lays beams lays its own.
+            let lays = |sys| bimcraft_core::framing::beams::settings(m, sys).is_some();
+            if !matches!(m.elements.get(id), Some(Element::FramingSystem(sys)) if lays(sys)) {
+                items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            }
             items
         };
         let mut systems: Vec<(&str, Id, Node)> = m
@@ -2133,6 +2137,10 @@ impl BimApp {
                         .iter()
                         .filter_map(|g| m.elements.id(*g))
                         .filter_map(|mid| {
+                            if let Some(Element::Beam(r)) = m.elements.get(mid) {
+                                let label = format!("{} ({})", r.type_name, m.shown(mid));
+                                return Some(Node::leaf(&label, Act::Select(mid), self.selection == [mid]));
+                            }
                             Some(Node::leaf(&member(mid)?, Act::Select(mid), self.selection == [mid]).with_menu(member_menu(mid)))
                         })
                         .collect();

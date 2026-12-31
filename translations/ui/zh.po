@@ -1508,6 +1508,11 @@ msgstr "实际踢面高度"
 msgid "Actual Run Width"
 msgstr "实际梯段宽度"
 
+#: crates/ui-egui/src/framing_ui.rs:964
+#: crates/ui-egui/src/properties.rs:820
+msgid "Actual Spacing"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:896
 #: crates/ui-rune/src/props/table.rs:355
 msgid "Actual Tread Depth"
@@ -3703,6 +3708,10 @@ msgstr ""
 msgid "Associated Level"
 msgstr "关联标高"
 
+#: crates/ui-egui/src/framing_system_type.rs:39
+msgid "At an Angle"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/reveals.rs:318
 msgid "At cursor"
 msgstr ""
@@ -4353,12 +4362,23 @@ msgstr "梁 (BM)：单击起点和终点；连续单击可为每一段创建一�
 msgid "Beam Tag"
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:142
+#: crates/ui-egui/src/framing_ui.rs:956
+#: crates/ui-egui/src/framing_ui.rs:972
+#: crates/ui-egui/src/properties.rs:811
+msgid "Beam Type"
+msgstr ""
+
 #: crates/core/src/commands.rs:2783
 msgid "Beam and Column Composition"
 msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1838
 msgid "Beams"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:971
+msgid "Beams ({})"
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:76
@@ -4448,6 +4468,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedfields.rs:198
 msgid "Blank line"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:847
+msgid "Blank, a setting is its type's: Edit Type changes it for every system of the type."
 msgstr ""
 
 #: crates/ui-egui/src/site/stormwater.rs:219
@@ -4819,6 +4843,10 @@ msgstr "砖 225 x 75"
 
 #: crates/core/src/site/scanned.rs:51
 msgid "Bridge Deck"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:167
+msgid "Bridging"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2516
@@ -6623,6 +6651,11 @@ msgstr ""
 #: crates/ui-egui/src/adaptive_view.rs:1000
 #: crates/ui-rune/src/ui/family/adaptive.rs:490
 msgid "Choose Point and click on the work plane."
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:217
+#: crates/ui-egui/src/framing_system_type.rs:293
+msgid "Choose a Beam Type"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2812
@@ -12795,6 +12828,10 @@ msgstr ""
 msgid "East, north (mm)"
 msgstr ""
 
+#: crates/ui-egui/src/framing_diagram.rs:164
+msgid "Eave Board"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:6849
 msgid "Eave height is unchanged."
 msgstr ""
@@ -12875,6 +12912,10 @@ msgstr "编辑底部"
 #: crates/ui-egui/src/editor/sketch.rs:2379
 msgid "Edit Base: sketch the blend's base, at its First End"
 msgstr "编辑底部：在第一端点处绘制融合的底部"
+
+#: crates/ui-egui/src/framing_system_type.rs:145
+msgid "Edit Beam Type"
+msgstr ""
 
 #: crates/ui-egui/src/editor/extrusion.rs:574
 #: crates/ui-egui/src/editor/sketch.rs:2644
@@ -16178,6 +16219,10 @@ msgstr ""
 #: crates/ui-rune/src/props/table.rs:108
 #: crates/ui-rune/src/ui/types.rs:262
 msgid "Framing System Type"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:164
+msgid "Framing System: draw a new system's contour, and Finish lays beams of its type's beam type across it; or change the selected one"
 msgstr ""
 
 #: crates/ui-egui/src/structure.rs:164
@@ -21651,6 +21696,10 @@ msgstr ""
 msgid "Macros"
 msgstr "宏"
 
+#: crates/ui-egui/src/framing_system_type.rs:136
+msgid "Made Of"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:658
 msgid "Made of detail lines picked in the plan, repeating the rectangle between two corners"
 msgstr "由在平面图中选取的详图线生成，重复两个角点之间的矩形"
@@ -26876,6 +26925,14 @@ msgstr "半椭圆：单击轴的两端，然后单击其凸出的距离"
 msgid "Partial factors, imposed loads by use and unit weights."
 msgstr ""
 
+#: crates/ui-egui/src/framing_diagram.rs:501
+msgid "Partition"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:161
+msgid "Partition Along the Joists"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:107
 msgid "Passed over: {}"
 msgstr ""
@@ -31747,6 +31804,10 @@ msgstr ""
 msgid "Rim"
 msgstr ""
 
+#: crates/ui-egui/src/framing_diagram.rs:160
+msgid "Rim Joist"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:2523
 msgid "Rim Joists and Eave Boards"
 msgstr ""
@@ -33523,6 +33584,10 @@ msgstr ""
 msgid "Select Elements by Face: on, a click on a face selects what it is of and a crossing box inside one takes it; off, only its edges do"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:170
+msgid "Select Framing System"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:2780
 #: crates/ui-egui/src/shortcuts.rs:546
 msgid "Select Pinned Elements"
@@ -34043,6 +34108,10 @@ msgstr ""
 
 #: crates/ui-egui/src/welcome.rs:468
 msgid "Settings ({}) > User Interface"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2650
+msgid "Settings for:"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8417
@@ -35485,6 +35554,13 @@ msgstr "间距（毫米）"
 
 #: crates/ui-egui/src/railingtype.rs:895
 msgid "Spacing 0 puts a bracket at each post. The wall is to the left of the railing, or to its right when it is flipped."
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:155
+#: crates/ui-egui/src/framing_ui.rs:816
+#: crates/ui-egui/src/framing_ui.rs:957
+#: crates/ui-egui/src/properties.rs:816
+msgid "Spacing Rule"
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:119
@@ -38940,6 +39016,10 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1515
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
 msgstr "项目中没有 CAD 图纸：插入 > 导入 CAD 可导入。"
+
+#: crates/ui-egui/src/framing_ui.rs:188
+msgid "The project has no beam type to lay"
+msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1545
 msgid "The project has no design options: Manage > Design Options makes them."

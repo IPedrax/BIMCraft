@@ -786,7 +786,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 82: a beam's finish may stand on its top (`MemberSide::Top`), a beam having four sides as a column
 /// does; a build that reads up to 81 refuses the side and the whole model with it. A file of 81 holds no
 /// top finish and needs no step: a beam's top stands bare, as it did.
-pub const FORMAT: u32 = 82;
+///
+/// 83: a framing system may lay beams of a beam type (`beam_type`, `layout`, `start` and `end` on its type and its rule), its
+/// `members` then beams, and has a `level` and an `offset`; a direction may be degrees. A build that reads up to 82 would refuse
+/// a system whose member is a beam. A file of 82 holds none and needs no step.
+pub const FORMAT: u32 = 83;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6806,6 +6810,7 @@ macro_rules! visit_refs {
             }
             Element::FramingSystem(sys) => {
                 if let Some(g) = & $($m)? sys.host { f(g) }
+                if let Some(g) = & $($m)? sys.level { f(g) }
                 for g in & $($m)? sys.members {
                     f(g)
                 }
@@ -6817,11 +6822,15 @@ macro_rules! visit_refs {
 }
 
 /// A framing system's type: its kind, the rule it starts from, and the section of each role's members, so switching an
-/// existing system to another type changes what it is configured to build without moving its contour.
+/// existing system to another type changes what it is configured to build without moving its contour. It lays beams of one of
+/// the project's beam types (`beam_type`, every `spacing` strictly between `start` and `end`, by its `layout` and
+/// `direction`: [`crate::framing::beams`]), or it follows a Framing Rule (`framing_type`: studs, plates, headers); never both.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct FramingSystemType {
     pub kind: SystemKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beam_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub framing_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6836,8 +6845,20 @@ pub struct FramingSystemType {
     pub material: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub density: Option<f64>,
+    /// The way its members run: `x`, `y`, or degrees from east.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<String>,
+    /// Where the spacing of its beams is measured from; none, their first edge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<crate::framing::Layout>,
+    /// Fixed centres or equally divided spaces no wider than the specified spacing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spacing_rule: Option<crate::framing::beams::SpacingRule>,
+    /// Distances from the contour to the two layout limits. Both default to zero and neither receives a beam.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
     /// The section of each role's members (`stud`, `joist`, `rafter`…), by the role's name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub sections: BTreeMap<String, MemberSection>,
@@ -6847,6 +6868,7 @@ impl Default for FramingSystemType {
     fn default() -> Self {
         FramingSystemType {
             kind: SystemKind::Manual,
+            beam_type: None,
             framing_type: None,
             spacing: None,
             thickness: None,
@@ -6855,6 +6877,10 @@ impl Default for FramingSystemType {
             material: None,
             density: None,
             direction: None,
+            layout: None,
+            spacing_rule: None,
+            start: None,
+            end: None,
             sections: BTreeMap::new(),
         }
     }
@@ -6865,6 +6891,7 @@ impl FramingSystemType {
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
         let FramingSystemType {
             kind: _,
+            beam_type,
             framing_type,
             spacing: _,
             thickness: _,
@@ -6873,16 +6900,25 @@ impl FramingSystemType {
             material,
             density: _,
             direction: _,
+            layout: _,
+            spacing_rule: _,
+            start: _,
+            end: _,
             sections,
         } = self;
+        crate::names::type_of("beam", beam_type, crate::names::Slot::by_name("beam"), f);
         crate::names::type_of("framing", framing_type, crate::names::Slot::on("framing"), f);
         material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::by_name("material"), f));
         sections.values_mut().for_each(|x| x.names_mut(f));
     }
 
     /// The rule a system of this type starts from: the Framing Type it names, with this type's direction, and its old fields
-    /// where a file still has them (one made before the Framing Type was required).
+    /// where a file still has them (one made before the Framing Type was required). A type of beams gives a system none: the
+    /// system reads the type itself, but for what it sets otherwise.
     pub fn rule(&self, m: &Model) -> FramingRule {
+        if self.lays_beams() {
+            return FramingRule::default();
+        }
         let ft = self.framing_type.as_deref().and_then(|n| m.types.framing.get(n));
         FramingRule {
             framing_type: self.framing_type.clone().filter(|n| !n.is_empty()),
@@ -6896,7 +6932,22 @@ impl FramingSystemType {
             length: None,
             material: ft.and_then(|t| t.material.clone()).or_else(|| self.material.clone()),
             density: self.density,
+            beam_type: None,
+            layout: None,
+            spacing_rule: None,
+            start: None,
+            end: None,
         }
+    }
+
+    /// Whether systems of this type lay beams of a beam type, rather than follow a Framing Rule.
+    pub fn lays_beams(&self) -> bool {
+        self.beam_type.as_deref().is_some_and(|n| !n.trim().is_empty())
+    }
+
+    /// Whether it says what its systems are made of: a beam type or a Framing Rule. One with neither lays nothing.
+    pub fn complete(&self) -> bool {
+        self.lays_beams() || self.framing_type.as_deref().is_some_and(|n| !n.trim().is_empty())
     }
 }
 
@@ -7122,6 +7173,21 @@ pub struct FramingRule {
     pub material: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub density: Option<f64>,
+    /// The beam type a system lays, where it isn't its type's; with it `spacing`, `layout`, `direction`, `start` and `end` are the
+    /// system's own too, each where given ([`crate::framing::beams::settings`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beam_type: Option<String>,
+    /// Where the spacing of its beams is measured from, where it isn't as its type says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<crate::framing::Layout>,
+    /// Fixed centres or equally divided spaces no wider than the specified spacing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spacing_rule: Option<crate::framing::beams::SpacingRule>,
+    /// Distances from the contour to the layout limits where these differ from the type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
 }
 
 impl FramingRule {
@@ -7139,13 +7205,20 @@ impl FramingRule {
             length: _,
             material,
             density: _,
+            beam_type,
+            layout: _,
+            spacing_rule: _,
+            start: _,
+            end: _,
         } = self;
+        crate::names::type_of("beam", beam_type, crate::names::Slot::by_name("beam"), f);
         crate::names::type_of("framing", framing_type, crate::names::Slot::by_name("framing"), f);
         material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::by_name("material"), f));
     }
 }
 
-/// A framing system: the owner of a set of framing members, on a wall, a floor or a roof, or along a path.
+/// A framing system: the owner of a set of framing members, on a wall, a floor or a roof, or along a path; or of the beams it
+/// lays across its contour, elements like any other beam ([`crate::framing::beams`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FramingSystem {
@@ -7172,10 +7245,15 @@ pub struct FramingSystem {
     /// Holes in its contour, as a floor's openings: no member is laid in them. Only with an `outline`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holes: Vec<Vec<crate::geom::P2>>,
+    /// The level its members lie at, their tops `offset` mm over it; none, its host's, or the heights its box gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Guid>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
     pub kind: SystemKind,
     #[serde(default)]
     pub rule: FramingRule,
-    /// Its members, by GUID, as the members' own `system` fields say.
+    /// Its members, by GUID: framing members, as their own `system` fields say, and the beams it laid, which this alone says.
     #[serde(default)]
     pub members: Vec<Guid>,
 }
@@ -14236,7 +14314,12 @@ impl Model {
     /// The box a framing system occupies: its own `envelope` when it has one, else its host's, its path's, its members'
     /// corners, or the box at its `at` point. None where it has nothing to place it by.
     pub fn framing_system_box(&self, sys: &FramingSystem) -> Option<([f64; 3], [f64; 3])> {
-        if let Some([lo, hi]) = sys.envelope {
+        // Its level says how high it lies, whatever gives its contour.
+        let heights = crate::framing::beams::heights(self, sys);
+        if let Some([mut lo, mut hi]) = sys.envelope {
+            if let Some((bottom, top)) = heights {
+                (lo[2], hi[2]) = (bottom, top);
+            }
             return Some((lo, hi));
         }
         let mut pts: Vec<[f64; 3]> = Vec::new();
@@ -14298,7 +14381,9 @@ impl Model {
                 hi[i] = hi[i].max(p[i]);
             }
         }
-        if let Some((bottom, top)) = z {
+        if let Some((bottom, top)) = heights {
+            (lo[2], hi[2]) = (bottom, top);
+        } else if let Some((bottom, top)) = z {
             lo[2] = lo[2].min(bottom);
             hi[2] = hi[2].max(top);
         }
@@ -14370,7 +14455,9 @@ impl Model {
             Element::Nested(n) => Some(n.level),
             // A framing member's or system's: its host's level, else the highest level at or below its lowest end.
             Element::FramingMember(mb) => self.framing_member_level(mb),
-            Element::FramingSystem(sys) => sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)),
+            Element::FramingSystem(sys) => {
+                sys.level.or_else(|| sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)))
+            }
             Element::Stair(st) => Some(st.level),
             Element::Ramp(r) => Some(r.level),
             // On a stair or a ramp, its host's, or that of the storey it goes up.
@@ -19520,6 +19607,9 @@ impl Model {
             t.check(n, &self.fill_patterns)?;
         }
         crate::areas::check(self)?;
+        for (n, t) in &self.types.framing_system {
+            crate::framing::beams::check_type(self, t).map_err(|e| format!("framing system type `{n}`: {e}"))?;
+        }
         for (n, t) in &self.text_types {
             t.check(n)?;
         }
@@ -20303,6 +20393,10 @@ impl Model {
         for host in &curtains {
             affected.extend(lookup.referrers(host).filter(|id| self.wall(*id).is_some_and(|w| w.panel_of.is_some())));
         }
+        // A beam is laid by one framing system: they are held to each other.
+        if affected.iter().any(|id| matches!(self.elements.get(*id), Some(Element::FramingSystem(_)))) {
+            affected.extend(lookup.rare("framingsystem"));
+        }
         // A view, a sheet or a viewport: the drawing set's names, numbers and places are kept apart, so all of it is
         // checked, with the levels whose names the views' keep apart from theirs.
         let drawing_set = |e: &Element| crate::derived::DRAWING_SET.contains(&e.category());
@@ -20416,6 +20510,7 @@ impl Model {
             grouped,
             arrayed,
             panel_cells,
+            laid,
             run_index,
         } = t;
         let who = format!("{} {id}", e.category());
@@ -22810,6 +22905,11 @@ impl Model {
                 if let Some(v) = sys.rule.offset {
                     coord(&format!("{who} rule offset"), v)?;
                 }
+                if let Some(level) = sys.level {
+                    level_ok(level)?;
+                }
+                coord(&format!("{who} offset"), sys.offset)?;
+                crate::framing::beams::check(self, id, sys, laid).map_err(|e| format!("{who}: {e}"))?;
                 if sys.rule.openings.as_ref().is_some_and(|o| o.len() > MAX_POINTS) {
                     return Err(format!("{who}: the rule's `openings` holds more than {MAX_POINTS} of them"));
                 }
@@ -22835,6 +22935,8 @@ impl Model {
                         Some(Element::FramingMember(_)) => {
                             return Err(format!("{who}: {} is listed as its member but belongs to another system", self.shown(*g)));
                         }
+                        // A beam it laid: which systems may hold one is `framing::beams::check`'s.
+                        Some(Element::Beam(_)) => {}
                         Some(other) => {
                             return Err(format!("{who}: its member {} is a {}", self.shown(*g), other.category()));
                         }
@@ -23294,6 +23396,8 @@ struct Tally<'a> {
     arrayed: BTreeMap<Guid, Id>,
     /// The curtain wall cells a wall stands in so far.
     panel_cells: BTreeSet<(Guid, i64, i64)>,
+    /// Each beam a framing system laid: its system.
+    laid: BTreeMap<Guid, Id>,
     /// Spatial index for checking joined beam end extensions without O(N^2) neighbor scans; built lazily.
     run_index: Option<crate::walls::Index>,
 }
@@ -23363,6 +23467,9 @@ impl<'a> Tally<'a> {
         }
         for (item, array) in other.arrayed {
             self.arrayed.insert(item, array).is_none().then_some(())?;
+        }
+        for (beam, system) in other.laid {
+            self.laid.insert(beam, system).is_none().then_some(())?;
         }
         // Each wall's openings in the order they start along it, those that start together in the order of their ids: as each,
         // inserted after those that start where it does or before, leaves them.
