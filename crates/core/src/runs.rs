@@ -4,6 +4,7 @@
 //! where its heights are); the plan, the section, the 3D view, the snaps and IFC ask it.
 
 use crate::geom::{self, P2};
+use crate::graphics::Detail;
 use crate::model::{Element, Id, Justify, MAX_SLOPE, Model, Run, RunType, TOL, Wall, heading};
 use crate::profiles::Piece;
 use crate::view3d::{P3, add, cross, mul, sub, unit};
@@ -579,6 +580,15 @@ pub(crate) fn check_extensions(
         }
     }
     Ok(())
+}
+
+/// The line a plan at `detail` draws `e` as, in place of its outline: a beam's at Coarse, along its centre from end to end as
+/// they are extended or cut back, as a framing plan draws one. None for what it outlines. Pipes, ducts, trays and conduits
+/// have a rule of their own ([`crate::routing::display::double`]).
+pub(crate) fn one_line(m: &Model, e: &Element, detail: Detail) -> Option<[P2; 2]> {
+    let Element::Beam(r) = e else { return None };
+    let g = (detail == Detail::Coarse).then(|| m.run_geom(e)).flatten()?.extended(r.start_extension, r.end_extension);
+    Some([P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1])])
 }
 
 /// Run `id`'s outline in plan: its caps and its faces, mitred against the runs and (of a strip footing) the walls

@@ -299,6 +299,93 @@ fn a_plan_sees_the_beams_hanging_under_its_level_the_ones_it_cuts_and_the_ones_o
     }
 }
 
+/// The lines a drawing draws of element `id`: their points in model mm, the width and the colour of their ink, whether they are
+/// dashed and whether they close.
+fn lines(d: &Drawing, id: u64) -> Vec<(Vec<P2>, f32, render::Rgb, bool, bool)> {
+    let mm = |q: &(f32, f32)| {
+        let p = d.view.mm(*q);
+        P2((p.0 * 10.0).round() / 10.0, (p.1 * 10.0).round() / 10.0)
+    };
+    of(d, id)
+        .into_iter()
+        .filter_map(|p| match p {
+            Prim::Line { pts, width, color, dash, closed } => Some((pts.iter().map(mm).collect(), *width, *color, dash.is_some(), *closed)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_plan_at_coarse_draws_a_beam_as_one_line_along_its_centre() {
+    let mut s = Session::new();
+    // Hanging from the level, over the cut plane, and through it.
+    let hung = made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]]}));
+    let over = made(&mut s, "beam", json!({"points": [[0, 1000], [6000, 1000]], "offset": 2800}));
+    let through = made(&mut s, "beam", json!({"points": [[0, 2000], [6000, 2000]], "offset": 1500}));
+    let strip = made(&mut s, "strip_footing", json!({"points": [[0, 3000], [6000, 3000]]}));
+    let tag = made(&mut s, "tag", json!({"ids": [hung], "level": 100000}));
+    let fine = render::draw(&s.model, 100000, view());
+    run(&mut s, "detail", json!({"view": 100000, "detail": "medium"}));
+    let medium = render::draw(&s.model, 100000, view());
+    for id in [hung, over, through, strip] {
+        assert_eq!(lines(&medium, id), lines(&fine, id), "Medium keeps the outline of {id}");
+    }
+    run(&mut s, "detail", json!({"view": 100000, "detail": "coarse"}));
+    let d = render::draw(&s.model, 100000, view());
+    // Each from end to end of its centre line, in the pen and the colour of its outline.
+    let (_, pen, ink, ..) = lines(&fine, hung)[0].clone();
+    for (id, y, dashed) in [(hung, 0.0, false), (over, 1000.0, true), (through, 2000.0, false)] {
+        assert_eq!(lines(&d, id), [(vec![P2(0.0, y), P2(6000.0, y)], pen, ink, dashed, false)], "{id}");
+        assert_eq!(of(&d, id).len(), 1, "{id}: and no poché");
+    }
+    // Picked by its line; its tag stays, and what isn't a beam is drawn as it was.
+    assert_eq!(d.pick(d.view.px(P2(1000.0, 0.0)), 2.0), Some(hung));
+    assert!(!of(&d, tag).is_empty());
+    assert_eq!((of(&d, tag).len(), lines(&d, tag)), (of(&fine, tag).len(), lines(&fine, tag)));
+    assert_eq!(lines(&d, strip), lines(&fine, strip));
+    // The view's overrides are the line's.
+    let red = json!({hung.to_string(): {"projection": {"color": [200, 0, 0], "dash": "dotted"}}});
+    run(&mut s, "graphics", json!({"view": 100000, "elements": red}));
+    let of_view = lines(&render::draw(&s.model, 100000, view()), hung);
+    assert_eq!(of_view, [(vec![P2(0.0, 0.0), P2(6000.0, 0.0)], pen, render::Rgb(200, 0, 0), true, false)]);
+}
+
+#[test]
+fn a_beams_line_at_coarse_is_as_long_as_its_ends_are_extended_or_cut_back() {
+    let mut s = Session::new();
+    run(&mut s, "detail", json!({"view": 100000, "detail": "coarse"}));
+    let beam = made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "start_extension": 200, "end_extension": -300}));
+    // Where beams meet their lines do, though one's outline stops at the other's face.
+    let main = made(&mut s, "beam", json!({"points": [[0, 1000], [0, 3000]]}));
+    let joined = made(&mut s, "beam", json!({"points": [[0, 2000], [4000, 2000]]}));
+    let d = render::draw(&s.model, 100000, view());
+    for (id, ends) in [
+        (beam, [P2(-200.0, 0.0), P2(5700.0, 0.0)]),
+        (main, [P2(0.0, 1000.0), P2(0.0, 3000.0)]),
+        (joined, [P2(0.0, 2000.0), P2(4000.0, 2000.0)]),
+    ] {
+        let drawn = lines(&d, id);
+        assert_eq!(drawn.iter().map(|l| l.0.as_slice()).collect::<Vec<_>>(), [ends.as_slice()], "{id}");
+    }
+}
+
+#[test]
+fn a_ceiling_plan_at_coarse_draws_a_beam_as_one_line_too() {
+    let mut s = Session::new();
+    // Over the ceiling plan's own cut plane, 2300 up, and through it.
+    let over = made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "offset": 2900}));
+    let through = made(&mut s, "beam", json!({"points": [[0, 2000], [6000, 2000]], "offset": 2500}));
+    let fine = render::draw_ceiling(&s.model, 100000, view());
+    assert!(matches!(lines(&fine, over).as_slice(), [(_, _, _, false, true)]), "its outline");
+    run(&mut s, "detail", json!({"view": 100000, "detail": "coarse"}));
+    let d = render::draw_ceiling(&s.model, 100000, view());
+    let (_, pen, ink, ..) = lines(&fine, over)[0].clone();
+    for (id, y) in [(over, 0.0), (through, 2000.0)] {
+        assert_eq!(lines(&d, id), [(vec![P2(0.0, y), P2(6000.0, y)], pen, ink, false, false)], "{id}");
+        assert_eq!(of(&d, id).len(), 1, "{id}: and no poché");
+    }
+}
+
 #[test]
 fn the_plan_above_sees_the_beams_hanging_under_it_but_not_the_walls_of_the_storey_below() {
     let mut s = Session::new();
