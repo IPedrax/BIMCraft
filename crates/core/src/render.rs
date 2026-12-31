@@ -4106,7 +4106,7 @@ fn head_width(m: &Model, l: &crate::model::Level, t: &crate::elevation_types::Le
         && t.heading.family.is_some()
         && let Some(family) = m.heading_family(&t.heading)
         && let Ok(values) = m.heading_values(&t.heading, &level_values(m, l, scale), &m.level_heading_text(l))
-        && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
+        && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(m, family, &values)
     {
         let width = (hi.0 - lo.0) as f32;
         let width = if family.paper_scale() { width } else { width / scale as f32 };
@@ -13968,7 +13968,7 @@ fn spot_values(m: &Model, sp: &crate::model::Spot, scale: f64) -> BTreeMap<&'sta
 fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
     let Some(f) = m.families.get(&a.family).filter(|f| f.is_paper()) else { return Vec::new() };
     let Ok(values) = f.values(&a.type_name, &a.given()) else { return Vec::new() };
-    let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
+    let Ok(Some([lo, hi])) = crate::family::annotation::bounds(m, f, &values) else { return Vec::new() };
     let k = if f.paper_scale() { scale_of(m, a.view) } else { 1.0 };
     let place = AnnotationPlace { at: a.at, angle: a.turn(), mirrored: a.mirrored, k };
     [P2(lo.0, lo.1), P2(hi.0, lo.1), P2(hi.0, hi.1), P2(lo.0, hi.1)].into_iter().map(|p| place.point(p)).collect()

@@ -215,9 +215,9 @@ fn nested_drawn(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, wh
         .collect()
 }
 
-/// What `family` takes up sized by `values`, in its axes, its least and greatest corners: what any of its types draws (a form
-/// the type hides is still drawn, halftone); a family that builds nothing, two metres round its origin.
-pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
+/// What `family` takes up in project `m` sized by `values`, in its axes, its least and greatest corners: what any of its types
+/// draws (a form the type hides is still drawn, halftone); a family that builds nothing, two metres round its origin.
+pub fn extents(m: &Model, family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
     // An annotation family is a sheet of paper: its frame is Width by Height, not the size of what happens to be drawn on it.
     // A symbol past that edge is clipped until Width or Height says otherwise, as a sheet's is.
     // A title block's is its type's paper, Sheet Width by Sheet Height.
@@ -232,7 +232,7 @@ pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
         if !family.is_title_block()
             && !sized("Width")
             && !sized("Height")
-            && let Ok(Some([lo, hi])) = super::annotation::bounds(family, values)
+            && let Ok(Some([lo, hi])) = super::annotation::bounds(m, family, values)
             && lo.0 < 0.0
             && lo.1 < 0.0
             && hi.0.max(hi.1) - lo.0.min(lo.1) < 200.0
@@ -333,7 +333,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
     if let Some(Element::Level(l)) = m.elements.get_mut(level) {
         l.name = if family.top_level().is_some() { "Base Level" } else { "Ref. Level" }.into();
     }
-    let (mut lo, mut hi) = extents(family, values);
+    let (mut lo, mut hi) = extents(&m, family, values);
     // The reference lines are in the room too, so the planes' traces and the level run past them.
     for p in family.lines.iter().map(|l| [l.start, l.end]).chain(family.model_lines.iter().map(|l| [l.start, l.end])).flatten() {
         for i in 0..3 {

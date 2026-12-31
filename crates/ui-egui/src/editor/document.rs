@@ -4164,7 +4164,7 @@ impl BimApp {
         }
         // The picture: what is selected and under the pointer tinted, the work plane and a datum selected laid over it.
         let tints = ed.scene3d.as_ref().map(|s| s.tints(&ed.lit_3d())).unwrap_or_default();
-        let plane_marks = ed.marks_3d(&cam);
+        let plane_marks = ed.marks_3d(&model, &cam);
         let look3 = bimcraft_core::graphics::Look::of_3d(&model);
         let boxed = look3.section_box();
         let may_swap = !response.clicked() && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());

@@ -388,7 +388,7 @@ fn a_drawings_arcs_and_long_polylines_come_in_as_symbols_the_family_takes() {
     let f = &s.model.families["Trim"];
     assert_eq!((f.symbols.len(), f.symbols.iter().filter(|y| y.arc.is_some()).count()), (5, 1), "{:?}", f.symbols);
     // Turned with the drawing: the box round it is the board's lying on its side.
-    let b = crate::family::annotation::bounds(f, &Default::default()).unwrap().unwrap();
+    let b = crate::family::annotation::bounds(&s.model, f, &Default::default()).unwrap().unwrap();
     assert!((b[0].0 + 2.0 * INCH).abs() < 1e-3 && (b[1].1 - INCH).abs() < 1e-3, "{b:?}");
     // 150 points in one polyline: more than a symbol's line holds.
     let mut t = String::from("0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\n0\n90\n150\n70\n0\n");

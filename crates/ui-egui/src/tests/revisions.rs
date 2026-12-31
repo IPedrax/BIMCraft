@@ -281,7 +281,7 @@ fn the_tags_family_opens_at_a_size_to_work_at() {
     h.run();
     let f = &h.state().session.model.families["Revision Tag"];
     let values = f.values_in("Standard", &std::collections::BTreeMap::new(), bimcraft_core::family::DEFAULT_WALL).unwrap();
-    let (lo, hi) = bimcraft_core::family::views::extents(f, &values);
+    let (lo, hi) = bimcraft_core::family::views::extents(&h.state().session.model, f, &values);
     assert!(lo[0] < -5.0 && hi[0] > 5.0 && hi[0] - lo[0] < 40.0, "the triangle with room round it, no sheet: {lo:?} {hi:?}");
 }
 
