@@ -297,7 +297,7 @@ msgstr "Totais de acabamento do teto"
 msgid "Ceiling Luminaire"
 msgstr "Luminária de teto"
 
-#: crates/core/src/render.rs:9225
+#: crates/core/src/render.rs:9252
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "Planta de forro"
@@ -497,8 +497,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Recortar para a área de transferência"
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11581
+#: crates/core/src/render.rs:12178
 msgid "DN"
 msgstr "DESCE"
 
@@ -1383,7 +1383,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8729
+#: crates/core/src/render.rs:8756
 msgid "NOT ENCLOSED"
 msgstr "NÃO DELIMITADO"
 
@@ -1746,8 +1746,8 @@ msgstr "Válvula de engate rápido"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8729
-#: crates/core/src/render.rs:9081
+#: crates/core/src/render.rs:8756
+#: crates/core/src/render.rs:9108
 msgid "REDUNDANT"
 msgstr "REDUNDANTE"
 
@@ -2503,8 +2503,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11581
+#: crates/core/src/render.rs:12178
 msgid "UP"
 msgstr "SOBE"
 
