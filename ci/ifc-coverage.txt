@@ -125,3 +125,8 @@ hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"f
 # A vault that goes flat, open through its ridge, and a level ceiling: a shell round each slope, and an extrusion.
 ceiling {"boundary":[[0,60000],[8000,60000],[8000,66000],[0,66000]],"offset":2400,"slopes":[30,0,30,0],"flat_at":3400,"openings":[[[3000,62000],[4000,62000],[4000,64000],[3000,64000]]]}
 ceiling {"boundary":[[10000,60000],[18000,60000],[18000,66000],[10000,66000]],"offset":2400}
+# Stacked columns and beams: a product each, with a solid for each segment, plain, round and steel, in a finish and held to a level.
+type {"category": "structural_column", "name": "Stacked", "segments": [{"width": 500, "depth": 400, "material": "Concrete", "finish": {"thickness": 25}, "length": 2000}, {"width": 350, "round": true, "material": "Concrete"}, {"profile": "HEB 300"}]}
+type {"category": "beam", "name": "Stacked", "segments": [{"width": 300, "depth": 600, "length": 2500, "material": "Concrete"}, {"profile": "IPE 400"}]}
+structural_column {"at": [0, 80000], "type": "Stacked", "height": 7000}
+beam {"points": [[3000, 80000], [9000, 81000]], "type": "Stacked", "offset": 3000}
