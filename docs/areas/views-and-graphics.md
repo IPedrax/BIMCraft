@@ -1336,6 +1336,22 @@ it, and isn't hidden by it. A roof the view hides hides nothing, nor does one th
 is drawn whole. `Roofs::hide` runs once the model's passes are drawn, before regions and annotation, on every roof the plan looks at, so
 a plan drawn again after an edit hides the same.
 
+What stands on the floor hides what is lower the same way (`render/covers.rs`), whatever order things are drawn in: a floor's pattern,
+the edges of lower components, walls and floors, and model lines stop at whatever higher thing covers them, by the heights they have.
+- What hides: a component's solids under the cut plane, each by its own top (a table's top hides the floor, the space round it doesn't);
+  floors, less their openings; the stairs and ramps the plan looks down on, up to their cut; walls, columns and beams lower than the
+  cut plane; ducts and pipes drawn with two lines. A family whose forms are hidden in plans still hides by its solids, under its
+  symbolic lines.
+- What doesn't: anything of a see-through material; an element or category Visibility/Graphics makes see-through, which is how a view
+  shows what's under one; what's over the cut plane or under the view range's bottom; demolished or temporary work; plants; pipes and
+  fittings of one line. Two things of one height leave each other whole.
+- What is never hidden: detail lines, notes, tags and dimensions, rooms and their colour, a family's own symbolic lines, plumbing
+  fixtures (a sink set in a counter with no hole for it), and, but by roofs, beams, columns, footings, pipes and ducts, and the stairs
+  that go up from here. A floor hides floors, walls, roofs and components only. The ground is drawn whole.
+A thing that is wholly covered can't be picked in that plan. `Covers` finds what may cover a line by place (`BoxGrid`) and works a
+thing's outline out once, only when something lies under it; a kept drawing's `Raw::hidden` holds the boxes of what was hidden whole,
+so an edit that uncovers it draws it again.
+
 ## Selecting overlapping project elements
 
 In a 3D view, section or elevation, move the pointer over the elements and press Tab to reach the next candidate underneath.

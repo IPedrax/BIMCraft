@@ -427,6 +427,8 @@ pub mod placing;
 #[cfg(test)]
 mod placing_tests;
 #[cfg(test)]
+mod plan_cover_tests;
+#[cfg(test)]
 mod plan_index_tests;
 #[cfg(test)]
 mod plant_family_tests;

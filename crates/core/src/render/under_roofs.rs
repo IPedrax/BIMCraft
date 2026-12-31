@@ -1,7 +1,8 @@
-//! What the roofs a floor plan sees from above hide of what stands under them. A roof plan's view range reaches down past the
+//! What the roofs a floor plan sees from above hide of what stands under them, and, with them, all else it sees ([`Covers`]). A roof plan's view range reaches down past the
 //! storeys below, so it finds their walls, columns, beams, floors, components and lower roofs: their lines are drawn where they
 //! rise through a roof or stand clear of it, and left out where a roof is over them.
 
+use super::covers::Covers;
 use super::*;
 use crate::derived::RoofPrism;
 
@@ -14,23 +15,29 @@ const EDGE: f64 = 0.5;
 const SPECK: f32 = 0.05;
 
 /// A roof as it is seen from above: its slab's pieces, each a convex or simple ring in plan with the plane of the top over it.
-struct Top {
-    id: Id,
+/// Anything else a plan sees from above is one too ([`Covers`]).
+pub(super) struct Top {
+    pub(super) id: Id,
     /// The roof it runs into, whose top it ends at: that one doesn't hide it, and it hides that one's eave, which goes on under it.
     joins: Option<Id>,
-    bounds: (P2, P2),
+    pub(super) bounds: (P2, P2),
     /// Its pieces, which the model keeps from draw to draw, and the box round each.
-    pieces: std::sync::Arc<Vec<RoofPrism>>,
-    boxes: Vec<(P2, P2)>,
+    pub(super) pieces: std::sync::Arc<Vec<RoofPrism>>,
+    pub(super) boxes: Vec<(P2, P2)>,
 }
 
 impl Top {
     fn of(m: &Model, id: Id, r: &Roof) -> Option<Top> {
-        let pieces = m.roof_prisms_kept(id);
+        let top = Top::new(id, m.roof_prisms_kept(id))?;
+        Some(Top { joins: r.join.and_then(|g| m.elements.id(g)), ..top })
+    }
+
+    /// What `id` covers, as `pieces`; none of no piece.
+    pub(super) fn new(id: Id, pieces: std::sync::Arc<Vec<RoofPrism>>) -> Option<Top> {
         let nowhere = (P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY));
         let boxes: Vec<_> = pieces.iter().map(|(ring, ..)| bounds(ring).unwrap_or(nowhere)).collect();
         let all: Vec<P2> = boxes.iter().flat_map(|b| [b.0, b.1]).collect();
-        Some(Top { id, joins: r.join.and_then(|g| m.elements.id(g)), bounds: bounds(&all)?, pieces, boxes })
+        Some(Top { id, joins: None, bounds: bounds(&all)?, pieces, boxes })
     }
 
     /// How high its top is over `q`: the highest of the pieces there, where they meet; none beside it or in a hole.
@@ -44,6 +51,11 @@ impl Top {
 fn on(ring: &[P2], (lo, hi): (P2, P2), q: P2) -> bool {
     let near = lo.0 - EDGE <= q.0 && q.0 <= hi.0 + EDGE && lo.1 - EDGE <= q.1 && q.1 <= hi.1 + EDGE;
     near && (geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= EDGE))
+}
+
+/// Whether two boxes meet.
+pub(super) fn meets(a: (P2, P2), b: (P2, P2)) -> bool {
+    a.0.0 <= b.1.0 && b.0.0 <= a.1.0 && a.0.1 <= b.1.1 && b.0.1 <= a.1.1
 }
 
 /// The roofs of a floor plan that hide what is under them: those of `elements` it shows from above.
@@ -65,102 +77,132 @@ impl<'a> Roofs<'a> {
         Roofs { m, tops }
     }
 
-    /// Takes out of `d` what its model passes drew under a roof: the lines there, and a fill a roof is over the whole of.
-    pub(super) fn hide(&self, d: &mut Drawing) {
-        if self.tops.is_empty() {
-            return;
+    /// Takes out of `d` what its model passes drew under a roof, and under what else `covers` holds: the lines there, a fill a
+    /// roof is over the whole of, and what of a fill or a picture something else is over. What it took something of, by the
+    /// element it was drawn for, and the box of that, mm: where an edit is to look for it again.
+    pub(super) fn hide(&self, d: &mut Drawing, covers: &Covers) -> std::collections::BTreeMap<Id, [f64; 4]> {
+        let mut touched = std::collections::BTreeMap::new();
+        let mut heights = std::mem::take(&mut d.heights);
+        if self.tops.is_empty() && covers.is_empty() {
+            return touched;
         }
+        heights.resize(d.prims.len(), None);
         d.mark();
-        let subs = d.take_subs();
+        let round = d.caps.is_empty();
+        let (subs, caps) = (d.take_subs(), d.take_caps());
         let view = d.view;
         // Each owner's roofs it may be under, and how high it is: worked out once.
         let mut under: std::collections::HashMap<Id, Option<Height<'a>>> = std::collections::HashMap::new();
-        let taken = |v: &mut Vec<_>| std::mem::take(v);
-        let (prims, owners, parts) = (taken(&mut d.prims), std::mem::take(&mut d.owners), std::mem::take(&mut d.parts));
+        let mut covered: std::collections::HashMap<Id, bool> = std::collections::HashMap::new();
+        let n = d.prims.len();
+        let (prims, owners, parts) = (std::mem::take(&mut d.prims), std::mem::take(&mut d.owners), std::mem::take(&mut d.parts));
         let (pens, stages, drawers) = (std::mem::take(&mut d.pens), std::mem::take(&mut d.stages), std::mem::take(&mut d.drawers));
-        for ((((((prim, owner), part), pen), sub), stage), drawer) in
-            prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(stages).zip(drawers)
-        {
-            let height = owner.filter(|_| hideable(stage)).and_then(|id| {
+        d.prims.reserve(n);
+        let each = prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(caps).zip(stages).zip(drawers).zip(heights);
+        for ((((((((prim, owner), part), pen), sub), cap), stage), drawer), tall) in each {
+            let by_roofs = owner.filter(|_| hideable(stage) && !self.tops.is_empty());
+            // What says its own height is hidden by it; the rest by its owner's.
+            let by_covers = owner
+                .filter(|_| !covers.is_empty() && super::covers::hideable(stage, tall))
+                .filter(|id| *covered.entry(*id).or_insert_with(|| covers.hides(*id)));
+            let own = by_roofs.or(by_covers.filter(|_| tall.is_none())).and_then(|id| {
                 let h = under.entry(id).or_insert_with(|| Height::of(self.m, id));
                 h.as_ref().map(|h| (id, h))
             });
-            let seen = match height {
-                Some((id, h)) => self.seen(prim, id, h, &view),
-                None => vec![prim],
+            let whole = pick::bounds(&prim);
+            let (mut seen, mut took) = match own.filter(|_| by_roofs.is_some()) {
+                Some((id, h)) => {
+                    let over = if matches!(h, Height::Roof(_)) { OVER } else { -OVER };
+                    seen(prim, h, &view, &|pts| self.near(id, h, pts), over)
+                }
+                None => (vec![prim], false),
             };
+            if let Some(id) = by_covers {
+                let said = tall.map(Height::Flat);
+                if let Some(h) = said.as_ref().or(own.map(|(_, h)| h)) {
+                    let parts = std::mem::take(&mut seen);
+                    for prim in parts {
+                        let (left, some) = covers.seen(prim, id, h, pen.is_some(), &view);
+                        seen.extend(left);
+                        took |= some;
+                    }
+                }
+            }
+            if let Some(id) = drawer.filter(|_| took) {
+                again::grow_box(&mut touched, id, whole, &view);
+            }
             for prim in seen {
                 d.prims.push(prim);
                 d.owners.push(owner);
                 d.parts.push(part);
                 d.pens.push(pen);
                 d.subs.push(sub);
+                if !round {
+                    d.caps.push(cap);
+                }
                 d.stages.push(stage);
                 d.drawers.push(drawer);
             }
         }
+        touched
     }
 
-    /// What is seen of `prim`, drawn for `id`, which reaches as high as `h`.
-    fn seen(&self, prim: Prim, id: Id, h: &Height, view: &View) -> Vec<Prim> {
-        match prim {
-            Prim::Line { pts, width, color, dash, closed } => {
-                let mm: Vec<P2> = pts.iter().map(|p| view.mm(*p)).collect();
-                let near = self.near(id, h, &mm);
-                if near.is_empty() {
-                    return vec![Prim::Line { pts, width, color, dash, closed }];
-                }
-                let n = pts.len();
-                let segments = if closed { n } else { n.saturating_sub(1) };
-                let mut runs: Vec<Vec<(f32, f32)>> = Vec::new();
-                let mut whole = true;
-                for i in 0..segments {
-                    let j = (i + 1) % n.max(1);
-                    let (Some(&a), Some(&b), Some(&p), Some(&q)) = (mm.get(i), mm.get(j), pts.get(i), pts.get(j)) else { continue };
-                    let hidden = hidden(&near, h, a, b);
-                    whole &= hidden.is_empty();
-                    let at = |t: f64| (p.0 + (q.0 - p.0) * t as f32, p.1 + (q.1 - p.1) * t as f32);
-                    let mut from = 0.0;
-                    for [t0, t1] in hidden.into_iter().chain([[1.0, 1.0]]) {
-                        if t0 > from {
-                            let ends = (if from == 0.0 { p } else { at(from) }, if t0 == 1.0 { q } else { at(t0) });
-                            match runs.last_mut() {
-                                Some(run) if from == 0.0 && i > 0 && run.last() == Some(&p) => run.push(ends.1),
-                                _ => runs.push(vec![ends.0, ends.1]),
-                            }
-                        }
-                        from = t1;
-                    }
-                }
-                if whole {
-                    return vec![Prim::Line { pts, width, color, dash, closed }];
-                }
-                let long = |run: &Vec<(f32, f32)>| {
-                    run.iter().zip(run.iter().skip(1)).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).sum::<f32>() > SPECK
-                };
-                let runs = runs.into_iter().filter(long);
-                runs.map(|pts| Prim::Line { pts, width, color, dash: dash.clone(), closed: false }).collect()
-            }
-            Prim::Fill { rings, color } => {
-                let over = |ring: &Vec<(f32, f32)>| {
-                    let mm: Vec<P2> = ring.iter().map(|p| view.mm(*p)).collect();
-                    let near = self.near(id, h, &mm);
-                    !near.is_empty() && geom::ring_edges(&mm).all(|(a, b)| covers(&hidden(&near, h, a, b)))
-                };
-                if !rings.is_empty() && rings.iter().all(over) { Vec::new() } else { vec![Prim::Fill { rings, color }] }
-            }
-            other => vec![other],
-        }
-    }
-
-    /// The roofs that may be over `pts`, which `id` draws.
+    /// The roofs that may be over points `pts`, which `id` draws.
     fn near(&self, id: Id, h: &Height, pts: &[P2]) -> Vec<&Top> {
-        let Some((lo, hi)) = bounds(pts) else { return Vec::new() };
-        self.tops
-            .iter()
-            .filter(|t| t.id != id && h.joins() != Some(t.id))
-            .filter(|t| t.bounds.0.0 <= hi.0 && lo.0 <= t.bounds.1.0 && t.bounds.0.1 <= hi.1 && lo.1 <= t.bounds.1.1)
-            .collect()
+        let Some(b) = bounds(pts) else { return Vec::new() };
+        self.tops.iter().filter(|t| t.id != id && h.joins() != Some(t.id)).filter(|t| meets(t.bounds, b)).collect()
+    }
+}
+
+/// What is seen of `prim`, which reaches as high as `h`, past those `near` finds near points of it that are `over` it or more, and
+/// whether they hide any of it.
+pub(super) fn seen<'t>(prim: Prim, h: &Height, view: &View, near: &dyn Fn(&[P2]) -> Vec<&'t Top>, over: f64) -> (Vec<Prim>, bool) {
+    match prim {
+        Prim::Line { pts, width, color, dash, closed } => {
+            let mm: Vec<P2> = pts.iter().map(|p| view.mm(*p)).collect();
+            let near = near(&mm);
+            if near.is_empty() {
+                return (vec![Prim::Line { pts, width, color, dash, closed }], false);
+            }
+            let n = pts.len();
+            let segments = if closed { n } else { n.saturating_sub(1) };
+            let mut runs: Vec<Vec<(f32, f32)>> = Vec::new();
+            let mut whole = true;
+            for i in 0..segments {
+                let j = (i + 1) % n.max(1);
+                let (Some(&a), Some(&b), Some(&p), Some(&q)) = (mm.get(i), mm.get(j), pts.get(i), pts.get(j)) else { continue };
+                let hidden = hidden(&near, h, a, b, over);
+                whole &= hidden.is_empty();
+                let at = |t: f64| (p.0 + (q.0 - p.0) * t as f32, p.1 + (q.1 - p.1) * t as f32);
+                let mut from = 0.0;
+                for [t0, t1] in hidden.into_iter().chain([[1.0, 1.0]]) {
+                    if t0 > from {
+                        let ends = (if from == 0.0 { p } else { at(from) }, if t0 == 1.0 { q } else { at(t0) });
+                        match runs.last_mut() {
+                            Some(run) if from == 0.0 && i > 0 && run.last() == Some(&p) => run.push(ends.1),
+                            _ => runs.push(vec![ends.0, ends.1]),
+                        }
+                    }
+                    from = t1;
+                }
+            }
+            if whole {
+                return (vec![Prim::Line { pts, width, color, dash, closed }], false);
+            }
+            let long =
+                |run: &Vec<(f32, f32)>| run.iter().zip(run.iter().skip(1)).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).sum::<f32>() > SPECK;
+            let runs = runs.into_iter().filter(long);
+            (runs.map(|pts| Prim::Line { pts, width, color, dash: dash.clone(), closed: false }).collect(), true)
+        }
+        Prim::Fill { rings, color } => {
+            let under = |ring: &Vec<(f32, f32)>| {
+                let mm: Vec<P2> = ring.iter().map(|p| view.mm(*p)).collect();
+                let near = near(&mm);
+                !near.is_empty() && geom::ring_edges(&mm).all(|(a, b)| covers(&hidden(&near, h, a, b, over)))
+            };
+            if !rings.is_empty() && rings.iter().all(under) { (Vec::new(), true) } else { (vec![Prim::Fill { rings, color }], false) }
+        }
+        other => (vec![other], false),
     }
 }
 
@@ -173,7 +215,7 @@ fn hideable(stage: u16) -> bool {
 }
 
 /// How high an element reaches over a point of the plan.
-enum Height<'a> {
+pub(super) enum Height<'a> {
     Flat(f64),
     Floor(walls::Plane),
     Wall(&'a Model, &'a crate::model::Wall),
@@ -221,7 +263,7 @@ impl<'a> Height<'a> {
         }
     }
 
-    fn at(&self, q: P2) -> f64 {
+    pub(super) fn at(&self, q: P2) -> f64 {
         match self {
             Height::Flat(z) => *z,
             Height::Floor(plane) => plane.at(q),
@@ -232,15 +274,20 @@ impl<'a> Height<'a> {
     }
 }
 
-/// The stretches of the line from `a` to `b`, as fractions of it, in order and apart, where a roof of `near` is over `h`.
-fn hidden(near: &[&Top], h: &Height, a: P2, b: P2) -> Vec<[f64; 2]> {
+/// The stretches of the line from `a` to `b`, as fractions of it, in order and apart, where one of `near` is `over` mm over `h`, or more:
+/// under it by as much, where that is less than nothing.
+fn hidden(near: &[&Top], h: &Height, a: P2, b: P2, over: f64) -> Vec<[f64; 2]> {
     let mut found: Vec<[f64; 2]> = Vec::new();
     let d = b - a;
     let at = |t: f64| a + d * t;
+    let along = (P2(a.0.min(b.0) - EDGE, a.1.min(b.1) - EDGE), P2(a.0.max(b.0) + EDGE, a.1.max(b.1) + EDGE));
     for roof in near {
+        if !roof.boxes.iter().any(|b| meets(*b, along)) {
+            continue;
+        }
         // Where it passes from one piece to the next, or off the roof.
         let mut cuts = vec![0.0, 1.0];
-        for (ring, ..) in roof.pieces.iter() {
+        for ((ring, ..), _) in roof.pieces.iter().zip(&roof.boxes).filter(|(_, b)| meets(**b, along)) {
             for (p, q) in geom::ring_edges(ring) {
                 let e = q - p;
                 let across = d.cross(e);
@@ -253,7 +300,7 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2) -> Vec<[f64; 2]> {
             }
         }
         cuts.sort_by(f64::total_cmp);
-        let under = |t: f64| roof.at(at(t)).is_some_and(|z| z >= h.at(at(t)) + if matches!(h, Height::Roof(_)) { OVER } else { -OVER });
+        let under = |t: f64| roof.at(at(t)).is_some_and(|z| z >= h.at(at(t)) + over);
         for (&t0, &t1) in cuts.iter().zip(cuts.iter().skip(1)) {
             if (t1 - t0) * d.length() < EDGE / 10.0 {
                 // Too short to tell: as what is before it.

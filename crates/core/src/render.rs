@@ -43,6 +43,7 @@ use crate::walls::{self, Axis};
 use crate::{font, massing, sheet, stairs, table};
 
 mod again;
+mod covers;
 mod crop;
 mod dimensions;
 mod family_elevation;
@@ -717,6 +718,11 @@ pub struct Drawing {
     pub(crate) subs: Vec<Option<&'static str>>,
     /// The end cap each primitive is drawn with; may be shorter than `prims`, defaulting to [`crate::lines::LineCap::Round`].
     pub(crate) caps: Vec<crate::lines::LineCap>,
+    /// How high what each primitive draws of its element is, mm, where a plan's pass says: what is higher and over it hides it
+    /// ([`covers`]). It may be shorter than `prims`, and a plan's draw takes it once it has hidden what it hides.
+    heights: Vec<Option<f64>>,
+    /// That of what is drawn now.
+    tall: Option<f64>,
     regions: regions::Layers,
     /// What it could not draw as asked, in English (a fill pattern too dense, or unsupported lettering): for a front end to say.
     pub notes: Vec<String>,
@@ -869,6 +875,8 @@ impl Drawing {
             pens: Vec::new(),
             subs: Vec::new(),
             caps: Vec::new(),
+            heights: Vec::new(),
+            tall: None,
             regions: regions::Layers::default(),
             notes: Vec::new(),
             nested: Vec::new(),
@@ -1003,10 +1011,18 @@ impl Drawing {
             self.caps.resize(self.prims.len(), crate::lines::LineCap::Round);
             self.caps.push(self.cap);
         }
+        if self.tall.is_some() {
+            self.heights.resize(self.prims.len(), None);
+            self.heights.push(self.tall);
+        }
         self.prims.push(p);
         self.owners.push(self.owner);
         self.parts.push(self.part);
         self.pens.push(pen);
+    }
+    /// What is pushed next is this high, mm; none, it doesn't say.
+    fn tall(&mut self, z: Option<f64>) {
+        self.tall = z.filter(|z| z.is_finite());
     }
     /// A line through pixels `pts` in `pen`, `dash`ed if it says.
     pub(crate) fn stroke(&mut self, pts: Vec<(f32, f32)>, pen: Pen, color: Rgb, dash: Option<Vec<f32>>, closed: bool) {
@@ -2454,7 +2470,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
 
 /// Boxes `(lo, hi)` by cells of a grid, to find those within `past` of one another without asking each of every other.
 pub(crate) struct BoxGrid<'a> {
-    boxes: &'a [(P2, P2)],
+    boxes: Cow<'a, [(P2, P2)]>,
     past: f64,
     side: f64,
     cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
@@ -2467,12 +2483,21 @@ impl<'a> BoxGrid<'a> {
     const MAX_CELLS: i64 = 256;
 
     pub(crate) fn new(boxes: &'a [(P2, P2)], past: f64) -> BoxGrid<'a> {
+        BoxGrid::of(Cow::Borrowed(boxes), past)
+    }
+
+    /// One that keeps its boxes, near where they touch.
+    fn owning(boxes: Vec<(P2, P2)>) -> BoxGrid<'static> {
+        BoxGrid::of(Cow::Owned(boxes), 0.0)
+    }
+
+    fn of(boxes: Cow<'a, [(P2, P2)]>, past: f64) -> BoxGrid<'a> {
         // Cells about as big as a box is, by the median of their larger sides.
         let mut sides: Vec<f64> =
             boxes.iter().map(|(lo, hi)| (hi.0 - lo.0).max(hi.1 - lo.1)).filter(|s| s.is_finite() && *s >= 0.0).collect();
         sides.sort_by(f64::total_cmp);
         let side = sides.get(sides.len() / 2).copied().unwrap_or(1.0).max(1.0) + 2.0 * past;
-        let mut grid = BoxGrid { boxes, past, side, cells: std::collections::HashMap::new(), big: Vec::new() };
+        let mut grid = BoxGrid { boxes: Cow::Borrowed(&[]), past, side, cells: std::collections::HashMap::new(), big: Vec::new() };
         for (i, b) in boxes.iter().enumerate() {
             match grid.cells_of(b) {
                 Some([x0, y0, x1, y1]) => {
@@ -2485,6 +2510,7 @@ impl<'a> BoxGrid<'a> {
                 None => grid.big.push(i),
             }
         }
+        grid.boxes = boxes;
         grid
     }
 
@@ -2502,7 +2528,13 @@ impl<'a> BoxGrid<'a> {
     /// The boxes but `i` within `past` of box `i`, and perhaps others near, in order: those in a cell it reaches, and the
     /// big ones (with box `i` big, every one).
     pub(crate) fn near(&self, i: usize) -> Vec<usize> {
-        let Some(b) = self.boxes.get(i) else { return Vec::new() };
+        let mut found = self.boxes.get(i).map_or_else(Vec::new, |b| self.near_box(b));
+        found.retain(|j| *j != i);
+        found
+    }
+
+    /// The boxes within `past` of box `b`, in order.
+    pub(crate) fn near_box(&self, b: &(P2, P2)) -> Vec<usize> {
         let mut found: Vec<usize> = match self.cells_of(b) {
             Some([x0, y0, x1, y1]) => {
                 let mut v: Vec<usize> = self.big.clone();
@@ -2521,11 +2553,7 @@ impl<'a> BoxGrid<'a> {
         found
             .into_iter()
             .filter(|&j| {
-                j != i
-                    && self
-                        .boxes
-                        .get(j)
-                        .is_some_and(|(c, d)| a.0 <= d.0 + past && c.0 <= b.0 + past && a.1 <= d.1 + past && c.1 <= b.1 + past)
+                self.boxes.get(j).is_some_and(|(c, d)| a.0 <= d.0 + past && c.0 <= b.0 + past && a.1 <= d.1 + past && c.1 <= b.1 + past)
             })
             .collect()
     }
@@ -4825,6 +4853,8 @@ impl SectionOverlay {
             pens: b.pens.clone(),
             subs: b.subs.clone(),
             caps: b.caps.clone(),
+            heights: Vec::new(),
+            tall: None,
             regions: regions::Layers::new(b.regions.end(), Some(self.id)),
             notes: b.notes.clone(),
             nested: b.nested.clone(),
@@ -7459,6 +7489,9 @@ pub(crate) struct Raw {
     pub(crate) edges: Vec<(Id, Vec<Vec<P2>>)>,
     /// Each room it drew, and the box of its region (none, unbounded or redundant).
     pub(crate) rooms: std::collections::BTreeMap<Id, Option<[f64; 4]>>,
+    /// What it hid some of under what is over it, by the element drawn, and the box of that, mm: an element wholly hidden drew
+    /// nothing to be found by, and shows again once what hides it moves.
+    pub(crate) hidden: std::collections::BTreeMap<Id, [f64; 4]>,
     /// The rooms it filled with their colour.
     pub(crate) coloured: std::collections::BTreeSet<Id>,
     /// Whether it drew what only a whole draw draws as it should: a property line (clear of every room's label), or a note of
@@ -7612,6 +7645,7 @@ fn plan_raw_with_shapes(
                     let rise = m.toposolid_thickness(t);
                     for (ring, plane) in m.toposolid_faces(t).iter() {
                         for piece in m.less_shafts_omitting(&plane.lift(ring), rise, Some(&shafts_not_cutting)).0 {
+                            d.tall(piece.iter().map(|q| plane.at(*q)).reduce(f64::max));
                             let replaced =
                                 override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
                             if !replaced
@@ -7620,6 +7654,7 @@ fn plan_raw_with_shapes(
                             {
                                 material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
                             }
+                            d.tall(None);
                         }
                     }
                 }
@@ -7671,17 +7706,21 @@ fn plan_raw_with_shapes(
                         continue;
                     }
                     d.sub(Some(c.sub.key()));
+                    d.tall(Some(c.z));
                     for (a, b) in c.lines {
                         d.line(&[a, b], BY_CATEGORY_OWN_COLOUR, FAINT, false);
                     }
+                    d.tall(None);
                     d.sub(None);
                 }
                 // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
                 if topo_subs("toposolidfolding") {
                     d.sub(Some("toposolidfolding"));
                     for [a, b] in crate::site::topo::folds_shown(m, t) {
+                        d.tall(Some(a[2].max(b[2])));
                         d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY_OWN_COLOUR, FAINT, false);
                     }
+                    d.tall(None);
                     d.sub(None);
                 }
                 // A path's centreline, where the view shows it, and its curbs: each one's top edges.
@@ -7731,9 +7770,11 @@ fn plan_raw_with_shapes(
                         continue;
                     }
                     d.sub(Some(c.sub.surface_key()));
+                    d.tall(Some(c.z));
                     for (a, b) in c.lines {
                         d.line(&[a, b], BY_CATEGORY_OWN_COLOUR, FAINT, false);
                     }
+                    d.tall(None);
                     d.sub(None);
                 }
                 if topo_subs("toposurfacefolding") {
@@ -7961,10 +8002,12 @@ fn plan_raw_with_shapes(
             for ([a, b], sub) in m.component_model_lines(c, Some(d.detail), true) {
                 if model_line_in_plan([a, b], &range) {
                     d.sub(sub);
+                    d.tall(Some(a[2].max(b[2])));
                     d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, INK, false);
                     drew_model_lines = true;
                 }
             }
+            d.tall(None);
         }
         d.sub(None);
         // The symbols are annotation of the component's level and use their own detail visibility.
@@ -8107,6 +8150,7 @@ fn plan_raw_with_shapes(
                 continue;
             }
             d.owner = Some(id);
+            d.tall(Some(b.top));
             let cut = b.bottom < range.cut && b.top > range.cut;
             if let Some(arc) = b.arc {
                 let part = d.part;
@@ -8124,6 +8168,7 @@ fn plan_raw_with_shapes(
                 d.line(&b.footprint, BY_CATEGORY, INK, true);
             }
         }
+        d.tall(None);
         if w.slant == 0.0 || crate::curtain::pattern(m, w).is_some() {
             continue;
         }
@@ -8975,8 +9020,24 @@ fn plan_raw_with_shapes(
         pipe_slopes(&mut d, m, &pipes, crate::graphics::scale_of(m, key));
     }
     // What stands under a roof seen from above is hidden by it. Of every element: a roof not drawn again may hide one that is.
+    // So does whatever else it sees from above: a counter hides the floor's boards, a table its chairs' seats.
+    let mut hidden = std::collections::BTreeMap::new();
     if !up {
-        under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d);
+        let see = covers::Seen {
+            m,
+            level,
+            range: &range,
+            look: &look,
+            graphics: &resolved,
+            detail: d.detail,
+            index,
+            shafts_not_cutting: &shafts_not_cutting,
+            omitted: &omitted,
+            underlay: &underlay,
+            stairs: stair_subs.ways,
+        };
+        let covers = covers::Covers::new(&see, &elements, components, shapes, covers::reach(&mut d));
+        hidden = under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d, &covers);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
@@ -9155,6 +9216,7 @@ fn plan_raw_with_shapes(
         outlines,
         edges,
         rooms: room_boxes,
+        hidden,
         coloured: coloured_rooms,
         whole,
     }
@@ -9551,11 +9613,13 @@ fn component_rings<'a>(
         for (_, ring, holes, top) in outlines.clone() {
             let own = less_holes(vec![ring.to_vec()], holes);
             let visible = covers.clone().filter(|&(_, _, z)| z > top + 1e-6).fold(own, |rings, (_, r, _)| walls::minus(&rings, r));
+            d.tall(Some(top));
             override_patterns(d, m, &visible, false, (P2(0.0, 0.0), 0.0));
         }
     }
     for (i, ring, holes, top) in outlines.clone() {
         d.sub(subs.get(i).copied().flatten());
+        d.tall(Some(top));
         // Its outline and the holes in it (a sweep round a closed path).
         for (a, b) in std::iter::once(ring).chain(holes.iter().map(Vec::as_slice)).flat_map(geom::ring_edges) {
             let len = a.dist(b);
@@ -9587,6 +9651,7 @@ fn component_rings<'a>(
             }
         }
     }
+    d.tall(None);
     d.sub(None);
 }
 
@@ -9596,7 +9661,8 @@ enum PaintedSurface<'a> {
     Hatch(Pattern),
 }
 
-type PaintedFaces<'a> = Vec<(PaintedSurface<'a>, Vec<Vec<P2>>)>;
+/// Each with how high it is.
+type PaintedFaces<'a> = Vec<((PaintedSurface<'a>, f64), Vec<Vec<P2>>)>;
 type PaintedFaceKey<'a> = (Guid, &'a [Guid], &'a crate::family::FormFace, &'a str);
 type PaintedTopsKey<'a> = (crate::component_geometry::Key, crate::family::Fineness, u64, Option<&'a str>, Vec<PaintedFaceKey<'a>>);
 
@@ -9678,15 +9744,16 @@ impl<'a> PaintedTops<'a> {
             let name = own.or(all).or_else(|| (!u.paint.is_empty()).then_some(u.paint.as_str()))?;
             let x = m.materials.get(name)?;
             if let Some(pattern) = x.surface_pattern.as_ref().and_then(|name| m.fill_patterns.get(name)) {
-                Some((PaintedSurface::Named(pattern), pattern.is_solid()))
+                Some(((PaintedSurface::Named(pattern), z), pattern.is_solid()))
             } else {
-                (x.surface != Pattern::None).then_some((PaintedSurface::Hatch(x.surface), true))
+                (x.surface != Pattern::None).then_some(((PaintedSurface::Hatch(x.surface), z), true))
             }
         })
     }
 
     fn ink(d: &mut Drawing, faces: &PaintedFaces<'_>, anchor: (P2, f64), placement: Option<&crate::hosting::Placement>) {
-        for (pattern, rings) in faces {
+        for ((pattern, z), rings) in faces {
+            d.tall(Some(*z));
             let placed;
             let rings = if let Some(placement) = placement {
                 placed = rings
@@ -9720,6 +9787,7 @@ impl<'a> PaintedTops<'a> {
                 }
             }
         }
+        d.tall(None);
     }
 }
 
