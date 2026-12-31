@@ -50006,6 +50006,14 @@ msgstr ""
 msgid "The project has no beam type to lay"
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:914
+msgid "An image fill shows in plans only: sections and elevations leave it out."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:959
+msgid "{} shows in plans only: sections and elevations leave it out."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"

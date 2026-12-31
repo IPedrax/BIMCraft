@@ -50006,3 +50006,11 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:188
 msgid "The project has no beam type to lay"
 msgstr ""
+
+#: crates/ui-egui/src/materials.rs:914
+msgid "An image fill shows in plans only: sections and elevations leave it out."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:959
+msgid "{} shows in plans only: sections and elevations leave it out."
+msgstr ""
