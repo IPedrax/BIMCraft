@@ -1130,6 +1130,8 @@ pub struct BimApp {
     pub(crate) orbit_modifier: crate::orbit::OrbitModifier,
     /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
     pub(crate) two_fingers: scrolling::TwoFingers,
+    /// What a double click on an element edits (Settings > Mouse and Trackpad).
+    pub(crate) double_click: double_click::Edits,
     /// Let clicks and selection boxes include pinned elements in a family.
     pub(crate) select_pinned: bool,
     /// The origin marker on a plan, and the view's name in its corner (File > Settings): working aids, drawn on the screen and
@@ -3022,6 +3024,7 @@ impl BimApp {
             wall_witnesses: bimcraft_core::placing::Habit::default(),
             orbit_modifier: crate::orbit::OrbitModifier::default(),
             two_fingers: scrolling::TwoFingers::default(),
+            double_click: double_click::Edits::default(),
             select_pinned: true,
             show_origin: true,
             show_view_name: true,
@@ -7353,6 +7356,7 @@ impl BimApp {
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
         fresh.two_fingers = self.two_fingers;
+        fresh.double_click = self.double_click;
         // A project come from outside while the welcome is open takes the start page's place, not the welcome's.
         fresh.welcome = self.welcome.take().map(welcome::Welcome::over_a_project);
         fresh.shortcuts = std::mem::take(&mut self.shortcuts);

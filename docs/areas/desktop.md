@@ -1931,6 +1931,8 @@ column or a component, its family in the Family Editor. A section or an elevatio
 family) and says to open a plan or the 3D view for the rest. A stair has no sketch to open and does nothing, nor does a double click
 with Ctrl or Shift, on a part picked of an element (a sweep, a fascia, a mullion, a framing member, a railing's post), or on a tag.
 Marks that open a view, notes, keynotes and dimension texts take theirs first.
+Settings > Mouse and Trackpad > Double click turns it off, or for groups, sketches or families alone (`double_click::Edits`, kept in
+`settings.json` as `double_click`, all on when the file doesn't say): a double click then only selects.
 
 ## Units in values and signs
 
