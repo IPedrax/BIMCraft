@@ -250,7 +250,7 @@ pub(crate) struct NumberInk {
 
 /// Geometry does not change when the pointer, selection, tool or theme changes.
 /// Keep one drawing per canvas, bounded to its latest model and framing.
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(crate) struct PlanCache {
     shown: Option<PlanShot>,
     /// The pictures (a scan's) of the drawing shown, on the graphics card.
@@ -269,15 +269,9 @@ pub(crate) struct PlanCache {
     completing: Option<(Weak<Model>, Id, View, bool)>,
 }
 
-/// What a drawing was drawn of. A copy of a canvas draws its own whole first.
+/// What a drawing was drawn of.
 #[derive(Default)]
 struct Kept(Option<render::PlanKept>);
-
-impl Clone for Kept {
-    fn clone(&self) -> Self {
-        Kept(None)
-    }
-}
 
 /// What a room covers in plan, and whether it is bounded.
 type RoomOutline = (Vec<P2>, bool);
@@ -330,15 +324,8 @@ fn attached(model: &Model) -> usize {
     model.clouds.values().filter(|c| c.indexed().is_some()).count()
 }
 
-/// A copy of a canvas asks for its own.
 #[derive(Default)]
 struct PlanWork(Option<crate::view_worker::Latest<PlanJob, PlanDone>>);
-
-impl Clone for PlanWork {
-    fn clone(&self) -> Self {
-        PlanWork::default()
-    }
-}
 
 /// A drawing shown: of which model, level, view, plan or ceiling, with how many scans' indexes open.
 type PlanShot = (Weak<Model>, Id, View, bool, usize, Arc<Drawing>);
@@ -1039,10 +1026,9 @@ impl Canvas {
     }
 
     /// A copy for a view drawn as it is, not the active one: its cameras, and nothing a hand is doing (a press, a
-    /// release, a drag, a grip), which is the active view's.
+    /// release, a drag, a grip), which is the active view's. Its drawing is its pane's (`panes.rs`).
     pub(crate) fn at_rest(&self) -> Canvas {
         Canvas {
-            drawing: self.drawing.clone(),
             cams: self.cams.clone(),
             turns: self.turns.clone(),
             rect: self.rect,
@@ -1050,6 +1036,17 @@ impl Canvas {
             level: self.level,
             under: self.under.clone(),
             ..Canvas::default()
+        }
+    }
+
+    /// Keeps where the views drawn through `other`, a copy [`Canvas::at_rest`], were fitted: a view shown for the first time beside the
+    /// active one is fitted once, not at every frame, which would ask a section's worker for its picture again each time.
+    pub(crate) fn keep_fitted(&mut self, other: Canvas) {
+        for (id, cam) in other.cams {
+            // The active view's own is fitted to its own size.
+            if Some(id) != self.level {
+                self.cams.entry(id).or_insert(cam);
+            }
         }
     }
 
