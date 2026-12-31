@@ -5768,18 +5768,20 @@ fn section_base_cancellable(
             }
         }
     }
-    // A layer demolished in this view's phase: the band it occupied, in the demolished
-    // override, as a demolished element's cut is. It stands where it lay, over or under the
-    // composition that replaced it.
-    if let Some(style) = look.demolished().map(|o| &o.cut).filter(|s| !s.is_empty()) {
-        let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
-        let pen = style.weight.unwrap_or(Pen::CUT);
+    // A layer demolished in this view's phase, and one new in it: the band each
+    // occupies, in its status override, as a demolished or a new element's cut is. The
+    // demolished one stands where it lay, over or under the composition that replaced
+    // it; the new one where it was laid.
+    for (over, new_work) in [(look.demolished(), false), (look.new_work(), true)] {
+        if over.map(|o| &o.cut).is_none_or(|style| style.is_empty()) {
+            continue;
+        }
         for (&owner, rings) in &cuts {
-            // A floor's demolished layer, measured down from its top; a ceiling's, up from its
-            // underside. Each as (layer, underside over the level, slope divisor).
-            let (gone, level): (Vec<(Layer, f64, f64)>, Guid) = match m.elements.get(owner) {
+            // A floor's layer, measured down from its top; a ceiling's, up from its
+            // underside. Each as (layer, underside over the level, thickness there).
+            let (bands, level): (Vec<(Layer, f64, f64)>, Guid) = match m.elements.get(owner) {
                 Some(Element::Floor(f)) => (
-                    m.floor_demolished_layers_at(f, look.phase())
+                    if new_work { m.floor_new_layers_at(f, look.phase()) } else { m.floor_demolished_layers_at(f, look.phase()) }
                         .into_iter()
                         .map(|(l, top)| {
                             let t = l.thickness.max(0.0) / f.slope.to_radians().cos();
@@ -5789,7 +5791,7 @@ fn section_base_cancellable(
                     f.level,
                 ),
                 Some(Element::Ceiling(c)) => (
-                    m.ceiling_demolished_layers_at(c, look.phase())
+                    if new_work { m.ceiling_new_layers_at(c, look.phase()) } else { m.ceiling_demolished_layers_at(c, look.phase()) }
                         .into_iter()
                         .map(|(l, bottom)| {
                             let t = l.thickness.max(0.0);
@@ -5800,7 +5802,7 @@ fn section_base_cancellable(
                 ),
                 _ => continue,
             };
-            if gone.is_empty() {
+            if bands.is_empty() {
                 continue;
             }
             d.owner = Some(owner);
@@ -5810,23 +5812,10 @@ fn section_base_cancellable(
                 if x1 - x0 <= 1e-6 {
                     continue;
                 }
-                for (_layer, bottom, thick) in &gone {
+                for (_layer, bottom, thick) in &bands {
                     let z0 = m.elevation(level) + bottom;
-                    let z1 = z0 + thick;
-                    let band = [P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)];
-                    // Washed in the override's colour, as in plan: the band's outline alone
-                    // coincides with the cut edges and reads as nothing.
-                    let wash = Rgb(
-                        ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
-                        ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
-                        ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
-                    );
-                    d.fill(&[band.to_vec()], wash);
-                    if style.dash.is_some() {
-                        d.dashed(&band, pen, color, true);
-                    } else {
-                        d.line(&band, pen, color, true);
-                    }
+                    let band = [P2(x0, z0), P2(x1, z0), P2(x1, z0 + thick), P2(x0, z0 + thick)];
+                    status_band(&mut d, over, &band);
                 }
             }
         }
@@ -7936,6 +7925,33 @@ fn plan_raw_with_shapes(
         // the floor already does, so only an override that says something draws it.
         if let Some(style) = look.demolished().map(|o| &o.projection).filter(|s| !s.is_empty())
             && !m.floor_demolished_layers_at(f, look.phase()).is_empty()
+        {
+            let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+            let pen = style.weight.unwrap_or(Pen::PROJECTION);
+            let wash = Rgb(
+                ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+                ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+                ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+            );
+            for (face, rise) in m.floor_slabs_at(f, look.phase()) {
+                for piece in less_holes(m.less_shafts_excluding(&face, rise, Some(&shafts_not_cutting), &f.shaft_exclusions).0, &cut_by) {
+                    d.fill(std::slice::from_ref(&piece), wash);
+                    hatch(&mut d, &piece, Pattern::Diagonal, P2(1.0, 0.0), color, 250.0, P2(0.0, 0.0));
+                }
+            }
+            for ring in std::iter::once(&f.boundary).chain(&f.openings) {
+                if style.dash.is_some() {
+                    d.dashed(ring, pen, color, true);
+                } else {
+                    d.line(ring, pen, color, true);
+                }
+            }
+        }
+        // A top layer new in this view's phase: washed and hatched over the face in
+        // the new-work override, as a demolished one is. Only the layer the plan sees
+        // paints the face; a new layer under the structure shows in section and 3D.
+        if let Some(style) = look.new_work().map(|o| &o.projection).filter(|s| !s.is_empty())
+            && m.floor_layer_statuses_at(f, look.phase()).first() == Some(&crate::model::LayerStatus::New)
         {
             let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
             let pen = style.weight.unwrap_or(Pen::PROJECTION);
@@ -10738,6 +10754,33 @@ fn ceiling(
     // demolished override, as a floor's is in plan, seen here from below.
     if let Some(style) = look.demolished().map(|o| &o.projection).filter(|s| !s.is_empty())
         && !m.ceiling_demolished_layers_at(c, look.phase()).is_empty()
+    {
+        let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+        let pen = style.weight.unwrap_or(Pen::PROJECTION);
+        let wash = Rgb(
+            ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+            ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+            ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+        );
+        for (face, rise) in &slabs {
+            for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
+                d.fill(std::slice::from_ref(&piece), wash);
+                hatch(d, &piece, Pattern::Diagonal, P2(1.0, 0.0), color, 250.0, P2(0.0, 0.0));
+            }
+        }
+        for ring in std::iter::once(&c.boundary).chain(&c.openings) {
+            if style.dash.is_some() {
+                d.dashed(ring, pen, color, true);
+            } else {
+                d.line(ring, pen, color, true);
+            }
+        }
+    }
+    // An underside layer new in this view's phase: washed and hatched over the face
+    // in the new-work override, as a demolished one is, seen here from below. Only the
+    // layer the plan sees paints the face.
+    if let Some(style) = look.new_work().map(|o| &o.projection).filter(|s| !s.is_empty())
+        && m.ceiling_layer_statuses_at(c, look.phase()).last() == Some(&crate::model::LayerStatus::New)
     {
         let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
         let pen = style.weight.unwrap_or(Pen::PROJECTION);

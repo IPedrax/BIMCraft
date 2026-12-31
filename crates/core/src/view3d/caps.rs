@@ -288,12 +288,25 @@ impl CapSource {
                     let u = if axis == 2 { p.along } else { P2(1.0, 0.0) };
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
                     // A layer marked demolished in the view's phase is capped in the demolished
-                    // override's cut colour, as a section bands it; the rest of the floor as it stands.
-                    // A wall layer new in the view's phase is capped in the new-work override's alike.
-                    let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
-                    let new = matches!(m.elements.get(owner), Some(Element::Wall(w))
-                        if p.layer.and_then(|k| m.wall_layer_statuses_at(w, look.phase()).get(k).copied())
-                            == Some(crate::model::LayerStatus::New));
+                    // override's cut colour, as a section bands it; the rest of the element as it stands.
+                    // A layer new in the view's phase is capped in the new-work override's alike.
+                    let demolished = layer.is_some_and(|l| l.demolished)
+                        && matches!(m.elements.get(owner), Some(Element::Floor(_) | Element::Ceiling(_)));
+                    let new = match m.elements.get(owner) {
+                        Some(Element::Wall(w)) => {
+                            p.layer.and_then(|k| m.wall_layer_statuses_at(w, look.phase()).get(k).copied())
+                                == Some(crate::model::LayerStatus::New)
+                        }
+                        Some(Element::Floor(f)) => {
+                            p.layer.and_then(|k| m.floor_layer_statuses_at(f, look.phase()).get(k).copied())
+                                == Some(crate::model::LayerStatus::New)
+                        }
+                        Some(Element::Ceiling(c)) => {
+                            p.layer.and_then(|k| m.ceiling_layer_statuses_at(c, look.phase()).get(k).copied())
+                                == Some(crate::model::LayerStatus::New)
+                        }
+                        _ => false,
+                    };
                     let status = if demolished {
                         look.demolished()
                     } else if new {

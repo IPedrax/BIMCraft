@@ -22,8 +22,8 @@ use bimcraft_core::flips::FlipWay;
 use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    CeilingComposition, CeilingCompositionDraft, Element, Flips, Function, Guid, Id, Layer, Location, MemberSide, Model, ParameterKind,
-    ProjectParameter, RoomArea, Scope, WallArea, WallComposition, WallCompositionDraft,
+    CeilingComposition, CeilingCompositionDraft, Element, Flips, FloorComposition, FloorCompositionDraft, Function, Guid, Id, Layer,
+    Location, MemberSide, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea, WallComposition, WallCompositionDraft,
 };
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;
@@ -74,6 +74,20 @@ pub(crate) struct CeilingCompositionDialog {
     bottom: (bool, f64),
     grid: (bool, f64),
     draft: CeilingCompositionDraft,
+}
+
+/// Instance Floor Composition while it is open: the floor, the phase being shown and
+/// its build-up as it stands there, and the draft of the phases edited in this
+/// sitting. Kept in the app, not in egui's temp data: configuring the phases in any
+/// order, from whichever view the floor stands in, is one sitting, and its state must
+/// survive every frame and pass of the dialog's own window.
+pub(crate) struct FloorCompositionDialog {
+    id: Id,
+    phase: String,
+    layers: Vec<Layer>,
+    top: (bool, f64),
+    framing: Option<String>,
+    draft: FloorCompositionDraft,
 }
 
 /// Instance Wall Composition while it is open: the wall, the phase being shown and
@@ -4191,23 +4205,25 @@ impl BimApp {
     }
 
     /// Opens the instance-scoped composition dialog, seeded from the effective build-up at the active phase.
-    fn open_floor_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+    fn open_floor_instance_composition(&mut self, _ctx: &Context, model: &Model, id: Id) {
         let Some(Element::Floor(floor)) = model.elements.get(id) else { return };
         let Some(floor_type) = model.types.floor.get(&floor.type_name) else { return };
         let phase =
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
-        let layers = floor.seeded_layers(&model.phases, &phase, floor_type);
-        let top_offset = floor.snapshot_at(&model.phases, &phase).and_then(|c| c.top_offset);
+        // Configuring the floor's behaviour across its phases happens in this one
+        // sitting, from whichever view the floor stands in, in whatever order the
+        // designer visits the phases; Apply writes the phases edited. Only layers, or
+        // the structure whole, as a ceiling is configured.
+        let mut draft = FloorCompositionDraft::default();
+        let (layers, top_offset, framing) = draft.enter(floor, &model.phases, &phase, floor_type);
         let effective_top = model.floor_top_offset_at(floor, Some(&phase));
-        let open_key = UiId::unique(("floor-instance-composition-open", id));
-        let phase_key = UiId::unique(("floor-instance-composition-phase", id));
-        let layers_key = UiId::unique(("floor-instance-composition-layers", id));
-        let top_key = UiId::unique(("floor-instance-composition-top", id));
-        ctx.data_mut(|data| {
-            data.insert_temp(open_key, true);
-            data.insert_temp(phase_key, phase);
-            data.insert_temp(layers_key, layers);
-            data.insert_temp(top_key, (top_offset.is_some() || effective_top != floor.offset, effective_top));
+        self.floor_composition_dialog = Some(FloorCompositionDialog {
+            id,
+            phase,
+            layers,
+            top: (top_offset.is_some(), top_offset.unwrap_or(effective_top)),
+            framing,
+            draft,
         });
     }
 
@@ -4216,38 +4232,30 @@ impl BimApp {
     fn floor_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
         let Some(Element::Floor(floor)) = model.elements.get(id) else { return };
         let Some(floor_type) = model.types.floor.get(&floor.type_name) else { return };
-        let open_key = UiId::unique(("floor-instance-composition-open", id));
-        let phase_key = UiId::unique(("floor-instance-composition-phase", id));
-        let layers_key = UiId::unique(("floor-instance-composition-layers", id));
-        let top_key = UiId::unique(("floor-instance-composition-top", id));
-        let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
-        if !open {
-            return;
+        let Some(mut dialog) = self.floor_composition_dialog.take().filter(|d| d.id == id) else { return };
+        if !model.phases.contains(&dialog.phase) {
+            dialog.phase = model.phases.last().cloned().unwrap_or_default();
+            let (layers, top_offset, framing) = dialog.draft.enter(floor, &model.phases, &dialog.phase.clone(), floor_type);
+            dialog.layers = layers;
+            dialog.top = (top_offset.is_some(), top_offset.unwrap_or(floor.offset));
+            dialog.framing = framing;
         }
-        let mut phase = ctx
-            .data(|data| data.get_temp::<String>(phase_key))
-            .filter(|p| model.phases.contains(p))
-            .or_else(|| model.phases.last().cloned())
-            .unwrap_or_default();
-        let mut layers = ctx
-            .data(|data| data.get_temp::<Vec<Layer>>(layers_key))
-            .unwrap_or_else(|| floor.seeded_layers(&model.phases, &phase, floor_type));
-        let seed_top = |phase: &str| {
-            let top = floor.snapshot_at(&model.phases, phase).and_then(|c| c.top_offset);
-            let effective = model.floor_top_offset_at(floor, Some(phase));
-            (top.is_some() || effective != floor.offset, effective)
-        };
-        let mut top = ctx.data(|data| data.get_temp::<(bool, f64)>(top_key)).unwrap_or_else(|| seed_top(&phase));
+        let mut phase = dialog.phase.clone();
+        let mut layers = dialog.layers.clone();
+        let mut top = dialog.top;
+        let mut framing = dialog.framing.clone();
+        let mut draft = dialog.draft.clone();
         let mut apply = false;
         let mut cancel = false;
         let mut phase_changed = false;
+        let mut previous_phase = String::new();
 
         // As Type Properties, it says how strong each material is while the project goes by priorities.
         let strong = model.material_priorities;
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
         let modal = Modal::new(UiId::unique(("floor-instance-composition-window", id)), t("Instance Floor Composition"))
             .icon(Icon::Floor)
-            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(RichText::new(tf("Floor ID: {}", &[&id.to_string()])).strong());
@@ -4255,7 +4263,7 @@ impl BimApp {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label(t("Apply from phase"));
-                        let previous = phase.clone();
+                        previous_phase = phase.clone();
                         egui::ComboBox::from_id_salt(("instance-composition-phase", id))
                             .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
                             .show_ui(ui, |ui| {
@@ -4263,15 +4271,35 @@ impl BimApp {
                                     ui.selectable_value(&mut phase, candidate.clone(), candidate);
                                 }
                             });
-                        phase_changed = previous != phase;
+                        phase_changed = previous_phase != phase;
                     });
                     if phase_changed {
-                        // Switching the target phase starts from the composition effective there, not from unsaved edits
-                        // belonging to the previous phase.
-                        layers = floor.seeded_layers(&model.phases, &phase, floor_type);
-                        top = seed_top(&phase);
+                        // Whatever order the phases are visited in: the phase left
+                        // behind is held only where the designer changed it, and the
+                        // phase entered is seeded afresh from the phases edited so
+                        // far — a whole build-up marked demolished in an earlier one
+                        // leaves this list empty, for the designer to create the new
+                        // structure in, with no implicit structure seeded in its place.
+                        draft.leave(FloorComposition {
+                            phase: previous_phase.clone(),
+                            layers: layers.clone(),
+                            top_offset: top.0.then_some(top.1),
+                            framing: framing.clone(),
+                        });
+                        let (seeded, top_offset, seeded_framing) = draft.enter(floor, &model.phases, &phase.clone(), floor_type);
+                        layers = seeded;
+                        framing = seeded_framing;
+                        let effective_top = model.floor_top_offset_at(floor, Some(&phase));
+                        top = (top_offset.is_some(), top_offset.unwrap_or(effective_top));
                     }
-                    let is_custom = floor.compositions.iter().any(|c| c.phase == phase);
+                    let is_custom = floor.snapshot_at(&model.phases, &phase).is_some()
+                        || draft.edited_at_or_before(&model.phases, &phase)
+                        || draft.changed(&FloorComposition {
+                            phase: phase.clone(),
+                            layers: layers.clone(),
+                            top_offset: top.0.then_some(top.1),
+                            framing: framing.clone(),
+                        });
                     ui.label(
                         RichText::new(if is_custom {
                             t("Instance-specific composition")
@@ -4308,7 +4336,7 @@ impl BimApp {
                     let last = layers.len().saturating_sub(1);
                     ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                         egui::Grid::new(("instance-floor-layers", id))
-                            .num_columns(if strong { 6 } else { 5 })
+                            .num_columns(if strong { 7 } else { 6 })
                             .striped(true)
                             .spacing(vec2(8.0, 4.0))
                             .show(ui, |ui| {
@@ -4318,6 +4346,7 @@ impl BimApp {
                                     ui.label(RichText::new(t("Priority")).color(pal().muted));
                                 }
                                 let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("New")).color(pal().muted));
                                 ui.label(RichText::new(t("Demolish")).color(pal().muted));
                                 ui.label("");
                                 ui.end_row();
@@ -4367,6 +4396,20 @@ impl BimApp {
                                             egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
                                         )
                                         .labelled_by(thickness.id);
+                                        // New work beside work coming down: a layer laid in
+                                        // this phase is new here without the mark where none
+                                        // like it stood before; the mark is the designer's
+                                        // word where the build-up cannot tell.
+                                        let new = if layer.new {
+                                            RichText::new(t("New")).color(ui.visuals().error_fg_color).strong()
+                                        } else {
+                                            RichText::new(t("New")).color(pal().muted)
+                                        };
+                                        ui.push_id(("instance-floor-new", id, index), |ui| ui.checkbox(&mut layer.new, new))
+                                            .inner
+                                            .on_hover_text(t(
+                                                "New in this phase: shown in red here, existing work from the next phase. A layer laid where none like it stood is new without the mark",
+                                            ));
                                         // Marked demolished in this phase: the layer stays in the
                                         // build-up here, drawn red as demolished work, and the next
                                         // phase's composition no longer carries it.
@@ -4419,8 +4462,21 @@ impl BimApp {
                     }
                     ui.horizontal(|ui| {
                         if ui.button(t("Add Layer")).clicked() && composition_act_once(ui.ctx(), "floor-composition-acted", id) {
-                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
-                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                            if layers.is_empty() {
+                                // Nothing stands in this phase — the build-up was demolished in
+                                // an earlier one. The layer the designer creates here is the
+                                // new structure, theirs to give a material and a thickness,
+                                // in the geometry the floor already has.
+                                layers.push(Layer {
+                                    function: Function::Structure,
+                                    material: String::new(),
+                                    thickness: floor_type.thickness,
+                                    ..Default::default()
+                                });
+                            } else {
+                                let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                                layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                            }
                         }
                         if ui.button(t("Restore Floor Type composition")).clicked()
                             && composition_act_once(ui.ctx(), "floor-composition-acted", id)
@@ -4443,30 +4499,46 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply"))).clicked();
                     });
                 });
             });
         if modal.should_close() {
             cancel = true;
         }
-        open = open && !cancel;
-
-        if phase_changed {
-            ctx.data_mut(|data| data.insert_temp(phase_key, phase.clone()));
-        }
-        ctx.data_mut(|data| {
-            data.insert_temp(open_key, open && !cancel && !apply);
-            if open && !cancel && !apply {
-                data.insert_temp(phase_key, phase.clone());
-                data.insert_temp(layers_key, layers.clone());
-                data.insert_temp(top_key, top);
-            }
-        });
         if apply && !phase.is_empty() {
-            let top_offset = if top.0 { json!(top.1) } else { json!(null) };
-            self.run("floor_composition", json!({"id": id, "phase": phase, "layers": layers, "top_offset": top_offset}));
-            ctx.data_mut(|data| data.insert_temp(open_key, false));
+            // Every phase edited in this sitting, in phase order: the build-up
+            // demolished in Demolition and the new structure created in New
+            // Construction land together, in whatever order they were configured. A
+            // phase merely looked at is never written; nothing edited, the phase shown
+            // is applied as before.
+            draft.leave(FloorComposition {
+                phase: phase.clone(),
+                layers: layers.clone(),
+                top_offset: top.0.then_some(top.1),
+                framing: framing.clone(),
+            });
+            let mut edited = draft.edited_in_phase_order(&model.phases);
+            if edited.is_empty() {
+                edited.push(FloorComposition {
+                    phase: phase.clone(),
+                    layers: layers.clone(),
+                    top_offset: top.0.then_some(top.1),
+                    framing: framing.clone(),
+                });
+            }
+            for c in &edited {
+                let top_offset = c.top_offset.map_or(json!(null), |v| json!(v));
+                self.run("floor_composition", json!({"id": id, "phase": c.phase, "layers": c.layers, "top_offset": top_offset}));
+            }
+        }
+        if !cancel && !apply {
+            dialog.phase = phase;
+            dialog.layers = layers;
+            dialog.top = top;
+            dialog.framing = framing;
+            dialog.draft = draft;
+            self.floor_composition_dialog = Some(dialog);
         }
     }
 
@@ -5235,7 +5307,7 @@ impl BimApp {
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
         let modal = Modal::new(UiId::unique(("ceiling-instance-composition-window", id)), t("Instance Ceiling Composition"))
             .icon(Icon::Ceiling)
-            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(RichText::new(tf("Ceiling ID: {}", &[&id.to_string()])).strong());
@@ -5326,7 +5398,7 @@ impl BimApp {
                     let last = layers.len().saturating_sub(1);
                     ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                         egui::Grid::new(("instance-ceiling-layers", id))
-                            .num_columns(if strong { 6 } else { 5 })
+                            .num_columns(if strong { 7 } else { 6 })
                             .striped(true)
                             .spacing(vec2(8.0, 4.0))
                             .show(ui, |ui| {
@@ -5336,6 +5408,7 @@ impl BimApp {
                                     ui.label(RichText::new(t("Priority")).color(pal().muted));
                                 }
                                 let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("New")).color(pal().muted));
                                 ui.label(RichText::new(t("Demolish")).color(pal().muted));
                                 ui.label("");
                                 ui.end_row();
@@ -5381,10 +5454,24 @@ impl BimApp {
                                             typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
                                         }
                                         ui.add_sized(
-                                            [70.0, 20.0],
+                                            [70.0, ui.spacing().interact_size.y],
                                             egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
                                         )
                                         .labelled_by(thickness.id);
+                                        // New work beside work coming down: a layer laid in
+                                        // this phase is new here without the mark where none
+                                        // like it stood before; the mark is the designer's
+                                        // word where the build-up cannot tell.
+                                        let new = if layer.new {
+                                            RichText::new(t("New")).color(ui.visuals().error_fg_color).strong()
+                                        } else {
+                                            RichText::new(t("New")).color(pal().muted)
+                                        };
+                                        ui.push_id(("instance-ceiling-new", id, index), |ui| ui.checkbox(&mut layer.new, new))
+                                            .inner
+                                            .on_hover_text(t(
+                                                "New in this phase: shown in red here, existing work from the next phase. A layer laid where none like it stood is new without the mark",
+                                            ));
                                         // Marked demolished in this phase: the layer stays in the
                                         // build-up here, drawn red as demolished work, and the next
                                         // phase's composition no longer carries it.

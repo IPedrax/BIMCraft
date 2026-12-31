@@ -779,8 +779,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// save. A file of 79 needs no step: a face says nothing of it, and lies as it did.
 ///
 /// 81: a composition snapshot's layer may be marked new in its phase (`Layer::new`), as it may be marked
-/// demolished; a build that reads up to 80 refuses the field and the whole model with it. A file of 80 holds
-/// no such mark and needs no step: a layer new in its phase is read from the build-up before it.
+/// demolished, on a wall, a floor or a ceiling; a build that reads up to 80 refuses the field and the whole model
+/// with it. A file of 80 holds no such mark and needs no step: a layer new in its phase is read from the build-up
+/// before it.
 ///
 /// 82: a beam's finish may stand on its top (`MemberSide::Top`), a beam having four sides as a column
 /// does; a build that reads up to 81 refuses the side and the whole model with it. A file of 81 holds no
@@ -2420,11 +2421,60 @@ impl Floor {
     /// one structure layer as thick as the type, of no material, as Edit Type shows it.
     /// Editing from empty would replace that implicit structure and the floor with it.
     pub fn seeded_layers(&self, phases: &[String], phase: &str, floor_type: &FloorType) -> Vec<Layer> {
-        let layers = self.composition_at(phases, phase, floor_type).0;
-        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
-            vec![Layer { function: Function::Structure, material: String::new(), thickness: floor_type.thickness, ..Default::default() }]
-        } else {
-            layers.into_owned()
+        self.seeded_composition_with(phases, phase, floor_type, &[]).0
+    }
+
+    /// The build-up, top offset and framing an editor starts from in `phase` while the
+    /// designer is configuring several phases in one sitting: `pending` holds the phases
+    /// already edited there and not yet applied, each standing in for the snapshot of its
+    /// phase. Marking the whole build-up demolished in Demolition and moving on to New
+    /// Construction in the same sitting therefore seeds an empty list there — the
+    /// demolished structure is not in it, and no implicit structure is put in its place —
+    /// exactly as it does once the demolition has been applied: only layers, or the
+    /// structure whole, as a ceiling is configured. A floor with no snapshot in force
+    /// and none pending still seeds from its type, implicit structure and all, and a
+    /// phase whose build-up stands seeds with the layers standing there. A `new` mark
+    /// belongs to its snapshot's phase: seeded into a later phase, the layer stands as
+    /// existing work there, and writing that phase does not carry the mark forward.
+    pub fn seeded_composition_with(
+        &self,
+        phases: &[String],
+        phase: &str,
+        floor_type: &FloorType,
+        pending: &[FloorComposition],
+    ) -> (Vec<Layer>, Option<f64>, Option<String>) {
+        let at = phases.iter().position(|p| p == phase);
+        let effective = at.and_then(|at| {
+            self.compositions
+                .iter()
+                .filter(|c| !pending.iter().any(|p| p.phase == c.phase))
+                .chain(pending.iter())
+                .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+                .filter(|(i, _)| *i <= at)
+                .max_by_key(|(i, _)| *i)
+                .map(|(_, c)| c)
+        });
+        match effective {
+            Some(c) => {
+                let mut layers = layers_standing(&c.phase, phase, &c.layers).into_owned();
+                if c.phase != phase {
+                    for layer in &mut layers {
+                        layer.new = false;
+                    }
+                }
+                (layers, c.top_offset, c.framing.clone().or_else(|| self.framing.clone()))
+            }
+            None if floor_type.layers.is_empty() => (
+                vec![Layer {
+                    function: Function::Structure,
+                    material: String::new(),
+                    thickness: floor_type.thickness,
+                    ..Default::default()
+                }],
+                None,
+                self.framing.clone(),
+            ),
+            None => (floor_type.layers.clone(), None, self.framing.clone()),
         }
     }
 
@@ -2442,6 +2492,78 @@ impl Floor {
         }
         self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
         Ok(())
+    }
+}
+
+/// One sitting of configuring a floor's phases, in whatever order the designer visits
+/// them, as a ceiling's is configured: only layers, or the structure whole. Only a
+/// phase the designer actually changed from what it was seeded with is held as edited;
+/// a phase merely looked at is seeded afresh every time it is entered, from the phases
+/// edited so far and the snapshots already in the model. So a whole build-up marked
+/// demolished in Demolition leaves New Construction's list empty whether Existing was
+/// edited first, New Construction was looked at first, or the demolition was marked
+/// before anything else — and a new structure the designer created in a later phase
+/// stands as they made it, whichever phase they go on to edit. The common floor, whose
+/// slab stays, is configured the same way with its finishes alone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FloorCompositionDraft {
+    /// The phases changed in this sitting, one composition each.
+    edited: Vec<FloorComposition>,
+    /// What the phase being shown was seeded with, before any edit made there: leaving
+    /// it unchanged holds nothing, leaving it changed holds the edit.
+    shown: Option<FloorComposition>,
+}
+
+impl FloorCompositionDraft {
+    /// The build-up, top offset and framing to show in `phase`: the edit made there
+    /// earlier in this sitting where there is one, else what stands there once the
+    /// phases edited so far are taken into account — a whole build-up demolished in an
+    /// earlier phase seeds an empty list, for the designer to create the new structure
+    /// in, with no implicit structure put in its place.
+    pub fn enter(
+        &mut self,
+        floor: &Floor,
+        phases: &[String],
+        phase: &str,
+        floor_type: &FloorType,
+    ) -> (Vec<Layer>, Option<f64>, Option<String>) {
+        let others: Vec<FloorComposition> = self.edited.iter().filter(|c| c.phase != phase).cloned().collect();
+        let (layers, top_offset, framing) = floor.seeded_composition_with(phases, phase, floor_type, &others);
+        self.shown = Some(FloorComposition { phase: phase.into(), layers: layers.clone(), top_offset, framing: framing.clone() });
+        match self.edited.iter().find(|c| c.phase == phase) {
+            Some(c) => (c.layers.clone(), c.top_offset, c.framing.clone()),
+            None => (layers, top_offset, framing),
+        }
+    }
+
+    /// Leaving the phase being shown with `composition` as it now stands: changed from
+    /// its seed, it is held as edited in this sitting; unchanged, nothing is held for
+    /// it, so entering it again seeds it afresh from the phases edited by then.
+    pub fn leave(&mut self, composition: FloorComposition) {
+        self.edited.retain(|c| c.phase != composition.phase);
+        if self.shown.as_ref() != Some(&composition) {
+            self.edited.push(composition);
+        }
+        self.shown = None;
+    }
+
+    /// Whether `composition`, as the phase being shown now stands, differs from its seed.
+    pub fn changed(&self, composition: &FloorComposition) -> bool {
+        self.shown.as_ref() != Some(composition)
+    }
+
+    /// Whether a phase at or before `phase` was edited in this sitting.
+    pub fn edited_at_or_before(&self, phases: &[String], phase: &str) -> bool {
+        let at = phases.iter().position(|p| p == phase);
+        self.edited.iter().any(|c| phases.iter().position(|p| p == &c.phase) <= at)
+    }
+
+    /// The phases edited in this sitting, in phase order, for Apply to write. A phase
+    /// merely looked at is not among them and is never written.
+    pub fn edited_in_phase_order(&self, phases: &[String]) -> Vec<FloorComposition> {
+        let mut edited = self.edited.clone();
+        edited.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+        edited
     }
 }
 
@@ -2572,7 +2694,16 @@ impl Ceiling {
         });
         match effective {
             Some(c) => {
-                let layers = if c.phase != phase { c.layers.iter().filter(|l| !l.demolished).cloned().collect() } else { c.layers.clone() };
+                // A `new` mark belongs to its snapshot's phase: seeded into a later
+                // phase, the layer stands as existing work there, and writing that
+                // phase does not carry the mark forward to say it is new again.
+                let mut layers: Vec<Layer> =
+                    if c.phase != phase { c.layers.iter().filter(|l| !l.demolished).cloned().collect() } else { c.layers.clone() };
+                if c.phase != phase {
+                    for layer in &mut layers {
+                        layer.new = false;
+                    }
+                }
                 (layers, c.bottom_offset, c.grid)
             }
             None if ceiling_type.layers.is_empty() => (
@@ -15646,6 +15777,13 @@ impl Model {
             return vec![LayerStatus::Existing; layers.len()];
         };
         let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        if at == 0 {
+            // The first phase has nothing standing before it: a snapshot there is the
+            // build-up as drawn, existing work throughout unless a layer is marked
+            // demolished or new. Classifying it against the type would call a layer
+            // new for merely naming the material of an implicit structure.
+            return classify_layers(&layers, &layers);
+        }
         let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
             Some(before) => self.wall_layers_at(w, Some(before)),
             None => match self.types.wall.get(&w.type_name) {
@@ -15661,6 +15799,136 @@ impl Model {
         };
         debug_assert_eq!(snapshot.layers.len(), layers.len());
         classify_layers(&layers, &previous)
+    }
+
+    /// What each of a floor's layers in `phase` (none: last phase) is there, in the order
+    /// [`Model::floor_layers_at`] gives them: existing, new or demolished
+    /// ([`classify_layers`]), as a wall's are read
+    /// ([`wall_layer_statuses_at`](Self::wall_layer_statuses_at)). The classification is
+    /// read in the snapshot's own phase, against the build-up standing at the end of the
+    /// phase before it — the type's, where the snapshot is in the first phase, so a
+    /// snapshot of the floor as drawn is existing work throughout. Inherited into a later
+    /// phase, a layer laid in the snapshot's phase stands as existing there, mark and
+    /// all; a floor with no snapshot in force is its type's, existing in every phase.
+    pub fn floor_layer_statuses_at(&self, f: &Floor, phase: Option<&str>) -> Vec<LayerStatus> {
+        let layers = self.floor_layers_at(f, phase);
+        let Some(phase) = self.floor_phase(phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let Some(snapshot) = f.snapshot_at(&self.phases, phase).filter(|c| c.phase == phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        if at == 0 {
+            // The first phase has nothing standing before it: a snapshot there is the
+            // build-up as drawn, existing work throughout unless a layer is marked
+            // demolished or new. Classifying it against the type would call a layer
+            // new for merely naming the material of an implicit structure.
+            return classify_layers(&layers, &layers);
+        }
+        let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
+            Some(before) => self.floor_layers_at(f, Some(before)),
+            None => match self.types.floor.get(&f.type_name) {
+                Some(ty) if !ty.layers.is_empty() => Cow::Borrowed(&ty.layers),
+                Some(ty) => Cow::Owned(vec![Layer {
+                    function: Function::Structure,
+                    material: String::new(),
+                    thickness: ty.thickness,
+                    ..Default::default()
+                }]),
+                None => Cow::Borrowed(&[]),
+            },
+        };
+        debug_assert_eq!(snapshot.layers.len(), layers.len());
+        classify_layers(&layers, &previous)
+    }
+
+    /// What each of a ceiling's layers in `phase` (none: last phase) is there, in the
+    /// order [`Model::ceiling_layers_at`] gives them: existing, new or demolished
+    /// ([`classify_layers`]), as a floor's are read
+    /// ([`floor_layer_statuses_at`](Self::floor_layer_statuses_at)). A ceiling replaced
+    /// whole — structure demolished in Demolition, a new structure created in New
+    /// Construction — has its new structure new there, by derivation where none like it
+    /// stood before and by the designer's mark where one did.
+    pub fn ceiling_layer_statuses_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<LayerStatus> {
+        let layers = self.ceiling_layers_at(c, phase);
+        let Some(phase) = self.floor_phase(phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let Some(snapshot) = c.snapshot_at(&self.phases, phase).filter(|x| x.phase == phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        if at == 0 {
+            // The first phase has nothing standing before it: a snapshot there is the
+            // build-up as drawn, existing work throughout unless a layer is marked
+            // demolished or new. Classifying it against the type would call a layer
+            // new for merely naming the material of an implicit structure.
+            return classify_layers(&layers, &layers);
+        }
+        let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
+            Some(before) => self.ceiling_layers_at(c, Some(before)),
+            None => match self.types.ceiling.get(&c.type_name) {
+                Some(ty) if !ty.layers.is_empty() => Cow::Borrowed(&ty.layers),
+                Some(ty) => Cow::Owned(vec![Layer {
+                    function: Function::Structure,
+                    material: String::new(),
+                    thickness: ty.thickness,
+                    ..Default::default()
+                }]),
+                None => Cow::Borrowed(&[]),
+            },
+        };
+        debug_assert_eq!(snapshot.layers.len(), layers.len());
+        classify_layers(&layers, &previous)
+    }
+
+    /// The layers a floor has new in `phase` (none: last phase): those its snapshot
+    /// there classifies new ([`floor_layer_statuses_at`](Self::floor_layer_statuses_at)),
+    /// each with where its top lies, mm above the floor's level, as
+    /// [`floor_demolished_layers_at`](Self::floor_demolished_layers_at) gives the ones
+    /// coming down. Presentation reads this; the model itself is the snapshot as written.
+    pub fn floor_new_layers_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.floor_snapshot_at(f, phase) else { return Vec::new() };
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
+        let statuses = self.floor_layer_statuses_at(f, phase);
+        let top = snapshot.top_offset.unwrap_or(f.offset);
+        let mut above = 0.0;
+        let mut out = Vec::new();
+        for (layer, status) in snapshot.layers.iter().zip(&statuses) {
+            if *status == LayerStatus::New {
+                out.push((layer.clone(), top - above));
+            }
+            above += layer.thickness.max(0.0);
+        }
+        out
+    }
+
+    /// The layers a ceiling has new in `phase` (none: last phase): those its snapshot
+    /// there classifies new
+    /// ([`ceiling_layer_statuses_at`](Self::ceiling_layer_statuses_at)), each with where
+    /// its underside lies, mm above the ceiling's level, as
+    /// [`ceiling_demolished_layers_at`](Self::ceiling_demolished_layers_at) gives the
+    /// ones coming down.
+    pub fn ceiling_new_layers_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return Vec::new() };
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
+        let statuses = self.ceiling_layer_statuses_at(c, phase);
+        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let total: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
+        let mut above = 0.0;
+        let mut out = Vec::new();
+        for (layer, status) in snapshot.layers.iter().zip(&statuses) {
+            above += layer.thickness.max(0.0);
+            if *status == LayerStatus::New {
+                out.push((layer.clone(), bottom + total - above));
+            }
+        }
+        out
     }
 
     /// The layers a floor has marked demolished in `phase` (none: last phase): those the

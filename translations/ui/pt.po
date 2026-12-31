@@ -24043,6 +24043,11 @@ msgstr "Novo a partir desta vista…"
 msgid "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4373
+#: crates/ui-egui/src/properties.rs:5341
+msgid "New in this phase: shown in red here, existing work from the next phase. A layer laid where none like it stood is new without the mark"
+msgstr ""
+
 #: crates/ui-egui/src/scale.rs:191
 msgid "New length:"
 msgstr ""
