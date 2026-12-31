@@ -1717,6 +1717,17 @@ an array a curve is moved, turned, mirrored and scaled as a line is, and a regio
 A curve with an upright `host` is drawn in elevations and sections as a line there is, by the line tool in an elevation too; Edit
 Lines takes the plan's alone. Model lines (`model_lines`) are straight still, so Model Line offers the straight shapes only.
 
+**Join into Polyline.** A family holds up to `MAX_SYMBOLS` symbols, 256 (a title block, 20,000), and the family browser's Symbols
+heading counts them, "Symbols (212 of 256)". A `line` is through up to 64 points, so a drawing of many short lines fits once those
+that meet end to end are one symbol: `Family::join_lines` (`family/join.rs`), which the `family` command's `join_lines: true` runs before the
+family is checked (on a family's file as well), `import_cad` runs by itself on a drawing of more lines than the family holds, and in the
+window Join into Polyline does, beside Edit Lines for the lines selected and in the heading's right-click menu for all of them. It changes nothing of how the family looks: the lines are
+alike in all but their points, solid with round ends, none drawn over by what is between them in another colour, and the corner a
+polyline mitres stands no more than 0.06 mm of paper past the round ends it replaces (a right angle in pens up to 0.28 mm). A line
+pinned, in a group, or measured to by a dimension or a lock stays as it is, and so do arcs and curves. Points that are formulas
+meet where they are the same words, and the corner is held to in every type. Past the limit a family is refused, with how many
+symbols it has.
+
 ## Blends, sweeps and swept blends
 
 F6, part of FORMAT 18 (`family/forms.rs`). A form's `sketch` is always drawn in its host plane's axes: an extrusion's or a revolve's
@@ -1923,7 +1934,7 @@ and a vertical sweep draw none.
 
 `import_cad` with `family` (Import CAD in the Family Editor) explodes a DXF into a family: `as: profile` adds its lines, arcs
 (kept arcs) and circles to a profile family's outline, which builds, and `as: symbolic` adds its lines and arcs to the family's
-symbols; its polylines and splines come in as runs of lines, a symbol's of up to 64 points each. `layers` picks the layers brought in, `at` and `angle` place
+symbols; its polylines and splines come in as runs of lines, a symbol's of up to 64 points each, and more lines than a family holds have those that meet joined. `layers` picks the layers brought in, `at` and `angle` place
 the drawing's origin, `units` or `scale` read it as a plan's import does, and points and texts are left out and counted. It
 goes through `family`, so each line gets its id and GUID and the whole is checked: a drawing whose lines can't make the
 outline is refused and nothing changes. Tests: `profile_cad_tests.rs` (a board drawn in inches, and, ignored, a user's
@@ -3065,7 +3076,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/suggest.rs`: what a formula being typed may go on with, parameters then functions.
 - `family/views.rs`: a family's plans and elevations.
 - `family/views/displayed.rs`: displayed geometry for picking in the family editor's floor plan and elevations.
-- `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines.
+- `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines. `family/join.rs`: lines that meet joined.
 - `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
 - `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
@@ -3133,7 +3144,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/drag_move.rs`: the selection moved by a drag, or copied with Ctrl.
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.
-- `editor/linework.rs`: Edit Lines (symbolic lines sketched again), and an ellipse's or a spline's grips and rows.
+- `editor/linework.rs`: Edit Lines (symbolic lines sketched again), Join into Polyline, and an ellipse's or a spline's grips and rows.
 - `editor/clipboard.rs`: the family's Clipboard panel, Ctrl+C, Ctrl+X and Ctrl+V, Paste Aligned.
 - `editor/code_window.rs`: Model by Code's window, its numbered and coloured lines, Save and Close ([model by code](model-by-code.md#the-code-window); tests `tests/family_code.rs`).
 

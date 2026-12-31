@@ -402,3 +402,21 @@ fn a_drawings_arcs_and_long_polylines_come_in_as_symbols_the_family_takes() {
     assert_eq!(f.symbols.iter().map(|y| y.line.len()).collect::<Vec<_>>(), [64, 64, 24]);
     assert!(f.symbols.windows(2).all(|w| w[0].line.last() == w[1].line.first()), "each starts where the last ended");
 }
+
+/// A drawing of more short lines than a family holds has those that meet joined; one of fewer comes in line by line.
+#[test]
+fn a_drawing_of_many_short_lines_comes_in_joined_where_they_meet() {
+    let mut s = Session::new();
+    for (name, lines, symbols) in [("Few", 200, 200), ("Many", 300, 5)] {
+        let mut t = String::from("0\nSECTION\n2\nENTITIES\n");
+        let y = |k: usize| 40.0 * (k as f64 / 50.0).sin();
+        (0..lines).for_each(|k| t.push_str(&format!("0\nLINE\n8\n0\n10\n{k}\n20\n{}\n11\n{}\n21\n{}\n", y(k), k + 1, y(k + 1))));
+        t.push_str("0\nENDSEC\n0\nEOF\n");
+        let path = std::path::PathBuf::from(drawing(name)).with_file_name(format!("{name}.dxf"));
+        std::fs::write(&path, t).unwrap();
+        run(&mut s, "family", json!({"name": name, "category": "annotation", "types": {"A": {}}}));
+        let r = run(&mut s, "import_cad", json!({"family": name, "path": path.to_string_lossy(), "as": "symbolic", "scale": 1}));
+        assert_eq!((r["lines"].as_u64(), r["joined"].as_u64()), (Some(lines as u64), Some((lines - symbols) as u64)), "{r}");
+        assert_eq!(s.model.families[name].symbols.len(), symbols);
+    }
+}

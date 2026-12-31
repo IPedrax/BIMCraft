@@ -31,6 +31,11 @@ impl Family {
         self.category == super::Category::TitleBlock
     }
 
+    /// How many symbols it may hold.
+    pub fn most_symbols(&self) -> usize {
+        if self.is_title_block() { MAX_SYMBOLS } else { super::MAX_SYMBOLS }
+    }
+
     /// The paper its type `type_name` is, width and height in mm; none for a type it hasn't, one whose paper isn't one, or a
     /// family that isn't a title block's.
     pub fn paper(&self, type_name: &str) -> Option<P2> {

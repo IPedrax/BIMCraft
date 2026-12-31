@@ -37,6 +37,7 @@ pub mod groups;
 pub mod handles;
 mod host_faces;
 mod imperial;
+pub mod join;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
@@ -3556,12 +3557,18 @@ impl Family {
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
             // A title block draws a whole sheet's stamp: as many as a CAD drawing read into one may hold.
-            ("symbols", self.symbols.len(), if self.is_title_block() { title_block::MAX_SYMBOLS } else { MAX_SYMBOLS }),
+            ("symbols", self.symbols.len(), self.most_symbols()),
             ("connectors", self.connectors.len(), MAX_CONNECTORS),
             ("types", self.types.len(), MAX_TYPES),
         ] {
             if n > most {
-                return Err(format!("it has more than {most} {what}"));
+                // Lines that meet end to end may be one symbol (`family/join.rs`).
+                let fix = if what == "symbols" {
+                    ": join the lines that meet (`join_lines`, or Join into Polyline in its editor), or draw fewer"
+                } else {
+                    ""
+                };
+                return Err(format!("it has {n} {what}, more than the {most} a family holds{fix}"));
             }
         }
         if self.types.is_empty() {
