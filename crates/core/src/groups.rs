@@ -106,6 +106,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::Railing(_)
         | E::Roof(_) => Ok(Kind::Model),
         E::FramingMember(_) => Ok(Kind::Model),
+        E::Truss(_) => Err("a truss follows the roof over it, placed on its own, not in a group".into()),
         E::Component(c) if c.adaptive.is_some() => {
             Err("an adaptive component is placed by its points, which a group doesn't move yet; group what it stands among without it"
                 .into())
@@ -113,6 +114,9 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::Component(c) if c.host.is_some() => {
             Err("a component on a work plane or a face is placed by what it is on, which a group doesn't carry yet; place one on a level"
                 .into())
+        }
+        E::Component(c) if c.hangs.is_some() => {
+            Err("a hanger is placed by what it holds, which a group doesn't carry yet; group what it holds without it".into())
         }
         E::Component(_) => Ok(Kind::Model),
         E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) | E::Annotation(_) => Ok(Kind::Detail),
@@ -152,6 +156,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::GraphicLegend(_) => Err("a graphic legend is placed on its own in a drafting view, not in a group".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
         E::Nested(_) => Err("a shared nested instance is part of its host: group the host".into()),
+        E::Part(_) => Err("a part goes with the element it is a part of, and neither goes in a group".into()),
     }
 }
 
@@ -161,6 +166,11 @@ pub fn kind_of_all(m: &Model, ids: &[Id]) -> Result<Kind, String> {
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         let k = kind_of(m, e).map_err(|why| format!("{} {id} can't be grouped: {why}", e.category()))?;
+        if let Element::Beam(_) = e
+            && let Some(system) = crate::framing::beams::system_of(m, id)
+        {
+            return Err(format!("beam {id} can't be grouped: framing system {system} lays it, which no group holds"));
+        }
         match kind {
             Some((was, other)) if was != k => {
                 return Err(format!(

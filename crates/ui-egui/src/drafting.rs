@@ -120,7 +120,7 @@ impl BimApp {
         }
         let textures = self.drafted.textures.of(ui.ctx(), &drawing, &mut self.pictures);
         let drawing = Shown::new(drawing, view, rect.min);
-        let place = drawing.place;
+        let place = canvas::Place { hide: self.writing(), ..drawing.place };
         let lit: Vec<Id> = self.lit_selection();
         let pick = |q: (f32, f32)| drawing.pick(q, PICK);
         let hovered = local.and_then(pick);
@@ -170,12 +170,23 @@ impl BimApp {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
         }
+        // Edit a note and its leader type in place, with the keyboard and pointer going to the text editor.
+        if self.writing_in(id) {
+            self.note_canvas(ui, &response, &p, place, &drawing);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
+        if response.double_clicked()
+            && self.tool == Tool::Modify
+            && let Some(note) = hovered.filter(|n| crate::notes::is_note(&model, *n))
+        {
+            self.edit_note(note);
+            return;
+        }
         // What a click would make, as the plan previews it: the next segment, the note, the dimension.
         if let Some(q) = local {
             self.preview_in(&p, &model, &drawing, &view, id, id, q, hovered, ui.input(|i| i.modifiers.shift));
         }
-        // A note being written, over the drawing.
-        self.note_canvas(ui, &response, &p, place, &drawing);
         self.note_grip_press(ui, &response);
         self.note_grips(ui, &response, &p, place, &drawing, id);
         // A drag from an element moves the selection; from empty paper it boxes what it covers, as a plan's does.

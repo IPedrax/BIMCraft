@@ -50,6 +50,7 @@ impl MemberFinish {
             variable: false,
             framed: false,
             demolished: false,
+            new: false,
         }
     }
 }
@@ -492,6 +493,7 @@ fn placed(
         face_paint: Vec::new(),
         fitting: None,
         in_box: None,
+        hangs: None,
     }
 }
 

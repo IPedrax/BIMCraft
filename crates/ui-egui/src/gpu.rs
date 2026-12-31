@@ -51,6 +51,8 @@ type Cut = Option<([f64; 3], [f64; 3])>;
 /// An owner's edge, tint and pattern frame, a skin's parts and a segment's ends and colour: 3, 3 and 3 vec4s.
 const OWNER: u64 = 48;
 const SKIN: u64 = 48;
+/// How a curved surface's picture is laid (`bimcraft_core::view3d::gpu::Lay`): six vec4s.
+const LAY: u64 = 96;
 const SEGMENT: u64 = 48;
 /// A copy of a shape (see `Instance`): where it is as three floats, its turn as two, its owner, where its planes are, and its
 /// owner seen through.
@@ -276,6 +278,8 @@ struct Uploaded {
     planes: wgpu::Buffer,
     owners: wgpu::Buffer,
     skins: wgpu::Buffer,
+    /// How the curved textured surfaces are laid, the mesh's then its patch's: none until written, which is once for each.
+    lays: Option<wgpu::Buffer>,
     texels: wgpu::Buffer,
     /// The tints the owners were written with (none yet), and the textures' lookups.
     tints: Option<Vec<(Id, Rgb)>>,
@@ -1351,7 +1355,8 @@ impl Gpu {
     pub(crate) fn from_device(device: wgpu::Device, queue: wgpu::Queue, loss: DeviceLoss) -> Result<Gpu, String> {
         loss.alive()?;
         let limits = device.limits();
-        if limits.max_storage_buffers_per_shader_stage < 3 || limits.max_color_attachment_bytes_per_sample < 20 {
+        // A surface's pixels read five: its owner, its texture and texels, how it is laid, and the shadow map.
+        if limits.max_storage_buffers_per_shader_stage < 5 || limits.max_color_attachment_bytes_per_sample < 20 {
             return Err("it can't read buffers in its shaders".into());
         }
         let guard = scopes(&device);
@@ -1377,6 +1382,7 @@ impl Gpu {
                 buffer(storage, 3, fragment),
                 buffer(storage, 4, fragment),
                 buffer(storage, 5, vertex),
+                buffer(storage, 6, fragment),
             ],
         });
         let texture = |binding: u32, sample_type| wgpu::BindGroupLayoutEntry {
@@ -1821,6 +1827,7 @@ impl Gpu {
         // The owners are written again, the patch's after the mesh's, and the picture made again.
         if let Some(up) = &mut self.mesh {
             up.tints = None;
+            up.lays = None;
             up.progress = None;
         }
     }
@@ -2370,6 +2377,20 @@ impl Gpu {
             write(&up.owners, &owners);
             up.tints = Some(tints.to_vec());
         }
+        // How its curved surfaces are laid, and its patch's: once for the mesh and once for each patch, never as the camera turns.
+        let lays = up.lays.take().unwrap_or_else(|| {
+            up.bind = None;
+            let mut words = Words::new();
+            match patch {
+                Some(p) => p.patched.lays().for_each(|l| put_words(&mut words, &l.words())),
+                None => mesh.lays.iter().for_each(|l| put_words(&mut words, &l.words())),
+            }
+            // An array in a shader is at least one element long.
+            let buffer = Gpu::storage(device, (words.len() as u64).max(LAY));
+            write(&buffer, &words);
+            buffer
+        });
+        up.lays = Some(lays.clone());
         // Each skin as the zoom looks it up: written again only when a level changes.
         let lookups = mesh.lookups(cam);
         if lookups != up.lookups {
@@ -2640,6 +2661,7 @@ impl Gpu {
                         entry(3, &up.skins),
                         entry(4, &up.texels),
                         entry(5, &up.planes),
+                        entry(6, &lays),
                     ],
                 })
             })
@@ -3082,6 +3104,7 @@ impl Gpu {
         let binding = device.limits().max_storage_buffer_binding_size;
         if mesh.texels.len() as u64 * 4 > binding
             || mesh.owners.len() as u64 * OWNER > binding
+            || mesh.lays.len() as u64 * LAY > binding
             || mesh.instance_planes.len() as u64 * 4 > binding
         {
             return Err("the model is bigger than the card holds".into());
@@ -3200,6 +3223,7 @@ impl Gpu {
             progress: None,
             planes,
             tints: None,
+            lays: None,
             lookups: Vec::new(),
             bind: None,
             // An array in a shader is at least one element long.
@@ -4275,6 +4299,97 @@ mod tests {
         let level = s.model.levels().first().unwrap().0;
         let wall = s.model.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
         draws_as_the_processor(&mut gpu, &s, &[(level, Rgb(0, 120, 215)), (*wall, Rgb(255, 160, 0))]);
+    }
+
+    /// Curved surfaces with a picture on them: a curved wall and one that leans, round columns turned every way (drawn from one
+    /// shape), a dome and a vault. The card rolls the picture round each where the processor does, close up as well, where a
+    /// brick is many pixels; and so it does over an edit's patch, whose surfaces' lays are numbered on from the mesh's.
+    #[test]
+    fn the_card_rolls_a_picture_round_a_curved_surface_as_the_processor_does() {
+        use bimcraft_core::view3d::Patched as Edited;
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = Session::new();
+        s.script(
+            r##"type {"category": "wall", "name": "Brick wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}]}
+               wall {"points": [[0, 0], [4000, 0]], "type": "Brick wall", "height": 3000}
+               wall {"points": [[4000, 0], [7000, 3000]], "arc": 90, "type": "Brick wall", "height": 3000}
+               wall {"points": [[9000, 0], [14000, 0]], "arc": 120, "slant": 15, "type": "Brick wall", "height": 3000}
+               family {"name": "Column", "category": "generic", "types": {"A": {}}, "forms": [{"circle": {"centre": [0, 0], "radius": 600}, "from": 0, "to": 3000, "material": "Brick"}]}
+               family {"name": "Dome", "category": "generic", "types": {"A": {}}, "forms": [{"plane": "xz", "sketch": [{"start": [0, 0], "end": [1500, 0]}, {"start": [1500, 0], "end": [0, 1500], "turn": 90}, {"start": [0, 1500], "end": [0, 0]}, {"start": [0, -100], "end": [0, 1600], "axis": true}], "from": 0, "to": 360, "material": "Brick"}]}
+               component {"family": "Column", "at": [1500, -3500]}
+               component {"family": "Column", "at": [4500, -3500], "angle": 40}
+               component {"family": "Column", "at": [7500, -3500], "angle": 200}
+               component {"family": "Dome", "at": [11000, -4000], "angle": 75}"##,
+        )
+        .unwrap();
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let look = Look::of_3d(&s.model);
+        let scene = Scene::new(&s.model);
+        let whole = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        for target in [[5500.0, 500.0, 1500.0], [4500.0, -4100.0, 1500.0], [11_000.0, -5000.0, 900.0], [11_500.0, -1000.0, 1500.0]] {
+            draws_through(&mut gpu, &s, &[], Camera { target, scale: 0.2, ..whole });
+        }
+        // An edit's patch over the mesh, against the scene made whole.
+        let before = s.model.clone();
+        for k in 0..12 {
+            s.execute("wall", &serde_json::json!({"points": [[0, 20_000 + k * 3000], [4000, 20_000 + k * 3000]]})).unwrap();
+        }
+        let base_model = s.model.clone();
+        assert_ne!(before.elements.len(), base_model.elements.len());
+        let scene = Scene::new(&s.model);
+        let base = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let curved =
+            s.model.elements.iter().find(|(_, e)| matches!(e, bimcraft_core::model::Element::Wall(w) if w.slant != 0.0)).unwrap().0;
+        let curved = *curved;
+        s.execute("modify", &serde_json::json!({"id": curved, "arc": 90})).unwrap();
+        let Edited::Some(patch) = scene.patch(&base_model, &s.model, &|| false) else { panic!("an edit of one wall is a patch") };
+        let mesh = Arc::new(Mesh::patch(&base, &patch, &look, &|| false).unwrap().unwrap());
+        assert!(!mesh.lays.is_empty() && !base.lays.is_empty());
+        gpu.set_patch(Some(&Arc::new(Patched::new(Arc::clone(&base), mesh, patch.gone.clone()))));
+        let cam = Camera { target: [11_500.0, -1000.0, 1500.0], scale: 0.1, ..whole };
+        gpu.draw(&base, &cam, &[], PAPER).unwrap();
+        let (card, cpu) = (read(&gpu), Scene::new(&s.model).render_in(&cam, &[], &look));
+        let far = |a: &[u8], b: &[u8]| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 6);
+        let wrong = card.as_chunks::<4>().0.iter().zip(cpu.rgba.as_chunks::<4>().0).filter(|(a, b)| far(*a, *b)).count();
+        assert!(wrong * 200 < card.len() / 4, "{wrong} pixels of the patched picture differ");
+    }
+
+    /// Faces told where their picture starts, how far it is turned and how big it is (Align Material), flat and round, of an
+    /// element of its own triangles and of one of many copies: the card draws them as the processor does, each at the level of the
+    /// picture's pixels its size asks for, close up and from afar.
+    #[test]
+    fn the_card_draws_an_aligned_face_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = Session::new();
+        s.script(
+            r##"type {"category": "wall", "name": "Brick wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}]}
+               type {"category": "floor", "name": "Brick floor", "layers": [{"material": "Brick", "thickness": 200}]}
+               @a = wall {"points": [[0, 0], [4000, 0]], "type": "Brick wall", "height": 3000}
+               @b = wall {"points": [[4000, 0], [7000, 3000]], "arc": 90, "type": "Brick wall", "height": 3000}
+               @f = floor {"boundary": [[0, -6000], [7000, -6000], [7000, -1500], [0, -1500]], "type": "Brick floor"}
+               family {"name": "Crate", "category": "generic", "types": {"A": {}}, "forms": [{"profile": [[-500, -400], [500, -400], [500, 400], [-500, 400]], "from": 0, "to": 1000, "material": "Brick"}]}
+               @c = component {"family": "Crate", "at": [9000, -2000], "angle": 20}
+               component {"family": "Crate", "at": [11000, -2000], "angle": 20}
+               component {"family": "Crate", "at": [13000, -2000]}
+               align_material {"id": "@a.ids.0", "at": [2000, -50, 1500], "normal": [0, -1, 0], "origin": [4000, -50, 0], "angle": 30, "scale": 4}
+               align_material {"id": "@b.ids.0", "at": [4000, -50, 1500], "normal": [0, -1, 0], "origin": [4000, -50, 0], "scale": 0.3}
+               align_material {"id": "@f.id", "at": [3000, -3000, 0], "normal": [0, 0, 1], "origin": [1234, -3000, 0], "angle": 45, "scale": 2.5}
+               align_material {"id": "@c.id", "at": [9137, -2376, 500], "normal": [0.34, -0.94, 0], "angle": 90, "scale": 0.5}"##,
+        )
+        .unwrap();
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let whole = Scene::new(&s.model).fit_in(AZIMUTH, ELEVATION, 640, 480, &Look::of_3d(&s.model));
+        for target in [[3500.0, -50.0, 1500.0], [3000.0, -3000.0, 0.0], [9137.0, -2376.0, 500.0]] {
+            for scale in [0.2, 0.02] {
+                draws_through(&mut gpu, &s, &[], Camera { target, scale, ..whole });
+            }
+        }
     }
 
     /// The work plane through the box's walls (half way up them, and on Level 1, where a floor's top is) and a patch of it:

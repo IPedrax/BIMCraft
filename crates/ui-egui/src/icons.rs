@@ -138,11 +138,13 @@ icon_names! {
     Unframe,
     FramingSystem,
     PlaceMember,
+    Truss,
     Footing,
     WallFooting,
     Pipe,
     PipeSettings,
     Duct,
+    Hanger,
     Fixture,
     Fitting,
     Accessory,
@@ -1754,6 +1756,11 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(17.0, 3.0), (17.0, 10.0)]);
             g.line(&[(13.5, 6.5), (20.5, 6.5)]);
         }
+        Icon::Truss => {
+            // A gable truss: its chords, and webs making a W between them.
+            g.closed(&[(2.0, 18.0), (12.0, 6.0), (22.0, 18.0)]);
+            g.line(&[(7.0, 12.0), (9.0, 18.0), (12.0, 6.0), (15.0, 18.0), (17.0, 12.0)]);
+        }
         Icon::Frame | Icon::Unframe => {
             // A framed wall: a double top plate and a bottom plate with studs standing between them; Remove Framing keeps the
             // first stud and a minus where the others stood.
@@ -1815,6 +1822,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 let (sin, cos) = (TAU * i as f32 / 8.0).sin_cos();
                 g.line(&[(16.0 + 3.6 * cos, 16.0 + 3.6 * sin), (16.0 + 5.4 * cos, 16.0 + 5.4 * sin)]);
             }
+        }
+        Icon::Hanger => {
+            // A trapeze: the slab, two rods, and the duct on the bar.
+            g.line(&[(3.0, 3.0), (21.0, 3.0)]);
+            g.line(&[(5.0, 3.0), (5.0, 20.0)]);
+            g.line(&[(19.0, 3.0), (19.0, 20.0)]);
+            g.line(&[(3.0, 20.0), (21.0, 20.0)]);
+            g.closed(&[(8.0, 11.0), (16.0, 11.0), (16.0, 20.0), (8.0, 20.0)]);
         }
         Icon::Duct => {
             // A length of rectangular duct seen from its open end: the mouth with the thickness of its sheet, hollow, and the

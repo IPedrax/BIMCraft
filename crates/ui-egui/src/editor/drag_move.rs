@@ -627,6 +627,12 @@ impl FamilyEditor {
                 Picked::Symbol(i) => {
                     let Some(s) = self.symbols.get(i) else { continue };
                     let mut y = s.symbol()?;
+                    // A web's ends are shares of the truss: moved as numbers, it settles where it is let go.
+                    if self.is_web(i)
+                        && let Some(loose) = bimcraft_core::family::truss::sketch::loosened(&y, &values)
+                    {
+                        y = loose;
+                    }
                     // Its numbers are its plane's x and y, less what the plane it is on moved by itself.
                     let fr = f.frame(&y.host)?;
                     let host = moving.host_shift(&f, &y.host, d);

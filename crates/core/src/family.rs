@@ -59,6 +59,7 @@ pub mod sketch;
 pub mod styles;
 pub mod suggest;
 pub mod title_block;
+pub mod truss;
 mod validate;
 pub mod views;
 pub mod visibility;
@@ -223,6 +224,8 @@ pub enum Category {
     /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
     #[serde(rename = "irrigationvalve")]
     IrrigationValve,
+    /// What a duct, a pipe, a tray or a unit hangs by from the structure over it ([`crate::hangers`]).
+    Hanger,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -238,6 +241,9 @@ pub enum Category {
     /// A baluster or a newel (`railings/uprights.rs`): what a railing type's posts and balusters are shaped by, standing on
     /// its origin with its x along the railing, its `Height` parameter set by the railing. Never placed by itself.
     Baluster,
+    /// A truss's webs, drawn flat (`truss.rs`): a truss type names it, and the roof over a truss gives the rest. Never placed by
+    /// itself.
+    Truss,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -253,7 +259,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them; not a column's, whose products an import reads as columns.
-    pub const PLACED: [Category; 25] = [
+    pub const PLACED: [Category; 26] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -279,6 +285,7 @@ impl Category {
         Category::Site,
         Category::IrrigationSprinkler,
         Category::IrrigationValve,
+        Category::Hanger,
     ];
 
     /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
@@ -377,9 +384,11 @@ impl Category {
             // filter on; a valve is a valve, told from a pipe accessory by its object type.
             Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
             Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
+            // IFC4 has no hanger among a discrete accessory's types: user-defined, of an object type a reader can filter on.
+            Category::Hanger => ("IFCDISCRETEACCESSORY", ".USERDEFINED.", Some("Hanger")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
-            Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
+            Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster | Category::Truss => ("", "", None),
         }
     }
 
@@ -430,13 +439,16 @@ impl Category {
                 ("quick_coupler", ".DRAWOFFCOCK."),
                 ("backflow", ".DOUBLECHECK."),
             ],
+            // How it holds what hangs, which IFC4 has no type for.
+            Category::Hanger => &[("trapeze", ".USERDEFINED."), ("clevis", ".USERDEFINED."), ("rod", ".USERDEFINED.")],
             _ => &[],
         }
     }
 
     /// The kind of it an IFC product of predefined type `predefined` (as the file spells it, without the dots) is, if one is.
     pub fn kind_of(self, predefined: Option<&str>) -> Option<&'static str> {
-        let p = predefined?;
+        // Every kind of hanger is written the same, so a file says none: one wrongly told a trapeze would be hung under a duct.
+        let p = predefined.filter(|_| self != Category::Hanger)?;
         self.kinds().iter().find(|(_, t)| t.trim_matches('.') == p).map(|(k, _)| *k)
     }
 
@@ -577,6 +589,10 @@ pub enum Kind {
     /// A type of a family of the category its parameter's `of` names, which the family nests (T24): `{"family", "type"}`, or
     /// none. A nested instance labelled with it shows that family's type.
     FamilyType,
+    /// Watts, as a cooling capacity; schedules and labels show kW, or Btu/h in feet and inches.
+    Power,
+    /// Cubic metres per hour; schedules and labels show m³/h, or cfm in feet and inches.
+    Airflow,
 }
 
 impl Kind {
@@ -602,6 +618,8 @@ impl Kind {
             Kind::Volume => "a volume",
             Kind::Url => "a URL",
             Kind::FamilyType => "a family type",
+            Kind::Power => "a power",
+            Kind::Airflow => "an airflow",
         }
     }
 }
@@ -790,11 +808,12 @@ pub struct Parameter {
 
 impl Parameter {
     /// The heading it is listed under: its own, else its kind's (lengths, areas, volumes and angles under Dimensions,
-    /// materials under Materials and Finishes, the rest under Other).
+    /// materials under Materials and Finishes, powers and airflows under Mechanical, the rest under Other).
     pub fn group(&self) -> Under {
         self.group.clone().unwrap_or(Under::Group(match self.kind {
             Kind::Length | Kind::Area | Kind::Volume | Kind::Angle => Group::Dimensions,
             Kind::Material => Group::MaterialsAndFinishes,
+            Kind::Power | Kind::Airflow => Group::Mechanical,
             _ => Group::Other,
         }))
     }
@@ -2003,6 +2022,10 @@ pub struct Family {
     /// parameters, closing into loops around its origin. Only a family of [`Category::Profile`] has them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile: Vec<sketch::FormLine>,
+    /// A truss family's webs ([`truss`]): where along a truss each one's foot and head are, numbers or formulas over its
+    /// parameters. Only a family of [`Category::Truss`] has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub webs: Vec<truss::Web>,
     /// Its dimensions (F7): between its planes and its extrusions' ends, labelled, locked and EQ, and the locks Align leaves;
     /// what they hold is solved when a type is built (`constraints.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2129,6 +2152,7 @@ impl Default for Family {
             model_lines: Vec::new(),
             forms: Vec::new(),
             profile: Vec::new(),
+            webs: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
             subcategories: Vec::new(),
@@ -2943,7 +2967,7 @@ pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(|x| Val::Number(truth(x != 0.0))).ok_or_else(|| bad("yes or no")),
         },
-        Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume => match v {
+        Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow => match v {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(Val::Number).ok_or_else(|| bad("a number")),
         },
@@ -3251,6 +3275,7 @@ impl Family {
             }
         }
         self.profile.iter_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
+        self.webs.iter_mut().flat_map(|w| [&mut w.bottom, &mut w.top]).for_each(&mut expr);
         // A form's code reads it by name (`p.Old`, `p["Old"]`): the names it has now, to read the code's by.
         let names: Vec<String> = self.parameters.iter().map(|p| p.name.clone()).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -3613,6 +3638,7 @@ impl Family {
             m.check()?;
         }
         self.check_profiles()?;
+        self.check_webs()?;
         self.check_planes()?;
         self.check_dimensions()?;
         self.check_pivots()?;
@@ -5167,6 +5193,12 @@ pub(super) fn said_text_or_placeholder(value: &str, values: &BTreeMap<String, Va
     said_text_in(value, values, parameters, false, true)
 }
 
+/// What a label's `{name}` reads before the parameter itself, where its values hold it: words for it, a power with its unit, while
+/// formulas go on reading the number. No parameter's name holds a brace.
+pub(crate) fn said_as(name: &str) -> String {
+    format!("{{{name}}}")
+}
+
 fn said_text_in(
     value: &str,
     values: &BTreeMap<String, Val>,
@@ -5181,12 +5213,13 @@ fn said_text_in(
         out.push_str(&rest[..open]);
         let close = rest[open..].find('}').unwrap_or(0) + open;
         rest = &rest[close + 1..];
-        match values.get(name) {
+        match values.get(&said_as(name)).or_else(|| values.get(name)) {
             Some(Val::Number(x)) => {
-                // An area or a volume in m² or m³, as schedules show them.
+                // An area or a volume in m² or m³ and a power in kW, whatever the project's units: a family has none of its own.
                 let x = match parameters.iter().find(|p| p.name == name).map(|p| p.kind) {
                     Some(Kind::Area) => x / 1e6,
                     Some(Kind::Volume) => x / 1e9,
+                    Some(Kind::Power) => x / 1e3,
                     _ => *x,
                 };
                 let plain = format!("{x:.3}");
@@ -5717,6 +5750,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     families.extend(crate::routing::starters::library(language));
     families.extend(crate::plants::generic::library(language));
     families.push(crate::fascia::starters::family(language));
+    families.extend(crate::truss::starters::library(language));
     families.extend(crate::gutter::starters::library(language));
     families.extend(crate::irrigation::starters::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()

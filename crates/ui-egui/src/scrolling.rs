@@ -49,6 +49,10 @@ struct Hand {
     fingers: bool,
     /// Fingers are on the trackpad, scrolling (macOS).
     touching: bool,
+    /// The current or last Mac trackpad gesture turned a view, so its remainder must not pan.
+    orbited: bool,
+    /// The Mac's last finger scroll was a turn. Unknown sources use the keyboard as before.
+    native_turn: Option<bool>,
     /// The pointer was over a flat view last frame.
     over: bool,
     /// The pointer was over a 3D view last frame.
@@ -91,22 +95,53 @@ fn by_fingers(source: MouseWheelSource, unit: MouseWheelUnit, touching: bool) ->
 
 /// A frame's `events` from the window, before egui has them: notes what scrolled, and makes
 /// Alt and the primary button over a flat view the middle button until it comes up, so every tool there takes it as that one.
-/// Shift is still held for a 3D view, which asks the keyboard and not the scroll.
+/// A Mac's 3D turn is decided from the finger event, before Shift is stripped from the scroll egui receives.
 pub(crate) fn take(ctx: &Context, events: &mut [Event]) {
+    let zoom_modifier = ctx.options(|options| options.input_options.zoom_modifier);
     hand(ctx, |h| {
         for event in events {
             match event {
-                Event::MouseWheel { source, unit, phase, modifiers, .. } => {
+                Event::MouseWheel { source, unit, phase, modifiers, delta } => {
                     h.touching |= *phase == TouchPhase::Start;
                     h.fingers = by_fingers(*source, *unit, h.touching);
                     h.touching &= !matches!(phase, TouchPhase::End | TouchPhase::Cancel);
+                    let native_turn = match source {
+                        MouseWheelSource::Trackpad => {
+                            if *phase == TouchPhase::Start {
+                                h.orbited = false;
+                            }
+                            let zooms = modifiers.matches_any(zoom_modifier);
+                            let turns = h.over_3d && h.pans() && modifiers.shift && !zooms;
+                            h.orbited |= turns && *phase == TouchPhase::Move && *delta != Vec2::ZERO;
+                            if h.pans() && h.orbited && !turns && !zooms {
+                                *delta = Vec2::ZERO;
+                            }
+                            Some(turns)
+                        }
+                        MouseWheelSource::Momentum => {
+                            if h.pans() && h.orbited {
+                                *delta = Vec2::ZERO;
+                            }
+                            // Momentum from an ordinary pan stays a pan, whatever the keyboard says now.
+                            Some(false)
+                        }
+                        _ => None,
+                    };
+                    // A suppressed event must not turn scroll already accumulated in this frame into a pan.
+                    if *phase == TouchPhase::Move && *delta != Vec2::ZERO {
+                        h.native_turn = native_turn;
+                    }
                     // egui makes Shift and a scroll sideways, both ways in one: fingers that orbit need the two.
                     if h.over_3d && h.pans() {
                         modifiers.shift = false;
                     }
                 }
                 // The end of a gesture under way goes to another window.
-                Event::WindowFocused(false) => h.touching = false,
+                Event::WindowFocused(false) => {
+                    h.touching = false;
+                    h.orbited = false;
+                    h.native_turn = None;
+                }
                 Event::PointerButton { button, pressed, modifiers, .. } if *button == PointerButton::Primary => {
                     if *pressed {
                         h.stands = h.over && modifiers.alt;
@@ -132,6 +167,11 @@ pub(crate) fn over(ctx: &Context) {
 /// The pointer is over a 3D view this frame.
 pub(crate) fn over_3d(ctx: &Context) {
     hand(ctx, |h| h.over_3d = true);
+}
+
+/// Whether the current scroll is a native 3D turn, where the window names its source.
+pub(crate) fn native_turn(ctx: &Context) -> Option<bool> {
+    hand(ctx, |h| h.native_turn)
 }
 
 /// This frame's scroll over a view: how far it pans, in points, and how much of it (points too) zooms.

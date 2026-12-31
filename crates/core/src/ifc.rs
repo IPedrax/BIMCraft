@@ -15,6 +15,7 @@ use std::borrow::Cow;
 pub mod classes;
 mod coverings;
 mod family_metadata;
+mod hvac;
 pub(crate) mod members;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
@@ -108,6 +109,9 @@ const AREA_DEFINES: u64 = 121;
 const PLANTS_MATERIALS: u64 = 122;
 const PLANTS_PROPERTIES: u64 = 123;
 const PLANTS_DEFINES: u64 = 124;
+/// What a placed family says of its capacity, its airflow and how it hangs (`ifc/hvac.rs`).
+const HVAC_PSET: u64 = 135;
+const HVAC_DEFINES: u64 = 136;
 const DISTRIBUTION_SERVES: u64 = 81;
 const CIRCUIT_MEMBERS: u64 = 82;
 const CLASSIFIED: u64 = 83;
@@ -131,6 +135,9 @@ const CODES_CLASSIFIED: u64 = 101;
 /// A framed wall's, floor's or roof's members, and their material.
 const FRAMING_MEMBER: u64 = 102;
 const FRAMING_MATERIALS: u64 = 103;
+/// A truss's pieces, and what they are made of.
+const TRUSS_PIECE: u64 = 140;
+const TRUSS_MATERIALS: u64 = 141;
 /// A railing's parts, each a product of its own; the railing made of them; and each one's material.
 const RAILING_PART: u64 = 104;
 const RAILING_PARTS: u64 = 105;
@@ -1709,6 +1716,69 @@ impl Step {
         self.shell(&b, &t)
     }
 
+    /// Truss `id`'s pieces, one of each for each of its plies, in the truss's placement `at` (its start, along its line, at
+    /// `base`): each an `IfcMember`, a chord a CHORD, an end post a POST and a web a MEMBER, its outline as it is cut swept
+    /// across it. Each has its role for its name, its size for its object type and its key for its tag, and its GlobalId from
+    /// the truss's GUID, its ply and its key, so it stays while the piece does.
+    fn truss_pieces(
+        &mut self,
+        m: &Model,
+        id: Id,
+        (ty, t, shape): (&crate::truss::TrussType, &crate::truss::Truss, &crate::truss::Shape),
+        at: u64,
+        base: f64,
+    ) -> Vec<u64> {
+        use crate::framing::Role;
+        let hashed = |t: &str| t.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+        let host = self.own.get(&id).map_or(id, |g| fold(*g));
+        let mut out = Vec::new();
+        let mut made: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
+        for (ply, middle) in crate::truss::plies(t, crate::truss::ply_width(ty)).enumerate() {
+            // A web's key is its GUID, which a tag is no place for: its number in the truss.
+            let mut webs = 0;
+            for piece in &shape.pieces {
+                let tag = if piece.key.starts_with("web/") {
+                    webs += 1;
+                    format!("web {webs}")
+                } else {
+                    piece.key.clone()
+                };
+                let x = ty.section(piece.role);
+                // Its outline, along the truss and up, swept across it: the profile's x is along, its y up, so it goes to the right.
+                let ring: Vec<P2> = piece.ring.iter().map(|q| P2(q.0, q.1 - base)).collect();
+                let profile = self.profile(&ring, &[]);
+                let from = self.aim([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+                let body = self.body_along(profile, from, x.width);
+                let kind = match piece.role {
+                    Role::TopChord | Role::BottomChord => "CHORD",
+                    Role::EndPost => "POST",
+                    _ => "MEMBER",
+                };
+                let place = self.place(Some(at), (0.0, middle + x.width / 2.0, 0.0), None);
+                let key = format!("{ply}/{}", piece.key);
+                // Named by its size, as every product by its type: a name of its own would be read back as its mark.
+                let size = s(&x.called());
+                let ent = self.add(format!(
+                    "IFCMEMBER({},$,{size},{},{size},#{place},#{body},{},.{kind}.)",
+                    self.guid(TRUSS_PIECE, mix(host ^ hashed(&key))),
+                    s(piece.role.name()),
+                    s(&tag),
+                ));
+                made.entry(x.material.as_str()).or_default().push(ent);
+                out.push(ent);
+            }
+        }
+        for (material, ents) in made {
+            if material.is_empty() {
+                continue;
+            }
+            let of = self.material(m, material);
+            let key = mix(host ^ hashed(material));
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{of})", self.guid(TRUSS_MATERIALS, key), refs(&ents)));
+        }
+        out
+    }
+
     /// Framing `f`'s members, wall, floor or roof `id`'s, each placed in the placement `at` of the framing's frame (its origin,
     /// its `s` axis, at `base`), or a member's own frame in that: a box swept up, or a bevelled or sloped one's closed shell. A
     /// wall's are each an `IfcMember`, a stud, a king, a jack or a cripple a STUD, a plate or a sill a PLATE, a header or
@@ -1743,7 +1813,16 @@ impl Step {
                 Role::Rafter => ("IFCMEMBER", "RAFTER"),
                 Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", "STUD"),
                 Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", "PLATE"),
-                Role::Header | Role::Blocking | Role::Joist | Role::Rim | Role::Trimmer | Role::Ridge => ("IFCMEMBER", "MEMBER"),
+                Role::Header
+                | Role::Blocking
+                | Role::Joist
+                | Role::Rim
+                | Role::Trimmer
+                | Role::Ridge
+                | Role::TopChord
+                | Role::BottomChord
+                | Role::Web
+                | Role::EndPost => ("IFCMEMBER", "MEMBER"),
             };
             // A wall's in its wall's placement, which is the framing's frame. A floor's or a roof's in its own placement,
             // which is in plan: the member's own frame, or the framing's, placed there directly, since IFC2x3 lets a
@@ -1772,16 +1851,17 @@ impl Step {
         out
     }
 
-    /// Landings: each a slab from `base` up to its top, placed in `at`; and the treads that are no run's (a curved
-    /// flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of the kind `treads` says.
-    fn landings(&mut self, l: &stairs::Layout, at: u64, base: f64, id: Id, treads: &str) -> Vec<u64> {
+    /// Landings: each a slab from `below` under `base` up to its top, placed in `at`, whose heights are from `base`; and the
+    /// treads that are no run's (a curved flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of
+    /// the kind `treads` says.
+    fn landings(&mut self, l: &stairs::Layout, at: u64, (base, below): (f64, f64), id: Id, treads: &str) -> Vec<u64> {
         l.pads
             .iter()
             .enumerate()
             .map(|(i, p)| {
                 let pat = self.place(Some(at), (0.0, 0.0, 0.0), None);
                 let profile = self.profile(&p.ring, &[]);
-                let shape = self.body(profile, 0.0, p.z - base, &[]);
+                let shape = self.body(profile, -below, p.z - base + below, &[]);
                 if p.tread {
                     let guid = self.guid(FLIGHT, self.part(id, 10_000 + i));
                     return self.add(format!("IFCSTAIRFLIGHT({guid},$,'Tread',$,$,#{pat},#{shape},$,1,1,$,$,.{treads}.)"));
@@ -2325,6 +2405,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         "IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)",
     ]
     .map(|u| w.add(u));
+    let units: Vec<u64> = units.into_iter().chain(w.hvac_units(m)).collect();
     let units = w.add(format!("IFCUNITASSIGNMENT(({}))", refs(&units)));
     // The project's information: its status is the project's phase, and its building's name and address the building's.
     let info = m.project_info();
@@ -2782,6 +2863,27 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let values = [("Length", "LENGTH", shape.length()), ("GrossCrossSectionArea", "AREA", shape.area() / 1e6)];
                 w.quantities(ent, "Qto_PipeSegmentBaseQuantities", &values, id);
             }
+            // A truss: an assembly of its pieces, each a member swept across it from its outline.
+            Element::Truss(t) => {
+                let Some(ty) = m.types.truss.get(&t.type_name) else { continue };
+                let (Some(&(_, storey)), Some(worked)) = (storeys.get(&t.level), crate::truss::worked(m, id)) else { continue };
+                let Ok(shape) = worked.as_ref() else { continue };
+                let base = m.elevation(t.level);
+                let at = w.place(Some(storey), (t.start.0, t.start.1, 0.0), Some(t.along()));
+                let ent = w.add(format!(
+                    "IFCELEMENTASSEMBLY({},$,{},$,{},#{at},$,{},.FACTORY.,.TRUSS.)",
+                    w.guid(ELEMENT, id),
+                    s(&t.type_name),
+                    s(&t.type_name),
+                    s(&id.to_string())
+                ));
+                contained.entry(t.level).or_default().push(ent);
+                products.insert(id, ent);
+                w.typed("IFCELEMENTASSEMBLYTYPE", ".TRUSS.", &t.type_name, ent);
+                framed.push((id, w.truss_pieces(m, id, (ty, t, shape), at, base)));
+                let values = [("Length", "LENGTH", t.span()), ("Height", "LENGTH", shape.outline.height())];
+                w.quantities(ent, "BaseQuantities", &values, id);
+            }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
@@ -2977,7 +3079,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     Role::Ridge => ("IFCBEAM", ".BEAM.", Some("Ridge")),
                     Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", ".STUD.", None),
                     Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", ".PLATE.", None),
-                    Role::Header | Role::Blocking => ("IFCMEMBER", ".MEMBER.", None),
+                    Role::Header | Role::Blocking | Role::Web | Role::EndPost => ("IFCMEMBER", ".MEMBER.", None),
+                    Role::TopChord | Role::BottomChord => ("IFCMEMBER", ".CHORD.", None),
                 };
                 let role = s(mb.role.name());
                 let object = s(object.unwrap_or(mb.role.name()));
@@ -3263,6 +3366,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                 }
                 w.family_type(f, &cp.family, &cp.type_name, ent, false, None);
+                w.hvac_component(ent, id, f, m.component_values(f, cp).ok().as_ref());
                 // What it's made of: its material, or the set of them.
                 let relating = match made_of.as_slice() {
                     [] => None,
@@ -3506,8 +3610,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             );
                         }
                     }
-                    // A stair of no type: each tread a block from the floor up to it, as in 3D; its landings.
+                    // A stair of no type: each tread a block from the stair's foot (or where it goes on to below it) up to it, as in 3D; its landings.
                     None => {
+                        let foot = m.stair_span(st).0 - st.extend_below;
                         for (i, run) in l.runs.iter().enumerate() {
                             let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
                             let fat = w.place(Some(at), (run.start.0, run.start.1, run.z.0 - base), Some(run.u));
@@ -3516,8 +3621,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                                     let k = f64::from(k);
                                     (
                                         w.rectangle(P2((k - 0.5) * run.going(), 0.0), P2(run.going(), run.width)),
-                                        base - run.z.0,
-                                        run.z.0 - base + k * each,
+                                        foot - run.z.0,
+                                        run.z.0 - foot + k * each,
                                     )
                                 })
                                 .collect();
@@ -3535,7 +3640,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             flights.push((f, run.risers, each, going, run.length, w.part(id, i)));
                             parts.push(f);
                         }
-                        parts.extend(w.landings(&l, at, base, id, treads));
+                        parts.extend(w.landings(&l, at, (base, base - foot), id, treads));
                     }
                 }
                 // The finishes its type lays over its treads, risers and landings: a covering, one of its parts.
@@ -3655,7 +3760,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCRAMPFLIGHT({},$,'Flight',$,$,#{fat},#{shape},$,.STRAIGHT.)", w.guid(FLIGHT, w.part(id, i)))),
                     );
                 }
-                parts.extend(w.landings(&l, at, base, id, "STRAIGHT"));
+                parts.extend(w.landings(&l, at, (base, 0.0), id, "STRAIGHT"));
                 wholes.insert(id, (ent, at, base, parts));
             }
             // On a stair or a ramp, it's one of its parts; see below.
@@ -5424,7 +5529,8 @@ mod tests {
                 assert!(p.contains(r#""Show All":"#), "all of them, the usual ones too");
             }
             if let Some(p) = project.iter().find(|p| p.contains("'Phase Overrides'")) {
-                assert!(p.contains(r#""new":{"cut":{"color":[0,0,200]}}"#), "{p}");
+                // The cut's own colour, beside the red a new project draws new work in.
+                assert!(p.contains(r#""new":{"projection":{"color":[200,40,30]},"cut":{"color":[0,0,200]}}"#), "{p}");
             }
             dangling(&f);
         }

@@ -191,6 +191,8 @@ pub(crate) fn kind_word(kind: Kind) -> &'static str {
         Kind::Length => msg!("Length"),
         Kind::Area => msg!("Area"),
         Kind::Volume => msg!("Volume"),
+        Kind::Power => msg!("Power"),
+        Kind::Airflow => msg!("Airflow"),
         Kind::YesNo => msg!("Yes/No"),
         Kind::Image => msg!("Image"),
     }

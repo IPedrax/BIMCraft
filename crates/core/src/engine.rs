@@ -965,7 +965,7 @@ impl Session {
         let params = named.as_ref().unwrap_or(params);
         let before = Arc::clone(&self.model);
         let verified = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
-        let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
+        let (run, first_new, session, editing) = (cmd.run, self.model.next_id, self.made_in(), self.group_edit.clone());
         let mut along = crate::sheet::Along::default();
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
@@ -1191,6 +1191,14 @@ impl Session {
                     {
                         o.insert("downspouts".into(), Value::Array(drained));
                     }
+                    // A truss follows its roof; the reply names the ones left with something to say, as with no room under it.
+                    let trusses = crate::truss::said(&self.model, &before);
+                    if !trusses.is_empty()
+                        && let Some(o) = v.as_object_mut()
+                        && !o.contains_key("trusses")
+                    {
+                        o.insert("trusses".into(), Value::Array(trusses));
+                    }
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.
@@ -1202,6 +1210,11 @@ impl Session {
                         _ => crate::site::curb::Change::Other,
                     };
                     crate::site::curb::follow(self, &before, change)?;
+                    // A framing system of beams lays them again where what it lays changed: its settings, its type, its contour,
+                    // the floor it is on or its level. What it laid is made in the session's phase and option, as the command's.
+                    if !REPLACES.contains(&cmd.id) && crate::framing::beams::keep(self, &before)? && cmd.id != "split" {
+                        self.stamp(first_new, COPIES.contains(&cmd.id));
+                    }
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
@@ -1296,6 +1309,20 @@ impl Session {
                     if !copied.is_empty() {
                         crate::stairs::numbers::give(self.model_mut(), &copied)?;
                     }
+                }
+                // A hanger goes with what it holds, and its rod reaches what is over it now.
+                if cmd.undoable {
+                    let hung = self.model.unsettled_hangers(Some(&before));
+                    if !hung.is_empty() {
+                        self.model_mut().settle(hung);
+                    }
+                    // Tests hold what the command reached to what working out every hanger makes.
+                    #[cfg(test)]
+                    assert!(
+                        self.model.unsettled_hangers(None).is_empty(),
+                        "the hangers worked out where `{}` reached aren't as working out every hanger makes them",
+                        cmd.id
+                    );
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
@@ -1420,9 +1447,11 @@ impl Session {
         let tags = std::mem::take(&mut self.tags_gone);
         match result {
             Err(e) => {
-                // A refused command changes nothing: not the model, nor the phase and the option it asked the session for.
+                // A refused command changes nothing: not the model, nor the phase and the option it asked the session for, nor the
+                // group in Edit Group (a `finish_group` whose group can't be is finished once it is put right).
                 self.model = before;
                 self.make_in(session);
+                self.group_edit = editing;
                 Err(e)
             }
             Ok(v) => {
@@ -2236,6 +2265,14 @@ impl Session {
         Mark { steps: self.undo.len(), dropped: self.dropped, resets: self.resets }
     }
 
+    /// How many undo steps were made since `mark` and are still there: none in a project opened since.
+    pub fn steps_since(&self, mark: &Mark) -> usize {
+        if self.resets != mark.resets {
+            return 0;
+        }
+        self.undo.len().saturating_sub(mark.steps.saturating_sub(self.dropped - mark.dropped))
+    }
+
     /// The undo steps made since `mark`, as one named `label`: a run of commands that came one at a time (a PyAddin's,
     /// a frame at a time in the window) and is taken back as one. Fewer than two, or a project replaced since, is left.
     pub fn squash(&mut self, mark: &Mark, label: &'static str) {
@@ -2280,6 +2317,15 @@ impl Session {
         let mut updates = Vec::new();
         for (&id, e) in self.model.elements.range(first..) {
             let Some(params) = e.params() else { continue };
+            // A part is in the phase and the option of what it is a part of, which is stamped: a copy loses its own.
+            if matches!(e, Element::Part(_)) {
+                let own = [(CREATED, phase.is_some()), (DEMOLISHED, phase.is_some() || demolish.is_some()), (OPTION, option.is_some())];
+                let changes = own.map(|(key, applies)| (copies && applies && params.contains_key(key)).then_some((key, None)));
+                if changes.iter().any(Option::is_some) {
+                    updates.push((id, changes));
+                }
+                continue;
+            }
             let follows = matches!(e, Element::Door(_) | Element::Window(_));
             let stamp_phase = phase.is_some() && (copies || !params.contains_key(CREATED));
             let stamp_option = option.is_some() && (copies || !params.contains_key(OPTION));
@@ -2449,6 +2495,11 @@ impl Session {
                     m.elements.remove(id);
                 }
             }
+        }
+        // A hanger someone else made since goes with what this puts back, as after a command.
+        let hung = m.unsettled_hangers(Some(&now));
+        if !hung.is_empty() {
+            m.settle(hung);
         }
         let mut still_along = crate::sheet::Along::default();
         let checked = m.check_changed(&now).and_then(|()| {

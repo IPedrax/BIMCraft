@@ -270,8 +270,9 @@ const FIXTURE_TOOLS: &[FixtureTool] = &[
 
 #[test]
 fn each_discipline_tab_has_its_tools_and_none_of_the_architecture_tabs() {
-    let tabs: [(&str, &[&str]); 4] = [
+    let tabs: [(&str, &[&str]); 5] = [
         ("Plumbing", &["Pipe", "Plumbing Fixture", "Pipe Fitting", "Pipe Accessory"]),
+        ("HVAC", &["Duct", "Hanger"]),
         ("Electrical", &["Electrical Equipment", "Device", "Lighting Fixture", "Conduit", "Cable Tray", "Wire"]),
         ("Lightning Protection", &["Air Terminal", "Down Conductor", "Earthing Electrode", "Inspection Box", "Earthing Conductor"]),
         ("Data", &["Data Outlet", "Voice Outlet", "Rack", "Patch Panel", "Cable Tray", "Cabling"]),
@@ -1129,4 +1130,167 @@ fn space_while_placing_a_symbol_still_turns_it() {
     ctrl_space(&mut h);
     assert_eq!(h.state().session.history().len(), steps, "Ctrl+Space is Modify's");
     assert_eq!(label_position(&h, switch), Value::Null);
+}
+
+/// The hangers there are.
+fn hangers(h: &Harness<BimApp>) -> Vec<bimcraft_core::model::Component> {
+    let held = |e: &Element| if let Element::Component(c) = e { c.hangs.is_some().then(|| c.clone()) } else { None };
+    h.state().session.model.elements.values().filter_map(held).collect()
+}
+
+#[test]
+fn a_hanger_goes_on_the_duct_clicked_and_says_when_nothing_is_over_it() {
+    let mut h = app(&format!("{BOX}\nduct {{\"points\": [[1000,1000],[6000,1000]], \"offset\": 2500}}"));
+    from_tab(&mut h, "HVAC", "Hanger");
+    let steps = |h: &Harness<BimApp>| h.state().session.history().len();
+    let before = steps(&h);
+    click(&mut h, P2(4000.0, 4000.0));
+    assert!(h.state().status.error && steps(&h) == before, "on nothing: {}", h.state().status.text);
+    click(&mut h, P2(3000.0, 1000.0));
+    let made = hangers(&h);
+    assert_eq!((made.len(), steps(&h)), (1, before + 1), "one undo step: {}", h.state().status.text);
+    assert!(h.state().status.error, "nothing over it holds it: {}", h.state().status.text);
+    h.state_mut().run("undo", json!({}));
+    assert!(hangers(&h).is_empty());
+}
+
+const FAN_COIL: &str = r#"family {"name": "Fan Coil", "category": "mechanical", "parameters": [{"name": "Capacity", "kind": "power", "value": 3500, "instance": true}, {"name": "Flow", "kind": "airflow", "value": 600, "instance": true}, {"name": "Rated", "kind": "power", "value": 3516.853}, {"name": "Supply", "kind": "airflow", "value": 339.8021}, {"name": "Rows", "kind": "integer", "value": 2}], "types": {"Standard": {}}, "forms": [{"profile": [[-500, -300], [500, -300], [500, 300], [-500, 300]], "from": 0, "to": 300}]}
+component {"family": "Fan Coil", "at": [3000, 3000]}"#;
+
+/// The app with a [`FAN_COIL`] selected, in a project whose lengths are in `length`.
+fn fan_coil(length: &str) -> (Harness<'static, BimApp>, bimcraft_core::ids::Id) {
+    let mut h = app(&format!("{BOX}\n{FAN_COIL}\nunits {{\"length\": \"{length}\"}}"));
+    let id = *h.state().session.model.elements.iter().find(|(_, e)| matches!(e, Element::Component(_))).unwrap().0;
+    h.state_mut().selection = vec![id];
+    h.run();
+    (h, id)
+}
+
+fn field_says(h: &Harness<BimApp>, label: &str) -> String {
+    text_field(h, label).accesskit_node().value().unwrap_or_default()
+}
+
+#[test]
+fn a_units_capacity_and_airflow_are_shown_and_typed_in_the_projects_units() {
+    for (length, capacity, flow) in [("mm", "3.5", "600"), ("ft", "11942.496", "353.147")] {
+        let (mut h, id) = fan_coil(length);
+        let number = |said: String| said.split(' ').next().unwrap_or_default().to_string();
+        assert_eq!((number(field_says(&h, "Capacity")), number(field_says(&h, "Flow"))), (capacity.into(), flow.into()), "{length}");
+        for (field, typed) in [("Capacity", "1 TR"), ("Flow", "100 l/s")] {
+            type_into(&mut h, field, typed);
+            key(&mut h, Key::Enter);
+        }
+        let m = &h.state().session.model;
+        let Some(Element::Component(c)) = m.elements.get(id) else { panic!() };
+        assert!((c.params["Capacity"].as_f64().unwrap() - 3516.85).abs() < 0.01, "{length}: {:?}", c.params);
+        assert_eq!(c.params["Flow"], json!(360.0), "{length}");
+    }
+}
+
+/// Type Properties shows a rounded kW or cfm: one left alone keeps what it is, on the type and on a copy.
+#[test]
+fn type_properties_keeps_a_power_and_an_airflow_nobody_typed() {
+    for length in ["mm", "ft"] {
+        let (mut h, _) = fan_coil(length);
+        let value = |h: &Harness<BimApp>, name: &str| match h.state().session.model.families["Fan Coil"]
+            .values("Standard", &Default::default())
+            .unwrap()[name]
+        {
+            bimcraft_core::family::Val::Number(x) => x,
+            _ => panic!("{name} is a number"),
+        };
+        h.get_by_label("Edit Type").click();
+        h.run();
+        type_into(&mut h, "Rows", "3");
+        h.get_all_by_label("Apply").last().unwrap().click();
+        h.run();
+        assert_eq!((value(&h, "Rows"), value(&h, "Rated"), value(&h, "Supply")), (3.0, 3516.853, 339.8021), "{length}");
+        type_into(&mut h, "Rated", "5 kW");
+        h.get_all_by_label("Apply").last().unwrap().click();
+        h.run();
+        assert_eq!((value(&h, "Rated"), value(&h, "Supply")), (5000.0, 339.8021), "{length}");
+    }
+}
+
+/// A schedule's filter and its conditional formats compare a capacity in the unit the schedule shows.
+#[test]
+fn a_schedules_filter_reads_a_capacity_in_the_projects_units() {
+    let mut h = app(&format!(
+        "{BOX}\n{FAN_COIL}\nschedule {{\"name\": \"Units\", \"category\": \"component\", \"fields\": [\"Type\", \"Capacity\"], \"filters\": [{{\"field\": \"Capacity\", \"op\": \"greater\", \"value\": 2500}}]}}"
+    ));
+    let id = ids(&h, "schedule")[0];
+    let threshold = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.filters[0].value.clone(),
+        _ => panic!("schedule {id} is gone"),
+    };
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.get_by_label("Edit Fields").click();
+    h.run();
+    h.get_all_by_role_and_label(Role::Button, "Filter").last().unwrap().click();
+    h.run();
+    assert_eq!(field_says(&h, "Filter by:"), "2.5");
+    for (typed, watts) in [("5", 5000.0), ("3500 W", 3500.0)] {
+        type_into(&mut h, "Filter by:", typed);
+        key(&mut h, Key::Enter);
+        assert_eq!(threshold(&h), json!(watts), "{typed}");
+    }
+}
+
+/// The capacities a filter lists are shown and typed in the schedule's unit.
+#[test]
+fn a_filter_on_a_list_of_capacities_shows_and_reads_kilowatts() {
+    let mut h = app(&format!(
+        "{BOX}\n{FAN_COIL}\nschedule {{\"name\": \"Units\", \"category\": \"component\", \"fields\": [\"Type\", \"Capacity\"], \"filters\": [{{\"field\": \"Capacity\", \"op\": \"one-of\", \"value\": [2500, 3500]}}]}}"
+    ));
+    let id = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.state_mut().open_schedule_properties(1, None, Default::default());
+    h.run();
+    assert_eq!(field_says(&h, "Filter by:"), "2.5; 3.5");
+    type_into(&mut h, "Filter by:", "2.5; 5");
+    key(&mut h, Key::Enter);
+    let Some(Element::Schedule(sc)) = h.state().session.model.elements.get(id) else { panic!("schedule {id} is gone") };
+    assert_eq!(sc.filters[0].value, json!([2500.0, 5000.0]));
+}
+
+/// A check's range is written in the unit the schedule shows, and one nobody typed over stays as it was.
+#[test]
+fn a_check_of_a_capacity_is_written_in_kilowatts() {
+    let mut h = app(&format!(
+        "{BOX}\n{FAN_COIL}\nschedule {{\"name\": \"Units\", \"category\": \"component\", \"fields\": [\"Type\", \"Capacity\"]}}"
+    ));
+    let checks = json!([{"field": "Capacity", "rule": "range", "min": 2500, "max": 3000}]);
+    assert!(h.state_mut().run("schedule_check", json!({"schedule": "Units", "checks": checks})).is_some());
+    let id = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.get_by_label("Check").click();
+    h.run();
+    h.get_by_label("Checks…").click();
+    h.run();
+    let shown: Vec<String> = h.get_all_by_role(Role::TextInput).filter_map(|n| n.value()).collect();
+    assert!(shown.iter().any(|v| v == "2.5") && shown.iter().any(|v| v == "3"), "{shown:?}");
+}
+
+/// A length's unit, feet and small inches are a length's alone: copied to every field, the rest of the format goes to a capacity
+/// without them.
+#[test]
+fn copying_a_lengths_formatting_leaves_what_is_a_lengths_alone_off_a_capacity() {
+    let mut h = app(&format!("{BOX}\nunits {{\"length\": \"ft-in\"}}\n{FAN_COIL}"));
+    let format = json!({"feet_inches": true, "thousands": true, "unit": "ft"});
+    let make =
+        json!({"category": "component", "name": "Units", "fields": [{"name": "Elevation from Level", "format": format}, "Capacity"]});
+    assert!(h.state_mut().run("schedule", make).is_some());
+    let id = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.state_mut().open_schedule_properties(0, Some(0), Default::default());
+    h.run();
+    h.get_by_label("Copy formatting to all fields").click_accesskit();
+    h.run();
+    let Some(Element::Schedule(sc)) = h.state().session.model.elements.get(id) else { panic!("schedule {id} is gone") };
+    let formats: Vec<_> = sc.fields.iter().map(|f| f.format.as_ref().map(|f| (f.feet_inches, f.thousands, f.unit.as_deref()))).collect();
+    assert_eq!(formats, [Some((Some(true), Some(true), Some("ft"))), Some((None, Some(true), None))]);
 }

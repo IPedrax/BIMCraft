@@ -70,6 +70,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
             out.push((r.start, r.end));
             out
         }
+        Element::Truss(t) => vec![(t.start, t.end)],
         Element::FramingMember(mb) => vec![(P2(mb.start[0], mb.start[1]), P2(mb.end[0], mb.end[1]))],
         Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
         // Its place along its gutter.
@@ -158,6 +159,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Spot(_)
         | Element::Tag(_)
         | Element::Rebar(_)
+        | Element::Part(_)
         | Element::Circuit(_)
         | Element::Annotation(_)
         | Element::NorthArrow(_) => Vec::new(),

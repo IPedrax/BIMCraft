@@ -24,11 +24,13 @@ use crate::schedule;
 mod category_tests;
 #[cfg(test)]
 mod fill_tests;
+#[cfg(test)]
+mod hidden_line_tests;
 
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 71] = [
+pub const MODEL: [&str; 73] = [
     "wall",
     "floor",
     "ceiling",
@@ -49,6 +51,7 @@ pub const MODEL: [&str; 71] = [
     "structuralcolumn",
     "structuralframing",
     "framingsystem",
+    "truss",
     "footing",
     "beam",
     "stripfooting",
@@ -100,6 +103,7 @@ pub const MODEL: [&str; 71] = [
     "site",
     "irrigationsprinkler",
     "irrigationvalve",
+    "hanger",
 ];
 /// What every family component is, named as a whole: an override, a view filter, a view template or a schedule that names
 /// `component` means every one of [`COMPONENTS`], as it did when they were one row. It is no row of Visibility/Graphics or
@@ -108,7 +112,7 @@ pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
 /// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none; a
 /// column's or a beam's is of the row the project's own columns and beams have, which `component` doesn't name.
-pub const COMPONENTS: [&str; 32] = [
+pub const COMPONENTS: [&str; 33] = [
     "furniture",
     "casework",
     "plumbing",
@@ -142,6 +146,7 @@ pub const COMPONENTS: [&str; 32] = [
     "site",
     "irrigationsprinkler",
     "irrigationvalve",
+    "hanger",
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
@@ -454,9 +459,10 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::Entourage => "entourage",
         C::IrrigationSprinkler => "irrigationsprinkler",
         C::IrrigationValve => "irrigationvalve",
+        C::Hanger => "hanger",
         C::Annotation | C::TitleBlock => "annotation",
-        // A profile is never placed or drawn by itself; a baluster family, as its railing's part.
-        C::Door | C::Window | C::Profile | C::Baluster => return None,
+        // A profile and a truss family are never placed or drawn by themselves; a baluster family, as its railing's part.
+        C::Door | C::Window | C::Profile | C::Truss | C::Baluster => return None,
     })
 }
 
@@ -874,6 +880,41 @@ impl From<Applied> for AppliedJson {
     }
 }
 
+/// Which hidden edges a floor plan shows automatically. Independent of the desktop's workspace preset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Discipline {
+    #[default]
+    Architectural,
+    Structural,
+    Mechanical,
+    Electrical,
+    Plumbing,
+    Coordination,
+}
+
+impl Discipline {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A plan can follow its discipline or explicitly show or suppress hidden edges.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShowHiddenLines {
+    #[default]
+    ByDiscipline,
+    All,
+    None,
+}
+
+impl ShowHiddenLines {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A view's visibility and graphics: overrides by category (`categories`, the category's name),
 /// by the project's view filters, and by element (`elements`, its GUID); the template it follows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -925,6 +966,10 @@ pub struct Graphics {
     /// Which north is up in a plan: project north, or true north (turned by the active location's angle to it).
     #[serde(skip_serializing_if = "Orientation::is_project")]
     pub orientation: Orientation,
+    #[serde(skip_serializing_if = "Discipline::is_default")]
+    pub discipline: Discipline,
+    #[serde(skip_serializing_if = "ShowHiddenLines::is_default")]
+    pub show_hidden_lines: ShowHiddenLines,
     /// The ground coloured by its elevation, slope or aspect, or by what grading cuts and fills: the view's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface_analysis: Option<crate::site::colours::SurfaceAnalysis>,
@@ -1024,6 +1069,15 @@ impl Graphics {
         self.scale.unwrap_or_else(|| units.default_scale())
     }
 
+    /// Apply this to the resolved settings, including any plan template.
+    pub fn shows_hidden_lines(&self) -> bool {
+        match self.show_hidden_lines {
+            ShowHiddenLines::ByDiscipline => !matches!(self.discipline, Discipline::Architectural | Discipline::Coordination),
+            ShowHiddenLines::All => true,
+            ShowHiddenLines::None => false,
+        }
+    }
+
     /// The settings in force: these, but for the groups the template followed controls, which are its.
     pub fn resolved(&self, m: &Model) -> std::borrow::Cow<'_, Graphics> {
         let Some(t) = self.template.as_ref().and_then(|n| m.view_templates.get(n)) else { return std::borrow::Cow::Borrowed(self) };
@@ -1048,6 +1102,12 @@ impl Graphics {
         }
         if t.controls.contains(&Group::Scale) {
             g.scale = t.graphics.scale;
+        }
+        if t.controls.contains(&Group::Discipline) {
+            g.discipline = t.graphics.discipline;
+        }
+        if t.controls.contains(&Group::ShowHiddenLines) {
+            g.show_hidden_lines = t.graphics.show_hidden_lines;
         }
         if t.controls.contains(&Group::Detail) {
             g.detail = t.graphics.detail;
@@ -1306,10 +1366,13 @@ pub enum Group {
     Stairs,
     /// The kinds a plan tags as they are drawn in it.
     Tags,
+    Discipline,
+    #[serde(rename = "show_hidden_lines")]
+    ShowHiddenLines,
 }
 
 impl Group {
-    pub const ALL: [Group; 11] = [
+    pub const ALL: [Group; 13] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1321,6 +1384,8 @@ impl Group {
         Group::BackgroundGrid,
         Group::Stairs,
         Group::Tags,
+        Group::Discipline,
+        Group::ShowHiddenLines,
     ];
 }
 
@@ -1358,10 +1423,20 @@ impl ViewKind {
                 !matches!(
                     (self, g),
                     (ViewKind::Plan, Group::Style)
-                        | (ViewKind::Section, Group::Range | Group::Style | Group::Stairs | Group::Tags)
+                        | (
+                            ViewKind::Section,
+                            Group::Range | Group::Style | Group::Stairs | Group::Tags | Group::Discipline | Group::ShowHiddenLines
+                        )
                         | (
                             ViewKind::ThreeD,
-                            Group::Range | Group::Scale | Group::Detail | Group::BackgroundGrid | Group::Stairs | Group::Tags
+                            Group::Range
+                                | Group::Scale
+                                | Group::Detail
+                                | Group::BackgroundGrid
+                                | Group::Stairs
+                                | Group::Tags
+                                | Group::Discipline
+                                | Group::ShowHiddenLines
                         )
                 )
             })
@@ -1470,6 +1545,8 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Phase, (&a.phase, &a.phase_filter) == (&b.phase, &b.phase_filter), "phase and phase filter")?;
     follows(Group::Options, a.options == b.options, "design options")?;
     follows(Group::Scale, a.scale == b.scale, "scale")?;
+    follows(Group::Discipline, a.discipline == b.discipline, "discipline")?;
+    follows(Group::ShowHiddenLines, a.show_hidden_lines == b.show_hidden_lines, "hidden lines")?;
     follows(Group::Detail, a.detail == b.detail, "detail level")?;
     follows(Group::Style, a.style == b.style, "visual style")?;
     follows(Group::BackgroundGrid, a.background_grid == b.background_grid, "background grids")?;
@@ -1565,16 +1642,26 @@ pub(crate) fn phase_of<'a>(m: &'a Model, own: &'a Graphics) -> Option<&'a str> {
     }
 }
 
-/// How a view through graphics `g` draws demolished work, by its phase filter.
-fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+/// How a view through graphics `g` draws work of `status`, by its phase filter: none
+/// where the filter doesn't display it, the project's override for it where it overrides,
+/// and the plain override where it draws by category.
+fn status_presentation(m: &Model, g: &Graphics, status: crate::phasing::Status) -> Option<Override> {
     let filter = g.phase_filter.as_deref().and_then(|n| m.phase_filters.get(n));
-    match filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(crate::phasing::Status::Demolished)) {
+    match filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(status)) {
         crate::phasing::Presentation::NotDisplayed => None,
-        crate::phasing::Presentation::Overridden => {
-            Some(m.phase_overrides.get(&crate::phasing::Status::Demolished).cloned().unwrap_or_default())
-        }
+        crate::phasing::Presentation::Overridden => Some(m.phase_overrides.get(&status).cloned().unwrap_or_default()),
         crate::phasing::Presentation::ByCategory => Some(Override::default()),
     }
+}
+
+/// How a view through graphics `g` draws demolished work, by its phase filter.
+fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+    status_presentation(m, g, crate::phasing::Status::Demolished)
+}
+
+/// How a view through graphics `g` draws new work, by its phase filter.
+fn new_presentation(m: &Model, g: &Graphics) -> Option<Override> {
+    status_presentation(m, g, crate::phasing::Status::New)
 }
 
 /// Elements absent from a view's phase or phase filter. Geometry uses this set as well as the look:
@@ -1582,9 +1669,14 @@ fn demolished_presentation(m: &Model, g: &Graphics) -> Option<Override> {
 pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
     let g = own.resolved(m);
     let each = Each::of(m, &g);
-    // With no filter, only what has a phase of its own can be absent.
+    // Even with no phase parameters a part may follow a layer in a composition.
     if each.filter.is_none() && !crate::phasing::any(m) {
-        return BTreeSet::new();
+        return m
+            .composed_elements()
+            .into_iter()
+            .flat_map(|id| m.parts_of(id))
+            .filter(|&id| m.elements.get(id).is_some_and(|e| crate::phasing::status(m, e, each.at).is_none()))
+            .collect();
     }
     m.elements
         .iter()
@@ -1754,6 +1846,10 @@ pub struct Look {
     /// override where it draws by category. A floor layer demolished in the view's phase is
     /// drawn with this, as a demolished element is.
     demolished: Option<Override>,
+    /// How new work is drawn in this view, by its phase filter, as `demolished` is for
+    /// work coming down. A wall layer new in the view's phase is drawn with this, as a
+    /// new element is.
+    new: Option<Override>,
 }
 
 impl Default for Look {
@@ -1789,6 +1885,7 @@ impl Default for Look {
             bloom: Default::default(),
             phase: None,
             demolished: Some(Override::default()),
+            new: Some(Override::default()),
         }
     }
 }
@@ -2115,6 +2212,7 @@ impl Look {
             shaft_cutters: Arc::new(shafts_not_cutting(m, g)),
             phase: phase_of(m, g).map(str::to_string),
             demolished: demolished_presentation(m, g),
+            new: new_presentation(m, g),
             style: g.style,
             layers: own.layers.clone(),
             forms,
@@ -2215,6 +2313,7 @@ impl Look {
         look.shaft_cutters = Arc::new(shafts_not_cutting(m, &g));
         look.phase = phase_of(m, &g).map(str::to_string);
         look.demolished = demolished_presentation(m, &g);
+        look.new = new_presentation(m, &g);
         Some(look)
     }
 
@@ -2231,6 +2330,11 @@ impl Look {
     /// How demolished work is drawn here (none: the phase filter doesn't display it).
     pub(crate) fn demolished(&self) -> Option<&Override> {
         self.demolished.as_ref()
+    }
+
+    /// How new work is drawn here (none: the phase filter doesn't display it).
+    pub(crate) fn new_work(&self) -> Option<&Override> {
+        self.new.as_ref()
     }
 
     /// How the view draws surfaces in 3D.
@@ -2365,6 +2469,7 @@ impl Look {
             && self.subs_hidden.is_empty()
             && self.parts.iter().all(Override::is_empty)
             && self.demolished.as_ref().is_some_and(Override::is_empty)
+            && self.new.as_ref().is_some_and(Override::is_empty)
     }
 
     /// What the view's row says of a part of a curtain wall.

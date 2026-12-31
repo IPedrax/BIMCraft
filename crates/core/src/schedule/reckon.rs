@@ -48,7 +48,8 @@ type Measure = (f64, i32);
 pub(super) fn held(kind: Kind) -> Option<(i32, f64)> {
     match kind {
         Kind::Text | Kind::Image => None,
-        Kind::Number | Kind::YesNo => Some((0, 1.0)),
+        // A power counts in watts and an airflow in m³/h, as plain numbers: neither is made of lengths.
+        Kind::Number | Kind::YesNo | Kind::Power | Kind::Airflow => Some((0, 1.0)),
         Kind::Length => Some((1, 1.0)),
         Kind::Area => Some((2, 1e6)),
         Kind::Volume => Some((3, 1e9)),

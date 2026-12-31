@@ -341,6 +341,20 @@ fn a_file_of_format_twenty_one_still_refuses_a_type_whose_pattern_is_gone() {
 
 #[test]
 #[allow(clippy::unwrap_used)] // Test fixture creation must succeed.
+fn a_file_of_format_twenty_two_gets_no_grid_pattern_back_its_project_deleted() {
+    let s = Session::new();
+    let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    v["format"] = json!(22);
+    v["grid_types"].as_object_mut().unwrap().remove("Grid - ASME Y14.2");
+    assert!(v["line_patterns"].as_object_mut().unwrap().remove("Grid - ASME Chain").is_some());
+    let (m, left_out) = Model::read(&v.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert!(!m.line_patterns.contains_key("Grid - ASME Chain"));
+    assert_eq!(m.check(), Ok(()));
+}
+
+#[test]
+#[allow(clippy::unwrap_used)] // Test fixture creation must succeed.
 fn a_migrated_file_of_twenty_saves_and_reopens_the_same() {
     let mut s = Session::new();
     let g = grid(&mut s);

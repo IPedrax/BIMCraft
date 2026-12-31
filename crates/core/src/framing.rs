@@ -27,6 +27,7 @@ use crate::geom::{self, P2};
 use crate::model::{Element, Function, Guid, Id, MAX_COORD, Model, TOL, Wall};
 use crate::walls::{self, Axis, Plane, Prism};
 
+pub mod beams;
 pub mod edit;
 pub mod floor;
 pub mod roof;
@@ -156,7 +157,7 @@ pub struct FramingType {
     pub under_partitions: bool,
     /// A roof's: a ridge board where two of its slopes meet at a ridge, the rafters stopping at its faces.
     pub ridge: bool,
-    /// A Framing System's members run along `x` or `y` across its contour; none, x.
+    /// A Framing System's members run along `x`, `y` or so many degrees from east across its contour; none, x.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<String>,
     /// The section each role's members take in a Framing System (stud, joist, rafter…): the rule's own, by role.
@@ -230,6 +231,11 @@ pub enum Role {
     Trimmer,
     Rafter,
     Ridge,
+    /// A truss's pieces ([`crate::truss`]): its chords, its webs, and the upright at an end that stands higher than its chords.
+    TopChord,
+    BottomChord,
+    Web,
+    EndPost,
 }
 
 impl Role {
@@ -249,6 +255,10 @@ impl Role {
             Role::Trimmer => "trimmer",
             Role::Rafter => "rafter",
             Role::Ridge => "ridge",
+            Role::TopChord => "top_chord",
+            Role::BottomChord => "bottom_chord",
+            Role::Web => "web",
+            Role::EndPost => "end_post",
         }
     }
 
@@ -258,7 +268,7 @@ impl Role {
     }
 
     /// Every role, in the order a list gives them.
-    pub const ALL: [Role; 14] = [
+    pub const ALL: [Role; 18] = [
         Role::BottomPlate,
         Role::TopPlate,
         Role::Stud,
@@ -273,6 +283,10 @@ impl Role {
         Role::Trimmer,
         Role::Rafter,
         Role::Ridge,
+        Role::TopChord,
+        Role::BottomChord,
+        Role::Web,
+        Role::EndPost,
     ];
 
     /// The role `name` spells, as IFC and schedules write it (`stud`, `top_plate`, `joist`…).

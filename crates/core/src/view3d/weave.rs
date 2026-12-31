@@ -484,7 +484,9 @@ fn cut(
             tex,
             caps: 0,
             round: false,
-            shared: straight || bends,
+            // A piece already shared (a member's finish) stays shared through the cut, so
+            // its faces keep their planes and no line runs down a coplanar junction.
+            shared: straight || bends || matches!(&piece, Solid::Mesh { shared: true, round: false, .. }),
             cut: true,
             tris,
             vis,

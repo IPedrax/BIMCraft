@@ -1862,9 +1862,19 @@ fn saving_writes_the_project_and_exports_by_extension() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A test's harness holds the window's state by value, some tests several of them, on a stack of 2 MB, and an unoptimized build
+/// keeps a copy for each move: at 92 KB the export test below ran out of stack on Windows.
+#[test]
+fn the_windows_state_stays_small_enough_to_move_about_a_stack() {
+    let size = std::mem::size_of::<BimApp>();
+    assert!(size < 80_000, "BimApp is {size} bytes: put a large member of it in a Box");
+}
+
 #[test]
 fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
+    // One window at a time: an array would hold both whole on the test's stack.
+    for (name, open) in [("Rev", app as fn(&str) -> Harness<'static, BimApp>), ("BIMCraft", bimcraft)] {
+        let mut h = open(SAMPLE);
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
@@ -2294,6 +2304,33 @@ fn a_walls_witness_lines_open_where_they_were_last_put_in_the_next_session_too()
     again.state_mut().use_settings(settings);
     select(&mut again, 6);
     assert!(reads(&again, "3450") && reads(&again, "3950"));
+}
+
+#[test]
+fn a_setting_opens_a_selected_walls_dimensions_on_location_lines_and_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let mut h = app(r#"wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,3000],[6000,3000]], "type": "Interior - 100mm", "location": "exterior-finish"}"#);
+    h.state_mut().use_settings(settings.clone());
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    assert!(reads(&h, "2850"), "between the faces");
+    h.state_mut().settings_page = Some(crate::settings::Page::Interface);
+    h.run();
+    let label = "Measure a selected wall from its location line";
+    h.get_by_role_and_label(Role::CheckBox, label).scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, label).click();
+    h.run();
+    press(&mut h, "Close");
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    assert!(reads(&h, "3000") && !reads(&h, "2850"), "from the one's centre line to the other's exterior face");
+    // The setting is the user's, for any project and the next session.
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(kept["witness_lines"]["wall"]["location_lines"], json!(true), "{kept}");
 }
 
 #[test]
@@ -5999,9 +6036,10 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        61,
-        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
+        64,
+        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, stairs by storey, hangers, trusses and Parts"
     );
+    assert!(categories.contains(&"part"));
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
     assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);
@@ -7462,6 +7500,23 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     press(&mut h, "OK");
     assert!(h.state().vg_dialog.is_none());
     assert!(plan_graphics(&h, 100000).hides("door"), "the draft waited");
+}
+
+#[test]
+fn plan_discipline_and_hidden_lines_are_set_in_properties() {
+    use bimcraft_core::graphics::{Discipline, ShowHiddenLines};
+    let mut h = app(BOX);
+    assert_eq!(combo_value(&h, "Discipline"), "Architectural");
+    assert_eq!(combo_value(&h, "Show Hidden Lines"), "By Discipline");
+    choose(&mut h, "Discipline", "Structural");
+    assert_eq!(plan_graphics(&h, 100000).discipline, Discipline::Structural);
+    choose(&mut h, "Show Hidden Lines", "None");
+    assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::None);
+    choose(&mut h, "Show Hidden Lines", "All");
+    assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::All);
+    shortcut(&mut h, "VV");
+    pick(&mut h, Role::Button, "Walls: Projection Lines");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Projection: Hidden lines").is_none());
 }
 
 /// What Level 1's plan shows of the model it is drawn from, as the view control bar leaves it.
@@ -8965,6 +9020,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 
 mod adaptive_modelling;
 mod align;
+mod align_material;
 mod annotation_crop;
 mod annotation_views;
 mod areas;
@@ -9024,6 +9080,7 @@ mod filter;
 mod filter_groups;
 mod fonts;
 mod framing;
+mod framing_beams;
 mod framing_floors;
 mod framing_members;
 mod framing_roofs;
@@ -10362,8 +10419,11 @@ mod sheet_borders;
 mod sheet_fit;
 
 mod mode_sign;
+mod panes;
 mod tool_tabs;
 mod topo_perf;
+mod truss;
+mod truss_family;
 mod view3d_tools;
 mod window_drag;
 

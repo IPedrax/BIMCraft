@@ -344,3 +344,29 @@ fn what_cannot_stand_is_refused_with_what_to_do() {
     );
     assert!(fails(&mut s, "strip_footing", json!({"points": [[0, 0], [1000, 0]], "curve": {"bow": 30}})).contains("beam"));
 }
+
+/// A finish marked new on a leaning column or a bowed beam is washed in a plan as an upright column's is.
+#[test]
+fn a_new_finish_on_a_shaped_member_is_marked_in_plan() {
+    let mut s = project();
+    let level = 100000;
+    let column = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "C", "height": 3000, "slant": {"angle": 15}}));
+    let beam = made(&mut s, "beam", json!({"points": [[3000, 0], [9000, 0]], "type": "B", "offset": 1500, "curve": {"bow": 60}}));
+    let marked = json!([{"function": "finish", "material": "Brick", "thickness": 20, "new": true}]);
+    let last = s.model.phases.last().unwrap().clone();
+    let over =
+        json!({"name": "Compare", "new": "overridden", "existing": "by-category", "demolished": "overridden", "temporary": "overridden"});
+    run(&mut s, "phase_filter", over);
+    run(&mut s, "graphics", json!({"view": level, "phase": last, "phase_filter": "Compare"}));
+    let washed = |s: &Session| {
+        let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 0.0, width: 1600, height: 1600 };
+        let d = render::draw(&s.model, level, view);
+        let wash = render::Rgb(((200u16 + 3 * 255) / 4) as u8, ((40u16 + 3 * 255) / 4) as u8, ((30u16 + 3 * 255) / 4) as u8);
+        d.prims.iter().flat_map(|p| p.paint()).filter(|p| matches!(p, render::Prim::Fill { color, .. } if *color == wash)).count()
+    };
+    for id in [column, beam] {
+        let before = washed(&s);
+        run(&mut s, "member_composition", json!({"id": id, "phase": last, "side": "left", "layers": marked}));
+        assert!(washed(&s) > before, "{id}");
+    }
+}

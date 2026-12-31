@@ -88,7 +88,8 @@ pub struct LineWeights {
     /// The model's pens at each scale, finest first: what a view at that scale draws its walls, doors, patterns and the
     /// rest of the model in.
     pub model: Vec<ScalePens>,
-    /// The annotation's pens, at any scale: dimensions, tags, text, grids, levels, and the marks of sections and elevations.
+    /// The annotation's pens, at any scale: dimensions, tags, text, grids, levels, the marks of sections and elevations, and
+    /// all a drafting view draws.
     pub annotation: Row,
 }
 

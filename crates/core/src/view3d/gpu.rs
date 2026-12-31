@@ -39,8 +39,83 @@ pub struct Vertex {
     pub owner: u32,
     /// One more than its plane's number: where it changes between pixels, an edge is drawn.
     pub plane: u32,
-    /// Its texture's place in [`Mesh::skins`], or 0 for none.
+    /// Its texture's place in [`Mesh::skins`], or 0 for none; with [`LAID`], the place in [`Mesh::lays`] of how it is laid.
     pub tex: u32,
+}
+
+/// Set in a vertex's texture ([`Vertex::tex`]) where its surface is curved: the rest is its place in [`Mesh::lays`].
+pub const LAID: u32 = 1 << 30;
+
+/// How a picture is rolled round a curved surface, as a card reads it ([`super::lay::Lay`]): the texture's place in
+/// [`Mesh::skins`], what it is rolled round (0 a plane, 1 a cylinder or a cone, 2 a sphere), where it is measured from (from
+/// [`Mesh::origin`]; of a shape placed many times, in the shape's axes), its axes, its radius and how much longer its slope is
+/// than its axis, and what then turns and moves the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lay {
+    pub skin: u32,
+    pub roll: u32,
+    pub origin: [f32; 3],
+    pub axes: [[f32; 3]; 3],
+    pub radius: f32,
+    pub along: f32,
+    pub turn: [[f32; 2]; 2],
+    pub shift: [f32; 2],
+    /// How many times as big as the material makes it, which says how fine a level of it a pixel looks up in.
+    pub scale: f32,
+}
+
+impl Lay {
+    /// `lay` of a picture in `skin`, from `origin`.
+    fn of(lay: &super::lay::Lay, skin: u32, origin: P3) -> Lay {
+        use super::lay::Roll;
+        let f = |v: P3| v.map(|x| x as f32);
+        // Measured from nearby, so that a card's f32 holds where a point of it is: moved along the axes the picture runs
+        // straight along, and the picture moved back by as much.
+        let off = sub(origin, lay.origin);
+        let [x, y, z] = lay.axes.map(|a| dot(off, a));
+        let ([a, b], from) = match lay.roll {
+            Roll::Plane => ([x, y], add(lay.origin, add(mul(lay.axes[0], x), mul(lay.axes[1], y)))),
+            Roll::Round { along, .. } => ([0.0, z * along], add(lay.origin, mul(lay.axes[2], z))),
+            Roll::Sphere { .. } => ([0.0; 2], lay.origin),
+        };
+        let shift: [f64; 2] = std::array::from_fn(|i| lay.shift[i] + a * lay.turn[i][0] + b * lay.turn[i][1]);
+        let (roll, radius, along) = match lay.roll {
+            Roll::Plane => (0, 0.0, 1.0),
+            Roll::Round { radius, along } => (1, radius, along),
+            Roll::Sphere { radius } => (2, radius, 1.0),
+        };
+        Lay {
+            skin,
+            roll,
+            origin: f(sub(from, origin)),
+            axes: lay.axes.map(f),
+            radius: radius as f32,
+            along: along as f32,
+            turn: lay.turn.map(|r| r.map(|v| v as f32)),
+            shift: shift.map(|v| v as f32),
+            scale: lay.scale() as f32,
+        }
+    }
+
+    /// As a card's buffer holds it: six vectors of four, its numbers all floats (a texture's place is under 2^22, which one holds
+    /// exactly; a whole number's own bits would be a float so small that a card may take it for 0).
+    pub fn words(&self) -> [u32; 24] {
+        let [x, y, z] = self.axes;
+        let ([a, b], [c, d]) = (self.turn[0], self.turn[1]);
+        let o = self.origin;
+        let f = f32::to_bits;
+        [
+            [f(o[0]), f(o[1]), f(o[2]), f(self.roll as f32)],
+            [f(x[0]), f(x[1]), f(x[2]), f(self.radius)],
+            [f(y[0]), f(y[1]), f(y[2]), f(self.along)],
+            [f(z[0]), f(z[1]), f(z[2]), f(self.skin as f32)],
+            [f(a), f(b), f(c), f(d)],
+            [f(self.shift[0]), f(self.shift[1]), f(self.scale), 0],
+        ]
+        .as_flattened()
+        .try_into()
+        .unwrap_or([0; 24])
+    }
 }
 
 /// A texture as a card looks it up (see [`texture::Sampler::at`](crate::texture::Sampler::at)): the tile's size, turn as
@@ -288,6 +363,9 @@ struct Template {
     tex: Vec<u32>,
     face: Vec<&'static str>,
     smooth: Vec<Option<[P3; 3]>>,
+    /// Which of [`lays`](Self::lays) each is laid by, and those, in the shape's axes: both empty where nothing is.
+    laid: Vec<Option<usize>>,
+    lays: Vec<super::lay::Lay>,
 }
 
 /// An edge a wireframe draws: its ends in the model, the element it is of (numbered as a vertex's owner is), and the face it
@@ -408,6 +486,8 @@ pub struct Mesh {
     /// The textures, by the number a vertex holds (the first, 0, is none), and their pixels: each a word of red, green and blue.
     pub skins: Vec<Skin>,
     pub texels: Vec<u32>,
+    /// How the curved textured surfaces are laid: sent once with the mesh, whatever the camera does.
+    pub lays: Vec<Lay>,
     /// The view's edges, silhouettes and ambient shadows, which the card draws as the processor does.
     pub display: super::DisplayOptions,
     /// Where the view's light comes from, worked out: the card shades with it as the processor does.
@@ -614,6 +694,11 @@ impl Mesh {
         let alpha_at = |i: usize| alphas.get(i).copied().unwrap_or(0).min(100);
         let face_at = |i: usize| scene.faces.get(i).unwrap_or("");
         let smooth_at = |i: usize| scene.smooth.get(i).and_then(Option::as_deref).map(|c| c.map(unit));
+        // The curved textured surfaces are told how they are laid; in lines nothing is textured.
+        let laying = !lines && scene.spans.iter().any(|s| s.laid.is_some());
+        // Of the copy of `len` triangles from `first`, what lays it and where it starts among its element's.
+        let laid_of = |first: usize| if laying { scene.laid_at(first) } else { None };
+        let place_of = |c: &ComponentInstance| super::lay::Place::of(c.at, c.axes);
         // The copies that may be drawn from their shape, in the scene's order, and whether each is its shape's first, which
         // the others are held to.
         let mut candidates: Vec<(usize, ComponentInstance, bool)> = Vec::new();
@@ -628,6 +713,14 @@ impl Mesh {
             }
             // One owner for what is seen through of a copy, so one way see-through.
             let mut clear_alphas = (first..first + local.len()).map(alpha_at).filter(|a| *a > 0);
+            // A stretched copy's picture isn't its shape's stretched: it is laid on its own triangles.
+            if place_of(&place).is_none() && laid_of(first).is_some_and(|(l, k)| (k..k + local.len()).any(|k| l.index(k).is_some())) {
+                return false;
+            }
+            // One with a face told how to lie is drawn of its own triangles: led by it, a shape would have no other copy.
+            if laid_of(first).is_some_and(|(l, _)| l.told) {
+                return false;
+            }
             !clear_alphas.next().is_some_and(|a| clear_alphas.any(|b| b != a))
         };
         let placements: &[(usize, ComponentInstance)] = if instancing { &scene.placements } else { &[] };
@@ -649,7 +742,15 @@ impl Mesh {
             let leads = match templates.get_mut(place.shape) {
                 Some(slot @ None) => {
                     let Some(tris) = scene.tris.get(first..first + local.len()) else { continue };
+                    let (laid, lays) = match (laid_of(first), place_of(&place)) {
+                        (Some((l, k)), Some(p)) => {
+                            ((k..k + tris.len()).map(|k| l.index(k)).collect(), l.lays.iter().map(|lay| lay.local(&p)).collect())
+                        }
+                        _ => (Vec::new(), Vec::new()),
+                    };
                     *slot = Some(Template {
+                        laid,
+                        lays,
                         alpha: (first..first + tris.len()).map(alpha_at).collect(),
                         color: tris.iter().map(packed).collect(),
                         tex: tris.iter().map(tex_of).collect(),
@@ -668,6 +769,19 @@ impl Mesh {
             leads
                 || templates.get(place.shape).and_then(Option::as_ref).is_some_and(|template| {
                     let len = template.alpha.len();
+                    // Laid as the shape's first copy is, each in its own axes.
+                    let as_laid = match (laid_of(first), place_of(&place)) {
+                        (Some((l, at)), Some(p)) => {
+                            template.laid.len() == len
+                                && template.laid.iter().enumerate().all(|(k, n)| *n == l.index(at + k))
+                                && template.lays.len() == l.lays.len()
+                                && template.lays.iter().zip(&l.lays).all(|(a, b)| a.near(&b.local(&p)))
+                        }
+                        _ => template.lays.is_empty(),
+                    };
+                    if !as_laid {
+                        return false;
+                    }
                     let rest = |k: usize| {
                         let near = |a: P3, b: P3| (0..3).all(|i| (a[i] - b[i]).abs() <= 1e-6);
                         let curved = match (template.smooth.get(k).copied().flatten(), smooth_at(first + k)) {
@@ -741,6 +855,7 @@ impl Mesh {
             owners_from: 0,
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
+            lays: Vec::new(),
             display: look.display(),
             light: look.lit(),
             groups: Vec::new(),
@@ -823,6 +938,29 @@ impl Mesh {
                 }
             }
         }
+        // Each curved textured surface's lay, by its texture, numbered as its triangles are met: only of elements that have one.
+        let mut numbered: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+        for (n, span) in scene.spans.iter().enumerate().filter(|_| laying) {
+            let Some(laid) = span.laid.as_deref().filter(|_| plain || look.shows(span.id)) else { continue };
+            let mut seen: BTreeMap<(usize, u32), u32> = BTreeMap::new();
+            let of = |(k, t): (usize, &super::Tri)| {
+                let (Some(lay), tex @ 1..) = (laid.index(k).filter(|_| !is_taken(span.at.start + k)), tex_of(t)) else { return 0 };
+                *seen.entry((lay, tex)).or_insert_with(|| {
+                    mesh.lays.extend(laid.lays.get(lay).map(|l| Lay::of(l, tex, origin)));
+                    LAID | (mesh.lays.len() as u32).saturating_sub(1)
+                })
+            };
+            numbered.insert(n, scene.tris.get(span.at.clone()).unwrap_or_default().iter().enumerate().map(of).collect());
+        }
+        let laid_tex = |i: usize, t: &super::Tri| {
+            // Asked of the elements that have a lay, whose spans are few.
+            if numbered.is_empty() || t.texture() == 0 {
+                return None;
+            }
+            let n = scene.spans.partition_point(|s| s.at.end <= i);
+            let k = i.checked_sub(scene.spans.get(n)?.at.start)?;
+            numbered.get(&n)?.get(k).copied().filter(|tex| *tex != 0)
+        };
         let vertices_of = |&(i, owner): &(u32, u32)| {
             let i = i as usize;
             let t = &scene.tris.get(i).unwrap_or_default();
@@ -830,7 +968,7 @@ impl Mesh {
             let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
             let smooth = scene.smooth.get(i).and_then(Option::as_deref);
             let plane = scene.planes.get(i).map_or(super::plane_number(i), |p| *p).saturating_add(1);
-            let tex = tex_of(t);
+            let tex = laid_tex(i, t).unwrap_or_else(|| tex_of(t));
             std::array::from_fn(|k| {
                 let normal = smooth.map_or(face, |n| unit(n[k])).map(|v| v as f32);
                 let position = sub(t.p[k], origin).map(|v| v as f32);
@@ -881,6 +1019,7 @@ impl Mesh {
             let order: Vec<usize> = (0..local.len()).filter(|k| !seen_through(k)).chain((0..local.len()).filter(seen_through)).collect();
             let clear_alpha = template.alpha.iter().copied().find(|a| *a > 0);
             let mut clear_from = None;
+            let mut lays: BTreeMap<(usize, u32), u32> = BTreeMap::new();
             for &k in &order {
                 let Some(t) = local.get(k) else { continue };
                 if seen_through(&k) && clear_from.is_none() {
@@ -888,6 +1027,16 @@ impl Mesh {
                 }
                 let face = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
                 let smooth = template.smooth.get(k).copied().flatten();
+                let mut tex = template.tex.get(k).copied().unwrap_or(0);
+                // In the shape's own axes, as its corners are.
+                if let Some(n) = template.laid.get(k).copied().flatten().filter(|_| tex != 0)
+                    && let Some(lay) = template.lays.get(n)
+                {
+                    tex = *lays.entry((n, tex)).or_insert_with(|| {
+                        mesh.lays.push(Lay::of(lay, tex, [0.0; 3]));
+                        LAID | (mesh.lays.len() as u32 - 1)
+                    });
+                }
                 for (c, p) in t.iter().enumerate() {
                     let normal = smooth.map_or(face, |n| n[c]).map(|v| v as f32);
                     mesh.shape_vertices.push(Vertex {
@@ -897,7 +1046,7 @@ impl Mesh {
                         color: template.color.get(k).copied().unwrap_or(0),
                         owner: 0,
                         plane: 0,
-                        tex: template.tex.get(k).copied().unwrap_or(0),
+                        tex,
                     });
                 }
             }
@@ -1006,6 +1155,10 @@ impl Mesh {
             }),
             None => mesh.vertices.iter().chain(&mesh.shape_vertices).fold(none(), mark),
         };
+        let used = mesh.lays.iter().map(|l| l.skin as usize).fold(used, |mut used, skin| {
+            used.get_mut(skin).into_iter().for_each(|u| *u = true);
+            used
+        });
         let used = used.iter().enumerate().filter(|(t, u)| **u && *t > 0).map(|(t, _)| t as u32);
         for id in used {
             if cancelled() {
@@ -1087,7 +1240,9 @@ impl Mesh {
     }
 
     /// Each skin as a card reads it for pictures of `cam`: its size, turn and offset, then (as words) where in
-    /// [`texels`](Self::texels) the level a pixel looks up in starts, its width and its height, and a spare.
+    /// [`texels`](Self::texels) the level a pixel looks up in starts, its width and its height, and how many of the finest level's
+    /// pixels a pixel covers (a float). Before those, where the finest level starts and its width and height in a half each: from
+    /// these a picture drawn bigger or smaller than it is ([`Lay::scale`]) finds a level of its own.
     pub fn lookups(&self, cam: &Camera) -> Vec<[u32; 12]> {
         let foot = 1.0 / cam.scale.max(1e-9);
         self.skins
@@ -1096,7 +1251,10 @@ impl Mesh {
                 let level = crate::texture::level_for(s.texel, foot, s.levels.len());
                 let (start, w, h) = s.levels.get(level).copied().unwrap_or_default();
                 let f = |v: f32| v.to_bits();
-                [f(s.size[0]), f(s.size[1]), f(s.turn[0]), f(s.turn[1]), f(s.offset[0]), f(s.offset[1]), 0, 0, start, w, h, 0]
+                let (finest, fw, fh) = s.levels.first().copied().unwrap_or_default();
+                let sides = fw.min(0xffff) | fh.min(0xffff) << 16;
+                let covers = f((foot / s.texel.max(1e-12)) as f32);
+                [f(s.size[0]), f(s.size[1]), f(s.turn[0]), f(s.turn[1]), f(s.offset[0]), f(s.offset[1]), finest, sides, start, w, h, covers]
             })
             .collect()
     }

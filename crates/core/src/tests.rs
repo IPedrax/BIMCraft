@@ -2451,13 +2451,14 @@ fn a_new_project_comes_with_a_library_of_families() {
         assert_eq!(
             names.len(),
             10 + 6
+                + 4
                 + crate::fixtures::library(language).len()
                 + 1
                 + 1
                 + 2
                 + crate::routing::starters::library(language).len()
                 + crate::irrigation::starters::library(language).len(),
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' \
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, four trusses' webs, the tabs' fixtures, the plant family, the fascias' \
              profile, the gutters' two, the built-in fittings and the irrigation's"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
@@ -2473,7 +2474,7 @@ fn a_new_project_comes_with_a_library_of_families() {
                 let (pieces, strokes) = s.model.opening_local(&s.model.elements[&id]).unwrap_or_else(|| panic!("{family}: {t}"));
                 assert!(!pieces.is_empty() && (f.category != crate::family::Category::Door || !strokes.is_empty()), "{family}: {t}");
             }
-            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile()) {
+            for t in f.types.keys().filter(|_| !f.category.hosted() && !f.is_profile() && !f.is_truss()) {
                 let id = run(&mut s, "component", json!({"family": family, "type": t, "at": [0, 0]}))["id"].as_u64().unwrap();
                 let Some(crate::model::Element::Component(c)) = s.model.elements.get(id) else { panic!("no component") };
                 assert!(!s.model.component_pieces(c).is_empty(), "{family}: {t}");
@@ -3409,6 +3410,10 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::framing_floor_tests::sweep_payloads(&mut base));
     // A framed gable roof open through a skylight, and the payloads that frame, query and retype it.
     targeted.extend(crate::framing_roof_tests::sweep_payloads(&mut base));
+    // Powers and airflows that a family can't hold, and one it can.
+    targeted.extend(crate::hvac_tests::sweep_payloads());
+    // A duct hung under a slab, and the payloads that hang, move, part and retype what is hung.
+    targeted.extend(crate::hanger_tests::sweep_payloads(&mut base));
     // A link's keynotes, in use and one of them changed, with the real ids.
     targeted.extend(crate::keynote_link_tests::sweep_payloads(&mut base));
     let line = |slope: Value| json!({"start": [0, 0], "end": [8000, 0], "slope": slope});
@@ -3769,6 +3774,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
     // A graphical column schedule, and its command's payloads.
     targeted.extend(crate::column_schedule_tests::sweep_payloads(&mut base));
+    // A wall and a floor taken apart into parts, and what is asked of them (`parts_quantity_tests::sweep_payloads`).
+    targeted.extend(crate::parts_quantity_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
     // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
     // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
@@ -3913,9 +3920,34 @@ fn hostile_params_never_panic_or_break_the_model() {
     assert_eq!(s.model.check(), Ok(()));
 }
 
+// On a 4 m chord a 359° wall has 720 pieces. Resolving their layer priorities dominates the command
+// sweep even without parts. Exercise the full bend here and the same lean with priorities in the sweep.
+#[test]
+fn a_wall_leaning_at_sixty_degrees_keeps_its_parts_around_a_nearly_full_circle() {
+    let mut s = Session::new();
+    assert!(!s.model.material_priorities);
+    let wall =
+        run(&mut s, "wall", json!({"points": [[20000, 20000], [24000, 20000]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "create_parts", json!({"id": wall}));
+    let parts = s.model.parts_of(wall);
+    assert_eq!(parts.len(), 4);
+    run(&mut s, "part", json!({"id": parts[0], "excluded": true}));
+    run(&mut s, "modify", json!({"id": wall, "slant": 60, "arc": 359}));
+    let w = s.model.wall(wall).unwrap();
+    assert_eq!((w.slant, w.arc), (60.0, 359.0));
+    assert_eq!(s.model.parts_of(wall), parts);
+    assert_eq!(s.model.check(), Ok(()));
+    draw_plans(&s.model);
+}
+
 /// Draws every level's plan and ceiling plan, and every section and elevation, at the smallest size, which builds all that
-/// they hold.
+/// they hold; and works out every part from its host as the command left it.
 fn draw_plans(m: &Model) {
+    for e in m.elements.values() {
+        if let crate::model::Element::Part(p) = e {
+            let _ = m.part_quantities(p);
+        }
+    }
     for (level, _) in m.levels() {
         for d in [crate::render::plan(m, level, 16, 16), crate::render::ceiling_plan(m, level, 16, 16)] {
             let _ = crate::render::png(&d);
@@ -6125,7 +6157,9 @@ fn layers_pick_their_materials_from_the_projects_library() {
     assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Marble"], Value::Null);
     // The families use timber: it can't go, and renamed, they follow it.
     let e = s.execute("material", &json!({"name": "Timber", "delete": true})).unwrap_err();
-    assert!(e.contains("family"), "{e}");
+    assert!(e.contains("is used by"), "{e}");
+    let users = crate::assets::users_of_entry(&s.model, &crate::library::Kind::Material, "Timber");
+    assert!(users.iter().any(|u| matches!(u, crate::assets::User::Family(_))), "{users:?}");
     run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
     assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
@@ -7930,7 +7964,16 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 73 adds wall compositions by phase.
     // 74 is finish layers on columns and beams by side and phase.
     // 75 is compositions of ceilings by phase.
-    // 86 is segments, finishes and families of columns' and beams' types (76 to 85 are of changes under review).
+    // 76 is power and airflow as kinds of family parameter. 77 is hangers.
+    // 78 is a text note's list of leaders, each with an optional elbow.
+    // 79 is parts of building elements, an element older versions do not know.
+    // 80 where a face's picture and pattern start on it, how far they are turned and how many times as big they are.
+    // 81 a layer marked new in its phase.
+    // 82 a beam's finish on its top, the beam having four sides.
+    // 83 is framing systems of beams, and a framing system's level.
+    // 84 is trusses, an element of their own, and their types.
+    // 85 is truss families, which draw a truss type's webs.
+    // 86 is segments, finishes and families of columns' and beams' types.
     // 87 is columns that lean, beams that bow and the cuts of their ends.
     assert_eq!(FORMAT, 87);
     let mut s = Session::new();

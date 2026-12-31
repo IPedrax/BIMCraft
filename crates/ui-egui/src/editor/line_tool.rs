@@ -50,6 +50,8 @@ pub(crate) struct LineTool {
     pub(crate) radius_on: bool,
     pub(crate) radius: String,
     pub(crate) offset: String,
+    /// In a truss family: what it draws is laid in every panel (`truss.rs`).
+    pub(crate) repeats: bool,
 }
 
 impl Default for LineTool {
@@ -62,6 +64,7 @@ impl Default for LineTool {
             radius_on: false,
             radius: "50".into(),
             offset: "0".into(),
+            repeats: false,
         }
     }
 }
@@ -230,7 +233,7 @@ impl FamilyEditor {
     fn line_view(&mut self) {
         self.last_tool = None;
         match self.views.shown {
-            Some(which @ Which::Elevation(_)) if !self.category.is_paper() && self.category != Category::Profile => {
+            Some(which @ Which::Elevation(_)) if !self.category.is_paper() && !self.is_flat() => {
                 if !self.plane_set().frame(&self.views.work_plane()).is_ok_and(|f| which.faces(f.z)) {
                     self.views.set_work_plane(super::views::default_work_plane(Some(which)));
                 }
@@ -357,7 +360,12 @@ impl FamilyEditor {
         if let Some(on) = on.filter(|on| on.model) {
             return self.place_model_lines(curves, on);
         }
-        let look = SymbolText { style: self.views.lines.style.clone(), ..SymbolText::blank(Part::Line) };
+        let mut look = SymbolText { style: self.views.lines.style.clone(), ..SymbolText::blank(Part::Line) };
+        if self.is_truss() {
+            // A web is its two ends: a truss draws it as its section, in no line style.
+            look.style = String::new();
+            look.subcategory = if self.views.lines.repeats { bimcraft_core::family::truss::sketch::REPEATS.into() } else { String::new() };
+        }
         let made: Vec<SymbolText> = curves
             .iter()
             .flat_map(|c| symbols_of(c, &look))
@@ -484,11 +492,14 @@ impl BimApp {
     /// project's) and Draw.
     pub(crate) fn line_tool_panels(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
         let choices = StyleChoices::of(&ed.styles, &self.session.model);
-        let model = ed.drawing_model_lines();
+        let (model, truss) = (ed.drawing_model_lines(), ed.is_truss());
+        if truss {
+            super::truss::webs_panel(ui, ed);
+        }
         let tool = &mut ed.views.lines;
         // A model line is drawn as its subcategory is.
         let styled = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| {
-            if !model {
+            if !model && !truss {
                 ribbon::panel(ui, msg!("Line Style"), add);
             }
         };
@@ -505,7 +516,7 @@ impl BimApp {
         });
         let mut picked = None;
         ribbon::panel(ui, msg!("Draw"), |ui| {
-            picked = crate::draw::shape_rows(ui, if model { &STRAIGHT } else { &SHAPES }, |s| tool.shape == s, |_| {});
+            picked = crate::draw::shape_rows(ui, if model || truss { &STRAIGHT } else { &SHAPES }, |s| tool.shape == s, |_| {});
         });
         if let Some(s) = picked {
             ed.views.lines.shape = s;
