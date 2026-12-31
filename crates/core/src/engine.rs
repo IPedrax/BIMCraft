@@ -224,6 +224,8 @@ pub struct MadeIn {
 
 /// The commands that copy what stands: a copy is made in the session's phase and isn't taken down with its original.
 const COPIES: [&str; 3] = ["copy", "mirror", "rotate"];
+/// The commands that take apart what stands: the pieces are of the phase and the option it was.
+const SPLITS: [&str; 2] = ["split", "split_segments"];
 
 #[cfg_attr(test, derive(Clone))]
 pub struct Session {
@@ -981,7 +983,7 @@ impl Session {
                 }
                 // A command that splits what stands keeps its phase; one that makes something makes it in the session's;
                 // undo, redo and the commands that replace the project make nothing.
-                if cmd.undoable && cmd.id != "split" {
+                if cmd.undoable && !SPLITS.contains(&cmd.id) {
                     self.stamp(first_new, COPIES.contains(&cmd.id));
                 }
                 // A scan goes with the last point cloud that placed it.
