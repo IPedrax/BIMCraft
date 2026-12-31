@@ -1,0 +1,21 @@
+{
+ "code": "aisc-360",
+ "discipline": "structural",
+ "name": "USA (AISC 360)",
+ "edition": "2022",
+ "region": "United States",
+ "note": "Holds only which lists of standard steel sections a project picks from; nothing else of the code is here, so every other section is the library's and says so.",
+ "sections": {
+  "steel": {
+   "lists": [
+    "US"
+   ]
+  }
+ },
+ "sources": {
+  "steel": "W, S, HP, C and MC shapes of ASTM A6/A6M, as the AISC Shapes Database lists them"
+ },
+ "kinds": {
+  "steel": "practice"
+ }
+}

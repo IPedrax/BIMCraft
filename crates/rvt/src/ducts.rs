@@ -100,6 +100,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         insulation: None,
                         drip: None,
                         lift: 0.0,
+                        ..Default::default()
                     },
                 );
                 let offset = micron(mm(a[2]) - mm(elevation));
@@ -125,6 +126,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     system: String::new(),
                     params: Default::default(),
                     compositions: Vec::new(),
+                    segment: None,
                 })
             })();
             match made {

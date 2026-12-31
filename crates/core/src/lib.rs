@@ -554,6 +554,7 @@ mod section_dimension_tests;
 mod section_fineness_tests;
 #[cfg(test)]
 mod section_reference_tests;
+pub mod segments;
 pub mod selection;
 pub mod shape_change;
 #[cfg(test)]
@@ -711,6 +712,7 @@ mod plan_view_tests;
 #[cfg(test)]
 mod purge_tests;
 pub mod steel;
+pub mod steel_library;
 #[cfg(test)]
 mod steel_tests;
 #[cfg(test)]
@@ -752,6 +754,8 @@ pub mod project_geometry;
 mod project_relation_tests;
 #[cfg(test)]
 mod project_void_tests;
+#[cfg(test)]
+mod segment_tests;
 #[cfg(test)]
 mod wall_quantity_tests;
 

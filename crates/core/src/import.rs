@@ -1631,16 +1631,30 @@ impl<'a> Reader<'a> {
         let len = |i: usize| self.len(a(i)).filter(|x| x.is_finite() && *x >= 0.0);
         let size = |x: f64| (x * 1000.0).round() / 1000.0;
         let plate = |i: usize| len(i).map_or(0.0, size);
+        // A tapered flange's slope, an angle in the file.
+        let slope = || real(a(9)).map_or(0.0, |x| ((x * self.rad).tan() * 1e6).round() / 1e6);
         let name = text(a(1)).map(clip).unwrap_or_default();
-        let bare =
-            |shape| crate::model::Profile { shape, name: name.clone(), web: 0.0, flange: 0.0, thickness: 0.0, radius: 0.0, turned: false };
+        let bare = |shape| crate::model::Profile {
+            shape,
+            name: name.clone(),
+            web: 0.0,
+            flange: 0.0,
+            thickness: 0.0,
+            radius: 0.0,
+            slope: 0.0,
+            turned: false,
+        };
         let (profile, width, depth) = match p.name.as_str() {
-            "IFCISHAPEPROFILEDEF" => {
-                (crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), ..bare(Shape::I) }, len(3)?, len(4)?)
-            }
-            "IFCUSHAPEPROFILEDEF" => {
-                (crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), ..bare(Shape::U) }, len(4)?, len(3)?)
-            }
+            "IFCISHAPEPROFILEDEF" => (
+                crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), slope: slope(), ..bare(Shape::I) },
+                len(3)?,
+                len(4)?,
+            ),
+            "IFCUSHAPEPROFILEDEF" => (
+                crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), slope: slope(), ..bare(Shape::U) },
+                len(4)?,
+                len(3)?,
+            ),
             "IFCLSHAPEPROFILEDEF" => {
                 (crate::model::Profile { thickness: plate(5), radius: plate(6), ..bare(Shape::L) }, len(4).unwrap_or(len(3)?), len(3)?)
             }
@@ -1648,7 +1662,9 @@ impl<'a> Reader<'a> {
             "IFCTSHAPEPROFILEDEF" => {
                 (crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), ..bare(Shape::T) }, len(4)?, len(3)?)
             }
-            "IFCRECTANGLEHOLLOWPROFILEDEF" => (crate::model::Profile { thickness: plate(5), ..bare(Shape::Rhs) }, len(3)?, len(4)?),
+            "IFCRECTANGLEHOLLOWPROFILEDEF" => {
+                (crate::model::Profile { thickness: plate(5), radius: plate(7), ..bare(Shape::Rhs) }, len(3)?, len(4)?)
+            }
             "IFCCIRCLEHOLLOWPROFILEDEF" => {
                 (crate::model::Profile { thickness: plate(4), ..bare(Shape::Chs) }, 2.0 * len(3)?, 2.0 * len(3)?)
             }
@@ -1658,10 +1674,13 @@ impl<'a> Reader<'a> {
         // Named only as a section of the catalogue, while it is that section (a file names its others for their types).
         let mut profile = profile;
         let catalogued = crate::profiles::catalogue(&profile.name).is_some_and(|(w, d, c)| {
-            (w, d, c.shape, c.web, c.flange, c.radius) == (width, depth, profile.shape, profile.web, profile.flange, profile.radius)
+            (w, d, c.shape, c.web, c.flange, c.thickness, c.radius)
+                == (width, depth, profile.shape, profile.web, profile.flange, profile.thickness, profile.radius)
+                && (c.slope - profile.slope).abs() < 1e-4
         });
         if catalogued {
-            profile.name = crate::profiles::catalogue(&profile.name).map(|(.., c)| c.name).unwrap_or_default();
+            let known = crate::profiles::catalogue(&profile.name);
+            (profile.name, profile.slope) = known.map(|(.., c)| (c.name, c.slope)).unwrap_or_default();
         } else {
             profile.name.clear();
         }
@@ -1765,6 +1784,19 @@ impl<'a> Reader<'a> {
         let solid = self.get(*item).filter(|s| matches!(s.name.as_str(), "IFCEXTRUDEDAREASOLID" | "IFCEXTRUDEDAREASOLIDTAPERED"))?;
         let along = self.direction(reference(solid.args.get(2))).unwrap_or([0.0, 0.0, 1.0]);
         Some(self.frame(product).dir(self.axes(reference(solid.args.get(1))).dir(along)))
+    }
+
+    /// The way every solid of a product's body is extruded, where they all go one way.
+    fn extrusions(&self, product: &Entity) -> Option<P3> {
+        let (_, items) = self.reps(product).into_iter().find(|(i, _)| i.eq_ignore_ascii_case("Body"))?;
+        let f = self.frame(product);
+        let mut ways = items.iter().map(|item| {
+            let solid = self.get(*item).filter(|s| s.name == "IFCEXTRUDEDAREASOLID")?;
+            let along = self.direction(reference(solid.args.get(2))).unwrap_or([0.0, 0.0, 1.0]);
+            Some(crate::view3d::unit(f.dir(self.axes(reference(solid.args.get(1))).dir(along))))
+        });
+        let first = ways.next()??;
+        ways.all(|w| w.is_some_and(|w| crate::view3d::dot(w, first) > 1.0 - 1e-6)).then_some(first)
     }
 
     /// A product's footprint in plan, model coordinates, where its body is one area solid extruded straight up or down: its
@@ -2897,6 +2929,27 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
     }
 
+    // What BIMCraft's property set on a column or a beam says of its type and its segments' tops, by product.
+    let mut member_props: HashMap<u64, (Option<String>, Option<String>)> = HashMap::new();
+    for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
+        let set = reference(rel.args.get(5)).and_then(e).filter(|x| x.name == "IFCPROPERTYSET");
+        let Some(set) = set.filter(|x| text(x.args.get(2)) == Some(crate::ifc::members::MEMBER)) else { continue };
+        let said = |name: &str| {
+            let of = refs(set.args.get(4)).into_iter().filter_map(e);
+            let p = of.into_iter().find(|p| p.name == "IFCPROPERTYSINGLEVALUE" && text(p.args.first()) == Some(name))?;
+            match p.args.get(2) {
+                Some(V::Typed(_, v)) => match &**v {
+                    V::Str(s) => Some(s.clone()),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        for product in refs(rel.args.get(4)) {
+            member_props.insert(product, (said("Type"), said("SegmentTops")));
+        }
+    }
+
     let project = named(&["IFCPROJECT"]).first().and_then(|id| e(*id));
     let title = project.and_then(|p| text(p.args.get(2)).or_else(|| text(p.args.get(5)))).unwrap_or(name);
     let mut m = Model::new(&clip(title));
@@ -3894,7 +3947,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
         // A steel section says which way its width runs.
         let steel = r.section(c);
+        let ours = member_props.get(&id).filter(|_| c.name != "IFCFOOTING");
+        let whole = ours.and_then(|(t, _)| crate::ifc::members::column_type(&m, t.as_deref()?));
+        let placed = P2(f.x[0], f.x[1]);
         let (u, v) = match &steel {
+            // One of BIMCraft's own, whose type its property set says, stands as it is placed.
+            _ if whole.is_some() && placed.length() > 0.5 => (placed.unit(), placed.unit().perp()),
             Some((_, _, _, x)) if P2(x[0], x[1]).length() > 0.5 => (P2(x[0], x[1]).unit(), P2(x[0], x[1]).unit().perp()),
             _ => (along.1, along.1.perp()),
         };
@@ -3941,12 +3999,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         } else {
             &mut m.types.column
         };
-        let type_name =
-            kind(types, &base, same, ColumnType { width: w, depth: d, round, profile: profile.clone(), material: material.clone() });
+        let tops = ours.filter(|_| whole.is_some()).and_then(|(_, t)| t.clone());
+        let type_name = match whole {
+            Some(t) => kind(types, &base, |k: &ColumnType| *k == t, t.clone()),
+            None => {
+                let t =
+                    ColumnType { width: w, depth: d, round, profile: profile.clone(), material: material.clone(), ..Default::default() };
+                kind(types, &base, same, t)
+            }
+        };
         let level = level_for(id, z0);
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
         let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
-        let column = Column {
+        let mut column = Column {
             imported: None,
             room_bounding: true,
             params: Default::default(),
@@ -3961,7 +4026,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             attach_top: None,
             attach_base: None,
             compositions: Vec::new(),
+            segment_tops: Vec::new(),
+            segment: None,
         };
+        if let Some(tops) = tops {
+            let named = |name: &str| m.levels().into_iter().find(|(_, l)| l.name == name).map(|(id, _)| Guid::of_id(id));
+            crate::ifc::members::hold(&mut column, crate::ifc::members::segment_tops(&tops, named));
+        }
         let cid = m.insert(make(column));
         from.insert(cid, who(id));
         origin.entry(id).or_insert(cid);
@@ -4023,8 +4094,17 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let Some(category) = category else { continue };
         // A body extruded along anything but up runs along it, however short that is for its section (a beam between two columns
         // may be shallower than it is deep); one extruded up is read by its shape, as a strip footing's outline stood up is.
-        let along = r.extrusion(b).filter(|d| d[0].hypot(d[1]) > 1e-6);
-        let found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
+        // One of BIMCraft's own beams of several segments runs the way they are extruded, the first at its start.
+        let whole = member_props.get(&id).filter(|_| category == "beam");
+        let whole = whole.and_then(|(t, _)| crate::ifc::members::beam_type(&m, t.as_deref()?));
+        let way = whole.as_ref().and_then(|_| r.extrusions(b));
+        let along = r.extrusion(b).or(way).filter(|d| d[0].hypot(d[1]) > 1e-6);
+        let mut found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
+        if let (Some(f), Some(way)) = (&mut found, way)
+            && crate::view3d::dot(crate::view3d::sub(f.end, f.start), way) < 0.0
+        {
+            std::mem::swap(&mut f.start, &mut f.end);
+        }
         let geom = found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round });
         let ruled = geom.map(|g| crate::runs::check(&who(id), category, &g));
         // A member that is no beam's line is left for the generic components.
@@ -4055,11 +4135,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.material == material && k.profile == profile
         };
         let types = m.types.runs.entry(category.to_string()).or_default();
+        let ours = whole.is_some();
         let type_name = kind(
             types,
             &base,
-            same,
-            RunType {
+            |k: &RunType| whole.as_ref().map_or_else(|| same(k), |t| k == t),
+            whole.clone().unwrap_or_else(|| RunType {
                 routing: None,
                 width: w,
                 depth: d,
@@ -4071,12 +4152,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 insulation: None,
                 lift: 0.0,
                 drip: None,
-            },
+                ..Default::default()
+            }),
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
         let justify = run_props.get(&id).and_then(|(j, _)| *j).unwrap_or(Justify::Centre);
-        let g = crate::runs::Geom { a: found.start, b: found.end, width: w, depth: d, round: found.round };
+        // (Of several sections, the box round them all.)
+        let g = crate::runs::Geom { a: found.start, b: found.end, width: w, depth: if ours { found.depth } else { d }, round: found.round };
         let shift = match justify {
             Justify::Top => g.half(),
             Justify::Centre => 0.0,
@@ -4112,6 +4195,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             system,
             params: Default::default(),
             compositions: Vec::new(),
+            segment: None,
         };
         let Some(made) = Element::of_run(category, run) else { continue };
         let rid = m.insert(made);

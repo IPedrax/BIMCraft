@@ -3747,6 +3747,8 @@ fn solids_in_capturing(
 fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> Vec<Solid> {
     use crate::member_finish::Piece;
     let mut out = Vec::new();
+    // In a subcategory of its own, which a view hides or draws its way.
+    let part = crate::graphics::member_finish_key(e.category()).map_or(0, crate::subcategory::tag);
     for band in m.member_bands(id, phase) {
         let material = &band.layer.material;
         let color = m.materials.get(material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -3762,8 +3764,7 @@ fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> 
                     let t: Vec<P3> = ring.iter().map(|q| [q.0, q.1, top.at(*q)]).collect();
                     prism_tris(&b, &t, &ring)
                 }
-                Piece::Beam { section, from, to } => {
-                    let Some(g) = m.run_geom(e) else { continue };
+                Piece::Beam { line: g, section, from, to } => {
                     let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
                     let way = (b - a).unit();
                     let n = way.perp();
@@ -3794,7 +3795,7 @@ fn member_finish_solids(m: &Model, id: Id, e: &Element, phase: Option<&str>) -> 
                 shared: false,
                 cut: true,
                 vis: 0,
-                part: 0,
+                part,
                 flat_top: false,
                 details: Some(Arc::new(MeshDetails::Skin { layer: Some(band.flat), curves: Vec::new() })),
             });
@@ -3865,36 +3866,45 @@ fn unwoven(
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e, omitted, phase)),
             Element::Downspout(d) => out.extend(downspout_solid(m, id, d)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
-                let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
-                let made_of = m.column_type(e).map_or("", |t| t.material.as_str());
-                let (color, tex) = (m.materials.get(made_of).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), skin(m, made_of));
-                // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.
-                let parts = walls::column_prisms(m, e);
-                if parts.is_empty() {
-                    let span = m.column_span(e);
-                    // A steel section's: its outline up its height, or a tube's pieces round its hole.
-                    match e {
-                        Element::Column(_) => out.push(slab(id, (color, tex), &m.column_outline(e), span)),
-                        _ => out.extend(m.column_pieces(e).iter().map(|ring| slab(id, (color, tex), ring, span))),
-                    }
+                if let Some(c) = m.member_family(e) {
+                    out.extend(component_solids(m, id, &c, components.solids_at(&c, finer.get(&id).copied().unwrap_or_default()), None));
+                    continue;
                 }
-                out.extend(parts.into_iter().map(|p| Solid::Prism {
-                    owner: id,
-                    color,
-                    tex,
-                    ring: p.ring,
-                    bottom: p.bottom,
-                    top: p.top,
-                    curve: None,
-                    part: 0,
-                    vis: 0,
-                }));
+                let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+                // Each segment of a stacked one, as a column of its section is.
+                for part in m.member_parts(e) {
+                    let e: &Element = &part;
+                    let made_of = m.column_type(e).map_or("", |t| t.material.as_str());
+                    let (color, tex) =
+                        (m.materials.get(made_of).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), skin(m, made_of));
+                    // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.
+                    let parts = walls::column_prisms(m, e);
+                    if parts.is_empty() {
+                        let span = m.column_span(e);
+                        // A steel section's: its outline up its height, or a tube's pieces round its hole.
+                        match e {
+                            Element::Column(_) => out.push(slab(id, (color, tex), &m.column_outline(e), span)),
+                            _ => out.extend(m.column_pieces(e).iter().map(|ring| slab(id, (color, tex), ring, span))),
+                        }
+                    }
+                    out.extend(parts.into_iter().map(|p| Solid::Prism {
+                        owner: id,
+                        color,
+                        tex,
+                        ring: p.ring,
+                        bottom: p.bottom,
+                        top: p.top,
+                        curve: None,
+                        part: 0,
+                        vis: 0,
+                    }));
+                }
                 out.extend(member_finish_solids(m, id, e, phase));
             }
             // A rectangular run is a prism of its outline — mitred where it joins, as the plan fills it — which a
             // section cuts; a round one a tube, its ends cut by the same planes, shown beyond its line; a steel
             // section, its pieces swept along it and cut by those planes too, which a section cuts.
-            crate::model::run_arm!(r) => {
+            crate::model::run_arm!(_) => {
                 // A curb with a line of its own is one mesh along it, which a section cuts.
                 if let (Some(t), Some(b)) = (m.run_type(e), crate::site::curb::Swept::of(m, e)) {
                     let (tris, caps) = b.mesh();
@@ -3913,76 +3923,93 @@ fn unwoven(
                         details: None,
                     });
                 }
-                if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                    let g = if !crate::runs::joinable(&g) && (r.start_extension != 0.0 || r.end_extension != 0.0) {
-                        g.extended(r.start_extension, r.end_extension)
-                    } else {
-                        g
-                    };
-                    let (color, tex) = system_skin(m, e, &t.material, STRUCTURE);
-                    if let Some((carrier, _)) = crate::routing::preference::routed(e) {
-                        routed_solids(&mut out, m, (id, e), carrier, &g, (color, tex), index);
-                        continue;
-                    }
-                    // A steel section's pieces end where its outline does: cut by the planes of its joints.
-                    let swept = t.profile.as_ref().map_or_else(Vec::new, |p| {
-                        let [start, end] = [false, true].map(|at_end| crate::runs::joined_cap(m, id, at_end, &g, index));
-                        g.swept(&p.pieces(t.width, t.depth), [start.as_deref(), end.as_deref()])
-                    });
-                    if !swept.is_empty() {
-                        for piece in swept {
-                            out.push(match piece {
-                                crate::runs::Swept::Prism(ring, bottom, top) => {
-                                    Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: 0 }
-                                }
-                                crate::runs::Swept::Mesh(tris, caps) => Solid::Mesh {
-                                    owner: id,
-                                    color,
-                                    tex,
-                                    tris,
-                                    caps,
-                                    round: false,
-                                    shared: false,
-                                    cut: true,
-                                    vis: 0,
-                                    part: 0,
-                                    flat_top: false,
-                                    details: None,
-                                },
-                            });
-                        }
-                    } else if g.round {
-                        let tube_g = if crate::runs::joinable(&g) && (r.start_extension > 0.0 || r.end_extension > 0.0) {
-                            g.extended(r.start_extension.max(0.0), r.end_extension.max(0.0))
+                if let Some(c) = m.member_family(e) {
+                    out.extend(component_solids(m, id, &c, components.solids_at(&c, finer.get(&id).copied().unwrap_or_default()), None));
+                    continue;
+                }
+                let mut routed = false;
+                // Each segment of a stacked one, as a beam of its section is; only the whole's own ends join others.
+                for part in m.member_parts(e) {
+                    let (e, own): (&Element, _) = (&part, m.own_ends(&part));
+                    let Some(r) = e.run() else { continue };
+                    let meets = |at_end: &bool| own.get(usize::from(*at_end)) != Some(&false);
+                    if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
+                        let g = if !crate::runs::joinable(&g) && (r.start_extension != 0.0 || r.end_extension != 0.0) {
+                            g.extended(r.start_extension, r.end_extension)
                         } else {
                             g
                         };
-                        let (tris, caps) = tube_g.tube();
-                        let cuts: Vec<_> = [false, true]
-                            .into_iter()
-                            .filter_map(|at_end| crate::runs::end_cuts(m, id, at_end, &g, index))
-                            .flatten()
-                            .collect();
-                        let (tris, caps) = if cuts.is_empty() { (tris, caps) } else { crate::runs::clip_tube(tris, caps, &cuts) };
-                        out.push(Solid::Mesh {
-                            owner: id,
-                            color,
-                            tex,
-                            tris,
-                            caps,
-                            round: true,
-                            shared: false,
-                            cut: true,
-                            vis: 0,
-                            part: 0,
-                            flat_top: false,
-                            details: None,
+                        let (color, tex) = system_skin(m, e, &t.material, STRUCTURE);
+                        if let Some((carrier, _)) = crate::routing::preference::routed(e) {
+                            routed_solids(&mut out, m, (id, e), carrier, &g, (color, tex), index);
+                            routed = true;
+                            continue;
+                        }
+                        // A steel section's pieces end where its outline does: cut by the planes of its joints.
+                        let swept = t.profile.as_ref().map_or_else(Vec::new, |p| {
+                            let [start, end] = [false, true]
+                                .map(|at_end| meets(&at_end).then(|| crate::runs::joined_cap(m, id, at_end, &g, index)).flatten());
+                            g.swept(&p.pieces(t.width, t.depth), [start.as_deref(), end.as_deref()])
                         });
-                    } else {
-                        let (_, bottom, top) = g.prism();
-                        let ring = crate::runs::outline_in(m, id, index);
-                        out.push(Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: 0 });
+                        if !swept.is_empty() {
+                            for piece in swept {
+                                out.push(match piece {
+                                    crate::runs::Swept::Prism(ring, bottom, top) => {
+                                        Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: 0 }
+                                    }
+                                    crate::runs::Swept::Mesh(tris, caps) => Solid::Mesh {
+                                        owner: id,
+                                        color,
+                                        tex,
+                                        tris,
+                                        caps,
+                                        round: false,
+                                        shared: false,
+                                        cut: true,
+                                        vis: 0,
+                                        part: 0,
+                                        flat_top: false,
+                                        details: None,
+                                    },
+                                });
+                            }
+                        } else if g.round {
+                            let tube_g = if crate::runs::joinable(&g) && (r.start_extension > 0.0 || r.end_extension > 0.0) {
+                                g.extended(r.start_extension.max(0.0), r.end_extension.max(0.0))
+                            } else {
+                                g
+                            };
+                            let (tris, caps) = tube_g.tube();
+                            let cuts: Vec<_> = [false, true]
+                                .into_iter()
+                                .filter(meets)
+                                .filter_map(|at_end| crate::runs::end_cuts(m, id, at_end, &g, index))
+                                .flatten()
+                                .collect();
+                            let (tris, caps) = if cuts.is_empty() { (tris, caps) } else { crate::runs::clip_tube(tris, caps, &cuts) };
+                            out.push(Solid::Mesh {
+                                owner: id,
+                                color,
+                                tex,
+                                tris,
+                                caps,
+                                round: true,
+                                shared: false,
+                                cut: true,
+                                vis: 0,
+                                part: 0,
+                                flat_top: false,
+                                details: None,
+                            });
+                        } else {
+                            let (_, bottom, top) = g.prism();
+                            let ring = crate::runs::part_outline(m, id, e, index);
+                            out.push(Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: 0 });
+                        }
                     }
+                }
+                if routed {
+                    continue;
                 }
                 out.extend(member_finish_solids(m, id, e, phase));
             }
@@ -7184,7 +7211,8 @@ fn section_object(
 /// Whether element `id` is a column round by its type, not by a profile of its own.
 fn round_column(m: &Model, id: Id) -> bool {
     m.elements.get(id).is_some_and(|e| {
-        matches!(e, Element::Column(_) | Element::StructuralColumn(_)) && m.column_type(e).is_some_and(|t| t.round && t.profile.is_none())
+        matches!(e, Element::Column(_) | Element::StructuralColumn(_))
+            && m.column_type(e).is_some_and(|t| t.round && t.profile.is_none() && t.segments.is_empty() && t.family.is_none())
     })
 }
 
@@ -7340,7 +7368,7 @@ fn rules_of(m: &Model, owners: impl Iterator<Item = Id>) -> HashMap<Id, Rule> {
                 Some(Rule::Wall(Axis::of(w), caps))
             }
             Some(e @ (Element::Column(c) | Element::StructuralColumn(c))) => Some(match m.column_type(e) {
-                Some(t) if t.profile.is_none() => {
+                Some(t) if t.profile.is_none() && t.segments.is_empty() && t.family.is_none() => {
                     Rule::Column { right: crate::model::heading(c.angle), round: t.round, ends: Box::new(walls::column_bounds(m, c)) }
                 }
                 _ => Rule::Whole,

@@ -118,6 +118,7 @@ mod links;
 mod manage_links;
 mod markdown;
 mod materials;
+mod membertype;
 mod mep;
 mod mesh;
 mod minimap;

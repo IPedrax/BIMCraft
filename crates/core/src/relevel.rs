@@ -85,7 +85,12 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
 fn kept_tall(mut e: Element, dz: f64) -> Element {
     match &mut e {
         Element::Wall(w) if w.top_level.is_some() => w.top_offset += dz,
-        Element::Column(c) | Element::StructuralColumn(c) if c.top_level.is_some() => c.top_offset += dz,
+        Element::Column(c) | Element::StructuralColumn(c) => {
+            if c.top_level.is_some() {
+                c.top_offset += dz;
+            }
+            c.segment_tops.iter_mut().flatten().filter(|t| t.level.is_some()).for_each(|t| t.offset += dz);
+        }
         _ => {}
     }
     e

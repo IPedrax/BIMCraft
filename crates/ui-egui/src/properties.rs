@@ -1967,11 +1967,11 @@ pub(crate) struct OriginalLength {
 }
 
 impl OriginalLength {
-    fn new(m: &Model, value: f64) -> Self {
+    pub(crate) fn new(m: &Model, value: f64) -> Self {
         Self { text: m.field(value), value, edited: false }
     }
 
-    fn parse(&self, units: Units, typed: &str) -> Option<f64> {
+    pub(crate) fn parse(&self, units: Units, typed: &str) -> Option<f64> {
         if !self.edited && typed == self.text { Some(self.value) } else { units.parse(typed) }
     }
 }
@@ -2267,6 +2267,8 @@ pub(crate) struct TypeDialog {
     ramp: Option<crate::stairtype::RampDraft>,
     /// A curtain wall type's pattern and how thick that makes it: it has no fields or layers to type.
     curtain: Option<(bimcraft_core::curtain::CurtainLayout, f64)>,
+    /// A column's or a beam's type: its kind, its segments and their sections, or its family.
+    pub(crate) member: Option<crate::membertype::MemberRows>,
     /// A railing type as it is: its parts are made in Edit Railing, so it has no fields; a duplicate copies them.
     railing: Option<bimcraft_core::model::RailingType>,
     /// Its connection, straight sections and plan display, as typed.
@@ -2966,7 +2968,9 @@ impl TypeDialog {
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
         let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
-        let fields = if curtain.is_some() || railing.is_some() { Vec::new() } else { fields };
+        let member = crate::membertype::MemberRows::new(m, category, &name);
+        let shape = shape.filter(|_| member.is_none());
+        let fields = if curtain.is_some() || railing.is_some() || member.is_some() { Vec::new() } else { fields };
         let name_of = name.clone();
         let project = type_values(m, category, m.library.guid(&LibKind::Type(category.to_string()), &name), show_units);
         let stair = (category == "stair").then(|| crate::stairtype::StairDraft::new(m, &name_of));
@@ -3012,6 +3016,7 @@ impl TypeDialog {
             project,
             stair,
             ramp,
+            member,
             curtain,
             railing_rows: railing.as_ref().map(|t| crate::railingtype::RailingRows::new(m, t)),
             railing,
@@ -3207,6 +3212,9 @@ impl TypeDialog {
             let c = profile.as_ref().ok_or_else(|| t("Pick the type's Profile").to_string())?;
             p["profile"] = json!(c.family);
             p["profile_type"] = json!(c.type_name);
+        }
+        if let Some(member) = &self.member {
+            member.params(&mut p, units)?;
         }
         if let Some(routed) = &self.routed {
             routed.params(&mut p, units)?;
@@ -8081,6 +8089,13 @@ impl BimApp {
                         stair.show(tb, &model, &mut d.fields);
                         return;
                     }
+                    // A column's or a beam's: its kind first, then its segments drawn and typed.
+                    if let Some(member) = &mut d.member {
+                        member.show(tb, &model, strong.is_some());
+                        let f = Format::of(&model, d.show_units);
+                        type_value_rows(tb, &mut d.project, &model, &f);
+                        return;
+                    }
                     // A pipe's, a duct's, a tray's or a conduit's type: its segments and fittings, Revit's Routing Preferences.
                     if bimcraft_core::routing::Carrier::of(d.category).is_some() {
                         tb.group(msg!("Segments and Fittings"));
@@ -8368,7 +8383,9 @@ impl BimApp {
                     let from = type_json(&types, d.category, &d.name);
                     // A structural duplicate carries its section, including a catalogue designation
                     // only while the dimensions still match. The command validates resized plates.
-                    if let Some(profile) = from["profile"].as_object() {
+                    if d.member.is_none()
+                        && let Some(profile) = from["profile"].as_object()
+                    {
                         let same_size = ["width", "depth"].iter().all(|key| p[*key] == from[*key]);
                         if same_size && let Some(name) = profile.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()) {
                             p["profile"] = json!(name);
@@ -8380,7 +8397,7 @@ impl BimApp {
                             }
                         }
                     }
-                    if d.shape.is_none() && d.framing.is_none() {
+                    if d.shape.is_none() && d.framing.is_none() && d.member.is_none() {
                         for key in ["round", "material"] {
                             if !from[key].is_null() {
                                 p[key] = from[key].clone();

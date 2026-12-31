@@ -1,0 +1,22 @@
+{
+ "code": "uk-na",
+ "discipline": "structural",
+ "name": "United Kingdom (BS EN National Annexes)",
+ "edition": "BS EN 1993-1-1",
+ "region": "United Kingdom",
+ "amends": "eurocode",
+ "note": "Holds only which lists of standard steel sections a project picks from; nothing else of the code is here, so every other section is the library's and says so.",
+ "sections": {
+  "steel": {
+   "lists": [
+    "UK"
+   ]
+  }
+ },
+ "sources": {
+  "steel": "UB, UC and PFC as BS EN 10365:2017 and the Interactive Blue Book list them"
+ },
+ "kinds": {
+  "steel": "practice"
+ }
+}

@@ -2739,11 +2739,13 @@ pub static ALL: &[Command] = &[
         "column",
         ui_msg!("Column"),
         &["CL"],
-        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column, \
+        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?} a column, \
          its width along `angle` degrees; up to the next level, or `height` mm tall, or up to `top_level` (`top_offset` mm above \
          it). `attach_top`, `attach_base`: a roof or floor (id) its top follows from below, or its base stands on, as a wall's do. \
          `family`: a column family (`family` with category column), of `type` or its first: made as a component, its `Height` \
-         worked out from its levels, never attached, `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
+         worked out from its levels, never attached. `segment_tops` \
+         [null | {level, offset?} | {height}, …] holds the top of each of its type's segments, from the lowest up, to a level (it \
+         stretches with it) or makes it that tall; null leaves it to the type. `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
          type}` back on a type of the project's",
         column,
     )
@@ -2752,7 +2754,7 @@ pub static ALL: &[Command] = &[
         "structural_column",
         ui_msg!("Structural Column"),
         &["CL"],
-        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column of \
+        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?} a column of \
          the structure, as `column` makes one but in its own category with its own types (`type` with category structural column): \
          up to the next level, or `height` mm tall, or up to `top_level`, with `column`'s `top_offset`, `attach_top` and \
          `attach_base`. CL is `column`'s too; on the desktop's Structure tab it is this one",
@@ -4129,8 +4131,13 @@ pub static ALL: &[Command] = &[
          which keeps a rotation of 0 square to the corner's diagonal at any angle, and its offsets from the two walls' grid planes. A column's, a structural column's or \
          a footing's type is a `width` by `depth`, or `round` (`width` across), and a run's (a beam's, a pipe's, a cable tray's…) too, each \
          made of a `material` of the library (null, none). Set `clear_section` to {diameter} for a round conduit or {width, depth, enclosure?:blind_box|lidded_box} \
-         for a rectangular cable tray (mm), or null to clear it. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
-         e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
+         for a rectangular cable tray (mm), or null to clear it. A beam's and a column's type is one of three kinds: a plain section, a steel section, or a \
+         `family` ({family, type?}: a loaded beam or column family, drawn as it was modelled; null, none). A plain one may have a \
+         `finish` ({thickness, material?}, or null) round it, which is no part of its core. `segments` [{width, depth, round?, \
+         profile?, material?, finish?, length?}, …] (null, none) makes it of several plain or steel sections one after another, a column's from its base \
+         up, a beam's from its start: each `length` mm long, those of 0 sharing what the others leave; it stays one element. \
+         Steel beam/column types accept `profile` (a name of `steel_library`, \
+         e.g. IPE 300, W12X26, UB 457x191x67) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
          `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
          a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
          removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
@@ -6297,6 +6304,14 @@ pub static ALL: &[Command] = &[
          over it",
         building_code_import,
         Files::Read,
+    ),
+    other(
+        "steel_library",
+        ui_msg!("Steel Section Library"),
+        "{list?, series?, all?} the lists of standard steel sections the project's structural building code offers (`all`: every \
+         list: EN, UK, US, CA, AU/NZ, JP, CN), each with its standard, its source and its series; with `series` (HEA, UB, W, …), its \
+         sizes: `name`, which `type`'s `profile` takes, depth, width, plates and mass (kg/m)",
+        steel_library,
     ),
     other(
         "code_rules",
@@ -8975,7 +8990,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("width".into(), json!(t.width));
                 extra.insert("depth".into(), json!(t.depth));
                 extra.insert("round".into(), json!(t.round));
-                if let Some(pr) = &t.profile {
+                if !t.segments.is_empty() {
+                    segments_take_off(m, e, &mut extra);
+                } else if let Some(pr) = &t.profile {
                     steel_take_off(&mut extra, pr, (t.width, t.depth), top - bottom, true);
                 }
             }
@@ -9025,7 +9042,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                     extra.insert("insulation_thickness".into(), json!(i.thickness));
                     extra.insert("insulation_material".into(), json!(i.material));
                 }
-                if let Some(pr) = &t.profile {
+                if !t.segments.is_empty() {
+                    segments_take_off(m, e, &mut extra);
+                } else if t.family.is_some() {
+                } else if let Some(pr) = &t.profile {
                     // A material of the project weighs what it says, unknown where it says nothing; a section of none is steel.
                     let density = match m.materials.get(&t.material) {
                         Some(mat) => Some(mat.density).filter(|&d| d > 0.0),
@@ -23179,7 +23199,10 @@ fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     // A column's lines stay within its width or depth, the greater, of its centre.
     out.extend(look.rare("column").chain(look.rare("structuralcolumn")).filter(|&id| match m.elements.get(id) {
         Some(e @ (Element::Column(c) | Element::StructuralColumn(c))) => {
-            let size = m.column_type(e).map_or(0.0, |t| t.width.max(t.depth));
+            let size = m.column_type(e).map_or(0.0, |t| {
+                use crate::segments::MemberType;
+                t.all().map(|t| t.width.max(t.depth)).fold(0.0, f64::max)
+            });
             // (Near first: whether the plan cuts it asks for the plan's range, which sorts the levels.)
             c.at.dist(p) <= reach + size && m.column_cut_by(e, level)
         }
@@ -27098,6 +27121,39 @@ pub(crate) fn degrees(a: f64) -> f64 {
     (a * 1e9).round() / 1e9
 }
 
+/// `segment_tops` [null | {level?, offset?, height?}, …]: where a column holds the top of each of its type's segments, from
+/// the lowest up; null, by the type. A level is by its name, id or GUID.
+fn segment_tops(c: &str, m: &Model, p: &Value) -> Result<Vec<Option<crate::segments::SegmentTop>>, String> {
+    let rows = match p.get("segment_tops") {
+        v if absent(v) => return Ok(Vec::new()),
+        Some(Value::Array(rows)) if rows.len() <= crate::segments::MAX_SEGMENTS => rows,
+        _ => {
+            return Err(bad(
+                c,
+                format!("`segment_tops` lists at most {} of null or {{level?, offset?, height?}}", crate::segments::MAX_SEGMENTS),
+            ));
+        }
+    };
+    let mut out = Vec::new();
+    for row in rows {
+        if row.is_null() {
+            out.push(None);
+            continue;
+        }
+        only(c, row, &["level", "offset", "height"])?;
+        let level = if absent(row.get("level")) { None } else { Some(level_param(c, m, row, "level")?) };
+        let (offset, height) = (num(c, row, "offset")?, num(c, row, "height")?);
+        if level.is_some() == height.is_some() || (level.is_none() && offset.is_some()) {
+            return Err(bad(c, "each of `segment_tops` is null, {level, offset?} or {height}"));
+        }
+        out.push(Some(crate::segments::SegmentTop { level, offset: offset.unwrap_or(0.0), height }));
+    }
+    while out.last().is_some_and(Option::is_none) {
+        out.pop();
+    }
+    Ok(out)
+}
+
 fn column(s: &mut Session, p: &Value) -> R {
     let e = stood_of(&s.model, p, "column")?;
     Ok(json!({"id": s.model_mut().insert(e)}))
@@ -27222,6 +27278,8 @@ fn column_refamilied(s: &mut Session, p: &Value) -> Result<Option<Value>, String
                     attach_top: None,
                     attach_base: None,
                     compositions: Vec::new(),
+                    segment_tops: Vec::new(),
+                    segment: None,
                 })
             }
             _ => continue,
@@ -27297,6 +27355,8 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
             attach_base: None,
             room_bounding: true,
             compositions: Vec::new(),
+            segment_tops: Vec::new(),
+            segment: None,
         };
         return Ok(Element::Footing(col));
     }
@@ -27316,6 +27376,8 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
         attach_top: id_opt(c, p, "attach_top")?,
         attach_base: id_opt(c, p, "attach_base")?,
         compositions: Vec::new(),
+        segment_tops: segment_tops(c, m, p)?,
+        segment: None,
     };
     Ok(if category == "column" { Element::Column(col) } else { Element::StructuralColumn(col) })
 }
@@ -28270,6 +28332,42 @@ fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (wi
     profile_take_off(extra, p, (width, depth), length, steel.then_some(crate::profiles::STEEL_DENSITY));
 }
 
+/// What element `e`'s segments are for its JSON, each with its section and its length, and what those that say their
+/// density weigh together.
+fn segments_take_off(m: &Model, e: &Element, extra: &mut Map<String, Value>) {
+    if let Some(rows) = m.segments_json(e) {
+        extra.insert("segments".into(), rows);
+    }
+    let kg: f64 = m
+        .member_parts(e)
+        .iter()
+        .filter_map(|part| {
+            use crate::segments::MemberType;
+            let length = if part.column().is_some() {
+                let (a, b) = m.column_span(part);
+                b - a
+            } else {
+                m.run_geom(part)?.length()
+            };
+            let s = match &**part {
+                Element::Beam(_) => m.run_type(part)?.section(),
+                _ => m.column_type(part)?.section(),
+            };
+            let density = m.materials.get(s.material).map(|x| x.density).filter(|&d| d > 0.0);
+            let area = match s.profile {
+                Some(p) => p.area(s.width, s.depth),
+                None if s.round => std::f64::consts::PI * (s.width / 2.0).powi(2),
+                None => s.width * s.depth,
+            };
+            let density = density.or_else(|| s.profile.map(|_| crate::profiles::STEEL_DENSITY))?;
+            Some(area * 1e-9 * density * length)
+        })
+        .sum();
+    if kg > 0.0 {
+        extra.insert("weight_kg".into(), json!(hundredth(kg)));
+    }
+}
+
 /// A structural column's or a beam's `type` that the project hasn't got and the catalogue has (`IPE 300`): made, under the
 /// name it was given, before the elements of it are (a beam's in the library's steel). The command rolls it back with them.
 fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
@@ -28295,10 +28393,13 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             insulation: None,
             lift: 0.0,
             drip: None,
+            ..Default::default()
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
-        m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile), material });
+        m.types
+            .structural_column
+            .insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile), material, ..Default::default() });
     }
 }
 
@@ -28486,6 +28587,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         follow,
                         drip,
                         compositions: Vec::new(),
+                        segment: None,
                     },
                 )
             }
@@ -35697,16 +35799,19 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     if p.get("clear_section").is_some() && !matches!(cat.as_str(), "conduit" | "cabletray") {
         return Err(bad(c, "`clear_section` is for a conduit or cable tray type"));
     }
+    let own = crate::segments::first_of(c, p, &cat)?;
+    let p = own.as_ref().unwrap_or(p);
+    let made_of = crate::segments::made_of(c, &s.model, p, &cat, &name)?;
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
     // A stair type's `profile` is its risers' (straight or slanted), and a mullion's a profile family's, not a steel section.
     // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`.
     let own_profile = matches!(cat.as_str(), "stair" | "mullion" | "cornermullion" | "fascia" | "gutter");
-    if !matches!(cat.as_str(), "structuralcolumn" | "beam")
+    if !matches!(cat.as_str(), "column" | "structuralcolumn" | "beam")
         && ["profile", "shape", "web", "flange", "radius"]
             .iter()
             .any(|key| !absent(p.get(key)) && !(own_profile && *key == "profile") && !(cat == "curb" && *key != "profile"))
     {
-        return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
+        return Err(bad(c, "a steel section is for a column's or a beam's type"));
     }
     let need = |what: &str| bad(c, format!("a new {cat} type needs `{what}`"));
     let m = s.model_mut();
@@ -35887,8 +35992,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 _ => &mut m.types.column,
             };
             let old = types.get(&name).cloned();
-            let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()))?;
-            let (width, depth) = section.size(width, num(c, p, "depth")?);
+            let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()).filter(|_| own.is_none()))?;
+            let (width, depth) = section.size(width.or(made_of.size.map(|z| z.0)), num(c, p, "depth")?.or(made_of.size.map(|z| z.1)));
             let width = width.or(old.as_ref().map(|t| t.width)).ok_or_else(|| need("width"))?;
             let round = match section.round() {
                 Some(r) => r,
@@ -35906,7 +36011,17 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 Some(Value::Null) => String::new(),
                 _ => string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default(),
             };
-            let t = ColumnType { width, depth, round, profile, material };
+            let t = ColumnType {
+                width,
+                depth,
+                round,
+                profile,
+                material,
+                finish: made_of.finish,
+                family: made_of.family,
+                length: made_of.length,
+                segments: made_of.columns,
+            };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -35964,7 +36079,16 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         crate::profiles::Shape::Bullnose => (0.0, 0.0, radius.unwrap_or(r0)),
                         _ => (web.unwrap_or(w0), flange.unwrap_or(f0), 0.0),
                     };
-                    let made = crate::model::Profile { shape, name: String::new(), web, flange, thickness: 0.0, radius, turned: false };
+                    let made = crate::model::Profile {
+                        shape,
+                        name: String::new(),
+                        web,
+                        flange,
+                        thickness: 0.0,
+                        radius,
+                        slope: 0.0,
+                        turned: false,
+                    };
                     made.check(&format!("curb type `{name}`"), width, depth, false).map_err(|e| bad(c, e))?;
                     Some(made)
                 }
@@ -35982,6 +36106,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 system: String::new(),
                 insulation: None,
                 drip: None,
+                ..Default::default()
             };
             // Its curbs stand as much higher or lower as its Vertical Offset changed.
             let rise = lift - old.as_ref().map_or(lift, |t| t.lift);
@@ -36013,8 +36138,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => Some((*s.widths.first()?, *s.depths.first()?, false)),
                 }
             });
-            let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()))?;
-            let (width, depth) = section.size(width, num(c, p, "depth")?);
+            let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()).filter(|_| own.is_none()))?;
+            let (width, depth) = section.size(width.or(made_of.size.map(|z| z.0)), num(c, p, "depth")?.or(made_of.size.map(|z| z.1)));
             let width = width.or(old.as_ref().map(|t| t.width)).or(first.map(|f| f.0)).ok_or_else(|| need("width"))?;
             let round = match section.round() {
                 Some(r) => r,
@@ -36052,7 +36177,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         .map_err(|e| bad(c, format!("`drip` is {{flow_l_h_per_m, spacing_mm?, pressure_kpa?}}: {e}")))?,
                 ),
             };
-            let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
+            // (Segments given are all the type is: what the first doesn't say, it hasn't got.)
+            let kept = old.map(|t| t.material).filter(|_| own.is_none());
+            let material = string(c, p, "material")?.or(kept).or(steel_by_default.flatten()).unwrap_or_default();
             // The system its runs are of, one the codes define; set, its runs take it, whatever they were of.
             let system = match p.get("system") {
                 None => old_system,
@@ -36103,6 +36230,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 system,
                 insulation,
                 drip,
+                finish: made_of.finish,
+                family: made_of.family,
+                length: made_of.length,
+                segments: made_of.runs,
             };
             m.types.runs.entry(cat.clone()).or_default().insert(name.clone(), t.clone());
             // Its runs' sizes are still ones it comes in.
@@ -36556,7 +36687,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
 }
 
 /// What `type`'s params say of a structural type's steel section (`profiles.rs`).
-enum Steel {
+pub(crate) enum Steel {
     /// Nothing but, perhaps, plates: it keeps the section it has, those plates changed.
     Unsaid(Option<crate::model::Profile>),
     /// `shape: rectangle`: none, a plain rectangle (or round).
@@ -36569,7 +36700,7 @@ enum Steel {
 
 impl Steel {
     /// The width and depth the type takes: the catalogue's, else those given.
-    fn size(&self, width: Option<f64>, depth: Option<f64>) -> (Option<f64>, Option<f64>) {
+    pub(crate) fn size(&self, width: Option<f64>, depth: Option<f64>) -> (Option<f64>, Option<f64>) {
         match self {
             Steel::Catalogue(w, d, _) => (Some(*w), Some(*d)),
             _ => (width, depth),
@@ -36577,7 +36708,7 @@ impl Steel {
     }
 
     /// Whether the section makes the type round (a pipe) or not; none when it says nothing.
-    fn round(&self) -> Option<bool> {
+    pub(crate) fn round(&self) -> Option<bool> {
         match self {
             Steel::Unsaid(_) => None,
             Steel::Plain(round) => Some(*round),
@@ -36587,7 +36718,7 @@ impl Steel {
     }
 
     /// The type's section once its size is `now` (it was `was`): a catalogue's name stays only while its size does.
-    fn profile(self, was: Option<(f64, f64)>, now: (f64, f64)) -> Option<crate::model::Profile> {
+    pub(crate) fn profile(self, was: Option<(f64, f64)>, now: (f64, f64)) -> Option<crate::model::Profile> {
         match self {
             Steel::Unsaid(Some(mut p)) => {
                 if was != Some(now) {
@@ -36602,22 +36733,22 @@ impl Steel {
 }
 
 /// The library's steel, `Metal` in the project's language, if it has it: what a section of the catalogue is made of.
-fn steel_material(language: &Language, materials: &BTreeMap<String, crate::model::Material>) -> Option<String> {
+pub(crate) fn steel_material(language: &Language, materials: &BTreeMap<String, crate::model::Material>) -> Option<String> {
     Some(language.word("Metal").to_string()).filter(|x| materials.contains_key(x))
 }
 
 /// A structural column's or a beam's steel section from `type`'s params, over the one it has (`old`): `profile` names one of
 /// the catalogue's, `shape` makes one with its plates (`web`, `flange`, `thickness`, `radius`) and whether it is `turned`,
 /// `shape: rectangle` takes it away; plates and `turned` alone change the one it has.
-fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> Result<Steel, String> {
+pub(crate) fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> Result<Steel, String> {
     use crate::profiles::{Shape, catalogue};
     let plates = ["web", "flange", "thickness", "radius"];
     let said = |k: &str| !absent(p.get(k));
-    if !matches!(cat, "structuralcolumn" | "beam") {
+    if !matches!(cat, "column" | "structuralcolumn" | "beam") {
         if said("profile") || said("shape") || said("turned") {
             return Err(bad(
                 c,
-                format!("a steel section (`profile`, `shape`, `turned`) is for a structural column's or a beam's type, not a {cat}'s"),
+                format!("a steel section (`profile`, `shape`, `turned`) is for a column's or a beam's type, not a {cat}'s"),
             ));
         }
         return Ok(Steel::Unsaid(None));
@@ -36628,15 +36759,20 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
             x => Ok(x),
         }
     };
+    // A section whole, as a type's own `profile` reads: its size is the type's `width` and `depth`.
+    if let Some(whole) = p.get("profile").filter(|v| v.is_object()) {
+        if said("shape") || said("turned") || plates.iter().any(|k| said(k)) {
+            return Err(bad(c, "`profile` holds the whole section: give its plates in it"));
+        }
+        let whole = serde_json::from_value(whole.clone()).map_err(|e| bad(c, format!("`profile`: {e}")))?;
+        return Ok(Steel::Shape(whole));
+    }
     if let Some(name) = string(c, p, "profile")? {
         if said("shape") || said("turned") || plates.iter().any(|k| said(k)) {
             return Err(bad(c, "`profile` names a section of the catalogue: give it alone, or `shape` and its plates"));
         }
         let (w, d, profile) = catalogue(&name).ok_or_else(|| {
-            bad(
-                c,
-                format!("`{name}` isn't in the catalogue (IPE 80 to 600, HEA and HEB 100 to 600); give `shape` and its plates to make it"),
-            )
+            bad(c, format!("`{name}` isn't in the library of steel sections (see `steel_library`); give `shape` and its plates to make it"))
         })?;
         return Ok(Steel::Catalogue(w, d, profile));
     }
@@ -36651,9 +36787,16 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
         Some(w) => Some(Shape::parse(&w).ok_or_else(|| bad(c, format!("`shape` is I, U, L, T, RHS, CHS or rectangle, not `{w}`")))?),
     };
     let base = match (shape, old) {
-        (Some(shape), _) => {
-            crate::model::Profile { shape, name: String::new(), web: 0.0, flange: 0.0, thickness: 0.0, radius: 0.0, turned: false }
-        }
+        (Some(shape), _) => crate::model::Profile {
+            shape,
+            name: String::new(),
+            web: 0.0,
+            flange: 0.0,
+            thickness: 0.0,
+            radius: 0.0,
+            slope: 0.0,
+            turned: false,
+        },
         (None, Some(o)) => o.clone(),
         (None, None) => {
             if let Some(k) = plates.iter().chain(&["turned"]).find(|k| said(k)) {
@@ -36804,6 +36947,7 @@ const PLACED_BY: &[&str] = &[
     "slant",
     "level",
     "top_level",
+    "segment_tops",
     "view_range",
     "graphics",
     "scale",
@@ -37484,6 +37628,7 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
+                "segment_tops" if matches!(e, Element::Column(_) | Element::StructuralColumn(_)) => json!(segment_tops(c, m, p)?),
                 // The section a reference section opens; null, a view of its own again.
                 "target" if matches!(e, Element::Section(_)) && !val.is_null() => json!(m.guid(section_by(c, m, val)?)),
                 // A sheet's title block is its sheet type's, and its paper the title block's.
@@ -44293,6 +44438,10 @@ fn building_code_export(s: &mut Session, p: &Value) -> R {
 
 fn building_code_import(s: &mut Session, p: &Value) -> R {
     crate::codes::command::building_code_import(s, p)
+}
+
+fn steel_library(s: &mut Session, p: &Value) -> R {
+    crate::steel_library::command(s, p)
 }
 
 fn code_rules(s: &mut Session, p: &Value) -> R {

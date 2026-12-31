@@ -1151,6 +1151,7 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
             system: system.to_string(),
             insulation: None,
             drip: None,
+            ..Default::default()
         };
         out.push((carrier.category(), name.to_string(), t));
     }
@@ -1206,6 +1207,7 @@ fn irrigation_types(m: &crate::model::Model, language: Language) -> Vec<(&'stati
                 system: system.into(),
                 insulation: None,
                 drip,
+                ..Default::default()
             };
             Some((crate::irrigation::PIPE, name, t))
         })

@@ -85,7 +85,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     types,
                     &name,
                     |t| (t.width - width).abs() < 0.05 && (t.depth - depth).abs() < 0.05 && !t.round,
-                    ColumnType { width, depth, round: false, profile: None, material: String::new() },
+                    ColumnType { width, depth, round: false, profile: None, material: String::new(), ..Default::default() },
                 );
                 Ok((
                     Column {
@@ -103,6 +103,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         attach_base: None,
                         params: Default::default(),
                         compositions: Vec::new(),
+                        segment_tops: Vec::new(),
+                        segment: None,
                     },
                     fell_back,
                 ))

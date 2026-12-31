@@ -1,0 +1,21 @@
+{
+ "code": "csa-s16",
+ "discipline": "structural",
+ "name": "Canada (CSA S16)",
+ "edition": "2019",
+ "region": "Canada",
+ "note": "Holds only which lists of standard steel sections a project picks from; nothing else of the code is here, so every other section is the library's and says so.",
+ "sections": {
+  "steel": {
+   "lists": [
+    "CA"
+   ]
+  }
+ },
+ "sources": {
+  "steel": "W and S shapes of ASTM A6/A6M by their metric names, and CSA G40.20/G40.21 hollow sections"
+ },
+ "kinds": {
+  "steel": "practice"
+ }
+}

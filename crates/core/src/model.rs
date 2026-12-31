@@ -29,6 +29,7 @@ pub use crate::lines::DetailLine;
 use crate::lines::{self, LinePattern, LineStyle};
 use crate::phasing::{self, OptionSet, PhaseFilter, Status};
 pub use crate::profiles::Profile;
+use crate::segments::SegmentTop;
 use crate::shared::Shared;
 use crate::texture::{Kind, MAX_IMAGES, Picture, Texture};
 use crate::units::Units;
@@ -759,7 +760,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+///
+/// 86: a column's or a beam's type may have segments, a finish and a family, and a column hold its segments' tops
+/// ([`crate::segments`]); a steel section's flanges may taper (`Profile::slope`). A build that reads up to 85 would leave them
+/// out and draw one plain section. A file of 85 holds none and needs no step. 76 to 85 are taken by changes under review.
+pub const FORMAT: u32 = 86;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4662,6 +4668,13 @@ pub struct Column {
     /// column and a footing carry none. Empty, it is bare in every phase exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<MemberComposition>,
+    /// Where it holds the tops of its type's segments, the lowest first: none (or a list too short), by the segment's own length.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segment_tops: Vec<Option<crate::segments::SegmentTop>>,
+    /// The segment of its type it stands for, counted from 0, where it is one of a column's parts
+    /// ([`Model::member_parts`]): never of an element of the model, and never in a file.
+    #[serde(skip)]
+    pub segment: Option<u16>,
 }
 
 /// Which line of a run's section its heights are: the top of it, its middle, or its bottom.
@@ -4765,6 +4778,9 @@ pub struct Run {
     /// Empty, it is bare in every phase exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<MemberComposition>,
+    /// The segment of its type it stands for, as a column's ([`Column::segment`]): a beam's part's only.
+    #[serde(skip)]
+    pub segment: Option<u16>,
 }
 
 /// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
@@ -6244,6 +6260,9 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? c.top_level { f(g) }
                 if let Some(g) = & $($m)? c.attach_top { f(g) }
                 if let Some(g) = & $($m)? c.attach_base { f(g) }
+                for top in & $($m)? c.segment_tops {
+                    if let Some(SegmentTop { level: Some(g), .. }) = top { f(g) }
+                }
             }
             Element::Door(o) | Element::Window(o) => {
                 f(& $($m)? o.host);
@@ -8910,6 +8929,30 @@ pub struct ColumnType {
     /// What it is made of, one of the library's materials; empty, it says nothing.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
+    /// The finish round it, a plain section's only ([`crate::segments`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<crate::segments::MemberFinish>,
+    /// The family it is drawn as, in place of a section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<crate::segments::MemberFamily>,
+    /// How long its first segment is, mm, which its own section is: 0, what the others leave.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub length: f64,
+    /// Its other segments, in order after the first: a column's from its base up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<ColumnType>,
+}
+
+impl ColumnType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let ColumnType { width: _, depth: _, round: _, profile: _, material, finish, family, length: _, segments } = self;
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+        crate::segments::names(finish, family, f);
+        for s in segments {
+            s.names_mut(f);
+        }
+    }
 }
 
 /// A run's type: a section `width` across by `depth` deep, or round, `width` across; made of `material` (one of the
@@ -8946,6 +8989,18 @@ pub struct RunType {
     /// A drip line type's emitters: what a metre of it gives (`irrigation::Drip`). An irrigation pipe type's only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drip: Option<crate::irrigation::Drip>,
+    /// The finish round it, a plain section's only ([`crate::segments`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<crate::segments::MemberFinish>,
+    /// The family it is drawn as, in place of a section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<crate::segments::MemberFamily>,
+    /// How long its first segment is, mm, which its own section is: 0, what the others leave.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub length: f64,
+    /// Its other segments, in order after the first: a beam's from its start on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<RunType>,
 }
 
 impl RunType {
@@ -8963,8 +9018,16 @@ impl RunType {
             system: _,
             insulation,
             drip: _,
+            finish,
+            family,
+            length: _,
+            segments,
         } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
+        crate::segments::names(finish, family, f);
+        for s in segments {
+            s.names_mut(f);
+        }
         if let Some(r) = routing {
             r.names_mut(f);
         }
@@ -10902,21 +10965,27 @@ impl Model {
         }
         m.types.column.insert(
             "Rectangular 400 x 400".into(),
-            ColumnType { width: 400.0, depth: 400.0, round: false, profile: None, material: String::new() },
+            ColumnType { width: 400.0, depth: 400.0, round: false, profile: None, material: String::new(), ..Default::default() },
         );
-        m.types
-            .column
-            .insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, profile: None, material: String::new() });
+        m.types.column.insert(
+            "Round 300".into(),
+            ColumnType { width: 300.0, depth: 300.0, round: true, profile: None, material: String::new(), ..Default::default() },
+        );
         // The structure's: concrete columns, footings, beams and strip footings.
         for (n, w, d, round) in [
             ("Concrete 300 x 300", 300.0, 300.0, false),
             ("Concrete 200 x 500", 200.0, 500.0, false),
             ("Concrete Round 400", 400.0, 400.0, true),
         ] {
-            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, profile: None, material: String::new() });
+            m.types
+                .structural_column
+                .insert(n.into(), ColumnType { width: w, depth: d, round, profile: None, material: String::new(), ..Default::default() });
         }
         for (n, w) in [("Footing 1200 x 1200", 1200.0), ("Footing 1500 x 1500", 1500.0)] {
-            m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None, material: String::new() });
+            m.types.footing.insert(
+                n.into(),
+                ColumnType { width: w, depth: w, round: false, profile: None, material: String::new(), ..Default::default() },
+            );
         }
         let run = |width, depth, round, material: &str| RunType {
             routing: None,
@@ -10930,6 +10999,7 @@ impl Model {
             system: String::new(),
             insulation: None,
             drip: None,
+            ..Default::default()
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -10995,6 +11065,7 @@ impl Model {
                 flange,
                 thickness: 0.0,
                 radius,
+                slope: 0.0,
                 turned: false,
             }),
             ..run(width, depth, false, "Concrete")
@@ -16049,12 +16120,21 @@ impl Model {
             Element::Footing(c) => (c, &self.types.footing),
             _ => return None,
         };
-        types.get(&col.type_name)
+        let t = types.get(&col.type_name)?;
+        match col.segment {
+            Some(i) if i > 0 => t.segments.get(usize::from(i) - 1),
+            _ => Some(t),
+        }
     }
 
     /// The type of a beam or another run.
     pub fn run_type(&self, e: &Element) -> Option<&RunType> {
-        self.types.runs.get(e.category())?.get(&e.run()?.type_name)
+        let r = e.run()?;
+        let t = self.types.runs.get(e.category())?.get(&r.type_name)?;
+        match r.segment {
+            Some(i) if i > 0 => t.segments.get(usize::from(i) - 1),
+            _ => Some(t),
+        }
     }
 
     /// A run worked out: its ends and its section. None for another element, a type it doesn't have, or a curb with a line of
@@ -16066,9 +16146,16 @@ impl Model {
     }
 
     /// A column's outline in plan (a structural column's, a footing's): its rectangle turned to its angle, or a round one's
-    /// 24-sided polygon, or a steel section's outer edge. Nothing for another element, or an unknown type.
+    /// 24-sided polygon, or a steel section's outer edge; of several segments, the outline round them all, and of a family's
+    /// type, round the family. Nothing for another element, or an unknown type.
     pub fn column_outline(&self, e: &Element) -> Vec<P2> {
         let (Some(col), Some(t)) = (e.column(), self.column_type(e)) else { return Vec::new() };
+        if t.family.is_some() {
+            return self.member_family_outline(e);
+        }
+        if let Some(whole) = self.stacked_outline(e) {
+            return whole;
+        }
         if let Some(p) = &t.profile {
             return p.rings(t.width, t.depth).into_iter().next().map(|r| self.column_placed(col, &r)).unwrap_or_default();
         }
@@ -16082,6 +16169,9 @@ impl Model {
     /// A steel column's hole in plan (a tube's, a pipe's): none for another.
     pub fn column_holes(&self, e: &Element) -> Vec<Vec<P2>> {
         let (Some(col), Some(t)) = (e.column(), self.column_type(e)) else { return Vec::new() };
+        if col.segment.is_none() && !t.segments.is_empty() {
+            return Vec::new();
+        }
         let Some(p) = &t.profile else { return Vec::new() };
         p.rings(t.width, t.depth).iter().skip(1).map(|r| self.column_placed(col, r)).collect()
     }
@@ -16091,7 +16181,9 @@ impl Model {
     pub fn column_pieces(&self, e: &Element) -> Vec<Vec<P2>> {
         let (Some(col), Some(t)) = (e.column(), self.column_type(e)) else { return Vec::new() };
         match &t.profile {
-            Some(p) if p.hollow() => p.pieces(t.width, t.depth).iter().map(|q| self.column_placed(col, &q.ring())).collect(),
+            Some(p) if p.hollow() && (col.segment.is_some() || t.segments.is_empty()) => {
+                p.pieces(t.width, t.depth).iter().map(|q| self.column_placed(col, &q.ring())).collect()
+            }
             _ => vec![self.column_outline(e)],
         }
     }
@@ -19413,11 +19505,12 @@ impl Model {
                 size(&format!("{cat} type `{n}` width"), t.width)?;
                 size(&format!("{cat} type `{n}` depth"), t.depth)?;
                 if let Some(p) = &t.profile {
-                    if cat != "structural column" || p.shape.curb() {
-                        return Err(format!("{cat} type `{n}`: a steel section is a structural column's or a beam's, not a {cat}'s"));
+                    if cat == "footing" || p.shape.curb() {
+                        return Err(format!("{cat} type `{n}`: a steel section is a column's or a beam's, not a {cat}'s"));
                     }
                     p.check(&format!("{cat} type `{n}`"), t.width, t.depth, t.round)?;
                 }
+                crate::segments::check(self, &format!("{cat} type `{n}`"), t, cat != "footing", &crate::segments::COLUMN_FAMILIES)?;
                 text(&format!("{cat} type `{n}`"), "material", &t.material)?;
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{cat} type `{n}`: material `{}` isn't in the library; add it with `material`", t.material));
@@ -19443,10 +19536,11 @@ impl Model {
                         ("curb", false) => {
                             return Err(format!("{who}: a curb's shape is splayed, half battered or bullnose, not a steel section"));
                         }
-                        _ => return Err(format!("{who}: a steel section is a structural column's or a beam's, not a {cat}'s")),
+                        _ => return Err(format!("{who}: a steel section is a column's or a beam's, not a {cat}'s")),
                     }
                     p.check(&who, t.width, t.depth, t.round)?;
                 }
+                crate::segments::check(self, &who, t, cat == "beam", &crate::segments::BEAM_FAMILIES)?;
                 if t.lift != 0.0 && (cat != "curb" || !t.lift.is_finite() || t.lift.abs() > 10_000.0) {
                     return Err(format!("{who}: `lift`, the Vertical Offset, is a curb type's, a height within 10 m"));
                 }
@@ -21629,6 +21723,7 @@ impl Model {
                 })?;
             }
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
+                crate::segments::check_tops(self, &who, e, col)?;
                 let types = match e {
                     Element::StructuralColumn(_) => &self.types.structural_column,
                     Element::Footing(_) => &self.types.footing,

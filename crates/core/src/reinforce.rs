@@ -586,7 +586,50 @@ fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
     Ok(Some(Norm { class, fck, fyk, aggregate, rules }))
 }
 
+/// The bars of `host`, element `id`, by the rules in `p`, in the core of its section, never in the finish round it. Of a column
+/// or a beam of several segments, each of a plain section is armed on its own, or the one `segment` (counted from 1) names.
 pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String> {
+    if m.is_member_family(host) {
+        return Err("reinforce: this one is drawn as a family, with no section of its own to arm; put the bars in the family".into());
+    }
+    let asked = match p.get("segment") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.as_u64().filter(|n| *n >= 1 && *n <= m.segment_count(host) as u64) {
+            Some(n) => Some(n),
+            None => return Err(format!("reinforce: `segment` is one of the host's {}, counted from 1, got {v}", m.segment_count(host))),
+        },
+    };
+    let mut p = p.clone();
+    if let Some(o) = p.as_object_mut() {
+        o.remove("segment");
+    }
+    if m.segment_count(host) < 2 {
+        return bars_in(m, id, host, &p);
+    }
+    let mut out = Made { bars: Vec::new(), notes: Vec::new(), not_checked: Vec::new() };
+    let mut armed = false;
+    for part in m.member_parts(host) {
+        let at = part.column().and_then(|c| c.segment).or_else(|| part.run().and_then(|r| r.segment)).map_or(1, |i| u64::from(i) + 1);
+        let steel = m.column_type(&part).map(|t| t.profile.is_some()).or_else(|| m.run_type(&part).map(|t| t.profile.is_some()));
+        if asked.is_some_and(|n| n != at) || (steel == Some(true) && asked.is_none()) {
+            continue;
+        }
+        if steel == Some(true) {
+            return Err(format!("reinforce: segment {at} is a steel section, which takes no bars"));
+        }
+        let own = bars_in(m, id, &part, &p).map_err(|e| format!("{e} (segment {at})"))?;
+        armed = true;
+        out.bars.extend(own.bars);
+        out.notes.extend(own.notes.into_iter().map(|n| format!("segment {at}: {n}")));
+        out.not_checked.extend(own.not_checked.into_iter().filter(|n| !out.not_checked.contains(n)).collect::<Vec<_>>());
+        if out.bars.len() > MAX_BARS {
+            return Err(too_many());
+        }
+    }
+    if armed { Ok(out) } else { Err("reinforce: none of its segments is a plain section that stands: there is nothing to arm".into()) }
+}
+
+fn bars_in(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String> {
     let mut a = Args::new(p)?;
     let own = host.params().and_then(|v| ["Cobrimento", "ConcreteCover"].iter().find_map(|k| v.get(*k))).and_then(Value::as_f64);
     let grade = a.take::<String>("grade")?.unwrap_or_else(|| GRADE.into());

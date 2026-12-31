@@ -546,6 +546,14 @@ pub fn sections() -> &'static [SectionDef] {
                 check_as::<crate::reinforce::norm::ConcreteRules>,
             ),
             s(
+                Structural,
+                "steel",
+                ui_msg!("Steel Sections"),
+                ui_msg!("Which lists of standard steel sections columns and beams are picked from."),
+                &["steel_library"],
+                check_as::<crate::steel_library::SteelRules>,
+            ),
+            s(
                 Electrical,
                 "rcd",
                 ui_msg!("Residual-Current Devices"),

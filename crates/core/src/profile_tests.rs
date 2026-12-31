@@ -75,12 +75,12 @@ fn a_catalogue_section_is_a_type_by_its_name_and_a_beam_may_name_one_the_project
     assert_eq!(element_json(&s.model, b)["profile"], "HEA 300");
     // A name neither the project nor the catalogue has is still refused.
     assert!(fails(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "type": "IPE 999"})).contains("IPE 999"));
-    assert!(fails(&mut s, "type", json!({"category": "beam", "name": "X", "profile": "IPE 999"})).contains("catalogue"));
+    assert!(fails(&mut s, "type", json!({"category": "beam", "name": "X", "profile": "IPE 999"})).contains("library"));
     // A section is for a structural column's or a beam's type, not a footing's or a pipe's.
-    assert!(fails(&mut s, "type", json!({"category": "footing", "name": "F", "profile": "IPE 300"})).contains("structural"));
+    assert!(fails(&mut s, "type", json!({"category": "footing", "name": "F", "profile": "IPE 300"})).contains("column"));
     assert!(
         fails(&mut s, "type", json!({"category": "pipe", "name": "P", "shape": "CHS", "width": 100, "thickness": 5}))
-            .contains("structural")
+            .contains("column's or a beam's")
     );
 }
 

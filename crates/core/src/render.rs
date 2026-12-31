@@ -1603,10 +1603,20 @@ fn cut_outlines(
             {
                 Vec::new()
             }
-            _ => stands(m, id, e, index, look.phase())
+            // Drawn as a family: what the plane cuts of its forms, as a component's.
+            _ if m.is_member_family(e) => {
+                let drawn = |r: &CutRing| {
+                    r.vis.is_none_or(|v| single.is_none_or(|d| v.in_plan(d, r.crossed))) && r.sub.is_none_or(|k| look.shows_sub(k))
+                };
+                column_cut(&m.member_family_pieces(e), z, false).rings.into_iter().filter(drawn).map(|r| (id, r.ring)).collect()
+            }
+            // Of a stacked column or beam, the segments the plane passes through.
+            _ => m
+                .member_parts(e)
+                .iter()
+                .filter_map(|part| stands(m, id, part, index, look))
                 .filter(|(_, bottom, top)| *bottom <= z && z < *top)
                 .map(|(outline, ..)| (id, outline))
-                .into_iter()
                 .collect(),
         })
         .collect()
@@ -1809,19 +1819,28 @@ fn system_outline(m: &Model, sys: &crate::model::FramingSystem, index: Option<&w
 /// What a column (a structural one, a footing) or a run (a beam, a strip footing) `id` of `e` takes in plan, and the
 /// heights it reaches: its outline, its bottom and its top. A run's outline is its joined one, through `index`, as a
 /// wall's is in a plan.
-fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>, phase: Option<&str>) -> Option<(Vec<P2>, f64, f64)> {
+/// Of a stacked one's part, the segment's own; its finish is left out where the view hides that.
+fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>, look: &Look) -> Option<(Vec<P2>, f64, f64)> {
+    let phase = look.phase();
+    let finished = shows_finish(look, e);
     if e.column().is_some() {
         let (bottom, top) = m.column_span(e);
-        // A clad structural column stands by its finished face in the view's phase.
-        return Some((m.column_finished_outline(e, phase), bottom, top));
+        // A clad column stands by its finished face in the view's phase.
+        return Some((if finished { m.column_finished_outline(e, phase) } else { m.column_outline(e) }, bottom, top));
     }
     let g = m.run_geom(e)?;
     let (bottom, top) = g.z_span();
-    if matches!(e, Element::Beam(_)) && m.member_clad(e, phase) {
+    if matches!(e, Element::Beam(_)) && finished && m.member_clad(e, phase) {
         let bottom = bottom - m.member_side_thickness(e, phase, crate::model::MemberSide::Bottom);
         return Some((m.beam_finished_footprint(e, phase), bottom, top));
     }
-    Some((crate::runs::outline_in(m, id, index), bottom, top))
+    let part = e.run().is_some_and(|r| r.segment.is_some());
+    Some((if part { crate::runs::part_outline(m, id, e, index) } else { crate::runs::outline_in(m, id, index) }, bottom, top))
+}
+
+/// Whether `look` draws the finish round column or beam `e`: Columns > Column Finish, Beams > Beam Finish.
+fn shows_finish(look: &Look, e: &Element) -> bool {
+    crate::graphics::member_finish_key(e.category()).is_none_or(|k| look.shows_sub(k))
 }
 
 /// The walls and columns a plan sees below its cut plane, down to its view depth: their outlines,
@@ -1842,7 +1861,10 @@ fn seen_below(
         .par_iter()
         .filter(|(id, _)| look.shows(*id))
         .filter(|(_, e)| routed || crate::routing::preference::routed(e).is_none())
-        .filter_map(|&(id, e)| {
+        // The segments of a stacked one that end under the cut are seen, whatever stands on them.
+        .flat_map_iter(|&(id, e)| m.member_parts(e).into_iter().map(move |part| (id, part)))
+        .filter_map(|(id, part)| {
+            let e: &Element = &part;
             // A footing or a run hangs under the level it is drawn on, its top flush with the view's bottom: that is seen.
             let flush = if matches!(e, Element::Footing(_) | crate::model::run_arm!(_)) { TOL } else { 0.0 };
             let (outline, top) = match e {
@@ -1865,7 +1887,7 @@ fn seen_below(
                     if let Some(b) = crate::site::curb::Swept::of(m, e) {
                         return Some((id, b.rings().into_iter().next()?, b.z_span().1));
                     }
-                    let (outline, _, top) = stands(m, id, e, index, look.phase())?;
+                    let (outline, _, top) = stands(m, id, e, index, look)?;
                     return Some((id, outline, top));
                 }
                 _ if e.run().is_some() => {
@@ -1874,11 +1896,11 @@ fn seen_below(
                     if !(r.depth - flush < top && top <= r.cut) {
                         return None;
                     }
-                    let (outline, _, top) = stands(m, id, e, index, look.phase())?;
+                    let (outline, _, top) = stands(m, id, e, index, look)?;
                     (outline, top)
                 }
                 _ => {
-                    let (outline, _, top) = stands(m, id, e, index, look.phase())?;
+                    let (outline, _, top) = stands(m, id, e, index, look)?;
                     (outline, top)
                 }
             };
@@ -2088,7 +2110,10 @@ fn plan_filter<'a>(
             // A model group draws nothing of its own: its members are drawn as themselves.
             Element::ModelGroup(_) => false,
             Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
-            _ if e.column().is_some() => stands(m, *id, e, None, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
+            _ if e.column().is_some() => {
+                let (bottom, top) = m.column_span(e);
+                reaches(bottom, top)
+            }
             // A curb shows with the ground: on its own level's plan at any height, on another's where its range reaches it.
             Element::Curb(x) => curb_shows(m, e, x, level, r),
             // A pipe that follows the ground shows at any height, but under the ground of a storey over this one's range.
@@ -5582,7 +5607,8 @@ fn section_base_cancellable(
         }
         // A clad member's finish bands, where priorities don't already draw them: each skin
         // solid cut by the line, in its material, a demolished layer washed in the override.
-        if let Some(e) = m.elements.get(owner).filter(|e| matches!(e, Element::StructuralColumn(_) | Element::Beam(_))) {
+        if let Some(e) = m.elements.get(owner).filter(|e| matches!(e, Element::Column(_) | Element::StructuralColumn(_) | Element::Beam(_)))
+        {
             let layers = m.member_layers_flat(e, look.phase());
             if !layers.is_empty() {
                 d.owner = Some(owner);
@@ -6613,7 +6639,7 @@ pub(crate) fn near_in_plan(m: &Model, key: Guid, squares: &[[f64; 4]], also: Vec
     for (group, one) in lookup.groups() {
         if let (crate::derived::Group::Run { .. }, Some(e)) = (group, m.elements.get(one)) {
             // As `plan_candidates` grows them by their section.
-            let grow = m.run_type(e).map_or(f64::NAN, |t| 2.0 * t.width.abs().max(t.depth.abs()) + 2.0);
+            let grow = m.run_type(e).map_or(f64::NAN, |t| 2.0 * m.run_type_reach(t) + 2.0);
             ids.extend(lookup.group_between(group, lo - grow, hi + grow));
         }
     }
@@ -8199,7 +8225,7 @@ fn plan_raw_with_shapes(
                 continue;
             }
             d.drawing(Some(id));
-            let Some((outline, bottom, _)) = stands(m, id, e, index, look.phase()) else { continue };
+            let Some((outline, bottom, _)) = stands(m, id, e, index, &look) else { continue };
             if !(range.cut < bottom && bottom <= range.top) || outline.is_empty() {
                 continue;
             }
@@ -8348,7 +8374,9 @@ fn plan_raw_with_shapes(
             &look,
             group
                 .into_iter()
-                .filter(|(id, _)| !look.no_fill(*id, true) && m.elements.get(*id).is_none_or(|e| m.column_holes(e).is_empty()))
+                .filter(|(id, _)| {
+                    !look.no_fill(*id, true) && m.elements.get(*id).is_none_or(|e| m.column_holes_at(e, range.cut).is_empty())
+                })
                 .map(|(id, o)| (*id, o.clone())),
         ) {
             d.fill(&rings, color);
@@ -8359,7 +8387,8 @@ fn plan_raw_with_shapes(
     for (id, o) in outlines.iter().filter(|(id, _)| drawn(*id) && !look.no_fill(*id, true)) {
         d.drawing(Some(*id));
         d.owner = Some(*id);
-        let rings: Vec<_> = std::iter::once(o.clone()).chain(m.elements.get(*id).map(|e| m.column_holes(e)).unwrap_or_default()).collect();
+        let rings: Vec<_> =
+            std::iter::once(o.clone()).chain(m.elements.get(*id).map(|e| m.column_holes_at(e, range.cut)).unwrap_or_default()).collect();
         // `fill` unions same-winding pieces. Subtract holes before filling so the
         // visible material and the pickable material remain the same.
         let pieces = rings.iter().skip(1).fold(vec![o.clone()], |pieces, hole| walls::minus(&pieces, hole));
@@ -8390,7 +8419,7 @@ fn plan_raw_with_shapes(
     }
     d.stage(stage::HOLE);
     for (id, _) in outlines.iter().filter(|(id, _)| drawn(*id)) {
-        let holes = m.elements.get(*id).map(|e| m.column_holes(e)).unwrap_or_default();
+        let holes = m.elements.get(*id).map(|e| m.column_holes_at(e, range.cut)).unwrap_or_default();
         d.drawing(Some(*id));
         if !holes.is_empty() {
             d.owner = Some(*id);
@@ -8427,8 +8456,8 @@ fn plan_raw_with_shapes(
             }
             continue;
         }
-        if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
-            if d.detail == Detail::Coarse || look.no_fill(id, true) || !shown(id) {
+        if matches!(e, Element::Column(_) | Element::StructuralColumn(_) | Element::Beam(_)) {
+            if d.detail == Detail::Coarse || look.no_fill(id, true) || !shown(id) || !shows_finish(&look, e) {
                 continue;
             }
             d.drawing(Some(id));
@@ -8449,13 +8478,12 @@ fn plan_raw_with_shapes(
                                 d.part(Part::Cut);
                             }
                         }
-                        crate::member_finish::Piece::Beam { section, from, to } => {
+                        crate::member_finish::Piece::Beam { line: g, section, from, to } => {
                             // Only a side band the cut plane passes through: the soffit's
                             // finish is under the beam, not in its cut.
                             if band.side == crate::model::MemberSide::Bottom {
                                 continue;
                             }
-                            let Some(g) = m.run_geom(e) else { continue };
                             let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
                             let way = (b - a).unit();
                             let n = way.perp();
@@ -16911,7 +16939,7 @@ component {"family":"Cutter","at":[0,0]}"#,
         assert!(d.owners.contains(&Some(outside)), "over no ceiling, seen");
         // Its outline, not its centre line: an edge picks it, its middle doesn't.
         let half = s.model.elements.iter().find_map(|(id, e)| match e {
-            Element::Beam(_) => stands(&s.model, *id, e, None, None).map(|(o, ..)| {
+            Element::Beam(_) => stands(&s.model, *id, e, None, &Look::default()).map(|(o, ..)| {
                 let ys = o.iter().map(|p| p.1);
                 (ys.clone().fold(f64::NEG_INFINITY, f64::max) - ys.fold(f64::INFINITY, f64::min)) / 2.0
             }),

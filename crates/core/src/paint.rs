@@ -36,6 +36,8 @@ pub(crate) fn available(m: &Model, id: crate::model::Id, e: &Element) -> &'stati
         // A curtain wall's caps are its mullions' and panels'; a wall drawn in its imported shape has that shape's.
         Element::Wall(w) if crate::curtain::pattern(m, w).is_some() || crate::imported::live(m, id).is_some() => &["exterior", "interior"],
         Element::Column(_) | Element::StructuralColumn(_) => match m.column_type(e) {
+            // A face of a stacked column is one of each of its segments, and a family has its own materials.
+            Some(t) if !t.segments.is_empty() || t.family.is_some() => &["all"],
             Some(t) if t.profile.is_none() && t.round => &["all", "top", "bottom", "side"],
             Some(t) if t.profile.is_none() => &["all", "top", "bottom", "left", "right", "front", "back"],
             _ => &["all"],
