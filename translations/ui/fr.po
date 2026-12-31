@@ -1026,6 +1026,10 @@ msgstr ""
 msgid "A photo needs a column of its own: Insert Photo Column in a heading's menu adds one."
 msgstr ""
 
+#: crates/core/src/family/title_block/labels.rs:21
+msgid "A picture: choose it in Properties"
+msgstr "Une image : choisissez-la dans Propriétés"
+
 #: crates/ui-egui/src/settings.rs:1188
 msgid "A pinch zooms in every view, and so does a mouse wheel."
 msgstr ""
@@ -19979,6 +19983,10 @@ msgstr "Étiquette:"
 msgid "Label: click where a label reading a parameter goes"
 msgstr ""
 
+#: crates/ui-egui/src/title_block_labels.rs:227
+msgid "Label: {}"
+msgstr "Libellé : {}"
+
 #: crates/ui-egui/src/editor/nested.rs:530
 msgid "Labelled by {}"
 msgstr ""
@@ -25601,6 +25609,18 @@ msgstr ""
 msgid "On a tread"
 msgstr ""
 
+#: crates/ui-egui/src/title_block_labels.rs:65
+msgid "On every sheet of the project"
+msgstr "Sur chaque feuille du projet"
+
+#: crates/ui-egui/src/title_block_labels.rs:67
+msgid "On every sheet of this type"
+msgstr "Sur chaque feuille de ce type"
+
+#: crates/ui-egui/src/title_block_labels.rs:69
+msgid "On every sheet with this title block"
+msgstr "Sur chaque feuille ayant ce cartouche"
+
 #: crates/ui-egui/src/railingtype.rs:1128
 msgid "On every … step"
 msgstr ""
@@ -25624,6 +25644,14 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:1132
 msgid "On the first and last step of each flight"
 msgstr ""
+
+#: crates/ui-egui/src/title_block_labels.rs:66
+msgid "On this sheet only"
+msgstr "Sur cette feuille seulement"
+
+#: crates/ui-egui/src/title_block_labels.rs:68
+msgid "On this title block only"
+msgstr "Sur ce cartouche seulement"
 
 #: crates/ui-egui/src/settings.rs:1406
 msgid "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or sketch, and changes nothing in the project"

@@ -3848,11 +3848,16 @@ pub static ALL: &[Command] = &[
         "title_block",
         ui_msg!("Title Block"),
         &["TB"],
-        "{sheet?, type?} title blocks, as Revit's: families of the `title_block` category, each type a paper (its Sheet \
-         Width and Sheet Height), which `family` makes, loads and edits. A sheet's title block is its sheet type's: with \
-         `sheet` (an id or a number), gives that sheet the sheet type whose title block is `type` (\"Family: Type\", or a \
-         family's name for its type of the standard's paper, else its first; \"none\" for none), made when there is none, \
-         and returns {sheet, type, title_block, id}. Without, lists the title block families and their types' papers, the \
+        "{sheet?, type?, values?: {parameter: value | null}} title blocks, as Revit's: families of the `title_block` category, \
+         each type a paper (its Sheet Width and Sheet Height), which `family` makes, loads and edits. A sheet's title block is its \
+         sheet type's: with `sheet` (an id or a number), `type` gives that sheet the sheet type whose title block it is \
+         (\"Family: Type\", or a family's name for its type of the standard's paper, else its first; \"none\" for none), made \
+         when there is none. `values` changes what its labels say, as typing over them on the sheet does: each parameter by the \
+         name a label reads it by, written where it is kept, so the project's information changes on every sheet, a sheet's \
+         parameter on it alone, and a type's on every sheet of the type. A length is mm, or a text in the project's units; null \
+         or \"\" empties it. Returns {sheet, type, title_block, id, labels: [{text, reads: [{name, value, of: project | sheet | \
+         sheet_type | title_block | title_block_type, or read_only: why it can't be set}]}]}, which `sheet` alone reads. \
+         Without a sheet, lists the title block families and their types' papers, the \
          sheet types and their title blocks, and the parameters a title block's labels may read: `sheet`, a sheet's built-in \
          ones (Sheet Number, Sheet Name, Scale, Created By, Approved By, Revision, Date, Scale Override, Sheet Index, Sheet \
          Count, Current Revision, Current Revision Date, Current Revision Description, Current Revision Issued To, Current \
@@ -31909,30 +31914,44 @@ fn default_sheet_type(m: &mut Model) -> String {
 
 fn title_block(s: &mut Session, p: &Value) -> R {
     let c = "title_block";
-    only(c, p, &["sheet", "type"])?;
-    // On a sheet: the sheet given the sheet type with that title block.
+    only(c, p, &["sheet", "type", "values"])?;
+    let values = match p.get("values") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(o)) => Some(o),
+        Some(_) => return Err(bad(c, "`values` is {parameter: value | null}, of the parameters its labels read")),
+    };
+    // On a sheet: the sheet given the sheet type with that title block, then what its labels say.
     if let Some(v) = p.get("sheet").filter(|v| !v.is_null()) {
         let m = &s.model;
         let sheet = match v {
             Value::String(n) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
             v => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
         };
-        let Some(v) = p.get("type") else {
-            return Err(bad(c, "`type` is the title block to put on the sheet, \"Family: Type\", or \"none\" to take it off"));
-        };
-        let want = title_block_choice(m, v).map_err(|e| bad(c, e))?;
-        let sheet_type = sheet_type_with(s.model_mut(), want);
-        if let Some(Element::Sheet(sh)) = s.model_mut().elements.get_mut(sheet) {
-            sh.type_name = sheet_type.clone();
+        if let Some(v) = p.get("type") {
+            let want = title_block_choice(m, v).map_err(|e| bad(c, e))?;
+            let sheet_type = sheet_type_with(s.model_mut(), want);
+            if let Some(Element::Sheet(sh)) = s.model_mut().elements.get_mut(sheet) {
+                sh.type_name = sheet_type;
+            }
+            crate::sheet::keep_title_block(s.model_mut(), sheet);
         }
-        crate::sheet::keep_title_block(s.model_mut(), sheet);
+        if let Some(values) = values {
+            if s.model.title_block_on(sheet).is_none() {
+                return Err(bad(c, "the sheet has no title block, so no labels to change: give it one with `type`"));
+            }
+            for (name, value) in values {
+                crate::family::title_block::labels::set(s, sheet, name, value).map_err(|e| bad(c, format!("`{name}`: {e}")))?;
+            }
+        }
         let m = &s.model;
-        let tb = m.sheet_type(sheet).and_then(|(_, t)| t.title_block.as_ref()).map(ToString::to_string);
+        let sheet_type = m.sheet_type(sheet);
+        let tb = sheet_type.and_then(|(_, t)| t.title_block.as_ref()).map(ToString::to_string);
         let id = m.title_block_on(sheet).map(|(id, _)| id);
-        return Ok(json!({"sheet": sheet, "type": sheet_type, "title_block": tb, "id": id}));
+        let labels = crate::family::title_block::labels::said(m, sheet).map_err(|e| bad(c, e))?;
+        return Ok(json!({"sheet": sheet, "type": sheet_type.map(|(n, _)| n), "title_block": tb, "id": id, "labels": labels}));
     }
-    if p.get("type").is_some_and(|v| !v.is_null()) {
-        return Err(bad(c, "`type` is put on a `sheet`: give the sheet too"));
+    if p.get("type").is_some_and(|v| !v.is_null()) || values.is_some() {
+        return Err(bad(c, "`type` and `values` are a sheet's title block's: give the `sheet` too"));
     }
     let m = &s.model;
     let families: Map<String, Value> = m

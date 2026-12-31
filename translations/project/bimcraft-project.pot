@@ -31,11 +31,11 @@ msgstr ""
 msgid "Acoustic Rating"
 msgstr ""
 
-#: crates/core/src/commands.rs:5281
+#: crates/core/src/commands.rs:5286
 msgid "Add Starter Fascias"
 msgstr ""
 
-#: crates/core/src/commands.rs:5332
+#: crates/core/src/commands.rs:5337
 msgid "Add Starter Gutters"
 msgstr ""
 
@@ -56,7 +56,7 @@ msgstr ""
 msgid "Angle"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:175
+#: crates/core/src/family/title_block.rs:177
 #: crates/core/src/model.rs:5876
 #: crates/core/src/schedule.rs:2097
 msgid "Approved By"
@@ -259,7 +259,7 @@ msgstr ""
 msgid "Cable Tray Vertical Outside Bend"
 msgstr ""
 
-#: crates/core/src/commands.rs:13302
+#: crates/core/src/commands.rs:13307
 msgid "Camera"
 msgstr ""
 
@@ -424,13 +424,13 @@ msgstr ""
 msgid "Copper"
 msgstr ""
 
-#: crates/core/src/commands.rs:5378
-#: crates/core/src/commands.rs:31124
-#: crates/core/src/commands.rs:31373
+#: crates/core/src/commands.rs:5383
+#: crates/core/src/commands.rs:31129
+#: crates/core/src/commands.rs:31378
 msgid "Copy"
 msgstr ""
 
-#: crates/core/src/commands.rs:5387
+#: crates/core/src/commands.rs:5392
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -442,7 +442,7 @@ msgstr ""
 msgid "Count"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:174
+#: crates/core/src/family/title_block.rs:176
 #: crates/core/src/model.rs:5875
 #: crates/core/src/schedule.rs:2096
 msgid "Created By"
@@ -460,27 +460,27 @@ msgstr ""
 msgid "Curb Length"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:181
+#: crates/core/src/family/title_block.rs:183
 #: crates/core/src/revisions.rs:470
 msgid "Current Revision"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:182
+#: crates/core/src/family/title_block.rs:184
 #: crates/core/src/revisions.rs:471
 msgid "Current Revision Date"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:183
+#: crates/core/src/family/title_block.rs:185
 #: crates/core/src/revisions.rs:472
 msgid "Current Revision Description"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:185
+#: crates/core/src/family/title_block.rs:187
 #: crates/core/src/revisions.rs:474
 msgid "Current Revision Issued By"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:184
+#: crates/core/src/family/title_block.rs:186
 #: crates/core/src/revisions.rs:473
 msgid "Current Revision Issued To"
 msgstr ""
@@ -493,7 +493,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:5397
+#: crates/core/src/commands.rs:5402
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -519,7 +519,7 @@ msgid "Database Source"
 msgstr ""
 
 #: crates/core/src/family/revision_table.rs:51
-#: crates/core/src/family/title_block.rs:177
+#: crates/core/src/family/title_block.rs:179
 #: crates/core/src/model.rs:5878
 #: crates/core/src/schedule.rs:1366
 #: crates/core/src/schedule.rs:2099
@@ -548,7 +548,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:31168
+#: crates/core/src/commands.rs:31173
 msgid "Dependent"
 msgstr ""
 
@@ -575,7 +575,7 @@ msgid "Desk"
 msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:30760
+#: crates/core/src/commands.rs:30765
 msgid "Detail"
 msgstr ""
 
@@ -624,7 +624,7 @@ msgstr ""
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/commands.rs:25435
+#: crates/core/src/commands.rs:25440
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 msgid "Door"
@@ -662,7 +662,7 @@ msgstr ""
 msgid "Down Conductor"
 msgstr ""
 
-#: crates/core/src/commands.rs:30831
+#: crates/core/src/commands.rs:30836
 msgid "Drafting"
 msgstr ""
 
@@ -714,9 +714,9 @@ msgstr ""
 msgid "Electrical Power"
 msgstr ""
 
-#: crates/core/src/commands.rs:30468
-#: crates/core/src/commands.rs:30500
-#: crates/core/src/commands.rs:39477
+#: crates/core/src/commands.rs:30473
+#: crates/core/src/commands.rs:30505
+#: crates/core/src/commands.rs:39496
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -898,14 +898,14 @@ msgstr ""
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:25299
-#: crates/core/src/commands.rs:25324
-#: crates/core/src/commands.rs:25327
+#: crates/core/src/commands.rs:25304
+#: crates/core/src/commands.rs:25329
+#: crates/core/src/commands.rs:25332
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:25436
+#: crates/core/src/commands.rs:25441
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1193,7 +1193,7 @@ msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:232
 #: crates/core/src/commands/osm_plans.rs:483
-#: crates/core/src/commands.rs:16493
+#: crates/core/src/commands.rs:16498
 #: crates/core/src/model.rs:11057
 #: crates/core/src/schedule/belongs.rs:41
 #: crates/core/src/takeoff.rs:321
@@ -1283,7 +1283,7 @@ msgstr ""
 msgid "Masking"
 msgstr ""
 
-#: crates/core/src/commands.rs:21412
+#: crates/core/src/commands.rs:21417
 #: crates/core/src/schedule.rs:2070
 #: crates/core/src/schedule.rs:2144
 #: crates/core/src/tag_types.rs:933
@@ -1344,8 +1344,8 @@ msgstr ""
 msgid "Membrane"
 msgstr ""
 
-#: crates/core/src/commands.rs:9032
-#: crates/core/src/commands.rs:36606
+#: crates/core/src/commands.rs:9037
+#: crates/core/src/commands.rs:36625
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5737
 #: crates/core/src/model.rs:13670
@@ -1362,15 +1362,15 @@ msgstr ""
 msgid "Model"
 msgstr ""
 
-#: crates/core/src/commands.rs:5289
+#: crates/core/src/commands.rs:5294
 msgid "Modify Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:5341
+#: crates/core/src/commands.rs:5346
 msgid "Modify Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:5169
+#: crates/core/src/commands.rs:5174
 msgid "Modify Returns"
 msgstr ""
 
@@ -1408,8 +1408,8 @@ msgstr ""
 msgid "New Construction"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3437
-#: crates/core/src/schedule.rs:4842
+#: crates/core/src/schedule.rs:3439
+#: crates/core/src/schedule.rs:4844
 #: crates/core/src/table.rs:1175
 msgid "No"
 msgstr ""
@@ -1550,11 +1550,11 @@ msgstr ""
 msgid "Part"
 msgstr ""
 
-#: crates/core/src/commands.rs:5405
+#: crates/core/src/commands.rs:5410
 msgid "Paste"
 msgstr ""
 
-#: crates/core/src/commands.rs:17527
+#: crates/core/src/commands.rs:17532
 msgid "Pasted picture"
 msgstr ""
 
@@ -1673,7 +1673,7 @@ msgstr ""
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:11559
+#: crates/core/src/commands.rs:11564
 msgid "Plant List"
 msgstr ""
 
@@ -1722,18 +1722,18 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:9779
-#: crates/core/src/commands.rs:9834
+#: crates/core/src/commands.rs:9784
+#: crates/core/src/commands.rs:9839
 #: crates/core/src/engine.rs:1933
 #: crates/core/src/schedule/belongs.rs:42
 msgid "Project"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:195
+#: crates/core/src/family/title_block.rs:197
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:18256
+#: crates/core/src/commands.rs:18261
 #: crates/core/src/tag_types.rs:921
 msgid "Property Line"
 msgstr ""
@@ -1845,19 +1845,19 @@ msgstr ""
 msgid "Rectangular to Round Transition"
 msgstr ""
 
-#: crates/core/src/commands.rs:5300
+#: crates/core/src/commands.rs:5305
 msgid "Remove Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:5352
+#: crates/core/src/commands.rs:5357
 msgid "Remove Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:5241
+#: crates/core/src/commands.rs:5246
 msgid "Remove Wall Reveal"
 msgstr ""
 
-#: crates/core/src/commands.rs:5204
+#: crates/core/src/commands.rs:5209
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -1870,7 +1870,7 @@ msgstr ""
 msgid "Reveal"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:176
+#: crates/core/src/family/title_block.rs:178
 #: crates/core/src/model.rs:4618
 #: crates/core/src/model.rs:5877
 #: crates/core/src/schedule/register.rs:57
@@ -1934,20 +1934,20 @@ msgstr ""
 msgid "Roof tiles"
 msgstr ""
 
-#: crates/core/src/commands.rs:5360
+#: crates/core/src/commands.rs:5365
 msgid "Roof: Downspout"
 msgstr ""
 
-#: crates/core/src/commands.rs:5249
+#: crates/core/src/commands.rs:5254
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:5308
+#: crates/core/src/commands.rs:5313
 msgid "Roof: Gutter"
 msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:251
-#: crates/core/src/commands.rs:23081
+#: crates/core/src/commands.rs:23086
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/schedule/belongs.rs:37
 #: crates/core/src/tag_types.rs:908
@@ -2038,7 +2038,7 @@ msgstr ""
 msgid "Round Duct Wye"
 msgstr ""
 
-#: crates/core/src/schedule.rs:2434
+#: crates/core/src/schedule.rs:2452
 msgid "Row Number"
 msgstr ""
 
@@ -2054,13 +2054,13 @@ msgstr ""
 msgid "Sand"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:173
+#: crates/core/src/family/title_block.rs:175
 #: crates/core/src/model.rs:5874
 #: crates/core/src/schedule.rs:2095
 msgid "Scale"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:178
+#: crates/core/src/family/title_block.rs:180
 #: crates/core/src/model.rs:5879
 #: crates/core/src/schedule.rs:2100
 msgid "Scale Override"
@@ -2082,9 +2082,9 @@ msgstr ""
 msgid "Seat Height"
 msgstr ""
 
-#: crates/core/src/commands.rs:30302
-#: crates/core/src/commands.rs:30346
-#: crates/core/src/commands.rs:39476
+#: crates/core/src/commands.rs:30307
+#: crates/core/src/commands.rs:30351
+#: crates/core/src/commands.rs:39495
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2039
 #: crates/core/src/schedule.rs:2067
@@ -2124,17 +2124,17 @@ msgstr ""
 msgid "Shared North"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:180
-#: crates/core/src/family/title_block.rs:244
+#: crates/core/src/family/title_block.rs:182
+#: crates/core/src/family/title_block.rs:246
 msgid "Sheet Count"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:22
+#: crates/core/src/family/title_block.rs:24
 msgid "Sheet Height"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:179
-#: crates/core/src/family/title_block.rs:243
+#: crates/core/src/family/title_block.rs:181
+#: crates/core/src/family/title_block.rs:245
 msgid "Sheet Index"
 msgstr ""
 
@@ -2142,29 +2142,29 @@ msgstr ""
 msgid "Sheet List"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:172
+#: crates/core/src/family/title_block.rs:174
 #: crates/core/src/model.rs:5873
 #: crates/core/src/schedule.rs:2125
 #: crates/core/src/schedule.rs:2168
 msgid "Sheet Name"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:171
+#: crates/core/src/family/title_block.rs:173
 #: crates/core/src/model.rs:5872
 #: crates/core/src/schedule.rs:2124
 #: crates/core/src/schedule.rs:2162
 msgid "Sheet Number"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:24
+#: crates/core/src/family/title_block.rs:26
 msgid "Sheet Right"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:26
+#: crates/core/src/family/title_block.rs:28
 msgid "Sheet Top"
 msgstr ""
 
-#: crates/core/src/family/title_block.rs:20
+#: crates/core/src/family/title_block.rs:22
 msgid "Sheet Width"
 msgstr ""
 
@@ -2445,7 +2445,7 @@ msgstr ""
 msgid "Top Offset"
 msgstr ""
 
-#: crates/core/src/commands.rs:18536
+#: crates/core/src/commands.rs:18541
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -2552,7 +2552,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:31793
+#: crates/core/src/commands.rs:31798
 msgid "Unnamed"
 msgstr ""
 
@@ -2642,11 +2642,11 @@ msgstr ""
 msgid "Wall Finish Totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:5213
+#: crates/core/src/commands.rs:5218
 msgid "Wall Reveal"
 msgstr ""
 
-#: crates/core/src/commands.rs:5231
+#: crates/core/src/commands.rs:5236
 msgid "Wall Reveal Properties"
 msgstr ""
 
@@ -2654,15 +2654,15 @@ msgstr ""
 msgid "Wall Schedule"
 msgstr ""
 
-#: crates/core/src/commands.rs:5150
+#: crates/core/src/commands.rs:5155
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:5182
+#: crates/core/src/commands.rs:5187
 msgid "Wall Sweep Ends"
 msgstr ""
 
-#: crates/core/src/commands.rs:5191
+#: crates/core/src/commands.rs:5196
 msgid "Wall Sweep Properties"
 msgstr ""
 
@@ -2779,7 +2779,7 @@ msgstr ""
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:25435
+#: crates/core/src/commands.rs:25440
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 msgid "Window"
@@ -2825,8 +2825,8 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3437
-#: crates/core/src/schedule.rs:4842
+#: crates/core/src/schedule.rs:3439
+#: crates/core/src/schedule.rs:4844
 #: crates/core/src/table.rs:1175
 msgid "Yes"
 msgstr ""

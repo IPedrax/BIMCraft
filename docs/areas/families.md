@@ -3061,7 +3061,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/revision_table.rs`: the table of a sheet's revisions a title block draws ([revisions](revisions.md)).
-- `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
+- `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)). `family/title_block/labels.rs`: its labels on a sheet, whose value each says, and their values changed there ([title blocks](views-and-graphics.md#title-blocks)).
 - `family/suggest.rs`: what a formula being typed may go on with, parameters then functions.
 - `family/views.rs`: a family's plans and elevations.
 - `family/views/displayed.rs`: displayed geometry for picking in the family editor's floor plan and elevations.
