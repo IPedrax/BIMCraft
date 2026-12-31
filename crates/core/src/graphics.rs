@@ -1655,9 +1655,14 @@ fn new_presentation(m: &Model, g: &Graphics) -> Option<Override> {
 pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
     let g = own.resolved(m);
     let each = Each::of(m, &g);
-    // With no filter, only what has a phase of its own can be absent.
+    // Even with no phase parameters a part may follow a layer in a composition.
     if each.filter.is_none() && !crate::phasing::any(m) {
-        return BTreeSet::new();
+        return m
+            .composed_elements()
+            .into_iter()
+            .flat_map(|id| m.parts_of(id))
+            .filter(|&id| m.elements.get(id).is_some_and(|e| crate::phasing::status(m, e, each.at).is_none()))
+            .collect();
     }
     m.elements
         .iter()

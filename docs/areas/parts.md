@@ -78,6 +78,12 @@ A layer marked `demolished` still has its full geometry in the phase of demoliti
 survey, while material takeoffs omit it. In a later phase that inherits the composition, the layer is gone.
 Its part keeps its survey data and reports a conflict without area, volume or mass.
 
+The part inherits `Phase Demolished` from the last composition that names its layer by GUID if that
+composition marks it for demolition. A schedule for a later phase omits the part. A replacement with
+a different GUID has its own history. If the same GUID stands again, the old mark no longer applies.
+An explicit date on the part takes precedence. Clearing it restores inheritance. A layer date outside
+the host's lifetime or inconsistent with the part's explicit dates falls back to the host's date.
+
 Supply a stable `guid` for each layer in `wall_composition`, `floor_composition` and `ceiling_composition`.
 Reusing the GUID keeps the same part when the layer changes position. If a layer lacks a GUID, submit the
 composition again with the missing GUID before creating or reassigning parts.
@@ -85,8 +91,9 @@ composition again with the missing GUID before creating or reassigning parts.
 ## What goes with what
 
 A part has no place of its own: it moves with its host and is refused alone. It is deleted with its host, copied, mirrored and
-pasted with it, and both halves of a split wall have the parts and their values. It is on its host's level, as high over it, and in its phase
-and design option unless it says its own. Insert from File brings a part's host with it, but a host picked alone comes without
+pasted with it, and both halves of a split wall have the parts and their values. It is on its host's level and as high over it.
+It inherits its host's design option and phases unless the part or its layer supplies a more specific value.
+Insert from File brings a part's host with it, but a host picked alone comes without
 its parts, as a wall without its doors. Where the project has a type of that name of its own, the host takes it, and each part
 is of the layer that does the same in the same material there (`parts::settle_layers`), or in conflict where there is none. A
 linked project's parts are not brought.
