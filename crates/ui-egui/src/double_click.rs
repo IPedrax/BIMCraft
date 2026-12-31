@@ -1,13 +1,58 @@
 //! A double click on an element in Modify edits it, as Revit's does: the same as the button its contextual tab has for it, in a
 //! plan and the 3D view, and in a section or an elevation where it can be edited there. A group opens in Edit Group, an element
 //! drawn as a sketch opens the sketch, a wall its profile, and a family's instance the family. What a double click opened before
-//! (a view by its mark, a note, a dimension's text, a keynote) is taken earlier, where each view reads its clicks.
+//! (a view by its mark, a note, a dimension's text, a keynote) is taken earlier, where each view reads its clicks. The user may turn
+//! it off, or for one kind ([`Edits`], Settings > Mouse and Trackpad).
 
 use bimcraft_core::model::{Element, Id};
+use serde_json::{Value, json};
 
 use crate::lang::t;
 use crate::sketch::Of;
 use crate::{BimApp, Sheet, Status, Tool};
+
+/// What a double click on an element edits, the user's choice: nothing with `on` off, and nothing for a kind left out. The kinds
+/// keep their choice while it is off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edits {
+    pub on: bool,
+    pub groups: bool,
+    /// What is drawn as a sketch: a boundary, a profile, a path.
+    pub sketches: bool,
+    pub families: bool,
+}
+
+impl Default for Edits {
+    fn default() -> Self {
+        Edits { on: true, groups: true, sketches: true, families: true }
+    }
+}
+
+impl Edits {
+    pub fn to_json(self) -> Value {
+        json!({"on": self.on, "groups": self.groups, "sketches": self.sketches, "families": self.families})
+    }
+
+    /// As the settings file keeps it; `base`'s for what it doesn't say.
+    pub fn from_json(v: &Value, base: Edits) -> Edits {
+        let read = |key: &str, base: bool| v[key].as_bool().unwrap_or(base);
+        Edits {
+            on: read("on", base.on),
+            groups: read("groups", base.groups),
+            sketches: read("sketches", base.sketches),
+            families: read("families", base.families),
+        }
+    }
+
+    fn allows(self, opens: &Opens) -> bool {
+        self.on
+            && match opens {
+                Opens::Group => self.groups,
+                Opens::Family(_) => self.families,
+                _ => self.sketches,
+            }
+    }
+}
 
 /// What a double click on the element selected opens.
 #[derive(Clone, Debug, PartialEq)]
@@ -71,7 +116,7 @@ impl BimApp {
     /// A double click in Modify has just picked the selection: what it opens, opened. A floor or a ceiling that follows a room
     /// has the room's outline, and says so.
     pub(crate) fn open_double_clicked(&mut self) {
-        let opens = self.double_click_opens();
+        let opens = self.double_click_opens().filter(|o| self.double_click.allows(o));
         // A section or an elevation draws the sketch of a wall's face alone, and an extrusion roof's opens the 3D view for itself.
         let flat = matches!(
             opens,

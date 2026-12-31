@@ -1,6 +1,7 @@
 //! A double click on an element edits it (`double_click.rs`), as its contextual tab's button does.
 
 use super::*;
+use crate::double_click::Edits;
 use crate::sketch::Of;
 
 const FLOOR: &str = r#"floor {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]]}"#;
@@ -177,4 +178,65 @@ fn one_double_click_on_a_pitched_roof_sketches_its_boundary_in_a_plan_and_in_3d(
     let at = h.state().screen3([4000.0, 1000.0, 364.0]);
     double_click_at(&mut h, at);
     assert!(sketched(&h) == Some(Of::Edit(roof)), "in the 3D view");
+}
+
+#[test]
+fn a_double_click_edits_only_the_kinds_the_user_leaves_on() {
+    let mut h = app(&format!("{FLOOR}\n{BLOCK}\ncomponent {{\"family\": \"Block\", \"at\": [4000, 3000]}}"));
+    let (floor, block) = (ids(&h, "floor")[0], ids(&h, "component")[0]);
+    // Families off: a component is only selected, and a floor is still sketched.
+    h.state_mut().double_click.families = false;
+    double(&mut h, P2(4000.0, 2600.0));
+    assert!(h.state().active_family().is_none() && h.state().selection == [block]);
+    double(&mut h, P2(4000.0, 0.0));
+    assert!(sketched(&h) == Some(Of::Edit(floor)));
+    press(&mut h, "Cancel Edit Mode");
+    key(&mut h, Key::Escape);
+    // Sketches off, and nothing is said of a floor in a section either.
+    (h.state_mut().double_click.sketches, h.state_mut().double_click.families) = (false, true);
+    double(&mut h, P2(4000.0, 0.0));
+    assert!(sketched(&h).is_none() && h.state().selection == [floor]);
+    // All of it off, whatever the kinds say.
+    h.state_mut().double_click = Edits { on: false, ..Edits::default() };
+    double(&mut h, P2(4000.0, 0.0));
+    double(&mut h, P2(4000.0, 2600.0));
+    assert!(sketched(&h).is_none() && h.state().active_family().is_none() && h.state().selection == [block]);
+}
+
+#[test]
+fn a_group_is_left_closed_by_a_double_click_with_groups_off() {
+    let mut h = app("detail_line {\"start\": [0, 0], \"end\": [2000, 0]}\ndetail_line {\"start\": [0, 1000], \"end\": [2000, 1000]}");
+    h.state_mut().selection = ids(&h, "line");
+    h.run();
+    shortcut(&mut h, "GP");
+    key(&mut h, Key::Escape);
+    h.state_mut().double_click.groups = false;
+    double(&mut h, P2(1000.0, 0.0));
+    assert!(h.state().editing_group().is_none() && h.state().selection == ids(&h, "detailgroup"));
+    h.state_mut().double_click.groups = true;
+    double(&mut h, P2(1000.0, 0.0));
+    assert!(h.state().editing_group().is_some());
+}
+
+#[test]
+fn what_a_double_click_edits_is_set_and_kept_in_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let mut h = app(BOX);
+    h.state_mut().use_settings(file.clone());
+    assert_eq!(h.state().double_click, Edits::default(), "on from the start");
+    h.state_mut().settings_page = Some(crate::settings::Page::Hand);
+    h.run();
+    press(&mut h, "Families: doors, windows, components and others");
+    assert_eq!(h.state().double_click, Edits { families: false, ..Edits::default() });
+    press(&mut h, "A double click on an element edits it");
+    assert!(!h.state().double_click.on);
+    press(&mut h, "Close");
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(kept["double_click"], json!({"on": false, "groups": true, "sketches": true, "families": false}));
+    let mut again = app("");
+    again.state_mut().use_settings(file);
+    assert_eq!(again.state().double_click, Edits { on: false, families: false, ..Edits::default() });
+    // A file from before the setting says nothing of it: all on.
+    assert_eq!(Edits::from_json(&Value::Null, Edits::default()), Edits::default());
 }
