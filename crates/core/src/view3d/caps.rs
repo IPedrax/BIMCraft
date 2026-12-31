@@ -289,9 +289,20 @@ impl CapSource {
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
                     // A layer marked demolished in the view's phase is capped in the demolished
                     // override's cut colour, as a section bands it; the rest of the floor as it stands.
+                    // A wall layer new in the view's phase is capped in the new-work override's alike.
                     let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
-                    let color = if demolished && !plain {
+                    let new = matches!(m.elements.get(owner), Some(Element::Wall(w))
+                        if p.layer.and_then(|k| m.wall_layer_statuses_at(w, look.phase()).get(k).copied())
+                            == Some(crate::model::LayerStatus::New));
+                    let status = if demolished {
                         look.demolished()
+                    } else if new {
+                        look.new_work()
+                    } else {
+                        None
+                    };
+                    let color = if status.is_some() && !plain {
+                        status
                             .and_then(|o| o.cut.fill.or(o.cut.color))
                             .map_or_else(|| look.cut_fill(owner, p.solid_color()), |[r, g, b]| Rgb(r, g, b))
                     } else {
@@ -314,8 +325,8 @@ impl CapSource {
                         let p = if dot(cross(sub(y, x), sub(z, x)), normal) < 0.0 { [x, z, y] } else { [x, y, z] };
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
-                    let edge = if demolished && !plain {
-                        look.demolished().and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
+                    let edge = if status.is_some() && !plain {
+                        status.and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
                     } else if plain {
                         EDGE
                     } else {

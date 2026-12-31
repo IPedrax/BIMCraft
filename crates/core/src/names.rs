@@ -116,7 +116,17 @@ pub(crate) fn material(name: &mut String, slot: Slot, f: &mut Sink) {
 /// The materials of `layers`, held in a file as `written`.
 pub(crate) fn layers(layers: &mut [crate::model::Layer], written: Written, f: &mut Sink) {
     for (i, l) in layers.iter_mut().enumerate() {
-        let crate::model::Layer { id: _, guid: _, function: _, material: name, thickness: _, variable: _, framed: _, demolished: _ } = l;
+        let crate::model::Layer {
+            id: _,
+            guid: _,
+            function: _,
+            material: name,
+            thickness: _,
+            variable: _,
+            framed: _,
+            demolished: _,
+            new: _,
+        } = l;
         material(name, Slot { part: Part::Layer(i), written }, f);
     }
 }

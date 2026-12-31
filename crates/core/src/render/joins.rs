@@ -9,9 +9,10 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use super::{Drawing, INK, Part, cut_layer, edge_pieces, style_of};
+use super::{Drawing, INK, Part, cut_layer, edge_pieces, status_band, style_of};
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Id, Layer, Model, Pattern};
+use crate::graphics::Look;
+use crate::model::{Element, Function, Id, Layer, LayerStatus, Model, Pattern};
 use crate::pen::Pen;
 use crate::view3d::{self, Solid, weave};
 
@@ -149,6 +150,10 @@ struct Band {
     function: Function,
     /// How thick it is, mm: none of what has no layers.
     thickness: Option<f64>,
+    /// What the layer is in the phase the bands were cut in, where it is a wall's: a
+    /// layer new or demolished there is washed in its status's override, as the wall's
+    /// own bands are where priorities have no say.
+    status: Option<LayerStatus>,
     ring: Vec<P2>,
 }
 
@@ -190,6 +195,10 @@ impl Bands {
                 pieces.into_iter().map(move |r| (layer, r))
             };
             let layers = weave::layers(m, e, phase);
+            let statuses = match e {
+                Element::Wall(w) => m.wall_layer_statuses_at(w, phase),
+                _ => Vec::new(),
+            };
             for (layer, ring) in rings.into_iter().flat_map(solid) {
                 let of = layer.and_then(|k| layers.get(k));
                 out.bands.push(Band {
@@ -198,6 +207,7 @@ impl Bands {
                     material: weave::material(m, e, layer, phase).into_owned(),
                     function: of.map_or(Function::Structure, |l| l.function),
                     thickness: of.map(|l| l.thickness),
+                    status: layer.and_then(|k| statuses.get(k)).copied(),
                     ring,
                 });
             }
@@ -230,6 +240,10 @@ impl Bands {
         }
         let member = crate::family::visibility::framing(s.vis()) == Some(true);
         let layers = weave::layers(m, e, phase);
+        let statuses = match e {
+            Element::Wall(w) => m.wall_layer_statuses_at(w, phase),
+            _ => Vec::new(),
+        };
         for (piece, layer) in view3d::layered_with_at(m, s.clone(), phase) {
             let of = layer.and_then(|k| layers.get(k));
             let framing = if member { framing_material(m, e, phase) } else { None };
@@ -241,6 +255,7 @@ impl Bands {
                     material: material.clone(),
                     function: of.map_or(Function::Structure, |l| l.function),
                     thickness: of.map(|l| l.thickness),
+                    status: layer.and_then(|k| statuses.get(k)).copied(),
                     ring,
                 });
             }
@@ -275,7 +290,7 @@ impl Bands {
 
     /// `owner`'s layers: each its material's cut pattern, and a thin line between two that meet, as a compound element's
     /// have; what is drawn goes into `drawn` for the lines between elements.
-    pub(super) fn draw(&self, d: &mut Drawing, m: &Model, owner: Id, drawn: &mut Layers) {
+    pub(super) fn draw(&self, d: &mut Drawing, m: &Model, owner: Id, drawn: &mut Layers, look: &Look) {
         d.owner = Some(owner);
         let own: Vec<&Band> = self.bands.iter().filter(|b| b.owner == owner).collect();
         for b in &own {
@@ -283,6 +298,11 @@ impl Bands {
             let room = (x1 - x0).min(y1 - y0).min(b.thickness.unwrap_or(f64::INFINITY)) * d.view.scale;
             let layer = Layer { function: b.function, material: b.material.clone(), thickness: room, ..Layer::default() };
             cut_layer(d, m, &layer, &b.ring, run_of(m, owner, &b.ring), room);
+            match b.status {
+                Some(LayerStatus::Demolished) => status_band(d, look.demolished(), &b.ring),
+                Some(LayerStatus::New) => status_band(d, look.new_work(), &b.ring),
+                _ => {}
+            }
             drawn.add(owner, &b.material, &b.ring);
         }
         d.part(Part::Pattern);

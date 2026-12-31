@@ -24023,6 +24023,10 @@ msgstr "Novo filtro:"
 msgid "New from This View…"
 msgstr "Novo a partir desta vista…"
 
+#: crates/ui-egui/src/properties.rs:4633
+msgid "New in this phase: shown in red here, existing work from the next phase. A finish laid where none like it stood is new without the mark"
+msgstr ""
+
 #: crates/ui-egui/src/scale.rs:191
 msgid "New length:"
 msgstr ""
@@ -39397,6 +39401,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4654
 msgid "The structure cannot be removed in a phase; demolishing it demolishes the wall whole"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4627
+msgid "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new"
 msgstr ""
 
 #: crates/ui-egui/src/display.rs:286

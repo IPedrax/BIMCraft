@@ -1406,6 +1406,8 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Instance Ceiling Composition, while it's open.
     ceiling_composition_dialog: Option<properties::CeilingCompositionDialog>,
+    /// Instance Wall Composition, while it's open.
+    wall_composition_dialog: Option<properties::WallCompositionDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     /// Viewport Type Properties, while it's open.
@@ -3171,6 +3173,7 @@ impl BimApp {
             note_action: None,
             table_edit: None,
             ceiling_composition_dialog: None,
+            wall_composition_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
             text_types_dialog: None,
