@@ -237,7 +237,10 @@ impl BimApp {
             (ContourTarget::FramingSystem { id: None }, Contour::One(region)) => {
                 let Some(sys_type) = self.ensure_system_type() else { return };
                 let name = crate::framing_ui::free_system_name(&self.session.model);
-                let p = json!({"kind": "manual", "name": name, "type": sys_type, "outline": region.outer, "holes": region.holes});
+                // It lies at the level of the plan it is drawn in.
+                let p = json!({
+                    "kind": "manual", "name": name, "type": sys_type, "outline": region.outer, "holes": region.holes, "level": self.plan_level(),
+                });
                 if let Some(made) = self.run("framing_system", p) {
                     let said = crate::framing_ui::generated_status(&made);
                     self.contour_made(made["id"].as_u64(), Some(said));
@@ -507,10 +510,13 @@ impl BimApp {
     fn finish_framing_regions(&mut self, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
         let Some(sys_type) = self.ensure_system_type() else { return };
         let names = free_system_names(&self.session.model, regions.len());
+        let level = self.plan_level();
         let params: Vec<Value> = regions
             .into_iter()
             .zip(names)
-            .map(|((outer, holes), name)| json!({"kind": "manual", "name": name, "type": sys_type, "outline": outer, "holes": holes}))
+            .map(|((outer, holes), name)| {
+                json!({"kind": "manual", "name": name, "type": sys_type, "outline": outer, "holes": holes, "level": level})
+            })
             .collect();
         let made = self.run_all("framing_system", "framing_system", params);
         if !made.is_empty() {
@@ -593,8 +599,10 @@ impl BimApp {
                 commands.push(("edit_boundary", json!({"id": id, "sketch": sketch_json(&region_lines(&regions[0], &lines))})));
                 let names = free_system_names(m, regions.len() - 1);
                 for (region, name) in regions[1..].iter().zip(names) {
-                    let mut p =
-                        json!({"kind": sys.kind.name(), "name": name, "outline": &region.outer, "holes": &region.holes, "rule": sys.rule});
+                    let mut p = json!({
+                        "kind": sys.kind.name(), "name": name, "outline": &region.outer, "holes": &region.holes, "rule": sys.rule,
+                        "level": sys.level.and_then(|g| m.elements.id(g)), "offset": sys.offset,
+                    });
                     if !sys.type_name.is_empty() {
                         p["type"] = json!(sys.type_name);
                     }

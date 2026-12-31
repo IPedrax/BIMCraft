@@ -5147,14 +5147,20 @@ msgstr ""
 msgid "By System"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:11001
-#: crates/ui-egui/src/properties.rs:585
-#: crates/ui-egui/src/properties.rs:586
-#: crates/ui-egui/src/properties.rs:6234
+#: crates/ui-egui/src/framing_ui.rs:790
+#: crates/ui-egui/src/lib.rs:10987
+#: crates/ui-egui/src/properties.rs:593
+#: crates/ui-egui/src/properties.rs:594
+#: crates/ui-egui/src/properties.rs:812
+#: crates/ui-egui/src/properties.rs:817
+#: crates/ui-egui/src/properties.rs:826
+#: crates/ui-egui/src/properties.rs:6253
+#: crates/ui-egui/src/properties.rs:6420
+#: crates/ui-egui/src/properties.rs:6545
 #: crates/ui-egui/src/stairdisplay.rs:102
 #: crates/ui-egui/src/stairdisplay.rs:112
 msgid "By Type"
-msgstr ""
+msgstr "Selon le type"
 
 #: crates/ui-egui/src/site/irrigation.rs:201
 msgid "By Valve"
@@ -13618,10 +13624,11 @@ msgstr ""
 msgid "End Newel"
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:157
 #: crates/ui-egui/src/orbit/reveals.rs:451
-#: crates/ui-egui/src/properties.rs:556
+#: crates/ui-egui/src/properties.rs:564
 msgid "End Offset"
-msgstr ""
+msgstr "Décalage à la fin"
 
 #: crates/ui-egui/src/cowork.rs:778
 #: crates/ui-rune/src/ui/cowork.rs:285
@@ -35928,10 +35935,11 @@ msgstr ""
 msgid "Start Newel"
 msgstr ""
 
+#: crates/ui-egui/src/framing_system_type.rs:154
 #: crates/ui-egui/src/orbit/reveals.rs:450
-#: crates/ui-egui/src/properties.rs:555
+#: crates/ui-egui/src/properties.rs:563
 msgid "Start Offset"
-msgstr ""
+msgstr "Décalage au début"
 
 #: crates/ui-egui/src/rehost.rs:71
 #: crates/ui-egui/src/rehost.rs:190
@@ -49930,6 +49938,86 @@ msgstr ""
 #: crates/ui-egui/src/editor/truss.rs:236
 msgid "Web: draw a line from chord to chord of the sample truss; its ends go to the chords and keep their share of the truss"
 msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:964
+#: crates/ui-egui/src/properties.rs:820
+msgid "Actual Spacing"
+msgstr "Entraxe réel"
+
+#: crates/ui-egui/src/framing_system_type.rs:39
+msgid "At an Angle"
+msgstr "À un angle"
+
+#: crates/ui-egui/src/framing_system_type.rs:142
+#: crates/ui-egui/src/framing_ui.rs:956
+#: crates/ui-egui/src/framing_ui.rs:972
+#: crates/ui-egui/src/properties.rs:811
+msgid "Beam Type"
+msgstr "Type de poutre"
+
+#: crates/ui-egui/src/framing_ui.rs:971
+msgid "Beams ({})"
+msgstr "Poutres ({})"
+
+#: crates/ui-egui/src/framing_ui.rs:847
+msgid "Blank, a setting is its type's: Edit Type changes it for every system of the type."
+msgstr "Vide, un réglage est celui du type : Modifier le type le change pour tous les réseaux de ce type."
+
+#: crates/ui-egui/src/framing_diagram.rs:167
+msgid "Bridging"
+msgstr "Entretoises"
+
+#: crates/ui-egui/src/framing_system_type.rs:217
+#: crates/ui-egui/src/framing_system_type.rs:293
+msgid "Choose a Beam Type"
+msgstr "Choisissez un type de poutre"
+
+#: crates/ui-egui/src/framing_diagram.rs:164
+msgid "Eave Board"
+msgstr "Planche de rive"
+
+#: crates/ui-egui/src/framing_system_type.rs:145
+msgid "Edit Beam Type"
+msgstr "Modifier le type de poutre"
+
+#: crates/ui-egui/src/structure.rs:164
+msgid "Framing System: draw a new system's contour, and Finish lays beams of its type's beam type across it; or change the selected one"
+msgstr "Système d’ossature : dessinez le contour d’un nouveau système, et Terminer y pose des poutres du type choisi ; ou modifiez celui qui est sélectionné"
+
+#: crates/ui-egui/src/framing_system_type.rs:136
+msgid "Made Of"
+msgstr "Composé de"
+
+#: crates/ui-egui/src/framing_diagram.rs:501
+msgid "Partition"
+msgstr "Cloison"
+
+#: crates/ui-egui/src/framing_diagram.rs:161
+msgid "Partition Along the Joists"
+msgstr "Cloison dans le sens des solives"
+
+#: crates/ui-egui/src/framing_diagram.rs:160
+msgid "Rim Joist"
+msgstr "Solive de rive"
+
+#: crates/ui-egui/src/context.rs:170
+msgid "Select Framing System"
+msgstr "Sélectionner le système d’ossature"
+
+#: crates/ui-egui/src/properties.rs:2650
+msgid "Settings for:"
+msgstr "Réglages pour :"
+
+#: crates/ui-egui/src/framing_system_type.rs:155
+#: crates/ui-egui/src/framing_ui.rs:816
+#: crates/ui-egui/src/framing_ui.rs:957
+#: crates/ui-egui/src/properties.rs:816
+msgid "Spacing Rule"
+msgstr "Règle d’espacement"
+
+#: crates/ui-egui/src/framing_ui.rs:188
+msgid "The project has no beam type to lay"
+msgstr "Aucun type de poutre à poser dans ce projet"
 
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
@@ -71147,3 +71235,12 @@ msgstr ""
 #: crates/ui-egui/src/editor/truss.rs:273
 #~ msgid "Repeating Webs are drawn in one panel and laid in every panel of the truss, however many it has."
 #~ msgstr ""
+#: crates/ui-egui/src/framing_diagram.rs:38
+#~ msgid "Drawn Contours"
+#~ msgstr "Contours dessinés"
+#: crates/ui-egui/src/properties.rs:819
+#~ msgid "Set Back From Edges"
+#~ msgstr "Retrait des bords"
+#: crates/ui-egui/src/framing_system_type.rs:40
+#~ msgid "Studs, Joists or Rafters"
+#~ msgstr "Montants, solives ou chevrons"

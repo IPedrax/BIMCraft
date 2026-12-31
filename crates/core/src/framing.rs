@@ -27,6 +27,7 @@ use crate::geom::{self, P2};
 use crate::model::{Element, Function, Guid, Id, MAX_COORD, Model, TOL, Wall};
 use crate::walls::{self, Axis, Plane, Prism};
 
+pub mod beams;
 pub mod edit;
 pub mod floor;
 pub mod roof;
@@ -156,7 +157,7 @@ pub struct FramingType {
     pub under_partitions: bool,
     /// A roof's: a ridge board where two of its slopes meet at a ridge, the rafters stopping at its faces.
     pub ridge: bool,
-    /// A Framing System's members run along `x` or `y` across its contour; none, x.
+    /// A Framing System's members run along `x`, `y` or so many degrees from east across its contour; none, x.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<String>,
     /// The section each role's members take in a Framing System (stud, joist, rafter…): the rule's own, by role.

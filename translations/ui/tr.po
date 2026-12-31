@@ -49927,6 +49927,86 @@ msgstr ""
 msgid "Web: draw a line from chord to chord of the sample truss; its ends go to the chords and keep their share of the truss"
 msgstr ""
 
+#: crates/ui-egui/src/framing_ui.rs:964
+#: crates/ui-egui/src/properties.rs:820
+msgid "Actual Spacing"
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:39
+msgid "At an Angle"
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:142
+#: crates/ui-egui/src/framing_ui.rs:956
+#: crates/ui-egui/src/framing_ui.rs:972
+#: crates/ui-egui/src/properties.rs:811
+msgid "Beam Type"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:971
+msgid "Beams ({})"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:847
+msgid "Blank, a setting is its type's: Edit Type changes it for every system of the type."
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:167
+msgid "Bridging"
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:217
+#: crates/ui-egui/src/framing_system_type.rs:293
+msgid "Choose a Beam Type"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:164
+msgid "Eave Board"
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:145
+msgid "Edit Beam Type"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:164
+msgid "Framing System: draw a new system's contour, and Finish lays beams of its type's beam type across it; or change the selected one"
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:136
+msgid "Made Of"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:501
+msgid "Partition"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:161
+msgid "Partition Along the Joists"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:160
+msgid "Rim Joist"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:170
+msgid "Select Framing System"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2650
+msgid "Settings for:"
+msgstr ""
+
+#: crates/ui-egui/src/framing_system_type.rs:155
+#: crates/ui-egui/src/framing_ui.rs:816
+#: crates/ui-egui/src/framing_ui.rs:957
+#: crates/ui-egui/src/properties.rs:816
+msgid "Spacing Rule"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:188
+msgid "The project has no beam type to lay"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
@@ -56046,4 +56126,13 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/truss.rs:273
 #~ msgid "Repeating Webs are drawn in one panel and laid in every panel of the truss, however many it has."
+#~ msgstr ""
+#: crates/ui-egui/src/framing_diagram.rs:38
+#~ msgid "Drawn Contours"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:819
+#~ msgid "Set Back From Edges"
+#~ msgstr ""
+#: crates/ui-egui/src/framing_system_type.rs:40
+#~ msgid "Studs, Joists or Rafters"
 #~ msgstr ""
