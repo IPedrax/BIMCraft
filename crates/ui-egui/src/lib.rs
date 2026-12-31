@@ -133,6 +133,7 @@ mod orbit;
 pub mod own_window;
 pub mod pacing;
 mod panelsched;
+mod panes;
 mod paper;
 mod parameters;
 mod pattern_pick;
@@ -1622,6 +1623,8 @@ pub struct BimApp {
     /// The graphics card the 3D view may be drawn on (Settings > Performance).
     card: gpu::Card,
     cut: section::Cut,
+    /// What the views on screen beside the active one keep, each its own (`panes.rs`).
+    pub(crate) panes: HashMap<Sheet, panes::Pane>,
     /// The drafting view on screen, as last drawn.
     pub(crate) drafted: drafting::Drawn,
     minimap: minimap::Minimap,
@@ -3298,6 +3301,7 @@ impl BimApp {
             active_3d: None,
             card: gpu::Card::default(),
             cut: section::Cut::default(),
+            panes: HashMap::new(),
             drafted: Default::default(),
             minimap: minimap::Minimap::default(),
             paper: paper::Papers::default(),
@@ -6842,6 +6846,7 @@ impl BimApp {
             && !self.opening_busy()
             && self.cloud_reading.is_none()
             && !(matches!(self.sheet, Sheet::Section(_)) && self.cut.busy())
+            && !self.panes.values().any(panes::Pane::busy)
             // The 3D view's picture is of the model as it is now, with what its links build: its scene made, on the card and drawn.
             && (self.sheet != Sheet::View3D || self.orbit.shows(&self.session.model) || self.orbit.shows(&self.session.seen()))
     }
@@ -6916,6 +6921,7 @@ impl BimApp {
             }
             return;
         }
+        self.hand_pane_over(sheet);
         if !matches!(sheet, Sheet::Section(_)) {
             self.cut.suspend();
         }
