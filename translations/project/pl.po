@@ -532,9 +532,9 @@ msgid "Demand Factor"
 msgstr "Współczynnik zapotrzebowania"
 
 #: crates/core/src/phasing.rs:119
-#: crates/core/src/phasing.rs:265
-#: crates/core/src/phasing.rs:272
-#: crates/core/src/phasing.rs:306
+#: crates/core/src/phasing.rs:268
+#: crates/core/src/phasing.rs:275
+#: crates/core/src/phasing.rs:309
 #: crates/core/src/site/graded.rs:83
 msgid "Demolition"
 msgstr "Wyburzenie"
@@ -2849,11 +2849,11 @@ msgstr "brak"
 msgid "spatial"
 msgstr "przestrzenny"
 
-#: crates/core/src/model.rs:17591
+#: crates/core/src/model.rs:17598
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:17593
+#: crates/core/src/model.rs:17600
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

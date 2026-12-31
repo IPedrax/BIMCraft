@@ -198,10 +198,13 @@ pub fn is_default_filters(f: &BTreeMap<String, PhaseFilter>) -> bool {
     *f == default_filters()
 }
 
-/// Whether `o` is what a new project starts with: then its file leaves them out. An
-/// existing project's older pair is not this, and is written as it stands.
+/// Whether `o` is the older pair a file may leave out ([`default_overrides`]): then
+/// its file leaves them out, and reading it back gives the same pair, so an existing
+/// project opens drawn as it was saved. What a new project starts with
+/// ([`overrides`], new work's red included) is written as it stands, or it would
+/// read back without the new-work override it was saved with.
 pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
-    *o == overrides()
+    *o == default_overrides()
 }
 
 /// Where phase `name` stands in the project's order.
@@ -4191,7 +4194,11 @@ mod tests {
         let plaster = json!([{"function": "finish", "material": "Plaster", "thickness": 20}]);
         let coming_down = json!([{"function": "finish", "material": "Plaster", "thickness": 20, "demolished": true}]);
         run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "front", "layers": plaster.clone()}));
-        assert_eq!(statuses(&s, col, "Existing", MemberSide::Front), [New], "first clad in the first phase, it is new there");
+        assert_eq!(
+            statuses(&s, col, "Existing", MemberSide::Front),
+            [Existing],
+            "clad as drawn in the first phase, it is existing work there"
+        );
         run(&mut s, "member_composition", json!({"id": col, "phase": "Demolition", "side": "front", "layers": coming_down}));
         assert_eq!(statuses(&s, col, "Demolition", MemberSide::Front), [Demolished]);
         run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "front", "layers": plaster}));

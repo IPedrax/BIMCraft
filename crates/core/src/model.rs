@@ -15569,6 +15569,13 @@ impl Model {
             return vec![LayerStatus::Existing; layers.len()];
         };
         let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        if at == 0 {
+            // The first phase has nothing standing before it: a snapshot there is the
+            // build-up as drawn, existing work throughout unless a layer is marked
+            // demolished or new. Classifying it against the type would call a layer
+            // new for merely naming the material of an implicit structure.
+            return classify_layers(&layers, &layers);
+        }
         let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
             Some(before) => self.wall_layers_at(w, Some(before)),
             None => match self.types.wall.get(&w.type_name) {
