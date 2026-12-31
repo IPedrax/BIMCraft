@@ -2730,30 +2730,44 @@ pub(crate) fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
         .abs()
 }
 
-/// What wall `id` holds, mm³, whole or net of doors, windows and hosted voids (with `openings`).
-/// Measure the prisms or lofts directly where possible and the cut body for shaped openings.
+/// What wall `id` holds, mm³, whole or less what its doors, its windows and the voids that cut it take (with `openings`),
+/// measured on the solid the view draws before Join Geometry: its prisms, or its lofted pieces where it leans or meets a wall
+/// that does ([`walls::slant::lofted`]), less its voids ([`walls::host_voids_in`]). Should cutting fail, every opening takes its
+/// rectangle, as in the view ([`wall_solids`]). Kept with the model until something it depends on changes.
 pub(crate) fn wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
     m.derived.wall_volume(m, id, openings, || measured_wall_volume(m, id, openings))
 }
 
 fn measured_wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
-    if openings {
-        let voids = walls::host_voids_in(m, id, None);
-        if !voids.is_empty() {
-            let body = wall_body_cut(m, id, None, &voids, None).unwrap_or_else(|lofted| lofted);
-            return body
-                .iter()
-                .map(|s| match s {
-                    Solid::Mesh { tris, .. } => mesh_volume(tris),
-                    _ => mesh_volume(&s.triangles()),
-                })
-                .sum();
+    let lofted = walls::slant::lofted(m, id, None);
+    let voids = if openings { walls::host_voids_in(m, id, None) } else { Vec::new() };
+    let prisms = |p: Vec<walls::Prism>| p.iter().map(walls::prism_volume).sum::<f64>();
+    let pieces = |p: Vec<Vec<[P3; 3]>>| p.iter().map(|t| mesh_volume(t)).sum::<f64>();
+    if voids.is_empty() {
+        return if lofted { pieces(walls::slant::pieces(m, id, openings, None)) } else { prisms(walls::prisms(m, id, openings)) };
+    }
+    volume_less(own_meshes_apart(m, id, None, &walls::between_voids(m, id, &voids)), &voids).unwrap_or_else(|| {
+        if lofted {
+            pieces(walls::slant::pieces_rect_in_phase(m, id, None, None))
+        } else {
+            prisms(walls::prisms_rect_in_phase(m, id, None, None))
         }
+    })
+}
+
+/// What closed `meshes` hold less `voids`, mm³. None if cutting exceeds the face budget.
+fn volume_less(meshes: Vec<Vec<[P3; 3]>>, voids: &[Vec<[P3; 3]>]) -> Option<f64> {
+    let mut meter = crate::csg::Meter::default();
+    let mut total = 0.0;
+    for mut mesh in meshes {
+        for v in voids {
+            if !mesh.is_empty() && boxes_overlap(&mesh, v) {
+                mesh = crate::csg::subtract(&mesh, v, &mut meter).ok()?;
+            }
+        }
+        total += mesh_volume(&mesh);
     }
-    if walls::slant::lofted(m, id, None) {
-        return walls::slant::pieces(m, id, openings, None).iter().map(|p| mesh_volume(p)).sum();
-    }
-    walls::prisms(m, id, openings).iter().map(walls::prism_volume).sum()
+    Some(total)
 }
 
 /// The volume of what wall `id` is drawn as, mm³, its reveals cut and its sweeps left out.
