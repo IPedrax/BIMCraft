@@ -904,17 +904,17 @@ In the desktop: `ui-egui/src/membertype.rs` ([the desktop](desktop.md#a-columns-
 `steel_library.rs` reads the standard sizes from `data/codes/steel/*.csv`, a file a region, each with its region, standard and
 source in its first lines:
 
-| List | Region | Series |
-| --- | --- | --- |
-| `en` | Continental Europe (EN) | HEA, HEB, HEM, IPE, IPN, UPN, UPE |
-| `uk` | United Kingdom (BS) | UB, UC, PFC |
-| `us` | United States (AISC) | W, S, HP, C, MC |
-| `ca` | Canada (CISC) | W, S, HSS |
-| `anz` | Australia and New Zealand (AS/NZS) | UB, UC, PFC |
-| `jp` | Japan (JIS) | H |
-| `cn` | China (GB) | HW, HM, HN |
+| File | `lists` | Region | Series |
+| --- | --- | --- | --- |
+| `en` | `EN` | Continental Europe (EN) | HEA, HEB, HEM, IPE, IPN, UPN, UPE |
+| `uk` | `UK` | United Kingdom (BS) | UB, UC, PFC |
+| `us` | `US` | United States (AISC) | W, S, HP, C, MC |
+| `ca` | `CA` | Canada (CISC) | W, S, HSS |
+| `anz` | `AU/NZ` | Australia and New Zealand (AS/NZS) | UB, UC, PFC |
+| `jp` | `JP` | Japan (JIS) | H |
+| `cn` | `CN` | China (GB) | HW, HM, HN |
 
-Which lists a project is offered is a rule of its **structural building code**: section `steel`, rule `lists` (keys as above; none:
+Which lists a project is offered is a rule of its **structural building code**: section `steel`, rule `lists` (as the table names them; none:
 all of them). `Model::steel_lists` reads it, the `steel_library` command lists them, and any name of any list still works in `type`.
 Dimensions and masses are the standards' facts; the tables' own words and drawings aren't copied. Tapered flanges (IPN, UPN, S, C,
 MC) carry their `slope`, and rounded hollow sections their corner `radius`.

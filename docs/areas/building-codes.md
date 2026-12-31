@@ -249,6 +249,14 @@ one away with null. A change that would take away a segment a type's routing pre
 refused, naming them (`routing::preference::settings_fit`). Plumbing > Pipe Settings and Electrical > Cable Tray & Conduit
 Settings open this window on those sections.
 
+## The steel sizes a code offers
+
+A structural code's section `steel` has one rule, `lists`: the regions of the [steel library](structure-and-mep.md#the-steel-library)'s
+lists its projects use (`EN`, `UK`, `US`, `CA`, `AU/NZ`, `JP`, `CN`), which is what Type Properties offers for a standard steel section.
+A code that names none offers them all. Eurocode offers `EN`, and `uk-na`, `aisc-360`, `csa-s16`, `as-4100`, `jp-steel` and `gb-50017`
+each their region's; those six hold only this section, no other rule of their standard. The sizes themselves are tables beside the
+codes, `data/codes/steel/*.csv`, each naming its standard and source.
+
 ## Adding a section
 
 1. Its rules are a struct beside the module that reads them, implementing `codes::Section` (its discipline, its key, and a

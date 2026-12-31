@@ -133,6 +133,9 @@ the element's own override). Object Styles has a row for each (`styles::model_su
 Doors > Opening), drawing in its category's pens until given its own (`styles::inherited`). Rooms' subcategories have no Object
 Styles row. Revit's Plan Swing and Elevation Swing aren't rows: BIMCraft has no elevation symbols, and the swing is Opening. A view,
 template or Object Styles naming either key is part of what FORMAT 18 says an older build would refuse.
+Columns > Column Finish, Structural Columns > Column Finish and Beams > Beam Finish (`columnfinish`, `structuralcolumnfinish`,
+`beamfinish`; `graphics::member_finish_key`) are the finish round a [member's core](structure-and-mep.md#columns-and-beams-types-three-kinds-and-segments):
+hidden, a plan draws the core alone and a 3D view leaves its solids out.
 A family's own subcategories ([families](families.md#plan-symbols), `crate::subcategory`) are a project's from when the family
 is loaded (`Model::subcategories`), each by its key, `category:name` in lower case (`lighting:lens`): a row under its category in
 Visibility/Graphics and in Object Styles (Lighting Fixtures > Lens), drawing in its category's style until given its own

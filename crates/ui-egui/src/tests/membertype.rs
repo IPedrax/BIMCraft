@@ -169,7 +169,8 @@ fn member_type_shots() {
     use crate::style::Profile;
     let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let script = r#"type {"category": "structural_column", "name": "Stack", "segments": [{"width": 500, "depth": 400, "material": "Concrete", "finish": {"thickness": 25, "material": "Gypsum"}, "length": 3000}, {"width": 350, "round": true, "material": "Concrete"}, {"profile": "HEB 300"}]}
+    let script = r#"material {"name": "Gypsum", "color": [230, 226, 218]}
+type {"category": "structural_column", "name": "Stack", "segments": [{"width": 500, "depth": 400, "material": "Concrete", "finish": {"thickness": 25, "material": "Gypsum"}, "length": 3000}, {"width": 350, "round": true, "material": "Concrete"}, {"profile": "HEB 300"}]}
 type {"category": "beam", "name": "Two", "segments": [{"width": 300, "depth": 600, "length": 2000, "material": "Concrete", "finish": {"thickness": 20}}, {"profile": "IPN 300"}]}
 structural_column {"at": [2000, 2000], "type": "Stack", "height": 7000}
 beam {"points": [[0, 5000], [6000, 5000]], "type": "Two"}"#;
