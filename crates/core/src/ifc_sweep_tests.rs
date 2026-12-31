@@ -46,10 +46,10 @@ fn one_wall() -> (Session, Id) {
 }
 
 /// A STEP file read back: each entity's class and attributes by its number.
-struct File(BTreeMap<u64, (String, Vec<String>)>);
+pub(crate) struct File(BTreeMap<u64, (String, Vec<String>)>);
 
 impl File {
-    fn read(text: &str) -> File {
+    pub(crate) fn read(text: &str) -> File {
         let mut all = BTreeMap::new();
         for line in text.lines().filter(|l| l.starts_with('#')) {
             let (head, body) = line.split_once('=').unwrap();
@@ -70,31 +70,31 @@ impl File {
         File(all)
     }
 
-    fn of(&self, class: &str) -> Vec<u64> {
+    pub(crate) fn of(&self, class: &str) -> Vec<u64> {
         self.0.iter().filter(|(_, (c, _))| c == class).map(|(n, _)| *n).collect()
     }
 
-    fn args(&self, n: u64) -> &[String] {
+    pub(crate) fn args(&self, n: u64) -> &[String] {
         &self.0[&n].1
     }
 
-    fn class(&self, n: u64) -> &str {
+    pub(crate) fn class(&self, n: u64) -> &str {
         &self.0[&n].0
     }
 
     /// The relations of `class` whose attribute `at` names `n` (as one reference or in a list).
-    fn relating(&self, class: &str, at: usize, n: u64) -> Vec<u64> {
+    pub(crate) fn relating(&self, class: &str, at: usize, n: u64) -> Vec<u64> {
         self.of(class).into_iter().filter(|r| refs(&self.args(*r)[at]).contains(&n)).collect()
     }
 
     /// The representation items of product `n`'s body.
-    fn items(&self, n: u64) -> Vec<u64> {
+    pub(crate) fn items(&self, n: u64) -> Vec<u64> {
         let shape = reference(&self.args(n)[6]);
         refs(&self.args(shape)[2]).into_iter().filter(|r| self.args(*r)[1] == "'Body'").flat_map(|r| refs(&self.args(r)[3])).collect()
     }
 
     /// The points of face set (or faceted B-rep) `n`, placed in the model by the placements over it from `product`'s up.
-    fn points(&self, product: u64, n: u64) -> Vec<[f64; 3]> {
+    pub(crate) fn points(&self, product: u64, n: u64) -> Vec<[f64; 3]> {
         let local: Vec<[f64; 3]> = match self.class(n) {
             "IFCTRIANGULATEDFACESET" => {
                 let list = reference(&self.args(n)[0]);
@@ -148,7 +148,7 @@ impl File {
     }
 
     /// The properties of set `name` on `n`: name to value as written.
-    fn set(&self, n: u64, name: &str) -> BTreeMap<String, String> {
+    pub(crate) fn set(&self, n: u64, name: &str) -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
         for rel in self.relating("IFCRELDEFINESBYPROPERTIES", 4, n) {
             let set = reference(&self.args(rel)[5]);
@@ -186,11 +186,11 @@ fn split(inner: &str) -> Vec<String> {
     out
 }
 
-fn reference(a: &str) -> u64 {
+pub(crate) fn reference(a: &str) -> u64 {
     a.trim_start_matches('#').parse().unwrap_or_else(|_| panic!("{a} isn't a reference"))
 }
 
-fn refs(a: &str) -> Vec<u64> {
+pub(crate) fn refs(a: &str) -> Vec<u64> {
     a.split('#').skip(1).map(|r| r.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()).collect()
 }
 
@@ -215,12 +215,12 @@ fn export_as(s: &Session, schema: Schema) -> File {
 }
 
 /// The bounds of points.
-fn bounds(pts: impl IntoIterator<Item = [f64; 3]>) -> [[f64; 3]; 2] {
+pub(crate) fn bounds(pts: impl IntoIterator<Item = [f64; 3]>) -> [[f64; 3]; 2] {
     pts.into_iter()
         .fold([[f64::MAX; 3], [f64::MIN; 3]], |[lo, hi], p| [[0, 1, 2].map(|k| lo[k].min(p[k])), [0, 1, 2].map(|k| hi[k].max(p[k]))])
 }
 
-fn near(a: [[f64; 3]; 2], b: [[f64; 3]; 2]) -> bool {
+pub(crate) fn near(a: [[f64; 3]; 2], b: [[f64; 3]; 2]) -> bool {
     (0..2).all(|i| (0..3).all(|k| (a[i][k] - b[i][k]).abs() < 0.01))
 }
 
@@ -570,4 +570,26 @@ fn a_sweep_on_a_curved_wall_is_a_molding_covering_of_it_too() {
     let covers = f.relating("IFCRELCOVERSBLDGELEMENTS", 5, c);
     assert_eq!(covers.len(), 1);
     assert_eq!(f.class(reference(&f.args(covers[0])[4])), "IFCWALL");
+}
+
+/// A sweep of a profile a new project starts with comes back as a family of its own name: the profile, which the project's
+/// fascia types are made of, stays a profile, and the file opens.
+#[test]
+fn a_sweep_of_a_starter_profile_comes_back_beside_the_profile() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].clone();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Fascia Board", "type": "1x6", "height": 2500}));
+    let path = std::env::temp_dir().join(format!("bimcraft-starter-sweep-{}.ifc", std::process::id()));
+    std::fs::write(&path, ifc::export(&s.model)).unwrap();
+    let mut back = Session::new();
+    run(&mut back, "open", json!({"path": path}));
+    let _ = std::fs::remove_file(&path);
+    assert!(back.model.families["Fascia Board"].is_profile());
+    let made = back
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let crate::model::Element::Component(c) = e { Some(c.family.as_str()) } else { None });
+    assert_eq!(made.collect::<Vec<_>>(), ["Fascia Board (2)"]);
+    assert_eq!(back.model.check(), Ok(()));
 }

@@ -102,12 +102,20 @@ impl FamilyEditor {
             }
             Picked::Plane(_) => self.reference_plane_tool(),
             Picked::Line(_) => self.reference_line_tool(),
+            Picked::ModelLine(_) => self.start_model_line_tool(),
             Picked::Dimension(g) => match self.dimensions.iter().find(|d| d.guid == g).map(|d| d.kind) {
                 Some(DimKind::Aligned) | None => self.dimension_tool(),
                 Some(kind) => self.radial_tool(kind),
             },
             Picked::Symbol(i) => {
                 let part = self.symbols.get(i).map(|s| s.part).ok_or_else(|| t("the symbol is gone").to_string())?;
+                if part == super::Part::Curve {
+                    // Drawn, not made blank: the line tool, on its shape and in its style.
+                    let y = &self.symbols[i];
+                    (self.views.lines.shape, self.views.lines.style) = (y.curve_shape(), y.style.clone());
+                    self.start_line_tool();
+                    return Ok(());
+                }
                 self.add_symbol(part);
             }
             Picked::Connector(i) => {

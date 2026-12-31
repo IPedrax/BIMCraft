@@ -70,7 +70,7 @@ impl BimApp {
         let (mut ok, mut close, mut add) = (false, false, false);
         let mut remove = None;
         let title = tf("Contour Display: {}", &[&b.name]);
-        let r = Modal::new(UiId::unique("site-contour-display"), &title).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-contour-display"), &title).icon(crate::icons::Icon::LabelContours).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(

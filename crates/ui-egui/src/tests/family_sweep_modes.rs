@@ -225,14 +225,14 @@ fn a_swept_blend_is_its_path_then_profile_1_then_profile_2_each_finished() {
     h.run();
     button(&mut h, "Finish Edit Mode");
     assert_eq!(title(&h), "Modify | Swept Blend");
-    button(&mut h, "Profile 1");
+    button(&mut h, "Edit Profile 1");
     go_to(&mut h, "Elevation: Front");
     assert_eq!(title(&h), "Modify | Swept Blend > Edit Profile 1");
     rectangle(&mut h, P2(-100.0, 0.0), P2(100.0, 200.0));
     button(&mut h, "Finish Edit Mode");
     assert_eq!(title(&h), "Modify | Swept Blend");
     // Profile 2's plane faces the way Profile 1's does: the elevation shown sees it flat, no Go To View.
-    button(&mut h, "Profile 2");
+    button(&mut h, "Edit Profile 2");
     assert!(editor(&h).views.go_to.is_none());
     assert_eq!(title(&h), "Modify | Swept Blend > Edit Profile 2");
     rectangle(&mut h, P2(-50.0, 0.0), P2(50.0, 100.0));

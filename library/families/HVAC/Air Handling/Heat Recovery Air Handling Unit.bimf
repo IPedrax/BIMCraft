@@ -1,0 +1,467 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Length / 2 - 80",
+    0.0,
+    "Base Height + Height / 4"
+   ],
+   "depth": "Height / 2 - 350",
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "outside_air",
+   "flow": "in",
+   "guid": "3fe33997-8ddc-446e-a0e6-7b1195cda791",
+   "id": 998646,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Outside air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 350"
+  },
+  {
+   "at": [
+    "-Length / 2 - 80",
+    0.0,
+    "Base Height + Height * 0.75"
+   ],
+   "depth": "Height / 2 - 350",
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "out",
+   "guid": "56807804-9f6c-4f60-908e-5c4c9633198d",
+   "id": 998645,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Exhaust air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 350"
+  },
+  {
+   "at": [
+    "Length / 2 + 80",
+    0.0,
+    "Base Height + Height / 4"
+   ],
+   "depth": "Height / 2 - 350",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "supply_air",
+   "flow": "out",
+   "guid": "0c7c7179-ce71-440e-a413-1a1df8b1d934",
+   "id": 998644,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 350"
+  },
+  {
+   "at": [
+    "Length / 2 + 80",
+    0.0,
+    "Base Height + Height * 0.75"
+   ],
+   "depth": "Height / 2 - 350",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "return_air",
+   "flow": "in",
+   "guid": "d91efeba-ce60-4df2-8b3a-09aba08b8678",
+   "id": 998643,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Return air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 350"
+  },
+  {
+   "at": [
+    "Length * 0.08",
+    "-Width / 2 - 70",
+    "Base Height + 130"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "413c1278-96c1-42a5-8832-9d3d8b5809ee",
+   "id": 998642,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.12",
+    "-Width / 2 - 70",
+    "Base Height + Height / 2 - 130"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "56051b85-3c64-45fc-97d6-ae61e3fda174",
+   "id": 998641,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.18",
+    "-Width / 2 - 70",
+    "Base Height + 130"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "3ffe529a-1675-4eac-82b1-80116b0dc050",
+   "id": 998640,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.23",
+    "-Width / 2 - 70",
+    "Base Height + Height / 2 - 130"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "54169f15-4a00-4a34-9b25-099984859cce",
+   "id": 998639,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.20",
+    "-Width / 2 - 60",
+    "Base Height + 30"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "7f1a705f-626d-40d8-a341-d2be40f7d989",
+   "id": 998638,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Condensate",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 32.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.45",
+    "Width / 2",
+    "Base Height + 400"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "15a89ab1-189d-4607-8bca-2f2d8906dc3a",
+   "id": 998637,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\nfn casing(x0, x1, y0, y1, z0, z1, joints, skin, frame) {\n    let k = 42;\n    let e = 5;\n    let q = [bx(x0, y0, z0, x1, y1, z1).material(skin)];\n    for y in [y0, y1 - k] { for z in [z0, z1 - k] { q.push(bx(x0 - e, if y == y0 { y - e } else { y }, if z == z0 { z - e } else { z }, x1 + e, if y == y0 { y + k } else { y + k + e }, if z == z0 { z + k } else { z + k + e }).material(frame)); } }\n    for x in joints { let a = max(x - k / 2.0, x0 - e); let b = min(x + k / 2.0, x1 + e);\n        for y in [y0 - e, y1] { q.push(bx(a, y, z0, b, y + e, z1).material(frame)); }\n        q.push(bx(a, y0, z1, b, y1, z1 + e).material(frame)); }\n    q\n}\n// A door in a casing's front: its leaf, two handles, and a round window where it has one\nfn door(x0, x1, y, z0, z1, glass, skin) {\n    let q = [rbox(x0, y - 9, z0, x1, y, z1, 10).material(skin)];\n    for z in [z0 + (z1 - z0) * 0.25, z0 + (z1 - z0) * 0.75] { q.push(bx(x1 - 55, y - 32, z - 45, x1 - 35, y - 9, z + 45).material(\"Black Steel\")); }\n    if glass { q.push(cyl(0, 0, 85, 0, 6).rotate_x(90).move((x0 + x1) / 2, y - 9, (z0 + z1) / 2).material(\"Black Steel\")); q.push(cyl(0, 0, 68, 0, 3).rotate_x(90).move((x0 + x1) / 2, y - 15, (z0 + z1) / 2).material(\"Clear Glass\")); }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\n// two decks: the fresh air below from the left to the right, the used air above it the other way, a heat wheel between\nlet l = p.Length;\nlet b = p.Base_Height;\nlet y = -w / 2;\nlet m = b + h / 2;\nlet at = [0, 0.22, 0.42, 0.56, 0.76, 1].map(|k| -l / 2 + k * l);\nfor s in [y + 10, w / 2 - 70] { o.push(bx(-l / 2, s, 0, l / 2, s + 60, b - 5).material(p.Frame_Material)); }\nfor x in [at[0], at[1], at[3], at[5] - 60] { o.push(bx(x, y + 70, 20, x + 60, w / 2 - 70, b - 5).material(p.Frame_Material)); }\no.push(casing(-l / 2, l / 2, y, w / 2, b, m - 3, at, p.Casing_Material, p.Frame_Material));\no.push(casing(-l / 2, l / 2, y, w / 2, m + 3, b + h, at, p.Casing_Material, p.Frame_Material));\nfor i in 0..5 { if i != 2 { for z in [b, m + 3] { if i != 3 || z != b { o.push(door(at[i] + 55, at[i + 1] - 55, y - 5, z + 70, z + h / 2 - 75, (i == 4) == (z == b) && (i == 0 || i == 4), p.Casing_Material)); } } } }\n// the wheel's own tall door\no.push(rbox(at[2] + 45, y - 22, b + 80, at[3] - 45, y - 5, b + h - 80, 12).material(p.Frame_Material));\no.push(bx(at[2] + 90, y - 30, m + 120, at[3] - 90, y - 22, m + 330).material(\"Screen\"));\no\n",
+   "from": 0.0,
+   "guid": "8e2b534f-43ce-4810-944d-8191fa4b1e28",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998636,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Outside air\no.push(mt(port([-p.Length / 2.0 - 80, 0, p.Base_Height + p.Height / 4.0], [-1, 0, 0], 80, rect(-(p.Width - 350) / 2.0 - 0, -(p.Height / 2.0 - 350) / 2.0 - 0, (p.Width - 350) / 2.0 + 0, (p.Height / 2.0 - 350) / 2.0 + 0), rect(-(p.Width - 350) / 2.0 - 20, -(p.Height / 2.0 - 350) / 2.0 - 20, (p.Width - 350) / 2.0 + 20, (p.Height / 2.0 - 350) / 2.0 + 20)), \"Galvanized Steel\"));\n// Exhaust air\no.push(mt(port([-p.Length / 2.0 - 80, 0, p.Base_Height + p.Height * 0.75], [-1, 0, 0], 80, rect(-(p.Width - 350) / 2.0 - 0, -(p.Height / 2.0 - 350) / 2.0 - 0, (p.Width - 350) / 2.0 + 0, (p.Height / 2.0 - 350) / 2.0 + 0), rect(-(p.Width - 350) / 2.0 - 20, -(p.Height / 2.0 - 350) / 2.0 - 20, (p.Width - 350) / 2.0 + 20, (p.Height / 2.0 - 350) / 2.0 + 20)), \"Galvanized Steel\"));\n// Supply air\no.push(mt(port([p.Length / 2.0 + 80, 0, p.Base_Height + p.Height / 4.0], [1, 0, 0], 80, rect(-(p.Width - 350) / 2.0 - 0, -(p.Height / 2.0 - 350) / 2.0 - 0, (p.Width - 350) / 2.0 + 0, (p.Height / 2.0 - 350) / 2.0 + 0), rect(-(p.Width - 350) / 2.0 - 20, -(p.Height / 2.0 - 350) / 2.0 - 20, (p.Width - 350) / 2.0 + 20, (p.Height / 2.0 - 350) / 2.0 + 20)), \"Galvanized Steel\"));\n// Return air\no.push(mt(port([p.Length / 2.0 + 80, 0, p.Base_Height + p.Height * 0.75], [1, 0, 0], 80, rect(-(p.Width - 350) / 2.0 - 0, -(p.Height / 2.0 - 350) / 2.0 - 0, (p.Width - 350) / 2.0 + 0, (p.Height / 2.0 - 350) / 2.0 + 0), rect(-(p.Width - 350) / 2.0 - 20, -(p.Height / 2.0 - 350) / 2.0 - 20, (p.Width - 350) / 2.0 + 20, (p.Height / 2.0 - 350) / 2.0 + 20)), \"Galvanized Steel\"));\n// Heating water supply\no.push(mt(port([p.Length * 0.08, -p.Width / 2.0 - 70, p.Base_Height + 130], [0, -1, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Heating water return\no.push(mt(port([p.Length * 0.12, -p.Width / 2.0 - 70, p.Base_Height + p.Height / 2.0 - 130], [0, -1, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Chilled water supply\no.push(mt(port([p.Length * 0.18, -p.Width / 2.0 - 70, p.Base_Height + 130], [0, -1, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Chilled water return\no.push(mt(port([p.Length * 0.23, -p.Width / 2.0 - 70, p.Base_Height + p.Height / 2.0 - 130], [0, -1, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Condensate\no.push(mt(port([p.Length * 0.20, -p.Width / 2.0 - 60, p.Base_Height + 30], [0, -1, 0], 70, ngon(32 / 2.0, 24), ngon(32 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "1b9804ec-536d-4caf-99fd-ab8bbd44826f",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998635,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "AIRHANDLER"
+ },
+ "name": "Heat Recovery Air Handling Unit",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 4600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Base Height",
+   "value": 150
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 50
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 8000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "10000 m3/h": {
+   "Height": 2700,
+   "Length": 5600,
+   "Load": 15000,
+   "Pipe Size": 65,
+   "Width": 1700
+  },
+  "2500 m3/h": {
+   "Height": 1600,
+   "Length": 3800,
+   "Load": 3500,
+   "Pipe Size": 32,
+   "Width": 1000
+  },
+  "5000 m3/h": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

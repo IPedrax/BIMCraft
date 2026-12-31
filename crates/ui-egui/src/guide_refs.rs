@@ -191,6 +191,7 @@ fn point_kind(kind: Kind) -> bool {
             | Kind::Tangent
             | Kind::Point
             | Kind::Anchor
+            | Kind::Connector
     )
 }
 

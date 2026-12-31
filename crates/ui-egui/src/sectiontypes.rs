@@ -189,7 +189,7 @@ impl BimApp {
         let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::unique("section-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("section-type-properties"), t("Type Properties")).icon(crate::icons::Icon::TypeProperties).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
                     ui.label(egui::RichText::new(t("Adopt Dimensions & Annotations")).strong());
@@ -296,17 +296,15 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.section_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("section_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("section_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
                 .copied()
                 .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Section(v)) if v.type_name.as_deref() != Some(d.name.as_str())))
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),
@@ -323,7 +321,7 @@ impl BimApp {
         let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::unique("elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("elevation-type-properties"), t("Type Properties")).icon(crate::icons::Icon::TypeProperties).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
                     ui.label(egui::RichText::new(t("Adopt Dimensions & Annotations")).strong());
@@ -423,17 +421,15 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.elevation_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("elevation_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("elevation_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
                 .copied()
                 .filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Elevation(v)) if v.type_name.as_deref() != Some(d.name.as_str())))
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),

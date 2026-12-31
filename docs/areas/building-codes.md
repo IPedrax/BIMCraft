@@ -101,6 +101,13 @@ Reading a section is cheap: `Model::rules::<S>()` resolves it once and keeps it 
 model's `code_cache`, keyed by the identity of `Model::codes`, a copy-on-write `Shared`). `codes::library_rules::<S>()` is
 the library's, for a module's functions that have no project.
 
+## Zoning
+
+An architectural code's `zoning` section (`site::limits::ZoningRules`) holds what a property line is held to when it says
+nothing itself: `max_coverage_pct`, `max_far`, `min_setback_front`, `min_setback_side`, `min_setback_rear` and `max_height`
+(mm). 0 is no limit, and the generic code's are all 0: zoning is a town's, so a project gives its own, in the dialog or as
+`building_code {rules: {zoning: {…}}}`, with its source. [Site Check](site.md#what-may-be-built-on-a-property) reads them.
+
 ## Commands
 
 - `building_code`: `{discipline?, set?, amendments?, keep_rules?, rules?: {section: {rule: value}}, stairs?, reset?, save?,
@@ -116,12 +123,18 @@ the library's, for a module's functions that have no project.
 - `code_rules`: every rule in force, with its layer, source and kind. For agents.
 - `site_climate`: the site's numbers.
 - `code_check`: every finding of the elements given, or of all. `stair_check` and `stair_solve` stay for stairs.
+- `guard_check`: what no element can say of itself: the edges of floors and openings (of roofs too with `roofs`) over a deep drop with
+  nothing along them, the stairs and ramps short of a guard or a handrail, and the railings outside the rules.
 
-An element a section checks has `code_check` (in short) and `code_findings` in its JSON. Today that is stairs, ramps, doors
-and rooms (`codes/stairs.rs`, `codes/checks.rs`). A room is of the first kind (`rooms.kinds`) one of whose names its name
+An element a section checks has `code_check` (in short) and `code_findings` in its JSON. Today that is stairs, ramps, doors,
+rooms and railings (`codes/stairs.rs`, `codes/checks.rs`, `codes/guards.rs`). A room is of the first kind (`rooms.kinds`) one of whose names its name
 holds, and is held to the kind's least area, width and height and its natural light (`light_min`: the area of its windows
 over its floor's, the IBC's 8 % for a habitable room). Its windows are those in the walls the lookup finds round it whose
-middle lies on its boundary and whose height is the room's.
+middle lies on its boundary and whose height is the room's. A family window with shaped host cutters contributes
+its smallest clear cross section through the wall, measured in m². A passage must reach both wall faces.
+The check follows the face chords of an upright curved wall, accounts for straight slanted walls and wall profiles,
+and counts overlapping cutters once. Disconnected recesses contribute zero.
+Project types, families without host cutters, curved slanted walls, and cuts that exceed the geometry budget use the nominal Width × Height.
 
 The rooms section also says how its code measures a room's area (`area_measure`: `unstated`, `centre` or `finish`) and how
 it measures a wall shared by two separate units (`unit_boundary`). `code_check` returns a top-level `room_area` block with
@@ -129,6 +142,25 @@ the project's setting, the code's, the unit boundary, whether they agree (`agree
 true only when every room-bounding wall matches), the walls' counts in that mode, and a message. `inspect` has
 `room_area_code` and `room_area_agrees`. The Rooms section shows the same comparison, and **Use the Code's Measurement**
 sets the project's `room_area` in one undo; choosing a code never changes it by itself.
+
+## Guards and handrails
+
+A guard's height is `stairs.guard_min` and a handrail's `stairs.handrail_min` to `handrail_max`. The `guards` section holds how deep a
+drop needs one (`drop`, looked for up to `drop_within` out from the edge) and the widest ball that may pass through (`opening`; `opening_above` from `opening_from` up; `triangle` where
+a step meets the bottom rail). The `handrails` section holds the rest: how far one runs on past a stair (`extension_top`,
+`extension_bottom_treads`) and that it turns back at its end (`returned`), the space behind it (`wall_clearance`) and how far out it
+may stand (`projection_max`), what a hand closes on (`grip_min`, `grip_max` for a round one; `perimeter_min`, `perimeter_max`,
+`across_max` for another), and where one is due (`both_sides`, `ramp_rise`, `reach`).
+
+`codes/guards.rs` reads a railing by its **type**, never by its pieces, so it costs the same however long the railing is. The openings
+are worked out from the type's stack: between two rails, between two balusters, through a mesh's wires, beside a panel; on a stair,
+the gap under the bottom rail is the circle that fits between a tread, its riser and the rail. A type whose rails say nothing of what they are for
+has its highest as its guard. A guard is checked only where the stair or the ramp climbs more than `drop`; one along a line of its own always is.
+
+`railings/edges.rs` looks for what is missing. It walks every edge in the project, so it runs when asked and is not in `codes::findings`. An edge
+counts where the floor stops, what a foot would land on past it is deeper than `drop` (another floor, a roof, the ground, a stair's step;
+the lowest level where nothing is modelled), and no guard, and no wall as high as `guard_min`, runs along it within 400 mm (what runs along the next edge guards none round the corner). A lower wall is reported with how high it
+is, to be raised. Where a stair or a ramp comes up to it, it is no edge. Not seen: a door or a window in the wall along an edge, and which roofs people go on, so roofs are looked at only with `roofs`.
 
 ## Manage > Building Codes
 
@@ -205,6 +237,18 @@ storey, each beam searching every run for its joins. Drawing a stair in the 20-s
 check under the cursor and 42 s for the solver's offer, and every edit re-checked a selected stair the same way. Taking
 its candidates from the lookup and culling by box and height brought it to under a millisecond.
 
+## Catalogues: routing's segments and systems
+
+Pipe, duct, cable tray and conduit segments (materials with the sizes they come in) and systems are sections of the codes,
+as the electrical settings are ([routing](routing.md)): `plumbing.pipe_segments` and `pipe_systems`, `mechanical.duct_segments`
+and `duct_systems`, `electrical.cable_tray_segments`, `cable_tray_systems`, `conduit_segments` and `conduit_systems`. Each is
+entries by name, a rule each. Unlike another section, a **catalogue** never replaces the library's: the library's entries are
+laid under the project's layers name by name (`codes::is_catalog`, in `layered`), so a project held to NBR has its PVC and the
+international PE and copper. A project adds an entry with `building_code {rules: {pipe_segments: {"PEX": {...}}}}` and takes
+one away with null. A change that would take away a segment a type's routing preference names, or a size a run has, is
+refused, naming them (`routing::preference::settings_fit`). Plumbing > Pipe Settings and Electrical > Cable Tray & Conduit
+Settings open this window on those sections.
+
 ## Adding a section
 
 1. Its rules are a struct beside the module that reads them, implementing `codes::Section` (its discipline, its key, and a
@@ -234,6 +278,12 @@ accessibility, DBN V.1.1-7:2016 for escape, and DBN V.2.6-31:2021 for the therma
 someone reads the official text. The Ukrainian technical standard for drawings (DSTU B A.2.4-4:2009, in `standards/ua.rs`)
 is a separate mechanism, under Manage > Technical Standards, and is not changed by this code. In its file the names of DBN and
 DSTU are Latin, never Cyrillic; the names of rooms stay Ukrainian, so a room called `Спальня` is held to the bedroom's rules.
+
+**Vietnam.** `architectural/qcvn-04-2021.json` (apartments) and `qcvn-06-2022.json` (fire safety), `structural/tcvn-5574-2018.json`,
+`electrical/qcvn-12-2014.json`, `mechanical/tcvn-5687-2024.json` and `plumbing/tcvn-4513-4474.json` are typed from public summaries:
+every source says `unchecked` until someone reads the official text, and a stair's or a door's rule without a clause is a
+practice, not a requirement (a test in `codes/tests.rs` asks every rule for its source). The drawing standard, TCVN 5671 / 5570,
+is `standards/vn.rs`.
 
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:
 [levels, walls and roofs](levels-walls-roofs.md). The plumbing commands and the concrete check:

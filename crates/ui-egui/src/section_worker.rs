@@ -197,8 +197,20 @@ impl Renderer {
                 // Old geometry let go before the new snapshot's whole work is made.
                 self.work = None;
                 self.model = None;
-                self.work = Some(Arc::new(render::SectionWork::new_deferred_cancellable(m, cancelled)?));
+                self.work = Some(Arc::new(render::SectionWork::new_deferred_for_view_cancellable(m, request.id, cancelled)?));
             }
+            self.model = Some(Arc::clone(m));
+        }
+        // Another view's phase, or one the edit changed, leaves out other elements: other geometry.
+        if !self.work.as_ref().is_some_and(|w| w.serves(m, request.id)) {
+            self.base = None;
+            if let Some(making) = self.card.take() {
+                making.stop();
+            }
+            self.picking.set(None);
+            self.work = None;
+            self.model = None;
+            self.work = Some(Arc::new(render::SectionWork::new_deferred_for_view_cancellable(m, request.id, cancelled)?));
             self.model = Some(Arc::clone(m));
         }
         let work_arc = Arc::clone(self.work.as_ref()?);
@@ -327,8 +339,9 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
                 assert_eq!((image.pick(x, y), image.face(x, y)), (fresh.pick(x, y), fresh.face(x, y)));
             }
         }
-        assert_eq!(render::png(&frame.drawing).unwrap(), render::png(&render::section_over(m, id, frame.view, &fresh)).unwrap());
+        // The window's drawing: the section over its picture, but for its name, which the window letters itself.
         let overlay = render::SectionOverlay::new(m, &render::SectionWork::new(m), id, frame.view);
+        assert_eq!(render::png(&frame.drawing).unwrap(), render::png(&overlay.draw(m, Some(&fresh))).unwrap());
         assert_eq!(&frame.levels, overlay.levels());
     }
 
@@ -402,6 +415,40 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
         }
     }
 
+    /// Two views of two phases one after the other, and the door taken down while one is on screen: each frame has the
+    /// openings of its own phase.
+    #[test]
+    fn a_view_of_another_phase_and_an_edit_of_one_draw_their_own_openings() {
+        let mut s = bimcraft_core::engine::Session::new();
+        s.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
+        s.phase = Some("New Construction".into());
+        let door = s.execute("door", &json!({"at": [2000, 0]})).unwrap()["id"].as_u64().unwrap();
+        s.phase = None;
+        let views = ["Existing", "New Construction"].map(|phase| {
+            let v = s.execute("section", &json!({"start": [-500, -1500], "end": [8500, -1500]})).unwrap()["id"].as_u64().unwrap();
+            s.execute("graphics", &json!({"view": v, "phase": phase})).unwrap();
+            v
+        });
+        let ask = |s: &bimcraft_core::engine::Session, id| Request {
+            model: Arc::clone(&s.model),
+            id,
+            view: None,
+            size: [400, 300],
+            fit_height: 280,
+            ppp: 1.0,
+            tints: Vec::new(),
+            card: None,
+        };
+        let mut renderer = Renderer::default();
+        let frames = views.map(|v| renderer.render(ask(&s, v), &Cancel::default()).unwrap());
+        frames.iter().for_each(assert_fresh);
+        assert_ne!(frames[0].image.as_ref().unwrap().rgba, frames[1].image.as_ref().unwrap().rgba);
+        s.execute("modify", &json!({"id": door, "params": {"Phase Created": "Existing", "Phase Demolished": "New Construction"}})).unwrap();
+        for v in [views[1], views[0]] {
+            assert_fresh(&renderer.render(ask(&s, v), &Cancel::default()).unwrap());
+        }
+    }
+
     #[test]
     fn the_real_worker_replaces_a_lazy_job_and_publishes_only_the_latest_snapshot() {
         let (mut renderer, first) = (Renderer::default(), request_with_desks());
@@ -435,7 +482,11 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
         assert_eq!(frame.image.as_ref().unwrap().rgba, fresh.rgba);
         assert_eq!(
             render::png(&frame.drawing).unwrap(),
-            render::png(&render::section_over(&request.model, request.id, frame.view, &fresh)).unwrap()
+            render::png(
+                &render::SectionOverlay::new(&request.model, &render::SectionWork::new(&request.model), request.id, frame.view)
+                    .draw(&request.model, Some(&fresh))
+            )
+            .unwrap()
         );
         let mut tinted = request;
         tinted.view = Some(frame.view);

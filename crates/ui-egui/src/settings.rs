@@ -16,7 +16,10 @@ use bimcraft_i18n::msg;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use egui::{Align, Color32, ComboBox, Context, Id as UiId, Layout, RichText, ScrollArea, ThemePreference, Ui, vec2};
+use egui::{
+    Align, Color32, ComboBox, Context, Grid, Id as UiId, Layout, Rect, RichText, Role, ScrollArea, Sense, Stroke, ThemePreference, Ui,
+    WidgetInfo, pos2, vec2,
+};
 use serde_json::{Value, json};
 
 use bimcraft_assistant::{Provider, Usage, model_ok, seal};
@@ -25,7 +28,7 @@ use crate::BimApp;
 use crate::assistant::Secret;
 use crate::dock::{Docking, Palette, Policy};
 use crate::lang::{Lang, t, tf};
-use crate::presets::{Preset, Scale, hidden_from_json, panels_from_json, presets_from_json};
+use crate::presets::{Discipline, Preset, hidden_from_json, panels_from_json, presets_from_json, tabs_from_json};
 use crate::style::{GuideStyle, Profile, Scheme, pal};
 use crate::updates::failed;
 
@@ -46,6 +49,12 @@ pub fn beside(favorites: &Path) -> PathBuf {
 /// The interface's language the settings file at `path` keeps, if it keeps one: a blank project starts in it.
 pub fn language_in(path: &Path) -> Option<Lang> {
     read(path)?["language"].as_str().and_then(Lang::from_code)
+}
+
+/// Whether the window opens for the first time: no settings file at `path`, and no doubt about it (a folder that cannot be read is
+/// no newcomer's). `main` opens the welcome then (`welcome.rs`).
+pub fn first_run(path: &Path) -> bool {
+    matches!(path.try_exists(), Ok(false))
 }
 
 /// How the window was left: its size in points and whether it was maximized.
@@ -99,18 +108,23 @@ pub struct Settings {
     pub theme: ThemePreference,
     /// Keep the drawing light inside a dark interface. Only the dark theme has the choice: `from_json` drops it from any other.
     pub light_canvas: bool,
+    /// Sheets drawn dark where the canvas is dark, on screen only; white when off, as they print.
+    pub dark_sheets: bool,
+    /// Edit Railing's cut across with its plain stretch left out (Detail), not the whole height (Full).
+    pub railing_section_detail: bool,
     /// The Compact layout: the bars and palettes flush to the window's edges, not floating cards.
     pub compact: bool,
     pub profile: Profile,
-    /// A preset's colours when dark, and the user's accent.
+    /// The chosen scheme and the user's accent.
     pub scheme: Scheme,
     pub accent: Option<[u8; 3]>,
     /// The user's own panel, canvas and text colours, over any scheme.
     pub panel_colour: Option<[u8; 3]>,
     pub canvas_colour: Option<[u8; 3]>,
     pub text_colour: Option<[u8; 3]>,
-    /// The project's scale, the tools and panels taken out of the ribbon and the Tools palette, and the presets (`presets.rs`).
-    pub scale: Scale,
+    /// The discipline the window is laid out for, the tabs, tools and panels taken out of it, and the presets (`presets.rs`).
+    pub discipline: Discipline,
+    pub tabs_hidden: BTreeSet<String>,
     pub tools_hidden: BTreeSet<String>,
     /// The ribbon panels taken out of the window (`tab:<tab>/<panel>`); palettes are the layout's own list.
     pub panels_hidden: BTreeSet<String>,
@@ -118,6 +132,7 @@ pub struct Settings {
     pub language: Lang,
     pub ribbon_minimized: bool,
     pub docking: Docking,
+    pub other_dock: Option<Docking>,
     pub autosave_minutes: u32,
     /// Draw the 3D view on the graphics card, when there is one.
     pub gpu_3d: bool,
@@ -145,8 +160,12 @@ pub struct Settings {
     pub select_by_face: bool,
     /// Drag Elements on Selection, beside it: a drag from the face of what isn't selected is that element's, and selects it.
     pub drag_on_selection: bool,
+    /// Where a selected wall's temporary dimensions open: on the faces or centre lines their grips were last put on.
+    pub wall_witnesses: bimcraft_core::placing::Habit,
     /// Select Pinned Elements (PE), in a family document: a click and a box take what is pinned.
     pub select_pinned: bool,
+    /// The Dimension tools' Prefer: which of a wall's lines a click over it measures to.
+    pub dim_prefer: bimcraft_core::dims::Prefer,
     /// How guides and the live drawing's aids are drawn: the refined look, or the classic one to compare it with.
     pub guide_style: GuideStyle,
     /// Colorized tabs: the switch and the colours assigned in order to open projects and families.
@@ -155,12 +174,19 @@ pub struct Settings {
     pub tab_groups: bool,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
+    /// The projects and templates the Asset Manager lists as libraries, and the one it showed last (none for BIMCraft's own).
+    pub library_files: Vec<PathBuf>,
+    pub library_shown: Option<PathBuf>,
     /// The plans' old origin marker (now the Internal Origin, Site's in Visibility/Graphics: kept so a settings file reads
     /// back as it was written), and the view's name in their corner, a working aid on the screen.
     pub origin_marker: bool,
     pub view_name: bool,
+    /// The tool in hand drawn as a small symbol beside the pointer (`cursor.rs`).
+    pub tool_symbol: bool,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub orbit_modifier: crate::orbit::OrbitModifier,
+    /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
+    pub two_fingers: crate::scrolling::TwoFingers,
     /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
     pub show_units: bool,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
@@ -171,6 +197,8 @@ pub struct Settings {
     pub agents_listen: bool,
     pub agents_port: u16,
     pub agents_edit: bool,
+    /// Agents may move what the window shows.
+    pub agents_show: bool,
     /// The Assistant's provider and model, and the key if the user asked for it to be kept: scrambled or under a passphrase (`seal`), never as typed.
     pub assistant_provider: Provider,
     pub assistant_model: String,
@@ -202,6 +230,8 @@ impl Settings {
         let mut settings = json!({
             "theme": theme,
             "light_canvas": self.light_canvas,
+            "dark_sheets": self.dark_sheets,
+            "railing_section_detail": self.railing_section_detail,
             "layout": if self.compact { "compact" } else { "floating" },
             "profile": self.profile.code(),
             "scheme": self.scheme.code(),
@@ -209,7 +239,7 @@ impl Settings {
             "panel_colour": self.panel_colour,
             "canvas_colour": self.canvas_colour,
             "text_colour": self.text_colour,
-            "scale": self.scale.code(),
+            "discipline": self.discipline.code(),
             "tools_hidden": self.tools_hidden,
             "panels_hidden": self.panels_hidden,
             "presets": self.presets.iter().map(Preset::to_json).collect::<Vec<_>>(),
@@ -231,20 +261,29 @@ impl Settings {
             "tab_colors": tab_colors,
             "tab_groups": self.tab_groups,
             "compressed_save": self.compressed_save,
+            "libraries": {"files": self.library_files, "shown": self.library_shown},
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
+            "tool_symbol": self.tool_symbol,
             "orbit_modifier": self.orbit_modifier.key(),
+            "two_fingers": self.two_fingers.key(),
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
-            "agents": {"listen": self.agents_listen, "port": self.agents_port, "edit": self.agents_edit},
+            "agents": {"listen": self.agents_listen, "port": self.agents_port, "edit": self.agents_edit, "show": self.agents_show},
             // The key, only when the user asked for it to be kept, and then only sealed.
             "assistant": self.assistant_json(),
             "cowork": self.cowork.to_json(),
         });
+        settings["tabs_hidden"] = json!(self.tabs_hidden);
+        if let Some(other) = &self.other_dock {
+            settings["alternate_palettes"] = other.to_json(&Palette::known());
+        }
         settings["select_by_face"] = Value::Bool(self.select_by_face);
         settings["drag_on_selection"] = Value::Bool(self.drag_on_selection);
+        settings["witness_lines"] = json!({"wall": self.wall_witnesses});
         settings["select_pinned"] = Value::Bool(self.select_pinned);
+        settings["dimension_prefer"] = json!(self.dim_prefer.key());
         settings
     }
 
@@ -262,6 +301,8 @@ impl Settings {
         Settings {
             theme,
             light_canvas: theme == ThemePreference::Dark && v["light_canvas"].as_bool().unwrap_or(base.light_canvas),
+            dark_sheets: v["dark_sheets"].as_bool().unwrap_or(base.dark_sheets),
+            railing_section_detail: v["railing_section_detail"].as_bool().unwrap_or(base.railing_section_detail),
             compact: match v["layout"].as_str() {
                 Some("compact") => true,
                 Some("floating") => false,
@@ -273,14 +314,20 @@ impl Settings {
             panel_colour: own("panel_colour", base.panel_colour),
             canvas_colour: own("canvas_colour", base.canvas_colour),
             text_colour: own("text_colour", base.text_colour),
-            scale: v["scale"].as_str().and_then(Scale::from_code).unwrap_or(base.scale),
+            discipline: v["discipline"].as_str().and_then(Discipline::from_code).unwrap_or(base.discipline),
+            tabs_hidden: if v["tabs_hidden"].is_array() { tabs_from_json(&v["tabs_hidden"]) } else { base.tabs_hidden },
             tools_hidden: if v["tools_hidden"].is_array() { hidden_from_json(&v["tools_hidden"]) } else { base.tools_hidden },
             panels_hidden: if v["panels_hidden"].is_array() { panels_from_json(&v["panels_hidden"]) } else { base.panels_hidden },
             presets: if v["presets"].is_array() { presets_from_json(&v["presets"]) } else { base.presets },
             language: v["language"].as_str().and_then(Lang::from_code).unwrap_or(base.language),
             ribbon_minimized: v["ribbon_minimized"].as_bool().unwrap_or(base.ribbon_minimized),
+            other_dock: v["alternate_palettes"]
+                .is_object()
+                .then(|| Docking::from_json(&v["alternate_palettes"], Policy::Live, &Palette::known())),
             docking: if v["palettes"].is_object() {
                 Docking::from_json(&v["palettes"], Policy::Live, &Palette::known())
+            } else if v["profile"] == "archicad" {
+                Docking::archicad()
             } else {
                 base.docking
             },
@@ -305,18 +352,32 @@ impl Settings {
             tab_colors: crate::tabcolors::TabColors::from_json(&v["tab_colors"], base.tab_colors),
             tab_groups: v["tab_groups"].as_bool().unwrap_or(base.tab_groups),
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
+            library_files: match v["libraries"]["files"].as_array() {
+                Some(files) => files.iter().filter_map(Value::as_str).map(PathBuf::from).collect(),
+                None => base.library_files,
+            },
+            library_shown: v["libraries"]["shown"].as_str().map(PathBuf::from),
             select_by_face: v["select_by_face"].as_bool().unwrap_or(base.select_by_face),
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
+            wall_witnesses: serde_json::from_value(v["witness_lines"]["wall"].clone()).unwrap_or(base.wall_witnesses),
             select_pinned: v["select_pinned"].as_bool().unwrap_or(base.select_pinned),
+            dim_prefer: v["dimension_prefer"].as_str().and_then(bimcraft_core::dims::Prefer::from_key).unwrap_or(base.dim_prefer),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
+            tool_symbol: v["tool_symbol"].as_bool().unwrap_or(base.tool_symbol),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
+            two_fingers: v["two_fingers"].as_str().and_then(crate::scrolling::TwoFingers::from_key).unwrap_or(base.two_fingers),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
-            shortcuts: shortcuts_from(&v["shortcuts"], base.shortcuts),
+            shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
+                crate::shortcuts::Config::defaults(crate::shortcuts::Profile::Archicad)
+            } else {
+                shortcuts_from(&v["shortcuts"], base.shortcuts)
+            },
             system_title_bar: v["system_title_bar"].as_bool().unwrap_or(base.system_title_bar),
             agents_listen: v["agents"]["listen"].as_bool().unwrap_or(base.agents_listen),
             agents_port: v["agents"]["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(base.agents_port),
             agents_edit: v["agents"]["edit"].as_bool().unwrap_or(base.agents_edit),
+            agents_show: v["agents"]["show"].as_bool().unwrap_or(base.agents_show),
             assistant_provider: v["assistant"]["provider"].as_str().and_then(Provider::from_key).unwrap_or(base.assistant_provider),
             assistant_model: v["assistant"]["model"].as_str().filter(|m| model_ok(m)).map_or(base.assistant_model, str::to_string),
             // A text that is no sealed key (a damaged file, a hand's edit, the plain key an earlier build kept) is none.
@@ -389,10 +450,15 @@ fn write(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::rename(&staged, path).map_err(|e| e.to_string())
 }
 
+/// The height of the Settings window's body, and the width of its rail of pages.
+const SIZE: f32 = 520.0;
+const RAIL: f32 = 177.0;
+
 /// A page of the Settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Interface,
+    Hand,
     Performance,
     Graphics,
     Files,
@@ -404,8 +470,9 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 10] = [
         Page::Interface,
+        Page::Hand,
         Page::Performance,
         Page::Graphics,
         Page::Files,
@@ -419,6 +486,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Interface => "User Interface",
+            Page::Hand => msg!("Mouse and Trackpad"),
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
             Page::Files => msg!("Files"),
@@ -508,6 +576,58 @@ pub(crate) fn precision_params(precision: Precision) -> Value {
     }
 }
 
+/// A theme the user can pick: light or dark, whether the canvas stays light in a dark one, and a preset's colours.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ThemeChoice {
+    pub label: &'static str,
+    pub theme: ThemePreference,
+    pub light_canvas: bool,
+    pub scheme: Scheme,
+}
+
+impl ThemeChoice {
+    const fn own(label: &'static str, theme: ThemePreference, light_canvas: bool) -> ThemeChoice {
+        ThemeChoice { label, theme, light_canvas, scheme: Scheme::Own }
+    }
+
+    /// DTG's colours, in its light or its dark.
+    const fn dtg(label: &'static str, theme: ThemePreference) -> ThemeChoice {
+        ThemeChoice { label, theme, light_canvas: false, scheme: Scheme::Dtg }
+    }
+
+    /// One of `Scheme::DARK_PRESETS`: picked, it puts the window dark in its colours.
+    const fn preset(scheme: Scheme) -> ThemeChoice {
+        ThemeChoice { label: scheme.name(), theme: ThemePreference::Dark, light_canvas: false, scheme }
+    }
+
+    /// What it is called: a preset by its name alone, which is never translated, and DTG with its light or dark after it.
+    pub(crate) fn name(self) -> String {
+        match self.scheme {
+            Scheme::Own => t(self.label).to_owned(),
+            Scheme::Dtg => format!("{} {}", self.scheme.name(), t(self.label)),
+            Scheme::Dracula | Scheme::Midnight | Scheme::Amoled => self.label.to_owned(),
+        }
+    }
+
+    /// Whether the window, in `theme`, with its canvas light or not and in `scheme`, wears this one.
+    pub(crate) fn is(self, (theme, light_canvas, scheme): (ThemePreference, bool, Scheme)) -> bool {
+        self.scheme == scheme && self.theme == theme && (scheme != Scheme::Own || self.light_canvas == light_canvas)
+    }
+}
+
+/// The themes, as Settings, the View tab's popup and the welcome list them.
+pub(crate) const THEMES: [ThemeChoice; 9] = [
+    ThemeChoice::own(msg!("As the System"), ThemePreference::System, false),
+    ThemeChoice::own(msg!("Light"), ThemePreference::Light, false),
+    ThemeChoice::own(msg!("Dark"), ThemePreference::Dark, false),
+    ThemeChoice::own(msg!("Dark UI, Light Canvas"), ThemePreference::Dark, true),
+    ThemeChoice::dtg(msg!("Light"), ThemePreference::Light),
+    ThemeChoice::dtg(msg!("Dark"), ThemePreference::Dark),
+    ThemeChoice::preset(Scheme::Dracula),
+    ThemeChoice::preset(Scheme::Midnight),
+    ThemeChoice::preset(Scheme::Amoled),
+];
+
 impl BimApp {
     /// Puts the interface in `lang`. The fonts with the hanzi and the Hangul are already behind the window's own, whatever it
     /// speaks. Chinese needs its glyphs: where the system has none the language stays as it was, and the status says why.
@@ -535,13 +655,16 @@ impl BimApp {
             None => now,
         };
         (self.lang, self.ribbon_min, self.docking) = (kept.language, kept.ribbon_minimized, kept.docking.clone());
-        (self.compact, self.profile, self.scale) = (kept.compact, kept.profile, kept.scale);
+        (self.compact, self.profile, self.discipline) = (kept.compact, kept.profile, kept.discipline);
+        self.tabs_hidden = kept.tabs_hidden.clone();
         (self.scheme, self.accent) = (kept.scheme, kept.accent);
         (self.panel_colour, self.canvas_colour, self.text_colour) = (kept.panel_colour, kept.canvas_colour, kept.text_colour);
         (self.tools_hidden, self.presets) = (kept.tools_hidden.clone(), kept.presets.clone());
         self.panels_hidden = kept.panels_hidden.clone();
         self.theme_wanted = Some(kept.theme);
         self.light_canvas = kept.light_canvas;
+        self.dark_sheets = kept.dark_sheets;
+        self.railing_section_detail = kept.railing_section_detail;
         self.autosave.interval_minutes = kept.autosave_minutes;
         self.card.wanted = kept.gpu_3d;
         self.frame_limit = kept.frame_limit;
@@ -559,17 +682,24 @@ impl BimApp {
         self.tab_colors = kept.tab_colors.clone();
         self.tab_groups = kept.tab_groups;
         self.compressed_save = kept.compressed_save;
+        (self.library_files, self.library_shown) = (kept.library_files.clone(), kept.library_shown.clone());
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         self.select_pinned = kept.select_pinned;
+        self.dim_prefer = kept.dim_prefer;
+        self.wall_witnesses = kept.wall_witnesses;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
+        self.tool_symbol = kept.tool_symbol;
         self.orbit_modifier = kept.orbit_modifier;
+        self.two_fingers = kept.two_fingers;
         self.show_units = kept.show_units;
+        self.ac.other_dock = kept.other_dock.clone();
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
         self.shortcut_presets = kept.shortcuts.presets.clone();
         self.active_shortcut_preset = kept.shortcuts.active_preset.clone();
         crate::shortcuts::publish(&self.shortcuts);
         self.system_title_bar = kept.system_title_bar;
-        (self.agents.listen, self.agents.port, self.agents.edit) = (kept.agents_listen, kept.agents_port, kept.agents_edit);
+        (self.agents.listen, self.agents.port) = (kept.agents_listen, kept.agents_port);
+        (self.agents.edit, self.agents.show) = (kept.agents_edit, kept.agents_show);
         self.cowork_prefs = kept.cowork.clone();
         let a = &mut self.assistant;
         (a.provider, a.model, a.sealed) = (kept.assistant_provider, kept.assistant_model.clone(), kept.assistant_sealed.clone());
@@ -603,10 +733,12 @@ impl BimApp {
         config
     }
 
-    fn settings_now(&self, theme: ThemePreference) -> Settings {
+    pub(crate) fn settings_now(&self, theme: ThemePreference) -> Settings {
         Settings {
             theme,
             light_canvas: self.light_canvas,
+            dark_sheets: self.dark_sheets,
+            railing_section_detail: self.railing_section_detail,
             compact: self.compact,
             profile: self.profile,
             scheme: self.scheme,
@@ -614,13 +746,15 @@ impl BimApp {
             panel_colour: self.panel_colour,
             canvas_colour: self.canvas_colour,
             text_colour: self.text_colour,
-            scale: self.scale,
+            discipline: self.discipline,
+            tabs_hidden: self.tabs_hidden.clone(),
             tools_hidden: self.tools_hidden.clone(),
             panels_hidden: self.panels_hidden.clone(),
             presets: self.presets.clone(),
             language: self.lang,
             ribbon_minimized: self.ribbon_min,
             docking: self.docking.clone(),
+            other_dock: self.ac.other_dock.clone(),
             autosave_minutes: self.autosave.interval_minutes,
             gpu_3d: self.card.wanted,
             frame_limit: self.frame_limit,
@@ -638,18 +772,25 @@ impl BimApp {
             tab_colors: self.tab_colors.clone(),
             tab_groups: self.tab_groups,
             compressed_save: self.compressed_save,
+            library_files: self.library_files.clone(),
+            library_shown: self.library_shown.clone(),
             select_by_face: self.select_by_face,
             drag_on_selection: self.drag_on_selection,
             select_pinned: self.select_pinned,
+            dim_prefer: self.dim_prefer,
+            wall_witnesses: self.wall_witnesses,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
+            tool_symbol: self.tool_symbol,
             orbit_modifier: self.orbit_modifier,
+            two_fingers: self.two_fingers,
             show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
             agents_listen: self.agents.listen,
             agents_port: self.agents.port,
             agents_edit: self.agents.edit,
+            agents_show: self.agents.show,
             assistant_provider: self.assistant.provider,
             assistant_model: self.assistant.model.clone(),
             assistant_sealed: self.assistant.sealed.clone(),
@@ -661,7 +802,8 @@ impl BimApp {
     /// Writes the settings file when what it keeps has changed, between drags: once a frame.
     pub(crate) fn keep_settings(&mut self, ctx: &Context) {
         let Some(path) = self.settings_path.clone() else { return };
-        if self.dragging.is_some() || ctx.input(|i| i.pointer.any_down()) {
+        // The welcome's choices are kept when it ends, or not at all.
+        if self.welcome.is_some() || self.dragging.is_some() || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
         let now = self.settings_now(ctx.options(|o| o.theme_preference));
@@ -678,37 +820,60 @@ impl BimApp {
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
         let mut close = false;
-        let r = Modal::new(UiId::unique("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next.
-                ui.allocate_ui_with_layout(vec2(660.0, 380.0), Layout::left_to_right(Align::Min), |ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(150.0);
-                        for p in Page::ALL {
-                            if ui.selectable_label(page == p, t(p.name())).clicked() {
-                                page = p;
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(ui, |ui| match page {
-                            Page::Interface => self.interface_page(ui, ctx),
-                            Page::Performance => self.performance_page(ui),
-                            Page::Graphics => self.graphics_page(ui),
-                            Page::Files => self.files_page(ui),
-                            Page::Templates => self.templates_page(ui, ctx),
-                            Page::Agents => self.agents_page(ui),
-                            Page::Assistant => self.assistant_page(ui),
-                            Page::Cowork => self.cowork_page(ui),
-                            Page::Updates => self.updates_page(ui),
-                        });
-                    });
-                });
+        let r = Modal::new(UiId::unique("settings"), t("Settings")).icon(crate::icons::Icon::Settings).width(760.0).show(ctx, |ui| {
+            // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next; shorter
+            // where the window is.
+            let height = SIZE.min(crate::popup::body_room(ui) - 2.0).max(300.0);
+            let line = ui.available_rect_before_wrap();
+            let (row, _) = ui.allocate_exact_size(vec2(line.width(), height), Sense::hover());
+            // The rail of pages runs from the title's hairline to the footer's and out to the window's edge, as the Studio
+            // dialogs set it; the page is beside it.
+            let gap = crate::popup::gap(ctx);
+            let top = crate::popup::title_line(ctx).map_or(row.top() - gap, |y| y + 1.0);
+            let (edge_left, edge_right) = (line.left() - crate::popup::PAD, line.right() + crate::popup::PAD);
+            let rail = Rect::from_min_max(pos2(edge_left, top), pos2(edge_left + RAIL, row.bottom() + gap));
+            let clip = ctx.content_rect();
+            let out = ui.painter().clone().with_clip_rect(clip);
+            out.rect_filled(rail, 0.0, pal().panel);
+            out.vline(rail.right(), rail.y_range(), Stroke::new(1.0, crate::popup::soft_line()));
+            let mut pages = ui.new_child(egui::UiBuilder::new().max_rect(rail.shrink2(vec2(10.0, 14.0))));
+            pages.set_clip_rect(clip);
+            pages.spacing_mut().item_spacing.y = 0.0;
+            for p in Page::ALL {
+                let on = page == p;
+                let (spot, r) = pages.allocate_exact_size(vec2(pages.available_width(), 30.0), Sense::click());
+                let label = t(p.name());
+                r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
+                if on || r.hovered() {
+                    pages.painter().rect_filled(spot, 3.0, if on { pal().select_fill } else { pal().hover_fill });
+                }
+                if on {
+                    pages.painter().rect_filled(Rect::from_min_size(spot.min, vec2(2.0, spot.height())), 0.0, pal().accent);
+                }
+                let (ink, font) =
+                    if on { (pal().accent_ink, crate::style::semibold(13.0)) } else { (pal().muted, egui::FontId::proportional(13.0)) };
+                pages.painter().text(pos2(spot.left() + 9.0, spot.center().y), egui::Align2::LEFT_CENTER, label, font, ink);
+                if r.clicked() {
+                    page = p;
+                }
+            }
+            let form = Rect::from_min_max(pos2(rail.right() + 1.0 + 22.0, top + 18.0), pos2(edge_right - 22.0, row.bottom() + gap - 14.0));
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(form));
+            inside.set_clip_rect(clip);
+            ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
+                Page::Interface => self.interface_page(ui, ctx),
+                Page::Hand => self.hand_page(ui),
+                Page::Performance => self.performance_page(ui),
+                Page::Graphics => self.graphics_page(ui),
+                Page::Files => self.files_page(ui),
+                Page::Templates => self.templates_page(ui, ctx),
+                Page::Agents => self.agents_page(ui),
+                Page::Assistant => self.assistant_page(ui),
+                Page::Cowork => self.cowork_page(ui),
+                Page::Updates => self.updates_page(ui),
             });
             crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.add(crate::popup::primary(t("Close"))).clicked());
             });
         });
         self.settings_page = if close || r.should_close() { None } else { Some(page) };
@@ -716,34 +881,27 @@ impl BimApp {
 
     /// The same choices in the ribbon's popup and File > Settings.
     pub(crate) fn theme_choices(&mut self, ui: &mut Ui, menu: bool) {
-        let current = (ui.ctx().options(|o| o.theme_preference), self.light_canvas);
-        let own = self.scheme == Scheme::Own;
-        for (label, theme, light_canvas) in [
-            (msg!("As the System"), ThemePreference::System, false),
-            (msg!("Light"), ThemePreference::Light, false),
-            (msg!("Dark"), ThemePreference::Dark, false),
-            (msg!("Dark UI, Light Canvas"), ThemePreference::Dark, true),
-        ] {
-            if ui.radio(own && current == (theme, light_canvas), t(label)).clicked() {
-                (self.light_canvas, self.scheme) = (light_canvas, Scheme::Own);
-                ui.ctx().set_theme(theme);
-                ui.ctx().request_repaint();
+        let now = (ui.ctx().options(|o| o.theme_preference), self.light_canvas, self.scheme);
+        for choice in THEMES {
+            if ui.radio(choice.is(now), choice.name()).clicked() {
+                self.pick_theme(ui.ctx(), choice);
                 if menu {
                     ui.close();
                 }
             }
         }
-        // The presets, dark ones: one picked puts the window dark in its colours.
-        for scheme in Scheme::PRESETS {
-            if ui.radio(self.scheme == scheme, scheme.name()).clicked() {
-                (self.light_canvas, self.scheme) = (false, scheme);
-                ui.ctx().set_theme(ThemePreference::Dark);
-                ui.ctx().request_repaint();
-                if menu {
-                    ui.close();
-                }
-            }
+        ui.separator();
+        let tip = msg!("Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white");
+        if ui.checkbox(&mut self.dark_sheets, t(msg!("Dark Sheets"))).on_hover_text(t(tip)).changed() {
+            ui.ctx().request_repaint();
         }
+    }
+
+    /// Puts the window in `choice`'s colours.
+    pub(crate) fn pick_theme(&mut self, ctx: &Context, choice: ThemeChoice) {
+        (self.light_canvas, self.scheme) = (choice.light_canvas, choice.scheme);
+        ctx.set_theme(choice.theme);
+        ctx.request_repaint();
     }
 
     /// A box for each palette, shown or closed, and the layout the profile starts in: Settings > User Interface's, and the
@@ -761,6 +919,7 @@ impl BimApp {
                 msg!("The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"),
                 Docking::default(),
             ),
+            Profile::Archicad => (msg!("Toolbox on the left, Navigator above Properties on the right"), Docking::archicad()),
             Profile::Rev => {
                 (msg!("Properties over the Project Browser on the left, every panel and tool shown again, as at first"), Docking::revit())
             }
@@ -779,8 +938,11 @@ impl BimApp {
             for (profile, tip) in [
                 (Profile::BimCraft, msg!("BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right")),
                 (Profile::Rev, msg!("The ribbon over the view, Properties and the Project Browser on the left")),
+                (Profile::Archicad, msg!("Toolbox, Info Box and Navigator. Unmodified default shortcuts follow this profile.")),
             ] {
-                ui.radio_value(&mut self.profile, profile, profile.name()).on_hover_text(t(tip));
+                if ui.radio(self.profile == profile, profile.name()).on_hover_text(t(tip)).clicked() {
+                    self.change_profile(profile);
+                }
             }
         });
         heading(ui, msg!("Presets"));
@@ -790,6 +952,8 @@ impl BimApp {
         // Colours of the user's own over any theme, each showing what is drawn now until one is picked.
         let (now, ground) = (pal(), crate::canvas::color(bimcraft_core::render::PAPER));
         let rgb = |c: Color32| [c.r(), c.g(), c.b()];
+        // The labels in a column and the colours in the next, one under another.
+        Grid::new("settings-colours").num_columns(3).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
         for (label, tip, reset, kept, shown) in [
             (
                 msg!("Accent colour"),
@@ -822,7 +986,6 @@ impl BimApp {
                 now.text,
             ),
         ] {
-            ui.horizontal(|ui| {
                 let label = ui.label(t(label));
                 let mut picked = kept.unwrap_or(rgb(shown));
                 if crate::colour::srgb(ui, &mut picked).labelled_by(label.id).on_hover_text(t(tip)).changed() {
@@ -831,8 +994,9 @@ impl BimApp {
                 if kept.is_some() && ui.button(t(reset)).clicked() {
                     *kept = None;
                 }
-            });
-        }
+                ui.end_row();
+            }
+        });
         if self.text_colour.is_some_and(|c| c != rgb(now.text)) {
             let why = t("Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1");
             ui.label(RichText::new(why).color(now.muted));
@@ -868,9 +1032,14 @@ impl BimApp {
         }
         heading(ui, msg!("Palettes"));
         self.palette_switches(ui);
+        heading(ui, msg!("Pointer"));
+        ui.checkbox(&mut self.tool_symbol, t("Show the tool in hand beside the pointer")).on_hover_text(t(
+            "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their \
+             own and stay",
+        ));
         heading(ui, msg!("Plans"));
-        ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans")).on_hover_text(t(
-            "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab \
+        ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans, sections and elevations")).on_hover_text(t(
+            "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
         later(ui, |ui| {
@@ -1005,6 +1174,32 @@ impl BimApp {
 }
 
 impl BimApp {
+    fn hand_page(&mut self, ui: &mut Ui) {
+        heading(ui, msg!("Trackpad"));
+        let names: Vec<String> = crate::scrolling::TwoFingers::ALL.iter().map(|f| t(f.name()).to_string()).collect();
+        ui.horizontal(|ui| {
+            let label = ui.label(t("Two fingers on a trackpad"));
+            if let Some(name) = crate::properties::combo(ui, (0, "settings-two-fingers"), label.id, t(self.two_fingers.name()), &names)
+                && let Some(f) = crate::scrolling::TwoFingers::ALL.into_iter().find(|f| t(f.name()) == name)
+            {
+                self.two_fingers = f;
+            }
+        });
+        ui.label(RichText::new(t("A pinch zooms in every view, and so does a mouse wheel.")).small().color(pal().muted));
+        ui.label(
+            RichText::new(t("With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."))
+                .small()
+                .color(pal().muted),
+        );
+        if !crate::scrolling::told() {
+            ui.label(
+                RichText::new(t("This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."))
+                    .small()
+                    .color(pal().muted),
+            );
+        }
+    }
+
     fn graphics_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("3D view"));
         let names: Vec<String> = crate::orbit::OrbitModifier::ALL.iter().map(|m| m.name().to_string()).collect();
@@ -1206,13 +1401,18 @@ impl BimApp {
         if !self.agents.edit {
             muted(ui, t("Agents may only read this project."));
         }
+        heading(ui, msg!("View"));
+        ui.checkbox(&mut self.agents.show, t("Let agents move my view")).on_hover_text(t(
+            "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or \
+             sketch, and changes nothing in the project",
+        ));
     }
 }
 
 /// A group's heading on a page.
 pub(crate) fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t(text)).strong());
+    crate::style::section(ui, t(text));
 }
 
 /// Settings still to come: shown as they will be, greyed out.

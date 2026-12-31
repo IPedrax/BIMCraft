@@ -1,0 +1,197 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet o = [];\nlet l = p.Length / 2;\nlet b = p.Border;\nif p.Round { o.push(cyl(0, 0, l, 0, 10).material(p.Edge_Material)); o.push(cyl(0, 0, max(l - b, 50), 10, 13).material(p.Field_Material)); o.push(cyl(0, 0, max(l - 2.2 * b, 30), 13, 15).material(p.Edge_Material)); o.push(cyl(0, 0, max(l - 2.5 * b, 20), 15, 17).material(p.Field_Material)); }\nelse {\n    o.push(bx(-l, -w / 2, 0, l, w / 2, 10).material(p.Edge_Material));\n    o.push(bx(-l + b, -w / 2 + b, 10, l - b, w / 2 - b, 13).material(p.Field_Material));\n    o.push(extrude(rect(-l + b * 1.6, -w / 2 + b * 1.6, l - b * 1.6, w / 2 - b * 1.6).hole(rect(-l + b * 1.9, -w / 2 + b * 1.9, l - b * 1.9, w / 2 - b * 1.9)), 13, 14).material(p.Edge_Material));\n}\no\n",
+   "from": 0.0,
+   "guid": "6a12a9b1-efba-4316-a4e6-d51c5bc2e6ee",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998545,
+   "to": 0.0
+  }
+ ],
+ "name": "Rug",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Border",
+   "value": 120
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Round",
+   "value": false
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Field Material",
+   "value": "Oat Fabric"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Edge Material",
+   "value": "Rust Fabric"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "2400 x 1700": {},
+  "3000 x 2000 Navy": {
+   "Edge Material": "Navy Fabric",
+   "Length": 3000,
+   "Width": 2000
+  },
+  "Round 2000": {
+   "Length": 2000,
+   "Round": true,
+   "Width": 2000
+  },
+  "Runner 3000 x 800": {
+   "Border": 70,
+   "Edge Material": "Moss Fabric",
+   "Length": 3000,
+   "Width": 800
+  }
+ },
+ "materials": {
+  "Moss Fabric": {
+   "color": [
+    112,
+    122,
+    88
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Navy Fabric": {
+   "color": [
+    58,
+    74,
+    102
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Oat Fabric": {
+   "color": [
+    217,
+    206,
+    186
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Rust Fabric": {
+   "color": [
+    176,
+    96,
+    62
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  }
+ }
+}

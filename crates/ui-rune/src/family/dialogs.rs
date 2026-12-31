@@ -141,6 +141,7 @@ pub(crate) fn encode(p: Picked) -> Value {
         Picked::Nested(i) => json!({"nested": i}),
         Picked::Plane(g) => json!({"plane": g}),
         Picked::Line(g) => json!({"line": g}),
+        Picked::ModelLine(g) => json!({"model_line": g}),
         Picked::Dimension(g) => json!({"dimension": g}),
     }
 }
@@ -157,6 +158,7 @@ pub(crate) fn decode(v: &Value) -> Option<Picked> {
         "nested" => Picked::Nested(place()?),
         "plane" => Picked::Plane(guid()?),
         "line" => Picked::Line(guid()?),
+        "model_line" => Picked::ModelLine(guid()?),
         "dimension" => Picked::Dimension(guid()?),
         _ => return None,
     })

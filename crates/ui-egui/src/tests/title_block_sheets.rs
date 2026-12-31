@@ -1,5 +1,5 @@
-//! Title blocks on sheets in the desktop (stage 2 of `docs/titleblock-families-plan.md`): New Sheet asks which title block,
-//! as Revit's does; the Title Block tool (TB) puts one on the open sheet, another or none; Properties picks it; and project
+//! Title blocks on sheets in the desktop: New Sheet asks which sheet type (and so which title block), as Revit's asks which
+//! title block; the Title Block tool (TB) gives the open sheet another; Edit Type changes a sheet type's title block; and project
 //! parameters for Sheets and Title Blocks, the same parameters in a title block family loaded from its file, take the values
 //! typed in the sheet's Properties and the title block's, which its labels letter.
 use super::*;
@@ -15,39 +15,47 @@ fn on(h: &Harness<BimApp>, sheet: Id) -> Option<String> {
 }
 
 #[test]
-fn new_sheet_asks_which_title_block_and_the_title_block_tool_changes_it() {
-    let mut h = app("sheet {\"size\": \"A1\"}");
+fn new_sheet_asks_which_sheet_type_and_the_title_block_tool_changes_it() {
+    let mut h = app(&format!("{}\nsheet {{\"title_block\": \"Test Title Block: A1\"}}", title_block_family()));
     let first = ids(&h, "sheet")[0];
-    // New Sheet: the project's title block types and None; None picked, the sheet has none.
+    // New Sheet: the project's sheet types, each with its title block, then the title block types none names yet.
     press(&mut h, "View");
     press(&mut h, "Sheet");
-    assert!(h.query_by_label("Default Title Block: A3").is_some() && h.query_by_label("Default Title Block: A1").is_some());
-    press(&mut h, "None");
+    assert!(h.query_by_label("A1  (Test Title Block: A1)").is_some(), "the sheet type the first sheet made");
+    assert!(h.query_by_label("Test Title Block: A3").is_some() && h.query_by_label("Test Title Block: A1").is_none());
+    press(&mut h, bimcraft_core::model::SHEET_TYPE);
     press(&mut h, "OK");
     let sheets = ids(&h, "sheet");
     let made = *sheets.iter().find(|id| **id != first).unwrap();
     assert_eq!(on(&h, made), None);
     assert!(matches!(h.state().sheet, Sheet::Paper(id) if id == made), "the new sheet opens");
-    // The Title Block tool on it: the A1 type picked.
+    // The Title Block tool on it: a title block no sheet type names, which makes one.
     shortcut(&mut h, "TB");
-    press(&mut h, "Default Title Block: A1");
+    press(&mut h, "Test Title Block: A3");
     press(&mut h, "OK");
-    assert_eq!(on(&h, made).as_deref(), Some("Default Title Block: A1"));
-    assert_eq!(h.state().session.model.sheet_paper(made), Some(P2(841.0, 594.0)));
-    // Selected, its Type Selector shows its family and swaps its type, as Revit's swaps A1 for A3.
+    assert_eq!(on(&h, made).as_deref(), Some("Test Title Block: A3"));
+    assert_eq!(field(&h, made, "type"), json!("A3"));
+    assert_eq!(h.state().session.model.sheet_paper(made), Some(P2(420.0, 297.0)));
+    // Selected, the title block's Type Selector shows its family and gives its sheet the sheet type of the one picked.
     let tb = h.state().session.model.title_block_on(made).map(|(id, _)| id).unwrap();
     h.state_mut().selection = vec![tb];
     h.run();
     assert!(h.query_by_label("Title Blocks (1)").is_some(), "Properties' heading");
     press(&mut h, "Type Selector");
-    press(&mut h, "Default Title Block: A3");
-    assert_eq!(on(&h, made).as_deref(), Some("Default Title Block: A3"));
-    assert_eq!(h.state().session.model.sheet_paper(made), Some(P2(420.0, 297.0)));
+    press(&mut h, "Test Title Block: A1");
+    assert_eq!(on(&h, made).as_deref(), Some("Test Title Block: A1"));
+    assert_eq!(field(&h, made, "type"), json!("A1"));
+    assert_eq!(h.state().session.model.sheet_paper(made), Some(P2(841.0, 594.0)));
+    // Edit Type on the sheet: its type's Title Block, changed for every sheet of it.
     h.state_mut().selection.clear();
     h.run();
-    // And back to none, in Properties.
-    choose(&mut h, "Title Block", "None");
-    assert_eq!(on(&h, made), None);
+    press(&mut h, "Edit Type");
+    choose(&mut h, "Title Block", "Test Title Block: A4 Portrait");
+    press(&mut h, "OK");
+    for sheet in [first, made] {
+        assert_eq!(on(&h, sheet).as_deref(), Some("Test Title Block: A4 Portrait"));
+        assert_eq!(h.state().session.model.sheet_paper(sheet), Some(P2(210.0, 297.0)));
+    }
 }
 
 #[test]

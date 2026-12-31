@@ -7,6 +7,7 @@ mod tests {
     use bimcraft_core::sheet;
     use serde_json::json;
 
+    /// A walled square, its plan cropped, and sheet A101 with the tests' title block of type `size`.
     fn project(size: &str) -> Session {
         let mut s = Session::new();
         s.script(
@@ -14,7 +15,9 @@ mod tests {
             crop {"view":"Level 1","region":[[0,0],[1000,1000]]}"#,
         )
         .unwrap();
-        s.execute("sheet", &json!({"number":"A101","name":"Placement","size":size})).unwrap();
+        let f: serde_json::Value = serde_json::from_str(include_str!("fixtures/title_block.json")).unwrap();
+        s.execute("family", &f).unwrap();
+        s.execute("sheet", &json!({"number":"A101","name":"Placement","title_block":format!("Test Title Block: {size}")})).unwrap();
         s
     }
 
@@ -55,7 +58,11 @@ mod tests {
 
     fn assert_inside(d: &Drawing, b: [f32; 4]) {
         assert!(
-            b[0] > 20.0 * 5.0 && b[1] > 10.0 * 5.0 && b[2] < d.view.width as f32 - 10.0 * 5.0 && b[3] < d.view.height as f32 - 10.0 * 5.0,
+            // The title block's border, 10 mm in from each edge of the paper.
+            b[0] >= 10.0 * 5.0
+                && b[1] >= 10.0 * 5.0
+                && b[2] <= d.view.width as f32 - 10.0 * 5.0
+                && b[3] <= d.view.height as f32 - 10.0 * 5.0,
             "complete viewport must be inside the sheet border: {b:?}"
         );
     }
@@ -137,10 +144,10 @@ mod tests {
             place(&mut s, &format!("Plan {n}"), 10.0);
         }
         let after = tiny_skia::Pixmap::decode_png(&render::png(&drawing(&s)).unwrap()).unwrap();
-        // ISO A3 at 5 px/mm: borders x=20/410, y=10/287; the title block is x=230..410, y=10..50.
+        // A3 at 5 px/mm: the title block's border x=10/410, y=10/287; its box x=230..410, y=10..60.
         // Include the stroke's antialiased edges in the comparison, with raster y increasing downwards.
         for [left, top, right, bottom] in
-            [[98, 48, 103, 1438], [2048, 48, 2053, 1438], [98, 48, 2053, 53], [98, 1433, 2053, 1438], [1148, 1233, 2053, 1438]]
+            [[48, 48, 53, 1438], [2048, 48, 2053, 1438], [48, 48, 2053, 53], [48, 1433, 2053, 1438], [1148, 1183, 2053, 1438]]
         {
             for y in top..bottom {
                 for x in left..right {
@@ -170,32 +177,23 @@ mod tests {
     }
 
     #[test]
-    fn automatic_views_clear_each_standards_border_and_title_block() {
+    fn automatic_views_stay_in_the_title_blocks_drawing_area_under_each_standard() {
         for standard in ["nbr", "iso", "ansi", "eu", "jis"] {
             let mut s = project("A3");
             s.execute("standard", &json!({"set":standard,"adapt_all":false})).unwrap();
             let ids: Vec<_> = (1..=6).map(|n| place(&mut s, &format!("Drawing {n}"), 50.0)).collect();
             let id = s.model.sheet_numbered("A101").unwrap();
-            let margins = s.model.standard().sheet_margins("A3");
             let d = drawing(&s);
-            let title = [
-                ((420.0 - margins.right - margins.title_width) * 5.0) as f32,
-                ((297.0 - margins.bottom - margins.title_height) * 5.0) as f32,
-                ((420.0 - margins.right) * 5.0) as f32,
-                ((297.0 - margins.bottom) * 5.0) as f32,
-            ];
             let tb = s.model.title_block_on(id).map(|(tb, _)| tb).unwrap();
             assert!(d.owners.contains(&Some(tb)), "the sheet must retain its title block");
+            // Its drawing area, 10 mm in from each edge of the A3 and above its title box.
+            let area = px(&d, [10.0, 60.0, 410.0, 287.0]);
             for viewport in ids {
                 let b = output_bounds(&d, viewport);
                 assert!(
-                    b[0] > (margins.left * 5.0) as f32
-                        && b[1] > (margins.top * 5.0) as f32
-                        && b[2] < ((420.0 - margins.right) * 5.0) as f32
-                        && b[3] < ((297.0 - margins.bottom) * 5.0) as f32,
-                    "{standard}: the viewport must clear the border: {b:?}"
+                    b[0] >= area[0] && b[1] >= area[1] && b[2] <= area[2] && b[3] <= area[3],
+                    "{standard}: the viewport must stay in the drawing area: {b:?}"
                 );
-                assert!(apart(b, title), "{standard}: the viewport must clear the title block: {b:?}");
             }
         }
     }
@@ -222,6 +220,7 @@ mod tests {
     /// A3 sheet; `none` for a sheet with no title block.
     fn with_title_block(title_block: serde_json::Value) -> Session {
         let mut s = project("A3");
+        // The standard's paper for none.
         let name = title_block["name"].as_str().unwrap_or("none").to_string();
         if name != "none" {
             let mut family = json!({"name": name, "category": "title_block", "types": {"A3": {}},
@@ -272,6 +271,7 @@ mod tests {
         let at = place_on(&mut s, "A102", "Plan", 50.0)["at"].clone();
         // ISO A3's border runs from 10 to 287 mm up: the first view goes in its middle, not above a title box.
         assert_eq!(at[1], json!((10.0 + 287.0) / 2.0), "{at}");
+        assert_eq!(s.model.sheet_paper(s.model.sheet_numbered("A102").unwrap()), Some(bimcraft_core::geom::P2(420.0, 297.0)));
     }
 
     #[test]

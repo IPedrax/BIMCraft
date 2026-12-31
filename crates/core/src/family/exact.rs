@@ -4,12 +4,14 @@
 //! profile, and any other cut as a boolean difference.
 //!
 //! The triangles are built exactly as [`super::MeshKernel`] builds them, bit for bit; the exact solid goes alongside. A form
-//! that isn't one of those two (a Blend, a Sweep, a Swept Blend, Model by Code, a mesh), or a cut by one, has none, and is
-//! written as its triangles, as before.
+//! that isn't one of those two (a Blend, a Sweep, a Swept Blend, Model by Code, a mesh) or is cut by one has none, nor has
+//! an array's item, nor any form of a family its nested families cut: they are written as their triangles, as before.
 
-use super::kernel::{FormKernel, Mesh, MeshKernel};
+use super::groups::Item;
+use super::kernel::{FormKernel, MeshCutter, MeshKernel};
+use super::nested::within_built;
 use super::sketch::chorded;
-use super::{Expr, Family, Form, Node, Piece, Val, forms::FormKind, number};
+use super::{Expr, Family, Form, Node, Piece, Val, drill, forms::FormKind, number};
 use crate::csg;
 use crate::geom::{self, P2, Region};
 use crate::model::TOL;
@@ -94,6 +96,12 @@ pub(super) struct Built {
     exact: Option<Vec<Exact>>,
 }
 
+impl AsRef<Piece> for Built {
+    fn as_ref(&self) -> &Piece {
+        &self.piece
+    }
+}
+
 impl From<Built> for Piece {
     fn from(b: Built) -> Piece {
         b.piece
@@ -105,7 +113,7 @@ pub(super) struct ExactKernel;
 
 impl FormKernel for ExactKernel {
     type Solid = Built;
-    type Cutter = (Mesh, Option<Vec<Swept>>);
+    type Cutter = (MeshCutter, Option<Vec<Swept>>);
 
     fn form<'a>(
         &self,
@@ -115,18 +123,33 @@ impl FormKernel for ExactKernel {
         read: &mut HashMap<&'a str, Result<Node, String>>,
     ) -> Result<Vec<Built>, String> {
         let pieces = MeshKernel.form(family, form, values, read)?;
-        // A form of one piece only: a form's code making several solids has no exact one.
-        let exact = match pieces.as_slice() {
-            [_] => swept(family, form, values, read),
-            _ => None,
+        // An extrusion makes a solid of each outline of its profile, in their order; what makes one of them all has them all.
+        // A form's code has none.
+        let bodies = swept(family, form, values, read);
+        let exact: Vec<Option<Vec<Exact>>> = match bodies {
+            Some(bodies) if pieces.len() == 1 => vec![Some(bodies.into_iter().map(Exact::whole).collect())],
+            Some(bodies) if pieces.len() == bodies.len() => bodies.into_iter().map(|b| Some(vec![Exact::whole(b)])).collect(),
+            _ => vec![None; pieces.len()],
         };
-        Ok(pieces
-            .into_iter()
-            .map(|piece| Built {
-                piece,
-                exact: exact.as_ref().map(|s| s.iter().map(|b| Exact { body: b.clone(), minus: Vec::new() }).collect()),
-            })
-            .collect())
+        Ok(pieces.into_iter().zip(exact).map(|(piece, exact)| Built { piece, exact }).collect())
+    }
+
+    /// An array's items are written as triangles.
+    fn copies(&self, solids: Vec<Built>, items: &[Item]) -> Result<Vec<Built>, String> {
+        let pieces = MeshKernel.copies(solids.into_iter().map(Piece::from).collect(), items)?;
+        Ok(pieces.into_iter().map(|piece| Built { piece, exact: None }).collect())
+    }
+
+    fn moved_cutters(&self, cutters: &[Self::Cutter], items: &[Item]) -> Result<Vec<Self::Cutter>, String> {
+        let mut moved = Vec::new();
+        within_built(cutters.iter().map(|(c, _)| c.tris.len()).sum(), items.len())?;
+        for item in items {
+            for (cutter, _) in cutters {
+                let at = MeshKernel.moved_cutters(std::slice::from_ref(cutter), std::slice::from_ref(item))?;
+                moved.extend(at.into_iter().map(|c| (c, None)));
+            }
+        }
+        Ok(moved)
     }
 
     fn cutter(&self, form: &Form, solid: Built) -> Self::Cutter {
@@ -138,26 +161,64 @@ impl FormKernel for ExactKernel {
         (MeshKernel.solid_cutter(form, &solid.piece), solid.exact.as_ref().and_then(|e| bodies(e)))
     }
 
+    fn drill<'c>(
+        &self,
+        solid: &mut Built,
+        form: (usize, usize),
+        cutters: impl Iterator<Item = (usize, &'c Self::Cutter)>,
+        profiles: &mut drill::Profiles<'_, '_>,
+    ) -> bool
+    where
+        Self::Cutter: 'c,
+    {
+        let cutters: Vec<_> = cutters.collect();
+        let bounds = csg::bounds(&solid.piece.tris);
+        if !MeshKernel.drill(&mut solid.piece, form, cutters.iter().map(|(i, (mesh, _))| (*i, mesh)), profiles) {
+            return false;
+        }
+        for (_, (mesh, tools)) in &cutters {
+            if !csg::bounds_miss(bounds, mesh.bounds) {
+                solid.less(tools.as_deref());
+            }
+        }
+        true
+    }
+
+    fn cut_mesh(&self, solid: &mut Built, cutter: &MeshCutter, budget: &mut csg::Meter) -> Result<(), String> {
+        solid.cut(cutter, None, budget)
+    }
+
     fn cut(&self, solid: &mut Built, (mesh, tools): &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String> {
+        solid.cut(mesh, tools.as_deref(), budget)
+    }
+}
+
+impl Built {
+    /// Its triangles less `mesh`'s, and its exact solids less `tools`, the same cutter's (none: it has none).
+    fn cut(&mut self, mesh: &MeshCutter, tools: Option<&[Swept]>, budget: &mut csg::Meter) -> Result<(), String> {
         // With no exact solid left to follow the cut, it is the mesh kernel's alone.
-        if solid.exact.is_none() {
-            return MeshKernel.cut(&mut solid.piece, mesh, budget);
+        if self.exact.is_none() {
+            return MeshKernel.cut(&mut self.piece, mesh, budget);
         }
-        let before = solid.piece.tris.clone();
-        MeshKernel.cut(&mut solid.piece, mesh, budget)?;
+        let before = self.piece.tris.clone();
+        MeshKernel.cut(&mut self.piece, mesh, budget)?;
         // A cut that takes nothing away leaves the exact solid as it is, as it leaves the triangles.
-        if solid.piece.tris == before {
-            return Ok(());
+        if self.piece.tris != before {
+            self.less(tools);
         }
-        match (&mut solid.exact, tools) {
+        Ok(())
+    }
+
+    /// Its exact solids less `tools`: none left where the cutter has none.
+    fn less(&mut self, tools: Option<&[Swept]>) {
+        match (&mut self.exact, tools) {
             (Some(exact), Some(tools)) => {
                 for e in exact.iter_mut() {
                     e.minus.extend(tools.iter().filter(|t| !misses(&e.body, t)).cloned());
                 }
             }
-            _ => solid.exact = None,
+            _ => self.exact = None,
         }
-        Ok(())
     }
 }
 
@@ -175,7 +236,12 @@ impl Family {
         placement: Option<&crate::adaptive::Placement>,
     ) -> Result<Vec<Solid>, String> {
         let flexed = self.flexed(values).map_err(|e| e.to_string())?;
-        let built = flexed.build_solids(&ExactKernel, values, &mut HashMap::new(), &mut csg::Meter::default())?;
+        // What its nested families cut is written as triangles.
+        if flexed.has_nested_cutters() {
+            return Ok(self.pieces_at(values, placement)?.into_iter().map(|p| (p, None)).collect());
+        }
+        let (repeats, cuts) = (flexed.repeats(values)?, &mut csg::Meter::default());
+        let built = flexed.build_solids(&ExactKernel, values, &mut HashMap::new(), cuts, &repeats, &[])?;
         let mut out: Vec<Solid> = built
             .into_iter()
             .filter_map(|(i, b)| {
@@ -474,6 +540,11 @@ fn misses(body: &Swept, tool: &Swept) -> bool {
 }
 
 impl Exact {
+    /// `body`, with nothing cut from it.
+    fn whole(body: Swept) -> Exact {
+        Exact { body, minus: Vec::new() }
+    }
+
     /// Its volume, where it has no cut to make: none where it has.
     #[cfg(test)]
     pub fn volume(&self) -> Option<f64> {
@@ -493,7 +564,7 @@ impl Exact {
         self
     }
 
-    /// Whether `tool` went into its profile as a hole, within `checks`.
+    /// Whether `tool` is dealt with, within `checks`: a hole of its profile now, or clear of it.
     fn drill(&mut self, tool: &Swept, checks: &mut usize) -> bool {
         let (Motion::Extrude { along, depth }, Motion::Extrude { along: by, depth: deep }) = (self.body.motion, tool.motion) else {
             return false;
@@ -535,10 +606,14 @@ impl Exact {
         }
         *checks -= work;
         let Some(&at) = ring.first() else { return false };
-        if !geom::contains(&outer, at) || rings_meet(&outer, &ring) {
+        if rings_meet(&outer, &ring) {
             return false;
         }
         let inside = |a: &[P2], b: &[P2]| b.first().is_some_and(|p| geom::contains(a, *p));
+        if !geom::contains(&outer, at) {
+            // Beside it, it takes nothing away: another outline's hole. Round it, it takes all of it, which stays a cut.
+            return !inside(&ring, &outer);
+        }
         if holes.iter().any(|h| geom::contains(h, at) || inside(&ring, h) || rings_meet(h, &ring)) {
             return false;
         }

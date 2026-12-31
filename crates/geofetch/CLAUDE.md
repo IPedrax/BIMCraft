@@ -1,6 +1,6 @@
 # bimcraft-geofetch
 
-Fetches OpenStreetMap buildings (Overpass), the map tiles of the area picker and, when the user ticks Show a picture in the
+Fetches OpenStreetMap buildings (Overpass), the map tiles of the area picker, the ground's heights (Terrain Tiles on AWS) and, when the user ticks Show a picture in the
 Plant Database, a plant's picture (Wikipedia, then DuckDuckGo) for the desktop app, behind the core's `GeoSource`
 hook (`bimcraft_core::geo`). The root rule lists what may reach the network: of this crate, the desktop's `main` attaches it, and the
 core, the CLI and the MCP server do not depend on it (a test in `lib.rs` reads their manifests). A command a plugin or a Co-Work
@@ -23,6 +23,6 @@ decoded under limits after its header is checked, and what is kept on disk is ch
 
 ## Modules
 
-`net.rs` HTTPS to named hosts, `cache.rs`, `overpass.rs`, `tiles.rs` (the picker's map), `pictures.rs` (a plant's picture by its
+`net.rs` HTTPS to named hosts, `cache.rs`, `overpass.rs`, `tiles.rs` (the picker's map), `heights.rs` (the ground's heights, Terrarium PNGs), `pictures.rs` (a plant's picture by its
 botanical name: Wikipedia's page summary, else DuckDuckGo's Instant Answer; a JPEG or PNG read under caps, brought down to 512 px,
 kept a month, never put in a project), `testing.rs` (a fake network).

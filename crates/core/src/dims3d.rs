@@ -215,7 +215,7 @@ pub fn marks_of(m: &Model, owner: Id, d: &Dimension3D, cam: &Camera, mm: f64) ->
         }
     }
     // Its number, along the line, on the side of it away from what it measures, reading from the left.
-    let text = t.length(m.units, m.decimals, dist(p, q));
+    let text = m.dimension_length(&t, dist(p, q));
     let h = t.text_size * mm;
     let read = if along.0 < -1e-9 || (along.0.abs() <= 1e-9 && along.1 > 0.0) { (-along.0, -along.1) } else { along };
     let up = (read.1, -read.0);
@@ -355,6 +355,17 @@ mod tests {
             assert!(s.execute("dimension_3d", &p).is_err(), "{p}");
         }
         assert_eq!(s.model.elements.len(), before);
+        // By its id, it takes two other references and keeps its line, its type and its view; pinned, it takes none.
+        let was = the(&s, id).clone();
+        let to = json!([{"at": [-100, -100, 3000]}, {"at": [4000, -100, 3000]}]);
+        let d = run(&mut s, "dimension_3d", json!({"id": id, "refs": to}));
+        assert_eq!((d["id"].as_u64(), d["length"].as_f64()), (Some(id), Some(4100.0)));
+        assert_eq!((the(&s, id).at, the(&s, id).view), (was.at, was.view));
+        assert!(s.execute("dimension_3d", &json!({"id": id, "refs": to, "at": [0, 0, 0]})).is_err());
+        assert!(s.execute("dimension_3d", &json!({"id": id, "refs": [to[0], to[0]]})).is_err(), "nothing between them");
+        run(&mut s, "pin", json!({"ids": [id]}));
+        assert!(s.execute("dimension_3d", &json!({"id": id, "refs": was.refs})).is_err());
+        run(&mut s, "unpin", json!({"ids": [id]}));
         // A move takes it along; its view deleted takes it too.
         run(&mut s, "move", json!({"ids": [id], "by": [0, 1000]}));
         assert_eq!(the(&s, id).refs[0].at, [-100.0, 900.0, 3000.0]);
@@ -403,7 +414,7 @@ mod tests {
         let id = across_the_south_wall(&mut s);
         let view = s.model.default_3d().unwrap();
         run(&mut s, "place", json!({"sheet": sheet, "view": view}));
-        let paper = s.model.sheet(sheet).unwrap().paper().unwrap();
+        let paper = s.model.sheet_paper(sheet).unwrap();
         // The sheet's lines, and the strokes of its PDF page.
         let strokes = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();

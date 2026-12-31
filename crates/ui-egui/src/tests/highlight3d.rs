@@ -1,6 +1,8 @@
 //! P1 and T11 in 3D: the project's work plane drawn into the 3D view's picture, hidden by what stands in front of it and seen
 //! on a face it lies on; and in a family's {3D}, what is selected and what is under the pointer drawn in the project's
 //! selection and hover colours.
+mod clipped;
+
 use super::family_views::{editor, view};
 use super::preview_visibility::Pictures;
 use super::*;
@@ -42,7 +44,11 @@ fn nest_box(h: &mut Harness<BimApp>, dir: &std::path::Path) {
 
 /// [`nest_box`] in a window that draws.
 fn cabinet(dir: &std::path::Path) -> Harness<'static, BimApp> {
-    let mut h = app(CABINET);
+    cabinet_in_profile(dir, crate::style::Profile::Rev)
+}
+
+pub(super) fn cabinet_in_profile(dir: &std::path::Path, profile: crate::style::Profile) -> Harness<'static, BimApp> {
+    let mut h = harness(CABINET, 0.25, profile);
     h.set_size(vec2(1600., 1000.));
     h.state_mut().edit_family("Cabinet");
     h.run();
@@ -82,7 +88,7 @@ fn blue(c: Color32) -> i32 {
 }
 
 /// The top's front, the plinth's and the nested box's.
-const TOP: [f64; 3] = [0.0, -200.0, 750.0];
+pub(super) const TOP: [f64; 3] = [0.0, -200.0, 750.0];
 const PLINTH: [f64; 3] = [0.0, -200.0, 150.0];
 const NESTED: [f64; 3] = [0.0, -100.0, 500.0];
 
@@ -135,6 +141,101 @@ fn the_pointer_over_a_form_or_a_nested_instance_lights_it_and_a_click_selects_it
     let f = ed.draft_family().unwrap();
     let (x, y, _) = cam.project(NESTED);
     assert_eq!(bimcraft_core::family::views::part_at_3d(&f, &ed.values(), &cam, (x, y)), Some(Part::Nested(0)));
+}
+
+#[test]
+fn tab_in_family_3d_highlights_then_selects_the_box_behind_the_top() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, pictures) = cabinet_kept(dir.path());
+    let save = |h: &Harness<BimApp>, name: &str| {
+        if let Some(folder) = std::env::var_os("BIMCRAFT_S2_DUMP") {
+            let folder = std::path::Path::new(&folder);
+            std::fs::create_dir_all(folder).unwrap();
+            let frame = kept(h, &pictures, "family-preview");
+            let image = image::RgbaImage::from_fn(frame.width() as u32, frame.height() as u32, |x, y| {
+                image::Rgba(frame[(x as usize, y as usize)].to_array())
+            });
+            image.save(folder.join(format!("s2-3d-{name}.png"))).unwrap();
+        }
+    };
+    let (top, at) = in_3d(&h, &pictures, TOP);
+    let box_colour = in_3d(&h, &pictures, NESTED).0;
+    h.hover_at(at);
+    h.run();
+    assert_eq!(editor(&h).views.stack, [Picked::Form(1), Picked::Nested(0)]);
+    assert!(blue(in_3d(&h, &pictures, TOP).0) > blue(top) + 20, "the pointer first lights the cabinet top");
+    save(&h, "top");
+    key(&mut h, Key::Tab);
+    assert_eq!(editor(&h).views.stack_at, 1);
+    assert!(blue(in_3d(&h, &pictures, NESTED).0) > blue(box_colour) + 20, "Tab lights the box behind the top");
+    assert_eq!(in_3d(&h, &pictures, TOP).0, top, "the top returns to its ordinary colour");
+    save(&h, "nested");
+    click_at(&mut h, at);
+    assert_eq!(editor(&h).selected_nested(), Some(0), "the click takes the highlighted box");
+}
+
+#[test]
+fn select_pinned_off_leaves_a_pinned_form_out_of_the_3d_stack() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, pictures) = cabinet_kept(dir.path());
+    let (_, at) = in_3d(&h, &pictures, TOP);
+    click_at(&mut h, at);
+    assert_eq!(editor(&h).selection.items(), [Picked::Form(1)]);
+    ed_mut(&mut h).pin_selected(true);
+    // A handle of what is selected takes a click on it: nothing selected, the top has none.
+    ed_mut(&mut h).selection.apply(&[], crate::editor::select_box::How::Replace);
+    h.state_mut().select_pinned = false;
+    h.run();
+    click_at(&mut h, at);
+    assert_eq!(editor(&h).selected_nested(), Some(0), "the click passes over the pinned top to the box behind it");
+}
+
+#[test]
+fn a_double_click_on_the_tab_highlighted_nested_instance_leaves_the_cabinet_sketch_closed() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app_at(CABINET, 0.05);
+    h.set_size(vec2(1600.0, 1000.0));
+    h.state_mut().edit_family("Cabinet");
+    h.run();
+    nest_box(&mut h, dir.path());
+    let at = editor(&h).drawn_3d().unwrap().screen(h.state().view_rect, TOP);
+    h.hover_at(at);
+    h.run();
+    assert_eq!(editor(&h).views.stack, [Picked::Form(1), Picked::Nested(0)]);
+    key(&mut h, Key::Tab);
+    assert_eq!(editor(&h).lit(), Some(Picked::Nested(0)));
+    super::double_click_at(&mut h, at);
+    assert!(editor(&h).sketch.is_none(), "double-clicking the highlighted box opened the cabinet top sketch");
+    assert_eq!(editor(&h).selected_nested(), Some(0));
+}
+
+#[test]
+fn family_3d_skips_a_nested_part_hidden_by_the_view_category() {
+    use crate::editor::select_box::Picked;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, pictures) = cabinet_kept(dir.path());
+    let (_, at) = in_3d(&h, &pictures, NESTED);
+    h.hover_at(at);
+    h.run();
+    assert_eq!(editor(&h).lit(), Some(Picked::Nested(0)), "the box is under the pointer before hiding furniture");
+
+    let ed = ed_mut(&mut h);
+    ed.views.kept.hide_category(None, "furniture", true);
+    h.run();
+    let ed = editor(&h);
+    let scene = ed.scene3d.as_ref().unwrap();
+    let nested = scene.part.iter().find(|(_, p)| **p == Part::Nested(0)).unwrap().0;
+    assert!(!bimcraft_core::graphics::Look::of_3d(&scene.model).shows(*nested), "the scratch view hides this component");
+    let drawn = ed.drawn_3d().unwrap();
+    let at = drawn.screen(h.state().view_rect, NESTED);
+    h.hover_at(at);
+    h.run();
+    assert!(editor(&h).views.stack.is_empty(), "hidden components cannot be hovered or reached with Tab");
+    click_at(&mut h, at);
+    assert_eq!(editor(&h).selected_nested(), None);
 }
 
 #[test]
@@ -327,4 +428,83 @@ fn a_door_s_form_selected_in_3d_is_tinted_where_it_stands_in_the_wall_and_nothin
     assert!(changed.len() > 200, "the form tinted: {} pixels", changed.len());
     let bluer = changed.iter().filter(|&&i| blue(after.pixels()[i]) > blue(before.pixels()[i])).count();
     assert!(bluer * 100 >= changed.len() * 98, "all of it toward the selection's colour: {bluer} of {}", changed.len());
+}
+
+/// Both off-face jamb linings must arrive in the editor scene at their flexed positions when each is placed as a Generic part.
+#[test]
+fn both_face_locked_door_linings_in_the_3d_scene_match_the_solved_door() {
+    use super::family_views::{editor, open};
+    use bimcraft_core::family::{CENTER_FRONT_BACK, HOST_EXTERIOR, HOST_INTERIOR};
+
+    let outer = "22222222-2222-4222-8222-000000000001";
+    let inner = "22222222-2222-4222-8222-000000000002";
+    let lining = |guid, start, end| {
+        json!({"guid":guid,"host":{"plane":CENTER_FRONT_BACK},"from":start,"to":end,
+        "profile":[[-450,0],[-400,0],[-400,"Span * 10 + 100"],[-450,"Span * 10 + 100"]]})
+    };
+    let mut dims = Vec::new();
+    for (face, form, end) in [(HOST_EXTERIOR, outer, "start"), (HOST_INTERIOR, inner, "end")] {
+        dims.push(json!({"view":"plan","refs":[{"plane":face},{"form":form,"end":end}],"at":[0,0,0],
+            "alignment":true,"locked":[{"segment":0,"length":0}]}));
+        dims.push(json!({"view":"plan","refs":[{"form":form,"end":"start"},{"form":form,"end":"end"}],"at":[0,0,0],
+            "locked":[{"segment":0,"length":40}]}));
+    }
+    dims.push(json!({"view":"plan","refs":[{"plane":HOST_EXTERIOR},{"plane":HOST_INTERIOR}],"at":[0,0,0],"label":"Span"}));
+    let definition = json!({"name":"Lined Door","category":"door","types":{"A":{}},
+        "parameters":[{"name":"Width","value":900},{"name":"Height","value":2100},{"name":"Span","value":75,"reporting":true}],
+        "forms":[lining(outer,-70,-30),lining(inner,40,80)],"dimensions":dims});
+    let (h, _) = open(&format!("family {definition}"), "Lined Door");
+    let ed = editor(&h);
+    let f = ed.draft_family().unwrap();
+    let values = f.values_in("A", &Default::default(), 200.0).unwrap();
+    let reference = f.pieces(&values).unwrap();
+    assert_eq!(reference.len(), 2);
+    let scene = ed.scene3d.as_ref().unwrap_or_else(|| panic!("the hosted solids are staged separately: {:?}", ed.problem));
+    // Compare the meshes after each component's placement in the actual 3D scene, including every off-axis vertex.
+    for (index, side, y_span) in [(0, "Exterior", [60.0, 100.0]), (1, "Interior", [-100.0, -60.0])] {
+        let part = bimcraft_core::family::views::Part::Form(index);
+        let (id, _) = scene.part.iter().find(|(_, shown)| **shown == part).expect("the lining belongs to the family scene");
+        let Some(bimcraft_core::model::Element::Component(instance)) = scene.model.elements.get(*id) else {
+            panic!("staged lining component")
+        };
+        let actual = scene.model.component_pieces(instance);
+        assert_eq!(actual.len(), 1);
+        let expected = reference.iter().find(|p| p.form == f.forms[index].guid).unwrap();
+        let faces = |piece: &bimcraft_core::family::Piece| {
+            let mut tris: Vec<_> = piece
+                .tris
+                .iter()
+                .map(|tri| {
+                    let mut points = tri.map(|p| p.map(|v| (v * 1e6).round() as i64));
+                    points.sort_unstable();
+                    points
+                })
+                .collect();
+            tris.sort_unstable();
+            tris
+        };
+        let placed = &actual[0];
+        let ys = placed.tris.iter().flatten().map(|p| p[1]);
+        let limits = [ys.clone().fold(f64::INFINITY, f64::min), ys.fold(f64::NEG_INFINITY, f64::max)];
+        let volume = |piece: &bimcraft_core::family::Piece| {
+            piece
+                .tris
+                .iter()
+                .map(|[a, b, c]| {
+                    (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+                })
+                .sum::<f64>()
+                .abs()
+        };
+        let (placed_volume, solved_volume) = (volume(placed), volume(expected));
+        println!(
+            "{side} lining: staged {} triangles, {placed_volume:.6} mm³, Y {limits:?} mm; solved {} triangles, {solved_volume:.6} mm³",
+            placed.tris.len(),
+            expected.tris.len()
+        );
+        assert_eq!(limits, y_span, "the staged lining reaches its face and retains its 40 mm thickness");
+        assert_eq!(faces(placed), faces(expected), "{side} lining in the 3D scene matches the solved door");
+        assert!((solved_volume - 4_200_000.0).abs() < 1e-6, "50 × 40 × 2100 mm lining: {solved_volume} mm³");
+        assert!((placed_volume - solved_volume).abs() < 1e-6, "staged {placed_volume} mm³, solved {solved_volume} mm³");
+    }
 }

@@ -1,14 +1,14 @@
 //! Schedules' tables: CSV (`schedule::to_csv`), and a spreadsheet of one sheet as Excel's (`schedule::to_xlsx`) or
 //! OpenDocument's (`schedule::to_ods`).
 
-use super::super::{Content, Ctx, Family, Format, Options, Out, Prepared, Takes};
-use crate::schedule::Table;
+use super::super::{Content, Ctx, Family, Format, InTable, Options, Out, Prepared, Takes};
+use crate::schedule::{FileUnits, Table};
 
-/// The one table a table format writes, and its name.
-fn table(items: &[Prepared]) -> Result<(&Table, &str), String> {
+/// The one table a table format writes, the units it is written in, and its name.
+fn table(items: &[Prepared]) -> Result<(&Table, &FileUnits, &InTable, &str), String> {
     match items {
         [item] => match &item.content {
-            Content::Table(t) => Ok((t, item.title.as_str())),
+            Content::Table(t, units, photos) => Ok((t, units, photos, item.title.as_str())),
             _ => Err(format!("{} has no table to write", item.title)),
         },
         _ => Err("a table file holds one schedule".to_string()),
@@ -34,8 +34,8 @@ impl Format for Csv {
         &[Takes::Table]
     }
     fn write(&self, items: &[Prepared], _: &Options, _: &Ctx) -> Result<Vec<Out>, String> {
-        let (t, _) = table(items)?;
-        Ok(vec![Out { suffix: None, bytes: crate::schedule::to_csv(t).into_bytes() }])
+        let (t, units, ..) = table(items)?;
+        Ok(vec![Out { suffix: None, bytes: crate::schedule::to_csv(t, units).into_bytes() }])
     }
 }
 
@@ -58,8 +58,8 @@ impl Format for Xlsx {
         &[Takes::Table]
     }
     fn write(&self, items: &[Prepared], _: &Options, _: &Ctx) -> Result<Vec<Out>, String> {
-        let (t, name) = table(items)?;
-        Ok(vec![Out { suffix: None, bytes: crate::schedule::to_xlsx(t, name) }])
+        let (t, units, photos, name) = table(items)?;
+        Ok(vec![Out { suffix: None, bytes: crate::schedule::to_xlsx(t, name, units, photos) }])
     }
 }
 
@@ -82,7 +82,7 @@ impl Format for Ods {
         &[Takes::Table]
     }
     fn write(&self, items: &[Prepared], _: &Options, _: &Ctx) -> Result<Vec<Out>, String> {
-        let (t, name) = table(items)?;
-        Ok(vec![Out { suffix: None, bytes: crate::schedule::to_ods(t, name) }])
+        let (t, units, _, name) = table(items)?;
+        Ok(vec![Out { suffix: None, bytes: crate::schedule::to_ods(t, name, units) }])
     }
 }

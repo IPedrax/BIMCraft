@@ -227,7 +227,12 @@ fn main() -> ExitCode {
         app.open_later(file);
     }
     if let Some(path) = settings {
+        // The first time, a newcomer picks the window's layout, colours and keys; a benchmark's window is nobody's.
+        let newcomer = !benching && bimcraft_ui_egui::settings::first_run(&path);
         app.use_settings(path);
+        if newcomer {
+            app.show_welcome();
+        }
     }
     // The recent files sit beside the favorites too; the files the arguments opened are the newest.
     if let Some(path) = &favorites {
@@ -335,6 +340,16 @@ fn main() -> ExitCode {
                 choice.why
             ),
         );
+    }
+    // Where the desktop blends a window with what is behind it (macOS, Wayland) and a graphics card draws, a dialog's window is
+    // see-through and painted round. eframe gives every window's surface the main window's choice, so the main window asks
+    // for see-through pixels too, and is told to be opaque again on its first frame (`BimApp::round_windows`).
+    app.round_windows = bimcraft_ui_egui::own_window::paints_round(
+        bimcraft_ui_egui::own_window::Desktop::here(),
+        choice.renderer == software::Renderer::Processor,
+    );
+    if app.round_windows {
+        options.viewport = options.viewport.with_transparent(true);
     }
     options.wgpu_options.wgpu_setup = eframe::egui_wgpu::WgpuSetup::CreateNew(setup);
     // Registered before the window opens, to catch the event that launched the app from Finder, and

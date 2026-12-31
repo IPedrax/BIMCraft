@@ -32,9 +32,9 @@ const LOCK_W: f32 = 40.0;
 /// The search box, then the boxes Parameter Properties shares (`param`), then a value and a formula for each parameter.
 const SEARCH: usize = 0;
 const ROWS: usize = 4;
-/// The lists' places: the type, then Parameter Properties' own (`param`), then a material list for each parameter.
+/// The lists' places: the type, then Parameter Properties' own (`param`), then a material or picture list for each parameter.
 const TYPE_PICK: usize = 0;
-const MATERIAL_PICK: usize = 5;
+const VALUE_PICK: usize = 5;
 
 fn value_at(k: usize) -> usize {
     ROWS + 2 * k
@@ -60,6 +60,7 @@ pub struct Types {
     /// The draft's family as it was when the dialog last read it.
     family: Family,
     materials: Vec<String>,
+    pictures: Vec<(String, String)>,
     /// The types' names, and the one shown (the one the family's views preview).
     type_names: Vec<String>,
     ty: usize,
@@ -119,10 +120,12 @@ impl Types {
     pub fn open(doc: &FamilyDoc) -> Result<Types, String> {
         let family = doc.family().cloned().ok_or_else(|| t("The document has no family.").to_string())?;
         let materials = doc.model().materials.keys().cloned().collect();
+        let pictures = doc.model().images.iter().map(|(key, p)| (key.clone(), p.name().to_string())).collect();
         let ty = family.types.keys().position(|n| *n == doc.preview_type()).unwrap_or(0);
         let mut s = Types {
             family,
             materials,
+            pictures,
             type_names: Vec::new(),
             ty,
             values: BTreeMap::new(),
@@ -165,6 +168,15 @@ impl Types {
         self.edits.get(i).map_or("", |e| e.text.as_str())
     }
 
+    /// What a value picker stores and what it displays.
+    fn value_choices(&self, kind: Kind) -> Option<Vec<(&str, &str)>> {
+        match kind {
+            Kind::Material => Some(self.materials.iter().map(|name| (name.as_str(), name.as_str())).collect()),
+            Kind::Image => Some(self.pictures.iter().map(|(key, name)| (key.as_str(), name.as_str())).collect()),
+            _ => None,
+        }
+    }
+
     /// The headings the parameters are listed under, as the palette lists them: Revit's groups, then the family's own.
     fn headings(&self) -> Vec<Under> {
         let mut all = Under::listed(self.family.parameters.iter().map(Parameter::group));
@@ -183,8 +195,9 @@ impl Types {
         match self.values.get(name) {
             Some(Val::Number(x)) => format!("{x}"),
             Some(Val::Text(s)) => s.clone(),
+            Some(Val::Currency(amount)) => amount.to_string(),
             Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
-            None => String::new(),
+            Some(Val::Empty) | None => String::new(),
         }
     }
 
@@ -215,7 +228,14 @@ impl Types {
                 Kind::YesNo => {
                     Cell::Check { action: "yesno", arg: k, label: String::new(), on: self.text(value_at(k)) == "1", enabled: true }
                 }
-                Kind::Material => Cell::Pick { pick: MATERIAL_PICK + k, width: VALUE_W },
+                Kind::Material | Kind::Image => Cell::Pick { pick: VALUE_PICK + k, width: VALUE_W },
+                Kind::MultilineText => Cell::Area {
+                    edit: value_at(k),
+                    name: format!("{} {name}", t("Parameter Value")),
+                    hint: String::new(),
+                    width: VALUE_W,
+                    rows: 3,
+                },
                 _ => Cell::field(value_at(k), format!("{} {name}", t("Parameter Value")), "", VALUE_W),
             }
         };
@@ -330,15 +350,18 @@ impl Types {
         let mut own = Map::new();
         for (k, p) in parameters.iter_mut().enumerate() {
             let Some(was) = self.typed.get(k) else { continue };
-            let (value, formula) = (self.text(value_at(k)).trim(), self.text(formula_at(k)).trim());
+            let (value, formula) = (self.text(value_at(k)), self.text(formula_at(k)).trim());
             if formula != was.formula.trim() && !(p.kind.text() || p.reporting) {
                 p.formula = Some(formula.to_string()).filter(|f| !f.is_empty());
                 changed = true;
             }
             // A value a formula works out is not typed.
-            if value != was.value.trim() && p.formula.is_none() && p.kind != Kind::FamilyType {
+            let value_changed = if p.kind == Kind::MultilineText { value != was.value } else { value.trim() != was.value.trim() };
+            if value_changed && p.formula.is_none() && p.kind != Kind::FamilyType {
                 let read = text_value(p.kind, value, &p.name)?;
                 if !p.instance && !p.reporting && ty.is_some() {
+                    // A type's note cleared goes back to the family's, as any other blank value does.
+                    let read = read.filter(|_| !(p.kind == Kind::MultilineText && value.is_empty()));
                     own.insert(p.name.clone(), read.unwrap_or(Value::Null));
                 } else {
                     p.value = read.unwrap_or_else(|| default_value(p.kind));
@@ -609,12 +632,13 @@ impl Discipline for Types {
                 current: Some(self.ty).filter(|i| *i < self.type_names.len()),
             });
         }
-        let k = pick.checked_sub(MATERIAL_PICK)?;
+        let k = pick.checked_sub(VALUE_PICK)?;
         let p = self.family.parameters.get(k)?;
         let mut options = vec![t("(none)").to_string()];
-        options.extend(self.materials.iter().cloned());
+        let entries = self.value_choices(p.kind)?;
+        options.extend(entries.iter().map(|(_, label)| (*label).to_string()));
         let now = self.text(value_at(k)).trim();
-        let current = if now.is_empty() { Some(0) } else { self.materials.iter().position(|m| m == now).map(|i| i + 1) };
+        let current = if now.is_empty() { Some(0) } else { entries.iter().position(|(key, _)| *key == now).map(|i| i + 1) };
         Some(Choice { name: format!("{} {}", t("Parameter Value"), p.name.trim()), options, current })
     }
 
@@ -635,8 +659,14 @@ impl Discipline for Types {
             }
             return;
         }
-        let Some(k) = pick.checked_sub(MATERIAL_PICK) else { return };
-        let name = if option == 0 { String::new() } else { self.materials.get(option - 1).cloned().unwrap_or_default() };
+        let Some(k) = pick.checked_sub(VALUE_PICK) else { return };
+        let Some(entries) = self.family.parameters.get(k).and_then(|p| self.value_choices(p.kind)) else { return };
+        let name = if option == 0 {
+            String::new()
+        } else {
+            let Some((key, _)) = entries.get(option - 1) else { return };
+            (*key).to_string()
+        };
         if let Some(e) = self.edits.get_mut(value_at(k)) {
             e.replace_text(name);
         }

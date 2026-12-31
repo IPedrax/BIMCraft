@@ -1,5 +1,5 @@
-//! Scatter and Hedge: components placed over an area, at random or on a grid, or in rows along a line, each standing on
-//! the ground under it — a rockery, a car park's lamps, a road's trees ([the site](../../../../docs/areas/site.md#scatter)).
+//! Scatter: components placed over an area, at random or on a grid, or what is no plant in rows along a line (`hedge`; one
+//! of plants is an element, [`crate::site::hedge`]), each standing on the ground under it — a rockery, a car park's lamps ([the site](../../../../docs/areas/site.md#scatter)).
 //!
 //! The places are worked out first, then each is one `component` and the lot one model group, so a scatter is one Undo
 //! step and what it places are ordinary components. A seed makes the random ones the same each time: a script, a test and
@@ -244,6 +244,8 @@ struct Standing {
     lift: f64,
     ground: Option<Ground>,
     turn: Rotate,
+    /// A hedge's plants' `age` or `planted_height`, as `component` takes them.
+    sizes: Vec<(&'static str, f64)>,
 }
 
 fn standing(c: &str, m: &Model, p: &Value, along: bool) -> Result<Standing, String> {
@@ -257,7 +259,7 @@ fn standing(c: &str, m: &Model, p: &Value, along: bool) -> Result<Standing, Stri
         return Err(bad(c, "`offset` is mm over the ground"));
     }
     let ground = optional_flag(c, p, "ground")?.unwrap_or(true).then(|| Ground::of(m, host));
-    Ok(Standing { host, level, lift, ground, turn: rotate(c, p, along)? })
+    Ok(Standing { host, level, lift, ground, turn: rotate(c, p, along)?, sizes: Vec::new() })
 }
 
 /// The places made components, each of a kind picked by the weights, and the lot one model group named after `group`.
@@ -297,6 +299,9 @@ fn place(
         let mut one = json!({"family": kind.family, "at": q, "level": on.level, "angle": angle, "offset": hundredth(z + on.lift)});
         if let (Some(t), Some(o)) = (&kind.type_name, one.as_object_mut()) {
             o.insert("type".into(), json!(t));
+        }
+        for (key, v) in &on.sizes {
+            one[*key] = json!(v);
         }
         made.push(one);
     }
@@ -392,10 +397,29 @@ pub fn scatter(s: &mut Session, p: &Value) -> Result<Value, String> {
     place(s, c, &places, &kinds, &on, &mut rng, "Scatter")
 }
 
-/// The `hedge` command.
-pub fn hedge(s: &mut Session, p: &Value) -> Result<Value, String> {
+/// The `hedge` command for what is no plant (a road's lamps): single components in one group, rather than a hedge.
+pub fn row(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "hedge";
-    only(c, p, &["line", "plant", "spacing", "density", "rows", "stagger", "seed", "rotate", "host", "level", "offset", "ground"])?;
+    only(
+        c,
+        p,
+        &[
+            "line",
+            "plant",
+            "spacing",
+            "density",
+            "rows",
+            "stagger",
+            "seed",
+            "rotate",
+            "host",
+            "level",
+            "offset",
+            "ground",
+            "age",
+            "planted_height",
+        ],
+    )?;
     let m = &s.model;
     // The plant: a family by its name, or {family, type}.
     let plant = match p.get("plant") {
@@ -403,7 +427,20 @@ pub fn hedge(s: &mut Session, p: &Value) -> Result<Value, String> {
         Some(v @ Value::Object(o)) if !o.contains_key("weight") => kind(c, m, "plant", v)?,
         _ => return Err(bad(c, "give `plant`: a family's name, or {family, type}")),
     };
-    let on = standing(c, m, p, true)?;
+    // How old or how high each stands, as `component` takes them; one that isn't said, null or 0, is left out.
+    let mut sizes = Vec::new();
+    for key in ["age", "planted_height"] {
+        match p.get(key) {
+            v if absent(v) => {}
+            Some(v) => match v.as_f64().filter(|x| x.is_finite() && *x >= 0.0) {
+                Some(x) if x > 0.0 => sizes.push((key, x)),
+                Some(_) => {}
+                None => return Err(bad(c, format!("`{key}` is a number from 0, not {v}"))),
+            },
+            None => {}
+        }
+    }
+    let on = Standing { sizes, ..standing(c, m, p, true)? };
     let path = points(c, p, "line")?;
     // A plant every `spacing` mm, or `density` of them a metre.
     let step = match (num(c, p, "spacing")?, num(c, p, "density")?) {
@@ -420,19 +457,7 @@ pub fn hedge(s: &mut Session, p: &Value) -> Result<Value, String> {
     };
     let stagger = flag(c, p, "stagger")?;
     let mut rng = Rng::new(seed(c, p)?);
-    let mut places: Vec<(P2, f64)> = Vec::new();
-    for row in 0..rows {
-        // Rows a spacing apart, the middle of them on the line; every other one half a place on when staggered.
-        let aside = (row as f64 - (rows - 1) as f64 / 2.0) * step;
-        let start = if stagger && row % 2 == 1 { step / 2.0 } else { 0.0 };
-        for (q, way) in line(&path, step, start) {
-            let (sin, cos) = way.to_radians().sin_cos();
-            places.push((P2(q.0 - sin * aside, q.1 + cos * aside), way));
-            if places.len() > MAX_SCATTER {
-                break;
-            }
-        }
-    }
+    let places = crate::site::hedge::rows(&path, step, rows, stagger);
     let label = match &plant.type_name {
         Some(t) => format!("Hedge – {} {t}", plant.family),
         None => format!("Hedge – {}", plant.family),

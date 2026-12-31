@@ -30,6 +30,8 @@ pub(crate) struct OpenProject {
     /// When it was opened, in order with the families: which colour tint its tabs.
     pub(crate) seq: u64,
     pub(crate) session: Session,
+    /// The writer, pending edits and grants belong to this session even while its views are in the background.
+    pub(crate) central: Option<Box<central::Project>>,
     /// Its project views (never a family document's tabs, which the window keeps).
     pub(crate) views: Vec<Sheet>,
     pub(crate) front: Sheet,
@@ -67,7 +69,7 @@ impl BimApp {
     /// opened or started takes its place rather than leaving a second empty `Level 1` tab beside it. A blank project the
     /// user started (New, or a template) is theirs: it stays open like any other.
     pub(crate) fn active_gives_way(&self) -> bool {
-        self.own_blank && self.active_is_blank_project()
+        self.own_blank && self.central.is_none() && self.active_is_blank_project()
     }
 
     /// The open project whose file is `path`, if any: opening it again brings it forward rather than opening a second copy.
@@ -307,6 +309,12 @@ impl BimApp {
 
     /// A tab's shown name, read from its own project's model when its project isn't the active one.
     pub(crate) fn tab_caption(&self, tab: &OpenTab) -> String {
+        // A sheet's tab names the view edited on it.
+        if matches!(tab.owner, TabOwner::Project(id) if id == self.project_seq)
+            && let Some(name) = self.tab_name_through(tab.sheet)
+        {
+            return name;
+        }
         match tab.owner {
             TabOwner::Project(id) if id != self.project_seq => {
                 let Some(p) = self.projects.iter().find(|p| p.uid == id) else { return String::new() };
@@ -319,6 +327,7 @@ impl BimApp {
                     }
                     Sheet::View3D => p.active_3d.and_then(|id| m.view_name(id).map(String::from)).unwrap_or_else(|| "{3D}".into()),
                     Sheet::Section(id) => m.view_name(id).map_or_else(|| "Section".into(), String::from),
+                    Sheet::Drafting(id) => m.view_name(id).map_or_else(|| "Drafting View".into(), String::from),
                     Sheet::Paper(id) => m.sheet(id).map_or_else(|| "Sheet".into(), |s| format!("{} - {}", s.number, s.name)),
                     Sheet::Schedule(cat) => match schedule::standard(m, cat) {
                         (Some(_), sc) => sc.name,
@@ -328,6 +337,7 @@ impl BimApp {
                         Some(Element::Schedule(sc)) => sc.name.clone(),
                         Some(Element::PanelSchedule(ps)) => ps.name.clone(),
                         Some(Element::RebarDetail(rd)) => rd.name.clone(),
+                        Some(Element::ColumnSchedule(cs)) => cs.name.clone(),
                         _ => "Schedule".into(),
                     },
                     Sheet::Family(..) => String::new(),
@@ -349,6 +359,7 @@ impl BimApp {
 
     /// Takes the active project out of the window into an [`OpenProject`], leaving a valid empty placeholder behind.
     pub(crate) fn take_active_project(&mut self) -> OpenProject {
+        self.leave_view();
         let all_views = std::mem::take(&mut self.views);
         let floating = std::mem::take(&mut self.floating);
         let views: Vec<Sheet> = all_views.into_iter().filter(|s| !matches!(s, Sheet::Family(..))).collect();
@@ -361,6 +372,7 @@ impl BimApp {
             uid: self.project_seq,
             seq: self.project_seq,
             session: std::mem::take(&mut self.session),
+            central: self.central.take(),
             views,
             front,
             sheet,
@@ -383,9 +395,23 @@ impl BimApp {
     /// Makes `target` the active project in a freshly built window state, carrying the window's globals over and putting
     /// `family_tabs` back beside the project's own view tabs. `self.projects` must already hold the remaining background list.
     pub(crate) fn activate_project(&mut self, target: OpenProject, shared: autosave::Shared, family_tabs: Vec<Sheet>) {
-        let OpenProject { uid: _, seq, session, views, front, sheet, floating, arrange, selection, active_3d, temporary, autosave } =
-            target;
+        let OpenProject {
+            uid: _,
+            seq,
+            session,
+            central,
+            views,
+            front,
+            sheet,
+            floating,
+            arrange,
+            selection,
+            active_3d,
+            temporary,
+            autosave,
+        } = target;
         let mut fresh = self.carried(session);
+        fresh.central = central;
         fresh.autosave = autosave;
         fresh.autosave.put_shared(shared);
         fresh.project = fresh.session.model.uid;
@@ -496,6 +522,14 @@ impl BimApp {
     /// Closes project `uid` (its unsaved changes already dealt with): the next open project comes forward, or a blank
     /// project if it was the last. Family documents stay open.
     pub(crate) fn close_project_uid(&mut self, uid: u64, ctx: &Context) {
+        // Even a clean tab may own grants after Undo. Bring its writer forward so a failed release
+        // leaves that project open for a retry. The previously active tab is the next one restored.
+        if self.projects.iter().any(|p| p.uid == uid && p.central.is_some()) {
+            self.switch_project_uid(uid);
+        }
+        if uid == self.project_seq && !self.leave_central() {
+            return;
+        }
         if uid != self.project_seq {
             if let Some(pos) = self.projects.iter().position(|p| p.uid == uid) {
                 self.retire_background_autosave(uid);

@@ -216,7 +216,7 @@ a dependency there would take the window down. So it is written here rather than
   triangles.
 - **Same answer in any order:** the output's corners and triangles are in a fixed order, so the same input in any
   order, either way round, gives an equal `Triangulation`.
-- **Refused, saying why:** more than `MAX_CORNERS` (20,000) corners; a point not finite or past `MAX_COORD`; a region
+- **Refused, saying why:** more than `MAX_CORNERS` (260,000) corners; a point not finite or past `MAX_COORD`; a region
   more than 10 km across; an outline or a hole with no area; a hole outside the outline or over another; a point or a
   line outside the outline or in a hole; a line shorter than a millimetre; edges that cross. Past 20 million flips it
   gives up rather than hold a command.
@@ -232,7 +232,7 @@ The ids follow the established tool names, as the codebase does elsewhere.
 
 | Command | Params | What it does |
 |---|---|---|
-| `edit_shape` | `{id, points?: [{at, z, id?}], lines?: [{a, b, id?}], absolute?}` | Replaces the shape all at once, as `edit_boundary` does a sketch: what is sent back with an `id` keeps it. Without `points` or `lines`, it replies with the shape as it is: the points, including the corners with their heights; the split lines; the generated creases; and the pieces with their planes. That reply is what agents need to reason about falls. |
+| `edit_shape` | `{id, points?: [{at, z, id?}], lines?: [{a, b, id?}], change?: [{from, at?, z?, remove?}], absolute?}` | `change` moves, sets or removes only the points it names ([fast edits](areas/site.md#fast-edits)). Replaces the shape all at once, as `edit_boundary` does a sketch: what is sent back with an `id` keeps it. Without `points` or `lines`, it replies with the shape as it is: the points, including the corners with their heights; the split lines; the generated creases; and the pieces with their planes. That reply is what agents need to reason about falls. |
 | `add_point` | `{id, at, z?, absolute?}` | One point; `z` defaults to the top's height there now (0 relative). |
 | `add_split_line` | `{id, a, b}` | One line; loose ends become points at the current height. |
 | `reset_shape` | `{id}` | Removes the shape. |

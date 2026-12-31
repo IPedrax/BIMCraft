@@ -1,23 +1,32 @@
 //! The Site tab (Revit's Massing & Site): the ground (`toposolid.rs`) and what stands round the site (Import from
 //! OpenStreetMap, Build Shell). Where the project is on Earth is Manage > Location's (`coordinates.rs`): these fetch round the active site's place.
 //!
-//! Every button runs a command. The one that goes to the network (`fetch_osm`) does it on a thread of its own, as reading a Revit
+//! Every button runs a command. The ones that go to the network (`fetch_osm`, `fetch_elevation`, `osm_floor_plans`) do it on a thread of its own, as reading a Revit
 //! file does: the thread asks the fetcher the session holds, and what it brings is handed back to the unchanged command through
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
 mod contour_display;
+pub(crate) mod curb_pick;
 mod excavate;
+pub(crate) mod flat;
 mod hardscape;
 mod in3d;
+mod irrigation;
+mod irrigation_check;
 mod landscape;
+pub(crate) mod limits;
 mod map;
-mod planting;
+mod plans;
+pub(crate) mod planting;
+mod scanned;
 mod shell;
 mod stormwater;
 mod surface;
 mod toposolid;
 mod toposurface;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
@@ -35,24 +44,38 @@ use crate::{BimApp, Icon, big_button, panel};
 use bimcraft_core::model::{Element, Id, Model};
 
 /// What a fetch brought, from its thread.
-struct Fetched {
-    query: String,
-    reply: Reply,
+enum Fetched {
+    /// Buildings: the query asked and its reply.
+    Osm { query: String, reply: Reply },
+    /// The ground's heights: the zoom and the tiles.
+    Heights { zoom: u8, tiles: geo::HeightTiles },
 }
 
 /// A fetch running: over which box, with which command's parameters, and its answer when it comes.
 struct Job {
     bbox: Bbox,
+    /// The command the answer is handed to: `fetch_osm`, `fetch_elevation` or `osm_floor_plans`.
+    command: &'static str,
     params: Value,
-    /// The Overpass query it asks with, for a fetch of buildings.
-    query: String,
+    /// The Overpass query it asks with, for a fetch of buildings; none for one of heights.
+    query: Option<String>,
+    /// How many tiles of heights have come, of how many.
+    progress: Arc<(AtomicUsize, usize)>,
+    /// Set by Cancel, so the thread asks for no more tiles.
+    stopped: Arc<AtomicBool>,
     /// The `location` a site with no place on Earth is given, run with the import as one undo step once the fetch has come.
     location: Option<Value>,
     answer: Receiver<Result<Fetched, String>>,
 }
 
-/// The box for Import from OpenStreetMap: the area, and what the command takes.
+/// The box for Import from OpenStreetMap and for Terrain from Elevation Data: the area, and what the command takes.
 pub(crate) struct AreaBox {
+    /// The ground's heights are fetched, not the buildings.
+    terrain: bool,
+    /// How far apart the heights are.
+    spacing: String,
+    /// The ground at the origin is the project's zero, rather than the height the site has.
+    at_ground: bool,
     /// A distance round the origin, or a box typed.
     around: bool,
     radius: String,
@@ -64,6 +87,9 @@ pub(crate) struct AreaBox {
     level_height: String,
     /// When the site has no place on Earth yet, the projected CRS chosen for the bbox's centre.
     selected_crs: Option<u32>,
+    /// The building a link on the map named (its id and name), and whether it alone is made.
+    building: Option<(String, String)>,
+    only: bool,
     error: Option<String>,
 }
 
@@ -76,6 +102,8 @@ pub(crate) struct Said {
     query: Option<String>,
     /// The masses an import made or updated, which Build Shell is offered for.
     masses: Vec<u64>,
+    /// Whether Indoor Plans is offered for them too: they are few enough buildings.
+    plans: bool,
 }
 
 /// The Site tab's state.
@@ -88,6 +116,8 @@ pub(crate) struct Site {
     map: Option<map::MapBox>,
     /// The Build Shell box.
     shell: Option<shell::ShellBox>,
+    /// The Indoor Plans box.
+    plans: Option<plans::PlansBox>,
     /// The Create from Import box.
     import: Option<toposolid::ImportBox>,
     /// The Simplify Surface box.
@@ -99,6 +129,8 @@ pub(crate) struct Site {
     excavate_slope: String,
     /// The Import LandXML box.
     landxml: Option<toposurface::LandXmlBox>,
+    /// The Toposurface from Point Cloud box.
+    cloud_ground: Option<scanned::CloudGroundBox>,
     /// The Edit Bands box of the view's analysis colours.
     bands: Option<surface::BandsBox>,
     /// The stormwater boxes: Flow Spacing, Catchments and Drainage Check.
@@ -113,6 +145,10 @@ pub(crate) struct Site {
     pub(crate) hardscape: hardscape::HardscapeOptions,
     /// What a new plant or planting area takes from the Options Bar.
     pub(crate) planting: planting::PlantingOptions,
+    /// The Site Check box.
+    pub(crate) limits: Option<limits::LimitsBox>,
+    /// The Flat Contours box.
+    pub(crate) flat: Option<flat::FlatBox>,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
@@ -120,6 +156,10 @@ pub(crate) struct Site {
     subdivide_offset: f64,
     /// The Landscape panel's boxes.
     landscape: landscape::Landscape,
+    /// The Irrigation Pipe tool's Follow Ground and Depth.
+    pub(crate) irrigation: irrigation::IrrigationOptions,
+    /// The Irrigation Check box.
+    pub(crate) irrigation_check: Option<irrigation_check::CheckBox>,
     /// The contour label line Tab picked on the toposolid selected alone: the toposolid and the line's place in its
     /// `labels`. Delete takes that line away, never the toposolid.
     pub(crate) label_picked: Option<(Id, usize)>,
@@ -205,7 +245,26 @@ fn location_params(site: &str, bbox: &Bbox, code: u32) -> Value {
 
 /// The window's main button, in the accent: whether it was clicked.
 fn primary(ui: &mut Ui, label: &str, tip: &str) -> bool {
-    ui.add(Button::new(RichText::new(t(label)).color(egui::Color32::WHITE).strong()).fill(pal().accent)).on_hover_text(t(tip)).clicked()
+    ui.add(crate::popup::primary(t(label))).on_hover_text(t(tip)).clicked()
+}
+
+/// Runs `work` on a thread of its own, waking the window when it is over: where its answer comes.
+fn fetch_apart(
+    ctx: &Context,
+    work: impl FnOnce() -> Result<Fetched, String> + Send + 'static,
+) -> Result<Receiver<Result<Fetched, String>>, String> {
+    let (send, answer) = channel();
+    let wake = ctx.clone();
+    std::thread::Builder::new()
+        .name("site-fetch".into())
+        .spawn(move || {
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+                .unwrap_or_else(|_| Err("the fetcher stopped on this request".to_string()));
+            let _ = send.send(got);
+            wake.request_repaint();
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(answer)
 }
 
 impl BimApp {
@@ -219,8 +278,10 @@ impl BimApp {
         panel(ui, msg!("Context"), |ui| {
             let tip =
                 msg!("Import from OpenStreetMap: the buildings round the site's place, fetched from Overpass, as masses on the ground");
-            if big_button(ui, Icon::FromMap, "Import from OpenStreetMap", self.site.area.is_some(), tip).clicked() {
-                self.open_area();
+            if big_button(ui, Icon::FromMap, "Import from OpenStreetMap", self.site.area.as_ref().is_some_and(|b| !b.terrain), tip)
+                .clicked()
+            {
+                self.open_area(false);
             }
             let tip = msg!(
                 "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
@@ -228,16 +289,31 @@ impl BimApp {
             if big_button(ui, Icon::Shell, "Build Shell", self.site.shell.is_some(), tip).clicked() {
                 self.open_shell();
             }
+            let tip = msg!(
+                "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
+            );
+            if big_button(ui, Icon::Plan, "Indoor Plans", self.site.plans.is_some(), tip).clicked() {
+                self.open_plans();
+            }
         });
     }
 
     // ---- The area to fetch ----
 
-    fn open_area(&mut self) {
+    /// Import Toposurface > From Elevation Data: the ground's heights round the site.
+    pub(crate) fn open_terrain(&mut self) {
+        self.open_area(true);
+    }
+
+    fn open_area(&mut self, terrain: bool) {
         let units = self.session.model.units;
         // A distance round the origin needs the site's place; with none, the area is a box, drawn on the map or typed.
         let placed = geo::Projector::of(&self.session.model).is_ok();
+        let height = self.session.model.site().height;
         self.site.area = Some(AreaBox {
+            terrain,
+            spacing: units.length(bimcraft_core::site::heights::SPACING),
+            at_ground: height == 0.0,
             around: placed,
             radius: "500".into(),
             south: String::new(),
@@ -247,6 +323,8 @@ impl BimApp {
             default_height: units.length(6000.0),
             level_height: units.length(3000.0),
             selected_crs: None,
+            building: None,
+            only: false,
             error: None,
         });
     }
@@ -280,7 +358,7 @@ impl BimApp {
             return;
         }
         let Some(b) = self.site.area.as_ref() else { return };
-        let title = t("Import from OpenStreetMap");
+        let title = if b.terrain { t("Terrain from Elevation Data") } else { t("Import from OpenStreetMap") };
         let offline = self.session.geo.is_none();
         let area = self.area_bbox(b);
         let live = area.as_ref().map(|x| x.area_km2()).map_err(Clone::clone);
@@ -301,7 +379,7 @@ impl BimApp {
         }
         let mut pick = None;
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-area"), title).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-area"), title).icon(crate::icons::Icon::FromMap).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 if offline {
@@ -340,9 +418,20 @@ impl BimApp {
                         text_field(ui, "North (°)", &mut b.north, "-23.54");
                         text_field(ui, "East (°)", &mut b.east, "-46.62");
                     }
-                    text_field(ui, "Height of a building with none", &mut b.default_height, unit);
-                    text_field(ui, "Height of a level", &mut b.level_height, unit);
+                    if b.terrain {
+                        text_field(ui, "A height every", &mut b.spacing, unit)
+                            .on_hover_text(t("Most of the world's data has a height about every 30 m; some countries' every 10 m or finer"));
+                    } else {
+                        text_field(ui, "Height of a building with none", &mut b.default_height, unit);
+                        text_field(ui, "Height of a level", &mut b.level_height, unit);
+                    }
                 });
+                if b.terrain {
+                    ui.add_space(4.0);
+                    ui.label(t("The project's zero"));
+                    ui.radio_value(&mut b.at_ground, true, t("The ground at the project's origin"));
+                    ui.radio_value(&mut b.at_ground, false, t("The height above the sea the site has in Location"));
+                }
                 ui.add_space(6.0);
                 match &live {
                     Ok(km2) => ui.label(
@@ -370,20 +459,36 @@ impl BimApp {
                     if let (Some(x), Some(code)) = (area, b.selected_crs) {
                         let (lon, lat) = ((x.west + x.east) * 0.5, (x.south + x.north) * 0.5);
                         ui.add_space(4.0);
-                        ui.label(tf(
-                            "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings.",
-                            &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()],
-                        ));
+                        let said = if b.terrain {
+                            msg!("The site location will be set to {}, {}, EPSG:{}, in the same undo step as the terrain.")
+                        } else {
+                            msg!("The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings.")
+                        };
+                        ui.label(tf(said, &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()]));
                     }
+                }
+                if let Some((id, name)) = b.building.as_ref().filter(|_| !b.around && !b.terrain) {
+                    ui.add_space(4.0);
+                    let label = if name.is_empty() { tf("Only this building: {}", &[id]) } else { tf("Only this building: {}, {}", &[id, name]) };
+                    ui.checkbox(&mut b.only, label);
                 }
                 // What will be asked of Overpass, as it will be asked: it follows the area and the check above.
                 ui.add_space(6.0);
-                egui::CollapsingHeader::new(t("Overpass query")).id_salt("site-query").default_open(true).show(ui, |ui| match area {
-                    Some(x) => query_view(ui, &geo::overpass_query(&x, Layers::default())),
-                    None => {
-                        ui.label(RichText::new(t("Give the area first: the query is made from its box.")).color(pal().muted));
-                    }
-                });
+                if b.terrain {
+                    ui.label(
+                        RichText::new(t(
+                            "The heights come from Terrain Tiles, open data on AWS, and make a toposurface. They are for context, not for a survey: trees and roofs may be in them.",
+                        ))
+                        .color(pal().muted),
+                    );
+                } else {
+                    egui::CollapsingHeader::new(t("Overpass query")).id_salt("site-query").default_open(true).show(ui, |ui| match area {
+                        Some(x) => query_view(ui, &geo::overpass_query(&x, Layers::default())),
+                        None => {
+                            ui.label(RichText::new(t("Give the area first: the query is made from its box.")).color(pal().muted));
+                        }
+                    });
+                }
                 if let Some(e) = &b.error {
                     ui.add_space(6.0);
                     ui.label(RichText::new(e).color(pal().error));
@@ -414,6 +519,12 @@ impl BimApp {
         let built = (|| -> Result<(Bbox, Value), String> {
             let bbox = self.area_bbox(b)?;
             let mut params = json!({"bbox": bbox.as_array()});
+            if b.terrain {
+                let every = units.parse(&b.spacing).ok_or_else(|| tf("A height every: `{}` is not a length", &[b.spacing.trim()]))?;
+                params["spacing"] = json!(every);
+                params["zero"] = json!(if b.at_ground { "ground" } else { "site" });
+                return Ok((bbox, params));
+            }
             if !b.default_height.trim().is_empty() {
                 params["default_height"] = json!(
                     units
@@ -425,6 +536,9 @@ impl BimApp {
                 params["level_height"] = json!(
                     units.parse(&b.level_height).ok_or_else(|| tf("Height of a level: `{}` is not a length", &[b.level_height.trim()]))?
                 );
+            }
+            if let Some((id, _)) = b.building.as_ref().filter(|_| b.only && !b.around) {
+                params["only"] = json!(id);
             }
             Ok((bbox, params))
         })();
@@ -448,28 +562,52 @@ impl BimApp {
         if self.site.job.is_some() {
             return;
         }
-        let (send, answer) = channel();
-        let layers = Layers::default();
+        // What a fetch of heights will ask for, known now: a refusal costs no fetch.
+        let spacing = params["spacing"].as_f64().filter(|_| b.terrain);
+        let wanted = match spacing.map(|s| bimcraft_core::site::heights::tiles_wanted(&bbox, s)).transpose() {
+            Ok(w) => w,
+            Err(e) => return self.area_error(e),
+        };
+        let progress = Arc::new((AtomicUsize::new(0), wanted.as_ref().map_or(0, |(_, all)| all.len())));
+        let stopped = Arc::new(AtomicBool::new(false));
+        let (told, stop) = (progress.clone(), stopped.clone());
+        let query = wanted.is_none().then(|| geo::overpass_query(&bbox, Layers::default()));
+        let asks = query.clone();
         let wake = ctx.clone();
-        let spawned = std::thread::Builder::new().name("site-fetch".into()).spawn(move || {
-            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let query = geo::overpass_query(&bbox, layers);
-                geo.overpass(&bbox, &query).map(|reply| Fetched { query, reply })
-            }))
-            .unwrap_or_else(|_| Err("the fetcher stopped on this request".to_string()));
-            let _ = send.send(got);
-            wake.request_repaint();
+        let command = if wanted.is_some() { "fetch_elevation" } else { "fetch_osm" };
+        let answer = fetch_apart(ctx, move || {
+            if let Some((zoom, all)) = wanted {
+                let mut tiles = geo::HeightTiles::new();
+                for (x, y) in all {
+                    if stop.load(Ordering::Relaxed) {
+                        return Err("cancelled".to_string());
+                    }
+                    tiles.insert((x, y), geo.heights(zoom, x, y)?);
+                    told.0.fetch_add(1, Ordering::Relaxed);
+                    wake.request_repaint();
+                }
+                return Ok(Fetched::Heights { zoom, tiles });
+            }
+            let query = asks.unwrap_or_default();
+            geo.overpass(&bbox, &query).map(|reply| Fetched::Osm { query, reply })
         });
-        if let Err(e) = spawned {
-            return self.area_error(e.to_string());
+        match answer {
+            Ok(answer) => self.site.job = Some(Job { bbox, command, params, query, progress, stopped, location, answer }),
+            Err(e) => self.area_error(e),
         }
-        let query = geo::overpass_query(&bbox, layers);
-        self.site.job = Some(Job { bbox, params, query, location, answer });
     }
 
     fn area_error(&mut self, e: String) {
         if let Some(b) = self.site.area.as_mut() {
             b.error = Some(e);
+        }
+    }
+
+    /// What went wrong with a fetch for `command`, in the box that asked for it.
+    fn fetch_error(&mut self, command: &str, e: String) {
+        match self.site.plans.as_mut().filter(|_| command == "osm_floor_plans") {
+            Some(b) => b.error = Some(e),
+            None => self.area_error(e),
         }
     }
 
@@ -485,32 +623,66 @@ impl BimApp {
             Err(TryRecvError::Disconnected) => Err("the fetch stopped without an answer".to_string()),
         };
         let Some(job) = self.site.job.take() else { return };
+        let command = job.command;
         let fetched = match answer {
             Ok(f) => f,
-            Err(e) => return self.area_error(e),
+            Err(e) => return self.fetch_error(command, e),
         };
         let Some(real) = self.session.geo.clone() else {
-            return self.area_error(t("This BIMCraft has no network access.").to_string());
+            return self.fetch_error(command, t("This BIMCraft has no network access.").to_string());
         };
-        let held = Prefetched::new(real.clone(), job.bbox).with_osm(fetched.query, fetched.reply);
+        let held = Prefetched::new(real.clone(), job.bbox);
+        let held = match fetched {
+            Fetched::Osm { query, reply } => held.with_osm(query, reply),
+            Fetched::Heights { zoom, tiles } => held.with_heights(zoom, tiles),
+        };
         // The unchanged command, over what was fetched; the real fetcher comes back whatever it says.
         self.session.geo = Some(std::sync::Arc::new(held));
         // The site's place, where it had none, and the buildings: one undo step, all or nothing.
         let out = match job.location {
-            Some(location) => self
-                .exec_batch("fetch_osm", &[("location", location), ("fetch_osm", job.params)])
-                .map(|mut all| all.pop().unwrap_or(Value::Null)),
-            None => self.exec("fetch_osm", &job.params),
+            Some(location) => {
+                self.exec_batch(command, &[("location", location), (command, job.params)]).map(|mut all| all.pop().unwrap_or(Value::Null))
+            }
+            None => self.exec(command, &job.params),
         };
         self.session.geo = Some(real);
         match out {
             Ok(v) => {
                 self.status = crate::Status::default();
+                match command {
+                    "osm_floor_plans" => return self.say_plans(&v),
+                    "fetch_elevation" => self.say_terrain(&v),
+                    _ => self.say_fetched(&v),
+                }
                 self.site.area = None;
-                self.say_fetched(&v);
             }
-            Err(e) => self.area_error(e),
+            Err(e) => self.fetch_error(command, e),
         }
+    }
+
+    /// The box that says what terrain came in, and the credits its data is owed. The surface is selected.
+    fn say_terrain(&mut self, v: &Value) {
+        let units = self.session.model.units;
+        let n = |k: &str| v[k].as_u64().unwrap_or(0).to_string();
+        let mut lines = vec![tf("A toposurface of {} points", &[&n("points")])];
+        if let (Some(lo), Some(hi)) = (v["top"][0].as_f64(), v["top"][1].as_f64()) {
+            lines.push(tf("From {} to {} over the project's zero", &[&units.length_with_unit(lo), &units.length_with_unit(hi)]));
+        }
+        if let Some(h) = v["zero_height_m"].as_f64() {
+            lines.push(tf("The project's zero is {} m above the sea", &[&format!("{h:.1}")]));
+        }
+        lines.push(t("Create Toposolid, on the Modify tab, makes ground to edit from it.").to_string());
+        self.selection = v["id"].as_u64().into_iter().collect();
+        let credit = v["attribution"].as_str().map(str::to_string);
+        self.site.said = Some(Said {
+            title: t("Terrain from Elevation Data").to_string(),
+            lines,
+            credit,
+            query: None,
+            masses: Vec::new(),
+            plans: false,
+        });
+        self.fit();
     }
 
     /// The box that says what a fetch did, and the credit its data is owed.
@@ -558,42 +730,62 @@ impl BimApp {
         if !masses.is_empty() {
             self.selection = masses.clone();
         }
-        self.site.said = Some(Said { title, lines, credit, query, masses });
+        let plans = !masses.is_empty() && geo::floor_plans_bbox(&self.session.model, &masses).is_ok();
+        if !masses.is_empty() && !plans {
+            lines.push(tf(
+                "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans",
+                &[&geo::MAX_PLANNED.to_string()],
+            ));
+        }
+        self.site.said = Some(Said { title, lines, credit, query, masses, plans });
     }
 
     /// The box over a fetch that is running.
     fn fetching_box(&mut self, ctx: &Context) {
         let Some(job) = &self.site.job else { return };
-        let what = t("Fetching buildings from OpenStreetMap…");
-        let km2 = tf("{} km²", &[&format!("{:.2}", job.bbox.area_km2())]);
+        let what = match job.command {
+            "osm_floor_plans" => t("Fetching floor plans from OpenStreetMap…"),
+            "fetch_elevation" => t("Fetching the ground's heights…"),
+            _ => t("Fetching buildings from OpenStreetMap…"),
+        };
+        let (come, all) = (job.progress.0.load(Ordering::Relaxed), job.progress.1);
+        let area = job.bbox.area_km2();
+        let km2 = tf("{} km²", &[&if area < 0.1 { format!("{area:.4}") } else { format!("{area:.2}") }]);
         let mut cancel = false;
-        Modal::new(UiId::unique("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(RichText::new(what).strong());
+        Modal::new(UiId::unique("site-fetching"), t("Fetching")).icon(crate::icons::Icon::FromMap).width(420.0).closable(false).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new(what).strong());
+                    });
+                    ui.label(RichText::new(&km2).color(pal().muted));
+                    ui.add_space(6.0);
+                    if let Some(q) = &job.query {
+                        ui.label(t("Overpass query"));
+                        query_view(ui, q);
+                    } else {
+                        ui.label(tf("{} of {} tiles", &[&come.to_string(), &all.to_string()]));
+                    }
                 });
-                ui.label(RichText::new(&km2).color(pal().muted));
-                ui.add_space(6.0);
-                ui.label(t("Overpass query"));
-                query_view(ui, &job.query);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
-            });
-        });
+            },
+        );
         // What the thread brings after this is not looked at.
-        if cancel {
-            self.site.job = None;
+        if cancel && let Some(job) = self.site.job.take() {
+            job.stopped.store(true, Ordering::Relaxed);
         }
     }
 
     fn said_window(&mut self, ctx: &Context) {
         let Some(s) = &self.site.said else { return };
-        let (mut close, mut shell) = (false, false);
-        let r = Modal::new(UiId::unique("site-said"), s.title.clone()).width(480.0).show(ctx, |ui| {
+        let (mut close, mut shell, mut plans) = (false, false, false);
+        let r = Modal::new(UiId::unique("site-said"), s.title.clone()).icon(crate::icons::Icon::FromMap).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 for line in &s.lines {
@@ -618,10 +810,21 @@ impl BimApp {
                             .on_hover_text(t("Build Shell for the buildings this import made or updated"))
                             .clicked();
                     }
+                    if s.plans {
+                        plans = ui
+                            .button(t("Indoor Plans for These…"))
+                            .on_hover_text(t(
+                                "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell",
+                            ))
+                            .clicked();
+                    }
                 });
             });
         });
-        if shell {
+        if plans {
+            self.selection = self.site.said.take().map(|s| s.masses).unwrap_or_default();
+            self.open_plans();
+        } else if shell {
             let masses = self.site.said.take().map(|s| s.masses).unwrap_or_default();
             self.selection = masses;
             self.open_shell();
@@ -637,11 +840,15 @@ impl BimApp {
         self.said_window(ctx);
         self.map_window(ctx);
         self.shell_window(ctx);
+        self.plans_window(ctx);
         self.toposolid_windows(ctx);
         self.toposurface_windows(ctx);
         self.surface_windows(ctx);
         self.stormwater_windows(ctx);
+        self.limits_window(ctx);
+        self.flat_contours_window(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);
+        self.irrigation_check_window(ctx);
     }
 }
