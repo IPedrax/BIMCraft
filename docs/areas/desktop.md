@@ -2138,7 +2138,8 @@ Under it the segments are drawn to scale, a column's upright and a beam's lying,
 finish round it. A click on a segment picks it; Add Segment, Move Up, Move Down (a beam's: Toward End, Toward Start) and Remove
 Segment work on that one, and the rows under the drawing are its own: shape, width, depth, length, material and finish, or a steel
 section's list, series and size, from the lists the structural building code offers. Changing the kind changes the segment picked;
-Custom Family takes the place of them all. A section that is in no list is shown as Custom and kept.
+Custom Family takes the place of them all. A section that is in no list is shown as Custom and kept; a width or a depth typed over
+a listed size makes it one.
 
 A stacked element's Properties have the group **Segments** (`BimApp::member_segments`): each one's length and, for a column, what
 its top is held to: By Type, Unconnected with a height, or a level with an offset.

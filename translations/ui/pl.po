@@ -1720,7 +1720,7 @@ msgstr "Dodaj skalę:"
 
 #: crates/ui-egui/src/codes/catalog.rs:120
 #: crates/ui-egui/src/linestyles/creator.rs:238
-#: crates/ui-egui/src/membertype.rs:316
+#: crates/ui-egui/src/membertype.rs:330
 msgid "Add Segment"
 msgstr "Dodaj segment"
 
@@ -2970,6 +2970,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2926
 msgid "Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."
+msgstr ""
+
+#: crates/ui-egui/src/membertype.rs:527
+msgid "Another size than the list's makes it a custom section"
 msgstr ""
 
 #: crates/ui-egui/src/project_templates.rs:237
@@ -4435,7 +4439,7 @@ msgstr ""
 msgid "Blank: 10 mm apart on the view's paper, 2 m at 1:200"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:271
+#: crates/ui-egui/src/membertype.rs:285
 msgid "Blank: an equal share of what the segments with a length leave"
 msgstr ""
 
@@ -5132,7 +5136,7 @@ msgid "By System"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10987
-#: crates/ui-egui/src/membertype.rs:598
+#: crates/ui-egui/src/membertype.rs:616
 #: crates/ui-egui/src/properties.rs:581
 #: crates/ui-egui/src/properties.rs:582
 #: crates/ui-egui/src/properties.rs:6218
@@ -6711,7 +6715,7 @@ msgstr "Numer obwodu"
 msgid "Circuit Sizing"
 msgstr "Dobór obwodu"
 
-#: crates/ui-egui/src/membertype.rs:258
+#: crates/ui-egui/src/membertype.rs:272
 msgid "Circular"
 msgstr ""
 
@@ -10198,7 +10202,7 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:659
 #: crates/ui-egui/src/footer.rs:331
 #: crates/ui-egui/src/materials.rs:680
-#: crates/ui-egui/src/membertype.rs:463
+#: crates/ui-egui/src/membertype.rs:478
 #: crates/ui-egui/src/standards.rs:806
 #: crates/ui-egui/src/standards.rs:858
 msgid "Custom"
@@ -11137,8 +11141,8 @@ msgstr "Zależy od: {}"
 #: crates/ui-egui/src/framing_members.rs:115
 #: crates/ui-egui/src/framing_ui.rs:818
 #: crates/ui-egui/src/framing_ui.rs:1008
-#: crates/ui-egui/src/membertype.rs:264
-#: crates/ui-egui/src/membertype.rs:514
+#: crates/ui-egui/src/membertype.rs:278
+#: crates/ui-egui/src/membertype.rs:530
 #: crates/ui-egui/src/properties.rs:1175
 #: crates/ui-egui/src/properties.rs:1176
 #: crates/ui-egui/src/properties.rs:1177
@@ -12329,7 +12333,7 @@ msgstr ""
 msgid "Drawn By"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:242
+#: crates/ui-egui/src/membertype.rs:256
 msgid "Drawn as it was modelled in the Family Editor: it has no segments and no finish here."
 msgstr ""
 
@@ -14308,7 +14312,7 @@ msgstr "Rodziny linii równoległych: linie kreślarskie mają wymiary w mm na p
 #: crates/core/src/table.rs:1289
 #: crates/ui-egui/src/editor/document.rs:1063
 #: crates/ui-egui/src/lib.rs:9453
-#: crates/ui-egui/src/membertype.rs:238
+#: crates/ui-egui/src/membertype.rs:252
 #: crates/ui-egui/src/parameters.rs:1723
 #: crates/ui-egui/src/parameters.rs:1801
 #: crates/ui-egui/src/plants.rs:849
@@ -15034,7 +15038,7 @@ msgstr "Zakończ grupę"
 msgid "Finish Hosts"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:291
+#: crates/ui-egui/src/membertype.rs:305
 #: crates/ui-egui/src/stairtype.rs:493
 #: crates/ui-rune/src/messages.rs:148
 msgid "Finish Material"
@@ -15066,7 +15070,7 @@ msgstr ""
 msgid "Finish Slopes"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:134
+#: crates/ui-egui/src/membertype.rs:148
 msgid "Finish Thickness"
 msgstr ""
 
@@ -15261,7 +15265,7 @@ msgstr "Urządzenia"
 msgid "Flag"
 msgstr "Flaga"
 
-#: crates/ui-egui/src/membertype.rs:515
+#: crates/ui-egui/src/membertype.rs:533
 msgid "Flange Thickness"
 msgstr ""
 
@@ -19055,7 +19059,7 @@ msgid "Intersection"
 msgstr "Przecięcie"
 
 #: crates/ui-egui/src/materials.rs:818
-#: crates/ui-egui/src/membertype.rs:286
+#: crates/ui-egui/src/membertype.rs:300
 #: crates/ui-egui/src/properties.rs:8201
 msgid "Intersection Priority"
 msgstr ""
@@ -19903,7 +19907,7 @@ msgstr "Kilometry na godzinę"
 #: crates/ui-egui/src/editor/connectors.rs:290
 #: crates/ui-egui/src/framing_ui.rs:765
 #: crates/ui-egui/src/framing_ui.rs:845
-#: crates/ui-egui/src/membertype.rs:221
+#: crates/ui-egui/src/membertype.rs:235
 #: crates/ui-egui/src/railingtype.rs:988
 #: crates/ui-rune/src/discipline/framing_system.rs:243
 #: crates/ui-rune/src/messages.rs:193
@@ -20481,8 +20485,8 @@ msgstr "Pożyczyć klucz AI?"
 #: crates/ui-egui/src/key_tables.rs:38
 #: crates/ui-egui/src/linestyles/creator.rs:159
 #: crates/ui-egui/src/materials.rs:1301
-#: crates/ui-egui/src/membertype.rs:269
-#: crates/ui-egui/src/membertype.rs:272
+#: crates/ui-egui/src/membertype.rs:283
+#: crates/ui-egui/src/membertype.rs:286
 #: crates/ui-egui/src/orbit/fascias.rs:616
 #: crates/ui-egui/src/orbit/gutters.rs:245
 #: crates/ui-egui/src/orbit/reveals.rs:476
@@ -21975,7 +21979,7 @@ msgstr "Obszar maskujący: naszkicuj obszar, aby ukryć to, co znajduje się pod
 #: crates/core/src/schedule.rs:2144
 #: crates/core/src/tag_types.rs:933
 #: crates/ui-egui/src/lib.rs:8613
-#: crates/ui-egui/src/membertype.rs:521
+#: crates/ui-egui/src/membertype.rs:539
 msgid "Mass"
 msgstr "Bryła"
 
@@ -22056,7 +22060,7 @@ msgstr "Dopasowane właściwości: zastosowano typ '{}' do {} elementu(-ów)"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/framing_ui.rs:1010
 #: crates/ui-egui/src/materials.rs:681
-#: crates/ui-egui/src/membertype.rs:283
+#: crates/ui-egui/src/membertype.rs:297
 #: crates/ui-egui/src/orbit/sweep_edit.rs:850
 #: crates/ui-egui/src/parameters.rs:53
 #: crates/ui-egui/src/properties.rs:526
@@ -22418,7 +22422,7 @@ msgid "Message, check {}"
 msgstr ""
 
 #: crates/core/src/family.rs:5737
-#: crates/ui-egui/src/membertype.rs:201
+#: crates/ui-egui/src/membertype.rs:215
 msgid "Metal"
 msgstr "Metal"
 
@@ -23232,7 +23236,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:2140
 #: crates/ui-egui/src/editor/edit_label.rs:543
 #: crates/ui-egui/src/editor/types_dialog.rs:909
-#: crates/ui-egui/src/membertype.rs:315
+#: crates/ui-egui/src/membertype.rs:329
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/revisions.rs:405
 #: crates/ui-egui/src/routing.rs:638
@@ -23272,11 +23276,11 @@ msgstr ""
 msgid "Move To"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:315
+#: crates/ui-egui/src/membertype.rs:329
 msgid "Move Toward End"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:315
+#: crates/ui-egui/src/membertype.rs:329
 msgid "Move Toward Start"
 msgstr ""
 
@@ -23291,7 +23295,7 @@ msgstr "Przesuń podkład: kliknij miejsce docelowe punktu"
 #: crates/ui-egui/src/editor/document.rs:2137
 #: crates/ui-egui/src/editor/edit_label.rs:536
 #: crates/ui-egui/src/editor/types_dialog.rs:906
-#: crates/ui-egui/src/membertype.rs:315
+#: crates/ui-egui/src/membertype.rs:329
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/revisions.rs:405
 #: crates/ui-egui/src/routing.rs:634
@@ -24117,7 +24121,7 @@ msgstr ""
 msgid "No area: its points aren't in one plane"
 msgstr "Brak obszaru: jego punkty nie leżą w jednej płaszczyźnie"
 
-#: crates/ui-egui/src/membertype.rs:229
+#: crates/ui-egui/src/membertype.rs:243
 msgid "No beam family is loaded: load one, or make one in the Family Editor."
 msgstr ""
 
@@ -24141,7 +24145,7 @@ msgstr "Nie zadeklarowano kanału"
 msgid "No closed loop of area lines here"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:231
+#: crates/ui-egui/src/membertype.rs:245
 msgid "No column family is loaded: load one, or make one in the Family Editor."
 msgstr ""
 
@@ -24615,8 +24619,8 @@ msgstr "Nienormalizowany parametr krzywej"
 #: crates/ui-egui/src/leveltypes.rs:370
 #: crates/ui-egui/src/materials.rs:938
 #: crates/ui-egui/src/materials.rs:941
-#: crates/ui-egui/src/membertype.rs:276
-#: crates/ui-egui/src/membertype.rs:289
+#: crates/ui-egui/src/membertype.rs:290
+#: crates/ui-egui/src/membertype.rs:303
 #: crates/ui-egui/src/notes.rs:842
 #: crates/ui-egui/src/orbit/sweep_edit.rs:827
 #: crates/ui-egui/src/plugins.rs:658
@@ -27732,7 +27736,7 @@ msgstr ""
 msgid "Pick the element's highlighted edge to move and turn onto the reference."
 msgstr "Wskaż podświetloną krawędź elementu, aby przesunąć go i obrócić do odniesienia."
 
-#: crates/ui-egui/src/membertype.rs:424
+#: crates/ui-egui/src/membertype.rs:438
 msgid "Pick the family the type is"
 msgstr ""
 
@@ -30212,7 +30216,7 @@ msgid "Rectangle: four lines between two opposite corners"
 msgstr "Prostokąt: cztery linie między dwoma przeciwległymi narożnikami"
 
 #: crates/ui-egui/src/editor/connectors.rs:338
-#: crates/ui-egui/src/membertype.rs:258
+#: crates/ui-egui/src/membertype.rs:272
 msgid "Rectangular"
 msgstr ""
 
@@ -30752,7 +30756,7 @@ msgstr "Usuń punkt obrotu: element przestanie się obracać i pozostanie w obec
 msgid "Remove Row"
 msgstr "Usuń wiersz"
 
-#: crates/ui-egui/src/membertype.rs:331
+#: crates/ui-egui/src/membertype.rs:345
 msgid "Remove Segment"
 msgstr ""
 
@@ -32216,7 +32220,7 @@ msgstr ""
 msgid "Round at corners"
 msgstr "Zaokrąglij narożniki"
 
-#: crates/ui-egui/src/membertype.rs:289
+#: crates/ui-egui/src/membertype.rs:303
 msgid "Round the section, and no part of its core: bars go inside it"
 msgstr ""
 
@@ -33246,7 +33250,7 @@ msgstr "Zakres przekroju: ogranicz widok 3D do prostopadłościanu; przesuń jeg
 msgid "Section Head"
 msgstr "Główka przekroju"
 
-#: crates/ui-egui/src/membertype.rs:472
+#: crates/ui-egui/src/membertype.rs:487
 msgid "Section List"
 msgstr ""
 
@@ -33295,7 +33299,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10080
 #: crates/ui-egui/src/lib.rs:10143
-#: crates/ui-egui/src/membertype.rs:252
+#: crates/ui-egui/src/membertype.rs:266
 msgid "Segment"
 msgstr "Segment"
 
@@ -33320,12 +33324,12 @@ msgstr "Liczba segmentów {}"
 msgid "Segment {} Frequency"
 msgstr "Częstotliwość segmentu {}"
 
-#: crates/ui-egui/src/membertype.rs:631
+#: crates/ui-egui/src/membertype.rs:649
 msgid "Segment {} Height"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles/creator.rs:166
-#: crates/ui-egui/src/membertype.rs:603
+#: crates/ui-egui/src/membertype.rs:621
 msgid "Segment {} Length"
 msgstr "Długość segmentu {}"
 
@@ -33341,11 +33345,11 @@ msgstr "Odstęp segmentu {}"
 msgid "Segment {} Text"
 msgstr "Tekst segmentu {}"
 
-#: crates/ui-egui/src/membertype.rs:607
+#: crates/ui-egui/src/membertype.rs:625
 msgid "Segment {} Top"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:630
+#: crates/ui-egui/src/membertype.rs:648
 msgid "Segment {} Top Offset"
 msgstr ""
 
@@ -33369,11 +33373,11 @@ msgstr "Segment {}: W dół"
 msgid "Segment {}: Up"
 msgstr "Segment {}: W górę"
 
-#: crates/ui-egui/src/membertype.rs:394
+#: crates/ui-egui/src/membertype.rs:408
 msgid "Segment {}: {}"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:583
+#: crates/ui-egui/src/membertype.rs:601
 #: crates/ui-egui/src/routing.rs:555
 msgid "Segments"
 msgstr ""
@@ -33852,7 +33856,7 @@ msgstr ""
 msgid "Sequence"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:493
+#: crates/ui-egui/src/membertype.rs:508
 msgid "Series"
 msgstr ""
 
@@ -33994,7 +33998,7 @@ msgstr "Otwór w szybie: kliknij dwa przeciwległe narożniki; otwór przechodzi
 
 #: crates/core/src/schedule.rs:1632
 #: crates/ui-egui/src/editor/connectors.rs:333
-#: crates/ui-egui/src/membertype.rs:260
+#: crates/ui-egui/src/membertype.rs:274
 #: crates/ui-egui/src/properties.rs:8182
 #: crates/ui-egui/src/railingtype.rs:787
 #: crates/ui-egui/src/railingtype.rs:789
@@ -34030,7 +34034,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:1519
 #: crates/ui-egui/src/editor/options.rs:20
-#: crates/ui-egui/src/membertype.rs:272
+#: crates/ui-egui/src/membertype.rs:286
 #: crates/ui-rune/src/messages.rs:332
 msgid "Shared"
 msgstr "Współdzielony"
@@ -34728,7 +34732,7 @@ msgstr "Teren i klimat"
 #: crates/ui-egui/src/editor/connectors.rs:205
 #: crates/ui-egui/src/editor/connectors.rs:350
 #: crates/ui-egui/src/linestyles/creator.rs:221
-#: crates/ui-egui/src/membertype.rs:503
+#: crates/ui-egui/src/membertype.rs:518
 #: crates/ui-egui/src/properties.rs:2455
 #: crates/ui-rune/src/family/props/connector.rs:63
 msgid "Size"
@@ -41685,7 +41689,7 @@ msgstr "Niesklasyfikowane"
 
 #: crates/ui-egui/src/lib.rs:2028
 #: crates/ui-egui/src/lib.rs:2036
-#: crates/ui-egui/src/membertype.rs:598
+#: crates/ui-egui/src/membertype.rs:616
 #: crates/ui-egui/src/properties.rs:6291
 #: crates/ui-rune/src/options.rs:408
 #: crates/ui-rune/src/props/panel.rs:424
@@ -43135,7 +43139,7 @@ msgstr ""
 msgid "Wall Tag"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:515
+#: crates/ui-egui/src/membertype.rs:533
 msgid "Wall Thickness"
 msgstr ""
 
@@ -43331,7 +43335,7 @@ msgstr ""
 msgid "Wave"
 msgstr "Fala"
 
-#: crates/ui-egui/src/membertype.rs:515
+#: crates/ui-egui/src/membertype.rs:533
 msgid "Web Thickness"
 msgstr ""
 
@@ -43509,7 +43513,7 @@ msgstr ""
 msgid "What the leaf and the frame are finished with"
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:269
+#: crates/ui-egui/src/membertype.rs:283
 msgid "What the others leave"
 msgstr ""
 
@@ -43860,7 +43864,6 @@ msgstr "Grube linie"
 #: crates/ui-egui/src/editor/connectors.rs:354
 #: crates/ui-egui/src/framing_ui.rs:1007
 #: crates/ui-egui/src/lineweights.rs:114
-#: crates/ui-egui/src/membertype.rs:513
 #: crates/ui-egui/src/properties.rs:1163
 #: crates/ui-egui/src/properties.rs:1167
 #: crates/ui-egui/src/properties.rs:1174
@@ -44645,7 +44648,7 @@ msgstr "`{}` nie jest wysokością"
 #: crates/ui-egui/src/framing_ui.rs:727
 #: crates/ui-egui/src/framing_ui.rs:742
 #: crates/ui-egui/src/framing_ui.rs:743
-#: crates/ui-egui/src/membertype.rs:643
+#: crates/ui-egui/src/membertype.rs:661
 #: crates/ui-egui/src/orbit/reveals.rs:331
 #: crates/ui-egui/src/orbit/reveals.rs:460
 #: crates/ui-egui/src/orbit/sweep_edit.rs:787
@@ -47066,7 +47069,7 @@ msgstr ""
 msgid "{} of them were deleted: they had fewer than two lines left."
 msgstr ""
 
-#: crates/ui-egui/src/membertype.rs:251
+#: crates/ui-egui/src/membertype.rs:265
 #: crates/ui-egui/src/site/limits.rs:475
 msgid "{} of {}"
 msgstr ""

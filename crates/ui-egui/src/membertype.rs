@@ -65,6 +65,8 @@ struct Row {
     finish: Typed,
     finish_material: String,
     length: Typed,
+    /// The width and depth a steel section came with: at another it is no longer the size its name says.
+    stood: (f64, f64),
 }
 
 impl Row {
@@ -78,7 +80,18 @@ impl Row {
             finish: Typed::new(m, s.finish.map_or(0.0, |f| f.thickness), true),
             finish_material: s.finish.map(|f| f.material.clone()).unwrap_or_default(),
             length: Typed::new(m, s.length, true),
+            stood: (s.width, s.depth),
         }
+    }
+
+    /// Its steel section, without its name where its size was changed by hand.
+    fn profile(&self, units: Units) -> Option<Profile> {
+        let mut p = self.steel.clone()?;
+        let (w, d) = self.size(units);
+        if (w - self.stood.0).abs() > 0.01 || (!self.round && (d - self.stood.1).abs() > 0.01) {
+            p.name.clear();
+        }
+        Some(p)
     }
 
     /// Its width and depth as they are typed, 0 where they are no length.
@@ -92,13 +105,14 @@ impl Row {
         self.round = size.profile.shape == bimcraft_core::profiles::Shape::Chs;
         (self.width, self.depth) = (Typed::new(m, size.width, false), Typed::new(m, size.depth, false));
         self.finish = Typed::new(m, 0.0, true);
+        self.stood = (size.width, size.depth);
     }
 
     /// What it is, in a few words.
     fn said(&self, m: &Model) -> String {
         let (w, d) = self.size(m.units);
-        match &self.steel {
-            Some(p) if !p.name.is_empty() => p.name.clone(),
+        match self.profile(m.units) {
+            Some(p) if !p.name.is_empty() => p.name,
             _ if self.round => format!("⌀ {}", m.length(w)),
             _ => format!("{} × {}", m.length(w), m.length(d)),
         }
@@ -109,7 +123,7 @@ impl Row {
         if !self.round {
             p["depth"] = json!(self.depth.read(units, "Depth")?);
         }
-        if let Some(s) = &self.steel {
+        if let Some(s) = self.profile(units) {
             p["profile"] = json!(s);
             if let Some(o) = p.as_object_mut() {
                 o.remove("round");
@@ -449,9 +463,10 @@ fn nearest(l: &'static List, series: &str, deep: f64) -> Option<&'static Size> {
     l.sizes.iter().filter(|z| z.series == series).min_by(|a, b| (a.depth - deep).abs().total_cmp(&(b.depth - deep).abs()))
 }
 
-/// A steel segment's: its list where the building code offers several, its series and its size, and what the table says of it.
+/// A steel segment's: its list where the building code offers several, its series and its size, its width and depth, which make it
+/// a custom one when they are typed over, and what the table says of it.
 fn steel_rows(tb: &mut Table, m: &Model, row: &mut Row) {
-    let Some(now) = row.steel.clone() else { return };
+    let Some(now) = row.profile(m.units) else { return };
     let mut lists: Vec<&'static List> = m.steel_lists();
     let of = |l: &&'static List| l.sizes.iter().any(|z| z.profile.name == now.name);
     let here = lists.iter().copied().find(of).or_else(|| steel_library::lists().iter().find(of));
@@ -509,9 +524,12 @@ fn steel_rows(tb: &mut Table, m: &Model, row: &mut Row) {
             }
         }
     }
+    let about = t(msg!("Another size than the list's makes it a custom section"));
+    row.width.row(tb, t(if row.round { "Diameter" } else { "Width" }), m.units.name(), about);
+    if !row.round {
+        row.depth.row(tb, t("Depth"), m.units.name(), about);
+    }
     let (w, d) = row.size(m.units);
-    tb.shown(t("Width"), &m.length(w));
-    tb.shown(t("Depth"), &m.length(d));
     for (label, x) in [(msg!("Web Thickness"), now.web), (msg!("Flange Thickness"), now.flange), (msg!("Wall Thickness"), now.thickness)] {
         if x > 0.0 {
             tb.shown(t(label), &m.length(x));
