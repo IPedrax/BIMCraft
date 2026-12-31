@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Dormer</title>
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-<path d="M31.17 54.50 L61.00 21.10 L32.83 7.01 L3.00 40.42Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M31.17 56.99 L3.00 42.90 L3.00 40.42 L31.17 54.50Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M31.17 56.99 L61.00 42.08 L61.00 21.10 L31.17 54.50Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M29.51 44.28 L41.54 30.81 L29.51 36.82Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M29.51 36.82 L41.54 30.81 L46.27 14.77 L22.89 26.47Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M29.51 44.28 L16.26 37.65 L16.26 30.19 L22.89 26.47 L29.51 36.82Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M25.37 40.14 L20.40 37.65 L20.40 32.27 L25.37 34.75Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
+<path d="M28.84 57.79 L4.49 18.83 L35.16 3.50 L59.51 42.46Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.84 60.50 L59.51 45.17 L59.51 42.46 L28.84 57.79Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.84 60.50 L4.49 48.32 L4.49 18.83 L28.84 57.79Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.45 46.52 L26.71 37.34 L32.45 40.21Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.45 40.21 L26.71 37.34 L26.71 22.19 L39.67 28.66Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.45 46.52 L46.88 39.31 L46.88 32.99 L39.67 28.66 L32.45 40.21Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M36.96 42.46 L42.37 39.76 L42.37 33.89 L36.96 36.60Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
 </g>
 </svg>

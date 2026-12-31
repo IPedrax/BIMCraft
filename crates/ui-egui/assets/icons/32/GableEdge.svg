@@ -1,13 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>GableEdge</title>
-<g transform="translate(0.73 2.56) scale(1.2621)">
-<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="M4 10.1 9.5 4.8l5.5 7.4v7.4l-11-3.8Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.832"/>
-<path d="M15 12.2 21 9v7.3l-6 3.3Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.832"/>
-<path d="M9.5 4.8l6.3-3.1 6.1 7.8-7 3.5Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.832"/>
-<path d="m7 17.4 0-5.3 2.7.9v5.3Z" fill="#546782" stroke="#1F2021" stroke-width="0.832"/>
-<path d="M3 11 9.5 4l6.2 8.4" fill="none" stroke-width="3.54" stroke="#1F2021"/>
-<path d="M3 11 9.5 4l6.2 8.4" fill="none" stroke-width="2.35" stroke="#62A5F5"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M33.93 57.09 L10.75 45.50 L10.75 30.04 L22.34 23.09 L33.93 41.64Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M33.93 57.09 L53.25 47.43 L53.25 31.98 L33.93 41.64Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M25.72 52.99 L18.96 49.61 L18.96 38.50 L25.72 41.88Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.6"/>
+<path d="M34.42 44.68 L60.50 31.64 L45.04 6.91 L18.96 19.95Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M34.42 49.51 L60.50 36.47 L60.50 31.64 L34.42 44.68Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M34.42 49.51 L34.42 44.68 L18.96 19.95 L3.50 29.22 L3.50 34.05 L18.96 24.78Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

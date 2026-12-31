@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Gutter</title>
 <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-<path d="M7.68 54.36 L3.00 52.02 L3.00 32.37 L7.68 34.71Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M7.68 54.36 L39.48 38.45 L39.48 18.81 L7.68 34.71Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M7.68 34.71 L39.48 18.81 L34.81 16.47 L3.00 32.37Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M17.03 43.13 L17.03 38.45 L3.00 22.74 L3.00 27.42Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M17.03 38.45 L48.84 22.55 L34.81 6.84 L3.00 22.74Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M17.03 43.13 L48.84 27.23 L48.84 22.55 L17.03 38.45Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M29.19 49.21 L61.00 33.31 L61.00 37.05 L56.32 41.26 L24.52 57.16 L29.19 52.95Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M17.03 43.13 L17.03 53.42 L24.52 57.16 L26.39 54.36 L29.19 52.95 L29.19 49.21Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M29.19 49.21 L61.00 33.31 L48.84 27.23 L17.03 43.13Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
-<path d="M28.63 46.69 L55.95 33.03 L48.84 29.47 L21.52 43.13Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.4"/>
+<path d="M8.25 55.84 L3.50 53.47 L3.50 32.57 L8.25 34.95Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M8.25 55.84 L40.55 39.70 L40.55 18.80 L8.25 34.95Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M8.25 34.95 L40.55 18.80 L35.80 16.42 L3.50 32.57Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M15.85 44.45 L15.85 39.70 L4.45 21.45 L4.45 26.20Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M15.85 39.70 L48.15 23.55 L36.75 5.30 L4.45 21.45Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M15.85 44.45 L48.15 28.30 L48.15 23.55 L15.85 39.70Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.20 50.62 L60.50 34.47 L60.50 38.27 L55.75 42.55 L23.45 58.70 L28.20 54.42Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M15.85 44.45 L15.85 54.89 L23.45 58.70 L25.35 55.84 L28.20 54.42 L28.20 50.62Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.20 50.62 L60.50 34.47 L48.15 28.30 L15.85 44.45Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M27.63 48.05 L55.37 34.19 L48.15 30.57 L20.41 44.45Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.4"/>
 </g>
 </svg>
