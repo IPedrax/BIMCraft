@@ -116,6 +116,7 @@ fn every(wall: Id, roof: Id, glass: Id) -> Vec<Tool> {
         Tool::Stand("footing"),
         Tool::Component,
         Tool::Fixture(crate::mep::FIXTURES[0].key),
+        Tool::Fixture("hanger"),
         Tool::Stair(vec![]),
         Tool::Ramp(vec![]),
         Tool::Railing(vec![]),

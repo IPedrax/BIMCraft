@@ -294,7 +294,7 @@ pub fn definition_kind(k: family::Kind) -> ParameterKind {
         family::Kind::Length => ParameterKind::Length,
         family::Kind::Angle => ParameterKind::Angle,
         family::Kind::YesNo => ParameterKind::YesNo,
-        family::Kind::Number => ParameterKind::Number,
+        family::Kind::Number | family::Kind::Power | family::Kind::Airflow => ParameterKind::Number,
     }
 }
 

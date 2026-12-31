@@ -2857,6 +2857,30 @@ msgstr ""
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr ""
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr ""
+
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr ""
+
 #~ msgid "bath"
 #~ msgstr "salle de bain"
 #~ msgid "bwc"

@@ -49727,6 +49727,81 @@ msgstr ""
 msgid "Remove Leader"
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:387
+#: crates/ui-egui/src/schedwindow.rs:195
+msgid "Airflow"
+msgstr "Caudal de aire"
+
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr "Soporte tipo clevis"
+
+#: crates/ui-egui/src/lib.rs:11953
+msgid "Click a duct, a pipe, a conduit, a tray or a unit: the hanger's rod reaches the structure over that point."
+msgstr "Haga clic en un conducto, una tubería, un tubo eléctrico, una bandeja o un equipo: la varilla del soporte llega a la estructura sobre ese punto."
+
+#: crates/ui-egui/src/mep.rs:349
+msgid "Click the duct, the pipe, the conduit, the tray or the unit the hanger holds."
+msgstr "Haga clic en el conducto, la tubería, el tubo eléctrico, la bandeja o el equipo que sostiene el soporte."
+
+#: crates/core/src/commands.rs:2936
+#: crates/ui-egui/src/mep.rs:64
+msgid "Hanger"
+msgstr "Soporte"
+
+#: crates/ui-egui/src/mep.rs:66
+msgid "Hanger (HG): click a duct, a pipe, a conduit, a tray or a unit; its rod reaches the structure over that point"
+msgstr "Soporte (HG): haga clic en un conducto, una tubería, un tubo eléctrico, una bandeja o un equipo; su varilla llega a la estructura sobre ese punto"
+
+#: crates/ui-egui/src/editor.rs:1820
+msgid "Hangers"
+msgstr "Soportes"
+
+#: crates/ui-egui/src/mep.rs:65
+msgid "Place Hanger"
+msgstr "Colocar soporte"
+
+#: crates/ui-egui/src/editor.rs:386
+#: crates/ui-egui/src/schedwindow.rs:194
+msgid "Power"
+msgstr "Potencia"
+
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr "Diámetro de la varilla"
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr "Soporte de varilla"
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr "Longitud de la varilla"
+
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr "Sostenido"
+
+#: crates/ui-egui/src/mep.rs:386
+msgid "Supports"
+msgstr "Soportes"
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr "Soporte tipo trapecio"
+
+#: crates/ui-egui/src/lang.rs:445
+#: crates/ui-rune/src/props/names.rs:33
+msgctxt "category"
+msgid "Hanger"
+msgstr "Soporte"
+
+#: crates/ui-egui/src/lang.rs:445
+#: crates/ui-rune/src/props/names.rs:33
+msgctxt "category-plural"
+msgid "Hangers"
+msgstr "Soportes"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"

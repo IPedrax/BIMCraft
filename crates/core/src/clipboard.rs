@@ -900,6 +900,9 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 {
                     need = Some("its host wasn't copied");
                 }
+                if c.hangs.is_some_and(|h| !copied(&h.host) && !here(&h.host)) {
+                    need = Some("what it hangs wasn't copied");
+                }
             }
             Element::View3D(v) => {
                 if let Some(wp) = &mut v.work_plane {

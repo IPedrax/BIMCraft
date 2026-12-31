@@ -125,3 +125,11 @@ hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"f
 # A vault that goes flat, open through its ridge, and a level ceiling: a shell round each slope, and an extrusion.
 ceiling {"boundary":[[0,60000],[8000,60000],[8000,66000],[0,66000]],"offset":2400,"slopes":[30,0,30,0],"flat_at":3400,"openings":[[[3000,62000],[4000,62000],[4000,64000],[3000,64000]]]}
 ceiling {"boundary":[[10000,60000],[18000,60000],[18000,66000],[10000,66000]],"offset":2400}
+# A unit that says its capacity and airflow: a power and an airflow with their units.
+family {"name": "Coverage Fan Coil", "category": "mechanical", "parameters": [{"name": "Cooling Capacity", "kind": "power", "value": 5000}, {"name": "Airflow", "kind": "airflow", "value": 900, "instance": true}], "types": {"5 kW": {}}, "forms": [{"profile": [[-500,-300],[500,-300],[500,300],[-500,300]], "from": 0, "to": 300}]}
+@coil = component {"family": "Coverage Fan Coil", "at": [32000,22000], "offset": 2600}
+# It and a duct, hung from the slab over them: each hanger an IfcDiscreteAccessory.
+@hung = duct {"points": [[30000,20000],[36000,20000]], "offset": 2500, "system": "Supply air"}
+floor {"boundary":[[29000,19000],[37000,19000],[37000,23000],[29000,23000]],"offset":3500}
+hanger {"ids": ["@hung.ids.0"], "spacing": 2000}
+hanger {"ids": ["@coil"]}

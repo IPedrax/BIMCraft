@@ -2857,6 +2857,30 @@ msgstr "Підсходинок: {count} по {each} = {total}"
 msgid "{count} treads at {each} = {total}"
 msgstr "Проступів: {count} по {each} = {total}"
 
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr "Хомутовий підвіс"
+
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr "Діаметр шпильки"
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr "Підвіс на шпильці"
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr "Довжина шпильки"
+
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr "Закріплено"
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr "Траверсний підвіс"
+
 #~ msgid "Project number"
 #~ msgstr ""
 #~ msgid "Plain Title Block"

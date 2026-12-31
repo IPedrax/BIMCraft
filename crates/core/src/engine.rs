@@ -1297,6 +1297,20 @@ impl Session {
                         crate::stairs::numbers::give(self.model_mut(), &copied)?;
                     }
                 }
+                // A hanger goes with what it holds, and its rod reaches what is over it now.
+                if cmd.undoable {
+                    let hung = self.model.unsettled_hangers(Some(&before));
+                    if !hung.is_empty() {
+                        self.model_mut().settle(hung);
+                    }
+                    // Tests hold what the command reached to what working out every hanger makes.
+                    #[cfg(test)]
+                    assert!(
+                        self.model.unsettled_hangers(None).is_empty(),
+                        "the hangers worked out where `{}` reached aren't as working out every hanger makes them",
+                        cmd.id
+                    );
+                }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
                 // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).
@@ -2449,6 +2463,11 @@ impl Session {
                     m.elements.remove(id);
                 }
             }
+        }
+        // A hanger someone else made since goes with what this puts back, as after a command.
+        let hung = m.unsettled_hangers(Some(&now));
+        if !hung.is_empty() {
+            m.settle(hung);
         }
         let mut still_along = crate::sheet::Along::default();
         let checked = m.check_changed(&now).and_then(|()| {

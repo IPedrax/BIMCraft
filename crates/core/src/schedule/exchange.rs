@@ -74,6 +74,8 @@ fn unit(m: &Model, c: &Column) -> (f64, &'static str) {
             (n, name) if n > 0.0 => (1.0 / n, name),
             _ => (1.0, "m³"),
         },
+        Kind::Power => (1.0 / m.units.power(1.0).0, m.units.power(0.0).1),
+        Kind::Airflow => (1.0 / m.units.airflow(1.0).0, m.units.airflow(0.0).1),
         _ => (1.0, ""),
     }
 }
@@ -95,6 +97,10 @@ fn unit_said(kind: Kind, name: &str) -> Option<f64> {
         Kind::Length => Units::ALL.into_iter().map(length_unit).find(|(_, n)| *n == name).map(|(per, _)| per),
         Kind::Area => AreaUnit::from_symbol(name).map(|u| u.mm2_per() / 1e6),
         Kind::Volume => VolumeUnit::from_symbol(name).map(|u| u.mm3_per() / 1e9),
+        Kind::Power => [Units::Metres, Units::Feet].map(|u| u.power(1.0)).into_iter().find(|(_, n)| *n == name).map(|(per, _)| 1.0 / per),
+        Kind::Airflow => {
+            [Units::Metres, Units::Feet].map(|u| u.airflow(1.0)).into_iter().find(|(_, n)| *n == name).map(|(per, _)| 1.0 / per)
+        }
         _ => None,
     }
 }
@@ -132,7 +138,7 @@ fn format_of(m: &Model, c: &Column, no_zero: bool) -> String {
         Kind::Length => Some(Quantity::Length),
         Kind::Area => Some(Quantity::Area),
         Kind::Volume => Some(Quantity::Volume),
-        Kind::Number => None,
+        Kind::Number | Kind::Power | Kind::Airflow => None,
     };
     let decimals = own.decimals.or_else(|| {
         let q = quantity?;
@@ -765,7 +771,7 @@ fn number(t: &str) -> Option<f64> {
 
 /// What a cell says, as the model keeps it: a number in mm, m² or m³, whatever the file's unit.
 pub(crate) fn meant(m: &Model, kind: Kind, per: f64, said: &Said) -> Result<Value, String> {
-    let measured = matches!(kind, Kind::Length | Kind::Area | Kind::Volume | Kind::Number);
+    let measured = kind.numeric();
     match said {
         Said::Empty => Ok(Value::Null),
         Said::Error(e) => Err(format!("the cell holds the error {e}")),

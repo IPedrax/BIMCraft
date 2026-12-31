@@ -702,11 +702,11 @@ parse (never an id, never nil), one GUID a parameter, one id and one name a grou
 refusal names its line, and a file that doesn't read is never written over.
 
 `DATATYPE` maps to a family parameter's kind (`kind_of`): `TEXT`, `INTEGER`, `NUMBER`, `LENGTH`, `AREA`, `VOLUME`, `ANGLE`,
-`YESNO`, `URL`, `MATERIAL` and `FAMILYTYPE`, and the newer spec ids for the same (`autodesk.spec.aec:length-2.0.0`, the
+`YESNO`, `URL`, `MATERIAL`, `FAMILYTYPE`, `HVAC_COOLING_LOAD` and `HVAC_POWER` (a power) and `HVAC_AIR_FLOW` (an airflow), and the newer spec ids for the same (`autodesk.spec.aec:length-2.0.0`, the
 version left out). A family type's `DATACATEGORY` is Revit's built-in category number (`-2000080` furniture), known for the
 categories BIMCraft has an equivalent of (`CATEGORY_IDS`); one it doesn't know reads as a family type with no category, which
 `load` takes `of` for, and a family type of a category with no number (a rack) can't be written. A type BIMCraft has no kind
-for (`CURRENCY`, the HVAC ones) is listed with `kind: null` and its `line`, kept as written when the file is written again,
+for (`CURRENCY`, the other HVAC ones) is listed with `kind: null` and its `line`, kept as written when the file is written again,
 and refused, naming its line, only when it is loaded into a family: a real file holds many such, and refusing the whole
 file would make it useless.
 

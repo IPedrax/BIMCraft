@@ -649,4 +649,5 @@ and #896~~; #758 to #761 were taken back by their author in favour of plugins.
 - **#901** Vertical and diagonal bracing: 2.x Structure.
 - **#891** Steel beam copes and cuts: 2.x Structure.
 - **#893** Basic steel connections: [Wanted next](#wanted-next-by-area).
-- **#444** An HVAC module: ~~its tab, ducts, fittings and routing~~ are in; equipment, terminals with an airflow and sizing are left, 2.x MEP.
+- **#444** An HVAC module: ~~its tab, ducts, fittings and routing~~ are in, and so are ~~hangers, and capacity and airflow as
+  family parameters~~ ([HVAC](docs/areas/hvac.md)); equipment, terminals with an airflow and sizing are left, 2.x MEP.

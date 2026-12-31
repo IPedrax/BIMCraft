@@ -30,6 +30,7 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("drain", msg!("category", "Drain"), msg!("category-plural", "Drains")),
     ("pipefitting", msg!("category", "Pipe Fitting"), msg!("category-plural", "Pipe Fittings")),
     ("pipeaccessory", msg!("category", "Pipe Accessory"), msg!("category-plural", "Pipe Accessories")),
+    ("hanger", msg!("category", "Hanger"), msg!("category-plural", "Hangers")),
     ("equipment", msg!("category", "Electrical Equipment"), msg!("category-plural", "Electrical Equipment")),
     ("outlet", msg!("category", "Outlet"), msg!("category-plural", "Outlets")),
     ("switch", msg!("category", "Switch"), msg!("category-plural", "Switches")),

@@ -49728,6 +49728,81 @@ msgstr ""
 msgid "Remove Leader"
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:387
+#: crates/ui-egui/src/schedwindow.rs:195
+msgid "Airflow"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:577
+msgid "Clevis Hanger"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11953
+msgid "Click a duct, a pipe, a conduit, a tray or a unit: the hanger's rod reaches the structure over that point."
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:349
+msgid "Click the duct, the pipe, the conduit, the tray or the unit the hanger holds."
+msgstr ""
+
+#: crates/core/src/commands.rs:2936
+#: crates/ui-egui/src/mep.rs:64
+msgid "Hanger"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:66
+msgid "Hanger (HG): click a duct, a pipe, a conduit, a tray or a unit; its rod reaches the structure over that point"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1820
+msgid "Hangers"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:65
+msgid "Place Hanger"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:386
+#: crates/ui-egui/src/schedwindow.rs:194
+msgid "Power"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:538
+msgid "Rod Diameter"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:589
+msgid "Rod Hanger"
+msgstr ""
+
+#: crates/core/src/hangers.rs:44
+msgid "Rod Length"
+msgstr ""
+
+#: crates/core/src/hangers.rs:45
+msgid "Supported"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:386
+msgid "Supports"
+msgstr ""
+
+#: crates/core/src/fixtures.rs:565
+msgid "Trapeze Hanger"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:445
+#: crates/ui-rune/src/props/names.rs:33
+msgctxt "category"
+msgid "Hanger"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:445
+#: crates/ui-rune/src/props/names.rs:33
+msgctxt "category-plural"
+msgid "Hangers"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

@@ -45,7 +45,7 @@ const NO_BODY: &str = "it has no body BIMCraft can read";
 
 /// The most project parameter values an import reads: a set related to many elements hands each
 /// all its values.
-const MAX_VALUES: usize = 1_000_000;
+pub(crate) const MAX_VALUES: usize = 1_000_000;
 
 /// The most generic families of one name an import makes, each of another IFC class.
 const MAX_NAMESAKES: usize = 100;
@@ -230,7 +230,6 @@ fn clip(text: &str) -> String {
 /// "Stair", with no type behind the name to tell it by.
 const MARKED: [&str; 6] = ["beam", "column", "structuralcolumn", "footing", "stripfooting", "floor"];
 
-/// A property's name as a project parameter's: what a formula can say, each character it can't made a space.
 /// How a value read from a file comes in as a project parameter's: the property set it came in (none: the project's own), the
 /// classification system it is a code of, and whether it is a type's, which its occurrences' own values of the name win over.
 #[derive(Clone, Copy, Default)]
@@ -238,8 +237,64 @@ struct How<'a> {
     set: Option<&'a str>,
     classification: Option<&'a Classification>,
     weak: bool,
+    /// What it holds as a parameter of its component's own family, where BIMCraft wrote it as one: a power or an airflow.
+    of_family: Option<crate::family::Kind>,
 }
 
+/// What came of a value for a component's own family ([`put_on_family`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OnFamily {
+    /// Written, and counted.
+    Put,
+    /// Left as it was: a type's, where the component says its own.
+    Kept,
+    /// Not the family's: no component's, or its family has no room for it or means something else by the name.
+    Refused,
+    /// Past what a project holds.
+    Full,
+}
+
+/// Puts `value` as `name`, of `kind`, on component `id` as an instance parameter of its own family, which is given it where it
+/// lacks it. A `weak` one, a type's, leaves what the component says already. `values` counts what is written, up to [`MAX_VALUES`].
+pub(crate) fn put_on_family(
+    m: &mut Model,
+    id: Id,
+    (name, kind): (&str, crate::family::Kind),
+    value: &serde_json::Value,
+    weak: bool,
+    values: &mut usize,
+) -> OnFamily {
+    let Some(Element::Component(c)) = m.elements.get(id) else { return OnFamily::Refused };
+    let (of, says) = (c.family.clone(), c.params.contains_key(name));
+    let Some(f) = m.families.get(&of) else { return OnFamily::Refused };
+    let lacks = match f.parameters.iter().find(|p| p.name == name) {
+        Some(p) if p.kind == kind && p.instance && p.formula.is_none() => false,
+        None if f.parameters.len() < crate::family::MAX_PARAMETERS && !m.parameters.contains_key(name) => true,
+        _ => return OnFamily::Refused,
+    };
+    if weak && says {
+        return OnFamily::Kept;
+    }
+    if *values >= MAX_VALUES {
+        return OnFamily::Full;
+    }
+    if lacks && let Some(f) = m.families.get_mut(&of) {
+        f.parameters.push(crate::family::Parameter {
+            name: name.to_string(),
+            kind,
+            instance: true,
+            value: serde_json::json!(0),
+            ..Default::default()
+        });
+    }
+    if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
+        params.insert(name.to_string(), value.clone());
+        *values += 1;
+    }
+    OnFamily::Put
+}
+
+/// A property's name as a project parameter's: what a formula can say, each character it can't made a space.
 pub(crate) fn parameter_name(raw: &str) -> Option<String> {
     let spaced: String = raw.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { ' ' }).collect();
     Some(spaced.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|n| crate::family::nameable(n))
@@ -4582,6 +4637,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -5671,6 +5727,16 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     let mut put =
         |m: &mut Model, skipped: &mut Vec<String>, on: &[u64], name: &str, kind: ParameterKind, value: &serde_json::Value, how: &How| {
             for id in on.iter().filter_map(|x| elements_from.get(x)).flatten() {
+                if let Some(kind) = how.of_family {
+                    match put_on_family(m, *id, (name, kind), value, how.weak, &mut values) {
+                        OnFamily::Put | OnFamily::Kept => continue,
+                        OnFamily::Refused => {}
+                        OnFamily::Full => {
+                            skipped.push(format!("project parameter values past the {MAX_VALUES} BIMCraft reads"));
+                            return false;
+                        }
+                    }
+                }
                 let Some(el) = m.elements.get(id) else { continue };
                 let cat = el.category();
                 // A component's parameter may not be one a family of the project has, whichever family it is: `Model::check` refuses it.
@@ -5754,11 +5820,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         .filter_map(|rel| Some((reference(rel.args.get(5))?, refs(rel.args.get(4)), false)));
     let held =
         occurrences.iter().filter_map(|(&ty, on)| Some(refs(e(ty)?.args.get(5)).into_iter().map(move |set| (set, on.clone(), true))));
-    'sets: for (set, on, weak) in own.chain(held.flatten()) {
+    'sets: for (set, mut on, weak) in own.chain(held.flatten()) {
         let Some(set) = e(set).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
         // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
         let ours = matches!(called, crate::ifc::PARAMETERS | crate::ifc::FAMILY_PARAMETERS);
+        // A hanger's rod and sizes are its shape's, which came in as it was drawn: they drive nothing here, and are left.
+        let hanger = |id: &Id| match m.elements.get(*id) {
+            Some(Element::Component(c)) => m.families.get(&c.family).is_some_and(|f| f.category == Category::Hanger),
+            _ => false,
+        };
+        if called == crate::ifc::FAMILY_PARAMETERS {
+            on.retain(|x| !elements_from.get(x).into_iter().flatten().any(hanger));
+        }
         if !ours && !crate::ifc::foreign_set(called) {
             continue;
         }
@@ -5808,6 +5882,17 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                         Some(x) => (ParameterKind::Angle, json!((x.to_degrees() * 1e6).round() / 1e6)),
                         None => continue,
                     },
+                    // A unit's capacity in watts, and an airflow, written in m³/s, in m³/h.
+                    ("IFCPOWERMEASURE", v) if ours => match real(Some(v)) {
+                        Some(x) => (ParameterKind::Number, json!(x)),
+                        None => continue,
+                    },
+                    ("IFCVOLUMETRICFLOWRATEMEASURE", v) if ours => {
+                        match real(Some(v)).map(|x| (x * 3600.0 * 1e3).round() / 1e3).filter(|q| q.is_finite()) {
+                            Some(q) => (ParameterKind::Number, json!(q)),
+                            None => continue,
+                        }
+                    }
                     ("IFCREAL" | "IFCINTEGER" | "IFCNUMERICMEASURE" | "IFCCOUNTMEASURE", v) => match real(Some(v)) {
                         Some(x) => (ParameterKind::Number, json!(x)),
                         None => continue,
@@ -5820,7 +5905,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 continue;
             }
             // A property renamed to be a parameter's name goes back out by that name: it keeps a set only by its own.
-            let how = How { set: how.set.filter(|_| name == raw), ..how };
+            let of_family = match prop.args.get(2) {
+                Some(V::Typed(t, _)) if called == crate::ifc::FAMILY_PARAMETERS => match t.as_str() {
+                    "IFCPOWERMEASURE" => Some(crate::family::Kind::Power),
+                    "IFCVOLUMETRICFLOWRATEMEASURE" => Some(crate::family::Kind::Airflow),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let how = How { set: how.set.filter(|_| name == raw), of_family, ..how };
             if !put(&mut m, &mut skipped, &on, &name, kind, &value, &how) {
                 break 'sets;
             }
@@ -6096,6 +6189,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             face_paint: Vec::new(),
             fitting: None,
             in_box: None,
+            hangs: None,
         }));
         if explicit && let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));
