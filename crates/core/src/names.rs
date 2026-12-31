@@ -200,6 +200,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
         downspout,
         framing,
         framing_system,
+        truss,
         sheet,
     } = types;
     let of = |category: &str| Kind::Type(category.into());
@@ -230,6 +231,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("room"), room, |x, f| x.names_mut(f));
     w.each(of("framing"), framing, |x, f| x.names_mut(f));
     w.each(of("framingsystem"), framing_system, |x, f| x.names_mut(f));
+    w.each(of("truss"), truss, |x, f| x.names_mut(f));
     w.each(of("sheet"), sheet, |x, f| {
         let SheetType { title_block } = x;
         if let Some(TitleBlockType { family, type_name }) = title_block {

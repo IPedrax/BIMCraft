@@ -98,6 +98,7 @@ pub fn in_plan(e: &Element) -> Option<Plan> {
         | Element::Toposolid(_)
         | Element::Soffit(_)
         | Element::Downspout(_)
+        | Element::Truss(_)
         | Element::Mass(_)
         | Element::Room(_)
         | Element::Section(_)

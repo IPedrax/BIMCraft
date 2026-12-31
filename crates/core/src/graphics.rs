@@ -49,6 +49,7 @@ pub const MODEL: [&str; 72] = [
     "structuralcolumn",
     "structuralframing",
     "framingsystem",
+    "truss",
     "footing",
     "beam",
     "stripfooting",

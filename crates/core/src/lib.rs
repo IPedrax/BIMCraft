@@ -641,6 +641,9 @@ mod title_block_sheet_tests;
 mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
+pub mod truss;
+#[cfg(test)]
+mod truss_tests;
 #[cfg(test)]
 mod type_catalog_tests;
 pub mod type_mark;

@@ -126,6 +126,7 @@ pub(crate) fn of(tool: &Tool) -> Cursor {
         Tool::Stand(_) => S(Icon::Column),
         Tool::Run(category, _) => S(run(category)),
         Tool::Member(_) => S(Icon::Beam),
+        Tool::Truss(_) => S(Icon::Truss),
         Tool::Component => S(Icon::Component),
         Tool::Fixture(key) => S(mep::fixture(key).map_or(Icon::Component, |f| f.icon)),
         Tool::Stair(_) => S(Icon::Stair),

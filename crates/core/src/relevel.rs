@@ -27,6 +27,7 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         | Element::Toposolid(_)
         | Element::Soffit(_)
         | Element::Downspout(_)
+        | Element::Truss(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)
@@ -63,6 +64,7 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
         Element::Floor(f) => (f.level, f.offset) = (to, f.offset + by),
         Element::Ceiling(c) => (c.level, c.offset, c.flat_at) = (to, c.offset + by, c.flat_at.map(|f| f + by)),
         Element::Downspout(d) => (d.level, d.offset) = (to, d.offset + by),
+        Element::Truss(t) => (t.level, t.offset) = (to, t.offset + by),
         Element::Toposolid(t) => (t.level, t.offset) = (to, t.offset + by),
         Element::Soffit(so) => (so.level, so.offset) = (to, so.offset + by),
         Element::Roof(r) => (r.level, r.offset) = (to, r.offset + by),
@@ -158,6 +160,7 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Toposolid(_)
         | Element::Soffit(_)
         | Element::Downspout(_)
+        | Element::Truss(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)

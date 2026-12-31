@@ -4090,10 +4090,11 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout|truss, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
-         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
+         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?\
+         | layout?, panel?, top_chord?, bottom_chord?, web?} creates the type, or \
          changes it everywhere it's used. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
          has, and so its paper: changing it swaps the title block on each. \
@@ -6479,6 +6480,29 @@ pub static ALL: &[Command] = &[
     )
     .menu("Structure > Framing"),
     edit(
+        "truss",
+        msg!("Truss"),
+        &[],
+        "{start: [x,y], end: [x,y], type?, level?, offset?, attach_top?, height?, overhang_start?, overhang_end?, plies?, mark?, on_walls?} a wood truss \
+         on a line in plan from bearing to bearing, its overhangs apart. Its pieces are worked out, never stored: its top chords keep \
+         under the roof over it, and it changes when the roof does. `attach_top` is that roof; left out, the lowest one that covers \
+         the line; null for none, and then it is a gable `height` mm from its bearing to its peak (a quarter of its span when left \
+         out). `on_walls: true` takes each end that is on a wall to the wall's outside face, of its core where it has one. It bears \
+         `offset` mm over `level` (the roof's when left out), at the bottom of its bottom chord; `offset` left out is the top of the \
+         walls its ends are on, else the roof's base. `overhang_start` and `overhang_end` are how far its top chords run past its \
+         ends, mm; null, to the roof's edge, as when left out, but that with `on_walls` an end inside the roof, another wall \
+         between it and the edge, has none. `plies` (1 to 12) stand side by side about the line, as a girder's. A truss type (`type {category: truss, name, \
+         layout: king_post|fink|howe|pratt, panel?, top_chord?, bottom_chord?, web?}`) says how its webs go, the longest a chord runs \
+         between two joints in a howe or a pratt, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
+         It is for drawing and layout, not for engineering: no loads, plates or design values. A truss its roof has no room for is \
+         never refused: `notes` say what is wrong, and a later command whose roof leaves it so replies with `trusses`: [{id, note}]. \
+         `elements` gives its span, height, heels, slopes, `cut_list`, and as `tail_start` and `tail_end` the overhangs it has; `modify` changes any of these, and with \
+         `attach_top: null` it stays as high as it was. Returns {id, start, end, level, offset, attach_top, span, height, notes}",
+        truss,
+    )
+    .menu("Structure > Truss")
+    .keywords(&["truss", "trusses", "fink", "howe", "pratt", "girder", "roof", "framing", "chord", "web"]),
+    edit(
         "framing_system",
         ui_msg!("Framing System"),
         &[],
@@ -8042,7 +8066,7 @@ pub(crate) fn type_param(c: &str, p: &Value, m: &Model, category: &str) -> Resul
 pub(crate) fn category(s: &str) -> String {
     // `structural column` and `structural_column` are `structuralcolumn`.
     let s: String = s.to_ascii_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();
-    // `mass` and `switch` end in the plural's letter, and an accessory's plural isn't made by it.
+    // `mass`, `truss` and `switch` end in the plural's letters, and an accessory's plural isn't made by it.
     match s.as_str() {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
@@ -8051,6 +8075,7 @@ pub(crate) fn category(s: &str) -> String {
         "ductaccessory" | "ductaccessories" => "ductaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
         "dormercut" | "dormercuts" => "dormercut".into(),
+        "truss" | "trusses" => "truss".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
 }
@@ -9762,6 +9787,34 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("note".into(), json!(why));
             }
         },
+        // As it is worked out now, and why it can't be, where it can't.
+        Element::Truss(t) => {
+            extra.insert("length".into(), json!(hundredth(t.span())));
+            extra.insert("plies".into(), json!(t.plies));
+            extra.insert("bearing".into(), json!(hundredth(crate::truss::bearing(m, t))));
+            let ty = m.types.truss.get(&t.type_name);
+            if let (Some(ty), Some(worked)) = (ty, crate::truss::worked(m, id))
+                && let Ok(shape) = worked.as_ref()
+            {
+                let o = &shape.outline;
+                let ([h0, h1], [o0, o1]) = (o.heels(), o.overhangs());
+                for (key, x) in [("overall_height", o.height()), ("heel_start", h0), ("heel_end", h1), ("tail_start", o0), ("tail_end", o1)]
+                {
+                    extra.insert(key.into(), json!(hundredth(x)));
+                }
+                extra.insert("layout".into(), json!(shape.layout));
+                extra.insert("slopes".into(), json!(o.slopes().into_iter().map(hundredth).collect::<Vec<_>>()));
+                put_measure(&mut extra, "volume_m3", crate::truss::volume(ty, t, shape), M3);
+                if let Some(kg) = crate::truss::mass(m, ty, t, shape) {
+                    extra.insert("weight_kg".into(), json!(hundredth(kg)));
+                }
+                extra.insert("cut_list".into(), json!(crate::truss::cut_list(ty, t, shape)));
+            }
+            let notes = crate::truss::notes(m, id);
+            if !notes.is_empty() {
+                extra.insert("note".into(), json!(notes.join("; ")));
+            }
+        }
         // Its points and triangles are told as how many there are: a survey's hundreds of thousands are no reply.
         Element::Toposurface(t) => {
             let (lo, hi) = t.range();
@@ -35815,12 +35868,15 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     }
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
     // A stair type's `profile` is its risers' (straight or slanted), and a mullion's a profile family's, not a steel section.
-    // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`.
+    // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`; a truss type's `web` is what its webs are.
     let own_profile = matches!(cat.as_str(), "stair" | "mullion" | "cornermullion" | "fascia" | "gutter");
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"]
-            .iter()
-            .any(|key| !absent(p.get(key)) && !(own_profile && *key == "profile") && !(cat == "curb" && *key != "profile"))
+        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| {
+            !absent(p.get(key))
+                && !(own_profile && *key == "profile")
+                && !(cat == "curb" && *key != "profile")
+                && !(cat == "truss" && *key == "web")
+        })
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -36657,13 +36713,34 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             m.types.downspout.insert(name.clone(), t.clone());
             json!(t)
         }
+        // A truss type: how its webs go, and what its chords and its webs are cut from.
+        "truss" => {
+            let old = m.types.truss.get(&name).cloned().unwrap_or_else(|| crate::truss::default_type(m));
+            let layout = match string(c, p, "layout")? {
+                Some(l) => crate::truss::Layout::parse(&l).ok_or_else(|| {
+                    let names: Vec<&str> = crate::truss::Layout::ALL.iter().map(|l| l.name()).collect();
+                    bad(c, format!("`layout` is one of {}, not `{l}`", names.join(", ")))
+                })?,
+                None => old.layout,
+            };
+            let t = crate::truss::TrussType {
+                construction: old.construction,
+                layout,
+                panel: num(c, p, "panel")?.unwrap_or(old.panel),
+                top_chord: truss_section(c, p, "top_chord", old.top_chord)?,
+                bottom_chord: truss_section(c, p, "bottom_chord", old.bottom_chord)?,
+                web: truss_section(c, p, "web", old.web)?,
+            };
+            m.types.truss.insert(name.clone(), t.clone());
+            json!(t)
+        }
         other => {
             return Err(bad(
                 c,
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion, fascia, gutter, downspout or framing"
+                     curtain panel, mullion, corner mullion, fascia, gutter, downspout, truss or framing"
                 ),
             ));
         }
@@ -37469,7 +37546,14 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("toposurface {id}: its `{k}` stay as they came. {}", crate::site::toposurface::KEPT)));
         }
-        let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
+        // A truss taken off its roof stands as it stood under it, unless it is told how.
+        let off_roof = match e {
+            Element::Truss(t) if t.attach_top.is_some() && fields.get("attach_top").is_some_and(Value::is_null) => {
+                Some(Element::Truss(crate::truss::detached(m, t)))
+            }
+            _ => None,
+        };
+        let mut v = serde_json::to_value(off_roof.as_ref().unwrap_or(e)).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         // Either spelling replaces the note's entire set of leaders. A list can be cleared with [].
         if let Element::Text(n) = e {
@@ -38686,6 +38770,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Door(_) | Element::Window(_) => {}
         // It slides along its gutter (`downspout::keep`).
         Element::Downspout(d) => d.at = f(d.at),
+        Element::Truss(t) => (t.start, t.end) = (f(t.start), f(t.end)),
         Element::Dimension(d) => d.at = f(d.at),
         // In plan, its points and edges; their heights stay.
         Element::Dimension3D(d) => {
@@ -39723,6 +39808,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             }
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
+            Some(Element::Truss(t)) => vec![&mut t.attach_top],
             _ => Vec::new(),
         };
         for at in ties {
@@ -41399,6 +41485,92 @@ fn downspout(s: &mut Session, p: &Value) -> R {
         o.insert("id".into(), json!(id));
     }
     Ok(reply)
+}
+
+/// Truss: a wood truss from bearing to bearing, under the roof over it.
+fn truss(s: &mut Session, p: &Value) -> R {
+    use crate::truss::{self, Truss, place};
+    let c = "truss";
+    only(
+        c,
+        p,
+        &["start", "end", "type", "level", "offset", "attach_top", "height", "overhang_start", "overhang_end", "plies", "mark", "on_walls"],
+    )?;
+    // A project from before trusses has no type of them: it gets the one a new project has.
+    if s.model.types.truss.is_empty() {
+        let t = truss::default_type(&s.model);
+        s.model_mut().types.truss.insert(truss::DEFAULT_TYPE.into(), t);
+    }
+    let m = &s.model;
+    let ends = |key: &str| -> Result<P2, String> {
+        let said = || bad(c, format!("`{key}` is a point [x, y] at a bearing, each within {MAX_COORD} mm of the origin"));
+        p.get(key).and_then(point).ok_or_else(said)
+    };
+    let (start, end) = (ends("start")?, ends("end")?);
+    if start.dist(end) < truss::SHORTEST {
+        return Err(bad(c, format!("it is {:.0} mm from `start` to `end`; a truss is {} mm or longer", start.dist(end), truss::SHORTEST)));
+    }
+    let asked = id_opt(c, p, "attach_top")?;
+    let level = match (absent(p.get("level")), asked.or_else(|| place::over(m, start, end)).and_then(|g| m.elements.get(g))) {
+        (true, Some(Element::Roof(r))) => r.level,
+        _ => level_param(c, m, p, "level")?,
+    };
+    let found = place::between(m, level, start, end);
+    let mut t = Truss::plain(level, start, end);
+    if flag(c, p, "on_walls")? {
+        (t.start, t.end) = (found.start, found.end);
+        [t.overhang_start, t.overhang_end] = found.overhangs;
+    }
+    t.type_name = type_param(c, p, m, "truss")?;
+    t.attach_top = if p.get("attach_top").is_some() { asked } else { found.roof };
+    t.offset = num(c, p, "offset")?.unwrap_or(found.offset);
+    t.height = num(c, p, "height")?.unwrap_or(t.span() / 4.0);
+    for (key, tail) in [("overhang_start", &mut t.overhang_start), ("overhang_end", &mut t.overhang_end)] {
+        if p.get(key).is_some() {
+            *tail = num(c, p, key)?;
+        }
+    }
+    if let Some(n) = num(c, p, "plies")? {
+        if n.fract() != 0.0 || !(1.0..=f64::from(truss::MAX_PLIES)).contains(&n) {
+            return Err(bad(c, format!("`plies` is 1 to {}, not {n}", truss::MAX_PLIES)));
+        }
+        t.plies = n as u32;
+    }
+    t.mark = string(c, p, "mark")?.unwrap_or_default();
+    truss::check(m, &t, "it").map_err(|e| bad(c, e.trim_start_matches("it: ")))?;
+    let m = s.model_mut();
+    let id = m.insert(Element::Truss(t.clone()));
+    let worked = truss::worked(m, id);
+    let height = worked.as_deref().and_then(|w| w.as_ref().ok()).map(|x| hundredth(x.outline.height()));
+    Ok(json!({
+        "id": id, "start": [t.start.0, t.start.1], "end": [t.end.0, t.end.1], "level": m.elements.id(t.level), "offset": t.offset,
+        "attach_top": t.attach_top.and_then(|g| m.elements.id(g)), "span": hundredth(t.span()), "height": height,
+        "notes": truss::notes(m, id),
+    }))
+}
+
+/// A truss type's section `key` from `type`'s params, over the one it has.
+fn truss_section(c: &str, p: &Value, key: &str, old: crate::truss::Section) -> Result<crate::truss::Section, String> {
+    let Some(given) = p.get(key).filter(|v| !v.is_null()) else { return Ok(old) };
+    let given = given.as_object().ok_or_else(|| {
+        bad(c, format!("`{key}` is a section {{width, depth, size?, material?, species?, grade?, density?}}, not {given}"))
+    })?;
+    // Another size as sawn isn't called by the old one's name.
+    let resized = ["width", "depth"].iter().any(|k| given.contains_key(*k));
+    let mut v = serde_json::to_value(&old).map_err(|e| bad(c, e))?;
+    if let Some(o) = v.as_object_mut() {
+        if resized {
+            o.remove("size");
+        }
+        for (k, x) in given {
+            if x.is_null() {
+                o.remove(k);
+            } else {
+                o.insert(k.clone(), x.clone());
+            }
+        }
+    }
+    serde_json::from_value(v).map_err(|e| bad(c, format!("`{key}`: {e}")))
 }
 
 /// Add Starter Gutters: the gutter types a new project has, for one without them.
@@ -43496,6 +43668,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    // A truss whose roof goes stands as it stood, on none.
+    let unroofed = crate::truss::unroofed(&s.model, &gone);
     let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
         .iter()
         .filter_map(|id| match m.elements.get(*id) {
@@ -43533,6 +43707,9 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         if let Some(slot) = m.elements.get_mut(id).and_then(crate::view_range::of_mut) {
             *slot = r;
         }
+    }
+    for (id, t) in unroofed {
+        m.elements.insert(id, Element::Truss(t));
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
@@ -43757,6 +43934,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    // A truss whose roof goes stands as it stood, on none.
+    let unroofed = crate::truss::unroofed(&s.model, &gone);
     let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
         .iter()
         .filter_map(|id| match m.elements.get(*id) {
@@ -43820,6 +43999,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         if let Some(slot) = m.elements.get_mut(id).and_then(crate::view_range::of_mut) {
             *slot = r;
         }
+    }
+    for (id, t) in unroofed {
+        m.elements.insert(id, Element::Truss(t));
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));

@@ -2328,6 +2328,32 @@ fn downspout_solid(m: &Model, id: Id, d: &crate::downspout::Downspout) -> Option
     })
 }
 
+/// Truss `id`'s pieces ([`crate::truss`]), a mesh for each in its section's material's colour; none where it can't be worked out.
+fn truss_solids(m: &Model, id: Id, t: &crate::truss::Truss) -> Vec<Solid> {
+    let (Some(ty), Some(worked)) = (m.types.truss.get(&t.type_name), crate::truss::worked(m, id)) else { return Vec::new() };
+    let Ok(shape) = worked.as_ref() else { return Vec::new() };
+    crate::truss::solids(ty, t, shape)
+        .into_iter()
+        .map(|(role, tris)| {
+            let material = &ty.section(role).material;
+            Solid::Mesh {
+                owner: id,
+                color: m.materials.get(material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+                tex: skin(m, material),
+                caps: 0,
+                round: false,
+                shared: false,
+                cut: true,
+                tris,
+                vis: 0,
+                part: 0,
+                flat_top: false,
+                details: None,
+            }
+        })
+        .collect()
+}
+
 /// Wall `id`'s sweeps ([`walls::sweeps`]), each a mesh in its material's colour (none, the wall's), with the circular
 /// geometry retained for section cuts.
 fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<Solid> {
@@ -3893,6 +3919,7 @@ fn unwoven(
             Element::Toposolid(_) | Element::Soffit(_) => out.extend(host_slab_solids(m, id, e, index, omitted, phase)),
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e, omitted, phase)),
             Element::Downspout(d) => out.extend(downspout_solid(m, id, d)),
+            Element::Truss(t) => out.extend(truss_solids(m, id, t)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
                 let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
                 let made_of = m.column_type(e).map_or("", |t| t.material.as_str());

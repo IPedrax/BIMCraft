@@ -2910,6 +2910,42 @@ msgstr "Підсходинок: {count} по {each} = {total}"
 msgid "{count} treads at {each} = {total}"
 msgstr "Проступів: {count} по {each} = {total}"
 
+#: crates/core/src/schedule.rs:1396
+msgid "Bearing Height"
+msgstr "Висота опирання"
+
+#: crates/core/src/schedule.rs:1395
+msgid "Heel at End"
+msgstr "Висота на опорі в кінці"
+
+#: crates/core/src/schedule.rs:1394
+msgid "Heel at Start"
+msgstr "Висота на опорі на початку"
+
+#: crates/core/src/schedule.rs:1393
+msgid "Overhang at End"
+msgstr "Звис у кінці"
+
+#: crates/core/src/schedule.rs:1392
+msgid "Overhang at Start"
+msgstr "Звис на початку"
+
+#: crates/core/src/schedule.rs:1388
+msgid "Span"
+msgstr "Проліт"
+
+#: crates/core/src/commands.rs:6450
+msgid "Truss"
+msgstr "Ферма"
+
+#: crates/core/src/schedule.rs:1389
+msgid "Truss Height"
+msgstr "Висота ферми"
+
+#: crates/core/src/schedule.rs:1397
+msgid "Truss Notes"
+msgstr "Примітки до ферми"
+
 #~ msgid "Project number"
 #~ msgstr ""
 #~ msgid "Plain Title Block"

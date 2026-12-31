@@ -873,6 +873,10 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     *at = at.filter(|g| copied(g) || here(g));
                 }
             }
+            Element::Truss(t) if t.attach_top.is_some_and(|g| !copied(&g) && !here(&g)) => {
+                // Off its roof it stands as it stood under it.
+                t.attach_top = None;
+            }
             Element::Downspout(d) => {
                 if !copied(&d.roof) && !here(&d.roof) && to.elements.id(d.roof).is_none() {
                     need = Some("it goes with the gutter it drains; copy its roof too");

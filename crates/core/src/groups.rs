@@ -106,6 +106,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::Railing(_)
         | E::Roof(_) => Ok(Kind::Model),
         E::FramingMember(_) => Ok(Kind::Model),
+        E::Truss(_) => Err("a truss follows the roof over it, placed on its own, not in a group".into()),
         E::Component(c) if c.adaptive.is_some() => {
             Err("an adaptive component is placed by its points, which a group doesn't move yet; group what it stands among without it"
                 .into())

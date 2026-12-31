@@ -6156,7 +6156,9 @@ fn layers_pick_their_materials_from_the_projects_library() {
     assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Marble"], Value::Null);
     // The families use timber: it can't go, and renamed, they follow it.
     let e = s.execute("material", &json!({"name": "Timber", "delete": true})).unwrap_err();
-    assert!(e.contains("family"), "{e}");
+    assert!(e.contains("is used by"), "{e}");
+    let users = crate::assets::users_of_entry(&s.model, &crate::library::Kind::Material, "Timber");
+    assert!(users.iter().any(|u| matches!(u, crate::assets::User::Family(_))), "{users:?}");
     run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
     assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
@@ -7965,7 +7967,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 77 is power and airflow as kinds of family parameter. 78 is hangers.
     // 79 where a face's picture and pattern start on it, how far they are turned and how many times as big they are.
     // 80 is parts of building elements, an element older versions do not know.
-    assert_eq!(FORMAT, 80);
+    // 81 is trusses, an element of their own, and their types.
+    assert_eq!(FORMAT, 81);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

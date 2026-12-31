@@ -2910,6 +2910,42 @@ msgstr ""
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1396
+msgid "Bearing Height"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1395
+msgid "Heel at End"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1394
+msgid "Heel at Start"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1393
+msgid "Overhang at End"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1392
+msgid "Overhang at Start"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1388
+msgid "Span"
+msgstr ""
+
+#: crates/core/src/commands.rs:6450
+msgid "Truss"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1389
+msgid "Truss Height"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1397
+msgid "Truss Notes"
+msgstr ""
+
 #~ msgid "bath"
 #~ msgstr "banheiro"
 #~ msgid "bwc"

@@ -41265,9 +41265,11 @@ msgstr "Истинный север отклонён от условного н�
 msgid "Trunk"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:917
+#: crates/core/src/commands.rs:6450
+#: crates/ui-egui/src/properties.rs:931
+#: crates/ui-egui/src/structure.rs:181
 msgid "Truss"
-msgstr ""
+msgstr "Ферма"
 
 #: crates/ui-egui/src/script.rs:176
 #: crates/ui-rune/src/discipline/script.rs:114
@@ -49686,6 +49688,143 @@ msgstr ""
 msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
+
+#: crates/core/src/schedule.rs:1396
+msgid "Bearing Height"
+msgstr "Высота опирания"
+
+#: crates/ui-egui/src/framing_members.rs:103
+#: crates/ui-egui/src/truss_ui.rs:17
+msgid "Bottom Chord"
+msgstr "Нижний пояс"
+
+#: crates/ui-egui/src/structure.rs:57
+msgid "Click the wall the truss ends on. Esc starts it over."
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:56
+msgid "Click the wall the truss starts on: it takes its shape from the roof over it."
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:105
+msgid "End Post"
+msgstr "Опорная стойка"
+
+#: crates/ui-egui/src/truss_ui.rs:24
+msgid "Fink"
+msgstr "Финк"
+
+#: crates/core/src/schedule.rs:1395
+#: crates/ui-egui/src/properties.rs:459
+msgid "Heel at End"
+msgstr "Высота на опоре в конце"
+
+#: crates/core/src/schedule.rs:1394
+#: crates/ui-egui/src/properties.rs:458
+msgid "Heel at Start"
+msgstr "Высота на опоре в начале"
+
+#: crates/ui-egui/src/truss_ui.rs:25
+msgid "Howe"
+msgstr "Гау"
+
+#: crates/ui-egui/src/truss_ui.rs:23
+msgid "King Post"
+msgstr "С центральной стойкой"
+
+#: crates/ui-egui/src/truss_ui.rs:161
+msgid "Longest Panel"
+msgstr "Самая длинная панель"
+
+#: crates/ui-egui/src/truss_ui.rs:84
+msgid "No roof covers this truss, so it is a plain gable. Draw it under a roof to follow the roof's shape."
+msgstr ""
+
+#: crates/core/src/schedule.rs:1393
+#: crates/ui-egui/src/properties.rs:461
+msgid "Overhang at End"
+msgstr "Свес в конце"
+
+#: crates/core/src/schedule.rs:1392
+#: crates/ui-egui/src/properties.rs:460
+msgid "Overhang at Start"
+msgstr "Свес в начале"
+
+#: crates/ui-egui/src/structure.rs:40
+msgid "Place Truss"
+msgstr "Разместить ферму"
+
+#: crates/ui-egui/src/truss_ui.rs:36
+msgid "Plies: a whole number from 1 to {}, not `{}`"
+msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:26
+msgid "Pratt"
+msgstr "Пратт"
+
+#: crates/core/src/schedule.rs:1388
+#: crates/ui-egui/src/properties.rs:455
+msgid "Span"
+msgstr "Пролёт"
+
+#: crates/ui-egui/src/truss_ui.rs:164
+msgid "The farthest a chord runs between two joints: a longer truss gets more of them"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:460
+#: crates/ui-egui/src/properties.rs:461
+msgid "To the roof's edge"
+msgstr "До края крыши"
+
+#: crates/ui-egui/src/framing_members.rs:102
+#: crates/ui-egui/src/truss_ui.rs:17
+msgid "Top Chord"
+msgstr "Верхний пояс"
+
+#: crates/core/src/schedule.rs:1389
+#: crates/ui-egui/src/properties.rs:456
+#: crates/ui-egui/src/properties.rs:457
+msgid "Truss Height"
+msgstr "Высота фермы"
+
+#: crates/core/src/schedule.rs:1397
+#: crates/ui-egui/src/properties.rs:453
+msgid "Truss Notes"
+msgstr "Примечания к ферме"
+
+#: crates/ui-egui/src/truss_ui.rs:94
+msgid "Truss {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:180
+msgid "Truss: click the wall it starts on, then the wall it ends on; its top follows the roof over it"
+msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:82
+msgid "Truss: {}"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:104
+msgid "Web"
+msgstr "Элемент решётки"
+
+#: crates/ui-egui/src/truss_ui.rs:154
+msgid "Web Layout"
+msgstr "Схема решётки"
+
+#: crates/ui-egui/src/truss_ui.rs:17
+msgid "Webs"
+msgstr "Решётка"
+
+#: crates/ui-egui/src/lang.rs:371
+msgctxt "category"
+msgid "Truss"
+msgstr "Ферма"
+
+#: crates/ui-egui/src/lang.rs:371
+msgctxt "category-plural"
+msgid "Trusses"
+msgstr "Фермы"
 
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
