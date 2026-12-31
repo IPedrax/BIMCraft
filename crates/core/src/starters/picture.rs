@@ -131,7 +131,7 @@ fn alone(library: &Library, name: &str, ty: &str, side: u32) -> Option<Picture> 
         (P2(0.0, 0.0), paper)
     } else {
         let values = family.values_in(ty, &Default::default(), crate::family::DEFAULT_WALL).ok()?;
-        let [lo, hi] = annotation::bounds(family, &values).ok()??;
+        let [lo, hi] = annotation::bounds(m, family, &values).ok()??;
         (P2(30.0, 40.0), P2(hi.0 - lo.0, hi.1 - lo.1))
     };
     let across = size.0.max(size.1) / 0.84 * per_mm;

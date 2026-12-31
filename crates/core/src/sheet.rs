@@ -255,7 +255,7 @@ pub fn title_frame(m: &Model, sheet: impl Key) -> Option<[P2; 2]> {
     let (_, a) = m.title_block_on(sheet)?;
     let f = m.families.get(&a.family)?;
     let values = crate::family::title_block::values_on(m, a, f).ok()?;
-    crate::family::annotation::bounds(f, &values).ok().flatten()
+    crate::family::annotation::bounds(m, f, &values).ok().flatten()
 }
 
 /// The ends and corners of the lines of the title block on sheet `sheet`, on paper in mm: what a dragged schedule's corner
@@ -979,7 +979,7 @@ fn title_plan(
         let hf = style.family.as_ref()?;
         let family = m.families.get(&hf.family).filter(|f| f.is_annotation())?;
         let values = title_family_values(m, hf, family, view, scale, angle, detail_number).ok()?;
-        let [lo, hi] = crate::family::annotation::bounds(family, &values).ok()??;
+        let [lo, hi] = crate::family::annotation::bounds(m, family, &values).ok()??;
         let at = P2(x + hf.offset[0], y0 + hf.offset[1]);
         return Some(TitlePlan {
             name: String::new(),

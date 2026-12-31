@@ -8727,7 +8727,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                     extra.insert("values".into(), values_json(values));
                 }
                 if let Ok(values) = f.values(&a.type_name, &a.given())
-                    && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values)
+                    && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(m, f, &values)
                 {
                     let size = P2(hi.0 - lo.0, hi.1 - lo.1);
                     extra.insert("size".into(), json!([size.0, size.1]));
@@ -11152,7 +11152,8 @@ fn stood_alone(
             ),
             "a sheet",
         )?;
-        let [lo, _hi] = crate::family::annotation::bounds(family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
+        let [lo, _hi] =
+            crate::family::annotation::bounds(&scratch.model, family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
         made(
             scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [30.0 - lo.0, 40.0 - lo.1]})),
             "the annotation",
@@ -24938,7 +24939,7 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     }
     let values = f.values(&type_name, &placing.given()).map_err(|e| bad(c, e))?;
     crate::family::annotation::marks(f, &values).map_err(|e| bad(c, e))?;
-    let size = crate::family::annotation::bounds(f, &values)
+    let size = crate::family::annotation::bounds(&s.model, f, &values)
         .map_err(|e| bad(c, e))?
         .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
     let scale = f.paper_scale();
