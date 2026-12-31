@@ -1338,6 +1338,7 @@ Floor goes into sketch mode at once, in a plan as in 3D, as Revit's does (`set_t
 Unhide. Only Reveal Hidden Elements lets what a view hides be picked, so the Modify tab's View panel offers Unhide Element and Unhide Category (EU, VU) for a selection
 `BimApp::hidden_selection` finds the active view hiding: the elements hidden one by one, and the categories hidden whole. They run `graphics` with `show_elements` or `show`
 (`unhide_selection`), the selection stays, and with nothing of it hidden EU opens the Elements tab as before and VU says so.
+The right-click menu offers the same two (`Action::UnhideElement`, `Action::UnhideCategory`), each only where it would bring something back.
 
 Filter. While something is selected, every tab's Select panel has Filter (FF), and the funnel by the status bar's count opens it too
 (`filter.rs`): Revit's Filter, the selection counted by category, each checked to keep or cleared to leave out, with Check All,
