@@ -8,7 +8,7 @@
   "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order article 19 (accessibility)"
  ],
  "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, 119 and 126) on e-Gov (laws.e-gov.go.jp), in force 24 November 2026, by Daii1414.",
- "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25), width over 3 m needs a middle one, and article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard height is the stairs section's guard_min. Ramps: slope 1 in 8 at most (article 26), and articles 23 to 25 apply to ramps except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress and accessibility are reference sections: shown and kept, checked by nothing yet.",
+ "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25), width over 3 m needs a middle one, and article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard height is the stairs section's guard_min. Ramps: slope 1 in 8 at most (article 26), and articles 23 to 25 apply to ramps except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress and accessibility are reference sections: shown and kept, checked by nothing yet, but their values are now taken from the Enforcement Order (article 119) and the barrier-free order (article 19). Travel distance in article 120 depends on the building type and is left as a list.",
  "sections": {
   "stairs": {
    "riser": 180,
@@ -155,6 +155,9 @@
   },
   "egress": {
    "corridor_width_min": 1200,
+   "corridor_width_min_large": 1600,
+   "corridor_width_min_school_both": 2300,
+   "corridor_width_min_school_one": 1800,
    "corridor_width_min_small": 0,
    "corridor_small_load": 0,
    "capacity_stairs_per_occupant": 0,
@@ -176,6 +179,13 @@
    "door_pull_latch_clearance": 0,
    "threshold_max": 0,
    "route_width_min": 1200,
+   "door_width_min": 800,
+   "ramp_slope_max": 12.5,
+   "ramp_width_replacing_stairs_min": 1200,
+   "ramp_width_alongside_stairs_min": 900,
+   "ramp_landing_every_height": 750,
+   "ramp_landing_min": 1500,
+   "turning_space_every": 50000,
    "passing_space": 0
   }
  },
@@ -239,8 +249,21 @@
   "rooms": "Building Standards Act Enforcement Order, article 21 (ceiling 2.1 m), article 19, paragraph 3 (light 1/7 for a dwelling's habitable room); the Order sets no minimum room area or width",
   "rooms.area_measure": "The project's: how a room's area is measured",
   "rooms.unit_boundary": "The project's: a wall shared by two separate units",
-  "egress": "Building Standards Act Enforcement Order, article 119 (corridor width 2.3 m or 1.8 m for schools, 1.6 m or 1.2 m where habitable rooms exceed 200 m2), article 120 (travel distance); reference section, not checked",
-  "accessibility": "Barrier-free Act, Enforcement Order article 19, paragraph 2 (door 80 cm, corridor 120 cm, ramp slope 1 in 12); reference section, not checked"
+  "egress": "Building Standards Act Enforcement Order, article 119 (corridor width: 2.3 m or 1.8 m for schools, 1.6 m or 1.2 m where the total floor area of habitable rooms exceeds 200 m2, 1.2 m otherwise), article 120 (travel distance to a direct stair); reference section, not checked",
+  "accessibility": "Barrier-free Act, Enforcement Order article 19, paragraph 2 (door 80 cm, corridor 120 cm, ramp slope 1 in 12, ramp width 120 cm replacing a stair or 90 cm beside one, a 150 cm landing every 75 cm of height, a turning space every 50 m); reference section, not checked",
+  "egress.corridor_width_min": "Building Standards Act Enforcement Order, article 119, where habitable rooms total 200 m2 or less: 1.2 m",
+  "egress.corridor_width_min_large": "Building Standards Act Enforcement Order, article 119, where habitable rooms total more than 200 m2: 1.6 m",
+  "egress.corridor_width_min_school_both": "Building Standards Act Enforcement Order, article 119, schools, corridor with rooms on both sides: 2.3 m",
+  "egress.corridor_width_min_school_one": "Building Standards Act Enforcement Order, article 119, schools, corridor with rooms on one side: 1.8 m",
+  "accessibility.turning_diameter": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a wheelchair turning space",
+  "accessibility.route_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, corridor 120 cm",
+  "accessibility.door_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 2, door 80 cm",
+  "accessibility.ramp_slope_max": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, slope 1 in 12 (1 in 8 where the rise is 16 cm or less)",
+  "accessibility.ramp_width_replacing_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp replacing a stair 120 cm",
+  "accessibility.ramp_width_alongside_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp beside a stair 90 cm",
+  "accessibility.ramp_landing_every_height": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a 150 cm landing every 75 cm of height",
+  "accessibility.ramp_landing_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, landing 150 cm",
+  "accessibility.turning_space_every": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a turning space every 50 m"
  },
  "kinds": {
   "stairs.riser": "forgiving",
