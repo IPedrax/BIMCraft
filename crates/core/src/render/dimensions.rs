@@ -626,13 +626,16 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             if k < i || k > j {
                 continue;
             }
-            let toward: Vec<P2> = match (k == i, k == j) {
-                (true, true) => vec![n * -1.0, n],
-                (true, false) => vec![n * -1.0],
-                (false, true) => vec![n],
-                (false, false) => vec![n, n * -1.0],
+            // A slash follows the dimension axis, even at the first witness. Only arrows need the approach
+            // from each segment, or two adjacent dimensions would draw an X at their common witness.
+            let toward: &[P2] = match (ink.t.tick, k == i, k == j) {
+                (Tick::Diagonal, ..) => &[n],
+                (_, true, true) => &[n * -1.0, n],
+                (_, true, false) => &[n * -1.0],
+                (_, false, true) => &[n],
+                (_, false, false) => &[n, n * -1.0],
             };
-            ink.tick(d, on(s, lw), u, &toward);
+            ink.tick(d, on(s, lw), u, toward);
         }
     }
     let spots = label_spots(m, dim, &ink.t, ink.mm);
