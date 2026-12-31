@@ -131,4 +131,50 @@ mod tests {
         step(&mut s, "move", json!({"ids": [d], "by": [4000, 0]}));
         step(&mut s, "delete", json!({"ids": [d]}));
     }
+
+    /// A callout prints the number and the sheet of the view it opens: numbering that view, moving it to another number and renaming
+    /// its sheet take the edge of the callout's plan with them.
+    #[test]
+    fn a_callouts_reference_moves_the_frame_of_its_plan() {
+        let (mut s, on) = house();
+        let step = |s: &mut Session, command: &str, p: Value| {
+            let made = run(s, command, p.clone());
+            true_frames(s, &on, &format!("{command} {p}"));
+            made
+        };
+        let size = |s: &Session| {
+            let (view, _) = sheet::frame(&s.model, on[0]).unwrap();
+            (view.width, view.height)
+        };
+        let details = step(&mut s, "sheet", json!({"number": "A2", "name": "Details", "title_block": "none"}))["id"].clone();
+        let edge = step(&mut s, "drafting_view", json!({"name": "Edge"}))["id"].clone();
+        step(&mut s, "detail_line", json!({"view": edge, "start": [0, 0], "end": [1000, 0]}));
+        step(&mut s, "detail_view", json!({"parent": "Level 1", "region": [[14500, 7500], [15500, 8500]], "drafting": edge}));
+        let bare = size(&s);
+        let place = json!({"sheet": "A2", "view": edge, "at": [100, 100], "detail_number": 1});
+        let vp = step(&mut s, "place", place.clone())["id"].clone();
+        let short = size(&s);
+        assert!(short.0 > bare.0 && short.1 > bare.1, "{bare:?}, {short:?}");
+        step(&mut s, "modify", json!({"id": vp, "detail_number": 1_234_567_890}));
+        let long = size(&s);
+        assert!(long.0 > short.0 && long.1 == short.1, "{short:?}, {long:?}");
+        step(&mut s, "modify", json!({"id": details, "number": "A2-DETAILS"}));
+        assert!(size(&s).0 > long.0);
+        // Moved on its sheet, the view keeps both.
+        let asks = asked(&mut s, "move", json!({"ids": [vp], "by": [20, 0]}));
+        assert_eq!(asks, 0, "a view moved on its sheet moves no plan's edge");
+        // Another view in its place, whose callout stands at the same spot of the storey above, takes the reference there.
+        let above = step(&mut s, "drafting_view", json!({"name": "Edge above"}))["id"].clone();
+        step(&mut s, "detail_line", json!({"view": above, "start": [0, 0], "end": [1000, 0]}));
+        step(&mut s, "detail_view", json!({"parent": "Level 2", "region": [[14500, 7500], [15500, 8500]], "drafting": above}));
+        step(&mut s, "replace_view", json!({"sheet": details, "view": edge, "with": above}));
+        assert_eq!(size(&s), bare);
+        step(&mut s, "undo", json!({}));
+        assert!(size(&s).0 > long.0);
+        step(&mut s, "modify", json!({"id": vp, "detail_number": null}));
+        assert_eq!(size(&s), bare);
+        step(&mut s, "undo", json!({}));
+        step(&mut s, "delete", json!({"ids": [vp]}));
+        assert_eq!(size(&s), bare);
+    }
 }

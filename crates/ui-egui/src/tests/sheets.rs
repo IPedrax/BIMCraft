@@ -387,6 +387,29 @@ fn open_viewport_type_properties(h: &mut Harness<BimApp>, vp: Id) -> String {
     }
 }
 
+/// Detail Number is the viewport's, in its Properties: typed, changed, refused and cleared there.
+#[test]
+fn a_viewports_detail_number_is_edited_in_its_properties() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    h.get_by_label("Detail Number").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Detail Number", "7");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "detail_number"), json!(7));
+    assert_eq!(field(&h, vp, "title_rendered"), json!("7 Level 1"));
+    for wrong in ["7a", "0"] {
+        type_into(&mut h, "Detail Number", wrong);
+        key(&mut h, Key::Enter);
+        assert!(h.state().status.error, "`{wrong}` is refused");
+        assert_eq!(field(&h, vp, "detail_number"), json!(7));
+    }
+    type_into(&mut h, "Detail Number", "");
+    key(&mut h, Key::Backspace);
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_rendered"), json!("Level 1"));
+}
+
 #[test]
 fn a_viewports_title_settings_are_edited_on_its_type_except_the_offset_in_its_own_properties() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
