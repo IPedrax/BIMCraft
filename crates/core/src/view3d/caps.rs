@@ -266,10 +266,12 @@ impl CapSource {
                 for (i, ring) in self.face(axis, at).iter() {
                     let Some(p) = self.pieces.get(*i) else { continue };
                     let owner = p.solid.owner();
-                    // A framing member, or a wall's layer of a function the view hides (Walls > Finish), as the view shows it.
+                    // Only what of the element the view draws, as its shaded solids: a part whose subcategory it hides (a
+                    // stair's headroom, unless shown; a curtain wall's mullions) is left out, and so are a framing member and a
+                    // wall's layer of a function it hides (Walls > Finish).
                     let vis = p.solid.vis();
                     let member = crate::family::visibility::framing(vis);
-                    if (!plain && !look.shows(owner)) || !look.forms_show(vis, true) {
+                    if !p.solid.seen_in(look) || !look.forms_show(vis, true) {
                         continue;
                     }
                     let ring = [(P2(1.0, 0.0), lo[a]), (P2(-1.0, 0.0), -hi[a]), (P2(0.0, 1.0), lo[b]), (P2(0.0, -1.0), -hi[b])]
@@ -281,6 +283,10 @@ impl CapSource {
                     let ring: Vec<P2> = if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
                     let owner_layers = layers_of(m, owner, look.phase());
                     let layer: Option<&Layer> = p.layer.and_then(|k| owner_layers.get(k));
+                    // Nor is a layer coming down filled where the phase filter shows no demolished work.
+                    if layer.is_some_and(|l| l.demolished) && look.demolished().is_none() {
+                        continue;
+                    }
                     // A framing member's in the framing type's material, where it has one of its own.
                     let framing = member.filter(|m| *m).and(layer).zip(crate::framing::material_of(m, owner));
                     let own = framing.map(|(l, material)| Layer { material: material.to_string(), ..l.clone() });
