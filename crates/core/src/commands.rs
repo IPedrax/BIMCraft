@@ -6824,8 +6824,8 @@ pub static ALL: &[Command] = &[
          [x, y, z]} the box a 3D view is cut to, as Revit's Section Box: six planes square to the axes, keeping what lies \
          between `min` and `max` (mm; each at least 10 mm past the other on every axis), the model's surfaces and its point \
          clouds alike, so a scan's floors and ceilings can be cut away to show its walls. What it cuts away isn't drawn or \
-         picked. A corner not given stays where it was; turned on with none, it's fitted round the model, 300 mm clear of \
-         it. `on: false` turns it off and keeps its extents for when it's turned on again",
+         picked. A corner not given stays where it was; turned on with none, it's fitted round the model and its \
+         links, 300 mm clear of them. `on: false` turns it off and keeps its extents for when it's turned on again",
         section_box,
     ),
     edit(
@@ -12694,7 +12694,9 @@ fn section_box(s: &mut Session, p: &Value) -> R {
         (_, Some(lo), Some(hi)) => (lo, hi),
         (Some(b), lo, hi) => (lo.unwrap_or(b.min), hi.unwrap_or(b.max)),
         (None, lo, hi) => {
-            let (flo, fhi) = m
+            // Round what the view draws: its links too.
+            let (flo, fhi) = s
+                .seen()
                 .model_box()
                 .ok_or_else(|| bad(c, "there's nothing in the project to fit a section box round: give its `min` and `max`"))?;
             let room = |v: [f64; 3], k: f64| v.map(|x| x + k * SECTION_BOX_ROOM);
@@ -12741,7 +12743,7 @@ fn orient_to_view(s: &mut Session, p: &Value) -> R {
         None => Ok(None),
     };
     let (ceiling, cut) = (flag("ceiling")?.unwrap_or(false), flag("box")?.unwrap_or(true));
-    let Some(o) = crate::orient::orient(m, to, ceiling) else {
+    let Some(o) = crate::orient::orient(m, &s.seen(), to, ceiling) else {
         return Err(bad(c, format!("{} can't be oriented to: only a plan, a section, an elevation or a 3D view", view_title(m, to))));
     };
     let boxed = o.section_box.filter(|_| cut);

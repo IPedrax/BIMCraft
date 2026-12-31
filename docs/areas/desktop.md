@@ -1202,7 +1202,8 @@ the box behind the eye isn't drawn.
 
 The section box (`section_box.rs`). The 3D view's Properties have an Extents group: Section Box, a checkbox, and while it's on the
 West, East, South, North, Bottom and Top faces as lengths in the project's units; BX turns it on or off (opening the 3D view). They run
-`section_box`. In the view, `orbit.rs` draws the box's edges and, in Modify, an arrow on each face pointing out along its axis (a square
+`section_box`, which with no box yet fits one round what the view draws, its links too (`Session::seen`; Orient to View does the same
+where a view limits nothing). In the view, `orbit.rs` draws the box's edges and, in Modify, an arrow on each face pointing out along its axis (a square
 for a face square to the screen); a primary drag from one (`section_box::grip_at`, within `GRIP` points) moves that face by
 `Camera::along` and `move_box_face`, the picture cut to the box as it goes (`Look::with_section_box`, part of the `Shot` it caches), and
 runs `section_box` when the drag ends. The grip takes the drag, not the camera, and a click on a grip picks nothing behind it. A
@@ -1210,7 +1211,7 @@ plan's (and a plan view's) Properties have Section Box under Extents too, a `Fla
 
 Linked 3D View (VIEW-13; `section_box.rs`, a button on a plan's view control bar in both profiles). On, the 3D view floats beside the plan
 (`float_view`, the plan staying the view the tools work in) and is cut to what the plan shows (`plan_box`): its level, from its view range's
-bottom (the level, unless the range says) up to its top (the model's top over the highest level, which has none), across the part of the plan
+bottom (the level, unless the range says) up to its top (over the highest level, which has none, the top of the model and its links), across the part of the plan
 the canvas shows (`Canvas::view`). `BimApp::follow_plan`, run with the active plan's bar, sets it again when the hand rests (no button down,
 no wheel turning), so the 3D view follows a pan when it ends and another level's plan when one is opened. The box is the window's, like
 Temporary Hide/Isolate: `footer::Temp::section_box` on the 3D view's sheet, which `BimApp::view_model` puts through `section_box` on the copy
