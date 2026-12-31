@@ -148,6 +148,14 @@ pub static WALL_FIELDS: &[FieldSchema] = &[
         since: "1.0",
     },
     FieldSchema {
+        name: "structural",
+        kind: "boolean",
+        writable: true,
+        constraint: "whether this wall carries load, false by default",
+        example: Some("true"),
+        since: "1.0",
+    },
+    FieldSchema {
         name: "room_bounding",
         kind: "boolean",
         writable: true,

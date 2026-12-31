@@ -81,6 +81,9 @@ for shapes that aren't convex); a fixture's are shown beyond the line.
   fixtures (`Plumbing`, exists), electrical equipment and devices, communications devices, lightning terminals. A
   family gives a fixture its forms, parameters and types, and a section never cuts it. A starter library of original
   families goes with each tab and is its own piece of work (ROADMAP 0.8).
+- **Walls.** Architecture > Wall starts with Structural off. Structure > Wall: Structural starts with it on.
+  Both use the same wall types. Change the Structural checkbox in Properties for any instance, or set
+  `structural` with `wall`, `wall_by_face` or `modify`. The Structural Yes/No field is available in wall schedules.
 - **Slabs.** A structural floor is a `Floor` with `structural: true`. Same category, so the same types, schedule and
   Visibility/Graphics, and IFC writes `Pset_SlabCommon.LoadBearing`.
 
@@ -102,6 +105,7 @@ IFC4 (ISO 16739-1:2018). Class names are checked against the IFC4 and IFC4X3_ADD
 | `structuralcolumn` | `IfcColumn` `.COLUMN.`, with `Pset_ColumnCommon.LoadBearing` | yes |
 | `footing` | `IfcFooting` `.PAD_FOOTING.` | yes |
 | `stripfooting` | `IfcFooting` `.STRIP_FOOTING.` (a grade beam, baldrame, is `.FOOTING_BEAM.`) | yes |
+| structural `wall` | `IfcWall` with `Pset_WallCommon.LoadBearing` | yes |
 | structural `floor` | `IfcSlab` `.FLOOR.` (`.BASESLAB.` for a foundation slab) with `Pset_SlabCommon.LoadBearing` | yes |
 | `pipe` | `IfcPipeSegment` `.RIGIDSEGMENT.`; fittings `IfcPipeFitting`, valves `IfcValve` | yes |
 | sanitary fixtures | `IfcSanitaryTerminal` of the family's `kind` (`wc` `.TOILETPAN.`, `lav` `.WASHHANDBASIN.`, `sink` and `laundry` `.SINK.`, `shower`, `bath`, `bidet`, `urinal`), `.NOTDEFINED.` without one; floor drains `IfcWasteTerminal` `.FLOORTRAP.` (`floor_waste`, `roof_drain` their own); fittings by kind (`bend` `.BEND.`, `tee` and `cross` `.JUNCTION.`, `transition`, `coupling` `.CONNECTOR.`) | yes |
@@ -130,7 +134,7 @@ and says so.
 
 | Tab (EN / PT / ES) | Tools and shortcuts | Brazilian vocabulary |
 |---|---|---|
-| **Structure** / Estrutura / Estructura | Column CL, Beam BM, Floor (Structural) SB; Foundation: Isolated FI, Wall FW (Revit's FT is Filters here) | pilar, viga, laje, sapata, sapata corrida, baldrame |
+| **Structure** / Estrutura / Estructura | Column CL, Beam BM, Wall (Structural), Floor (Structural) SB; Foundation: Isolated FI, Wall FW (Revit's FT is Filters here) | pilar, viga, laje, sapata, sapata corrida, baldrame |
 | **Plumbing** / Hidrossanitário / Fontanería | Pipe PI, Plumbing Fixture PX, Pipe Fitting PF, Pipe Accessory PA (built) | tubulação, peça sanitária, ramal, prumada, água fria (NBR 5626), esgoto (NBR 8160) |
 | **Electrical** / Elétrico / Eléctrico | Conduit CN, Cable Tray CT, Wire EW, Electrical Equipment EE, Lighting Fixture LF, Device DV (built) | eletroduto, eletrocalha, quadro de distribuição, luminária, tomada, circuito (NBR 5410) |
 | **Lightning Protection (SPDA)** / SPDA / SPDA | Air Terminal AT, Down Conductor DC, Earthing Electrode EG, Inspection Box IB, Earthing Conductor GC (built) | captor, condutor de descida, haste de aterramento, caixa de inspeção, malha (NBR 5419) |

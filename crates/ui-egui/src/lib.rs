@@ -1215,8 +1215,8 @@ pub struct BimApp {
     /// The Column tool's top, as `wall_top` and `wall_height` are the Wall tool's.
     column_top: Option<Option<Id>>,
     column_height: String,
-    /// The Floor tool makes structural floors; the Beam tool's justification and height over the level; the footing tools'
-    /// thickness and the height of their tops.
+    /// The Structure tab starts the ordinary Wall and Floor tools with the corresponding flag on.
+    wall_structural: bool,
     floor_structural: bool,
     /// Pick Walls' Options Bar: whether a boundary line goes on a wall's core face (else its finish) and how far out
     /// from the face it lies, in the project's units. They last while the sketch is open.
@@ -3058,6 +3058,7 @@ impl BimApp {
             wall_height: units.length(3000.0),
             column_top: None,
             column_height: units.length(3000.0),
+            wall_structural: false,
             floor_structural: false,
             pick_core: true,
             dim_prefer: bimcraft_core::dims::Prefer::default(),
@@ -5540,7 +5541,8 @@ impl BimApp {
             self.types.insert(e.category(), name.to_string());
         }
         self.set_tool(tool);
-        // A structural floor's likeness is structural.
+        // Create Similar keeps the structural role of the selected instance.
+        self.wall_structural = matches!(picked.map(|(_, e)| e), Some(Element::Wall(w)) if w.structural);
         self.floor_structural = matches!(picked.map(|(_, e)| e), Some(Element::Floor(f)) if f.structural);
     }
 
@@ -5833,7 +5835,8 @@ impl BimApp {
         (self.drawing.insulation, self.drawing.cloud, self.drawing.area) = (None, None, false);
         self.forget_picks();
         self.reveal.finish();
-        // The Floor tool makes structural floors only when the Structure tab asks (`structural_floor`).
+        // The Structure tools opt in after starting placement.
+        self.wall_structural = false;
         self.floor_structural = false;
         if let Tool::Run(category, _) = &tool {
             self.keep_run_options(category);
@@ -8459,7 +8462,8 @@ impl BimApp {
         let curtain_type =
             self.types.get("wall").is_some_and(|n| self.session.model.types.wall.get(n).is_some_and(|t| t.curtain.is_some()));
         let wall = matches!(tool, Tool::Wall(_));
-        let active = structure::same_tool(&self.tool, tool) && (!wall || curtain_type == (label == CURTAIN_TOOL));
+        let active =
+            structure::same_tool(&self.tool, tool) && (!wall || (!self.wall_structural && curtain_type == (label == CURTAIN_TOOL)));
         // It draws in a drafting view alone: anywhere else its button is grey, and says where it works. Editing the ribbon
         // still picks it.
         if matches!(tool, Tool::GraphicLegend) && !self.in_drafting() && !ribbon::editing_tools() {

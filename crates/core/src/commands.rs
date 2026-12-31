@@ -749,14 +749,15 @@ pub static ALL: &[Command] = &[
         msg!("Wall"),
         &["WA"],
         "{points: [[x,y],…], closed?, type?, level?, top_level?, top_offset?, height?, base_offset?, arc?, slant?, location?, attach_top?, \
-         attach_base?, room_bounding?, room_area?} one wall per segment of its location line; up to the next level, or `height` mm tall (unconnected), or up \
+         attach_base?, structural?, room_bounding?, room_area?} one wall per segment of its location line; up to the next level, or `height` mm tall (unconnected), or up \
          to `top_level`, `top_offset` mm above it (0; negative, below it; the top must stay above the base). `arc`: degrees each turns from its start to its end, counter-clockwise (180, a half circle bulging to \
          its right). `slant`: degrees its faces lean from upright about its location line at its base (Revit's Cross-Section \
          Slanted), toward its exterior positive, up to 60 either way; a curtain wall's grid leans with it. `location`: the line \
          of it the points are on: centre (the default), core-centre, exterior-finish, \
          interior-finish, exterior-core or interior-core; its exterior side is to the left of its start to its end, so walls \
          drawn clockwise face out. `attach_top`, `attach_base`: a roof or floor its top follows from below, or its base stands \
-         on. `room_bounding`: false for a wall rooms run past (a low wall, a balustrade); true, the default, bounds them. \
+         on. `structural`: true for a load-bearing wall (default false). \
+         `room_bounding`: false for a wall rooms run past (a low wall, a balustrade); true, the default, bounds them. \
          `room_area`: how this wall measures a room when the project measures rooms by wall (centre or finish); left out, it \
          follows the project's last centre/finish setting",
         wall,
@@ -775,7 +776,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Glazing"),
         &[],
         "{points: [[x,y],…], closed?, type?, level?, top_level?, top_offset?, height?, base_offset?, arc?, slant?, location?, \
-         attach_top?, attach_base?, room_bounding?, profile?, sketch?} a glazed curtain wall, e.g. a glazed gable 8400 × 2941 \
+         attach_top?, attach_base?, structural?, room_bounding?, profile?, sketch?} a glazed curtain wall, e.g. a glazed gable 8400 × 2941 \
          from floor to ridge with a 5 × 2 grid: `glazing {points: [[0,0],[8400,0]], height: 2941, profile: [[[0,0],[8400,0],[4200,2941]]]}`. \
          It uses the project's curtain wall type (Curtain Wall by default) or the `type` given; `profile` or `sketch` sets a \
          non-rectangular outline and its holes as `edit_profile` does. Other fields are `wall`'s",
@@ -1084,7 +1085,7 @@ pub static ALL: &[Command] = &[
         "wall_by_face",
         ui_msg!("Wall by Face"),
         &["WB"],
-        "{mass, faces?: [edge, …], type?, location?} a wall on each edge of the mass's footprint (numbered from its first \
+        "{mass, faces?: [edge, …], type?, location?, structural?} a wall on each edge of the mass's footprint (numbered from its first \
          point), or the `faces` given, as tall as the mass; its exterior finish on the edge, facing out (`location` changes \
          that line). Ordinary walls from then on",
         wall_by_face,
@@ -8572,8 +8573,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     {
         extra.insert("room_bounding".into(), json!(room_bounding));
     }
-    // A wall's own room measurement, which a file leaves out while the project's setting is what it follows.
+    // Wall properties omitted from the file at their defaults are explicit in the palette and queries.
     if let Element::Wall(w) = e {
+        extra.insert("structural".into(), json!(w.structural));
         extra.insert("room_area".into(), w.room_area.map_or(Value::Null, |a| json!(a.name())));
     }
     // Allow Join is a wall instance property. The file omits it while enabled.
@@ -20035,6 +20037,11 @@ fn wall(s: &mut Session, p: &Value) -> R {
         None => Location::Centre,
     };
     let (attach_top, attach_base) = (id_opt(c, p, "attach_top")?, id_opt(c, p, "attach_base")?);
+    let structural = flag(c, p, "structural")?;
+    let mut params = BTreeMap::new();
+    if structural && m.wall_load_parameter() {
+        params.insert("LoadBearing".into(), json!(true));
+    }
     let room_bounding = match p.get("room_bounding") {
         None | Some(Value::Null) => true,
         Some(Value::Bool(b)) => *b,
@@ -20073,7 +20080,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
         .windows(2)
         .filter_map(|seg| match seg {
             [a, b] => Some(m.insert(Element::Wall(Wall {
-                params: Default::default(),
+                params: params.clone(),
                 void_cuts: Vec::new(),
                 type_name: type_name.clone(),
                 level,
@@ -20088,6 +20095,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 attach_top,
                 attach_base,
                 room_bounding,
+                structural,
                 room_area,
                 join: true,
                 joined_by: Vec::new(),
@@ -21556,7 +21564,7 @@ fn wall_by_face(s: &mut Session, p: &Value) -> R {
         let (a, b) = (ring[f], ring[(f + 1) % n]);
         let mut q = json!({"points": [b, a], "level": ms.level, "base_offset": ms.base_offset, "location": "exterior-finish"});
         q.as_object_mut().into_iter().for_each(|o| o.extend(top.as_object().cloned().unwrap_or_default()));
-        let made = wall(s, &passing(p, &["type", "location"], q))?;
+        let made = wall(s, &passing(p, &["type", "location", "structural"], q))?;
         ids.extend(mark(s, &made["ids"], massing::FACE, json!({"mass": mass, "face": f})).into_iter().map(Value::from));
     }
     Ok(json!({"ids": ids}))
@@ -21890,6 +21898,7 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
         panel_of,
         curtain: None,
         room_bounding: false,
+        structural: false,
         location: Location::Centre,
         profile: Vec::new(),
         attach_top: None,
@@ -29426,6 +29435,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             attach_top: Some(roof_guid),
             attach_base: Some(host),
             room_bounding: true,
+            structural: false,
             room_area: None,
             join: true,
             joined_by: Vec::new(),
@@ -37664,6 +37674,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                         format!("roof {id}: eave height changes by {delta:+.3} mm; accept with `allow_eave_change: true` or cancel"),
                     ));
                 }
+            }
+        }
+        // Keep an existing IFC LoadBearing parameter in step with the wall's checkbox in either direction.
+        if let Element::Wall(w) = &mut e2
+            && m.wall_load_parameter()
+        {
+            if fields.contains_key("structural") {
+                w.params.insert("LoadBearing".into(), json!(w.structural));
+            } else if fields.get("params").is_some_and(|p| p.get("LoadBearing").is_some()) {
+                w.structural = w.params.get("LoadBearing").and_then(Value::as_bool).unwrap_or(false);
             }
         }
         // A ceiling's slopes: given a boundary without them, each stays with its edge where the edge does; with none left

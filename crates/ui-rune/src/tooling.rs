@@ -98,6 +98,7 @@ const AT: Kind = Kind::Point { key: "at" };
 /// A test keeps the tables the same.
 pub const SPECS: &[Spec] = &[
     spec("wall", "wall", Kind::Run { chain: Chain::Whole, shapes: true, curtain: false }),
+    spec("wall_structural", "wall", Kind::Run { chain: Chain::Whole, shapes: true, curtain: false }),
     spec("curtain_wall", "wall", Kind::Run { chain: Chain::Whole, shapes: false, curtain: true }),
     spec("door", "door", AT),
     spec("window", "window", AT),

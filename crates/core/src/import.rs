@@ -3111,6 +3111,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            structural: bearing.contains(&w.ifc),
             room_area: None,
             join: true,
             joined_by: Vec::new(),
@@ -5649,6 +5650,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 if let Some(set) = set {
                     p.sets.insert(cat.to_string(), set.to_string());
                 }
+                if name == "LoadBearing"
+                    && set == Some("Pset_WallCommon")
+                    && let Some(Element::Wall(wall)) = m.elements.get_mut(id)
+                    && let Some(load) = value.as_bool()
+                {
+                    wall.structural = load;
+                }
                 if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
                     params.insert(name.to_string(), value.clone());
                 }
@@ -5708,7 +5716,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             {
                 continue;
             }
-            // A wall's `LoadBearing` is a project parameter. Other IFC common sets use their built-in structural fields.
+            // Keep the mapped wall parameter for existing schedules alongside the native structural flag.
             let wall_load = called == "Pset_WallCommon" && raw == "LoadBearing";
             let name = if ours { Some(raw.to_string()).filter(|n| crate::family::nameable(n)) } else { parameter_name(raw) };
             let Some(name) = name.filter(|n| ours || n != "LoadBearing" || wall_load) else { continue };

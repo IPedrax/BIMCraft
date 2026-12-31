@@ -28,6 +28,7 @@ pub const TOOLS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("beam", "Beam"),
             ("structural_column", "Structural Column"),
+            ("wall_structural", "Wall: Structural"),
             ("floor_structural", "Floor: Structural"),
             ("footing", "Footing"),
             ("strip_footing", "Strip Footing"),

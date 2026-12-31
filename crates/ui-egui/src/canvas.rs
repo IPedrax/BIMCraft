@@ -6358,7 +6358,7 @@ impl BimApp {
             Tool::Wall(_) if self.shape() == draw::Shape::PickFaces => {
                 match bimcraft_core::massing::face_at(m, v.mm(at), 2.0 * f64::from(PICK) / v.scale) {
                     Some((mass, face)) => {
-                        let mut p = json!({"mass": mass, "faces": [face]});
+                        let mut p = json!({"mass": mass, "faces": [face], "structural": self.wall_structural});
                         if let Some(t) = self.types.get("wall") {
                             p["type"] = json!(t);
                         }
@@ -8126,7 +8126,7 @@ impl BimApp {
     pub(crate) fn wall_params(&mut self, level: Id, points: &[P2], closed: bool, arc: f64) -> Option<Value> {
         let mut p = json!({
             "points": points.iter().map(|q| point(*q)).collect::<Vec<_>>(), "level": level, "closed": closed,
-            "arc": arc, "location": self.wall_location.name(),
+            "arc": arc, "location": self.wall_location.name(), "structural": self.wall_structural,
         });
         if let Some(t) = self.types.get("wall") {
             p["type"] = json!(t);

@@ -2269,6 +2269,11 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// As for Head Height, leave an existing project parameter of the same name in charge of its column.
+fn wall_structural(m: &Model, cat: &str, name: &str) -> bool {
+    cat == "wall" && name == "Structural" && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+}
+
 /// How much of each finish a room takes, at its walls' faces, less its doors and windows ([`crate::rooms::finishes`]): each
 /// field with what it holds and its key in the room's JSON. Worked out, and given way to by what a project already has of the
 /// name, as Head Height is.
@@ -2355,6 +2360,7 @@ fn over_level(m: &Model, cat: &str, name: &str) -> bool {
 /// Whether `name` is a field every element of `cat` has worked out for it, or a mark or comments nothing has yet.
 pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
     over_level(m, cat, name)
+        || wall_structural(m, cat, name)
         || head_height(m, cat, name)
         || finish(m, cat, name).is_some()
         || crate::type_mark::unset(m, cat, name)
@@ -2399,6 +2405,7 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
     }
     !(matches!(cat, "door" | "window")
         || crate::type_mark::unset(m, cat, name)
+        || wall_structural(m, cat, name)
         || over_level(m, cat, name)
         || name == "Level" && LEVEL_WORKED_OUT.contains(&cat))
         || own_field(cat, name)
@@ -2481,6 +2488,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     }
     if cat == "component" {
         add(family::OPENING_AREA, Kind::Area);
+    }
+    if wall_structural(m, cat, "Structural") {
+        add("Structural", Kind::YesNo);
     }
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
@@ -3696,6 +3706,9 @@ impl Row<'_> {
                 e => m.level_of(e),
             };
             return level.and_then(|l| m.level(l)).map_or(Value::Null, |l| Value::String(l.name.clone()));
+        }
+        if wall_structural(m, cat, name) {
+            return j.get("structural").cloned().unwrap_or(Value::Bool(false));
         }
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);

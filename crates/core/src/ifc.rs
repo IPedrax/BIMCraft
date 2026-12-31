@@ -2470,6 +2470,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Wall(wl) if crate::curtain::pattern(m, wl).is_some() => {
                 let Some(&(_, storey)) = storeys.get(&wl.level) else { continue };
                 let ent = curtain_wall(&mut w, m, id, wl, storey);
+                if wl.structural {
+                    w.load_bearing(ent, "Pset_CurtainWallCommon", id);
+                }
                 contained.entry(wl.level).or_default().push(ent);
                 products.insert(id, ent);
             }
@@ -2579,6 +2582,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     if !parts.is_empty() {
                         framed.push((id, parts));
                     }
+                }
+                if wl.structural {
+                    w.load_bearing(ent, "Pset_WallCommon", id);
                 }
                 w.typed("IFCWALLTYPE", ".STANDARD.", &wl.type_name, ent);
                 let values = wall_quantities(m, id, wl);
@@ -4224,7 +4230,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             let typed = matches!(e, Element::Stair(st) if !st.type_name.is_empty());
             if own_property(set, name)
                 || (typed && set == "Pset_StairCommon" && name == "Reference")
-                || (set == "Pset_WallCommon" && name == "LoadBearing" && p.kind != ParameterKind::YesNo)
+                || (set == "Pset_WallCommon"
+                    && name == "LoadBearing"
+                    && (p.kind != ParameterKind::YesNo || matches!(e, Element::Wall(wl) if wl.structural)))
             {
                 continue;
             }
