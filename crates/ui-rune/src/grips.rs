@@ -34,7 +34,8 @@ pub fn ends(m: &Model, id: Id) -> Option<(P2, P2)> {
     match m.elements.get(id)? {
         Element::Wall(w) => Some((w.start, w.end)),
         Element::Grid(g) => Some((g.start, g.end)),
-        e => e.run().map(|r| (r.start, r.end)),
+        // A curb along a host's edges, or bent, has no two ends to pull.
+        e => e.run().filter(|r| r.curb.is_none()).map(|r| (r.start, r.end)),
     }
 }
 

@@ -34,6 +34,8 @@ pub(super) struct Property {
     name: String,
     measure: &'static str,
     value: String,
+    /// Text or a URL, and some.
+    words: bool,
 }
 
 fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool) -> Vec<Property> {
@@ -49,11 +51,15 @@ fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool) -> Ve
                 (Kind::Volume, Val::Number(x)) => ("IFCVOLUMEMEASURE", ratio(x / 1e9)),
                 (Kind::Integer, Val::Number(x)) => ("IFCINTEGER", (*x as i64).to_string()),
                 (Kind::YesNo, Val::Number(x)) => ("IFCBOOLEAN", if *x == 0.0 { ".F." } else { ".T." }.into()),
-                (Kind::Text | Kind::Material | Kind::Url, Val::Text(t)) => ("IFCTEXT", s(t)),
+                (Kind::Text | Kind::MultilineText | Kind::Material | Kind::Url, Val::Text(t)) => ("IFCTEXT", s(t)),
+                // A family price has no project currency unit. Keep all four decimal places, including large amounts.
+                (Kind::Currency, Val::Currency(n)) => ("IFCTEXT", s(&n.to_string())),
+                (Kind::Image, _) => return None,
                 (Kind::FamilyType, v) => ("IFCTEXT", s(&crate::family::said_choice(v))),
                 _ => return None,
             };
-            Some(Property { name: p.name.clone(), measure, value })
+            let words = matches!((p.kind, values.get(&p.name)), (Kind::Text | Kind::Url, Some(Val::Text(t))) if !t.trim().is_empty());
+            Some(Property { name: p.name.clone(), measure, value, words })
         })
         .collect()
 }
@@ -89,14 +95,25 @@ impl Step {
         let attributes = classes::class(&entity).and_then(|c| c.2);
         if let Some(attributes) = attributes.filter(|_| self.schema != Schema::Ifc2x3 || v2x3::has_type(&class)) {
             let says = f.kind.is_some() || f.remembered().is_some();
+            // A column is one, as the project's own types of columns say.
+            let says = says || kind == ".COLUMN.";
             let predefined = if kind.is_empty() || says && kind != ".USERDEFINED." { &kind } else { ".NOTDEFINED." };
             let (before, after) = classes::around(attributes);
             let key = (class, before, after, format!("{name}:{type_name}"), None, Some((name.to_string(), variant)));
             let build = self.build(key, predefined);
             build.occurrences.push(ent);
             build.omniclass = omniclass;
-            if nested && build.family_props.is_none() {
-                build.family_props = Some(f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true)).unwrap_or_default());
+            // A shared nested child's type says every value it declares, one placed for itself its words: its article number, its
+            // maker, what its body can't say. A type that is both says them all.
+            if build.family_props.is_none() || nested && !build.family_whole {
+                let mut props = f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true)).unwrap_or_default();
+                if !nested {
+                    // A plant's own words choose its drawing: its `BIMCraft_Planting` set says what it is.
+                    let plant = crate::plants::generic::draws(f);
+                    props.retain(|p| p.words && !(plant && crate::plants::generic::own_word(&p.name)));
+                }
+                build.family_props = Some(props);
+                build.family_whole = nested;
             }
         } else if let Some(o) = omniclass {
             self.classified.entry(o).or_default().push(ent);

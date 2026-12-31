@@ -26,14 +26,13 @@ impl BimApp {
     fn site_sketch_height(&self, of: Of) -> f64 {
         let m = &self.session.model;
         match of {
-            Of::PropertyLine(level) | Of::Toposolid(level) | Of::Hardscape(level) | Of::PlantingArea(level) => m.elevation(level),
+            Of::PropertyLine(level) | Of::Toposolid(level) | Of::Hardscape(level) | Of::PlantingArea(level) | Of::Hedge(level) => {
+                m.elevation(level)
+            }
             Of::Subdivide(id) | Of::SplitToposolid(id) | Of::FloorOnGround(id) | Of::HardscapeCentreline(id) | Of::HardscapeArea(id) => {
                 let Some(Element::Toposolid(ground)) = m.elements.get(id) else { return 0.0 };
                 let top = bimcraft_core::site::topo::top(m, ground);
-                let (lo, hi) = top
-                    .iter()
-                    .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+                let (lo, hi) = top.range();
                 if lo.is_finite() && hi.is_finite() { (lo + hi) / 2.0 } else { m.elevation(ground.level) }
             }
             _ => 0.0,

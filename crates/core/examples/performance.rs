@@ -548,21 +548,32 @@ fn measure_sheets(report: &mut Value, s: &mut Session, repeats: usize, scene_ski
         })?;
         report[format!("sheet_{name}_primitives")] = json!(d.prims.len());
     }
+    // The new sheets' paper, A1 landscape: a title block of nothing but its size, as the tower's own sheets have, and its sheet
+    // type, made before the clock starts and undone after.
+    {
+        use bimcraft_core::family::title_block::{SHEET_HEIGHT, SHEET_WIDTH};
+        let paper =
+            json!([{"name": SHEET_WIDTH, "kind": "length", "value": 841.0}, {"name": SHEET_HEIGHT, "kind": "length", "value": 594.0}]);
+        s.execute("family", &json!({"name": "Extra Sheet", "category": "title_block", "types": {"A1": {}}, "parameters": paper}))?;
+        s.execute("type", &json!({"category": "sheet", "name": "Extra A1", "title_block": "Extra Sheet: A1"}))?;
+    }
     let ms = median(repeats, || {
-        s.execute("sheet", &json!({"number": "X-001", "name": "Extra", "size": "A1"}))?;
+        s.execute("sheet", &json!({"number": "X-001", "name": "Extra", "type": "Extra A1"}))?;
         s.execute("undo", &json!({}))?;
         Ok(())
     })?;
     report["ms"]["sheet_new_and_undo_median"] = json!(ms);
     // A new sheet and a view placed on it: the wall schedule, which comes to be as it's placed.
     let ms = median(repeats, || {
-        s.execute("sheet", &json!({"number": "X-001", "name": "Extra", "size": "A1"}))?;
+        s.execute("sheet", &json!({"number": "X-001", "name": "Extra", "type": "Extra A1"}))?;
         s.execute("place", &json!({"sheet": "X-001", "view": "Wall Schedule"}))?;
         s.execute("undo", &json!({}))?;
         s.execute("undo", &json!({}))?;
         Ok(())
     })?;
     report["ms"]["sheet_place_and_undo_median"] = json!(ms);
+    s.execute("undo", &json!({}))?;
+    s.execute("undo", &json!({}))?;
     let viewport = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Viewport(_)).then_some(*id));
     let note = s.model.elements.iter().find_map(|(id, e)| {
         matches!(e, Element::Text(n) if matches!(s.model.elements.get(n.view), Some(Element::Sheet(_)))).then_some(*id)

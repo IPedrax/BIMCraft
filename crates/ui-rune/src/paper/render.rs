@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
-use bimcraft_core::model::{Model, paper};
+use bimcraft_core::model::Model;
 use bimcraft_core::render::{self, Drawing, View};
 use bimcraft_core::sheet::{self, DENSITY};
 
@@ -51,7 +51,7 @@ impl Renderer {
             return None;
         }
         let m = &request.model;
-        let paper = paper(&m.sheet(request.id)?.size)?;
+        let paper = m.sheet_paper(request.id)?;
         if !self.drawn.as_ref().is_some_and(|(old, id, _)| Arc::ptr_eq(old, m) && *id == request.id) {
             self.drawn = None;
             self.drawn = Some((Arc::clone(m), request.id, Arc::new(sheet::draw(m, request.id)?)));

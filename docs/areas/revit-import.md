@@ -5,7 +5,9 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 - Revit files: Autodesk's files are never committed. Download sample projects into folders of their own outside the repo (the
   URLs, sizes and hashes are in [docs/rvt-provenance.md](../rvt-provenance.md)), then `BIMCRAFT_RVT_SAMPLES=<folder> cargo test -p
   bimcraft-rvt` runs the real-file tests (they skip when it is unset; the variable takes several folders, parted like a PATH) and
-  `bimcraft-cli info x.rvt` shows what a file holds. `bimcraft-cli run x.rvt --save /tmp/plan.png` imports one (`--cmd 'render
+  `bimcraft-cli info x.rvt` shows what a file holds. Of a `.rfa` it lists under `family` each type with its
+  parameters' values, kinds (in the language of the Revit that saved it), units and shared GUIDs, from `PartAtom`; `type_catalog`
+  says the types are in the `.txt` beside it ([type catalogs](families.md#type-catalogs)). `bimcraft-cli run x.rvt --save /tmp/plan.png` imports one (`--cmd 'render
   {"view": "{3D}", "path": "/tmp/3d.png"}'` for the 3D view; look at both) and `--save out.ifc` writes it as IFC, which IfcOpenShell
   validates (`express_rules=True`) and builds shapes of, to compare with rvt-rs's own export. After touching the reader, compare it
   with rvt-rs built from its own clone and target directory on the same files (a measuring stick, never a dependency), pin what
@@ -140,6 +142,28 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   (`shapes::chain`). Snowdon 2025's architectural model brings in
   5,654 components, 4,614 with their type's shape and 795 with a shape of their own (every stair run among them), in 137 families
   (one of them the railings' numbered on) of 1,424 types.
+  Wall sweeps (`sweeps.rs`) come in as BIMCraft's own wall sweeps where they can: the walls a sweep runs along and its profile's
+  name are in its record's lists (rvt-rs RE-69), and the rest is read from the solid its graphics draw. On each face of a wall it
+  names that it stands out of, it is cut square to the face where it runs longest on it (twice its depth from the stretch's
+  ends, clear of mitres and returns), and the cut is its profile: a profile family of the Revit profile's name (or `Revit sweep
+  profile <id>`), its origin at the wall's face and the cut's lowest point, a finely faceted curve drawn again in lines a
+  millimetre or more long, one family per outline (`Name (2)` for a second), and a mirrored outline the same family flipped. Its
+  height, offset and start and end offsets are where the solid lies on each wall; one along several walls is a sweep on each,
+  which mitre where they meet. It is looked for on the walls its lists name and on the walls whose faces run where it stands (a
+  sweep round a chimney can name some of its sides only), once on a face drawn twice. Every sweep worked out is held to Revit's
+  solid as the model builds it (each side of the boxes within 2 mm, the area of their faces within 5%, each face once, and cuts
+  square to it, along it and near its ends, holding the same within 2%, each cut only within the sweep's reach of its own face, so
+  what else the plane meets doesn't count; Revit's faces don't all face one way, so no volume is read from them): first alone on its walls, then with all the others that held, those that don't then
+  taken off until the rest do, and each taken off so tried again with those kept, coming back where all still hold (one that
+  failed only beside a neighbour that fell back later). One whose square ends don't hold alone is tried with its free ends
+  returned into the wall at a right angle (at its start, its end, or both, the same on each wall it runs along; an end that
+  mitres never returns), and comes in so where that holds. A baseboard that runs on under a door's raised sill or its threshold is
+  held as it would run on there (`sweeps::built_sweeps_under_doors`), though the model stops every baseboard at a door: it comes in
+  stopped at the door, and its note says so. One that doesn't hold, or that the reader can't describe (a vertical
+  sweep, a return at another angle or at a door or window, a curved or slanted wall's), comes in as its shape, as before, with the reason: where its box differs, where a
+  piece of one isn't in the other, near its ends, along its run, or where a door or window of its wall stands (whether Revit cuts a sweep there, its Cut by Inserts, isn't
+  read yet). Revit's Offset From Level can differ from the height that comes in, where its profile family's origin
+  was drawn elsewhere. Reveals (`OST_Reveals`) are listed as not read yet.
   A box is a fair stand-in only for some (`generic::Shape`): a path's (a railing, a mullion, a sweep, a slab edge, a conduit),
   where its graphics draw no shape that reads, only where it runs along an axis, so one that turns a corner or runs across the
   axes, whose box is a block where there is none, is left out with that, as is one whose shape reads where no family of its name has

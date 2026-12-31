@@ -2514,6 +2514,92 @@
      }
     ]
    }
+  },
+  "conduit_segments": {
+   "PVC Rígido Roscável": {
+    "material": "PVC",
+    "class": "Rígido roscável",
+    "sizes": [
+     {
+      "dn": 20,
+      "inner": 16.4,
+      "outer": 20.8,
+      "label": "1/2\""
+     },
+     {
+      "dn": 25,
+      "inner": 21.6,
+      "outer": 26.2,
+      "label": "3/4\""
+     },
+     {
+      "dn": 32,
+      "inner": 27.5,
+      "outer": 32.9,
+      "label": "1\""
+     },
+     {
+      "dn": 40,
+      "inner": 35.9,
+      "outer": 41.9,
+      "label": "1.1/4\""
+     },
+     {
+      "dn": 50,
+      "inner": 41.4,
+      "outer": 47.4,
+      "label": "1.1/2\""
+     },
+     {
+      "dn": 60,
+      "inner": 52.7,
+      "outer": 59.1,
+      "label": "2\""
+     },
+     {
+      "dn": 75,
+      "inner": 67.3,
+      "outer": 74.9,
+      "label": "2.1/2\""
+     },
+     {
+      "dn": 85,
+      "inner": 79.6,
+      "outer": 87.6,
+      "label": "3\""
+     },
+     {
+      "dn": 110,
+      "inner": 103.9,
+      "outer": 112.7,
+      "label": "4\""
+     }
+    ]
+   },
+   "PVC Rígido Soldável": {
+    "material": "PVC",
+    "class": "Rígido soldável",
+    "sizes": [
+     {
+      "dn": 20,
+      "inner": 16.8,
+      "outer": 20,
+      "label": "DN20"
+     },
+     {
+      "dn": 25,
+      "inner": 21.4,
+      "outer": 25,
+      "label": "DN25"
+     },
+     {
+      "dn": 32,
+      "inner": 27.8,
+      "outer": 32,
+      "label": "DN32"
+     }
+    ]
+   }
   }
  },
  "documents": {
@@ -2756,7 +2842,11 @@
   },
   "voltages": "the Brazilian low-voltage systems, 127/220 and 220/380 V; the band of 10 % either way is BIMCraft's own practice",
   "distribution_systems": "the Brazilian low-voltage systems, 127/220 and 220/380 V; the band of 10 % either way is BIMCraft's own practice",
-  "wire_types": "each wire type's own note names its table"
+  "wire_types": "each wire type's own note names its table",
+  "conduit_segments": {
+   "doc": "wavin",
+   "item": "Ficha técnica \"Eletroduto Rígido Soldável e Roscável\": outside diameter and wall, as conduit_fill holds them; the inside diameter is the outside less two walls"
+  }
  },
  "kinds": {
   "circuits.resistance_flexible": "practice",
@@ -2770,6 +2860,7 @@
   "conduit_fill.default_family": "assumption",
   "circuits.default_method": "assumption",
   "voltages": "practice",
-  "distribution_systems": "practice"
+  "distribution_systems": "practice",
+  "conduit_segments": "practice"
  }
 }

@@ -9,7 +9,7 @@ mod tests {
     fn fixture() -> (Session, Id, Id, Id) {
         let mut s = Session::new();
         let column = s.execute("column", &json!({"at":[1000,0],"height":3000})).unwrap()["id"].as_u64().unwrap();
-        let run = s.execute("pipe", &json!({"points":[[0,500],[3000,500]],"offset":1000})).unwrap()["ids"][0].as_u64().unwrap();
+        let run = s.execute("beam", &json!({"points":[[0,500],[3000,500]],"offset":1000})).unwrap()["ids"][0].as_u64().unwrap();
         let section = s.execute("section", &json!({"start":[-1000,-1000],"end":[4000,-1000]})).unwrap()["id"].as_u64().unwrap();
         (s, section, column, run)
     }
@@ -56,10 +56,10 @@ mod tests {
         let mut cache = SectionCache::new(1024 * 1024);
         cache.work(&s.model);
         let name = s.model.elements.get(run).unwrap().run().unwrap().type_name.clone();
-        s.model_mut().types.runs.get_mut("pipe").unwrap().get_mut(&name).unwrap().material = "Another material".into();
+        s.model_mut().types.runs.get_mut("beam").unwrap().get_mut(&name).unwrap().material = "Another material".into();
         same_output(&s.model, section, &cache.work(&s.model));
         assert_eq!(cache.stats().built, 2);
-        s.model_mut().types.runs.get_mut("pipe").unwrap().get_mut(&name).unwrap().width *= 2.0;
+        s.model_mut().types.runs.get_mut("beam").unwrap().get_mut(&name).unwrap().width *= 2.0;
         same_output(&s.model, section, &cache.work(&s.model));
         assert_eq!(cache.stats().built, 3);
         let level = s.model.elements.get(run).unwrap().run().unwrap().level;

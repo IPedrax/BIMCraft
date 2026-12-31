@@ -6,6 +6,9 @@
 //!
 //! Data (c) OpenStreetMap contributors, under the Open Database Licence (ODbL).
 
+pub mod indoor;
+pub(crate) mod place;
+
 use std::collections::{BTreeMap, HashMap};
 
 use crate::geom::P2;
@@ -14,6 +17,8 @@ use crate::geom::P2;
 pub const MAX_ELEMENTS: usize = 3_000_000;
 /// The most entrances (nodes tagged `entrance` or `door`) one file may hold.
 pub const MAX_ENTRANCES: usize = 100_000;
+/// The most windows (nodes tagged `window`) one file may hold.
+pub const MAX_WINDOWS: usize = 100_000;
 /// The most points one way may have.
 pub const MAX_WAY_POINTS: usize = 20_000;
 /// The most buildings one import makes.
@@ -22,6 +27,8 @@ pub const MAX_BUILDINGS: usize = 20_000;
 pub const MAX_MEMBERS: usize = 2_000;
 /// Rings with more corners than this are not checked for crossing themselves (the check is quadratic), and so are left out.
 pub const MAX_RING_CHECK: usize = 2_000;
+/// How far round the one building asked for its entrances are looked for, degrees: about a metre.
+const ONLY_ROUND: f64 = 0.00001;
 /// The longest a tag's text is kept, characters.
 const MAX_TAG: usize = 256;
 /// Most tags kept on one element.
@@ -59,10 +66,19 @@ struct Relation {
 #[derive(Clone, Debug, Default)]
 pub struct Osm {
     nodes: HashMap<i64, LonLat>,
-    /// The nodes that are entrances or doors: their id, place and tags.
+    /// The nodes that are entrances, doors (`door=no`, a passage, too) or columns inside: their id, place and tags.
     entrances: Vec<(i64, LonLat, Tags)>,
+    /// The nodes that are windows in a wall: their id, place and tags.
+    windows: Vec<(i64, LonLat, Tags)>,
     ways: BTreeMap<i64, Way>,
     relations: BTreeMap<i64, Relation>,
+}
+
+impl Osm {
+    /// Whether it holds nothing at all.
+    pub fn is_empty(&self) -> bool {
+        self.ways.is_empty() && self.relations.is_empty()
+    }
 }
 
 /// What to make of the buildings.
@@ -78,11 +94,13 @@ pub struct Options {
     pub bbox: Option<[f64; 4]>,
     /// The entrances, doors and exits mapped as nodes are read too.
     pub entrances: bool,
+    /// Only this building (`way/123`, `relation/456`, or the `type=building` relation that groups it), with its parts.
+    pub only: Option<String>,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { parts: true, level_height: 3000.0, default_height: 6000.0, bbox: None, entrances: true }
+        Options { parts: true, level_height: 3000.0, default_height: 6000.0, bbox: None, entrances: true, only: None }
     }
 }
 
@@ -120,6 +138,8 @@ pub struct Building {
     pub part_of: String,
     /// It is a part of a building (tagged `building:part`, or a column), not an outline.
     pub is_part: bool,
+    /// Nothing says how tall it is: it is as tall as one with no height is made.
+    pub defaulted: bool,
 }
 
 /// An entrance, a door or an exit mapped as a node, usually on a building's outline.
@@ -197,13 +217,27 @@ fn is_entrance(tags: &Tags) -> bool {
     set("entrance") || set("door") || tags.get("barrier").map(String::as_str) == Some("entrance")
 }
 
-/// Keeps the node as an entrance if it is one (read lazily: most nodes have no tags), within the cap and on the Earth.
+/// Whether a node's tags make it a window in a wall: `window`, but not `no`, nor a `skylight`, which is in a roof. One that is an
+/// entrance too is a door with glass in it.
+fn is_window(tags: &Tags) -> bool {
+    tags.get("window").map(|v| v.trim()).is_some_and(|v| !matches!(v, "" | "no" | "skylight")) && !is_entrance(tags)
+}
+
+/// Keeps the node if it is an entrance, or a door, a column or a window (read lazily: most nodes have no tags), within the caps and on
+/// the Earth.
 fn note_entrance(osm: &mut Osm, id: i64, at: LonLat, tags: impl FnOnce() -> Tags) {
-    if osm.entrances.len() >= MAX_ENTRANCES || !(at.0.is_finite() && at.1.is_finite()) {
+    if !(at.0.is_finite() && at.1.is_finite()) || (osm.entrances.len() >= MAX_ENTRANCES && osm.windows.len() >= MAX_WINDOWS) {
         return;
     }
     let tags = tags();
-    if is_entrance(&tags) {
+    if is_window(&tags) {
+        if osm.windows.len() < MAX_WINDOWS {
+            osm.windows.push((id, at, tags));
+        }
+        return;
+    }
+    let inside = tags.contains_key("door") || matches!(tags.get("indoor").map(String::as_str), Some("door" | "column"));
+    if osm.entrances.len() < MAX_ENTRANCES && (is_entrance(&tags) || inside) {
         osm.entrances.push((id, at, tags));
     }
 }
@@ -596,7 +630,6 @@ pub fn buildings(osm: &Osm, o: &Options) -> Found {
         let roof_only = part && tags.get("building:part").is_some_and(|v| v.trim() == "roof");
         match heights(tags, o, roof_only) {
             Ok(h) => {
-                found.defaulted += usize::from(h.defaulted);
                 found.buildings.push(Building {
                     osm_id: id,
                     outer,
@@ -619,6 +652,7 @@ pub fn buildings(osm: &Osm, o: &Options) -> Found {
                     roof_material: text(tags, &["roof:material"]),
                     part_of: String::new(),
                     is_part: part,
+                    defaulted: h.defaulted,
                 });
             }
             Err(why) => found.skipped.push(Skipped { osm_id: id, why }),
@@ -645,7 +679,7 @@ pub fn buildings(osm: &Osm, o: &Options) -> Found {
                     .collect()
             };
             if let Some(outline) = member("outline").into_iter().next() {
-                groups.push(Group { outline, parts: member("part"), name: text(&r.tags, &["name"]) });
+                groups.push(Group { id: osm_id, outline, parts: member("part"), name: text(&r.tags, &["name"]) });
             }
             continue;
         }
@@ -705,11 +739,25 @@ pub fn buildings(osm: &Osm, o: &Options) -> Found {
     if o.parts {
         assign_parts(&mut found, &groups);
     }
+    // One building asked for: itself (each of its outlines), or the parts it is made of.
+    let mut near = o.bbox;
+    if let Some(only) = &o.only {
+        let only = groups.iter().find(|g| g.id == *only).map_or(only, |g| &g.outline);
+        let asked = |id: &str| id.split('#').next() == Some(only.as_str());
+        found.buildings.retain(|b| asked(&b.osm_id) || asked(&b.part_of));
+        found.skipped.retain(|s| asked(&s.osm_id));
+        let corners = || found.buildings.iter().flat_map(|b| &b.outer);
+        let round =
+            corners().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |[s, w, n, e], p| [s.min(p.1), w.min(p.0), n.max(p.1), e.max(p.0)]);
+        near = Some([round[0] - ONLY_ROUND, round[1] - ONLY_ROUND, round[2] + ONLY_ROUND, round[3] + ONLY_ROUND]);
+    }
+    found.defaulted = found.buildings.iter().filter(|b| b.defaulted).count();
     if o.entrances {
         found.entrances = osm
             .entrances
             .iter()
-            .filter(|(_, at, _)| o.bbox.is_none_or(|[s, w, n, e]| at.1 >= s && at.1 <= n && at.0 >= w && at.0 <= e))
+            .filter(|(_, _, tags)| is_entrance(tags))
+            .filter(|(_, at, _)| near.is_none_or(|[s, w, n, e]| at.1 >= s && at.1 <= n && at.0 >= w && at.0 <= e))
             .map(|(id, at, tags)| entrance_of(*id, *at, tags))
             .collect();
     }
@@ -758,6 +806,8 @@ fn entrance_of(id: i64, at: LonLat, tags: &Tags) -> Entrance {
 
 /// What a `type=building` relation groups: the outline, its parts, and the name it gives them.
 struct Group {
+    /// The relation's own id: `relation/123`.
+    id: String,
     outline: String,
     parts: Vec<String>,
     name: String,
@@ -1292,6 +1342,31 @@ mod tests {
         let f = buildings(&osm, &Options { parts: false, ..Options::default() });
         assert_eq!(f.buildings.len(), 1);
         assert_eq!((f.replaced, f.buildings[0].osm_id.as_str(), f.buildings[0].part_of.as_str()), (0, "way/1", ""));
+    }
+
+    #[test]
+    fn one_building_can_be_asked_for_alone_with_its_parts() {
+        let part = |id, east| way(id, &square(HOUSE.0 + east, HOUSE.1, 10.0), r#""building:part":"yes","height":"9""#);
+        let group = r#"{"type":"relation","id":9,"tags":{"type":"building"},"members":[
+            {"type":"way","ref":1,"role":"outline"},{"type":"way","ref":2,"role":"part"}]}"#;
+        let osm = parse(&file(&[
+            way(1, &square(HOUSE.0, HOUSE.1, 10.0), r#""building":"yes""#),
+            part(2, 0.0),
+            way(3, &square(HOUSE.0 + 0.01, HOUSE.1, 10.0), r#""building":"yes""#),
+            way(4, &[(HOUSE.0, HOUSE.1)], r#""building":"yes""#),
+            group.into(),
+        ]))
+        .unwrap();
+        let only = |id: &str| {
+            let f = buildings(&osm, &Options { only: Some(id.into()), ..Options::default() });
+            (f.buildings.iter().map(|b| b.osm_id.clone()).collect::<Vec<_>>(), f.defaulted, f.skipped.len())
+        };
+        let all = buildings(&osm, &Options::default());
+        assert_eq!((all.buildings.len(), all.defaulted, all.skipped.is_empty()), (2, 1, false));
+        // By its outline, or by the relation that groups them: the part it is made of, and nothing of the neighbour's.
+        assert_eq!((only("way/1").0, only("relation/9").0), (vec!["way/2".to_string()], vec!["way/2".to_string()]));
+        assert_eq!(only("way/3"), (vec!["way/3".to_string()], 1, 0));
+        assert_eq!((only("way/4"), only("way/99").0.len()), ((Vec::new(), 0, 1), 0));
     }
 
     #[test]

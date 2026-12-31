@@ -28,7 +28,10 @@ ceiling plan, a section, an elevation, a 3D view; in this project, or in another
   target at that place, else refused. A tag or a dimension comes with what it names or measures, else it is left out.
 - A group is pasted as a group, its members placed anew from its type (copied with their group, they are not pasted on their own); a
   curtain wall comes with the walls in its cells and their doors, as the Copy tool takes them.
-- Names and numbers that are taken get the next (`Wall 2`, room `102`, door mark `D3`); types, materials and families the target
+- Names and numbers that are taken get the next (`Wall 2`, room `102`, door mark `D3`), and so do a copy's, made
+  with Copy, Array or Mirror (a named reference plane, a camera, a callout, a numbered section or elevation). A name counts on from one or two digits
+  after a space, `Camera 1` to `Camera 2`, and else gets a ` 2`: `Sill 900` is a height, not a count (`names::next_name`); a number counts
+  on (`names::next_like`); a level pasted or inserted gets a ` 2`. Types, materials and families the target
   hasn't come with the elements (the target's own, by name, where it has them).
 
 ## Between views of other orientations
@@ -51,6 +54,32 @@ uid, the view and its frame, the level). The window puts it on the system clipbo
 process, another project) pastes it as this one does; Paste reads it through `insert`, Insert from File's engine, so a
 project's library comes over as Insert from File brings it.
 
+## Pictures from other programs
+
+A picture on the system clipboard (a screenshot, a photo, one copied in a browser) pastes into a plan, a section, an elevation, a detail,
+a drafting view or onto a sheet as a placed image (`image {data}`, [views and graphics](views-and-graphics.md)): at once, under the pointer, and selected; in the middle of
+the view when the pointer is elsewhere, and where the menu was opened from the right-click menu. It is as large on paper as on a
+screen, 96 px to the inch, or as two thirds of what the view shows where that is smaller, and stays whole on a sheet's paper or in
+a plan's crop. In a plan it shows in that plan only, behind the lines, as in a drafting view; in a section, an elevation or a detail of one it comes in
+front, where the building doesn't hide it, and Send to Back puts it behind.
+
+What a clipboard with several things in it gives, first to last: a note, a name or a cell being typed in takes its text;
+BIMCraft's own copy pastes as elements; a picture pastes as a picture, also where text comes with it, as cells copied from a
+spreadsheet do; other text does what it did (`clipboard_events`, `pictures::reader`). A schedule's cell takes a photo
+([schedules](schedules.md#photos-in-cells)). A 3D view, a ceiling plan and a family's tab take none and say where
+pictures go. The clipboard hands over pixels, which are kept as a PNG, or as a JPEG where that would be over 2 MB
+(`photos::placed_pixels`).
+
+Picture files dropped on the window go in the view or onto the sheet under the pointer the same way, side by side, four to a row,
+with the middle of them all where they were let go, as one undo step (`photos::placed_file`, `BimApp::take_dropped_pictures`). The
+system tells a window nothing of the pointer while files are dragged, so they wait for its next move, a second at most, and else
+go in the middle. A file that can't be read is said, and the others are placed. A file of another kind dropped opens as a project.
+
+One picture selected alone goes on the system clipboard as a picture, as many of its pixels as its crop leaves, mirrored as it stands, so it pastes into any
+program. The window knows it when it comes back (`pictures::Copied`) and pastes the element it was, as large on paper, in a plan, a section,
+a drafting view or on a sheet, and the project keeps the one picture. Another BIMCraft window takes it as from any program, at a screen's size. A PDF's
+page, a linked file's picture and anything else selected are copied as elements, as above.
+
 ## Commands
 
 - `copy_to_clipboard {ids, view?}` → `{clipboard, count}`: the text, also kept by the session for a `paste` without one.
@@ -65,6 +94,7 @@ project's library comes over as Insert from File brings it.
 - `crates/core/src/clipboard.rs`: the clipboard's text (written, read, checked), the views' frames, and the paste.
 - `crates/ui-egui/src/clipboard.rs`: the Clipboard panel, Ctrl+C / Ctrl+X / Ctrl+V, the system clipboard, the paste preview
   that follows the cursor, and the Selected Levels and Selected Views dialogs.
+- `crates/ui-egui/src/pictures.rs`: a picture pasted or dropped, where it goes and how large, one copied out, and Bring to Front.
 
 ## Status
 

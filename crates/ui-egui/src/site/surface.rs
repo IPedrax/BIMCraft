@@ -301,48 +301,51 @@ impl BimApp {
             "aspect" => "°".to_string(),
             _ => units.name().to_string(),
         };
-        let r = Modal::new(UiId::unique("site-analysis-bands"), t("Edit Bands")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label(RichText::new(format!("{} ({unit})", t(title))).strong());
-                ui.add_space(4.0);
-                ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                    Grid::new("site-analysis-bands-grid").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.label(RichText::new(t("From")).color(pal().muted));
-                        ui.label(RichText::new(t("To")).color(pal().muted));
-                        ui.label(RichText::new(t("Colour")).color(pal().muted));
-                        ui.label("");
-                        ui.end_row();
-                        for (i, row) in b.rows.iter_mut().enumerate() {
-                            ui.add_sized([110.0, 20.0], TextEdit::singleline(&mut row.from))
-                                .on_hover_text(tf("Band {}: from", &[&(i + 1).to_string()]));
-                            ui.add_sized([110.0, 20.0], TextEdit::singleline(&mut row.to))
-                                .on_hover_text(tf("Band {}: to", &[&(i + 1).to_string()]));
-                            ui.color_edit_button_srgb(&mut row.color);
-                            if ui.small_button("−").on_hover_text(t("Remove this band")).clicked() {
-                                remove = Some(i);
-                            }
+        let r = Modal::new(UiId::unique("site-analysis-bands"), t("Edit Bands"))
+            .icon(crate::icons::Icon::TerrainAnalysis)
+            .width(420.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(format!("{} ({unit})", t(title))).strong());
+                    ui.add_space(4.0);
+                    ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                        Grid::new("site-analysis-bands-grid").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
+                            ui.label(RichText::new(t("From")).color(pal().muted));
+                            ui.label(RichText::new(t("To")).color(pal().muted));
+                            ui.label(RichText::new(t("Colour")).color(pal().muted));
+                            ui.label("");
                             ui.end_row();
-                        }
+                            for (i, row) in b.rows.iter_mut().enumerate() {
+                                ui.add_sized([110.0, 20.0], TextEdit::singleline(&mut row.from))
+                                    .on_hover_text(tf("Band {}: from", &[&(i + 1).to_string()]));
+                                ui.add_sized([110.0, 20.0], TextEdit::singleline(&mut row.to))
+                                    .on_hover_text(tf("Band {}: to", &[&(i + 1).to_string()]));
+                                ui.color_edit_button_srgb(&mut row.color);
+                                if ui.small_button("−").on_hover_text(t("Remove this band")).clicked() {
+                                    remove = Some(i);
+                                }
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        add = ui.button(t("Add")).on_hover_text(t("A band after the last, as wide as it")).clicked();
+                        auto = ui.button(t("Auto")).on_hover_text(t("Bands made for the ground as it is: six over its range")).clicked();
+                    });
+                    if let Some(e) = &b.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(Button::new(t("OK"))).clicked();
                     });
                 });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    add = ui.button(t("Add")).on_hover_text(t("A band after the last, as wide as it")).clicked();
-                    auto = ui.button(t("Auto")).on_hover_text(t("Bands made for the ground as it is: six over its range")).clicked();
-                });
-                if let Some(e) = &b.error {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add(Button::new(t("OK"))).clicked();
-                });
-            });
-        });
         if let Some(i) = remove {
             b.rows.remove(i);
         } else if add {

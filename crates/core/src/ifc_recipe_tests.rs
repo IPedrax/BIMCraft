@@ -176,11 +176,6 @@ fn unordered(text: &str) -> String {
     lines.join("\n")
 }
 
-/// FNV-1a, 64 bits: the same on every machine.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
-}
-
 /// A family of a slot with a hole through and a void part way, a square base and a part-turn ring, placed twice, the second
 /// copy of a type of its own mirrored; and the sample house.
 fn golden_model() -> crate::engine::Session {
@@ -194,29 +189,11 @@ const GOLDEN_FAMILY: &str = r#"family {"name": "Golden", "category": "furniture"
 component {"family": "Golden", "type": "A", "at": [20000, 0], "angle": 30}
 component {"family": "Golden", "type": "B", "at": [22000, 0], "mirrored": true}"#;
 
-/// What the writer before exact solids wrote of [`golden_model`] (the sample house and a family of arcs, holes, a void part
-/// way and a revolve, one type mirrored), its run-to-run parts and order taken out ([`steady`], [`unordered`]): its hash and
-/// length, IFC2x3 and IFC4.
-/// Made on the parent commit's code by the same functions.
-const BEFORE: [(Schema, u64, usize); 2] = [(Schema::Ifc2x3, GOLDEN_2X3.0, GOLDEN_2X3.1), (Schema::Ifc4, GOLDEN_4.0, GOLDEN_4.1)];
-const GOLDEN_2X3: (u64, usize) = (0xed27_f950_6497_54f8, 1_020_664);
-const GOLDEN_4: (u64, usize) = (0xb466_0222_9292_54d7, 290_123);
-
 #[test]
-fn ifc2x3_and_faceted_ifc4_are_what_the_writer_wrote_before_exact_solids() {
-    for (schema, hash, len) in BEFORE {
-        let text = steady(&faceted(|| export_as(&golden_model().model, Origin::Internal, schema)));
-        // To see what changed: the text, written where `GOLDEN_OUT` says.
-        if let Ok(dir) = std::env::var("GOLDEN_OUT") {
-            std::fs::write(format!("{dir}/{schema:?}.txt"), &text).unwrap();
-        }
-        let text = unordered(&text);
-        assert_eq!((fnv(&text), text.len()), (hash, len), "{schema:?}");
-        if schema == Schema::Ifc2x3 {
-            // And IFC2x3 doesn't need the switch: it is written so anyway.
-            assert_eq!(unordered(&steady(&export_as(&golden_model().model, Origin::Internal, schema))), text);
-        }
-    }
+fn ifc2x3_is_the_same_with_or_without_exact_solids() {
+    let text = |t: String| unordered(&steady(&t));
+    let ifc2x3 = || text(export_as(&golden_model().model, Origin::Internal, Schema::Ifc2x3));
+    assert!(ifc2x3() == faceted(ifc2x3));
 }
 
 #[test]

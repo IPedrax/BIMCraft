@@ -287,6 +287,8 @@ impl Panel {
                 Picked::Symbol(i) => symbol::panel(&ctx, i),
                 Picked::Plane(g) => plane::panel(&ctx, g),
                 Picked::Line(g) => plane::line_panel(&ctx, g),
+                // Found by its id alone here: this window has no tool for one yet.
+                Picked::ModelLine(_) => None,
                 Picked::Dimension(g) => plane::dimension_panel(&ctx, g),
                 Picked::Connector(i) => connector::panel(&ctx, i),
                 Picked::Nested(i) => nested::panel(&ctx, i),

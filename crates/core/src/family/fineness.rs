@@ -12,11 +12,15 @@ pub struct Fineness(Option<i8>);
 /// The finest a view may ask for, `2^FINEST` mm, and the coarsest that still changes anything.
 const FINEST: i8 = -4;
 const COARSEST: i8 = 8;
+/// Distance past a band's edge, measured in powers of two, before the build changes bands.
+const HALF_STEP: f64 = 0.5;
 
 thread_local! {
     static NOW: Cell<Fineness> = const { Cell::new(Fineness(None)) };
     /// While a build is [`recording`], the coarsest fineness any curve chorded so far would take more chords at.
     static NEEDS: Cell<Option<Needs>> = const { Cell::new(None) };
+    /// The default's chords a turn while a build is [`sparse`]; 0, [`super::SEGMENTS`].
+    static SPARSE: Cell<usize> = const { Cell::new(0) };
 }
 
 /// What a build recorded of its curves ([`recording`]): the coarsest fineness, `2^e` mm, at which any of them would take more
@@ -54,6 +58,32 @@ impl Fineness {
         matches!((self.0, needs), (Some(e), Some(n)) if e <= n)
     }
 
+    /// The fineness a build at this band, whose default build recorded `needs`, uses when a view shows
+    /// it at `scale` px a mm. A band is a power of two of the scale, as [`Fineness::for_view`] rounds it; the default's is
+    /// every scale that asks for a fineness no finer than its curves need. While the scale is within half a step (half a power
+    /// of two) of this one's band, this one, so a view sitting on a band's edge (an orbit, a zoom by a hair) doesn't build
+    /// back and forth; past that, what [`Fineness::for_view`] asks. Either is the default where it builds nothing otherwise,
+    /// and this one where the scale isn't a positive number.
+    pub fn banded(self, scale: f64, needs: Needs) -> Fineness {
+        let now = if self.changes(needs) { self } else { Fineness::DEFAULT };
+        let Some(n) = needs else { return Fineness::DEFAULT };
+        let u = -1.0 - scale.log2();
+        if !(scale.is_finite() && scale > 0.0 && u.is_finite()) {
+            return now;
+        }
+        // Where its band is, in powers of two of half a pixel's mm: the finest's reaching down, the default's up.
+        let (lo, hi) = match now.0 {
+            Some(e) if e <= FINEST => (f64::NEG_INFINITY, f64::from(e) + 1.0),
+            Some(e) => (f64::from(e), f64::from(e) + 1.0),
+            None => (f64::from(n) + 1.0, f64::INFINITY),
+        };
+        if u >= lo - HALF_STEP && u < hi + HALF_STEP {
+            return now;
+        }
+        let asked = Fineness::for_view(scale);
+        if asked.changes(needs) { asked } else { Fineness::DEFAULT }
+    }
+
     /// `f`, with what it builds at this fineness. The fineness before is back after it, however `f` ends.
     pub fn scoped<T>(self, f: impl FnOnce() -> T) -> T {
         struct Back(Fineness);
@@ -84,10 +114,23 @@ pub(crate) fn steps(turn: f64, radius: f64) -> usize {
     steps_at(turn, radius, Fineness::now().tolerance())
 }
 
+/// `f`, its curves of `chords` a turn where the default has [`super::SEGMENTS`]: a lighter shape for a view that draws less.
+pub(crate) fn sparse<T>(chords: usize, f: impl FnOnce() -> T) -> T {
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SPARSE.set(self.0);
+        }
+    }
+    let _back = Back(SPARSE.replace(chords.clamp(3, super::SEGMENTS)));
+    f()
+}
+
 /// [`steps`] within `tolerance` mm, or at the default.
 fn steps_at(turn: f64, radius: f64, tolerance: Option<f64>) -> usize {
     let turns = turn.abs() / 360.0;
-    let default = (turns * super::SEGMENTS as f64 - 1e-9).ceil().max(1.0) as usize;
+    let whole = whole();
+    let default = (turns * whole as f64 - 1e-9).ceil().max(1.0) as usize;
     let Some(tol) = tolerance else { return default };
     if !(radius.is_finite() && radius > tol && turns.is_finite()) {
         return default;
@@ -128,12 +171,41 @@ pub(crate) fn ring(radius: f64) -> usize {
     steps(360.0, radius)
 }
 
+/// The points an ellipse or a spline is built through at the fineness now, both its ends among them: at the default, chords
+/// that turn no more than a [`super::SEGMENTS`]th of a turn each and stray from it no more of their length than an arc's do
+/// ([`arc_stray`]); finer, none straying further than the fineness allows.
+pub(crate) fn chorded(c: &crate::curves::Curve) -> Vec<crate::geom::P2> {
+    let turn = std::f64::consts::TAU / whole() as f64;
+    let (points, stray) = c.chorded(turn, arc_stray(), None, Fineness::MOST);
+    if let Some(was) = NEEDS.get() {
+        let mine = (FINEST..COARSEST).rev().find(|e| 2f64.powi(i32::from(*e)) < stray);
+        NEEDS.set(Some(was.max(mine)));
+    }
+    match Fineness::now().tolerance() {
+        Some(tol) if tol < stray => c.chorded(turn, arc_stray(), Some(tol), Fineness::MOST).0,
+        _ => points,
+    }
+}
+
+/// How far a chord of an arc turning a [`whole`]th of a turn strays from it, of the chord's length.
+fn arc_stray() -> f64 {
+    (std::f64::consts::TAU / whole() as f64 / 4.0).tan() / 2.0
+}
+
+/// The chords a whole turn takes at the default: [`super::SEGMENTS`], or fewer while a build is [`sparse`].
+fn whole() -> usize {
+    match SPARSE.get() {
+        0 => super::SEGMENTS,
+        n => n,
+    }
+}
+
 /// Allow for curves that extend beyond the bounds of the default mesh. [`finer_reach`] expands the box
 /// by this fraction of its diagonal before culling and testing for an intersection with the cut plane.
 ///
 ///
-/// A fineness changes only the curves [`steps`] chords: a sketch's arcs and circles and a revolve's turn (a family's sketches
-/// have no ellipses or splines). Each is cut evenly at corners on its curve, and at the default no chord turns more than a
+/// A fineness changes only the curves [`steps`] chords: a sketch's arcs and circles and a revolve's turn, and the
+/// ellipses and splines [`chorded`] cuts, whose chords stray no more of their length than an arc's. Each is cut evenly at corners on its curve, and at the default no chord turns more than a
 /// [`super::SEGMENTS`]th of a turn, its count rounded up (`steps_at`). A chord turning `t` strays from its arc by
 /// `tan(t / 4) / 2` of its length, and both its ends are corners of the default build, so it is no longer than the box's
 /// diagonal. A surface curved two ways (an arc revolved, or swept along an arc) strays from each quad of the default's

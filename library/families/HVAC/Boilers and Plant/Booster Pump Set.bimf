@@ -1,0 +1,284 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Width / 2 - 60",
+    "-Depth * 0.34",
+    260.0
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "a1bbd1c7-aeed-4ee0-bc62-258f310aeabf",
+   "id": 998129,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Suction",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 + 60",
+    "Depth * 0.34",
+    260.0
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "out",
+   "guid": "595b9374-7a58-4192-be4d-bf2ba9ba309d",
+   "id": 998128,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Discharge",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 310",
+    "Depth / 2 - 15",
+    "Height"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guid": "a04bcb2d-1ab7-40bd-9b39-908ebfce356e",
+   "id": 998127,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// the outside goes on over the rim\nfn vessel(outs, inns, m, outside, inside) {\n    // rings moved `e` mm out and `drop` down, no higher than `top`\n    let push = |rings, e, drop, top| {\n        let q = [];\n        for r in rings {\n            let c = [0.0, 0.0]; for a in r { c[0] += a[0] * 1.0 / r.len(); c[1] += a[1] * 1.0 / r.len(); }\n            let g = []; for i in 0..r.len() { let x = r[i][0] - c[0]; let y = r[i][1] - c[1]; let k = 1 + e / max(sqrt(x * x + y * y), 1.0); g.push([c[0] + x * k, c[1] + y * k, min(r[i][2] * 1.0 - drop, top[i][2] * 1.0)]); }\n            q.push(g);\n        }\n        q\n    };\n    let shell = |low, e, drop| { let top = low[low.len() - 1]; let q = low; q.push(push.call([inns[0]], e, -100000, top)[0]); for r in push.call(inns.extract(1), e, drop, top) { q.push(r); } q };\n    let under = |e, drop, top| { let q = push.call(inns.extract(1), e, drop, top); q.reverse(); q };\n    let q = [];\n    if m == 0 { q.push(stack(shell.call(outs, 5.0, 9)).material(outside)); } else {\n        q.push(stack(shell.call(outs.extract(0, m + 1), 9.0, 14)).material(outside));\n        let rim = under.call(7.0, 11, outs[m]); for r in outs.extract(m) { rim.push(r); }\n        q.push(stack(shell.call(rim, 2.0, 5)).material(inside));\n    }\n    let lip = inns[0].map(|a| [a[0], a[1], a[2] + 0.5]);\n    let bowl = under.call(1.5, 3, lip); bowl.push(push.call([inns[0]], 1.5, 0, inns[0])[0]); bowl.push(push.call([lip], 1.5, 0, lip)[0]); bowl.push(lip);\n    for r in inns.extract(1) { bowl.push(r); }\n    q.push(stack(bowl).material(inside));\n    q\n}\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// a pipe along x or y from a to b with a flange at each end\nfn piece(a, b, r) { rod([a, b], r) }\nfn flange(at, turn, r, k) { let s = cyl(0, 0, r, -k / 2.0, k / 2.0); let s = if turn == \"x\" { s.rotate_y(90) } else if turn == \"y\" { s.rotate_x(90) } else { s }; s.move(at[0], at[1], at[2]) }\n// an upright vessel with domed ends\nfn vessel(r, z0, z1, dome) { lathe([[r * 0.25, z0], [r * 0.72, z0 + dome * 0.3], [r * 0.95, z0 + dome * 0.72], [r, z0 + dome], [r, z1 - dome], [r * 0.95, z1 - dome * 0.72], [r * 0.72, z1 - dome * 0.3], [r * 0.25, z1]]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet n = max(p.Pumps, 1);\nlet r = p.Pipe_Size / 2.0;\no.push(bx(-w / 2, -d / 2, 0, w / 2, d / 2, 60).material(p.Base_Material));\nfor y in [-d * 0.34, d * 0.34] {\n    o.push(rod([[-w / 2 - 60, y, 260], [w / 2 + 60, y, 260]], r * 1.1).material(p.Pump_Material));\n    for x in [-w / 2 - 51, w / 2 + 51] { o.push(flange([x, y, 260], \"x\", r + 45, 18).material(p.Pump_Material)); }\n    for x in [-w / 2 + 60, w / 2 - 60] { o.push(bx(x - 20, y - 30, 60, x + 20, y + 30, 260 - r).material(p.Base_Material)); }\n}\nfor i in 0..n {\n    let x = -w / 2 + (i + 0.5) * w / n;\n    o.push(rod([[x, -d * 0.34, 260], [x, -d * 0.34, 150], [x, d * 0.34, 150], [x, d * 0.34, 260]], 25).material(p.Pump_Material));\n    o.push(cyl(x, 0, 100, 60, 200).material(\"Cast Iron\"));\n    o.push(cyl(x, 0, 75, 200, h * 0.6).material(p.Pump_Material));\n    o.push(cyl(x, 0, 95, h * 0.6, h * 0.86).material(\"Cast Iron\"));\n}\n// its panel on a post\no.push(bx(w / 2 - 330, d / 2 - 60, 60, w / 2 - 290, d / 2 - 20, h).material(p.Base_Material));\no.push(bx(w / 2 - 510, d / 2 - 90, h - 450, w / 2 - 110, d / 2 + 60, h).material(p.Panel_Material));\no.push(bx(w / 2 - 400, d / 2 - 94, h - 250, w / 2 - 220, d / 2 - 90, h - 130).material(\"Screen\"));\no\n",
+   "from": 0.0,
+   "guid": "60fb76b7-f84b-474a-8926-7dc30b23eb72",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998126,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCPUMP",
+  "predefined": "NOTDEFINED"
+ },
+ "name": "Booster Pump Set",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1350
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Pumps",
+   "value": 3
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 80
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Pump Material",
+   "value": "Brushed Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Base Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Panel Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 9000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Four Pumps": {
+   "Load": 16000,
+   "Pipe Size": 100,
+   "Pumps": 4,
+   "Width": 1450
+  },
+  "Three Pumps": {},
+  "Two Pumps": {
+   "Load": 4400,
+   "Pipe Size": 65,
+   "Pumps": 2,
+   "Width": 800
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

@@ -147,10 +147,10 @@ fn a_profile_revolved_whole_and_through_a_quarter_turn_comes_in_as_its_solid() {
     let ring = mesh(&i.model, "Ring");
     assert!(near(volume(&ring), solid, 0.01), "{} against {solid}", volume(&ring));
     assert_eq!(bounds(&ring), ([-300.0, 0.0, -300.0], [300.0, 500.0, 300.0]));
-    // A quarter turn about y as IfcOpenShell turns it: from +x toward +z.
+    // A quarter turn about y as IFC4 says, clockwise looking along it: from +x toward -z.
     let quarter = mesh(&i.model, "Quarter");
     assert!(near(volume(&quarter), solid / 4.0, 0.01), "{} against {}", volume(&quarter), solid / 4.0);
-    assert_eq!(bounds(&quarter), ([0.0, 0.0, 0.0], [300.0, 500.0, 300.0]));
+    assert_eq!(bounds(&quarter), ([0.0, 0.0, -300.0], [300.0, 500.0, 0.0]));
 }
 
 #[test]

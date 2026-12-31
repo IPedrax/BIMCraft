@@ -54,8 +54,10 @@ fn built(e: &Element) -> bool {
             | Element::View3D(_)
             | Element::PlanView(_)
             | Element::DetailView(_)
+            | Element::DraftingView(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
+            | Element::ColumnSchedule(_)
             | Element::ProjectInfo(_)
             | Element::Link(_)
             | Element::Circuit(_)
@@ -122,7 +124,7 @@ pub fn seen(m: &Arc<Model>) -> Arc<Model> {
 pub type Origins = BTreeMap<Id, (Id, Guid)>;
 
 /// [`seen`] of `m`, and where what it brought in comes from.
-fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
+pub(crate) fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
     if m.loaded.is_empty() {
         return (Arc::clone(m), Arc::default());
     }

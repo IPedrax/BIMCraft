@@ -1,0 +1,170 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A leg of radius r0 at the floor and r1 at the top, leaning from a to b\nfn leg(a, b, r0, r1) { let s = loft(ngon(r0, 20), ngon(r1, 20).move(b[0] - a[0], b[1] - a[1]), b[2] - a[2]); s.move(a[0], a[1], a[2]) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// Four leaning legs under a w by d top, its back on y 0\nfn legs(w, d, h, inset, splay, r0, r1) {\n    let q = [];\n    for s in [-1, 1] { for y in [-inset, -d + inset] {\n        let sy = if y == -inset { 1 } else { -1 };\n        q.push(leg([s * (w / 2 - inset + splay), y + sy * splay, 0], [s * (w / 2 - inset), y, h], r0, r1));\n    } }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet s = p.Seat_Height;\nlet c = -d / 2;\nfor l in legs(w - 80, d - 80, s - 25, 60, 55, 10, 10) { o.push(l.move(0, -40, 0).material(p.Frame_Material)); }\nlet a = w / 2 - 64;\nlet y0 = -d + 64;\nlet y1 = -64;\no.push(rod([[-a, y0, 220], [a, y0, 220], [a, y1, 220], [-a, y1, 220], [-a, y0, 220]], 8).material(p.Frame_Material));\no.push(stack([el(0, c, w / 2 - 45, d / 2 - 45, s - 35), el(0, c, w / 2 - 15, d / 2 - 15, s - 20), el(0, c, w / 2 - 15, d / 2 - 15, s + 10), el(0, c, w / 2 - 50, d / 2 - 50, s + 28)]).material(p.Seat_Material));\nlet q = [];\nfor i in 0..=8 { let b = 20 + i * 17.5; q.push([(w / 2 - 12) * cosd(b), c + (d / 2 - 12) * sind(b), h - 40]); }\no.push(sweep(rounded_rect(22, 80, 8).move(-11, -40), q).material(p.Seat_Material));\nfor b in [40, 140] { o.push(rod([[(w / 2 - 70) * cosd(b), c + (d / 2 - 70) * sind(b), s - 15], [(w / 2 - 12) * cosd(b), c + (d / 2 - 12) * sind(b), s + 40], [(w / 2 - 12) * cosd(b), c + (d / 2 - 12) * sind(b), h - 45]], 8).material(p.Frame_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "cc7a143b-0627-4b53-948e-6954d981a6c6",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997992,
+   "to": 0.0
+  }
+ ],
+ "name": "Counter Stool",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 430
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 430
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Seat Height",
+   "value": 650
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Seat Material",
+   "value": "Tan Leather"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Bar 750": {
+   "Height": 1000,
+   "Seat Height": 750
+  },
+  "Bar 750 Moss": {
+   "Frame Material": "Brass",
+   "Height": 1000,
+   "Seat Height": 750,
+   "Seat Material": "Moss Fabric"
+  },
+  "Counter 650": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Moss Fabric": {
+   "color": [
+    112,
+    122,
+    88
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Tan Leather": {
+   "color": [
+    168,
+    112,
+    72
+   ]
+  }
+ }
+}
