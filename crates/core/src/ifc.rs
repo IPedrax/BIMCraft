@@ -1766,16 +1766,17 @@ impl Step {
         out
     }
 
-    /// Landings: each a slab from `base` up to its top, placed in `at`; and the treads that are no run's (a curved
-    /// flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of the kind `treads` says.
-    fn landings(&mut self, l: &stairs::Layout, at: u64, base: f64, id: Id, treads: &str) -> Vec<u64> {
+    /// Landings: each a slab from `below` under `base` up to its top, placed in `at`, whose heights are from `base`; and the
+    /// treads that are no run's (a curved flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of
+    /// the kind `treads` says.
+    fn landings(&mut self, l: &stairs::Layout, at: u64, (base, below): (f64, f64), id: Id, treads: &str) -> Vec<u64> {
         l.pads
             .iter()
             .enumerate()
             .map(|(i, p)| {
                 let pat = self.place(Some(at), (0.0, 0.0, 0.0), None);
                 let profile = self.profile(&p.ring, &[]);
-                let shape = self.body(profile, 0.0, p.z - base, &[]);
+                let shape = self.body(profile, -below, p.z - base + below, &[]);
                 if p.tread {
                     let guid = self.guid(FLIGHT, self.part(id, 10_000 + i));
                     return self.add(format!("IFCSTAIRFLIGHT({guid},$,'Tread',$,$,#{pat},#{shape},$,1,1,$,$,.{treads}.)"));
@@ -3479,8 +3480,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             );
                         }
                     }
-                    // A stair of no type: each tread a block from the floor up to it, as in 3D; its landings.
+                    // A stair of no type: each tread a block from the stair's foot (or where it goes on to below it) up to it, as in 3D; its landings.
                     None => {
+                        let foot = m.stair_span(st).0 - st.extend_below;
                         for (i, run) in l.runs.iter().enumerate() {
                             let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
                             let fat = w.place(Some(at), (run.start.0, run.start.1, run.z.0 - base), Some(run.u));
@@ -3489,8 +3491,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                                     let k = f64::from(k);
                                     (
                                         w.rectangle(P2((k - 0.5) * run.going(), 0.0), P2(run.going(), run.width)),
-                                        base - run.z.0,
-                                        run.z.0 - base + k * each,
+                                        foot - run.z.0,
+                                        run.z.0 - foot + k * each,
                                     )
                                 })
                                 .collect();
@@ -3508,7 +3510,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             flights.push((f, run.risers, each, going, run.length, w.part(id, i)));
                             parts.push(f);
                         }
-                        parts.extend(w.landings(&l, at, base, id, treads));
+                        parts.extend(w.landings(&l, at, (base, base - foot), id, treads));
                     }
                 }
                 // The finishes its type lays over its treads, risers and landings: a covering, one of its parts.
@@ -3628,7 +3630,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCRAMPFLIGHT({},$,'Flight',$,$,#{fat},#{shape},$,.STRAIGHT.)", w.guid(FLIGHT, w.part(id, i)))),
                     );
                 }
-                parts.extend(w.landings(&l, at, base, id, "STRAIGHT"));
+                parts.extend(w.landings(&l, at, (base, 0.0), id, "STRAIGHT"));
                 wholes.insert(id, (ent, at, base, parts));
             }
             // On a stair or a ramp, it's one of its parts; see below.

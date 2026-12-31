@@ -49472,3 +49472,8 @@ msgstr ""
 #: crates/ui-egui/src/settings.rs:1047
 msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:853
+#: crates/ui-rune/src/props/table.rs:341
+msgid "Extend Below Base"
+msgstr ""

@@ -49474,6 +49474,11 @@ msgstr "Измерять выбранную стену от её линии пр
 msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
 msgstr "Временные размеры поперёк выбранной стены открываются от её линии привязки до линии соседней стены. Если выключено — между гранями или там, где их концы ставили в последний раз"
 
+#: crates/ui-egui/src/properties.rs:853
+#: crates/ui-rune/src/props/table.rs:341
+msgid "Extend Below Base"
+msgstr "Продлить ниже основания"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

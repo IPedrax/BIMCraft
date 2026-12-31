@@ -4860,6 +4860,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             edges: Vec::new(),
             base_offset: 0.0,
             top_offset: 0.0,
+            extend_below: 0.0,
             lock_going: true,
             unsketched: None,
         };

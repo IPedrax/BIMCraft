@@ -4201,7 +4201,7 @@ fn unwoven(
                 }));
             }
             Element::Stair(st) => {
-                let (base, l) = (m.stair_span(st).0, stairs::stair(m, st));
+                let (base, l) = (m.stair_span(st).0 - st.extend_below, stairs::stair(m, st));
                 for run in &l.runs {
                     // Each riser of this run: a storey of its own height has its own.
                     let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };

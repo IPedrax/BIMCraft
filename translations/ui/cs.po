@@ -49472,6 +49472,11 @@ msgstr ""
 msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:853
+#: crates/ui-rune/src/props/table.rs:341
+msgid "Extend Below Base"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"

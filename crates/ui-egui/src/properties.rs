@@ -850,6 +850,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "height", "Unconnected Height", Height),
             ("Constraints", "base_offset", msg!("Base Offset"), Length),
             ("Constraints", "top_offset", msg!("Top Offset"), Length),
+            ("Constraints", "extend_below", msg!("Extend Below Base"), Length),
             (
                 "Constraints",
                 "line",
