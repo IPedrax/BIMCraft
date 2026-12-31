@@ -159,9 +159,9 @@ impl Model {
     /// What each of `side`'s layers on `e` is in `phase` (none: the last phase), in the
     /// order [`Model::member_layers_at`] gives them: existing, new or demolished
     /// ([`classify_layers`]). The classification is read in the snapshot's own phase,
-    /// against that side's build-up standing at the end of the phase before it — bare,
-    /// where the snapshot is in the first phase, so a finish first clad there is new
-    /// there. Inherited into a later phase, a finish laid in the snapshot's phase stands
+    /// against that side's build-up standing at the end of the phase before it — itself,
+    /// where the snapshot is in the first phase, so a finish clad there as drawn is
+    /// existing work there. Inherited into a later phase, a finish laid in the snapshot's phase stands
     /// as existing there, mark and all; a member with no snapshot in force is bare,
     /// existing in every phase, as it is today.
     pub fn member_layer_statuses_at(&self, e: &Element, phase: Option<&str>, side: MemberSide) -> Vec<LayerStatus> {
@@ -175,6 +175,13 @@ impl Model {
         };
         let _ = snapshot;
         let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        if at == 0 {
+            // The first phase has nothing standing before it: a snapshot there is the
+            // finish as drawn, existing work throughout unless a layer is marked
+            // demolished or new. Classifying it against a bare side would call every
+            // existing finish new work in the Existing plan.
+            return classify_layers(&layers, &layers);
+        }
         let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
             Some(before) => self.member_layers_at(e, Some(before), side),
             None => Cow::Borrowed(&[]),

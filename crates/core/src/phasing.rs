@@ -4498,7 +4498,11 @@ mod tests {
         let plaster = json!([{"function": "finish", "material": "Plaster", "thickness": 20}]);
         let coming_down = json!([{"function": "finish", "material": "Plaster", "thickness": 20, "demolished": true}]);
         run(&mut s, "member_composition", json!({"id": col, "phase": "Existing", "side": "front", "layers": plaster.clone()}));
-        assert_eq!(statuses(&s, col, "Existing", MemberSide::Front), [New], "first clad in the first phase, it is new there");
+        assert_eq!(
+            statuses(&s, col, "Existing", MemberSide::Front),
+            [Existing],
+            "clad as drawn in the first phase, it is existing work there"
+        );
         run(&mut s, "member_composition", json!({"id": col, "phase": "Demolition", "side": "front", "layers": coming_down}));
         assert_eq!(statuses(&s, col, "Demolition", MemberSide::Front), [Demolished]);
         run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "front", "layers": plaster}));
