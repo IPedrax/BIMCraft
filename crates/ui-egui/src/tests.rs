@@ -1863,8 +1863,9 @@ fn saving_writes_the_project_and_exports_by_extension() {
 }
 
 #[test]
-fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
+fn file_export_lists_export_publisher_and_print_set_in_both_profiles() {
+    // One window after the other: each kept by value takes a good part of the test's stack, of which Windows is short.
+    fn lists(name: &str, mut h: Harness<BimApp>) {
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
@@ -1878,6 +1879,12 @@ fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_expo
             assert!(h.query_by_label(gone).is_none(), "{name}: File > Export no longer lists {gone}");
         }
     }
+    lists("Rev", app(SAMPLE));
+    lists("BIMCraft", bimcraft(SAMPLE));
+}
+
+#[test]
+fn an_export_leaves_the_project_unsaved() {
     let mut h = app(SAMPLE);
     let dir = std::env::temp_dir().join(format!("bimcraft-ui-gltf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
