@@ -132,12 +132,20 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
 }
 
-/// The box of its frame `view`, px, that section, elevation or detail of one `id` is cropped to, out to whole pixels: what it
-/// paints its paper and its picture over, so a cropped view hides nothing beside it. None for a view not cropped, or another.
+/// The box of its frame `view`, px, that section, elevation, detail of one or drafting view `id` is cropped to, out to whole
+/// pixels: what its paper lies under and what it paints its picture over, so a cropped view hides nothing beside it and is picked
+/// over its crop alone. None for a view not cropped, or another.
 fn crop_box(m: &Model, id: impl Key, view: &View) -> Option<[(f32, f32); 2]> {
-    let v = m.section_geometry(id)?;
-    let [bottom, top] = v.crop?;
-    let (a, b) = (view.px(P2(0.0, top)), view.px(P2(v.start.dist(v.end), bottom)));
+    let id = m.guid(id);
+    let [lo, hi] = match m.elements.get(id)? {
+        Element::DraftingView(v) => v.crop?,
+        _ => {
+            let v = m.section_geometry(id)?;
+            let [bottom, top] = v.crop?;
+            [P2(0.0, bottom), P2(v.start.dist(v.end), top)]
+        }
+    };
+    let (a, b) = (view.px(P2(lo.0, hi.1)), view.px(P2(hi.0, lo.1)));
     let (w, h) = (view.width as f32, view.height as f32);
     Some([(a.0.floor().clamp(0.0, w), a.1.floor().clamp(0.0, h)), (b.0.ceil().clamp(0.0, w), b.1.ceil().clamp(0.0, h))])
 }
@@ -3419,19 +3427,37 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
     let mut drawn = Vec::new();
     let work = Work::new();
     split::note_lost(&mut d, m, guid);
-    for (vid, vp) in views {
-        let Some((view, (ox, oy))) = frame_in(m, &work, vid) else { continue };
+    let views: Vec<_> = views
+        .into_iter()
+        .filter_map(|(vid, vp)| {
+            let (view, (ox, oy)) = frame_in(m, &work, vid)?;
+            Some((vid, vp, view, (ox, oy), (ox + view.width as f32 / 2.0, oy + view.height as f32 / 2.0)))
+        })
+        .collect();
+    // Paper under a view, its own: a click anywhere over it (a cropped one, over its crop) picks it.
+    let paper_under = |d: &mut Drawing, vp: &Viewport, view: &View, (ox, oy): (f32, f32)| {
+        let [(x0, y0), (x1, y1)] = crop_box(m, vp.view, view).unwrap_or([(0.0, 0.0), (view.width as f32, view.height as f32)]);
+        let ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
+        d.push(Prim::Fill { rings: vec![ring], color: PAPER });
+    };
+    // The views' papers go down before any of them is drawn: the room round what a view shows, and all it leaves blank, hides
+    // nothing of the view beside it. A table has no such room, and is read over its paper.
+    let tabled = |vp: &Viewport| !has_view_title(m, vp.view);
+    for (vid, vp, view, at, middle) in views.iter().filter(|(_, vp, ..)| !tabled(vp)) {
+        d.own(Some(*vid));
+        let start = d.prims.len();
+        paper_under(&mut d, vp, view, *at);
+        d.rotate_from(start, *middle, vp.angle);
+    }
+    for (vid, vp, view, (ox, oy), middle) in views {
         d.own(Some(vid));
-        // Paper under it, its own: a click anywhere over a view (a cropped section, over its crop) picks it.
-        let (w, h) = (view.width as f32, view.height as f32);
-        let middle = (ox + w / 2.0, oy + h / 2.0);
         // Its frame, from the framing just made: a front end's border asks for no other.
         let size = P2(f64::from(view.width) / DENSITY, f64::from(view.height) / DENSITY);
         d.frames.push(Frame { id: vid, corners: corners_of(m, vp, size), title: None });
         let start = d.prims.len();
-        let [(x0, y0), (x1, y1)] = crop_box(m, vp.view, &view).unwrap_or([(0.0, 0.0), (w, h)]);
-        let paper = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
-        d.push(Prim::Fill { rings: vec![paper], color: PAPER });
+        if tabled(vp) {
+            paper_under(&mut d, vp, &view, (ox, oy));
+        }
         // A schedule's title is its first row; it has no view title under it.
         let titled = if split::draw(&mut d, m, vp, (ox, oy)) {
             Some(false)
