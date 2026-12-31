@@ -267,9 +267,9 @@ pub static ALL: &[Command] = &[
         "insert",
         ui_msg!("Insert from File"),
         &[],
-        "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.bimc, .bimcraft or .ifc) brought into this one: those `ids` names \
-         (their ids there), else all of them, and what they point at that this project hasn't (a level not asked for is \
-         this project's of the same name, where it has one). A whole file reuses a level of the same name only at the same \
+        "{path, ids?: [id, …], with_contents?, same_parameters?: [name, …]} import a .bimc, .bimcraft or .ifc, or the source `ids` \
+         and their dependencies. Each drafting view in `ids` brings its drawing unless `with_contents: false`. An unselected level \
+         reuses a local level of the same name if present. A whole file reuses a level of the same name only at the same \
          elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
          Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
@@ -10231,11 +10231,11 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let mut sources = crate::central::folder::files::ImportSources::default();
     let at = sources.source(s, &path)?;
     let other = read_for(s, at).map_err(|e| bad(c, e))?;
-    let ids: Vec<Id> = match p.get("ids") {
-        v if absent(v) => Vec::new(),
-        Some(_) => ids_param(c, &other, p)?,
-        None => Vec::new(),
-    };
+    let mut ids = if absent(p.get("ids")) { Vec::new() } else { ids_param(c, &other, p)? };
+    let with_contents = flag_or(c, p, "with_contents", true)?;
+    if with_contents {
+        crate::insert::include_drafting_contents(&other, &mut ids);
+    }
     let same: BTreeSet<String> = match p.get("same_parameters") {
         v if absent(v) => BTreeSet::new(),
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
