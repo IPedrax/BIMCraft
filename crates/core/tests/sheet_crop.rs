@@ -1,5 +1,6 @@
 //! Cropped sections, elevations and their details on a sheet (issue 1036): the crop stands centred where the view is placed, its
-//! frame keeps room only for what is drawn round it, and nothing past the crop is painted over its neighbours.
+//! frame keeps room only for what is drawn round it, and nothing past the crop is painted over its neighbours. Nor does what any
+//! view leaves blank cover the view beside it.
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -150,6 +151,78 @@ mod tests {
         let (x, y) = d.view.px(foot);
         let c = image.pixel(x as u32, y as u32).unwrap();
         assert_eq!((c.red(), c.green(), c.blue()), (POCHE.0, POCHE.1, POCHE.2), "the wall cut at {foot:?}");
+    }
+
+    /// A drafting view `name` at 1 : 10, cropped to 80 x 48 mm of paper if `crop`: a line across it and an upright one at its right
+    /// end. Its id.
+    fn drafting(s: &mut Session, name: &str, crop: bool) -> u64 {
+        let mut p = json!({"name": name, "scale": 10});
+        if crop {
+            p["crop"] = json!([[-400, -240], [400, 240]]);
+        }
+        let v = id(&run(s, "drafting_view", p));
+        run(s, "detail_line", json!({"view": v, "start": [-380, 0], "end": [380, 0]}));
+        run(s, "detail_line", json!({"view": v, "start": [380, -60], "end": [380, 60]}));
+        v
+    }
+
+    fn drawn(s: &Session) -> bimcraft_core::render::Drawing {
+        sheet::draw(&s.model, s.model.sheet_numbered("A1").unwrap()).unwrap()
+    }
+
+    /// Two details 6 mm apart: the room round each, 12 mm where it is cropped and more where it isn't, runs over the other's lines.
+    #[test]
+    fn what_a_drafting_view_leaves_blank_hides_nothing_of_the_view_beside_it() {
+        for crop in [true, false] {
+            let mut s = house();
+            let (a, b) = (drafting(&mut s, "Left", crop), drafting(&mut s, "Right", crop));
+            let (left, right) = (place(&mut s, a, [100.0, 150.0]), place(&mut s, b, [186.0, 150.0]));
+            let d = drawn(&s);
+            let image = tiny_skia::Pixmap::decode_png(&bimcraft_core::render::png(&d).unwrap()).unwrap();
+            let inked = |vp: u64, p: P2| {
+                let (x, y) = d.view.px(on_paper(&s, vp, p));
+                (-1..=1).any(|i| (-1..=1).any(|j| image.pixel((x as i32 + i) as u32, (y as i32 + j) as u32).unwrap().red() < 200))
+            };
+            for vp in [left, right] {
+                for p in [P2(-375.0, 0.0), P2(0.0, 0.0), P2(370.0, 0.0), P2(380.0, -50.0), P2(380.0, 50.0)] {
+                    assert!(inked(vp, p), "cropped {crop}, viewport {vp}: nothing at {p:?}");
+                }
+                assert!(!inked(vp, P2(0.0, 100.0)), "blank over the line");
+            }
+            // A click takes the view it is over: cropped, each up to the edge of its own crop.
+            let picked = |vp: u64, p: P2| d.pick(d.view.px(on_paper(&s, vp, p)), 2.0);
+            assert_eq!(picked(right, P2(-390.0, 100.0)), Some(right));
+            if crop {
+                assert_eq!(picked(left, P2(390.0, 100.0)), Some(left));
+            }
+        }
+    }
+
+    /// A view turned on its sheet has its paper turned with it.
+    #[test]
+    fn a_turned_drafting_views_paper_turns_with_it() {
+        let mut s = house();
+        let v = drafting(&mut s, "Turned", true);
+        let vp = id(&run(&mut s, "place", json!({"sheet": "A1", "view": v, "at": [150, 150], "angle": 90, "title_visible": false})));
+        let [lo, hi] = painted(&s, vp);
+        assert!((hi.0 - lo.0 - 48.0).abs() < 0.5 && (hi.1 - lo.1 - 80.0).abs() < 0.5, "{lo:?} to {hi:?}");
+    }
+
+    /// A schedule over a drawing is read over its own paper, as before.
+    #[test]
+    fn a_table_keeps_its_paper_over_the_view_under_it() {
+        let mut s = house();
+        let v = drafting(&mut s, "Under", true);
+        let under = place(&mut s, v, [150.0, 150.0]);
+        let table = id(&run(&mut s, "place", json!({"sheet": "A1", "view": "Wall Schedule", "at": [150, 150]})));
+        let d = drawn(&s);
+        let of = |vp: u64, what: fn(&Prim) -> bool| {
+            let at = |i: usize| d.owners[i] == Some(vp) && what(&d.prims[i]);
+            (0..d.prims.len()).filter(|i| at(*i)).collect::<Vec<_>>()
+        };
+        let lines = of(under, |p| matches!(p, Prim::Line { .. }));
+        let paper = of(table, |p| matches!(p, Prim::Fill { color, .. } if *color == PAPER));
+        assert!(lines.last().unwrap() < paper.first().unwrap(), "{lines:?}, {paper:?}");
     }
 
     /// A detail of a section is cropped to its fragment, and frames as a cropped section does.

@@ -1393,7 +1393,7 @@ msgstr ""
 msgid "API key:"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2781
+#: crates/core/src/sheet.rs:2789
 msgid "AS INDICATED"
 msgstr ""
 
