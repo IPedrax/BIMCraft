@@ -37,6 +37,8 @@ pub struct Lookup {
     dimensions: Arc<BTreeSet<Id>>,
     /// The elements whose pattern is locked to something ([`crate::fills::lock`]).
     pattern_locked: Arc<BTreeSet<Id>>,
+    /// The hangers that hold something: components that say what (`Component::hangs`).
+    hangers: Arc<BTreeSet<Id>>,
     /// The grids.
     grids: Arc<BTreeSet<Id>>,
     /// Each plan tile's walls, by band of height: those whose location line's box reaches into it (an arc's, its circle's)
@@ -116,8 +118,9 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::StructuralColumn(_)
             | Element::FramingSystem(_)
             | Element::Tag(_)
-            // A 3D view's own: no plan shows it.
+            // A 3D view's own, and what no view draws: no plan shows them.
             | Element::Dimension3D(_)
+            | Element::Part(_)
     )
 }
 
@@ -193,6 +196,10 @@ pub const RARE: &[&str] = &[
     "soffit",
     // Downspouts: each command looks for the ones on what it changed.
     "downspout",
+    // Floors: what hangs from the structure looks for the one over it (`hangers.rs`), a few to a storey.
+    "floor",
+    // Trusses: each command looks for the ones its roof left with no room.
+    "truss",
     "pointcloud",
     "cadimport",
     "image",
@@ -423,6 +430,9 @@ impl Lookup {
             Arc::make_mut(&mut self.composed).insert(id);
         }
         if let Element::Component(c) = e {
+            if c.hangs.is_some() {
+                Arc::make_mut(&mut self.hangers).insert(id);
+            }
             let key = match (c.at.0.is_finite() && c.at.0.abs() < 1e12, c.at.1.is_finite() && c.at.1.abs() < 1e12) {
                 (true, true) => (c.level, tile(c.at.0), tile(c.at.1)),
                 _ => (c.level, ANY, ANY),
@@ -481,6 +491,7 @@ impl Lookup {
             &mut self.walls,
             &mut self.dimensions,
             &mut self.pattern_locked,
+            &mut self.hangers,
             &mut self.grids,
             &mut self.everywhere,
             &mut self.levels,
@@ -630,6 +641,11 @@ impl Lookup {
         self.dimensions.iter().copied()
     }
 
+    /// The hangers that hold something, by id.
+    pub fn hangers(&self) -> impl Iterator<Item = Id> + '_ {
+        self.hangers.iter().copied()
+    }
+
     /// The elements of category `cat`, one of [`RARE`], by id; none of another.
     pub fn rare(&self, cat: &str) -> impl Iterator<Item = Id> + '_ {
         self.rare.get(cat).into_iter().flat_map(|s| s.iter().copied())
@@ -759,8 +775,8 @@ pub struct Derived {
     shafts: Mutex<Option<KeptShafts>>,
     /// The surfaces stormwater is followed over ([`crate::site::flow::Net`]), by what they are made of.
     flows: Mutex<Option<KeptFlows>>,
-    /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
-    /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
+    /// The walls' and runs' tile index ([`crate::walls::Index`]), with the elements, types and project phases
+    /// that determine its geometry. A phase change alone can remove a demolished finish from the final wall.
     index: Mutex<Option<KeptIndex>>,
     /// The index of the model this was copied from, taken to bring up to date when this one's is first asked for.
     parent_index: Mutex<Option<KeptIndex>>,
@@ -861,6 +877,10 @@ pub struct Derived {
     /// Each roof's lines a fascia could hang from ([`crate::fascia::edge_lines`]), with the token and version of the elements and
     /// the types they were worked out from: the Fascia tool asks every roof's at each move of the pointer.
     fascia_lines: Mutex<Option<KeptFasciaLines>>,
+    /// The slopes from below of each roof a truss is under, with the token and version of the elements and the types.
+    roof_unders: Mutex<Option<KeptRoofUnders>>,
+    /// Each truss worked out ([`crate::truss::worked`]), with what it was worked out from: shared by the model's copies.
+    trusses: Arc<Mutex<HashMap<crate::model::Id, crate::truss::Kept>>>,
     /// Each attached wall's lowest base and highest top ([`crate::walls::heights`]), by what they're worked out from, with the
     /// token and version of the elements and the types: asked of every wall a join or a solid meets.
     wall_heights: Mutex<Option<KeptHeights>>,
@@ -1063,7 +1083,7 @@ type KeptBox = (
 type KeptGround = (Vec<(Id, crate::ids::Revision)>, Arc<crate::site::ground::Ground>);
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
-type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
+type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<[String]>, Arc<crate::walls::Index>);
 type KeptWater = (
     u64,
     u64,
@@ -1161,6 +1181,8 @@ pub(crate) type RoofBound = Arc<Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>
 type HeightKey = (String, crate::model::Location, [u64; 8], [Option<crate::ids::Guid>; 4]);
 type KeptHeights = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<HeightKey, (f64, f64)>);
 type FasciaLines = Arc<Vec<crate::fascia::EdgeLine>>;
+type RoofUnder = Arc<Result<Vec<crate::model::Slope>, String>>;
+type KeptRoofUnders = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, RoofUnder>);
 type KeptFasciaLines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, FasciaLines>);
 type KeptRoofBounds = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(crate::model::Id, bool), RoofBound>);
 
@@ -1222,31 +1244,34 @@ impl Derived {
         Ok(made)
     }
 
-    /// The tile index of the walls and runs of `elements` with `types`, kept until either changes: the index of the model
-    /// this was copied from brought up to date by `update` with what changed, when it was made with the same types; else
-    /// made by `make`.
+    /// Reuse a wall index only while the project phases and types still match. Appending a phase
+    /// can change the effective wall layers without touching the wall or its type.
     pub(crate) fn index(
         &self,
         elements: &Elements,
         types: &crate::shared::Shared<crate::model::Types>,
+        phases: &[String],
         make: impl FnOnce() -> crate::walls::Index,
         update: impl FnOnce(&crate::walls::Index, &BTreeSet<Id>) -> crate::walls::Index,
     ) -> Arc<crate::walls::Index> {
         let (token, version) = elements.state();
         // Made under the lock: threads drawing a plan side by side ask at once, and each made one of every element.
         let Ok(mut now) = self.index.lock() else { return Arc::new(make()) };
-        if let Some((t, v, of, index)) = now.as_ref()
+        if let Some((t, v, of, order, index)) = now.as_ref()
             && (*t, *v) == (token, version)
             && of.is_of(types)
+            && order.as_ref() == phases
         {
             return Arc::clone(index);
         }
         let parent = self.parent_index.lock().ok().and_then(|mut p| p.take());
         let made = match (parent, elements.touched()) {
-            (Some((t, v, of, parent)), Some(ids)) if (t, v) == elements.base() && of.is_of(types) => Arc::new(update(&parent, &ids)),
+            (Some((t, v, of, order, parent)), Some(ids)) if (t, v) == elements.base() && of.is_of(types) && order.as_ref() == phases => {
+                Arc::new(update(&parent, &ids))
+            }
             _ => Arc::new(make()),
         };
-        *now = Some((token, version, types.identity(), Arc::clone(&made)));
+        *now = Some((token, version, types.identity(), Arc::from(phases), Arc::clone(&made)));
         made
     }
 
@@ -1786,6 +1811,60 @@ impl Derived {
         made
     }
 
+    /// The slopes of roof `id` of `m` from below, worked out by `make` and kept until the elements or the types change.
+    pub(crate) fn roof_under(
+        &self,
+        m: &crate::model::Model,
+        id: crate::model::Id,
+        make: impl FnOnce() -> Result<Vec<crate::model::Slope>, String>,
+    ) -> RoofUnder {
+        let (token, version) = m.elements.state();
+        if let Ok(now) = self.roof_unders.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(under) = kept.get(&id)
+        {
+            return Arc::clone(under);
+        }
+        let made: RoofUnder = Arc::new(make());
+        if let Ok(mut now) = self.roof_unders.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert(id, Arc::clone(&made));
+            }
+        }
+        made
+    }
+
+    /// What is `read` of truss `id` as it is kept, if what it was made from still `holds`; else made again.
+    pub(crate) fn truss<T>(
+        &self,
+        id: crate::model::Id,
+        holds: impl Fn(&crate::truss::Kept) -> bool,
+        read: impl Fn(&crate::truss::Kept) -> T,
+        make: impl FnOnce() -> crate::truss::Kept,
+    ) -> T {
+        /// The most trusses kept: past them, those of projects closed since go with the rest.
+        const MOST: usize = 50_000;
+        if let Ok(kept) = self.trusses.lock()
+            && let Some(k) = kept.get(&id).filter(|k| holds(k))
+        {
+            return read(k);
+        }
+        let made = make();
+        let out = read(&made);
+        if let Ok(mut kept) = self.trusses.lock() {
+            if kept.len() >= MOST {
+                kept.clear();
+            }
+            kept.insert(id, made);
+        }
+        out
+    }
+
     /// Roof `id`'s plan pieces and planes, from above with `top` else from below, worked out by `make` and kept until the
     /// elements or the types change.
     pub(crate) fn roof_bound(
@@ -1983,6 +2062,9 @@ impl Derived {
         }
         if let Ok(mut lines) = self.fascia_lines.lock() {
             *lines = None;
+        }
+        if let Ok(mut unders) = self.roof_unders.lock() {
+            *unders = None;
         }
         if let Ok(mut heights) = self.wall_heights.lock() {
             *heights = None;
@@ -2379,6 +2461,8 @@ impl Clone for Derived {
             surfaces: Arc::clone(&self.surfaces),
             roof_bounds: Mutex::new(None),
             fascia_lines: Mutex::new(None),
+            roof_unders: Mutex::new(None),
+            trusses: Arc::clone(&self.trusses),
             wall_heights: Mutex::new(None),
             profiles: Arc::clone(&self.profiles),
             ceilings: Arc::clone(&self.ceilings),

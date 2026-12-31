@@ -9,7 +9,9 @@
 use std::borrow::Cow;
 
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Id, Layer, MemberComposition, MemberSide, Model, TOL, heading};
+use crate::model::{
+    Element, Function, Id, Layer, LayerStatus, MemberComposition, MemberSide, Model, SideComposition, TOL, classify_layers, heading,
+};
 use crate::runs::Geom;
 use crate::walls::{self, Plane};
 
@@ -20,6 +22,8 @@ use crate::walls::{self, Plane};
 pub struct Band {
     pub side: MemberSide,
     pub layer: Layer,
+    /// What the layer is in the phase the band was made for: existing, new or demolished.
+    pub status: LayerStatus,
     pub flat: usize,
     pub pieces: Vec<Piece>,
 }
@@ -54,9 +58,9 @@ impl Band {
 }
 
 /// One side's finished face, for an editor to light while that side is being set: where it
-/// stands in plan (a segment for a vertical face, the footprint ring for a beam's soffit,
-/// which plan sees from above), its quad in space, and the plan direction it faces (zero
-/// for the soffit, which faces down).
+/// stands in plan (a segment for a vertical face, the footprint ring for a beam's soffit
+/// or its top, which plan sees from above), its quad in space, and the plan direction it
+/// faces (zero for the horizontal faces, which face down and up).
 #[derive(Clone, Debug)]
 pub struct MemberFace {
     pub plan: Vec<P2>,
@@ -160,7 +164,7 @@ impl Model {
     }
 
     /// `side`'s layers on `e` as they stand in `phase` (none: the last phase): its snapshot's in force there, else its type's
-    /// finish, the same on every side.
+    /// finish, the same on every side but a beam's top, which carries the slab and stays bare.
     pub fn member_layers_at<'a>(&'a self, e: &'a Element, phase: Option<&str>, side: MemberSide) -> Cow<'a, [Layer]> {
         let own = self.member_compositions(e);
         if let Some(phase) = self.member_phase(phase)
@@ -168,7 +172,40 @@ impl Model {
         {
             return MemberComposition::layers_at(own, &self.phases, phase, side);
         }
-        self.type_finish(e).filter(|_| self.takes_finish(e)).map_or(Cow::Borrowed(&[]), |l| Cow::Owned(vec![l]))
+        self.type_finish(e).filter(|_| side != MemberSide::Top && self.takes_finish(e)).map_or(Cow::Borrowed(&[]), |l| Cow::Owned(vec![l]))
+    }
+
+    /// What each of `side`'s layers on `e` is in `phase` (none: the last phase), in the
+    /// order [`Model::member_layers_at`] gives them: existing, new or demolished
+    /// ([`classify_layers`]). The classification is read in the snapshot's own phase,
+    /// against that side's build-up standing at the end of the phase before it — itself,
+    /// where the snapshot is in the first phase, so a finish clad there as drawn is
+    /// existing work there. Inherited into a later phase, a finish laid in the snapshot's phase stands
+    /// as existing there, mark and all; a member with no snapshot in force is bare,
+    /// existing in every phase, as it is today.
+    pub fn member_layer_statuses_at(&self, e: &Element, phase: Option<&str>, side: MemberSide) -> Vec<LayerStatus> {
+        let layers = self.member_layers_at(e, phase, side);
+        let Some(phase) = self.member_phase(phase) else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let Some(snapshot) = MemberComposition::snapshot_at(self.member_compositions(e), &self.phases, phase).filter(|c| c.phase == phase)
+        else {
+            return vec![LayerStatus::Existing; layers.len()];
+        };
+        let _ = snapshot;
+        let at = self.phases.iter().position(|p| p == phase).unwrap_or(0);
+        if at == 0 {
+            // The first phase has nothing standing before it: a snapshot there is the
+            // finish as drawn, existing work throughout unless a layer is marked
+            // demolished or new. Classifying it against a bare side would call every
+            // existing finish new work in the Existing plan.
+            return classify_layers(&layers, &layers);
+        }
+        let previous: Cow<[Layer]> = match at.checked_sub(1).and_then(|before| self.phases.get(before)) {
+            Some(before) => self.member_layers_at(e, Some(before), side),
+            None => Cow::Borrowed(&[]),
+        };
+        classify_layers(&layers, &previous)
     }
 
     /// Every layer `e` carries in `phase`, in side order: how the material priorities and the
@@ -200,6 +237,8 @@ impl Model {
     /// the member in no phase in particular must reach.
     pub fn member_max_side_thickness(&self, e: &Element, side: MemberSide) -> f64 {
         let of_type = match self.segment_count(e) {
+            // A type's finish leaves a beam's top bare.
+            _ if side == MemberSide::Top => 0.0,
             0 | 1 => self.type_finish(e).map_or(0.0, |l| l.thickness),
             _ => self.member_parts(e).iter().filter_map(|p| self.type_finish(p)).map(|l| l.thickness).fold(0.0, f64::max),
         };
@@ -260,7 +299,9 @@ impl Model {
                     Element::Beam(_) => match self.run_geom(e) {
                         Some(g) => {
                             let (lo, hi) = g.z_span();
-                            (self.beam_finished_footprint(e, phase), (lo - self.member_side_thickness(e, phase, MemberSide::Bottom), hi))
+                            let below = self.member_side_thickness(e, phase, MemberSide::Bottom);
+                            let above = self.member_side_thickness(e, phase, MemberSide::Top);
+                            (self.beam_finished_footprint(e, phase), (lo - below, hi + above))
                         }
                         None => continue,
                     },
@@ -310,7 +351,7 @@ impl Model {
                     MemberSide::Left => (c.at - u * w + v * d, c.at - u * w - v * d, u * -1.0),
                     MemberSide::Back => (c.at + v * d + u * w, c.at + v * d - u * w, v),
                     MemberSide::Front => (c.at - v * d - u * w, c.at - v * d + u * w, v * -1.0),
-                    MemberSide::Bottom => return false,
+                    MemberSide::Bottom | MemberSide::Top => return false,
                 };
                 (p, q, n, self.column_span(e))
             }
@@ -323,12 +364,16 @@ impl Model {
                 match side {
                     MemberSide::Left => (a + n * half, b + n * half, n, g.z_span()),
                     MemberSide::Right => (b - n * half, a - n * half, n * -1.0, g.z_span()),
-                    // The soffit is held where a floor's top meets it along the beam.
-                    MemberSide::Bottom => {
-                        let (lo, _) = g.z_span();
+                    // The soffit is held where what is under it meets it along the beam — a
+                    // wall it rests on, a floor whose top is its soffit — and the top where
+                    // what is over it meets it: the floor it carries, a wall standing on it.
+                    // Either face standing free is offered its finish, as a column's are.
+                    MemberSide::Bottom | MemberSide::Top => {
+                        let (lo, hi) = g.z_span();
+                        let at = if side == MemberSide::Bottom { lo } else { hi };
                         return obstacles.iter().any(|o| {
-                            o.z.1 >= lo - 1.0
-                                && o.z.0 <= lo + 1.0
+                            o.z.1 >= at - 1.0
+                                && o.z.0 <= at + 1.0
                                 && [0.25, 0.5, 0.75].iter().all(|t| geom::contains(&o.ring, a + (b - a) * *t))
                         });
                     }
@@ -425,7 +470,7 @@ impl Model {
                     MemberSide::Left => ((x0, y1), (x0, y0), u * -1.0),
                     MemberSide::Back => ((x1, y1), (x0, y1), v),
                     MemberSide::Front => ((x0, y0), (x1, y0), v * -1.0),
-                    MemberSide::Bottom => return None,
+                    MemberSide::Bottom | MemberSide::Top => return None,
                 };
                 let plan: Vec<P2> = [a, b].into_iter().map(|(x, y)| c.at + u * x + v * y).collect();
                 let (z0, z1) = self.column_span(e);
@@ -443,6 +488,7 @@ impl Model {
                 let (left, right) = (g.width / 2.0 + thick(MemberSide::Left), g.width / 2.0 + thick(MemberSide::Right));
                 let (z0, z1) = g.z_span();
                 let soffit = z0 - thick(MemberSide::Bottom);
+                let top = z1 + thick(MemberSide::Top);
                 let at = |along: f64, across: f64, z: f64| {
                     let q = a + way * along + n * across;
                     [q.0, q.1, z]
@@ -451,12 +497,13 @@ impl Model {
                     MemberSide::Left | MemberSide::Right => {
                         let across = if side == MemberSide::Left { left } else { -right };
                         let plan = vec![a + way * from + n * across, a + way * to + n * across];
-                        let quad = vec![at(from, across, soffit), at(to, across, soffit), at(to, across, z1), at(from, across, z1)];
+                        let quad = vec![at(from, across, soffit), at(to, across, soffit), at(to, across, top), at(from, across, top)];
                         Some(MemberFace { plan, quad, outward: n * across.signum() })
                     }
-                    MemberSide::Bottom => {
+                    MemberSide::Bottom | MemberSide::Top => {
                         let plan = self.beam_finished_footprint(e, phase);
-                        let quad = vec![at(from, -right, soffit), at(to, -right, soffit), at(to, left, soffit), at(from, left, soffit)];
+                        let z = if side == MemberSide::Bottom { soffit } else { top };
+                        let quad = vec![at(from, -right, z), at(to, -right, z), at(to, left, z), at(from, left, z)];
                         Some(MemberFace { plan, quad, outward: P2(0.0, 0.0) })
                     }
                     _ => None,
@@ -508,8 +555,9 @@ impl Model {
         let mut flat = 0;
         for &side in &MemberSide::COLUMN {
             let layers = self.member_layers_at(e, phase, side);
+            let statuses = self.member_layer_statuses_at(e, phase, side);
             let mut at = 0.0;
-            for layer in layers.iter() {
+            for (index, layer) in layers.iter().enumerate() {
                 let (a, b) = (at, at + layer.thickness.max(0.0));
                 at = b;
                 let this = flat;
@@ -537,7 +585,7 @@ impl Model {
                         [(-w - lt, -d - b), (w + rt, -d - b), (w + rt, -d - a), (-w - lt, -d - a)],
                         [(P2(w, -d), P2(rt, -ft), -1.0), (P2(-w, -d), P2(-lt, -ft), 1.0)],
                     ),
-                    MemberSide::Bottom => continue,
+                    MemberSide::Bottom | MemberSide::Top => continue,
                 };
                 let mut ring: Vec<P2> = rect.into_iter().map(|(x, y)| P2(x, y)).collect();
                 for (corner, dir, sign) in clips {
@@ -602,7 +650,7 @@ impl Model {
                     }
                 }
                 let pieces = standing;
-                out.push(Band { side, layer: layer.clone(), flat: this, pieces });
+                out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
             }
         }
         out
@@ -616,14 +664,15 @@ impl Model {
         let length = g.plan_length();
         let (w, d) = (g.width / 2.0, g.depth / 2.0);
         let total = |side| self.member_side_thickness(e, phase, side);
-        let (lt, rt, bt) = (total(MemberSide::Left), total(MemberSide::Right), total(MemberSide::Bottom));
+        let (lt, rt, bt, tt) = (total(MemberSide::Left), total(MemberSide::Right), total(MemberSide::Bottom), total(MemberSide::Top));
         let z = g.z_span();
         let mut out = Vec::new();
         let mut flat = 0;
         for &side in &MemberSide::BEAM {
             let layers = self.member_layers_at(e, phase, side);
+            let statuses = self.member_layer_statuses_at(e, phase, side);
             let mut at = 0.0;
-            for layer in layers.iter() {
+            for (index, layer) in layers.iter().enumerate() {
                 let (lo, hi) = (at, at + layer.thickness.max(0.0));
                 at = hi;
                 let this = flat;
@@ -631,18 +680,26 @@ impl Model {
                 if hi - lo <= TOL {
                     continue;
                 }
-                // The band in the section (across, up), run past the bottom corners and cut
-                // back by their diagonals, as a column's are in plan.
+                // The band in the section (across, up), run past the corners and cut back
+                // by their diagonals, as a column's are in plan: the four sides share the
+                // four diagonals, so no corner overlaps and none is left empty, whatever
+                // the thicknesses.
                 let (rect, clips): (BandRect, Vec<Clip>) = match side {
-                    MemberSide::Left => {
-                        ([(w + lo, -d - bt), (w + hi, -d - bt), (w + hi, d), (w + lo, d)], vec![(P2(w, -d), P2(lt, -bt), 1.0)])
-                    }
-                    MemberSide::Right => {
-                        ([(-w - hi, -d - bt), (-w - lo, -d - bt), (-w - lo, d), (-w - hi, d)], vec![(P2(-w, -d), P2(-rt, -bt), -1.0)])
-                    }
+                    MemberSide::Left => (
+                        [(w + lo, -d - bt), (w + hi, -d - bt), (w + hi, d + tt), (w + lo, d + tt)],
+                        vec![(P2(w, -d), P2(lt, -bt), 1.0), (P2(w, d), P2(lt, tt), -1.0)],
+                    ),
+                    MemberSide::Right => (
+                        [(-w - hi, -d - bt), (-w - lo, -d - bt), (-w - lo, d + tt), (-w - hi, d + tt)],
+                        vec![(P2(-w, -d), P2(-rt, -bt), -1.0), (P2(-w, d), P2(-rt, tt), 1.0)],
+                    ),
                     MemberSide::Bottom => (
                         [(-w - rt, -d - hi), (w + lt, -d - hi), (w + lt, -d - lo), (-w - rt, -d - lo)],
                         vec![(P2(w, -d), P2(lt, -bt), -1.0), (P2(-w, -d), P2(-rt, -bt), 1.0)],
+                    ),
+                    MemberSide::Top => (
+                        [(-w - rt, d + lo), (w + lt, d + lo), (w + lt, d + hi), (-w - rt, d + hi)],
+                        vec![(P2(w, d), P2(lt, tt), 1.0), (P2(-w, d), P2(-rt, tt), -1.0)],
                     ),
                     _ => continue,
                 };
@@ -665,7 +722,11 @@ impl Model {
                 // Along the beam it stops at an obstacle: the stretches whose footprint the
                 // obstacle covers, at heights the band reaches, come out.
                 let (x0, x1) = section.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
-                let band_z = if side == MemberSide::Bottom { (z.0 - bt, z.0) } else { (z.0 - bt, z.1) };
+                let band_z = match side {
+                    MemberSide::Bottom => (z.0 - bt, z.0),
+                    MemberSide::Top => (z.1, z.1 + tt),
+                    _ => (z.0 - bt, z.1 + tt),
+                };
                 // To its physical ends: an extension carries the finish with the core, a cut
                 // back takes it back. Extensions are along the axis, so in plan they are
                 // shortened by the slope.
@@ -698,7 +759,7 @@ impl Model {
                         .collect();
                 }
                 let pieces = stretches.into_iter().map(|(from, to)| Piece::Beam { line: g, section: section.clone(), from, to }).collect();
-                out.push(Band { side, layer: layer.clone(), flat: this, pieces });
+                out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
             }
         }
         out
@@ -737,6 +798,144 @@ fn clip_half(ring: &[P2], corner: P2, dir: P2, sign: f64) -> Vec<P2> {
         }
     }
     out
+}
+
+/// One sitting of configuring a member's finishes, in whatever order the designer
+/// visits its phases and sides: there is no right sequence in a project whose phases
+/// live in one file. Only a phase the designer actually changed from what it was
+/// seeded with is held as edited; a phase merely looked at is seeded afresh every time
+/// it is entered, from the phases edited so far and the snapshots already in the model.
+/// So a finish marked demolished in Demolition is out of New Construction's list
+/// whether Existing was edited first, New Construction was looked at first, or the
+/// demolition was marked before anything else — a finish marked new in one phase is
+/// seeded into the next with the mark off, existing work there — and a finish the
+/// designer added in a later phase stands as they made it, whichever phase they go on
+/// to edit. Clearing a phase's snapshot is an edit like any other, held until Apply.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MemberCompositionDraft {
+    /// The phases changed in this sitting: a composition each, or none where the
+    /// phase's snapshot is to be removed.
+    edited: Vec<(String, Option<MemberComposition>)>,
+    /// What the phase being shown was seeded with, before any edit made there: leaving
+    /// it unchanged holds nothing, leaving it changed holds the edit.
+    shown: Option<MemberComposition>,
+    /// The finish the member's type gives it, which stands on its sides wherever no snapshot is in force.
+    of_type: Option<Layer>,
+}
+
+impl MemberCompositionDraft {
+    /// A sitting on element `e`, its type's finish standing under the snapshots.
+    pub fn over(model: &Model, e: &Element) -> Self {
+        Self { of_type: model.type_finish(e).filter(|_| model.takes_finish(e)), ..Self::default() }
+    }
+
+    /// The snapshots in force in this sitting: the model's, with the phases edited so
+    /// far standing in for theirs. `without` leaves that phase's edit out, as seeding
+    /// it does.
+    fn effective(&self, compositions: &[MemberComposition], without: Option<&str>) -> Vec<MemberComposition> {
+        let mut out: Vec<MemberComposition> = compositions
+            .iter()
+            .filter(|c| !self.edited.iter().any(|(phase, _)| phase == &c.phase && Some(phase.as_str()) != without))
+            .cloned()
+            .collect();
+        out.extend(
+            self.edited.iter().filter(|(phase, _)| Some(phase.as_str()) != without).filter_map(|(_, composition)| composition.clone()),
+        );
+        out
+    }
+
+    /// `phase`'s composition as it stands once the other phases edited so far are taken
+    /// into account: every side's layers there, a finish demolished in an earlier phase
+    /// gone from it and a finish marked new there seeded with the mark off.
+    fn seed(&self, compositions: &[MemberComposition], phases: &[String], sides: &[MemberSide], phase: &str) -> MemberComposition {
+        let effective = self.effective(compositions, Some(phase));
+        // With no snapshot in force the type's finish stands, as `member_layers_at` has it.
+        let of_type = self.of_type.as_ref().filter(|_| MemberComposition::snapshot_at(&effective, phases, phase).is_none());
+        MemberComposition {
+            phase: phase.into(),
+            sides: sides
+                .iter()
+                .map(|side| SideComposition {
+                    side: *side,
+                    layers: match of_type {
+                        Some(layer) if *side != MemberSide::Top => vec![layer.clone()],
+                        _ => MemberComposition::layers_at(&effective, phases, phase, *side).into_owned(),
+                    },
+                })
+                .filter(|side| !side.layers.is_empty())
+                .collect(),
+        }
+    }
+
+    /// The layers to show on `side` in `phase`: the edit made there earlier in this
+    /// sitting where there is one, else what stands there once the phases edited so far
+    /// are taken into account.
+    pub fn enter(
+        &mut self,
+        compositions: &[MemberComposition],
+        phases: &[String],
+        sides: &[MemberSide],
+        phase: &str,
+        side: MemberSide,
+    ) -> Vec<Layer> {
+        let seed = self.seed(compositions, phases, sides, phase);
+        self.shown = Some(seed.clone());
+        let standing = match self.edited.iter().find(|(p, _)| p == phase) {
+            Some((_, Some(composition))) => composition.clone(),
+            Some((_, None)) => seed,
+            None => seed,
+        };
+        standing.sides.iter().find(|s| s.side == side).map(|s| s.layers.clone()).unwrap_or_default()
+    }
+
+    /// Leaving `side` in `phase` with `layers` as it now stands — on every side not
+    /// held, where `all` says so: changed from its seed, the phase is held as edited in
+    /// this sitting; unchanged, nothing is held for it, so entering it again seeds it
+    /// afresh from the phases edited by then.
+    pub fn leave(&mut self, sides: &[MemberSide], phase: &str, side: MemberSide, layers: Vec<Layer>, all: bool, held: &[MemberSide]) {
+        let seed = self.shown.clone().unwrap_or(MemberComposition { phase: phase.into(), sides: Vec::new() });
+        let mut candidate = match self.edited.iter().find(|(p, _)| p == phase) {
+            Some((_, Some(composition))) => composition.clone(),
+            _ => seed.clone(),
+        };
+        for &candidate_side in sides {
+            if candidate_side != side && !(all && !held.contains(&candidate_side)) {
+                continue;
+            }
+            candidate.sides.retain(|s| s.side != candidate_side);
+            if !layers.is_empty() {
+                candidate.sides.push(SideComposition { side: candidate_side, layers: layers.clone() });
+            }
+        }
+        candidate.sides.sort_by_key(|s| sides.iter().position(|side| *side == s.side).unwrap_or(usize::MAX));
+        self.edited.retain(|(p, _)| p != phase);
+        if candidate != seed {
+            self.edited.push((phase.into(), Some(candidate)));
+        }
+        self.shown = None;
+    }
+
+    /// Removing `phase`'s snapshot in this sitting, held until Apply like any edit.
+    pub fn clear(&mut self, phase: &str) {
+        self.edited.retain(|(p, _)| p != phase);
+        self.edited.push((phase.into(), None));
+        self.shown = None;
+    }
+
+    /// Whether a phase at or before `phase` was edited in this sitting.
+    pub fn edited_at_or_before(&self, phases: &[String], phase: &str) -> bool {
+        let at = phases.iter().position(|p| p == phase);
+        self.edited.iter().any(|(p, _)| phases.iter().position(|n| n == p) <= at)
+    }
+
+    /// The phases edited in this sitting, in phase order, for Apply to write: a
+    /// composition each, or none where the snapshot is to be removed. A phase merely
+    /// looked at is not among them and is never written.
+    pub fn edited_in_phase_order(&self, phases: &[String]) -> Vec<(String, Option<MemberComposition>)> {
+        let mut edited = self.edited.clone();
+        edited.sort_by_key(|(phase, _)| phases.iter().position(|p| p == phase).unwrap_or(usize::MAX));
+        edited
+    }
 }
 
 /// Why a finish layer may not stand in a snapshot, if it may not: finishes only, the section

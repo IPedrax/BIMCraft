@@ -299,6 +299,9 @@ pub mod gutter;
 mod gutter_tests;
 pub mod handles;
 #[cfg(test)]
+mod hanger_tests;
+pub mod hangers;
+#[cfg(test)]
 mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]
@@ -306,6 +309,8 @@ mod host_face_tests;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
+#[cfg(test)]
+mod hvac_tests;
 pub mod hydrant;
 pub mod ids;
 pub mod ifc;
@@ -411,6 +416,15 @@ pub mod panel_schedule;
 #[cfg(test)]
 mod parameter_tests;
 pub mod parameters;
+pub mod parts;
+#[cfg(test)]
+mod parts_host_tests;
+#[cfg(test)]
+mod parts_phase_tests;
+#[cfg(test)]
+mod parts_quantity_tests;
+#[cfg(test)]
+mod parts_tests;
 pub mod pat;
 pub mod pdf;
 pub mod pdf_in;
@@ -584,6 +598,8 @@ pub mod spots;
 #[cfg(test)]
 mod stair_dimension_tests;
 #[cfg(test)]
+mod stair_foot_tests;
+#[cfg(test)]
 mod stair_number_tests;
 #[cfg(test)]
 mod stair_pan_tests;
@@ -626,6 +642,9 @@ mod title_block_sheet_tests;
 mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
+pub mod truss;
+#[cfg(test)]
+mod truss_tests;
 #[cfg(test)]
 mod type_catalog_tests;
 pub mod type_mark;

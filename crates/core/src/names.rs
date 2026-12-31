@@ -116,7 +116,17 @@ pub(crate) fn material(name: &mut String, slot: Slot, f: &mut Sink) {
 /// The materials of `layers`, held in a file as `written`.
 pub(crate) fn layers(layers: &mut [crate::model::Layer], written: Written, f: &mut Sink) {
     for (i, l) in layers.iter_mut().enumerate() {
-        let crate::model::Layer { id: _, guid: _, function: _, material: name, thickness: _, variable: _, framed: _, demolished: _ } = l;
+        let crate::model::Layer {
+            id: _,
+            guid: _,
+            function: _,
+            material: name,
+            thickness: _,
+            variable: _,
+            framed: _,
+            demolished: _,
+            new: _,
+        } = l;
         material(name, Slot { part: Part::Layer(i), written }, f);
     }
 }
@@ -200,6 +210,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
         downspout,
         framing,
         framing_system,
+        truss,
         sheet,
     } = types;
     let of = |category: &str| Kind::Type(category.into());
@@ -229,6 +240,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("room"), room, |x, f| x.names_mut(f));
     w.each(of("framing"), framing, |x, f| x.names_mut(f));
     w.each(of("framingsystem"), framing_system, |x, f| x.names_mut(f));
+    w.each(of("truss"), truss, |x, f| x.names_mut(f));
     w.each(of("sheet"), sheet, |x, f| {
         let SheetType { title_block } = x;
         if let Some(TitleBlockType { family, type_name }) = title_block {

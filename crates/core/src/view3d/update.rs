@@ -161,7 +161,9 @@ impl Scene {
                 return None;
             }
             let start = out.tris.len();
+            let mut laid = None;
             if let Some(own) = made.remove(id) {
+                laid = super::lay::laid(after, *id, &own);
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
                 let codes = Faces::from_iter(faces).0;
@@ -184,13 +186,13 @@ impl Scene {
                 for (first, copy) in self.placements.get(from..).unwrap_or_default().iter().take_while(|(first, _)| *first < at.end) {
                     out.placements.push((first - at.start + start, *copy));
                 }
-                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds });
+                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds, laid: span.laid.clone() });
                 continue;
             }
             let end = out.tris.len();
             if end > start {
                 let bounds = bounds(out.tris.get(start..end).unwrap_or_default().iter().flat_map(|t| t.p)).unwrap_or_default();
-                out.spans.push(Span { id: *id, at: start..end, bounds });
+                out.spans.push(Span { id: *id, at: start..end, bounds, laid });
             }
         }
         out.tris.shrink_to_fit();
@@ -577,6 +579,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Toposolid(_)
                 | Element::Soffit(_)
                 | Element::Downspout(_)
+                | Element::Truss(_)
                 | Element::Toposurface(_)
                 | Element::PropertyLine(_)
                 | Element::Component(_)
@@ -1134,6 +1137,36 @@ mod tests {
         ];
         for (cmd, p) in &edits {
             scene = held(&mut s, scene, cmd, p);
+        }
+    }
+
+    #[test]
+    fn trusses_follow_their_roof_their_type_and_their_level_and_an_edit_elsewhere_leaves_them() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "height": 3000}
+               roof {"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "gables": [1, 3], "slope": 30, "level": "Level 2"}
+               truss {"start": [2000, 0], "end": [2000, 6000], "on_walls": true}
+               truss {"start": [5000, 0], "end": [5000, 6000], "on_walls": true, "plies": 2}
+               truss {"start": [20000, 0], "end": [20000, 6000]}"#,
+        )
+        .unwrap();
+        let (roof, trusses) = (of(&s, "roof")[0], of(&s, "truss"));
+        let mut scene = Scene::new(&s.model);
+        for (cmd, p) in [
+            ("modify", json!({"id": roof, "slope": 40})),
+            ("modify", json!({"id": roof, "offset": -2500})),
+            ("modify", json!({"id": roof, "offset": 100})),
+            ("wall", json!({"points": [[30000, 0], [32000, 0]]})),
+            ("type", json!({"category": "truss", "name": "Fink 2x4", "family": "Howe Truss", "panel": 1000})),
+            ("type", json!({"category": "truss", "name": "Fink 2x4", "web": {"width": 38, "depth": 140}})),
+            ("move", json!({"ids": [trusses[1]], "by": [900, 0]})),
+            ("modify", json!({"id": trusses[2], "height": 2500})),
+            ("modify", json!({"id": of(&s, "level")[1], "elevation": 3300})),
+            ("delete", json!({"ids": [roof]})),
+            ("delete", json!({"ids": [trusses[0]]})),
+        ] {
+            scene = held(&mut s, scene, cmd, &p);
         }
     }
 

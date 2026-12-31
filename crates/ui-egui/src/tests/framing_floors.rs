@@ -160,9 +160,12 @@ fn a_framing_types_floor_fields_are_edited_in_type_properties_under_floors() {
     h.get_by_label("Edit Framing Type").scroll_to_me();
     h.run();
     press(&mut h, "Edit Framing Type");
-    // The wall's fields and the floor's are under groups of their own.
-    for group in ["Walls", "Wall Openings", "Wall Joins", "Floors and Roofs", "Floors"] {
-        assert!(h.query_all_by_label(group).next().is_some(), "the group {group}");
+    // Opened from a floor, it shows what builds a floor and nothing of a wall's or a roof's.
+    assert_eq!(h.state().type_dialog.as_ref().and_then(|d| d.framing.as_ref()).map(|f| f.on), Some(crate::framing_diagram::On::Floors));
+    for (label, there) in
+        [("Lap at Supports", true), ("Wall Openings", false), ("Wall Joins", false), ("Kings", false), ("Ridge Board", false)]
+    {
+        assert_eq!(h.query_all_by_label(label).next().is_some(), there, "{label}");
     }
     let was = framing_type(&h, "2x4 @ 406");
     assert_eq!(
@@ -243,7 +246,6 @@ fn floor_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
         missed.extend(english(&h, l));
         for label in [
             "Floors",
-            "Floors and Roofs",
             "Rim Joists and Eave Boards",
             "Lap at Supports",
             "Bridging Spacing",

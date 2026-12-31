@@ -99,6 +99,10 @@ fn role_name(role: framing::Role) -> &'static str {
         Trimmer => bimcraft_i18n::msg!("Trimmer"),
         Rafter => bimcraft_i18n::msg!("Rafter"),
         Ridge => bimcraft_i18n::msg!("Ridge Board"),
+        TopChord => bimcraft_i18n::msg!("Top Chord"),
+        BottomChord => bimcraft_i18n::msg!("Bottom Chord"),
+        Web => bimcraft_i18n::msg!("Web"),
+        EndPost => bimcraft_i18n::msg!("End Post"),
     }
 }
 

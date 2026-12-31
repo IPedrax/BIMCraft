@@ -143,7 +143,8 @@ no Autodesk shortcut, and take free letters.
 
 The network connectors join, auto-routing, sizing, flow and load calculations, panel schedules (a family's electrical
 connectors and the plumbing fixtures' pipe connectors are in, and give a device its load, and so are the settings, a board's data and circuits), analytical
-models, rebar, beam systems and trusses. Each is large, none changes the model above, and they come after the five
+models, rebar, beam systems and trusses laid out by themselves (one wood truss at a time is in:
+[trusses](areas/structure-and-mep.md#trusses)). Each is large, none changes the model above, and they come after the five
 tabs can draw and schedule their systems (ROADMAP 2.x).
 
 ## What a tab adds

@@ -368,6 +368,7 @@ pub fn category(category: &str, several: bool) -> String {
         "column" => (msg!("category", "Column"), msg!("category-plural", "Columns")),
         "fascia" => (msg!("category", "Fascia"), msg!("category-plural", "Fascias")),
         "dormercut" => (msg!("category", "Dormer Cut"), msg!("category-plural", "Dormer Cuts")),
+        "truss" => (msg!("category", "Truss"), msg!("category-plural", "Trusses")),
         "downspout" => (msg!("category", "Downspout"), msg!("category-plural", "Downspouts")),
         "gutter" => (msg!("category", "Gutter"), msg!("category-plural", "Gutters")),
         "component" => (msg!("category", "Component"), msg!("category-plural", "Components")),
@@ -408,6 +409,7 @@ pub fn category(category: &str, several: bool) -> String {
         "shaft" => (msg!("category", "Shaft Opening"), msg!("category-plural", "Shaft Openings")),
         "mass" => (msg!("category", "Mass"), msg!("category-plural", "Masses")),
         "material" => (msg!("category", "Material"), msg!("category-plural", "Materials")),
+        "part" => (msg!("category", "Building Part"), msg!("category-plural", "Building Parts")),
         "toposolid" => (msg!("category", "Toposolid"), msg!("category-plural", "Toposolids")),
         "toposurface" => (msg!("category", "Toposurface"), msg!("category-plural", "Toposurfaces")),
         "region" => (msg!("category", "Filled Region"), msg!("category-plural", "Filled Regions")),
@@ -442,6 +444,7 @@ pub fn category(category: &str, several: bool) -> String {
         "irrigationvalve" => (msg!("category", "Irrigation Valve"), msg!("category-plural", "Irrigation Valves")),
         // A schedule's category alone: a row for each zone.
         "irrigationzone" => (msg!("category", "Irrigation Zone"), msg!("category-plural", "Irrigation Zones")),
+        "hanger" => (msg!("category", "Hanger"), msg!("category-plural", "Hangers")),
         "duct" => (msg!("category", "Duct"), msg!("category-plural", "Ducts")),
         "conduit" => (msg!("category", "Conduit"), msg!("category-plural", "Conduits")),
         "cabletray" => (msg!("category", "Cable Tray"), msg!("category-plural", "Cable Trays")),

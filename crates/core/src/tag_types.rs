@@ -683,6 +683,15 @@ impl TagType {
                     _ => continue,
                 }
             };
+            // A power or an airflow is lettered in the project's units; a formula of the family's reads the number.
+            let measured = match p.kind {
+                crate::family::Kind::Power => Some(crate::schedule::Kind::Power),
+                crate::family::Kind::Airflow => Some(crate::schedule::Kind::Airflow),
+                _ => None,
+            };
+            if let (Some(kind), Val::Number(x)) = (measured, &v) {
+                values.insert(crate::family::said_as(&p.name), Val::Text(crate::schedule::said_with_unit(m, kind, &serde_json::json!(x))));
+            }
             values.insert(p.name.clone(), v);
         }
         Some(values)

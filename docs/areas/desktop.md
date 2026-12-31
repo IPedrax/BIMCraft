@@ -95,7 +95,12 @@ Palettes dock and float (`dock.rs`): `Docking` is where they are (stacks of tabs
 bottom, or floating windows), apart from its drawing, so tests and the settings file read it; a new palette is a row of
 `Palette` and its body in `palette_body`. A view's tab floats it in a window (`BimApp::floating`; `views` are the tabs and
 `front` the one the views' area shows): the active view (`BimApp::sheet`) takes the tools, any other on screen draws through
-`view_pane` as it is, with the canvas `at_rest` and `passive` set so it takes no clicks, and a click makes it active. Widget
+`view_pane` as it is, with the canvas `at_rest` and `passive` set so it takes no clicks, and a click makes it active. What
+a view was drawn with is its own (`panes.rs`): the active view's in the window's fields (`canvas.drawing`, `cut`, `drafted`,
+`paper`, `underlay`), every other one's in `BimApp::panes`, put in those fields only while it is drawn. So the views beside the
+active one stand as still pictures while it is zoomed or panned, and are drawn again once after an edit; the view opened takes
+its own along (`hand_pane_over`), and one that leaves the screen lets go of it (`prune_panes`). A new cache of one view's
+drawing goes in `Pane`, or views side by side throw away each other's at every frame. Widget
 ids inside a view are per view (`push_id`), so two views on screen never clash. The start page is `start.rs` (`BimApp::home`; the desktop's `main` shows it when given no file, the quick access bar's Home and Ctrl+D bring it back over a project and go back to it, `BimApp::toggle_home`, and `Home::over` says there is one behind it): its tiles' pictures are drawn on a thread (`start::picture`, a project file's 3D view) and a test waits for them with `Home::settled`. Its Sample Project button (`Pending::Sample`, `BimApp::open_sample`) builds the sample house, `bimcraft_core::sample::SAMPLE`, as a project with no file, so Save asks where to put it; it goes through `guard` like New and Open, and the script's steps are not undo steps, as with `--sample`. Its Families group (New Family, its categories dropped down, and Open Family…) opens a family document over the page ([families](families.md)). File > Settings is `settings.rs`, the user's
 `settings.json` beside the favorites (`BimApp::use_settings`, which the desktop's `main` calls; tests never write it unless
 they hand it a file): what it keeps is `Settings`, written when it changes, between drags; a setting still to come goes on
@@ -364,6 +369,9 @@ A pick is the window's (`Canvas::witnesses`), never the project's, and lasts whi
 on (`placing::Habit`) is where the next wall's dimensions open, in any project, and the settings file keeps it (`witness_lines`): the wall's
 own end and the wall measured to, each side of the plan by itself (`Model::keep_placing`), the walls that close its length, each end on each
 side by itself (`Model::keep_closing`), and those that meet it between. A boundary of layers isn't kept, as the next wall may have none.
+"Measure a selected wall from its location line" (Settings, Interface; `Habit::location_lines`) opens the two across the wall from its
+location line to the other wall's instead, whichever line of it that is, or to a grid as before; the grips go on from there, and what is
+picked then is that wall's alone. Its length, and walls that overlap, are measured as they were.
 
 The wall's length is shown as the rooms along it have it (`Model::wall_chains`): on each side, between the faces of the walls that close it
 there, broken at both faces of every wall that meets it on that side; one line where both sides say the same, the inside alone for an outer
@@ -377,7 +385,14 @@ The Text tool's Leader (Options Bar) makes the first click the point the note's 
 in a plan, a section or on a sheet (`write_note`); Esc between them forgets the first. Leader Type, beside it, is how that leader runs:
 Straight, Two Segment (a shoulder level with the note, its lettering's height long, then to the point) or Curved, an arc bowing from
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`). The same row appears while a note with a leader is rewritten, so a
-placed note's leader changes its shape there.
+placed note's leader changes its shape there, all its leaders alike.
+
+A selected note shows two points on each of its leaders, whichever type that is: one at its tip and one at its elbow, in the
+middle of a straight or curved one. A drag of the tip moves it alone; a drag of the elbow bends the leader there (`notes::Handle`). An elbow
+dropped back on the line between a straight leader's ends straightens it. The text dragged on its own leaves both points where they are.
+
+Choose **Add Leader** and click another target in the same view. Esc cancels placement. **Remove Leader** lists targets in
+placement order with their coordinates. Adding, removing and dragging each take one Undo.
 
 Align (AL) highlights the exact edge or axis under the cursor before either pick, leaving the selected reference as an
 extended dashed line. It searches the candidates under the pointer for a usable line rather than letting annotation mask
@@ -578,8 +593,9 @@ mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settin
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
 (`OrbitModifier`).
 Every view, 3D too, takes a trackpad through `scrolling.rs`: two fingers pan, a pinch or Ctrl and a scroll zooms, and a mouse's
-wheel zooms; Shift and two fingers orbit a 3D view, about what Shift and the middle button do. Over a flat view (a plan, a
-section, an elevation, a sheet, a drafting view, a family's plan and elevations) Alt with the primary button becomes the middle
+wheel zooms; Shift and two fingers orbit a 3D view. On a Mac they use the same selected pivot as Shift and the middle button.
+Releasing Shift stops the turn, and neither the rest of that gesture nor its momentum pans. Over a flat view (a plan, a section,
+an elevation, a sheet, a drafting view, a family's plan and elevations) Alt with the primary button becomes the middle
 button as the window's events come in (`scrolling::take`), so every tool there takes it as that one. Settings > Mouse and
 Trackpad says whether two fingers pan or zoom (`TwoFingers`); a wheel zooms whatever it says. A scroll is fingers' only where
 the system says so, never by the size of its step, which a free-spinning wheel's shares: macOS names what scrolled; Wayland
@@ -1198,7 +1214,8 @@ the box behind the eye isn't drawn.
 
 The section box (`section_box.rs`). The 3D view's Properties have an Extents group: Section Box, a checkbox, and while it's on the
 West, East, South, North, Bottom and Top faces as lengths in the project's units; BX turns it on or off (opening the 3D view). They run
-`section_box`. In the view, `orbit.rs` draws the box's edges and, in Modify, an arrow on each face pointing out along its axis (a square
+`section_box`, which with no box yet fits one round what the view draws, its links too (`Session::seen`; Orient to View does the same
+where a view limits nothing). In the view, `orbit.rs` draws the box's edges and, in Modify, an arrow on each face pointing out along its axis (a square
 for a face square to the screen); a primary drag from one (`section_box::grip_at`, within `GRIP` points) moves that face by
 `Camera::along` and `move_box_face`, the picture cut to the box as it goes (`Look::with_section_box`, part of the `Shot` it caches), and
 runs `section_box` when the drag ends. The grip takes the drag, not the camera, and a click on a grip picks nothing behind it. A
@@ -1206,7 +1223,7 @@ plan's (and a plan view's) Properties have Section Box under Extents too, a `Fla
 
 Linked 3D View (VIEW-13; `section_box.rs`, a button on a plan's view control bar in both profiles). On, the 3D view floats beside the plan
 (`float_view`, the plan staying the view the tools work in) and is cut to what the plan shows (`plan_box`): its level, from its view range's
-bottom (the level, unless the range says) up to its top (the model's top over the highest level, which has none), across the part of the plan
+bottom (the level, unless the range says) up to its top (over the highest level, which has none, the top of the model and its links), across the part of the plan
 the canvas shows (`Canvas::view`). `BimApp::follow_plan`, run with the active plan's bar, sets it again when the hand rests (no button down,
 no wheel turning), so the 3D view follows a pan when it ends and another level's plan when one is opened. The box is the window's, like
 Temporary Hide/Isolate: `footer::Temp::section_box` on the 3D view's sheet, which `BimApp::view_model` puts through `section_box` on the copy
@@ -1953,6 +1970,10 @@ label), and fields take their quantity's format. Rounding comes before the sign 
 Changing them is one command, so Undo is one step.
 
 ## The welcome
+
+The optional startup splash replays the house from the first page without reopening the setup dialog.
+Settings → User Interface → Startup saves `show_animated_splash`, off by default. Only a new desktop launch
+plays it. A click or Escape dismisses it for that launch. Benchmarks skip it.
 
 A newcomer is met by six pages over the window (`welcome.rs`): what BIMCraft is, with links to the website, the wiki and its
 contribution page; the layout; the colours; the preset (a discipline); the shortcuts and the orbit key; and where to change all of

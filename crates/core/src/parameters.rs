@@ -97,7 +97,7 @@ pub struct DictionaryRef {
 }
 
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
-pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
+pub const TYPELESS: [&str; 6] = ["stair", "ramp", "mass", "project", "material", "part"];
 
 /// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
 pub fn typeless(category: &str, keynote: bool) -> bool {
@@ -131,6 +131,7 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Sheet(sh) => &sh.type_name,
         Element::Soffit(x) => &x.type_name,
         Element::Downspout(x) => &x.type_name,
+        Element::Truss(x) => &x.type_name,
         Element::UnplacedRoom(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
@@ -294,7 +295,7 @@ pub fn definition_kind(k: family::Kind) -> ParameterKind {
         family::Kind::Length => ParameterKind::Length,
         family::Kind::Angle => ParameterKind::Angle,
         family::Kind::YesNo => ParameterKind::YesNo,
-        family::Kind::Number => ParameterKind::Number,
+        family::Kind::Number | family::Kind::Power | family::Kind::Airflow => ParameterKind::Number,
     }
 }
 

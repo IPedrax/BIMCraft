@@ -250,7 +250,7 @@ pub(crate) struct NumberInk {
 
 /// Geometry does not change when the pointer, selection, tool or theme changes.
 /// Keep one drawing per canvas, bounded to its latest model and framing.
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(crate) struct PlanCache {
     shown: Option<PlanShot>,
     /// The pictures (a scan's) of the drawing shown, on the graphics card.
@@ -269,15 +269,9 @@ pub(crate) struct PlanCache {
     completing: Option<(Weak<Model>, Id, View, bool)>,
 }
 
-/// What a drawing was drawn of. A copy of a canvas draws its own whole first.
+/// What a drawing was drawn of.
 #[derive(Default)]
 struct Kept(Option<render::PlanKept>);
-
-impl Clone for Kept {
-    fn clone(&self) -> Self {
-        Kept(None)
-    }
-}
 
 /// What a room covers in plan, and whether it is bounded.
 type RoomOutline = (Vec<P2>, bool);
@@ -330,15 +324,8 @@ fn attached(model: &Model) -> usize {
     model.clouds.values().filter(|c| c.indexed().is_some()).count()
 }
 
-/// A copy of a canvas asks for its own.
 #[derive(Default)]
 struct PlanWork(Option<crate::view_worker::Latest<PlanJob, PlanDone>>);
-
-impl Clone for PlanWork {
-    fn clone(&self) -> Self {
-        PlanWork::default()
-    }
-}
 
 /// A drawing shown: of which model, level, view, plan or ceiling, with how many scans' indexes open.
 type PlanShot = (Weak<Model>, Id, View, bool, usize, Arc<Drawing>);
@@ -1039,10 +1026,9 @@ impl Canvas {
     }
 
     /// A copy for a view drawn as it is, not the active one: its cameras, and nothing a hand is doing (a press, a
-    /// release, a drag, a grip), which is the active view's.
+    /// release, a drag, a grip), which is the active view's. Its drawing is its pane's (`panes.rs`).
     pub(crate) fn at_rest(&self) -> Canvas {
         Canvas {
-            drawing: self.drawing.clone(),
             cams: self.cams.clone(),
             turns: self.turns.clone(),
             rect: self.rect,
@@ -1050,6 +1036,17 @@ impl Canvas {
             level: self.level,
             under: self.under.clone(),
             ..Canvas::default()
+        }
+    }
+
+    /// Keeps where the views drawn through `other`, a copy [`Canvas::at_rest`], were fitted: a view shown for the first time beside the
+    /// active one is fitted once, not at every frame, which would ask a section's worker for its picture again each time.
+    pub(crate) fn keep_fitted(&mut self, other: Canvas) {
+        for (id, cam) in other.cams {
+            // The active view's own is fitted to its own size.
+            if Some(id) != self.level {
+                self.cams.entry(id).or_insert(cam);
+            }
         }
     }
 
@@ -2627,7 +2624,8 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::Measure(start)
         | Tool::LabelContours(_, start)
         | Tool::Grade(_, start)
-        | Tool::Run(_, start) => start.as_slice(),
+        | Tool::Run(_, start)
+        | Tool::Truss(start) => start.as_slice(),
         Tool::InterpolatePoint(_, picked) => picked.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
@@ -2692,7 +2690,8 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::Measure(p)
         | Tool::LabelContours(_, p)
         | Tool::Grade(_, p)
-        | Tool::Run(_, p) => p.iter().copied().collect(),
+        | Tool::Run(_, p)
+        | Tool::Truss(p) => p.iter().copied().collect(),
         Tool::InterpolatePoint(_, picked) => picked.last().copied().into_iter().collect(),
         Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
@@ -2901,6 +2900,7 @@ impl BimApp {
             && match self.tool {
                 Tool::Door | Tool::Window | Tool::Column => true,
                 Tool::Wall(_) => self.shape() == draw::Shape::Line,
+                Tool::Fixture("hanger") => false,
                 Tool::Component | Tool::Fixture(_) => self.adaptive_count().is_none() && self.placing_annotation().is_none(),
                 _ => false,
             }
@@ -2956,6 +2956,7 @@ impl BimApp {
                     panel: None,
                     void_cuts: Vec::new(),
                     in_box: None,
+                    hangs: None,
                     top_level: None,
                     top_offset: 0.0,
                     face_paint: Vec::new(),
@@ -2997,6 +2998,8 @@ impl BimApp {
                 let at = self.anchored(&m, level, pt);
                 self.place_column(level, at, 0.0);
             }
+            // A hanger goes on what is clicked: a point typed says nothing of it.
+            Tool::Fixture("hanger") => self.hang(None, pt),
             Tool::Component | Tool::Fixture(_) => {
                 if let Some((family, ty)) = self.placing() {
                     let at = self.anchored(&m, level, pt);
@@ -4486,6 +4489,12 @@ impl BimApp {
                     let host = model.guid(*ground);
                     d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::site::excavate::refusal(&model, *ground, host, *id).is_none())
                 }
+                // What a hanger would hold: a run or a unit, under whatever is drawn over it; a run anywhere across it.
+                Tool::Fixture("hanger") => {
+                    d.pick_all(q, PICK).into_iter().find(|id| model.hanger_refusal(model.guid(*id)).is_none()).or_else(|| {
+                        model.run_to_hang_at(view.mm(q), &|id| !bimcraft_core::link::is_linked(id) && d.owners.contains(&Some(id)))
+                    })
+                }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::DormerCut => d.pick_all(q, PICK).into_iter().find(|id| dormer_sides && model.wall(*id).is_some()),
@@ -5192,6 +5201,18 @@ impl BimApp {
             }
         }
         self.paint_dormer_cut(&p, &|q| pos(rect.min, view.px(P2(q[0], q[1]))));
+        if self.tool == Tool::AlignMaterial {
+            // Straight down from the cut, then from over it all; up from the cut in a ceiling plan.
+            let (up, range) = (matches!(self.sheet, Sheet::Ceiling(_)), model.plan_range(key));
+            let rays = |at: Pos2| {
+                let q = view.mm((at.x - rect.min.x, at.y - rect.min.y));
+                let from = |z: f64, way: f64| ([q.0, q.1, z], [0.0, 0.0, way]);
+                if up { vec![from(range.cut, 1.0)] } else { vec![from(range.cut, -1.0), from(range.cut.max(range.top) + 1e6, -1.0)] }
+            };
+            let screen = |q: bimcraft_core::view3d::P3| pos(rect.min, view.px(P2(q[0], q[1])));
+            let eyes = crate::align_material::Eyes { rays: &rays, screen: &screen, seen: &|_| crate::align_material::Seen::Any };
+            self.align_material_in(ui, &response, &p, &eyes);
+        }
         p.extend(crop);
         p.extend(callout);
         let lit: Vec<Id> = hovered.iter().chain(&self.selection).copied().collect();
@@ -5242,7 +5263,7 @@ impl BimApp {
                         Some(Element::Elevation(e)) => bimcraft_core::elevation::dragged(e, true, bimcraft_core::elevation::Part::Mark, by)
                             .ok()
                             .map(Element::Elevation),
-                        _ => None,
+                        _ => self.moving_note(&model, by),
                     },
                     _ => None,
                 };
@@ -6376,6 +6397,7 @@ impl BimApp {
             | Tool::Section(_)
             | Tool::Camera(_)
             | Tool::Run(..)
+            | Tool::Truss(_)
             | Tool::Member(_) => {
                 let chain: Vec<P2> = match &self.tool {
                     Tool::Wall(chain) => chain.clone(),
@@ -6386,7 +6408,8 @@ impl BimApp {
                     | Tool::Copy(start)
                     | Tool::Section(start)
                     | Tool::Camera(start)
-                    | Tool::Run(_, start) => start.iter().copied().collect(),
+                    | Tool::Run(_, start)
+                    | Tool::Truss(start) => start.iter().copied().collect(),
                     Tool::Member(pl) => pl.start.iter().copied().collect(),
                     _ => Vec::new(),
                 };
@@ -6621,7 +6644,8 @@ impl BimApp {
                 }
             }
             // Paint works in the 3D view, which it opens from a plan; the plan's tool goes back to Modify.
-            Tool::Paint | Tool::Unpaint => {}
+            // `align_material.rs` takes its own clicks.
+            Tool::Paint | Tool::Unpaint | Tool::AlignMaterial => {}
             // An endpoint or a reference under the cursor joins the dimension; a click away from them places it, laid as
             // its mode says.
             Tool::Dimension(mode, refs) => {
@@ -6825,6 +6849,7 @@ impl BimApp {
             }
             // Curb's edges: a curb stood along the edge clicked, or taken off it.
             &Tool::CurbEdges(remove) => self.curb_edge_click(Some(v.mm(at)), 2.0 * f64::from(PICK) / v.scale, remove),
+            Tool::Fixture("hanger") => self.hang(hovered, v.mm(at)),
             Tool::Component | Tool::Fixture(_) => {
                 if self.adaptive_count().is_some() {
                     self.adaptive_click(m, level, v, at);
@@ -7256,6 +7281,7 @@ impl BimApp {
                 height,
                 base_offset: 0.0,
                 top_offset: 0.0,
+                extend_below: 0.0,
                 lock_going: self.stair_lock_going,
                 swap_stringers: false,
                 unsketched: None,
@@ -7715,8 +7741,8 @@ impl BimApp {
     /// The Text tool's click: a note saying what the Options Bar says, its top left at `at` in
     /// view `view` (a plan's level, a section, an elevation or a sheet).
     pub(crate) fn write_note(&mut self, view: Id, at: P2) {
-        if let Some(after) = self.note_after {
-            self.place_continued(after, view, at);
+        if let Some(action) = self.note_action {
+            self.place_note_action(action, view, at);
             return;
         }
         // With Leader, the first click is the point the leader reaches, the next where the note goes.
@@ -7853,6 +7879,9 @@ impl BimApp {
         }
         if matches!(self.tool, Tool::Member(_)) {
             return self.place_member(p);
+        }
+        if matches!(self.tool, Tool::Truss(_)) {
+            return self.place_truss(level, p);
         }
         // In the plan on screen, a plan view's own rather than its level's.
         if matches!(self.tool, Tool::DetailLine(_)) {
@@ -9762,7 +9791,11 @@ impl BimApp {
             let square = ui.input(|i| i.modifiers.shift) || self.constrain;
             let by = self.dragged(m, level, v, base, q, &self.selection, square);
             let (a, b) = (v.px(base), v.px(base + by));
-            ghost(p, d.place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            if let Some(note) = self.moving_note(m, by) {
+                ghost(p, Place::at(rect.min), &render::sketch(m, *v, m.next_id, &note), &[m.next_id], &|q| q);
+            } else {
+                ghost(p, d.place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            }
             taken = true;
         } else if let (Some(Drag::Box(from)), Some(q)) = (self.canvas.drag, local) {
             p.extend(box_shapes(rect, from, q));
@@ -10515,6 +10548,14 @@ impl BimApp {
                 }));
                 return;
             }
+            Tool::Text if self.note_action.is_some() => {
+                if let Some(crate::notes::Placement::AddLeader(id)) = self.note_action
+                    && let Some(n) = crate::notes::with_leader(m, id, key, round(v.mm(q)))
+                {
+                    sketched(&Element::Text(n));
+                }
+                return;
+            }
             Tool::Text if !self.note_text.trim().is_empty() => {
                 let text = self.note_text.replace("\\n", "\n");
                 let mut n = crate::notes::NoteEdit::new(m, key, round(v.mm(q)), self.note_type()).note;
@@ -10620,6 +10661,8 @@ impl BimApp {
                 }
                 return;
             }
+            // A hanger goes on what is under the cursor, which the hover lights.
+            Tool::Fixture("hanger") => return,
             Tool::Component | Tool::Fixture(_) => {
                 // An adaptive instance shows only the points clicked for it (`adaptive_overlay`), until its last places it.
                 if self.adaptive_count().is_none()
@@ -10662,6 +10705,19 @@ impl BimApp {
                     sketched(&e);
                 }
                 label(cursor, m.length(start.dist(end)));
+                return;
+            }
+            // The truss a second click would make, on its walls, and its span.
+            &Tool::Truss(Some(start)) => {
+                let end = self.found(sc, q, &[start], shift);
+                match self.truss_sketch(m, level, start, end) {
+                    Some(e) => {
+                        sketched(&e);
+                        let span = if let Element::Truss(t) = &e { t.span() } else { start.dist(end) };
+                        label(cursor, m.length(span));
+                    }
+                    None => dashed(sc.screen(start), sc.screen(end)),
+                }
                 return;
             }
             // The framing member a second click would make, from its start to the cursor.
@@ -10779,8 +10835,14 @@ impl BimApp {
             return;
         }
         if let Tool::Move(Some(base)) | Tool::Copy(Some(base)) = &self.tool {
-            let delta = sc.screen(next) - sc.screen(*base);
-            ghost(&|pt| pt + delta);
+            if matches!(self.tool, Tool::Move(_))
+                && let Some(note) = self.moving_note(m, next - *base)
+            {
+                sketched(&note);
+            } else {
+                let delta = sc.screen(next) - sc.screen(*base);
+                ghost(&|pt| pt + delta);
+            }
         }
         // A line's walls are built as it goes: only the next one is to come.
         // Walls, detail lines and sketch lines a click are made as they go: only the next one is still a preview, and

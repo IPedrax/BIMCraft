@@ -173,6 +173,11 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
     for e in f.profile.iter().flat_map(super::sketch::FormLine::exprs) {
         add(&mut out, &|| "its profile".to_string(), e);
     }
+    for (i, w) in f.webs.iter().enumerate() {
+        for e in [&w.bottom, &w.top] {
+            add(&mut out, &|| format!("web {}", i + 1), e);
+        }
+    }
     for (i, form) in f.forms.iter().enumerate() {
         let used = form.sweep.iter().flat_map(super::forms::Swept::exprs);
         let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible).chain(used);

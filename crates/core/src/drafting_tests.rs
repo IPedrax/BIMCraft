@@ -70,6 +70,48 @@ fn its_annotation_is_in_its_coordinates_and_draws() {
 }
 
 #[test]
+fn it_draws_in_the_annotations_pens_at_any_scale() {
+    use crate::pen::Pen;
+    use crate::render::{Drawing, Prim, View, drafting, drafting_at, sketch};
+
+    let mut s = Session::new();
+    run(&mut s, "line_style", json!({"name": "Outline", "pen": 4}));
+    let view = id_of(&run(&mut s, "drafting_view", json!({"scale": 10})));
+    let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [400, 0], "style": "Outline"})));
+    let square = json!([{"points": [[0, 100], [400, 100], [400, 300], [0, 300]], "closed": true}]);
+    let region = id_of(&run(&mut s, "filled_region", json!({"view": view, "sketch": square, "line_style": "Outline"})));
+    let width = |d: &Drawing, id: Id| {
+        let mut drawn = d.prims.iter().zip(&d.owners);
+        drawn
+            .find_map(|(p, owner)| if let (Prim::Line { width, .. }, true) = (p, *owner == Some(id)) { Some(*width) } else { None })
+            .unwrap()
+    };
+    let check = |s: &Session, scale: f64| {
+        let m = &s.model;
+        let mm = m.line_weights().at(scale).mm(Pen(4), true);
+        assert_ne!(mm, m.line_weights().at(scale).mm(Pen(4), false), "the model's pen is another width at 1 : {scale}");
+        let window = View { angle: 0.0, scale: 0.5, cx: 200.0, cy: 100.0, width: 800, height: 600 };
+        let paper = View { scale: crate::sheet::DENSITY / scale, ..window };
+        for id in [line, region] {
+            let drawn = sketch(m, window, id, m.elements.get(id).unwrap());
+            for (what, got, want) in [
+                ("in the window", width(&drafting(m, view, window), id), mm * scale * window.scale),
+                ("being drawn", width(&drawn, id), mm * scale * window.scale),
+                ("on a sheet", width(&drafting_at(m, view, paper, 1.0), id), mm * crate::sheet::DENSITY),
+            ] {
+                assert!((f64::from(got) - want).abs() < 1e-4, "{id} {what} at 1 : {scale}: {got}, not {want}");
+            }
+        }
+    };
+    check(&s, 10.0);
+    run(&mut s, "drafting_view", json!({"id": view, "scale": 25}));
+    check(&s, 25.0);
+    // The project's own annotation pens.
+    run(&mut s, "line_weights", json!({"annotation": vec![0.5; 16]}));
+    check(&s, 25.0);
+}
+
+#[test]
 fn a_drafting_view_goes_on_a_sheet_and_prints() {
     let mut s = Session::new();
     let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
@@ -115,6 +157,55 @@ fn a_reference_callout_opens_a_drafting_view() {
     // Deleting the view takes the mark.
     run(&mut s, "delete", json!({"ids": [drafting]}));
     assert!(s.model.elements.get(id).is_none());
+}
+
+#[test]
+fn insert_takes_the_selected_drafting_views_own_drawing_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("details.bimc");
+    let mut bank = Session::new();
+    let view = id_of(&run(&mut bank, "drafting_view", json!({"name": "Edge"})));
+    let line = id_of(&run(&mut bank, "detail_line", json!({"view": view, "start": [0, 0], "end": [400, 0]})));
+    let note = id_of(&run(&mut bank, "text", json!({"view": view, "at": [0, 100], "text": "Edge flashing"})));
+    let refs = json!([{"id": line, "point": "start"}, {"id": line, "point": "end"}]);
+    let params = json!({"view": view, "kind": "linear", "orient": "horizontal", "at": [200, -100], "refs": refs});
+    let dim = id_of(&run(&mut bank, "dimension", params));
+    let other = id_of(&run(&mut bank, "drafting_view", json!({"name": "Base"})));
+    run(&mut bank, "text", json!({"view": other, "at": [0, 0], "text": "Not part of Edge"}));
+    let sheet = id_of(&run(&mut bank, "sheet", json!({"number": "A101"})));
+    run(&mut bank, "place", json!({"sheet": sheet, "view": view}));
+    run(&mut bank, "save", json!({"path": path}));
+
+    let mut s = Session::new();
+    let first = run(&mut s, "insert", json!({"path": path, "ids": [view]}));
+    let again = run(&mut s, "insert", json!({"path": path, "ids": [view, line], "with_contents": true}));
+    for result in [&first, &again] {
+        let ids = &result["ids"];
+        assert_eq!(ids.as_object().unwrap().len(), 4, "{result}");
+        let here = |id: Id| ids[id.to_string()].as_u64().unwrap();
+        for child in [line, note, dim] {
+            let e = s.model.elements.get(here(child)).unwrap();
+            assert_eq!(s.model.annotation_plan(e), Some(s.model.guid(here(view))));
+        }
+        let Some(Element::Dimension(d)) = s.model.elements.get(here(dim)) else { panic!() };
+        assert_eq!(d.refs.len(), 2);
+        assert!(d.refs.iter().all(|r| r.id == s.model.guid(here(line))));
+    }
+    assert_eq!(again["copies"].as_array().unwrap().len(), 4);
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.contains_key(bank.model.guid(note)));
+    assert!(!s.model.elements.contains_key(again["ids"][view.to_string()].as_u64().unwrap()));
+    run(&mut s, "undo", json!({}));
+    assert!(!s.model.elements.contains_key(bank.model.guid(view)));
+
+    // Following one annotation's reference to its owner must never select the rest of the drawing.
+    let single = run(&mut s, "insert", json!({"path": path, "ids": [note]}));
+    assert_eq!(single["ids"].as_object().unwrap().len(), 2);
+    assert!(single["ids"][view.to_string()].is_number());
+    run(&mut s, "undo", json!({}));
+    let empty = run(&mut s, "insert", json!({"path": path, "ids": [view], "with_contents": false}));
+    assert_eq!(empty["ids"].as_object().unwrap().len(), 1);
+    err(&mut s, "insert", json!({"path": path, "ids": [view], "with_contents": "yes"}));
 }
 
 #[test]

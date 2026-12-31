@@ -9,7 +9,8 @@ view template controls them as groups of their own (`Group::Scale`, `Detail`, `S
 commands, which refuse what a template controls); `render::scale_of`, `detail_of` and `Look::with` read the value in force, never the view's own, and
 the bar and Properties show it greyed out, the template named on hover (`controlled_note`). A scale is the n of 1 : n (`graphics::SCALES`);
 `render::annotation` turns it and the zoom into `Drawing::k`, the factor annotation is drawn at (`Drawing::px`, `Drawing::grow`: annotation is
-laid out one pixel to the pixel and grown about its anchor), and 1 on a sheet (`draw_at`, `section_at`), where the viewport's scale already
+laid out one pixel to the pixel and grown about its anchor; it is the pens' factor at any zoom, so annotation keeps its size in the model as
+the model does, and a plan drawn near its view takes tags `TAG_REACH` mm of paper past it, for a tag's family may draw a line that long, and leaves out those that draw nothing near it), and 1 on a sheet (`draw_at`, `section_at`), where the viewport's scale already
 sets paper size. Every plan, section and elevation has a scale: one with none of its own is at its project units' default,
 1 : 100 or 1/8" = 1'-0" (`Units::default_scale`, `Graphics::scale_n`, `graphics::scale_of`), and `scale` refuses null. A viewport
 placed with no scale takes the view's, and follows it when the view's scale changes (`sheet::follow_scale`); one placed
@@ -75,8 +76,9 @@ our own start for its units (`default_for`: metric or imperial columns, the mode
 and at 1 : 100 the pens' own widths, `Pen::mm`). A drawing keeps each line's pen (`Drawing::pens`, `stroke`), an override sets the pen
 (`Look::dress`), and the last step of drawing a plan, a section, a sketch or a sheet's own lines sizes each line (`Drawing::weigh`),
 as annotation where its owner is a dimension, tag, text, spot elevation, grid, level, room or mark (`annotates`), else as the model;
+a drafting view shows no model, so all it draws is annotation;
 a view on a sheet takes the line weights at its viewport's scale. A line right along where two pieces of one element meet, a gable roof's ridge, crosses neither piece; `view3d::seam_cuts` gives what both have there, so the roof is cut on its ridge as beside it. Cut outlines are inked over the poché: `cut_edges` keeps of each
-outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`, not clamped as lettering's size is), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
+outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
 file from before pens (format 3) held weights in pixels of a sheet's drawing, and opens with each the nearest pen (`pens_from_pixels`).
 Which pen each kind of line draws with is named once, in `pen.rs` (`Pen::CUT`, `Pen::PROJECTION`, `Pen::HEAVY` and the rest), never a number at the draw site: a cut is `Pen::CUT` in plan and in section alike. A category's own lines are its Object Styles'
 (`styles.rs`, `Model::object_styles`, the `object_styles` command, Manage > Object Styles in the desktop, `objectstyles.rs`): the
@@ -223,6 +225,12 @@ a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and jo
 seam so that an edge on the seam is whole; `MAX_PARTED`, the most
 pixels so joined, is more than the largest custom sheet has.
 
+In the window a section, an elevation and a 3D view are a picture under lines, grips and picks. Where the drawing area is wider or
+taller than `MAX_SIDE` pixels (a wide window on a sharp screen), a section or an elevation keeps the screen's own pixels and is drawn in
+tiles that overlap by the same few pixels (`render::tiled_section`), up to `MAX_PARTED` in all, past which the whole is scaled down
+evenly (`section_worker::section_pixels`). A 3D view stays one picture, with fewer pixels a point, both ways alike
+(`section_worker::density`, which its camera follows). Either way what is drawn over the picture stays on it.
+
 On screen a sheet shows no such picture (`sheet::draw_on_screen`, which the desktop's `paper.rs` calls): the edges past the line of a
 section, an elevation or a detail of one are lines, in their categories' projection pens, so they are sharp at every zoom. They are
 the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
@@ -282,7 +290,8 @@ pattern; both are library entries (`Kind::LinePattern`, `Kind::LineStyle`), so a
 by GUID in a file, and a rename (`rename_entry`) follows everywhere. A project starts with ours, named in its language
 (`lines::patterns`, `lines::styles`); one in use can't be deleted. A `DetailLine` (category `line`, Lines in Visibility/Graphics) is
 drawn in one view, as a text note is: a level's plan or its ceiling plan (`ceiling`), a section or an elevation, or a sheet, in the view's own
-terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights, its colour and its
+terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights (the annotation's in a
+drafting view), its colour and its
 pattern's dashes in pixels at the view's paper (`LinePattern::dash`); a repeat under two pixels draws solid. A primitive's dash is
 any list of on and off lengths (`Prim::Line::dash`), which SVG, PDF, the PNG and the canvas all take. The desktop has Annotate >
 Detail Line (DL; a line a click, as walls are, chained until Enter or the first point again; the Options Bar's Line Style and
@@ -387,13 +396,28 @@ rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, u
 negative tightening, `LETTER_SPACING_RANGE`, 0 unless set and left out of the file at 0), colour, and a border
 `border_offset` mm on paper round its text in pen `border_pen`, from whose side nearer its end a leader starts: straight from
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
-that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
+that shoulder's corner (`LeaderKind`, the note's `leader_kind`). The type's `leader_arrowhead` ends each line, from
 the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
 `arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
 file leaves out. Its `background` (`dims::Background`, a dimension's: `opaque` or `transparent`, which the file leaves out)
 puts the paper behind the text of notes, viewport titles and annotation labels, out to the border where there is one
 (`render::text_background`), and a view draws such a note after the rest of its annotation (`render::opaque_note`), so it hides
-what it crosses whichever was placed first; a tag type and a dimension type have their own. A project starts
+what it crosses whichever was placed first; a tag type and a dimension type have their own.
+
+A note takes a single `leader` (straight by default) or a list of `leaders` (two segments by default). Each list entry
+is a target in view coordinates or a target and an explicit elbow. For example, this note points to two joints.
+
+```text
+text {"text":"SEAL","at":[244,190],"leaders":[[100,0],{"end":[500,0],"elbow":[385,177.5]}]}
+```
+
+Moving the note alone keeps its targets and explicit elbows fixed, a single `leader`'s target too. Automatic shoulders follow
+the text. Moving a selection together, copying, rotating or mirroring transforms the whole annotation. A straight leader
+with an elbow runs straight to it and on to its target, a curved one as an arc through it; a note whose `leader_kind` is made `straight` loses the elbows it
+had. `modify` replaces the list, and `"leaders":[]` clears it. Format 78 keeps readers that only understand one leader from
+silently discarding targets. Existing single-leader notes load unchanged.
+
+A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
@@ -583,7 +607,9 @@ the filters' (the first applied prevailing), which beat the category's, and hidi
 view to what it hides and how it paints the rest; the drawing code asks `look.shows(id)` wherever it loops over elements (plans,
 sections, `cut_outlines`, `seen_below`, `view3d::Scene::picture`) and `look.dress` recolours the finished `Drawing` by owner and
 by `Part` (`Drawing::part` marks what is drawn as projection, cut, lettering or hatching (and the lines between layers), so a
-new drawing of what a view cuts sets `Part::Cut`; a hidden door's opening is drawn owned by none, the wall's; the cut walls' union fill has no owner and takes its colour at the draw site, `cut_unions`). A view template
+new drawing of what a view cuts sets `Part::Cut`; a hidden door's opening is drawn owned by none, the wall's; the cut walls' union fill has no owner and takes its colour at the draw site, `cut_unions`).
+A sheet's viewport has all of its view's drawing, what no element owns too (`sheet::view_into`): a hidden door's opening, the infill
+where one was demolished. So a drawing made for a sheet (`draw_at`, `section_at`) leaves out its own name, which the viewport letters. A view template
 (`Model::view_templates`), for a kind of view (`ViewKind`: plans, elevations and sections, or 3D views; `from` sets it, none is any),
 controls groups of the views that follow it (categories, filters, a plan's view range through
 `Model::view_range_of`, a phase with its phase filter, design options, scale, detail level, visual style), and they can't change those
@@ -684,6 +710,32 @@ inherited `true`, or patch it with `null` to inherit again. The phase override i
 change sections or 3D. Hiding both pattern layers with null patterns is not the same as suppressing the surface paint.
 For example, `phase {"overrides":{"demolished":{"cut":{"no_fill":true},"projection":{"no_fill":true}}}}`
 keeps the demolished line style while suppressing both fills.
+
+**Hidden edges in floor plans**
+
+In **Properties → Graphics**, set **Discipline** and **Show Hidden Lines** on the plan. A duplicate plan can show a different
+discipline on the same level. The two settings affect the drawing of hidden edges only. They leave the workspace, model and
+view range alone.
+
+| Show Hidden Lines | Result |
+| --- | --- |
+| By Discipline (default) | Architectural (default) and Coordination omit concealed edges. Structural, Mechanical, Electrical and Plumbing show them dashed. |
+| All | Show the concealed edges in any discipline. |
+| None | Omit the concealed edges in any discipline. |
+
+For example, `graphics {"view": "Level 2", "discipline": "structural", "show_hidden_lines": "by_discipline"}`.
+Use `"all"` or `"none"` to override the discipline. Pass `null` for either field to restore its default. A plan template can
+control `discipline` and `show_hidden_lines` independently. Older files use the defaults and retain their existing template controls.
+
+Only elements the view shows and its range reaches contribute edges. A wall cut above a column keeps its fill and hatching.
+The column's own projection draws over the cut where covered (`render/hidden.rs`, `stage::HIDDEN`). A line on the cut boundary
+is left to the cut. For a visible floor or roof, `render/under_roofs.rs` splits projected lines at the cover, including the
+edges of openings. Exposed portions keep their usual line style. A beam's centre mark stops at the slab. An outline-only slab
+or cut (`no_fill`) does not mask edges. Hidden lines have the same owner and take the same projection overrides as visible ones.
+
+The setting lives on the view. Filters and categories still govern visibility and line appearance. The framing system contour,
+framing-line subcategories, lines above the cut and how services cross each other (`mep_hidden`) have separate controls.
+Ceiling plans, sections, elevations and 3D views keep their existing rendering.
 
 A 3D view may be seen in perspective, as through a camera, rather than parallel (axonometric): `View3D::perspective`, a `Perspective`
 with the `lens` it is seen through (its focal length, mm on a 35 mm camera, whose 36 mm of film, `FILM`, is the picture's width; 10 to
@@ -1214,8 +1266,10 @@ through it. They are picked in a ceiling plan alone, as a floor plan draws none.
 
 Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
 its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
-component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
-built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+component's painted faces. The material's surface, or its background, must have a pattern of lines (`surfaces::of_lines`): one of the
+project's fill patterns, or a ready-made one (`Material::surface`: brick, a grid), whose lines `fills::ready_made` says as a model fill
+pattern, the ones a plan hatches. A solid one, concrete's dots, insulation's zigzag and an image fill show in plans only, and the Materials
+window warns of it (`render::pattern_shows_in_section`). Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
 fascias, framing members, curtain walls and curved faces but an upright curved wall's sides show none, nor a wall some of whose layers the view hides.
 
 - **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
@@ -1274,7 +1328,7 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 ## The 3D scene's modules
 
 `view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines, `view3d/view_lines.rs` a 3D view's; `view3d/background.rs` its background; `view3d/light.rs` its light
-and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/lay.rs` how a picture is rolled round a curved surface ([materials](materials.md#how-a-picture-lies-on-a-surface)); `view3d/face_align.rs` where a face's picture and pattern start, turned and scaled ([Align Material](materials.md#align-material)); `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
 
@@ -1692,6 +1746,8 @@ Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+When the value and the lower text straddle a dimension line, each stands off it by the type's `text_offset` in paper mm.
+Both rows follow a dragged value. Radial and diameter labels and three-line stair labels keep their rows together beside the line.
 While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
 place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
 same way within 100 paper mm (`render::TextSnaps`, found once as the drag begins, so moving the pointer walks no model). It works in plans,
@@ -1906,6 +1962,9 @@ View**, and the browser lists it in the **Drafting Views** group. The model keep
 optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
 round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
 
+All it draws is in the annotation's pens, whatever its scale: a detail line, a region's boundary and a dimension in the same pen
+are as wide as one another, in the window, on a sheet and while a line is being drawn.
+
 The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
 annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
 plan.
@@ -1926,6 +1985,12 @@ a picture, as `render {view}` and the canvas do.
 scale (1 : n), and it prints to PNG/PDF/SVG with the sheet. IFC and glTF leave it out: it has no geometry. `duplicate_view`
 copies the view and all annotation whose `view` is it, with a new number; `crop {view}` crops it or, with `region: null`,
 shows everything again; what the copies measure, tag or group is the copy's own; `scale` changes its 1 : n as a Callout's, and its viewports follow when they do.
+
+**Insert from File.** When `ids` explicitly selects a drafting view, `insert` brings its drawing in the same undo step.
+For example, `insert {"path":"details.bimc","ids":[100002]}` brings the view and its own notes, pictures, dimensions and
+detail items. The dimensions measure the imported lines, including when the source view has been inserted before.
+Sheet placements and reference callouts stay behind. Use `with_contents: false` to bring only the requested elements and
+their dependencies. Selecting a single note never selects all the other notes in its view.
 
 **Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh

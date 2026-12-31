@@ -336,6 +336,19 @@ pub fn one_of_its_choices(m: &Model, id: Id, name: &str) -> bool {
     }
 }
 
+/// `text` without the commas that group its thousands, as a field that shows them writes a number (`1,200 m³/h`); none when its
+/// commas group nothing, as a decimal comma's (`600,5`).
+fn ungrouped(text: &str) -> Option<String> {
+    let text = text.trim();
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let end = digits.find(|c: char| !c.is_ascii_digit() && c != ',').unwrap_or(digits.len());
+    let mut parts = digits.get(..end)?.split(',');
+    let first = parts.next()?;
+    let rest: Vec<&str> = parts.collect();
+    let groups = (1..=3).contains(&first.len()) && !first.starts_with('0') && !rest.is_empty() && rest.iter().all(|p| p.len() == 3);
+    groups.then(|| text.replace(',', ""))
+}
+
 /// What is typed in a cell holding `kind`, as the model keeps it: a length in mm, an area in m², a yes or no. A text typed as a
 /// length is read in the project's units; null and an empty text are no value.
 pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
@@ -358,11 +371,11 @@ fn typed_as(m: &Model, kind: Kind, format: Option<&super::FieldFormat>, v: &Valu
         _ => return Err(format!("{v} is no value of a cell")),
     };
     // A decimal comma, as many languages write it, where no point says which is which.
-    let number = |s: &str| {
+    let pointed = |s: &str| {
         let s = s.trim().replace(['\u{a0}', ' '], "");
-        let s = if s.contains('.') { s.replace(',', "") } else { s.replace(',', ".") };
-        s.parse::<f64>().ok().filter(|x| x.is_finite())
+        if s.contains('.') { s.replace(',', "") } else { s.replace(',', ".") }
     };
+    let number = |s: &str| pointed(s).parse::<f64>().ok().filter(|x| x.is_finite());
     // Of a value in the project's units, without the unit it may be shown with.
     let bare = |s: &str| s.trim_end_matches(|c: char| !c.is_ascii_digit() && c != '.').to_string();
     match kind {
@@ -379,6 +392,8 @@ fn typed_as(m: &Model, kind: Kind, format: Option<&super::FieldFormat>, v: &Valu
             let one = if kind == Kind::Area { display.area(units, 1e6).0 } else { display.volume(units, 1e9).0 };
             number(&bare(text)).filter(|_| one > 0.0).map(|x| json!(x / one)).ok_or_else(|| format!("`{text}` is no number"))
         }
+        Kind::Power => m.units.parse_power(&pointed(text)).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no power")),
+        Kind::Airflow => m.units.parse_airflow(&pointed(text)).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no airflow")),
         Kind::YesNo => {
             let is = |word: &str| text.eq_ignore_ascii_case(word) || text.to_lowercase() == m.language.word(word).to_lowercase();
             if is("Yes") || is("true") || text == "1" {
@@ -631,7 +646,9 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                     _ => value,
                 };
                 let format = sc.fields.iter().find(|f| f.name == field).and_then(|f| f.format.as_ref());
-                let mut value = typed_as(m, kind, format, value)?;
+                let grouped = format.is_some_and(|f| f.thousands == Some(true));
+                let plain = value.as_str().filter(|_| grouped && kind.numeric()).and_then(ungrouped).map(Value::String);
+                let mut value = typed_as(m, kind, format, plain.as_ref().unwrap_or(value))?;
                 // A phase is one of the project's, a level one of its levels: said here, for the reason to be plain.
                 if at == Kept::Own("type") && value.is_null() {
                     return Err("it needs a type".into());

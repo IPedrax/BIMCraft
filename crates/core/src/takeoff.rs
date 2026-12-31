@@ -112,7 +112,15 @@ impl Mass {
 
     /// The mass of `area_m2` of a layer `thickness` mm thick, kg: by the area for a sheet, else by the volume.
     pub fn of(&self, area_m2: f64, thickness: f64) -> f64 {
-        if self.per_area > 0.0 { area_m2 * self.per_area } else { area_m2 * (thickness / 1000.0) * self.density }
+        self.weigh(Some(area_m2), area_m2 * (thickness / 1000.0))
+    }
+
+    /// The mass of `volume_m3` of it, whose face is `area_m2` where it has one, kg: by the area for a sheet, else by the volume.
+    pub(crate) fn weigh(&self, area_m2: Option<f64>, volume_m3: f64) -> f64 {
+        match area_m2 {
+            Some(area) if self.per_area > 0.0 => area * self.per_area,
+            _ => volume_m3 * self.density,
+        }
     }
 }
 
