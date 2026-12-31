@@ -34624,7 +34624,7 @@ msgstr "轮廓线"
 #: crates/ui-egui/src/framing_diagram.rs:40
 #: crates/ui-egui/src/framing_diagram.rs:212
 #: crates/ui-egui/src/framing_members.rs:95
-#: crates/ui-rune/src/family/doc.rs:302
+#: crates/ui-rune/src/family/doc.rs:303
 msgid "Sill"
 msgstr "窗台"
 
@@ -39759,7 +39759,7 @@ msgstr ""
 msgid "There is no entry to change: use New"
 msgstr ""
 
-#: crates/ui-rune/src/family/doc.rs:91
+#: crates/ui-rune/src/family/doc.rs:92
 msgid "There is no family {} in the project"
 msgstr ""
 
