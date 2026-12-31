@@ -104,6 +104,11 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
             let w = wall(s);
             run(s, "paint", json!({"id": w, "face": "exterior", "material": "Oak"}));
         }),
+        ("part", false, |s| {
+            let w = wall(s);
+            let parts = run(s, "create_parts", json!({"id": w}))["ids"].clone();
+            run(s, "part", json!({"id": parts[0], "material": "Oak"}));
+        }),
         ("railing's own part", false, |s| {
             let r = run(s, "railing", json!({"path": [[0, 0], [4000, 0]]}));
             let id = r["id"].as_u64().or_else(|| r["ids"][0].as_u64()).unwrap();

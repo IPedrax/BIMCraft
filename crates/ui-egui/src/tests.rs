@@ -6026,9 +6026,10 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        62,
-        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, stairs by storey and hangers"
+        63,
+        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, stairs by storey, hangers and Parts"
     );
+    assert!(categories.contains(&"part"));
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
     assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);

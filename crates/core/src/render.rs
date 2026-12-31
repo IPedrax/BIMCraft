@@ -2072,8 +2072,8 @@ fn plan_filter<'a>(
             Element::Hedge(h) => h.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
-            // A 3D view's own dimension shows in no plan.
-            Element::Dimension3D(_) => false,
+            // A 3D view's own dimension shows in no plan, and a part in no view.
+            Element::Dimension3D(_) | Element::Part(_) => false,
             Element::Text(_)
             | Element::Annotation(_)
             | Element::Table(_)

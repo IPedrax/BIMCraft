@@ -1137,6 +1137,9 @@ enum From {
     /// Its element's own category's field of the same name, holding the same; for an area, a wall's length by its
     /// height, a door's or a window's width by its height, a roof's plan area.
     Shared,
+    /// What its element's JSON holds under a key, and no value where it holds none: a number that may not be there (the
+    /// area of a part in conflict) is none, never 0.
+    Held(&'static str),
 }
 
 type Own = (&'static str, Kind, From);
@@ -2203,6 +2206,31 @@ const OWN: &[(&str, usize, &[Own])] = &[
             COUNT,
         ],
     ),
+    // A part of a building element ([`crate::parts`]): what it is of its host now, what it measures, and its conflict.
+    (
+        "part",
+        11,
+        &[
+            ID,
+            (msg!("Host"), Kind::Number, From::Ref("host")),
+            (msg!("Host Category"), Kind::Text, From::Key("host_category")),
+            (msg!("Host Type"), Kind::Text, From::Key("host_type")),
+            LEVEL,
+            (msg!("Layer"), Kind::Number, From::Held("layer")),
+            (msg!("Function"), Kind::Text, From::Key("function")),
+            (msg!("Material"), Kind::Text, From::Key("material")),
+            ("Thickness", Kind::Length, From::Held("thickness")),
+            (msg!("Net Area"), Kind::Area, From::Held("area_m2")),
+            (msg!("Net Volume"), Kind::Volume, From::Held("volume_m3")),
+            (msg!("Mass"), Kind::Number, From::Held("mass_kg")),
+            (msg!("Excluded"), Kind::YesNo, From::Flag("excluded")),
+            (msg!("Conflict"), Kind::Text, From::Key("conflict")),
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
 ];
 
 /// The fields of what schedules aren't of: annotation and views, what Filter on a selection goes by
@@ -2237,7 +2265,7 @@ pub fn all_categories() -> Vec<&'static str> {
 }
 
 /// The categories a multi-category schedule lists where it names none: what's built, not rooms, levels, masses
-/// and sheets.
+/// and sheets, nor parts, which would be counted beside what they are parts of.
 pub fn built() -> Vec<&'static str> {
     categories()
         .into_iter()
@@ -2261,6 +2289,7 @@ pub fn built() -> Vec<&'static str> {
                     | "view"
                     | "materiallayer"
                     | "annotation"
+                    | "part"
                     | "keynote"
                     | crate::revisions::LIST
                     | crate::revisions::CLOUD
@@ -2325,7 +2354,7 @@ fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 46] = [
+const OVER_LEVEL: [&str; 47] = [
     "propertyline",
     "room",
     "door",
@@ -2372,6 +2401,7 @@ const OVER_LEVEL: [&str; 46] = [
     "railing",
     "mass",
     "structuralframing",
+    "part",
 ];
 
 /// The categories that are on a level by their host or their height, and had no field for it.
@@ -2787,6 +2817,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         | "view"
                         | "materiallayer"
                         | "annotation"
+                        | "part"
                         | "keynote"
                         | crate::revisions::LIST
                         | crate::revisions::CLOUD
@@ -3649,6 +3680,7 @@ impl Row<'_> {
                 // What the irrigation can't work out is blank, not none of it.
                 From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
+                From::Held(k) => j.get(k).cloned().unwrap_or(Value::Null),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
                     serde_json::json!(to.and_then(|g| m.elements.id(g)).map_or(0.0, |id| id as f64))

@@ -2881,6 +2881,30 @@ msgstr "Закріплено"
 msgid "Trapeze Hanger"
 msgstr "Траверсний підвіс"
 
+#: crates/core/src/schedule.rs:2197
+msgid "Conflict"
+msgstr "Конфлікт"
+
+#: crates/core/src/schedule.rs:2196
+msgid "Excluded"
+msgstr "Виключено"
+
+#: crates/core/src/schedule.rs:2186
+msgid "Host Category"
+msgstr "Категорія основи"
+
+#: crates/core/src/schedule.rs:2189
+msgid "Layer"
+msgstr "Шар"
+
+#: crates/core/src/schedule.rs:2193
+msgid "Net Area"
+msgstr "Чиста площа"
+
+#: crates/core/src/schedule.rs:2194
+msgid "Net Volume"
+msgstr "Чистий обʼєм"
+
 #~ msgid "Project number"
 #~ msgstr ""
 #~ msgid "Plain Title Block"

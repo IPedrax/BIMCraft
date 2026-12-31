@@ -2881,6 +2881,30 @@ msgstr ""
 msgid "Trapeze Hanger"
 msgstr ""
 
+#: crates/core/src/schedule.rs:2197
+msgid "Conflict"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2196
+msgid "Excluded"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2186
+msgid "Host Category"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2189
+msgid "Layer"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2193
+msgid "Net Area"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2194
+msgid "Net Volume"
+msgstr ""
+
 #~ msgid "bath"
 #~ msgstr "Łazienka"
 #~ msgid "bwc"

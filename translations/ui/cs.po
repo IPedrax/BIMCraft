@@ -49854,6 +49854,46 @@ msgstr ""
 msgid "The face's material as it was before it was aligned: from where the material itself puts it, at its own size"
 msgstr ""
 
+#: crates/core/src/commands.rs:7586
+msgid "Building Parts"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2197
+msgid "Conflict"
+msgstr ""
+
+#: crates/core/src/commands.rs:7558
+msgid "Create Parts"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2186
+msgid "Host Category"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2193
+msgid "Net Area"
+msgstr ""
+
+#: crates/core/src/schedule.rs:2194
+msgid "Net Volume"
+msgstr ""
+
+#: crates/core/src/commands.rs:7574
+msgid "Part Properties"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-rune/src/props/names.rs:58
+msgctxt "category"
+msgid "Building Part"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-rune/src/props/names.rs:58
+msgctxt "category-plural"
+msgid "Building Parts"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"

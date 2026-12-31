@@ -773,7 +773,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// as big they are (`view3d::face_align`): a `scale` in `surface_patterns` and a `pattern_scale` beside `pattern_angle`, and, of a face that has neither,
 /// a list in the element's `params` under `Material Alignment`. A build that reads up to 78 would refuse that name and lose the rest on
 /// save. A file of 78 needs no step: a face says nothing of it, and lies as it did.
-pub const FORMAT: u32 = 79;
+///
+/// 80: a project may hold parts of building elements ([`crate::parts`], elements of category `part`), and project parameters for
+/// them. A build that reads up to 79 refuses the file as newer, and so never drops them on save; a file of 79 holds none and
+/// needs no step.
+pub const FORMAT: u32 = 80;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6472,6 +6476,8 @@ macro_rules! visit_refs {
                     f(g)
                 }
             }
+            // Its layer is a part of a type, no element.
+            Element::Part(p) => f(& $($m)? p.host),
         }
     }};
 }
@@ -6989,6 +6995,8 @@ pub enum Element {
     /// A dormer cut ([`crate::dormer_cut`]): a main roof opened under a dormer's roof, inside its walls.
     #[serde(rename = "dormercut")]
     DormerCut(crate::dormer_cut::DormerCut),
+    /// A part of a building element: one layer of its type, or all of it ([`crate::parts`]).
+    Part(crate::parts::BuildingPart),
 }
 
 impl Element {
@@ -7023,6 +7031,7 @@ impl Element {
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             // A shared nested instance's are its host's phases and design option, worked out from it: never changed on it.
             Element::Nested(crate::nested_elements::NestedElement { params, .. }) => Some(params),
+            Element::Part(p) => Some(&p.params),
             _ => None,
         }
     }
@@ -7106,6 +7115,7 @@ impl Element {
             | Element::FramingMember(FramingMember { params, .. })
             | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
+            Element::Part(p) => Some(&mut p.params),
             _ => None,
         }
     }
@@ -7358,6 +7368,7 @@ impl Element {
             Element::Roof(_) => "roof",
             Element::FramingMember(_) => "structuralframing",
             Element::FramingSystem(_) => "framingsystem",
+            Element::Part(_) => "part",
         }
     }
 }
@@ -9379,7 +9390,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 39] = [
+pub const PARAMETER_CATEGORIES: [&str; 40] = [
     "wall",
     "floor",
     "ceiling",
@@ -9419,6 +9430,7 @@ pub const PARAMETER_CATEGORIES: [&str; 39] = [
     "material",
     "sheet",
     "titleblock",
+    "part",
 ];
 
 impl ParameterKind {
@@ -12340,6 +12352,7 @@ impl Model {
             }
         }
         // To 59: a nested entry without `cut_host` defaults to false. No geometry needs converting.
+        // Parts of building elements (76) need no conversion: a file from before them holds none.
         self.format = FORMAT;
     }
 
@@ -12640,8 +12653,8 @@ impl Model {
     }
 
     /// The element that `id` is hosted in or on: a door's or a window's wall, a component's face's element or its reference
-    /// plane, a reinforcing bar's beam, column, footing or floor, a railing's stair or ramp. None for one that stands on its
-    /// level or on nothing.
+    /// plane, a reinforcing bar's beam, column, footing or floor, a railing's stair or ramp, what a part is a part of. None
+    /// for one that stands on its level or on nothing.
     pub fn host_of(&self, id: impl Key) -> Option<Id> {
         let host = match self.elements.get(id)? {
             Element::Door(o) | Element::Window(o) => o.host,
@@ -12650,6 +12663,7 @@ impl Model {
             Element::Railing(r) => r.host?,
             Element::FramingMember(mb) => mb.host?,
             Element::FramingSystem(sys) => sys.host?,
+            Element::Part(p) => p.host,
             _ => return None,
         };
         self.elements.id(host)
@@ -13005,6 +13019,8 @@ impl Model {
             Element::FramingMember(mb) => mb.start[2].min(mb.end[2]) - self.elevation(self.level_of(e)?),
             Element::Toposurface(t) => t.lowest()? - self.elevation(self.stands_on(t.lowest()?)?),
             Element::Circuit(c) => self.elevation_from_level(self.elements.get(c.panel)?)?,
+            // As its host; a part is no host.
+            Element::Part(p) => self.elevation_from_level(self.elements.get(p.host).filter(|h| !matches!(h, Element::Part(_)))?)?,
             _ => return None,
         };
         Some((up * 1e3).round() / 1e3 + 0.0)
@@ -14035,6 +14051,8 @@ impl Model {
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
+            // Where its host stands; a part is no host.
+            Element::Part(p) => self.elements.get(p.host).filter(|h| !matches!(h, Element::Part(_))).and_then(|h| self.level_of(h)),
             // Notes, annotation symbols and spot elevations in a level's plan.
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
@@ -22211,6 +22229,7 @@ impl Model {
                     }
                 }
             }
+            Element::Part(p) => crate::parts::check(self, &who, id, p)?,
             Element::FramingSystem(sys) => {
                 text(&who, "name", &sys.name)?;
                 if !sys.type_name.is_empty() && !self.types.framing_system.contains_key(&sys.type_name) {
@@ -22488,9 +22507,15 @@ impl Model {
         self.derived.lookup(&self.elements)
     }
 
-    /// The tile index of its walls and runs, kept with it until its elements or its types change.
+    /// The tile index of its walls and runs, kept until the elements, types or phase order change.
     pub(crate) fn wall_index(&self) -> Arc<walls::Index> {
-        let index = self.derived.index(&self.elements, &self.types, || walls::Index::new(self), |parent, ids| parent.updated(self, ids));
+        let index = self.derived.index(
+            &self.elements,
+            &self.types,
+            &self.phases,
+            || walls::Index::new(self),
+            |parent, ids| parent.updated(self, ids),
+        );
         // Its twin, which tests hold it to: the index made of every element.
         #[cfg(test)]
         index.hold(self);
