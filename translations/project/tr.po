@@ -532,9 +532,9 @@ msgid "Demand Factor"
 msgstr "Talep Faktörü"
 
 #: crates/core/src/phasing.rs:119
-#: crates/core/src/phasing.rs:265
-#: crates/core/src/phasing.rs:272
-#: crates/core/src/phasing.rs:306
+#: crates/core/src/phasing.rs:268
+#: crates/core/src/phasing.rs:275
+#: crates/core/src/phasing.rs:309
 #: crates/core/src/site/graded.rs:83
 msgid "Demolition"
 msgstr "Yıkım"
@@ -2849,11 +2849,11 @@ msgstr "yok"
 msgid "spatial"
 msgstr "mekânsal"
 
-#: crates/core/src/model.rs:17822
+#: crates/core/src/model.rs:17843
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:17824
+#: crates/core/src/model.rs:17845
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
