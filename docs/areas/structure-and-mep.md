@@ -892,7 +892,7 @@ second (`truss_ui.rs`). The Options Bar has its plies, the Type Selector its typ
 
 **A run of them** (`truss_run_tests.rs`) is one truss with a `run`, how far its last truss is from its line (to the left of start to
 end, less than 0 to the right), and a `spacing`: one every spacing from the line, and one at the end of the run in any case, as they
-are set (`Truss::stations`). `run: "walls"` finds that length once, as it is placed (`truss::place::along`): along the walls its ends are on,
+are set (`Truss::stations`); a last one that would run into that stands against it, so none are farther apart than the spacing. `run: "walls"` finds that length once, as it is placed (`truss::place::along`): along the walls its ends are on,
 with those in line with them, to the outside faces of the walls at the corners, the trusses at the two ends flush with them; with no wall, the roof from edge to
 edge. Each is worked out under its own stretch of the roof (`truss::Laid`), so under a hip they differ as they are built; those alike share one
 shape, and an edit makes again only the shapes whose outline it changed. One there is no room for is left out, and a note says which, by number from the line.

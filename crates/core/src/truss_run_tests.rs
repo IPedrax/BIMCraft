@@ -102,8 +102,8 @@ fn a_run_goes_to_the_side_and_as_far_as_it_is_told_and_the_last_is_at_its_end() 
     // To the right of the line, up the page.
     assert_eq!(lay(&mut s, -1500.0, 600.0), [4000.0, 4600.0, 5200.0, 5500.0]);
     assert_eq!(lay(&mut s, 1200.0, 600.0), [4000.0, 3400.0, 2800.0]);
-    // One that would run into the last isn't there.
-    assert_eq!(lay(&mut s, 1220.0, 600.0), [4000.0, 3400.0, 2780.0]);
+    // One that would run into the last stands against it: no gap is over the spacing.
+    assert_eq!(lay(&mut s, 1220.0, 600.0), [4000.0, 3400.0, 2818.0, 2780.0]);
     assert_eq!(lay(&mut s, 500.0, 600.0), [4000.0, 3500.0]);
     // 24 inches where nothing says, in a project in feet.
     run(&mut s, "units", json!({"length": "ft-in"}));
@@ -201,6 +201,27 @@ fn split_at_one_it_is_by_itself_between_two_runs_and_nothing_moves() {
     let rest = r["ids"][1].as_u64().unwrap();
     assert!(err(&mut s, "truss_split", json!({"id": rest, "at": 15})).contains("1 to 14"));
     assert!(err(&mut s, "truss_split", json!({"id": rest, "at": "changes"})).contains("all alike"));
+}
+
+#[test]
+fn no_two_of_a_run_are_farther_apart_than_its_spacing_whatever_its_length() {
+    let mut t = Truss::plain(crate::ids::Guid::from_u128(1), P2(0.0, 0.0), P2(0.0, 6000.0));
+    t.spacing = Some(600.0);
+    for wide in [38.0, 76.0, 114.0] {
+        for run in (100..4000).step_by(7).map(f64::from) {
+            t.run = Some(run);
+            let at = t.stations(wide);
+            assert_eq!((at[0], *at.last().unwrap()), (0.0, run), "one at each end");
+            let gaps: Vec<f64> = at.windows(2).map(|w| w[1] - w[0]).collect();
+            assert!(gaps.iter().all(|g| *g <= 600.5), "{run}: {at:?}");
+            assert!(gaps.iter().all(|g| *g >= wide - 1e-9 || at.len() == 2), "{run}: {at:?}");
+        }
+    }
+    // Twenty past the second: that one stands against the last.
+    t.run = Some(-1220.0);
+    assert_eq!(t.stations(38.0), [0.0, -600.0, -1182.0, -1220.0]);
+    t.run = Some(1200.3);
+    assert_eq!(t.stations(38.0), [0.0, 600.0, 1200.3], "a sum's rounding adds none");
 }
 
 #[test]

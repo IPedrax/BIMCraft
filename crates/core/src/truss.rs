@@ -258,7 +258,7 @@ impl Truss {
     }
 
     /// How far across its line each of its run stands, the first at 0, plies `wide` in all: one every `spacing`, and one at the
-    /// end, in place of the last before it where the two would run into each other.
+    /// end. Where the last before that would run into it, it stands against it, so no two are farther apart than `spacing`.
     pub fn stations(&self, wide: f64) -> Vec<f64> {
         let (Some(run), Some(by)) = (self.run, self.spacing) else { return vec![0.0] };
         let far = run.abs();
@@ -270,6 +270,10 @@ impl Truss {
         let last = whole as f64 * by;
         if whole > 0 && far - last < wide.max(0.5) {
             at.pop();
+            let beside = far - wide;
+            if far - last > 0.5 && beside - at.last().copied().unwrap_or(0.0) >= wide {
+                at.push(beside);
+            }
         }
         at.push(far);
         at.truncate(MOST);
