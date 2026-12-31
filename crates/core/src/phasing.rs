@@ -198,8 +198,13 @@ pub fn is_default_filters(f: &BTreeMap<String, PhaseFilter>) -> bool {
     *f == default_filters()
 }
 
-/// Whether `o` is what a new project starts with: then its file leaves them out. An
-/// existing project's older pair is not this, and is written as it stands.
+/// Whether `o` is what a file that leaves the overrides out is read with ([`default_overrides`]): then a project file does. A new
+/// project's three are not, and are written.
+pub fn is_file_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
+    *o == default_overrides()
+}
+
+/// Whether `o` is what a new project starts with, as a project read from IFC does: then an IFC file leaves them out.
 pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
     *o == overrides()
 }
@@ -4246,6 +4251,41 @@ mod tests {
         assert!(!back_model.phase_overrides.contains_key(&super::Status::New), "an existing project gains no override by opening");
     }
 
+    /// A new project's override for new work is still there once it is saved and opened again, and a project that opened
+    /// without one is saved without one.
+    #[test]
+    fn a_new_projects_override_for_new_work_is_saved_with_it() {
+        let read_back = |s: &Session| crate::model::Model::read(&s.model.to_json().unwrap()).unwrap().0;
+        let s = Session::new();
+        assert_eq!(read_back(&s).phase_overrides, s.model.phase_overrides, "a new project's");
+        let mut old = Session::new();
+        old.model_mut().phase_overrides = super::default_overrides();
+        assert_eq!(read_back(&old).phase_overrides, super::default_overrides(), "one from before");
+    }
+
+    /// The finish of a column and of a beam's side, laid in New Construction, is washed in the new-work override in that phase's
+    /// plan, and stands as existing work in the plan of the phase after it.
+    #[test]
+    fn a_new_member_finish_is_washed_red_in_plan_in_its_phase_only() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Furniture"}));
+        let layers = json!([{"function": "finish", "material": "Brick", "thickness": 60}]);
+        let col = run(&mut s, "structural_column", json!({"at": [0, 0], "level": "Level 1", "height": 3000}))["id"].as_u64().unwrap();
+        run(&mut s, "member_composition", json!({"id": col, "phase": "New Construction", "side": "back", "layers": layers}));
+        run(
+            &mut s,
+            "phase_filter",
+            json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"}),
+        );
+        let wash = Rgb(241, 201, 198);
+        for (phase, new) in [("Existing", false), ("New Construction", true), ("Furniture", false)] {
+            run(&mut s, "graphics", json!({"view": 100000, "phase": phase, "phase_filter": "Renovation"}));
+            let washed =
+                owned(&plan(&s, 100000), col).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash));
+            assert_eq!(washed, new, "{phase}");
+        }
+    }
+
     /// There is no right sequence for configuring the phases and sides, marking new
     /// work included: whichever order Existing is adjusted, the plaster demolished and
     /// the brick laid and marked, Apply writes the phases edited and the brick is new
@@ -4454,6 +4494,11 @@ mod tests {
         run(&mut s, "member_composition", json!({"id": id, "phase": "New Construction", "side": "right", "layers": marked}));
         let red = crate::render::Rgb(200, 40, 30);
         let wash = crate::render::Rgb(((200u16 + 3 * 255) / 4) as u8, ((40u16 + 3 * 255) / 4) as u8, ((30u16 + 3 * 255) / 4) as u8);
+        run(
+            &mut s,
+            "phase_filter",
+            json!({"name": "Comparative", "new": "overridden", "existing": "by-category", "demolished": "overridden", "temporary": "overridden"}),
+        );
         run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction", "phase_filter": "Comparative"}));
         let d = plan(&s, 100000);
         assert!(

@@ -8481,57 +8481,6 @@ fn plan_raw_with_shapes(
                             let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
                             if bottom.at(c) <= range.cut && range.cut < top.at(c) {
                                 cut_layer(&mut d, m, &band.layer, ring, P2(1.0, 0.0), room);
-                                d.part(Part::Pattern);
-                                d.line(ring, Pen::PROJECTION, INK, true);
-                                d.part(Part::Cut);
-                            }
-                        }
-                        crate::member_finish::Piece::Beam { section, from, to } => {
-                            // Only a side band the cut plane passes through: the soffit's
-                            // finish is under the beam, not in its cut.
-                            if band.side == crate::model::MemberSide::Bottom {
-                                continue;
-                            }
-                            let Some(g) = m.run_geom(e) else { continue };
-                            let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
-                            let way = (b - a).unit();
-                            let n = way.perp();
-                            let z = g.z_span();
-                            if !(z.0 <= range.cut && range.cut < z.1) {
-                                continue;
-                            }
-                            let xs: Vec<f64> = section.iter().map(|q| q.0).collect();
-                            let (lo, hi) =
-                                (xs.iter().fold(f64::INFINITY, |x, y| x.min(*y)), xs.iter().fold(f64::NEG_INFINITY, |x, y| x.max(*y)));
-                            let ring =
-                                vec![a + way * *from + n * lo, a + way * *to + n * lo, a + way * *to + n * hi, a + way * *from + n * hi];
-                            cut_layer(&mut d, m, &band.layer, &ring, way, room);
-                            d.part(Part::Pattern);
-                            d.line(&ring, Pen::PROJECTION, INK, true);
-                            d.part(Part::Cut);
-                        }
-                    }
-                }
-            }
-            continue;
-        }
-        if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
-            if d.detail == Detail::Coarse || look.no_fill(id, true) || !shown(id) {
-                continue;
-            }
-            d.drawing(Some(id));
-            d.owner = Some(id);
-            for band in m.member_bands(id, look.phase()) {
-                if look.hides_layer(band.layer.function) {
-                    continue;
-                }
-                let room = band.layer.thickness * d.view.scale;
-                for piece in &band.pieces {
-                    match piece {
-                        crate::member_finish::Piece::Column { ring, bottom, top } => {
-                            let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
-                            if bottom.at(c) <= range.cut && range.cut < top.at(c) {
-                                cut_layer(&mut d, m, &band.layer, ring, P2(1.0, 0.0), room);
                                 match band.status {
                                     crate::model::LayerStatus::Demolished => status_band(&mut d, look.demolished(), ring),
                                     crate::model::LayerStatus::New => status_band(&mut d, look.new_work(), ring),
@@ -10209,9 +10158,6 @@ fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len)
     d.part(Part::Cut);
 }
 
-/// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
-/// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
-/// (which stays poché), lighter.
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
 /// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
 /// (which stays poché), lighter.

@@ -9974,7 +9974,7 @@ pub struct Model {
     #[serde(default = "phasing::default_filters", skip_serializing_if = "phasing::is_default_filters")]
     pub phase_filters: BTreeMap<String, PhaseFilter>,
     /// What each status is drawn as where a phase filter says overridden.
-    #[serde(default = "phasing::default_overrides", skip_serializing_if = "phasing::is_default_overrides")]
+    #[serde(default = "phasing::default_overrides", skip_serializing_if = "phasing::is_file_default_overrides")]
     pub phase_overrides: BTreeMap<Status, graphics::Override>,
     /// Its sets of design options, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
