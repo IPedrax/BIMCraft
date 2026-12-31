@@ -49464,3 +49464,11 @@ msgstr ""
 msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1046
+msgid "Measure a selected wall from its location line"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1047
+msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
+msgstr ""

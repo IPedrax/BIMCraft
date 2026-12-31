@@ -49466,6 +49466,14 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1046
+msgid "Measure a selected wall from its location line"
+msgstr "Вимірювати вибрану стіну від її лінії розташування"
+
+#: crates/ui-egui/src/settings.rs:1047
+msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
+msgstr "Тимчасові розміри впоперек вибраної стіни відкриваються від її лінії розташування до лінії сусідньої стіни. Якщо вимкнено — між гранями або там, де їхні кінці ставили востаннє"
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Вага межі"
