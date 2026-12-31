@@ -30,7 +30,7 @@ fn grips(line: &[P2]) -> Option<[(Part, P2); 3]> {
 }
 
 /// How far `p` is from the stretch `a` to `b`.
-fn off_line(p: P2, a: P2, b: P2) -> f64 {
+pub(crate) fn off_line(p: P2, a: P2, b: P2) -> f64 {
     let d = b - a;
     let along = if d.length() > 1e-9 { ((p - a).dot(d) / d.dot(d)).clamp(0.0, 1.0) } else { 0.0 };
     p.dist(a + d * along)

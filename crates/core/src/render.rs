@@ -3076,7 +3076,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 None => extent.extend(crate::runs::outline_in(m, *id, index)),
             },
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
-            Element::Text(n) if m.annotation_in(e, key, false) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
+            Element::Text(n) if m.annotation_in(e, key, false) => extent.extend(std::iter::once(n.at).chain(n.leader_points())),
             Element::Annotation(a) if m.annotation_in(e, key, false) => {
                 extent.push(a.at);
                 extent.extend(annotation_corners(m, a));
@@ -6754,7 +6754,7 @@ pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
         let pts: Vec<P2> = match e {
             Element::DetailLine(l) if m.same(l.view, id) => l.curve.points(),
             Element::FilledRegion(r) if m.same(r.view, id) => r.sketch.iter().flat_map(|c| c.points()).collect(),
-            Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader).collect(),
+            Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader_points()).collect(),
             Element::Annotation(a) if m.same(a.view, id) => std::iter::once(a.at).chain(annotation_corners(m, a)).collect(),
             Element::Table(t) if m.same(t.view, id) => {
                 let (w, h) = table::size(m, t);
@@ -13467,6 +13467,40 @@ impl NoteFrame {
         let k = self.k.max(f32::EPSILON);
         (f64::from((dx * cos + dy * sin) / k), f64::from((-dx * sin + dy * cos) / k))
     }
+
+    /// Attachment, elbow and target in drawing pixels, shared by the stroke and its edit grips. The elbow is on the line drawn:
+    /// a leader given none has it in the middle of a straight line or an arc, where a drag bends it, or at its shoulder's corner.
+    pub fn leader(
+        &self,
+        view: View,
+        width: f64,
+        t: &crate::text::TextType,
+        kind: LeaderKind,
+        leader: crate::text::leaders::Leader,
+    ) -> [(f32, f32); 3] {
+        let to = view.px(leader.end());
+        let corner = leader.elbow().map(|p| view.px(p));
+        let off = if t.border { t.border_offset } else { 0.4 * t.size };
+        let right = self.mm(corner.unwrap_or(to)).0 > width / 2.0;
+        let (fx, fy) = (if right { width + off } else { -off }, t.size / 2.0);
+        let from = self.px((fx, fy));
+        // An automatic shoulder goes away from the note, at most one letter high and never past the target.
+        let elbow = corner.unwrap_or_else(|| {
+            if kind == LeaderKind::Straight {
+                return ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+            }
+            let side = if right { 1.0 } else { -1.0 };
+            let along = (self.mm(to).0 - fx) * side;
+            let reach = side * if along > 0.0 { t.size.min(along) } else { t.size };
+            let (x, y) = self.px((fx + reach, fy));
+            match kind {
+                // The middle of the arc that bows from the shoulder's corner.
+                LeaderKind::Curved => ((from.0 + 2.0 * x + to.0) / 4.0, (from.1 + 2.0 * y + to.1) / 4.0),
+                _ => (x, y),
+            }
+        });
+        [from, elbow, to]
+    }
 }
 
 impl Drawing {
@@ -13487,7 +13521,7 @@ pub(crate) fn opaque_note<'a>(m: &Model, e: &'a Element) -> Option<&'a Note> {
 }
 
 /// A text note: its lines down from its top left corner in its type's lettering, turned as it is, its border when its
-/// type has one, and its leader with its type's arrowhead at its end.
+/// type has one, and each of its leaders with its type's arrowhead at the end.
 pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     let t = m.text_types.get(&n.type_name).cloned().unwrap_or_default();
     let layout = note_layout(m, n);
@@ -13495,44 +13529,34 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     let color = Rgb(t.color[0], t.color[1], t.color[2]);
     text_background(d, &t, &layout, frame);
     lettering(d, &layout, frame, color);
-    let off = if t.border { t.border_offset } else { 0.4 * t.size };
     if t.border {
         let [l, top, r, b] = layout.frame(t.border_offset);
         let ring = [(l, top), (r, top), (r, b), (l, b)].into_iter().map(|p| frame.px(p)).collect();
         d.stroke(ring, t.border_pen, color, None, true);
     }
-    if let Some(to) = n.leader {
-        // From the side nearer where it points.
-        let to = d.view.px(to);
-        let right = frame.mm(to).0 > layout.width / 2.0;
-        let (fx, fy) = (if right { layout.width + off } else { -off }, t.size / 2.0);
-        let from = frame.px((fx, fy));
-        // A shoulder level with the note, its lettering's height long, always away from the note and never past the point:
-        // where two segments meet, and where an arc is pulled toward.
-        let side = if right { 1.0 } else { -1.0 };
-        let along = (frame.mm(to).0 - fx) * side;
-        let reach = side * if along > 0.0 { t.size.min(along) } else { t.size };
-        let elbow = frame.px((fx + reach, fy));
+    for leader in n.leaders() {
+        let [from, elbow, to] = frame.leader(d.view, layout.width, &t, n.leader_kind, leader);
         match n.leader_kind {
-            LeaderKind::Straight => {
+            LeaderKind::Straight if leader.elbow().is_none() => {
                 d.stroke(vec![from, to], Pen::PROJECTION, INK, None, false);
                 note_head(d, &t, from, to);
             }
-            LeaderKind::TwoSegment => {
+            LeaderKind::Straight | LeaderKind::TwoSegment => {
                 d.stroke(vec![from, elbow, to], Pen::PROJECTION, INK, None, false);
                 note_head(d, &t, elbow, to);
             }
             LeaderKind::Curved => {
-                // A quadratic curve from the note's side, level out of it and turned toward the point by the shoulder's
-                // corner: the same corner a two-segment leader bends at.
+                // A quadratic curve from the note's side to the point, its middle at the elbow. With none given it leaves the
+                // note level, bowing from the corner a two-segment leader bends at.
+                let bow = (2.0 * elbow.0 - (from.0 + to.0) / 2.0, 2.0 * elbow.1 - (from.1 + to.1) / 2.0);
                 let mut arc = Vec::with_capacity(17);
                 for step in 0..=16 {
                     let u = step as f32 / 16.0;
                     let (a, b, c) = ((1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u), u * u);
-                    arc.push((a * from.0 + b * elbow.0 + c * to.0, a * from.1 + b * elbow.1 + c * to.1));
+                    arc.push((a * from.0 + b * bow.0 + c * to.0, a * from.1 + b * bow.1 + c * to.1));
                 }
                 d.stroke(arc, Pen::PROJECTION, INK, None, false);
-                note_head(d, &t, elbow, to);
+                note_head(d, &t, bow, to);
             }
         }
     }

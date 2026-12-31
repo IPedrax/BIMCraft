@@ -1386,18 +1386,18 @@ pub struct BimApp {
     pub(crate) note_arrow: Option<(Id, P2)>,
     /// The note being written on the canvas.
     note_edit: Option<notes::NoteEdit>,
-    /// The grip of the selected note's frame being dragged.
-    pub(crate) note_grip: Option<notes::Grip>,
+    /// The grip of the selected note's frame or leader being dragged.
+    pub(crate) note_grip: Option<notes::Handle>,
     /// Where the selected note's grips were last painted.
-    pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
+    pub(crate) note_grips_at: Vec<(notes::Handle, Pos2)>,
     /// How a note being written reads the system clipboard: its text, or its HTML ([`notes::system_clipboard`]).
     pub(crate) note_clipboard: fn(bool) -> Option<String>,
     /// The notes laid out last, as they were and in their types (`BimApp::note_laid`).
     pub(crate) note_layouts: Vec<(bimcraft_core::model::Note, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
     /// The project with a run's note as it is being written (`BimApp::note_written`): the project and the note it was made of.
     note_model: Option<(Arc<Model>, bimcraft_core::model::Note, Arc<Model>)>,
-    /// Continue in Another Note: the note the next click of the Text tool carries on from.
-    pub(crate) note_after: Option<Id>,
+    /// The next Text click continues an existing note or adds a leader to it.
+    pub(crate) note_action: Option<notes::Placement>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
     /// Instance Ceiling Composition, while it's open.
@@ -3163,7 +3163,7 @@ impl BimApp {
             note_clipboard: if cfg!(test) { |_| None } else { notes::system_clipboard },
             note_layouts: Vec::new(),
             note_model: None,
-            note_after: None,
+            note_action: None,
             table_edit: None,
             ceiling_composition_dialog: None,
             text_type_dialog: None,
@@ -5673,7 +5673,7 @@ impl BimApp {
             self.pasting = None;
         }
         self.note_arrow = None;
-        self.note_after = None;
+        self.note_action = None;
         // Another tool takes the Options Bar: Walls' Outline's own closes, putting no outline in the sketch. The Modify
         // arrow is the one Walls' Outline itself uses, so choosing it leaves the mode on.
         self.sketch_line_chain = None;
@@ -11079,9 +11079,9 @@ impl BimApp {
                         }
                     }
                 }
-                // Continue in Another Note: the text is there already.
-                Tool::Text if self.note_after.is_some() => {
-                    ui.label(t("Click where the text goes on"));
+                // The text is there already.
+                Tool::Text if self.note_action.is_some() => {
+                    ui.label(t(self.note_action.map_or("", notes::Placement::label)));
                 }
                 Tool::Text => {
                     let l = ui.label(t("Text:"));
@@ -11534,8 +11534,8 @@ impl BimApp {
         if self.note_edit.is_some() {
             return msg!("Type the note. Enter or a click outside it finishes; Shift+Enter starts a line.");
         }
-        if self.note_after.is_some() && self.tool == Tool::Text {
-            return msg!("Click where the text goes on: in this view, or open another sheet or view first. Esc cancels.");
+        if let (Tool::Text, Some(action)) = (&self.tool, self.note_action) {
+            return action.hint();
         }
         match (self.sheet, &self.tool) {
             (Sheet::View3D, Tool::Modify) => {
