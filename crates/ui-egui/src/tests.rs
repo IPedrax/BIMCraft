@@ -7476,6 +7476,11 @@ fn plan_discipline_and_hidden_lines_are_set_in_properties() {
     assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::None);
     choose(&mut h, "Show Hidden Lines", "All");
     assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::All);
+    assert_eq!(combo_value(&h, "Hidden Line Style"), "<Automatic>");
+    choose(&mut h, "Hidden Line Style", "Thin Lines");
+    assert_eq!(plan_graphics(&h, 100000).hidden_line_style.as_deref(), Some("Thin Lines"));
+    choose(&mut h, "Hidden Line Style", "<Automatic>");
+    assert!(plan_graphics(&h, 100000).hidden_line_style.is_none());
     shortcut(&mut h, "VV");
     pick(&mut h, Role::Button, "Walls: Projection Lines");
     assert!(h.query_by_role_and_label(Role::CheckBox, "Projection: Hidden lines").is_none());

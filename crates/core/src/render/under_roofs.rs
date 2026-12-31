@@ -100,7 +100,7 @@ impl<'a> Covers<'a> {
     }
 
     /// Keep the visible pieces and, when requested, the actual edges below each cover.
-    pub(super) fn hide(&self, d: &mut Drawing, show_hidden: bool) {
+    pub(super) fn hide(&self, d: &mut Drawing, hidden_part: Option<Part>) {
         if self.tops.is_empty() {
             return;
         }
@@ -121,20 +121,22 @@ impl<'a> Covers<'a> {
                 let h = under.entry(id).or_insert_with(|| Height::of(self.m, id));
                 h.as_ref().map(|h| (id, h))
             });
+            let mut behind = Vec::new();
             let seen = match height {
                 Some((id, h)) => {
                     // Only physical edges. A beam's optional centre mark must not make a third hidden edge.
-                    let edge = show_hidden
+                    let edge = hidden_part.is_some()
                         && part == Part::Projection
                         && !(stage == stage::RUN_LINE && matches!(self.m.elements.get(id), Some(Element::Beam(_))));
-                    self.seen(prim, id, h, &view, edge.then_some(pattern.as_deref().unwrap_or_default()))
+                    self.seen(prim, id, h, &view, edge.then_some(pattern.as_deref().unwrap_or_default()), &mut behind)
                 }
                 None => vec![prim],
             };
-            for prim in seen {
+            let visible = seen.into_iter().map(|p| (p, part));
+            for (prim, of) in visible.chain(behind.into_iter().map(|p| (p, hidden_part.unwrap_or(part)))) {
                 d.prims.push(prim);
                 d.owners.push(owner);
-                d.parts.push(part);
+                d.parts.push(of);
                 d.pens.push(pen);
                 d.subs.push(sub);
                 d.caps.push(cap);
@@ -145,7 +147,7 @@ impl<'a> Covers<'a> {
     }
 
     /// What is seen of `prim`, drawn for `id`, which reaches as high as `h`.
-    fn seen(&self, prim: Prim, id: Id, h: &Height, view: &View, concealed: Option<&[f32]>) -> Vec<Prim> {
+    fn seen(&self, prim: Prim, id: Id, h: &Height, view: &View, concealed: Option<&[f32]>, behind: &mut Vec<Prim>) -> Vec<Prim> {
         match prim {
             Prim::Line { pts, width, color, dash, closed } => {
                 let mm: Vec<P2> = pts.iter().map(|p| view.mm(*p)).collect();
@@ -156,7 +158,6 @@ impl<'a> Covers<'a> {
                 let n = pts.len();
                 let segments = if closed { n } else { n.saturating_sub(1) };
                 let mut runs: Vec<Vec<(f32, f32)>> = Vec::new();
-                let mut behind = Vec::new();
                 let mut whole = true;
                 for i in 0..segments {
                     let j = (i + 1) % n.max(1);
@@ -197,7 +198,7 @@ impl<'a> Covers<'a> {
                     run.iter().zip(run.iter().skip(1)).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).sum::<f32>() > SPECK
                 };
                 let runs = runs.into_iter().filter(long);
-                runs.map(|pts| Prim::Line { pts, width, color, dash: dash.clone(), closed: false }).chain(behind).collect()
+                runs.map(|pts| Prim::Line { pts, width, color, dash: dash.clone(), closed: false }).collect()
             }
             Prim::Fill { rings, color } => {
                 let over = |ring: &Vec<(f32, f32)>| {

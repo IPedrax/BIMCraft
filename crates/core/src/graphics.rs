@@ -952,6 +952,9 @@ pub struct Graphics {
     pub discipline: Discipline,
     #[serde(skip_serializing_if = "ShowHiddenLines::is_default")]
     pub show_hidden_lines: ShowHiddenLines,
+    /// Project line style for concealed edges only. None keeps the automatic projection appearance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_line_style: Option<String>,
     /// The ground coloured by its elevation, slope or aspect, or by what grading cuts and fills: the view's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface_analysis: Option<crate::site::colours::SurfaceAnalysis>,
@@ -1091,6 +1094,9 @@ impl Graphics {
         if t.controls.contains(&Group::ShowHiddenLines) {
             g.show_hidden_lines = t.graphics.show_hidden_lines;
         }
+        if t.controls.contains(&Group::HiddenLineStyle) {
+            g.hidden_line_style.clone_from(&t.graphics.hidden_line_style);
+        }
         if t.controls.contains(&Group::Detail) {
             g.detail = t.graphics.detail;
         }
@@ -1200,6 +1206,11 @@ impl Graphics {
         }
         for (id, o) in &self.elements {
             o.check(&format!("element {id}"))?;
+        }
+        if let Some(name) = &self.hidden_line_style
+            && !m.line_styles.contains_key(name)
+        {
+            return Err(format!("there's no hidden line style `{name}`{}", known(m.line_styles.keys())));
         }
         if self.linework.len() > MAX_LINEWORK {
             return Err(format!(
@@ -1351,10 +1362,12 @@ pub enum Group {
     Discipline,
     #[serde(rename = "show_hidden_lines")]
     ShowHiddenLines,
+    #[serde(rename = "hidden_line_style")]
+    HiddenLineStyle,
 }
 
 impl Group {
-    pub const ALL: [Group; 13] = [
+    pub const ALL: [Group; 14] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1368,6 +1381,7 @@ impl Group {
         Group::Tags,
         Group::Discipline,
         Group::ShowHiddenLines,
+        Group::HiddenLineStyle,
     ];
 }
 
@@ -1407,7 +1421,13 @@ impl ViewKind {
                     (ViewKind::Plan, Group::Style)
                         | (
                             ViewKind::Section,
-                            Group::Range | Group::Style | Group::Stairs | Group::Tags | Group::Discipline | Group::ShowHiddenLines
+                            Group::Range
+                                | Group::Style
+                                | Group::Stairs
+                                | Group::Tags
+                                | Group::Discipline
+                                | Group::ShowHiddenLines
+                                | Group::HiddenLineStyle
                         )
                         | (
                             ViewKind::ThreeD,
@@ -1419,6 +1439,7 @@ impl ViewKind {
                                 | Group::Tags
                                 | Group::Discipline
                                 | Group::ShowHiddenLines
+                                | Group::HiddenLineStyle
                         )
                 )
             })
@@ -1529,6 +1550,7 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Scale, a.scale == b.scale, "scale")?;
     follows(Group::Discipline, a.discipline == b.discipline, "discipline")?;
     follows(Group::ShowHiddenLines, a.show_hidden_lines == b.show_hidden_lines, "hidden lines")?;
+    follows(Group::HiddenLineStyle, a.hidden_line_style == b.hidden_line_style, "hidden line style")?;
     follows(Group::Detail, a.detail == b.detail, "detail level")?;
     follows(Group::Style, a.style == b.style, "visual style")?;
     follows(Group::BackgroundGrid, a.background_grid == b.background_grid, "background grids")?;

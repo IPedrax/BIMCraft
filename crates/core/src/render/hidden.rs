@@ -52,7 +52,7 @@ pub(super) fn below(d: &Drawing) -> Vec<Below> {
 
 /// The lines of `below` drawn dashed in `d` where the cut `outlines` (each an element's, mm) cover them: another element's, and
 /// one the view fills.
-pub(super) fn draw(d: &mut Drawing, m: &Model, look: &Look, below: Vec<Below>, outlines: &[(Id, Vec<P2>)]) {
+pub(super) fn draw(d: &mut Drawing, m: &Model, look: &Look, below: Vec<Below>, outlines: &[(Id, Vec<P2>)], hidden_part: Part) {
     use rayon::prelude::*;
     if below.is_empty() {
         return;
@@ -87,7 +87,7 @@ pub(super) fn draw(d: &mut Drawing, m: &Model, look: &Look, below: Vec<Below>, o
         .collect();
     let dashes = d.dash(&DASHED);
     let (part, cap) = (d.part, d.cap);
-    d.part(Part::Projection);
+    d.part(hidden_part);
     for (l, runs) in below.into_iter().zip(runs) {
         d.drawing(l.drawer);
         d.owner = Some(l.owner);
@@ -102,4 +102,32 @@ pub(super) fn draw(d: &mut Drawing, m: &Model, look: &Look, below: Vec<Below>, o
     d.sub(None);
     d.part(part);
     d.cap = cap;
+}
+
+/// Override just the concealed runs, after category and filter graphics and before manual Linework.
+/// Both the cut and slab passes keep their source owners, including on a partially covered edge.
+pub(super) fn style(d: &mut Drawing, m: &Model, st: &crate::lines::LineStyle) {
+    let k = sheet::DENSITY as f32 * d.paper;
+    let pattern = st.pattern.as_ref().and_then(|name| m.line_patterns.get(name));
+    let dashed = pattern.and_then(|p| p.dash(k));
+    let complex = pattern.filter(|p| !p.is_dash());
+    let mut drawn = Vec::new();
+    for (i, part) in d.parts.iter_mut().enumerate() {
+        if *part != Part::Concealed {
+            continue;
+        }
+        *part = Part::Projection;
+        let Prim::Line { color, dash, .. } = &mut d.prims[i] else { continue };
+        *color = Rgb(st.color[0], st.color[1], st.color[2]);
+        dash.clone_from(&dashed);
+        d.pens[i] = Some(st.pen);
+        if i >= d.caps.len() {
+            d.caps.resize(i + 1, crate::lines::LineCap::Round);
+        }
+        d.caps[i] = st.cap;
+        if let Some(p) = complex {
+            drawn.push((i, p));
+        }
+    }
+    d.expand_patterns(drawn, k);
 }

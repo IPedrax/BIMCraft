@@ -79,11 +79,12 @@ fn listed(t: &ViewTemplate, kind: ViewKind) -> bool {
 const SET: [Group; 3] = [Group::Categories, Group::Filters, Group::Phase];
 
 /// The settings of a template, Revit's order: how it draws, what it shows, then its range and phase.
-const ORDER: [Group; 13] = [
+const ORDER: [Group; 14] = [
     Group::Scale,
     Group::Detail,
     Group::Discipline,
     Group::ShowHiddenLines,
+    Group::HiddenLineStyle,
     Group::Style,
     Group::Categories,
     Group::Filters,
@@ -112,6 +113,9 @@ fn patch(was: &ViewTemplate, now: &ViewTemplate) -> Option<serde_json::Map<Strin
     }
     if a.show_hidden_lines != b.show_hidden_lines {
         p.insert("show_hidden_lines".into(), json!(b.show_hidden_lines));
+    }
+    if a.hidden_line_style != b.hidden_line_style {
+        p.insert("hidden_line_style".into(), json!(b.hidden_line_style));
     }
     if a.detail != b.detail {
         p.insert("detail".into(), json!(b.detail.name()));
@@ -737,6 +741,12 @@ fn group_rows(rows: &mut Rows, g: Group, now: &mut ViewTemplate, m: &Model) -> O
             });
             None
         }
+        Group::HiddenLineStyle => {
+            rows.row(t(group_name(g)), include, |ui, l| {
+                crate::graphics::hidden_style_combo(ui, l, m, &mut gr.hidden_line_style);
+            });
+            None
+        }
         Group::Style => {
             rows.row(t("Visual Style"), include, |ui, l| {
                 if let Some(v) = style_combo(ui, "template-style", l, gr.style) {
@@ -843,5 +853,9 @@ mod tests {
         let p = patch(&was, &now).unwrap();
         assert_eq!(p.keys().collect::<Vec<_>>(), ["controls", "detail"]);
         assert_eq!(p["detail"], bimcraft_core::graphics::Detail::Coarse.name());
+        let mut styled = was.clone();
+        styled.graphics.hidden_line_style = Some("Posts".into());
+        assert_eq!(patch(&was, &styled).unwrap()["hidden_line_style"], "Posts");
+        assert!(patch(&styled, &was).unwrap()["hidden_line_style"].is_null());
     }
 }

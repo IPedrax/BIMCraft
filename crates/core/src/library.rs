@@ -1845,6 +1845,9 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
     for name in g.tag_new.values_mut().flatten() {
         f(&Kind::TagType, name);
     }
+    if let Some(style) = &mut g.hidden_line_style {
+        f(&Kind::LineStyle, style);
+    }
     for l in &mut g.linework {
         if let Some(s) = &mut l.style {
             f(&Kind::LineStyle, s);

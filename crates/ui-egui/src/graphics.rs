@@ -126,6 +126,7 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Detail => "Detail Level",
         Group::Discipline => msg!("Discipline"),
         Group::ShowHiddenLines => msg!("Show Hidden Lines"),
+        Group::HiddenLineStyle => msg!("Hidden Line Style"),
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
         Group::Stairs => msg!("Stair Display"),
@@ -170,6 +171,28 @@ pub(crate) fn hidden_combo(ui: &mut Ui, label: UiId, now: ShowHiddenLines) -> Op
         (ShowHiddenLines::None, t(msg!("None"))),
     ];
     plan_choice(ui, "show-hidden-lines", label, now, &choices)
+}
+
+/// The project may have a style named "Automatic", so keep the reset choice distinct by value.
+pub(crate) fn hidden_style_combo(ui: &mut Ui, label: UiId, model: &Model, current: &mut Option<String>) -> bool {
+    let automatic = t(msg!("<Automatic>"));
+    let mut changed = false;
+    ComboBox::from_id_salt("hidden-line-style")
+        .selected_text(current.as_deref().unwrap_or(automatic))
+        .width(ui.available_width())
+        .truncate()
+        .show_ui(ui, |ui| {
+            changed |= ui.selectable_value(current, None, automatic).changed();
+            for name in model.line_styles.keys() {
+                if ui.selectable_label(current.as_ref() == Some(name), name).clicked() && current.as_ref() != Some(name) {
+                    *current = Some(name.clone());
+                    changed = true;
+                }
+            }
+        })
+        .response
+        .labelled_by(label);
+    changed
 }
 
 fn plan_choice<T: Copy + PartialEq>(ui: &mut Ui, salt: &str, label: UiId, now: T, choices: &[(T, &str)]) -> Option<T> {
@@ -502,6 +525,7 @@ impl BimApp {
                                         | Group::BackgroundGrid
                                         | Group::Discipline
                                         | Group::ShowHiddenLines
+                                        | Group::HiddenLineStyle
                                 )
                             })
                             .map(|g| t(group_name(*g)))
@@ -836,6 +860,16 @@ impl BimApp {
                     ui.add_enabled_ui(note.is_none(), |ui| {
                         if let Some(mode) = hidden_combo(ui, label.id, shown.show_hidden_lines) {
                             set = Some(("graphics", json!({"view":view,"show_hidden_lines":mode})));
+                        }
+                    });
+                    ui.end_row();
+                    let note = controlled(Group::HiddenLineStyle);
+                    let label = ui.label(t(group_name(Group::HiddenLineStyle)));
+                    let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
+                    ui.add_enabled_ui(note.is_none(), |ui| {
+                        let mut style = shown.hidden_line_style.clone();
+                        if hidden_style_combo(ui, label.id, &model, &mut style) {
+                            set = Some(("graphics", json!({"view":view,"hidden_line_style":style})));
                         }
                     });
                     ui.end_row();
