@@ -1325,7 +1325,9 @@ impl BimApp {
         heading(ui, "LuxCore");
         ui.label(
             RichText::new(t("LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH \
-                 and in the usual installation folders; plugins only start the host's LuxCore job."))
+                 and in the usual installation folders; plugins only start the host's LuxCore job. Choose the luxcoreconsole \
+                 executable (luxcoreconsole.exe on Windows), not a library such as libluxcore.so: BIMCraft starts that file \
+                 with --version and -h to check it."))
             .small()
             .color(pal().muted),
         );

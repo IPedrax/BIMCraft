@@ -132,11 +132,11 @@ msgstr "+ 或 (OR)"
 msgid ", {} deleted"
 msgstr ", 已刪除 {} 個"
 
-#: crates/ui-egui/src/settings.rs:1382
+#: crates/ui-egui/src/settings.rs:1384
 msgid "0 = auto"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1505
+#: crates/ui-egui/src/settings.rs:1507
 msgid "0 for any port that is free; an open port moves to a new one"
 msgstr "0 表示任何空閒的連接埠；已開啟的連接埠會移到新的連接埠"
 
@@ -156,7 +156,7 @@ msgstr "0.0.0.0 會監聽本機的所有位址。要從本網路之外連線，�
 msgid "0: 32 mm"
 msgstr "0: 32 mm"
 
-#: crates/ui-egui/src/settings.rs:1509
+#: crates/ui-egui/src/settings.rs:1511
 #: crates/ui-rune/src/ui/control.rs:60
 msgid "0: any free port"
 msgstr "0：任何空閒連接埠"
@@ -512,7 +512,7 @@ msgstr ""
 msgid "A JSON object, like {\"key\": 1}"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1388
+#: crates/ui-egui/src/settings.rs:1390
 msgid "A LuxCore scene with more triangles than this is refused before the render starts."
 msgstr ""
 
@@ -2121,12 +2121,12 @@ msgstr ""
 msgid "Agents"
 msgstr "智能體"
 
-#: crates/ui-egui/src/settings.rs:1521
+#: crates/ui-egui/src/settings.rs:1523
 #: crates/ui-rune/src/ui/control.rs:72
 msgid "Agents connected: {}"
 msgstr "已連接的智能體：{}"
 
-#: crates/ui-egui/src/settings.rs:1530
+#: crates/ui-egui/src/settings.rs:1532
 #: crates/ui-rune/src/ui/control.rs:82
 msgid "Agents may only read this project."
 msgstr "智能體只能讀取此項目。"
@@ -2474,7 +2474,7 @@ msgstr ""
 msgid "Allow Join"
 msgstr "允許接合"
 
-#: crates/ui-egui/src/settings.rs:1524
+#: crates/ui-egui/src/settings.rs:1526
 #: crates/ui-rune/src/ui/control.rs:76
 msgid "Allow agents to edit this project"
 msgstr "允許智能體編輯此項目"
@@ -3815,7 +3815,7 @@ msgstr "作者"
 msgid "Auto"
 msgstr "自動"
 
-#: crates/ui-egui/src/settings.rs:1337
+#: crates/ui-egui/src/settings.rs:1339
 msgid "Auto (search PATH and standard folders)"
 msgstr ""
 
@@ -3887,7 +3887,7 @@ msgstr ""
 msgid "Autosave"
 msgstr "自動儲存"
 
-#: crates/ui-egui/src/settings.rs:1453
+#: crates/ui-egui/src/settings.rs:1455
 msgid "Autosave in the background"
 msgstr "在後台自動儲存"
 
@@ -5271,7 +5271,7 @@ msgstr "CAD 圖紙（DWG、DXF）"
 msgid "COBie's Category fields take another system's codes: pick the tables, loaded under that system."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1381
+#: crates/ui-egui/src/settings.rs:1383
 msgid "CPU threads for LuxCore; 0 lets LuxCore choose."
 msgstr ""
 
@@ -6689,7 +6689,7 @@ msgstr ""
 msgid "Choose from the list"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1341
+#: crates/ui-egui/src/settings.rs:1343
 msgid "Choose luxcoreconsole"
 msgstr ""
 
@@ -6728,7 +6728,7 @@ msgid "Choose..."
 msgstr "選擇..."
 
 #: crates/ui-egui/src/settings.rs:1263
-#: crates/ui-egui/src/settings.rs:1340
+#: crates/ui-egui/src/settings.rs:1342
 msgid "Choose…"
 msgstr "選擇…"
 
@@ -6849,7 +6849,7 @@ msgstr "黏壤土"
 #: crates/ui-egui/src/plugins.rs:665
 #: crates/ui-egui/src/properties.rs:10201
 #: crates/ui-egui/src/publisher.rs:899
-#: crates/ui-egui/src/settings.rs:1356
+#: crates/ui-egui/src/settings.rs:1358
 #: crates/ui-rune/src/discipline/mapsystem.rs:172
 msgid "Clear"
 msgstr "清除"
@@ -8708,7 +8708,7 @@ msgid "Combine: what was made, taken down and shown in this phase goes to the ne
 msgstr "合併：此階段中創建、拆除和顯示的內容歸入相鄰階段，本階段隨即刪除"
 
 #: crates/ui-egui/src/browser.rs:657
-#: crates/ui-egui/src/settings.rs:1549
+#: crates/ui-egui/src/settings.rs:1551
 msgid "Coming in a later version"
 msgstr "將在後續版本中推出"
 
@@ -8830,7 +8830,7 @@ msgid "Component places a family nested in this one: load one first (Load Family
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8437
-#: crates/ui-egui/src/settings.rs:1479
+#: crates/ui-egui/src/settings.rs:1481
 msgid "Compressed save"
 msgstr "壓縮儲存"
 
@@ -9213,7 +9213,7 @@ msgstr "對比色條"
 msgid "Control"
 msgstr "控制"
 
-#: crates/ui-egui/src/settings.rs:1492
+#: crates/ui-egui/src/settings.rs:1494
 msgid "Control port"
 msgstr "控制連接埠"
 
@@ -13329,7 +13329,7 @@ msgstr "編輯 {}"
 msgid "Editable"
 msgstr "可編輯"
 
-#: crates/ui-egui/src/settings.rs:1523
+#: crates/ui-egui/src/settings.rs:1525
 msgid "Editing"
 msgstr "編輯"
 
@@ -15792,7 +15792,7 @@ msgstr "折疊"
 msgid "Folder"
 msgstr "資料夾"
 
-#: crates/ui-egui/src/settings.rs:1469
+#: crates/ui-egui/src/settings.rs:1471
 msgid "Folder for new projects"
 msgstr "新項目的資料夾"
 
@@ -15943,7 +15943,7 @@ msgstr "前景顏色"
 msgid "Foreground Pattern"
 msgstr "前景填充圖案"
 
-#: crates/ui-egui/src/settings.rs:1359
+#: crates/ui-egui/src/settings.rs:1361
 msgid "Forget path"
 msgstr ""
 
@@ -19815,7 +19815,7 @@ msgstr ""
 msgid "Keep individual edge pitches"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1375
+#: crates/ui-egui/src/settings.rs:1377
 msgid "Keep render temp files"
 msgstr ""
 
@@ -20257,7 +20257,7 @@ msgstr "稍後"
 
 #: crates/ui-egui/src/coordinates.rs:873
 #: crates/ui-egui/src/coordinates.rs:1193
-#: crates/ui-egui/src/settings.rs:1392
+#: crates/ui-egui/src/settings.rs:1394
 #: crates/ui-rune/src/discipline/mapsystem.rs:208
 #: crates/ui-rune/src/discipline/mapsystem.rs:209
 #: crates/ui-rune/src/discipline/mapsystem.rs:297
@@ -20448,7 +20448,7 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1376
+#: crates/ui-egui/src/settings.rs:1378
 msgid "Leave the scene, config, mesh and log files of each LuxCore render in its temporary folder for debugging."
 msgstr ""
 
@@ -20641,11 +20641,11 @@ msgstr "鏡頭："
 msgid "Let In"
 msgstr "允許進入"
 
-#: crates/ui-egui/src/settings.rs:1533
+#: crates/ui-egui/src/settings.rs:1535
 msgid "Let agents move my view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1497
+#: crates/ui-egui/src/settings.rs:1499
 #: crates/ui-rune/src/ui/control.rs:64
 msgid "Let agents work on this project"
 msgstr "讓智能體在此項目上工作"
@@ -21185,7 +21185,7 @@ msgstr "清單：{}"
 msgid "Listen on:"
 msgstr "監聽："
 
-#: crates/ui-egui/src/settings.rs:1514
+#: crates/ui-egui/src/settings.rs:1516
 #: crates/ui-rune/src/ui/control.rs:41
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "正在監聽 127.0.0.1，連接埠 {}：智能體使用 bimcraft-cli mcp --connect {} 連接"
@@ -21599,7 +21599,7 @@ msgstr "最長梯段"
 
 #: crates/ui-egui/src/coordinates.rs:873
 #: crates/ui-egui/src/coordinates.rs:1193
-#: crates/ui-egui/src/settings.rs:1398
+#: crates/ui-egui/src/settings.rs:1400
 #: crates/ui-rune/src/discipline/mapsystem.rs:210
 #: crates/ui-rune/src/discipline/mapsystem.rs:211
 #: crates/ui-rune/src/discipline/mapsystem.rs:297
@@ -21696,7 +21696,7 @@ msgid "LuxCore render finished"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1327
-msgid "LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH and in the usual installation folders; plugins only start the host's LuxCore job."
+msgid "LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH and in the usual installation folders; plugins only start the host's LuxCore job. Choose the luxcoreconsole executable (luxcoreconsole.exe on Windows), not a library such as libluxcore.so: BIMCraft starts that file with --version and -h to check it."
 msgstr ""
 
 #: crates/core/src/model.rs:10857
@@ -25600,7 +25600,7 @@ msgstr "取自盤管"
 msgid "Off unless ticked. The plant's Latin name is sent to Wikipedia, and to DuckDuckGo where Wikipedia has no picture."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1525
+#: crates/ui-egui/src/settings.rs:1527
 msgid "Off, agents only read the project: they inspect it, read its schedules, render its views and export it to new files (its sheets to PDF among them), and whatever they ask that would change it, undo it, replace it or save over its file is refused"
 msgstr "關閉時，智能體只能讀取項目：它們可以查看項目、讀取其明細表、渲染其視圖，並將其導出為新檔案（包括將圖紙導出為 PDF）；任何會更改項目、將其復原或替換，或覆寫其檔案的請求都會被拒絕"
 
@@ -25612,7 +25612,7 @@ msgstr "關：訪客只能檢視，可以看到專案和其他人，但不能變
 msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1517
+#: crates/ui-egui/src/settings.rs:1519
 #: crates/ui-rune/src/ui/control.rs:43
 msgid "Off: no agent can reach this window"
 msgstr "關閉：沒有智能體能連接到此視窗"
@@ -25823,7 +25823,7 @@ msgstr ""
 msgid "On the first and last step of each flight"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1534
+#: crates/ui-egui/src/settings.rs:1536
 msgid "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or sketch, and changes nothing in the project"
 msgstr ""
 
@@ -26219,7 +26219,7 @@ msgstr "開口面積"
 msgid "Opens"
 msgstr "開啟方向"
 
-#: crates/ui-egui/src/settings.rs:1495
+#: crates/ui-egui/src/settings.rs:1497
 msgid "Opens the control port now and whenever BIMCraft starts: an agent connects with bimcraft-cli mcp --connect. Only this machine can reach it, and only with the token in bridge.json beside your favorites"
 msgstr "立即開啟控制連接埠，之後每次 BIMCraft 啟動時也會開啟：智能體使用 bimcraft-cli mcp --connect 連接。只有本機能夠連接，且須持有位於您的收藏夾旁 bridge.json 中的權杖"
 
@@ -29077,7 +29077,7 @@ msgstr "瓷"
 msgid "Porch"
 msgstr "門廊"
 
-#: crates/ui-egui/src/settings.rs:1501
+#: crates/ui-egui/src/settings.rs:1503
 #: crates/ui-rune/src/ui/control.rs:50
 msgid "Port"
 msgstr "連接埠"
@@ -30343,7 +30343,7 @@ msgstr "恢復自動儲存…"
 msgid "Recover opens the backup as unsaved work. Discard deletes it. Postpone keeps it for later without replacing it."
 msgstr "“恢復”會將備份作為未儲存的工作開啟。“放棄”會將其刪除。“稍後”會保留備份以便以後處理，不會替換它。"
 
-#: crates/ui-egui/src/settings.rs:1465
+#: crates/ui-egui/src/settings.rs:1467
 msgid "Recovery copies are kept beside saved projects; untitled projects use the temporary folder."
 msgstr "恢復副本儲存在已儲存項目的旁邊；未命名項目使用臨時資料夾。"
 
@@ -31088,7 +31088,7 @@ msgstr "重命名…"
 msgid "Render"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1378
+#: crates/ui-egui/src/settings.rs:1380
 msgid "Render threads"
 msgstr ""
 
@@ -32839,11 +32839,11 @@ msgstr "儲存模板"
 msgid "Save Report"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1458
+#: crates/ui-egui/src/settings.rs:1460
 msgid "Save a recovery copy every"
 msgstr "每隔多久儲存一次恢復副本"
 
-#: crates/ui-egui/src/settings.rs:1480
+#: crates/ui-egui/src/settings.rs:1482
 msgid "Save and Save As write the project zipped: the file is several times smaller. Either kind opens as before, and an uncompressed project stays readable as text."
 msgstr ""
 
@@ -32948,7 +32948,7 @@ msgstr ""
 msgid "Saved, with {} keynotes others synced into the file meanwhile."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1448
+#: crates/ui-egui/src/settings.rs:1450
 msgid "Saving"
 msgstr ""
 
@@ -37508,7 +37508,7 @@ msgstr ""
 msgid "Terrain from Elevation Data"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1353
+#: crates/ui-egui/src/settings.rs:1355
 msgid "Test"
 msgstr ""
 
@@ -41290,7 +41290,7 @@ msgstr ""
 msgid "Triangle Edges"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1385
+#: crates/ui-egui/src/settings.rs:1387
 msgid "Triangle limit"
 msgstr ""
 
@@ -42763,7 +42763,7 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:64
 #: crates/ui-egui/src/editor/document.rs:816
 #: crates/ui-egui/src/lib.rs:2851
-#: crates/ui-egui/src/settings.rs:1532
+#: crates/ui-egui/src/settings.rs:1534
 #: crates/ui-egui/src/underlay.rs:375
 #: crates/ui-rune/src/discipline/underlayset.rs:137
 #: crates/ui-rune/src/discipline/underlayset.rs:167
@@ -43186,11 +43186,11 @@ msgstr ""
 msgid "WC"
 msgstr "坐便器"
 
-#: crates/ui-egui/src/settings.rs:1395
+#: crates/ui-egui/src/settings.rs:1397
 msgid "WGS84 latitude used by sun_sky when the project has no georeferenced position."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1401
+#: crates/ui-egui/src/settings.rs:1403
 msgid "WGS84 longitude used by sun_sky when the project has no georeferenced position."
 msgstr ""
 
@@ -45676,7 +45676,7 @@ msgstr ""
 msgid "location"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1333
+#: crates/ui-egui/src/settings.rs:1335
 msgid "luxcoreconsole executable"
 msgstr ""
 
@@ -48265,7 +48265,7 @@ msgid "‹ Back"
 msgstr "‹ 返回"
 
 #: crates/ui-egui/src/lib.rs:8438
-#: crates/ui-egui/src/settings.rs:1484
+#: crates/ui-egui/src/settings.rs:1486
 msgid "⚠ A compressed project is much smaller, but saving and opening it take longer."
 msgstr ""
 
@@ -70846,4 +70846,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/plugins.rs:212
 #~ msgid "{} plugin update(s) installed; restart BIMCraft to run them."
+#~ msgstr ""
+#: crates/ui-egui/src/settings.rs:1327
+#~ msgid "LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH and in the usual installation folders; plugins only start the host's LuxCore job."
 #~ msgstr ""
