@@ -8722,7 +8722,12 @@ pub fn element_json(m: &Model, id: Id) -> Value {
 
 /// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
 pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let mut v = element_facts(m, id, rooms);
+    element_json_with_at(m, id, rooms, m.room_area)
+}
+
+/// [`element_json_with`] with rooms measured `room_at` for this call only; the model's setting is unchanged.
+pub fn element_json_with_at(m: &Model, id: Id, rooms: &crate::rooms::Rooms, room_at: RoomArea) -> Value {
+    let mut v = element_facts_of_at(m, id, rooms, Parts::ALL, room_at);
     if let Some(o) = v.as_object_mut() {
         o.remove(EXACT);
     }
@@ -8732,18 +8737,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
 /// [`element_json_with`] with its measures unrounded, for who rounds them in the project's units: 555.70 sq ft is told as
 /// 51.63 m², which is 555.74 sq ft. Without a toposolid's shape.
 pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let mut v = element_facts_of(m, id, rooms, Parts { shape: false, ..Parts::ALL });
+    let mut v = element_facts_of_at(m, id, rooms, Parts { shape: false, ..Parts::ALL }, m.room_area);
     if let Some(o) = v.as_object_mut()
         && let Some(Value::Object(exact)) = o.remove(EXACT)
     {
         o.extend(exact.into_iter().filter(|(_, x)| x.is_number()));
     }
     v
-}
-
-/// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
-pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    element_facts_of(m, id, rooms, Parts::ALL)
 }
 
 /// What [`element_facts_of`] works out that costs more than reading the element: a schedule asks only for what it lists.
@@ -8766,6 +8766,11 @@ impl Parts {
 
 /// [`element_facts`], of `parts` alone; the rest of its costly values are left out.
 pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, parts: Parts) -> Value {
+    element_facts_of_at(m, id, rooms, parts, m.room_area)
+}
+
+/// [`element_facts_of`] with rooms measured `room_at` for this call only; the model's setting is unchanged.
+pub(crate) fn element_facts_of_at(m: &Model, id: Id, rooms: &crate::rooms::Rooms, parts: Parts, room_at: RoomArea) -> Value {
     let Some(e) = m.elements.get(id) else { return Value::Null };
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
@@ -9635,7 +9640,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
         }
         Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
+            let bound = rooms.bound(r, room_at);
             if let Err(Unbound::Shared(other)) = bound {
                 extra.insert("shares_space_with".into(), json!(other));
             }
@@ -9647,6 +9652,14 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("unbounded_height".into(), json!(height));
             // To 0.01 m³, as a room's volume is told.
             put_measure(&mut extra, "volume_m3", region.as_ref().map_or(0.0, |g| g.area() * height), Told { per: 1e9, places: 1e2 });
+            // The boundary of an enclosed room: its outer ring, its islands, and its edges with lengths in mm.
+            if let Some(g) = &region {
+                extra.insert("outline".into(), json!(g.outer));
+                extra.insert("holes".into(), json!(g.holes));
+                let segments: Vec<Value> =
+                    geom::ring_edges(&g.outer).map(|(a, b)| json!({"from": a, "to": b, "length": hundredth(a.dist(b))})).collect();
+                extra.insert("segments".into(), json!(segments));
+            }
             // Left out of a room that isn't enclosed, rather than none.
             if let Some(f) = parts.finishes.then(|| rooms.finishes(r)).flatten() {
                 put_measure(&mut extra, "wall_finish_area_m2", f.walls, M2);
@@ -46459,7 +46472,7 @@ fn elements(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`room` must name a room, and {r} is a {what}")));
     }
     // How rooms are measured in this reply only: the project's setting unless given.
-    let _room_at = match string(c, p, "room_area")? {
+    let room_at = match string(c, p, "room_area")? {
         Some(name) => RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`room_area` is centre, finish or wall, not `{name}`")))?,
         None => m.room_area,
     };
@@ -46569,7 +46582,7 @@ fn elements(s: &mut Session, p: &Value) -> R {
         .skip(offset)
         .take(limit)
         .map(|id| {
-            let v = element_json_with(m, *id, &rooms);
+            let v = element_json_with_at(m, *id, &rooms, room_at);
             match &only {
                 Some(keys) => project_element(v, keys),
                 None => v,
