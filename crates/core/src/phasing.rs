@@ -198,10 +198,13 @@ pub fn is_default_filters(f: &BTreeMap<String, PhaseFilter>) -> bool {
     *f == default_filters()
 }
 
-/// Whether `o` is what a new project starts with: then its file leaves them out. An
-/// existing project's older pair is not this, and is written as it stands.
+/// Whether `o` is the older pair a file may leave out ([`default_overrides`]): then
+/// its file leaves them out, and reading it back gives the same pair, so an existing
+/// project opens drawn as it was saved. What a new project starts with
+/// ([`overrides`], new work's red included) is written as it stands, or it would
+/// read back without the new-work override it was saved with.
 pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
-    *o == overrides()
+    *o == default_overrides()
 }
 
 /// Where phase `name` stands in the project's order.
