@@ -1575,6 +1575,51 @@ pub(crate) fn minus(rings: &[Vec<P2>], hole: &[P2]) -> Vec<Vec<P2>> {
         .collect()
 }
 
+/// Like applying [`minus`] to each hole in order. Keep the convex parts and their
+/// bounds between holes, so that a new cut only breaks up the pieces it reaches.
+pub(crate) fn minus_each(rings: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    if holes.len() < 2 {
+        return holes.iter().fold(rings, |parts, hole| minus(&parts, hole));
+    }
+    minus_many(rings, holes)
+}
+
+fn minus_many(rings: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    let boxed = |p: Vec<P2>| (geom::ring_box(&p, 0.0), p);
+    let overlaps = |a: &[f64; 4], b: &[f64; 4]| !(a[2] < b[0] || a[3] < b[1] || b[2] < a[0] || b[3] < a[1]);
+    let mut left: Vec<_> = rings.iter().flat_map(|r| convex_pieces(r)).map(boxed).collect();
+    let mut next = Vec::new();
+    for hole in holes {
+        let cuts: Vec<_> = convex_pieces(hole).into_iter().map(boxed).collect();
+        if cuts.is_empty() {
+            continue;
+        }
+        for (bounds, p) in left.drain(..) {
+            if !cuts.iter().any(|(b, _)| overlaps(&bounds, b)) {
+                if geom::area(&p).abs() > 1.0 {
+                    next.push((bounds, p));
+                }
+                continue;
+            }
+            let mut parts = vec![(bounds, p)];
+            for (bounds, cut) in &cuts {
+                let mut out = Vec::new();
+                for (b, part) in parts {
+                    if overlaps(&b, bounds) {
+                        out.extend(split(part, cut).1.into_iter().map(boxed));
+                    } else if geom::area(&part).abs() > 1.0 {
+                        out.push((b, part));
+                    }
+                }
+                parts = out;
+            }
+            next.extend(parts.into_iter().flat_map(|(_, p)| convex_pieces(&p)).map(boxed));
+        }
+        std::mem::swap(&mut left, &mut next);
+    }
+    left.into_iter().map(|(_, p)| p).collect()
+}
+
 /// The underside of roof or floor `id` over `q`, if it's over `q`.
 pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
     Bound::of(m, Some(m.guid(id)), false, f64::NAN).over(q).map(|p| p.at(q))
@@ -2472,6 +2517,34 @@ mod tests {
         assert_eq!((low.len(), high.len()), (1, 2));
         assert!((low[0].top.z - 3000.0).abs() < 1e-6);
         assert!(high.iter().all(|p| (p.top.at(P2(8000.0, 3000.0)) - (3000.0 + 3100.0 * tan)).abs() < 1e-6));
+    }
+
+    #[test]
+    fn holes_cut_out_together_leave_what_they_leave_one_after_another() {
+        let sheet = |w: f64, d: f64| vec![P2(0.0, 0.0), P2(w, 0.0), P2(w, d), P2(0.0, d)];
+        let ell = vec![P2(0.0, 0.0), P2(9000.0, 0.0), P2(9000.0, 4000.0), P2(4000.0, 4000.0), P2(4000.0, 9000.0), P2(0.0, 9000.0)];
+        let turned = |at: P2, r: f64, sides: usize, by: f64| -> Vec<P2> {
+            let corner = |i: usize| (by + std::f64::consts::TAU * i as f64 / sides as f64).sin_cos();
+            (0..sides).map(corner).map(|(s, c)| P2(at.0 + r * c, at.1 + r * s)).collect()
+        };
+        // Quads in a grid, some running over the next one and over the sheet's edge; a star, which is concave; one of nothing.
+        let mut holes: Vec<Vec<P2>> = (0..225)
+            .map(|i| {
+                let (x, y) = ((i % 15) as f64, (i / 15) as f64);
+                turned(P2(x * 640.0 + 200.0, y * 610.0 + 180.0), 200.0 + 23.0 * (i % 9) as f64, 3 + i % 5, 0.37 * i as f64)
+            })
+            .collect();
+        let star = (0..10).map(|i| turned(P2(5000.0, 2000.0), if i % 2 == 0 { 900.0 } else { 300.0 }, 10, 0.1)[i]).collect();
+        holes.extend([star, vec![P2(10.0, 10.0)], turned(P2(40_000.0, 40_000.0), 500.0, 4, 0.0)]);
+        for rings in [vec![sheet(9600.0, 9200.0)], vec![ell.clone()], vec![ell.iter().rev().copied().collect(), sheet(200.0, 90.0)], vec![]]
+        {
+            SPLITS.with(|n| n.set(0));
+            let after = holes.iter().fold(rings.clone(), |left, hole| minus(&left, hole));
+            let one_by_one = SPLITS.with(|n| n.replace(0));
+            assert_eq!(minus_each(rings.clone(), &holes), after);
+            assert_eq!(SPLITS.with(std::cell::Cell::get), one_by_one);
+            assert_eq!(minus_each(rings.clone(), &[]), rings, "no holes");
+        }
     }
 
     #[test]

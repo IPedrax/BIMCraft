@@ -9782,7 +9782,7 @@ fn slab_holes(m: &Model, id: Id, seen: crate::hosting::FaceRole, omitted: Option
 
 /// `pieces` less each of `holes`: convex pieces where there are any, else as they are.
 fn less_holes(pieces: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
-    holes.iter().fold(pieces, |left, hole| walls::minus(&left, hole))
+    walls::minus_each(pieces, holes)
 }
 
 fn holes(
