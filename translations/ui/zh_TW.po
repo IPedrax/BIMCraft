@@ -10404,8 +10404,8 @@ msgstr "圓柱體"
 msgid "Cyrillic Upper"
 msgstr "大寫西里爾字母"
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11581
+#: crates/core/src/render.rs:12178
 msgid "DN"
 msgstr "下"
 
@@ -23463,7 +23463,7 @@ msgid "N/S"
 msgstr "南北"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8729
+#: crates/core/src/render.rs:8756
 msgid "NOT ENCLOSED"
 msgstr "未封閉"
 
@@ -29624,8 +29624,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8729
-#: crates/core/src/render.rs:9081
+#: crates/core/src/render.rs:8756
+#: crates/core/src/render.rs:9108
 msgid "REDUNDANT"
 msgstr "冗餘"
 
@@ -41517,8 +41517,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11581
+#: crates/core/src/render.rs:12178
 msgid "UP"
 msgstr "上"
 
@@ -44943,7 +44943,7 @@ msgid "circle"
 msgstr "圓"
 
 #: crates/ui-egui/src/clipboard.rs:622
-#: crates/ui-egui/src/section.rs:1226
+#: crates/ui-egui/src/section.rs:1259
 msgid "click a level line"
 msgstr ""
 
