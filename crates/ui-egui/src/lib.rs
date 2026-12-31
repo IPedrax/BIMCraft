@@ -1146,6 +1146,8 @@ pub struct BimApp {
     /// The tool in hand drawn as a small symbol beside the pointer over a view (File > Settings; `cursor.rs`), and what the
     /// pointer showed this frame.
     tool_symbol: bool,
+    show_animated_splash: bool,
+    splash_started: Option<welcome::Splash>,
     pointer_shown: Option<cursor::Shown>,
     /// The crosshair's and the knife's pictures, drawn once for each screen scale.
     pointer_pictures: cursor::image::Pictures,
@@ -3042,6 +3044,8 @@ impl BimApp {
             show_origin: true,
             show_view_name: true,
             tool_symbol: true,
+            show_animated_splash: false,
+            splash_started: None,
             pointer_shown: None,
             pointer_pictures: cursor::image::Pictures::default(),
             show_units: true,
@@ -7386,6 +7390,8 @@ impl BimApp {
         fresh.wall_witnesses = self.wall_witnesses;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.tool_symbol = self.tool_symbol;
+        fresh.show_animated_splash = self.show_animated_splash;
+        fresh.splash_started = self.splash_started.take();
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
         fresh.two_fingers = self.two_fingers;
@@ -12749,6 +12755,7 @@ impl BimApp {
         }
         self.settings_window(ctx);
         self.welcome_window(ctx);
+        self.startup_splash(ctx);
         self.project_units_window(ctx);
         self.preset_editor_window(ctx);
         self.new_project_window(ctx);

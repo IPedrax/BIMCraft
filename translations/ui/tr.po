@@ -50015,6 +50015,14 @@ msgstr ""
 msgid "{} shows in plans only: sections and elevations leave it out."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:942
+msgid "Show animated splashscreen at startup"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:941
+msgid "Startup"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
