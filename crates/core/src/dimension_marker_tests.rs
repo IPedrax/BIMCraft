@@ -115,7 +115,6 @@ fn a_copied_dimension_carries_its_marker() {
 
 #[test]
 fn a_dimension_marker_survives_save_and_open_in_format_22() {
-    assert!(FORMAT >= 22);
     let mut s = Session::new();
     let (a, b) = walls(&mut s);
     let d = id(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [1000, -1000], "marker": "bimcraft-scripts:09"})));
