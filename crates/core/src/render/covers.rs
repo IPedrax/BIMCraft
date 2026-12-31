@@ -186,7 +186,7 @@ fn left_of(rings: &[Vec<P2>], covers: &[&[P2]]) -> Option<Vec<Vec<P2>>> {
     let (of, cut): (Vec<_>, Vec<_>) = (rings.iter().map(|r| boxed(r)).collect(), covers.iter().map(|r| boxed(r)).collect());
     let inside = |r: &[P2], b: &(P2, P2), q: P2| meets(*b, (q, q)) && geom::contains(r, q);
     let filled = |q: P2| rings.iter().zip(&of).any(|(r, b)| inside(r, b, q));
-    let edges: Vec<(P2, P2)> = rings.iter().map(Vec::as_slice).chain(covers.iter().copied()).flat_map(|r| geom::ring_edges(r)).collect();
+    let edges: Vec<(P2, P2)> = rings.iter().map(Vec::as_slice).chain(covers.iter().copied()).flat_map(geom::ring_edges).collect();
     // Too much to put together, it shows whole.
     let area = |of: &[crate::geom::Region]| of.iter().map(crate::geom::Region::area).sum::<f64>();
     let all = crate::overlay::regions(&edges, &filled).ok()?;
@@ -218,6 +218,9 @@ fn clear(rgba: &mut [u8], (w, h): (usize, usize), at: (f32, f32), ring: &[(f32, 
     took
 }
 
+/// What each shape's solids cover, a list of rings for each of its pieces, in its family's axes.
+type Outlines = BTreeMap<Arc<ShapeKey>, Arc<Vec<Vec<Vec<P2>>>>>;
+
 impl Seen<'_> {
     fn tops(
         &self,
@@ -245,7 +248,7 @@ impl Seen<'_> {
         let mut put = |id: Id, pieces: Vec<RoofPrism>| {
             out.extend(Top::new(id, Arc::new(pieces)).filter(|t| meets(t.bounds, reach)));
         };
-        let mut made = BTreeMap::new();
+        let mut made = Outlines::new();
         for &(id, e) in &shown {
             match e {
                 Element::Component(c) => {
@@ -333,7 +336,7 @@ impl Seen<'_> {
             let g = r.u * ((r.z.1 - r.z.0) / r.length);
             let step = if r.risers > 0 { risers * (r.z.1 - r.z.0) / f64::from(r.risers) } else { 0.0 };
             let plane = Plane { z: r.z.0 - g.dot(r.start), g };
-            (geom::clip(&r.ring(), |q| plane.at(q) - cut), Plane { z: plane.z + step.max(0.0), g })
+            (geom::clip(&r.ring(), |q| cut - plane.at(q)), Plane { z: plane.z + step.max(0.0), g })
         });
         let pads = l.pads.iter().filter(|p| p.z <= cut).map(|p| (p.ring.clone(), Plane::flat(p.z)));
         runs.chain(pads).filter(|(r, _)| r.len() >= 3).map(|(r, top)| prism(r, top)).collect()
@@ -347,7 +350,7 @@ impl Seen<'_> {
         c: &crate::model::Component,
         candidate: &Candidate,
         shapes: &mut PlanShapes<'_>,
-        made: &mut BTreeMap<Arc<ShapeKey>, Arc<Vec<Vec<Vec<P2>>>>>,
+        made: &mut Outlines,
     ) -> Vec<RoofPrism> {
         let (m, range) = (self.m, self.range);
         let Some(f) = m.families.get(&c.family) else { return Vec::new() };

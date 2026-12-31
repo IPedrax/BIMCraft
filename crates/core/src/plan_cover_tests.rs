@@ -103,7 +103,7 @@ fn a_counter_hides_the_floors_boards_under_it_and_nowhere_else() {
 fn what_has_a_hole_or_is_glass_or_seen_through_or_over_the_cut_shows_the_floor() {
     let (mut s, floor, counter) = kitchen();
     let hole = json!({"name": "Ring", "types": {"A": {}}, "forms": [{"profile": rect(0.0, 0.0, 1000.0, 600.0),
-        "holes": [rect(200.0, 200.0, 800.0, 400.0)], "from": 0, "to": 500}]});
+        "from": 0, "to": 500}, {"profile": rect(200.0, 200.0, 800.0, 400.0), "from": -10, "to": 510, "void": true}]});
     run(&mut s, "family", hole);
     let glass = json!({"name": "Glass Table", "types": {"A": {}},
         "forms": [{"profile": rect(0.0, 0.0, 1000.0, 600.0), "from": 700, "to": 710, "material": "Glass"}]});
@@ -172,7 +172,7 @@ fn a_solid_floor_is_cut_out_under_a_counter_and_a_rooms_colour_is_not() {
     run(
         &mut s,
         "graphics",
-        json!({"view": plan_, "elements": {(floor.to_string()): {"projection": {"foreground": {"pattern": "Solid", "color": [128, 128, 128]}}}}}),
+        json!({"view": plan_, "elements": {(floor.to_string()): {"projection": {"foreground": {"pattern": "Solid fill", "color": [128, 128, 128]}}}}}),
     );
     let at = |d: &Drawing, x: f64, y: f64| {
         let pm = render::rgba(d, None).unwrap();
