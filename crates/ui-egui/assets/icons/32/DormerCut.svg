@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>DormerCut</title>
-<g fill="none" stroke="#353535" stroke-width="1.24" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3.63 20.6 10.41 6.77l17.96 4.4-6.9 14.06Z" fill="#dededc"/>
-<path d="M10.0 19.08 L17.88 21.06 L20.05 16.61 L18.16 11.45 L12.18 14.63Z" fill="#f4f4f2"/>
-<path d="M20.05 16.61 L18.16 11.45 L12.18 14.63 L12.18 16.73 L18.16 13.55 L20.05 18.71Z" fill="#b3b3b1"/>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M31.17 54.50 L61.00 21.10 L32.83 7.01 L3.00 40.42Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M31.17 56.99 L3.00 42.90 L3.00 40.42 L31.17 54.50Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M31.17 56.99 L61.00 42.08 L61.00 21.10 L31.17 54.50Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M31.17 43.77 L47.74 25.21 L32.83 17.75 L16.26 36.31Z" fill="#1F2021" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M31.17 43.77 L32.83 17.75" stroke="#62A5F5" stroke-width="2.6"/>
+<path d="M16.26 36.31 L47.74 25.21" stroke="#62A5F5" stroke-width="2.6"/>
+<path d="M31.17 43.77 L47.74 25.21 L32.83 17.75 L16.26 36.31 L31.17 43.77" stroke="#1F2021" stroke-width="5.0"/>
+<path d="M31.17 43.77 L47.74 25.21 L32.83 17.75 L16.26 36.31 L31.17 43.77" stroke="#3A88EE" stroke-width="2.6"/>
 </g>
 </svg>

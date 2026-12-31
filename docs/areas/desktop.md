@@ -1420,9 +1420,16 @@ palette in both, so a change to the look reaches both.
 What's left of the difference is read in the frame through `style::rev()`, never a second copy of a widget. Rev copies a layout, never another program's pictures or
 words: its icons are the ones `icons.rs` draws. `tests/profile.rs` drives it, and `tests/smallest.rs` runs the least window in both profiles and both layouts.
 
-The [icon catalog preview](../icons/egui-catalog/preview.html) and [A4 cut sheets](../icons/egui-catalog/cut-sheet.pdf) cover every
-command in `Icon::ALL`. The desktop embeds the two SVGs named for each enum variant from `crates/ui-egui/assets/icons`.
-Controls up to 19 points use the 16 px line drawing. Larger controls use the 32 px master. Both take their ink from the button.
+The [icon catalog preview](../icons/egui-catalog/preview.html) and its [A4 cut sheets](../icons/egui-catalog/cut-sheet.pdf) (the same page, printed)
+cover every command in `Icon::ALL`. The desktop embeds the two SVGs named for each enum variant from `crates/ui-egui/assets/icons`.
+Controls up to 19 points use the 16 px line drawing, in the button's ink. Larger controls use the 32 px master, in colour (`icons/colours.rs`):
+three tones of the user's accent for what the tool is about, three greys with a little of the accent's hue for the rest of the object, a grey for
+bare lines, and a near-black outline. A top face is the lightest of its three, a left face the middle one, a right face the darkest; in a flat icon the accent
+goes on what the tool makes or changes. So a master is drawn only in the ten colours `MASTER`, `MASTER_LINE`, `MASTER_LETTERING` and `OUTLINE` name (a test reads every
+file), and the frame's own colours take their place before it is rasterized: the icons follow the accent picked in Settings, the theme and the panels' colour. The accent's
+lightness is held between two limits, so a very dark or pale one still gives three tones, and a line on the bare ribbon is stepped until it holds 3:1.
+`icons::paint` picks the drawing by its size and fades a large one as much as the ink given is faded, which is how a disabled button's looks;
+`icons::paint_inked` keeps the line drawing and the ink at any size, for an icon whose colour says something (a sketch's green Finish and red Cancel).
 
 The title bar (`titlebar.rs`). On Windows and Linux the window draws its own (`BimApp::own_title_bar`, set by `main`, which opens
 the window without the system's decorations): the app bar is the title bar. Its bare ground moves the window and a double-click

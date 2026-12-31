@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>WallFooting</title>
-<g transform="translate(-1.04 -1.19) scale(1.4444)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M10.3 8.5 20.3 13.5 13.3 17 3.3 12Z" fill="#f4f4f2"/>
-<path d="M3.3 12 13.3 17 13.3 20 3.3 15Z" fill="#b3b3b1"/>
-<path d="M13.3 17 20.3 13.5 20.3 16.5 13.3 20Z" fill="#dededc"/>
-<path d="M8.9 3.8 18.9 8.8 16.3 10.1 6.3 5.1Z" fill="#f4f4f2"/>
-<path d="M6.3 5.1 16.3 10.1 16.3 16.9 6.3 11.9Z" fill="#b3b3b1"/>
-<path d="M16.3 10.1 18.9 8.8 18.9 15.6 16.3 16.9Z" fill="#dededc"/>
+<g transform="translate(32 32) scale(0.98) translate(-32 -32)">
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M25.19 60.22 L2.50 48.88 L2.50 40.94 L25.19 52.28Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M25.19 60.22 L61.50 42.07 L61.50 34.13 L25.19 52.28Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M25.19 52.28 L61.50 34.13 L38.81 22.78 L2.50 40.94Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M17.82 48.59 L9.88 44.62 L9.88 21.93 L17.82 25.90Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M17.82 48.59 L54.12 30.44 L54.12 7.75 L17.82 25.90Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M17.82 25.90 L54.12 7.75 L46.18 3.78 L9.88 21.93Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </g>
 </svg>

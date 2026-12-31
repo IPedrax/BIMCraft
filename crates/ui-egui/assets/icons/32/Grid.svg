@@ -1,9 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Grid</title>
-<g transform="translate(-0.08 -0.08) scale(1.3402)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M7.5 2.8v18.4 M15.7 2.8v18.4 M2.8 8h18.4 M2.8 16h18.4" fill="none"/>
-<circle cx="7.5" cy="8" r="2" fill="#f4f4f2"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M19.56 12.71 L19.56 60.00" stroke="#8C95A3" stroke-width="2.8"/>
+<path d="M41.96 12.71 L41.96 60.00" stroke="#8C95A3" stroke-width="2.8"/>
+<path d="M8.36 27.64 L55.64 27.64" stroke="#6D81A2" stroke-width="2.8"/>
+<path d="M8.36 47.56 L55.64 47.56" stroke="#6D81A2" stroke-width="2.8"/>
+<circle cx="19.56" cy="10.22" r="6.22" fill="#3A88EE" stroke="#1F2021" stroke-width="2.0"/>
+<circle cx="41.96" cy="10.22" r="6.22" fill="#3A88EE" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

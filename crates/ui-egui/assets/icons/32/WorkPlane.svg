@@ -1,10 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>WorkPlane</title>
-<g transform="translate(0.4 3) scale(1.3000)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.5 13 13 7.8 21.5 12 11 17.2Z" fill="#f4f4f2"/>
-<path d="M7.5 10.5l8.1 4.1 M7.3 15.1l9.1-4.6" fill="none" stroke-width="1.1"/>
-<path d="M12 12.5V2.8 M9.5 5.3 12 2.8l2.5 2.5" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M32.00 51.82 L61.00 37.32 L32.00 22.82 L3.00 37.32Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M41.67 46.98 L12.67 32.48Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.4"/>
+<path d="M22.33 46.98 L51.33 32.48Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.4"/>
+<path d="M51.33 42.15 L22.33 27.65Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.4"/>
+<path d="M12.67 42.15 L41.67 27.65Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.4"/>
+<path d="M30.16 37.32 L30.16 18.95 L26.59 18.95 L32.00 12.18 L37.41 18.95 L33.84 18.95 L33.84 37.32Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

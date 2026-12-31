@@ -2866,7 +2866,7 @@ fn mode_button(ui: &mut Ui, icon: Icon, label: &str, tip: &str, own: Color32) ->
         if r.hovered() { (pal().hover_fill, egui::Stroke::new(1.0, pal().hover)) } else { (Color32::TRANSPARENT, egui::Stroke::NONE) };
     let stroke = if r.has_focus() { crate::style::focus_ring() } else { stroke };
     ui.painter().rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
-    crate::icons::paint(ui.painter(), icon, egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)), own);
+    crate::icons::paint_inked(ui.painter(), icon, egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)), own);
     crate::tooltip(r, &tip)
 }
 
