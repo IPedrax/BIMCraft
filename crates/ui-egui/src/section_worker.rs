@@ -459,7 +459,8 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
             (r.size, r.fit_height, r.ppp) = ([width, height], height - 20, 2.0);
             let frame = Renderer::default().render_while(r, &|| false).unwrap();
             let (view, pixels) = (frame.view, frame.pixels);
-            assert!(pixels.width.max(pixels.height) <= MAX_SIDE);
+            // The screen's own two pixels a point, past the largest single picture: a section is drawn in tiles.
+            assert_eq!((pixels.width, pixels.height), (view.width * 2, view.height * 2));
             // Any point of the section is as far across the picture as it is across the view the picture fills.
             for at in [P2(0.0, 0.0), P2(1000.0, 3000.0), P2(9000.0, 500.0)] {
                 let (on, off) = (view.px(at), pixels.px(at));

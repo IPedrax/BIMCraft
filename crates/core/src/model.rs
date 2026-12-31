@@ -9804,7 +9804,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 40] = [
+pub const PARAMETER_CATEGORIES: [&str; 41] = [
     "wall",
     "floor",
     "ceiling",

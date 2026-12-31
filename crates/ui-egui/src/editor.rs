@@ -1751,7 +1751,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 40] = [
+pub(crate) const CATEGORIES: [Category; 41] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
