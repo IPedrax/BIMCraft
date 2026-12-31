@@ -5405,7 +5405,8 @@ mod tests {
                 assert!(p.contains(r#""Show All":"#), "all of them, the usual ones too");
             }
             if let Some(p) = project.iter().find(|p| p.contains("'Phase Overrides'")) {
-                assert!(p.contains(r#""new":{"cut":{"color":[0,0,200]}}"#), "{p}");
+                // The cut's own colour, beside the red a new project draws new work in.
+                assert!(p.contains(r#""new":{"projection":{"color":[200,40,30]},"cut":{"color":[0,0,200]}}"#), "{p}");
             }
             dangling(&f);
         }
