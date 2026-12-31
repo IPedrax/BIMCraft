@@ -193,7 +193,7 @@ impl BimApp {
                 self.open_framing_info();
             }
         });
-        panel(ui, msg!("Foundation"), |ui| {
+        ribbon::kept(ui, msg!("Foundation"), |ui| {
             let tools: [(Icon, &str, &str, Tool); 2] = [
                 (Icon::Footing, "Isolated Footing", msg!("Isolated Footing (FI): click where the footing goes"), Tool::Stand("footing")),
                 (

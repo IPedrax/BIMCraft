@@ -43079,6 +43079,14 @@ msgstr ""
 msgid "Wall: Reveal: in a 3D view, a section or an elevation, click a wall to cut a groove along it with a profile"
 msgstr ""
 
+#: crates/ui-egui/src/structure.rs:106
+msgid "Wall: Structural"
+msgstr "Muro estructural"
+
+#: crates/ui-egui/src/structure.rs:105
+msgid "Wall: Structural: draw walls with the Structural property checked"
+msgstr "Dibujar muros con la propiedad Estructural activada"
+
 #: crates/ui-egui/src/lib.rs:2895
 msgid "Wall: Sweep"
 msgstr ""

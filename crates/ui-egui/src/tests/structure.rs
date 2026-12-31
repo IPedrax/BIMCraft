@@ -387,8 +387,8 @@ fn the_structure_speaks_portuguese_and_spanish_and_leaves_no_english() {
     ));
     assert!(english(&h, Lang::Spanish).contains(&"Structure".to_string()), "the probe finds what it looks for");
     let expected = [
-        (Lang::Portuguese, "Estrutura", ["Pilar", "Viga", "Laje estrutural", "Sapata isolada", "Sapata corrida"]),
-        (Lang::Spanish, "Estructura", ["Columna", "Viga", "Losa estructural", "Zapata aislada", "Zapata corrida"]),
+        (Lang::Portuguese, "Estrutura", ["Pilar", "Viga", "Parede estrutural", "Laje estrutural", "Sapata isolada", "Sapata corrida"]),
+        (Lang::Spanish, "Estructura", ["Columna", "Viga", "Muro estructural", "Losa estructural", "Zapata aislada", "Zapata corrida"]),
     ];
     for (l, tab, labels) in expected {
         h.state_mut().lang = l;
