@@ -83,7 +83,7 @@ may have up to 256 functions.
   `plugin:rooms:summary`. A static command with the same id or alias is not overridden: the plugin registration is
   rejected.
 
-## Host ABI versions 1–5
+## Host ABI versions 1–6
 
 A module is ordinary WASM with linear memory and required exports:
 
@@ -96,7 +96,7 @@ A module is ordinary WASM with linear memory and required exports:
 
 The `bimcraft_run` answer is packed: the high 32 bits are a pointer and the low 32 are the length of the JSON answer.
 
-The host provides thirteen functions; anything else is refused when the module is loaded (imports of WASI, files, time
+The host provides seventeen functions; anything else is refused when the module is loaded (imports of WASI, files, time
 or random numbers fail with "the module imports ..."). A module of ABI 1 or 2 may import the first five, one of ABI 3 or
 4 the first eight, and one of ABI 5 all thirteen:
 
@@ -1250,6 +1250,24 @@ host a new version adds is a new permission, so the update waits for the user, a
 the network to verify their licence at least once a day; without the permission or a connection they stop working, but
 the decision to stop is the plugin's, not the host's.
 
+## ABI 6: text files in the plugin's own data folder
+
+An ABI 6 plugin with the `files` permission granted by the user gains four host imports for UTF-8 text files inside its
+own data folder (`<plugins>/.data/<id>/`), never the debug scripts' read-only folder or the rest of the disk:
+
+| Import | Request | Answer |
+|---|---|---|
+| `bimcraft.file_read` | `{"path": "out.ded"}` | `{"ok": true, "text": "..."}` |
+| `bimcraft.file_write` | `{"path": "out.ded", "text": "..."}` | `{"ok": true}` |
+| `bimcraft.file_list` | `{"path": ""}` (or a subfolder) | `{"ok": true, "entries": [{"name", "dir", "size"}]}` |
+| `bimcraft.file_exists` | `{"path": "out.ded"}` | `{"ok": true, "exists": true}` |
+
+Paths are relative to the plugin's data folder: absolute paths, `..`, symlinks and escapes are refused with
+`permission_denied`. One file is at most 8 MiB and one call moves at most 32 MiB (`file_too_large`); the host never
+creates subfolders for a plugin (`parent_missing`), and existing files may be overwritten when the plugin names them
+explicitly. A dry run never writes files. `host_info().file_io` is `true` when the host speaks ABI 6 and the user
+granted `files`, so a plugin can check it before calling. ABI 1–5 modules cannot import these functions.
+
 ## Dialog answers: a modal list from a function (`plugin_dialogs`)
 
 A function's answer may carry a top-level `dialog` object (or `null`, the same as leaving it out): a modal window
@@ -1575,7 +1593,7 @@ the log, and the backup stays.
 `to`, `at`, `sha256`, `host`, `by`) and `settings` (ask before every install, unsigned feeds, local addresses, the
 number of backups).
 
-## Version 1 to 5 boundaries
+## Version 1 to 6 boundaries
 
 A plugin declares a ribbon and palettes, but doesn't draw its own interface; there is no loading of plugins from the
 internet and no marketplace (updates go only through the feed declared in the manifest); there are no reactive
@@ -1585,8 +1603,9 @@ the Settings window and reading the chosen scripts folder. ABI 4 adds `describe`
 Settings, panels and functions from code, while `plugin.json` keeps only what the host needs to find and run the module;
 the answer is read once, without a session, and checked by the manifest's rules. ABI 5 adds the `net` permission — HTTPS
 to the declared hosts, with the user's grant, an allowlist, sizes, time and budgets — a sandboxed storage of its own and
-a stable installation id; there is no WebSocket, SSE, upload, arbitrary host, redirect to another host, plain HTTP,
-non-standard port, background request or access to files, the project, `state.json` or another plugin's data. None of
+a stable installation id; ABI 6 adds UTF-8 file reads and writes inside the plugin's own data folder under the `files`
+permission (`host_info().file_io`). There is no WebSocket, SSE, upload, arbitrary host, redirect to another host, plain
+HTTP, non-standard port, background request or access to arbitrary files, the project, `state.json` or another plugin's data. None of
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. A function's `dialog` answer and `host_info().plugin_dialogs`, `dialog_links` and `dialog_tones` are optional
 extensions of ABI 5 with no new imports: a plugin checks the flags and falls back to its panel list or a plain dialog

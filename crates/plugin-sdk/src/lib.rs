@@ -54,6 +54,10 @@
 //! browser on a click; check `host_info().dialog_tones` and `host_info().dialog_links` before sending them, and keep
 //! the plain dialog on an older host. A list may be empty (`"rows": []`) for a notice without rows.
 //!
+//! ABI 6 adds [`file_read`], [`file_write`], [`file_list`] and [`file_exists`] for UTF-8 files inside the plugin's own
+//! data folder, when the user granted `files`; check `host_info().file_io` before calling them. Paths are relative to
+//! that folder, with caps of 8 MiB per file and 32 MiB per call; the host never creates subfolders.
+//!
 //! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
 //! this plugin's functions with `{"row": "<id>", ...the form's values}`. A row may also carry `preview`, a small PNG
 //! of up to 128 by 128 pixels as `data:image/png;base64,…` (at most 128 KiB) drawn beside its title, or a short file
@@ -74,9 +78,10 @@
 
 use serde_json::json;
 
-/// The host ABI this SDK speaks: the manifest's `abi` for a plugin using its ABI 5 calls ([`http`], storage and
-/// [`instance_id`]); manifests of ABI 1–4 keep working on the same host.
-pub const ABI: u32 = 5;
+/// The host ABI this SDK speaks: the manifest's `abi` for a plugin using its ABI 6 calls ([`http`], storage,
+/// [`instance_id`] and the file functions [`file_read`], [`file_write`], [`file_list`], [`file_exists`]);
+/// manifests of ABI 1–5 keep working on the same host.
+pub const ABI: u32 = 6;
 
 /// The level of a log line: an information, a warning or an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +131,106 @@ unsafe extern "C" {
     fn host_storage_remove_raw(ptr: u32, len: u32) -> i64;
     #[link_name = "instance_id"]
     fn host_instance_id_raw() -> i64;
+    #[link_name = "file_read"]
+    fn host_file_read_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "file_write"]
+    fn host_file_write_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "file_list"]
+    fn host_file_list_raw(ptr: u32, len: u32) -> i64;
+    #[link_name = "file_exists"]
+    fn host_file_exists_raw(ptr: u32, len: u32) -> i64;
+}
+
+/// The error in a host JSON answer, as `"code: message"`.
+fn file_error(reply: &Value) -> String {
+    match (&reply["error"]["code"], &reply["error"]["message"]) {
+        (Value::String(code), Value::String(message)) => format!("{code}: {message}"),
+        _ => reply.to_string(),
+    }
+}
+
+/// `bimcraft.file_read`: read a UTF-8 text file relative to the plugin's own data folder.
+/// The host answers `{"ok": true, "text": "..."}` or `{"error": {"code", "message"}}`.
+pub fn file_read(request: &Value) -> Result<Value, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let text = serde_json::to_string(request).map_err(|e| format!("the request isn't JSON: {e}"))?;
+        let packed = unsafe { host_file_read_raw(text.as_ptr() as u32, text.len() as u32) };
+        let reply = take(packed)?;
+        serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request;
+        Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+    }
+}
+
+/// `bimcraft.file_write`: write a UTF-8 text file relative to the plugin's own data folder.
+/// The host answers `{"ok": true}` or `{"error": {"code", "message"}}`.
+pub fn file_write(request: &Value) -> Result<Value, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let text = serde_json::to_string(request).map_err(|e| format!("the request isn't JSON: {e}"))?;
+        let packed = unsafe { host_file_write_raw(text.as_ptr() as u32, text.len() as u32) };
+        let reply = take(packed)?;
+        serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request;
+        Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+    }
+}
+
+/// `bimcraft.file_list`: list the files of a folder relative to the plugin's own data folder.
+pub fn file_list(request: &Value) -> Result<Value, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let text = serde_json::to_string(request).map_err(|e| format!("the request isn't JSON: {e}"))?;
+        let packed = unsafe { host_file_list_raw(text.as_ptr() as u32, text.len() as u32) };
+        let reply = take(packed)?;
+        serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request;
+        Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+    }
+}
+
+/// `bimcraft.file_exists`: whether a path relative to the plugin's own data folder exists.
+pub fn file_exists(request: &Value) -> Result<Value, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let text = serde_json::to_string(request).map_err(|e| format!("the request isn't JSON: {e}"))?;
+        let packed = unsafe { host_file_exists_raw(text.as_ptr() as u32, text.len() as u32) };
+        let reply = take(packed)?;
+        serde_json::from_slice(&reply).map_err(|e| format!("the host's answer isn't JSON: {e}"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = request;
+        Err("a plugin runs inside WebAssembly; build it for wasm32-unknown-unknown".to_string())
+    }
+}
+
+/// `file_read` with a plain path, giving the file's text or the host's error line.
+pub fn read_text(path: &str) -> Result<String, String> {
+    let reply = file_read(&json!({"path": path}))?;
+    if reply["ok"] == true {
+        return reply["text"].as_str().map(str::to_string).ok_or_else(|| "the host's answer has no text".to_string());
+    }
+    Err(file_error(&reply))
+}
+
+/// `file_write` with a plain path and text, giving `()` or the host's error line.
+pub fn write_text(path: &str, text: &str) -> Result<(), String> {
+    let reply = file_write(&json!({"path": path, "text": text}))?;
+    if reply["ok"] == true {
+        return Ok(());
+    }
+    Err(file_error(&reply))
 }
 
 /// `bimcraft.http`: an HTTPS request through the host, for a plugin of ABI 5 that declared `net`.

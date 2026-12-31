@@ -1709,6 +1709,11 @@ impl Session {
     /// or name a file (a `path` or `save`), start or replace the project, save, undo or redo is refused as it comes, with the params
     /// it is given (a named line's and a reference's too), before it runs; the lines before it are taken back with the rest.
     /// It only reads the project, so a session that may only read ([`Session::read_only`]) may try a script too.
+    /// Whether a dry run is under way: no command may touch a file or the history.
+    pub fn in_dry_run(&self) -> bool {
+        self.dry_run
+    }
+
     pub fn script_dry_run(&mut self, text: &str) -> Result<Value, String> {
         let kept = Kept::of(self);
         let read_only = self.read_only.take();

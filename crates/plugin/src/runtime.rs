@@ -42,6 +42,12 @@ pub const MEMORIES: usize = 1;
 pub const DEFAULT_COMMANDS: usize = 5_000;
 /// The most a plugin's reply may be, bytes (the bridge's line limit).
 pub const MAX_REPLY: usize = 16 << 20;
+/// The most bytes one ABI 6 file may hold: a larger read or write is `file_too_large`.
+pub const MAX_FILE_BYTES: usize = 8 << 20;
+/// The most bytes all file reads and writes may move in one call: a larger total is `file_too_large`.
+pub const MAX_FILE_CALL_BYTES: usize = 32 << 20;
+/// The most bytes one JSON file request may hold: one file plus its path and JSON framing.
+const MAX_FILE_REQUEST: usize = MAX_FILE_BYTES + (64 << 10);
 /// The most one log line may be, characters.
 pub const MAX_LOG: usize = 4096;
 /// How long one batch may really take before it is stopped: a hang guard, not a work limit. Thirty minutes is far
@@ -73,8 +79,9 @@ const MAX_STEP: usize = 160;
 const EXPORTS: [&str; 3] = ["memory", "bimcraft_alloc", "bimcraft_run"];
 /// The host functions the ABIs provide: `execute`, `log` and `info`, the `update_check`/`update_apply` pair a plugin
 /// that declares the `update` permission may call, and the ABI 3 settings and scripts reads. ABI 5 adds the network, the
-/// plugin's storage and the installation's id. ABI 2 adds panels in the answer, not an import.
-const HOST: [&str; 13] = [
+/// plugin's storage and the installation's id. ABI 6 adds file reads and writes in the plugin's own data folder.
+/// ABI 2 adds panels in the answer, not an import.
+const HOST: [&str; 17] = [
     "execute",
     "log",
     "info",
@@ -88,7 +95,13 @@ const HOST: [&str; 13] = [
     "storage_set",
     "storage_remove",
     "instance_id",
+    "file_read",
+    "file_write",
+    "file_list",
+    "file_exists",
 ];
+/// The most names an ABI 5 module may import: the thirteen it had.
+const HOST_BEFORE_6: usize = 13;
 /// The most names an ABI 3 or 4 module may import: the eight it had.
 const HOST_BEFORE_5: usize = 8;
 /// The most names an ABI 1 or 2 module may import.
@@ -240,6 +253,10 @@ struct HostState {
     instance: Arc<std::sync::Mutex<Option<String>>>,
     /// The HTTP calls this call has made: at most [`MAX_HTTP_CALLS`].
     http: usize,
+    /// The host ABI the module was built for: ABI 6 gates the file imports.
+    abi: u32,
+    /// The bytes all ABI 6 file calls have moved in this call: at most [`MAX_FILE_CALL_BYTES`].
+    file_bytes: usize,
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
@@ -393,8 +410,10 @@ impl Runtime {
     /// versions had, so an old manifest can't reach ABI 3's settings or script folder through an import.
     pub fn new_for(abi: u32, bytes: &[u8]) -> Result<Runtime, String> {
         // An older ABI keeps exactly the imports it had: a manifest of ABI 4 can't reach the network or the storage.
-        let allowed: &[&str] = if abi >= 5 {
+        let allowed: &[&str] = if abi >= 6 {
             &HOST
+        } else if abi >= 5 {
+            &HOST[..HOST_BEFORE_6]
         } else if abi >= 3 {
             &HOST[..HOST_BEFORE_5]
         } else {
@@ -491,6 +510,8 @@ impl Runtime {
             data: None,
             instance: Arc::new(std::sync::Mutex::new(None)),
             http: 0,
+            abi: self.abi,
+            file_bytes: 0,
             trace: Vec::new(),
             host: Arc::clone(host),
             batch_limit: MAX_BATCH,
@@ -573,6 +594,8 @@ impl Runtime {
             data,
             instance,
             http: 0,
+            abi: self.abi,
+            file_bytes: 0,
             trace: Vec::new(),
             host,
             batch_limit,
@@ -722,6 +745,10 @@ fn install(linker: &mut Linker<HostState>) -> Result<(), String> {
     linker.func_wrap("bimcraft", "storage_set", host_storage_set).map_err(|e| format!("bimcraft.storage_set: {e}"))?;
     linker.func_wrap("bimcraft", "storage_remove", host_storage_remove).map_err(|e| format!("bimcraft.storage_remove: {e}"))?;
     linker.func_wrap("bimcraft", "instance_id", host_instance_id).map_err(|e| format!("bimcraft.instance_id: {e}"))?;
+    linker.func_wrap("bimcraft", "file_read", host_file_read).map_err(|e| format!("bimcraft.file_read: {e}"))?;
+    linker.func_wrap("bimcraft", "file_write", host_file_write).map_err(|e| format!("bimcraft.file_write: {e}"))?;
+    linker.func_wrap("bimcraft", "file_list", host_file_list).map_err(|e| format!("bimcraft.file_list: {e}"))?;
+    linker.func_wrap("bimcraft", "file_exists", host_file_exists).map_err(|e| format!("bimcraft.file_exists: {e}"))?;
     Ok(())
 }
 
@@ -936,7 +963,7 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
         json!({
             "app": "bimcraft",
             "version": env!("CARGO_PKG_VERSION"),
-            "abi": ABI,
+            "abi": state.abi,
             "units": "mm",
             "project": state.session.as_ref().map(|s| s.model.name.clone()).unwrap_or_default(),
             // What the front end had selected when this call started: a snapshot, filtered to existing elements.
@@ -970,6 +997,8 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "host_binding": facts.binding,
             "trusted_clock": facts.clock.is_trusted(),
             "plugin_failures": true,
+            // ABI 6 file reads and writes in the plugin's own data folder, when the user granted `files`.
+            "file_io": state.abi >= 6 && state.files,
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,
@@ -1119,6 +1148,238 @@ fn script_path(folder: &std::path::Path, name: &str, access: &ScriptsAccess) -> 
 /// An error reply: the code and a short English line, as an ABI 5 host function answers a refusal it checked for.
 fn error_reply(code: &str, message: &str) -> Value {
     json!({"error": {"code": code, "message": message}})
+}
+
+/// The plugin's own data folder for ABI 6 file calls: allowed only with ABI 6 and the user's `files` permission.
+fn file_root(caller: &Caller<'_, HostState>) -> Result<std::path::PathBuf, Value> {
+    let state = caller.data();
+    if state.abi < 6 || !state.files {
+        return Err(error_reply("permission_denied", "file access needs ABI 6 and the `files` permission"));
+    }
+    let Some(data) = &state.data else {
+        return Err(error_reply("permission_denied", "the plugin's data folder isn't available"));
+    };
+    if std::fs::create_dir_all(data.dir()).is_err() {
+        return Err(error_reply("permission_denied", "the plugin's data folder isn't available"));
+    }
+    Ok(data.dir().to_path_buf())
+}
+
+/// A path inside `root`, checked for absolute paths, `..` and symlinks on the way. `need_parent` requires the
+/// parent folder to exist: the host never creates folders for a plugin.
+fn safe_file_path(root: &std::path::Path, relative: &str, need_parent: bool) -> Result<std::path::PathBuf, Value> {
+    use std::path::Component;
+
+    if relative.is_empty() || relative.contains('\0') {
+        return Err(error_reply("bad_param", "`path` is a non-empty relative path"));
+    }
+    let path = std::path::Path::new(relative);
+    if path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
+        return Err(error_reply("permission_denied", "a file path must stay inside the plugin's data folder"));
+    }
+    let Ok(canonical_root) = root.canonicalize() else {
+        return Err(error_reply("permission_denied", "the plugin's data folder isn't available"));
+    };
+    // A symlink in any component could lead outside the root, even when the text has no `..`.
+    let mut cursor = canonical_root.clone();
+    for component in path.components() {
+        cursor.push(component.as_os_str());
+        if let Ok(meta) = std::fs::symlink_metadata(&cursor)
+            && meta.file_type().is_symlink()
+        {
+            return Err(error_reply("permission_denied", "a path through a symlink is refused"));
+        }
+    }
+    let target = canonical_root.join(path);
+    if need_parent {
+        let parent = target.parent().unwrap_or(&canonical_root);
+        let Ok(canonical_parent) = parent.canonicalize() else {
+            return Err(error_reply("parent_missing", "the file's parent folder doesn't exist"));
+        };
+        if !canonical_parent.starts_with(&canonical_root) {
+            return Err(error_reply("permission_denied", "a file path must stay inside the plugin's data folder"));
+        }
+    }
+    Ok(target)
+}
+
+/// The JSON request's `path`, checked as a string.
+fn file_path_of(value: &Value) -> Result<&str, Value> {
+    value.get("path").and_then(Value::as_str).ok_or_else(|| error_reply("bad_param", "`path` is a string"))
+}
+
+fn file_reply(caller: &mut Caller<'_, HostState>, reply: Value) -> Result<i64, Error> {
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(caller, &text)
+}
+
+/// `bimcraft.file_read`: `{"path": "..."}` -> `{"ok": true, "text": "..."}` or an `error` reply.
+fn host_file_read(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let text = read_guest_caller(&mut caller, ptr, len, MAX_FILE_REQUEST)?;
+    if let Some(why) = stopped(&caller, "at file_read") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "file_read".to_string(), fuel);
+    let reply = file_read(&mut caller, &text);
+    file_reply(&mut caller, reply)
+}
+
+fn file_read(caller: &mut Caller<'_, HostState>, text: &str) -> Value {
+    let root = match file_root(caller) {
+        Ok(root) => root,
+        Err(refusal) => return refusal,
+    };
+    let value: Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(e) => return error_reply("bad_param", &format!("`file_read` takes a JSON request: {e}")),
+    };
+    let path = match file_path_of(&value) {
+        Ok(path) => path,
+        Err(refusal) => return refusal,
+    };
+    let target = match safe_file_path(&root, path, true) {
+        Ok(target) => target,
+        Err(refusal) => return refusal,
+    };
+    let bytes = match std::fs::read(&target) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return error_reply("not_found", "the file doesn't exist"),
+        Err(_) => return error_reply("permission_denied", "the file couldn't be read"),
+    };
+    if bytes.len() > MAX_FILE_BYTES {
+        return error_reply("file_too_large", &format!("a file is up to {} MiB", MAX_FILE_BYTES >> 20));
+    }
+    let state = caller.data_mut();
+    if state.file_bytes + bytes.len() > MAX_FILE_CALL_BYTES {
+        return error_reply("file_too_large", &format!("a call moves up to {} MiB of files", MAX_FILE_CALL_BYTES >> 20));
+    }
+    state.file_bytes += bytes.len();
+    match String::from_utf8(bytes) {
+        Ok(text) => json!({"ok": true, "text": text}),
+        Err(_) => error_reply("bad_text", "the file isn't UTF-8"),
+    }
+}
+
+/// `bimcraft.file_write`: `{"path": "...", "text": "..."}` -> `{"ok": true}` or an `error` reply.
+fn host_file_write(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let text = read_guest_caller(&mut caller, ptr, len, MAX_FILE_REQUEST)?;
+    if let Some(why) = stopped(&caller, "at file_write") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "file_write".to_string(), fuel);
+    let reply = file_write(&mut caller, &text);
+    file_reply(&mut caller, reply)
+}
+
+fn file_write(caller: &mut Caller<'_, HostState>, text: &str) -> Value {
+    let root = match file_root(caller) {
+        Ok(root) => root,
+        Err(refusal) => return refusal,
+    };
+    let value: Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(e) => return error_reply("bad_param", &format!("`file_write` takes a JSON request: {e}")),
+    };
+    let path = match file_path_of(&value) {
+        Ok(path) => path,
+        Err(refusal) => return refusal,
+    };
+    let body = match value.get("text").and_then(Value::as_str) {
+        Some(body) => body,
+        None => return error_reply("bad_param", "`text` is a string"),
+    };
+    if body.len() > MAX_FILE_BYTES {
+        return error_reply("file_too_large", &format!("a file is up to {} MiB", MAX_FILE_BYTES >> 20));
+    }
+    if caller.data().file_bytes + body.len() > MAX_FILE_CALL_BYTES {
+        return error_reply("file_too_large", &format!("a call moves up to {} MiB of files", MAX_FILE_CALL_BYTES >> 20));
+    }
+    if caller.data().session.as_ref().is_some_and(|s| s.in_dry_run()) {
+        return error_reply("permission_denied", "a dry run doesn't write files");
+    }
+    let target = match safe_file_path(&root, path, true) {
+        Ok(target) => target,
+        Err(refusal) => return refusal,
+    };
+    if let Err(e) = std::fs::write(&target, body.as_bytes()) {
+        return if e.kind() == std::io::ErrorKind::NotFound {
+            error_reply("parent_missing", "the file's parent folder doesn't exist")
+        } else {
+            error_reply("permission_denied", "the file couldn't be written")
+        };
+    }
+    caller.data_mut().file_bytes += body.len();
+    json!({"ok": true})
+}
+
+/// `bimcraft.file_exists`: `{"path": "..."}` -> `{"ok": true, "exists": true|false}` or an `error` reply.
+fn host_file_exists(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let text = read_guest_caller(&mut caller, ptr, len, MAX_FILE_REQUEST)?;
+    if let Some(why) = stopped(&caller, "at file_exists") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "file_exists".to_string(), fuel);
+    let root = match file_root(&caller) {
+        Ok(root) => root,
+        Err(refusal) => return file_reply(&mut caller, refusal),
+    };
+    let reply = match serde_json::from_str::<Value>(&text) {
+        Err(e) => error_reply("bad_param", &format!("`file_exists` takes a JSON request: {e}")),
+        Ok(value) => match file_path_of(&value).and_then(|path| safe_file_path(&root, path, false)) {
+            Err(refusal) => refusal,
+            Ok(target) => json!({"ok": true, "exists": target.exists()}),
+        },
+    };
+    file_reply(&mut caller, reply)
+}
+
+/// `bimcraft.file_list`: `{"path": "..."}` (empty for the root) -> `{"ok": true, "entries": [...]}` or an `error` reply.
+fn host_file_list(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let text = read_guest_caller(&mut caller, ptr, len, MAX_FILE_REQUEST)?;
+    if let Some(why) = stopped(&caller, "at file_list") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "file_list".to_string(), fuel);
+    let root = match file_root(&caller) {
+        Ok(root) => root,
+        Err(refusal) => return file_reply(&mut caller, refusal),
+    };
+    let reply = match serde_json::from_str::<Value>(&text) {
+        Err(e) => error_reply("bad_param", &format!("`file_list` takes a JSON request: {e}")),
+        Ok(value) => {
+            let path = value.get("path").and_then(Value::as_str).unwrap_or("");
+            match safe_file_path(&root, path, false) {
+                Err(refusal) => refusal,
+                Ok(target) => match std::fs::read_dir(&target) {
+                    Err(_) => error_reply("parent_missing", "the folder doesn't exist"),
+                    Ok(entries) => {
+                        let mut listed: Vec<Value> = Vec::new();
+                        for entry in entries.flatten() {
+                            let name = entry.file_name().to_string_lossy().into_owned();
+                            let meta = match entry.metadata() {
+                                Ok(meta) => meta,
+                                Err(_) => continue,
+                            };
+                            if meta.file_type().is_symlink() {
+                                continue;
+                            }
+                            listed.push(json!({"name": name, "dir": meta.is_dir(), "size": meta.len()}));
+                            if listed.len() > 256 {
+                                return file_reply(&mut caller, error_reply("file_too_large", "a folder lists up to 256 entries"));
+                            }
+                        }
+                        listed.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+                        json!({"ok": true, "entries": listed})
+                    }
+                },
+            }
+        }
+    };
+    file_reply(&mut caller, reply)
 }
 
 /// `bimcraft.http`: one HTTPS request to a host the manifest declares, when the user allowed the network. A refusal is

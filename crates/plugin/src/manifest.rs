@@ -9,12 +9,13 @@ use serde::de::{self, Deserializer};
 use serde_json::Value;
 
 /// The newest host ABI this build speaks. A plugin for another one is refused at load.
-pub const ABI: u32 = 5;
+pub const ABI: u32 = 6;
 /// The host ABIs this build speaks: a plugin of ABI 1 keeps working, ABI 2 may declare panels, ABI 3 adds search, lists,
 /// icons, settings and the read-only scripts folder, ABI 4 lets the plugin describe its UI, functions and metadata from
-/// code (`describe`), leaving `plugin.json` to the few fields the host needs before it runs the module, and ABI 5 gives
-/// a plugin the hosts it may reach (`net`), a storage of its own and a stable instance id.
-pub const SUPPORTED: &[u32] = &[1, 2, 3, 4, 5];
+/// code (`describe`), leaving `plugin.json` to the few fields the host needs before it runs the module, ABI 5 gives
+/// a plugin the hosts it may reach (`net`), a storage of its own and a stable instance id, and ABI 6 adds file reads
+/// and writes inside the plugin's own data folder.
+pub const SUPPORTED: &[u32] = &[1, 2, 3, 4, 5, 6];
 /// The most a manifest may be, bytes.
 pub const MAX_MANIFEST: u64 = 1 << 20;
 /// The most a module may be, bytes (the protocol line of the bridge has the same limit).
@@ -58,7 +59,7 @@ pub struct Manifest {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    /// The host ABI the module was built for: 1, 2, 3, 4 or 5.
+    /// The host ABI the module was built for: 1, 2, 3, 4, 5 or 6.
     pub abi: u32,
     /// The module file, relative to the manifest's folder.
     #[serde(default = "default_module")]
@@ -1007,10 +1008,10 @@ pub(crate) fn check_https_url(what: &str, url: &str) -> Result<(), String> {
 fn check_declared_keys(value: &Value) -> Result<(), String> {
     let Some(object) = value.as_object() else { return Ok(()) };
     let abi = object.get("abi").and_then(Value::as_u64);
-    if abi == Some(4) || abi == Some(5) {
+    if matches!(abi, Some(4..=6)) {
         for key in object.keys() {
             let allowed = matches!(key.as_str(), "id" | "version" | "name" | "abi" | "module" | "permissions" | "update")
-                || (abi == Some(5) && key == "net");
+                || (matches!(abi, Some(5..=6)) && key == "net");
             if !allowed {
                 return Err(format!(
                     "a plugin of ABI {} can't declare `{key}` in plugin.json: move it to its `describe` answer",
@@ -1347,8 +1348,8 @@ mod tests {
         assert!(check(v).is_err());
         // A wrong ABI says which ones this app speaks.
         let mut v = sample();
-        v["abi"] = serde_json::json!(6);
-        assert!(check(v).unwrap_err().contains("ABI 1, 2, 3, 4 and 5"));
+        v["abi"] = serde_json::json!(7);
+        assert!(check(v).unwrap_err().contains("ABI 1, 2, 3, 4, 5 and 6"));
         // An unknown permission is refused; `net` is known, and refused on an older ABI by its version.
         let mut v = sample();
         v["permissions"] = serde_json::json!(["admin"]);
@@ -1708,11 +1709,11 @@ mod tests {
         v.as_object_mut().unwrap().remove("net");
         let why = check(v).unwrap_err();
         assert!(why.contains("can't ask for `net`"), "{why}");
-        // The newest ABI this build speaks is 5; a newer one is refused at load.
+        // The newest ABI this build speaks is 6; a newer one is refused at load.
         let mut v = abi5_net(&["api.billing.example.org"], &[]);
-        v["abi"] = serde_json::json!(6);
+        v["abi"] = serde_json::json!(7);
         let why = check(v).unwrap_err();
-        assert!(why.contains("host ABI 6"), "{why}");
+        assert!(why.contains("host ABI 7"), "{why}");
     }
 
     #[test]

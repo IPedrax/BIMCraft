@@ -1007,3 +1007,76 @@ fn a_failed_failure_journal_never_changes_the_call_error() {
         log.of("bad")
     );
 }
+
+fn abi6_call<'a>(params: &'a Value, log: &'a Arc<Log>, data: Option<Arc<Store>>, files: bool) -> Call<'a> {
+    let mut c = call(params, log, Limits::DEFAULT);
+    c.files = files;
+    c.data = data;
+    c
+}
+
+fn abi6_file(fixture: &str, request: Value, data: &Arc<Store>, files: bool) -> Value {
+    let rt = Runtime::new_for(6, &wat(fixture)).unwrap();
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let c = abi6_call(&request, &log, Some(Arc::clone(data)), files);
+    rt.invoke_call(&mut s, "test", "run", c).unwrap()
+}
+
+#[test]
+fn only_a_plugin_of_abi_six_may_import_the_file_functions() {
+    let module = wat("file_write.wat");
+    assert!(Runtime::new_for(6, &module).is_ok(), "ABI 6 imports `bimcraft.file_write`");
+    for abi in [1, 2, 3, 4, 5] {
+        let Err(why) = Runtime::new_for(abi, &module) else { panic!("ABI {abi} imported `bimcraft.file_write`") };
+        assert!(why.contains("`file_write`"), "ABI {abi}: {why}");
+    }
+}
+
+#[test]
+fn an_abi_six_plugin_writes_and_reads_a_text_file_in_its_data_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Log::new());
+    let data = Arc::new(Store::new(dir.path().to_path_buf(), "test".into(), Arc::clone(&log)));
+    let body = "{\"kind\":\"Stabileo\",\"members\":12}\n".repeat(4096);
+
+    let written = abi6_file("file_write", json!({"path": "out.ded", "text": body}), &data, true);
+    assert_eq!(written, json!({"ok": true}), "{written}");
+    assert_eq!(std::fs::read_to_string(dir.path().join("out.ded")).unwrap(), body);
+
+    let read = abi6_file("file_read", json!({"path": "out.ded"}), &data, true);
+    assert_eq!(read, json!({"ok": true, "text": body}));
+    assert_eq!(abi6_file("file_exists", json!({"path": "out.ded"}), &data, true), json!({"ok": true, "exists": true}));
+    let listed = abi6_file("file_list", json!({"path": ""}), &data, true);
+    assert_eq!(listed["ok"], json!(true), "{listed}");
+    assert!(listed["entries"].as_array().unwrap().iter().any(|e| e["name"] == "out.ded"), "{listed}");
+
+    // Without the user's `files` permission, every file function refuses before touching the disk.
+    let refused = abi6_file("file_write", json!({"path": "no.ded", "text": "x"}), &data, false);
+    assert_eq!(refused["error"]["code"], json!("permission_denied"), "{refused}");
+    assert!(!dir.path().join("no.ded").exists());
+}
+
+#[test]
+fn file_access_refuses_escapes_caps_and_missing_parents() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Log::new());
+    let data = Arc::new(Store::new(dir.path().to_path_buf(), "test".into(), Arc::clone(&log)));
+
+    for path in ["../outside.ded", "/etc/passwd"] {
+        let refused = abi6_file("file_write", json!({"path": path, "text": "x"}), &data, true);
+        assert_eq!(refused["error"]["code"], json!("permission_denied"), "{path}: {refused}");
+    }
+    // A symlink inside the root that points out of it is refused too.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/etc", dir.path().join("escape")).unwrap();
+        let refused = abi6_file("file_read", json!({"path": "escape/passwd"}), &data, true);
+        assert_eq!(refused["error"]["code"], json!("permission_denied"), "{refused}");
+    }
+    let missing = abi6_file("file_write", json!({"path": "no/such/folder/out.ded", "text": "x"}), &data, true);
+    assert_eq!(missing["error"]["code"], json!("parent_missing"), "{missing}");
+    let too_big = abi6_file("file_write", json!({"path": "big.ded", "text": "x".repeat((8 << 20) + 1)}), &data, true);
+    assert_eq!(too_big["error"]["code"], json!("file_too_large"), "{too_big}");
+    assert!(!dir.path().join("big.ded").exists());
+}
