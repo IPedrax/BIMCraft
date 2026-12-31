@@ -289,13 +289,6 @@ fn every_one_of_a_run_is_drawn_is_in_3d_and_is_an_assembly_of_its_own_in_ifc() {
     each.dedup();
     assert_eq!((was.len(), each.len()), (n, n), "each its own GlobalId");
     assert_eq!(ifc.lines().filter(|l| l.contains("IFCMEMBER(")).count(), n * 7);
-    // Under a hip, where the first is left out, none of the others is called by the element's own.
-    let (mut s, roof) = house(json!([]));
-    run(&mut s, "modify", json!({"id": roof, "slope": 15}));
-    let id = id_of(&along(&mut s, json!({"spacing": 500})));
-    assert!(laid(&s, id).places[0].number > 1);
-    let ifc = crate::ifc::export(&s.model);
-    assert!(!ifc.lines().any(|l| l.contains("IFCELEMENTASSEMBLY(") && l.contains(&format!("'{id}'"))), "each by its number");
     // Longer at its far end, those there were are the same.
     run(&mut s, "modify", json!({"id": id, "run": 10_000}));
     let now = ids(&crate::ifc::export(&s.model));
@@ -304,6 +297,16 @@ fn every_one_of_a_run_is_drawn_is_in_3d_and_is_an_assembly_of_its_own_in_ifc() {
     let (back, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(back.elements.get(id), s.model.elements.get(id));
+}
+
+#[test]
+fn under_a_hip_whose_first_truss_is_left_out_none_of_the_others_is_called_by_the_elements_own() {
+    let (mut s, roof) = house(json!([]));
+    run(&mut s, "modify", json!({"id": roof, "slope": 15}));
+    let id = id_of(&along(&mut s, json!({"spacing": 500})));
+    assert!(laid(&s, id).places[0].number > 1);
+    let ifc = crate::ifc::export(&s.model);
+    assert!(!ifc.lines().any(|l| l.contains("IFCELEMENTASSEMBLY(") && l.contains(&format!("'{id}'"))), "each by its number");
 }
 
 #[test]
