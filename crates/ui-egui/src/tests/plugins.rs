@@ -1183,3 +1183,35 @@ fn a_settings_button_runs_its_function_and_is_not_a_saved_value() {
     let kept = std::fs::read_to_string(dir.path().join("state.json")).unwrap_or_default();
     assert!(!kept.contains("\"license\""), "a button is not saved: {kept}");
 }
+
+#[test]
+fn two_expanded_rows_with_the_same_field_name_do_not_clash() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = window_with_wat_plugin(dir.path());
+    let dialog = json!({
+        "title": "Scripts",
+        "rows": [
+            {"id": "10", "title": "10. Stairs", "fields": [{"id": "level", "type": "level", "title": "Level"}]},
+            {"id": "11", "title": "11. Railings", "fields": [{"id": "level", "type": "level", "title": "Level"}]}
+        ]
+    });
+    apply_dialog(&mut h, dialog);
+    // Expand both rows at once, as clicking two script titles in the Scripts panel does.
+    let d = h.state_mut().plugin_dialog.as_mut().expect("the dialog is open");
+    d.open_rows.insert("10".into());
+    d.open_rows.insert("11".into());
+    h.run();
+    h.run();
+    let id_errors: Vec<String> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .filter(|text| text.contains("First use of widget ID") || text.contains("Double use of widget ID"))
+        .collect();
+    assert!(id_errors.is_empty(), "two rows with the same field must not clash: {id_errors:?}");
+    assert!(h.query_all_by_label("Level").count() >= 4, "both rows draw their own level caption and combo");
+}

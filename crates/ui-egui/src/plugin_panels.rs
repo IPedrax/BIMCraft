@@ -1737,7 +1737,7 @@ fn list_ui(
                 && let Some(form) = state.rows.get_mut(&row.id)
             {
                 egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
-                    form.draw(ui, model);
+                    form.draw(ui, model, &format!("plugin-panel:{plugin}:{id}:{}", row.id));
                     if let Some(error) = &form.error {
                         ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
                     }

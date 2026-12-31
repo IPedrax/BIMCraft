@@ -202,7 +202,7 @@ msgstr "1 个图元"
 msgid "1 finding in 1 plan"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1788
+#: crates/ui-egui/src/plugins.rs:1789
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "1 function"
 msgstr ""
@@ -967,7 +967,7 @@ msgstr ""
 msgid "A new type, a copy of the type shown"
 msgstr "新类型，为当前所示类型的副本"
 
-#: crates/ui-egui/src/plugins.rs:1981
+#: crates/ui-egui/src/plugins.rs:1982
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr ""
 
@@ -1054,16 +1054,16 @@ msgstr ""
 msgid "A plate offset raises that edge's eave over the others, or lowers it."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1999
+#: crates/ui-egui/src/plugins.rs:2000
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:624
-#: crates/ui-egui/src/plugins.rs:1385
+#: crates/ui-egui/src/plugins.rs:1386
 msgid "A plugin call is already running."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1581
+#: crates/ui-egui/src/plugins.rs:1582
 #: crates/ui-rune/src/discipline/plugins.rs:87
 msgid "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands."
 msgstr ""
@@ -1235,7 +1235,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1605
+#: crates/ui-egui/src/plugins.rs:1606
 msgid "A signed feed and the archive's SHA-256 are checked even when these are on."
 msgstr ""
 
@@ -2479,16 +2479,16 @@ msgstr "允许连接"
 msgid "Allow agents to edit this project"
 msgstr "允许智能体编辑此项目"
 
-#: crates/ui-egui/src/plugins.rs:1862
+#: crates/ui-egui/src/plugins.rs:1863
 #: crates/ui-rune/src/discipline/plugins.rs:111
 msgid "Allow file access"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1594
+#: crates/ui-egui/src/plugins.rs:1595
 msgid "Allow local update channels (development only; after restart)"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1891
+#: crates/ui-egui/src/plugins.rs:1892
 msgid "Allow network access"
 msgstr ""
 
@@ -2497,12 +2497,12 @@ msgstr ""
 msgid "Allow the selected elements to be moved or deleted."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1591
+#: crates/ui-egui/src/plugins.rs:1592
 msgid "Allow unsigned plugin updates"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1872
-#: crates/ui-egui/src/plugins.rs:1898
+#: crates/ui-egui/src/plugins.rs:1873
+#: crates/ui-egui/src/plugins.rs:1899
 #: crates/ui-rune/src/discipline/plugins.rs:112
 msgid "Allowed"
 msgstr ""
@@ -3590,7 +3590,7 @@ msgstr "升序"
 msgid "Ascending, the latest is farthest from the headings; descending, next to them"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1588
+#: crates/ui-egui/src/plugins.rs:1589
 msgid "Ask before every plugin update"
 msgstr ""
 
@@ -3875,11 +3875,11 @@ msgstr ""
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1952
+#: crates/ui-egui/src/plugins.rs:1953
 msgid "Automatic updates: off"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1952
+#: crates/ui-egui/src/plugins.rs:1953
 msgid "Automatic updates: on"
 msgstr ""
 
@@ -4147,7 +4147,7 @@ msgstr ""
 msgid "Backups kept"
 msgstr "保留的备份数"
 
-#: crates/ui-egui/src/plugins.rs:1599
+#: crates/ui-egui/src/plugins.rs:1600
 msgid "Backups kept for a plugin"
 msgstr ""
 
@@ -5548,12 +5548,12 @@ msgstr ""
 #: crates/ui-egui/src/opening.rs:207
 #: crates/ui-egui/src/parameters.rs:917
 #: crates/ui-egui/src/plants.rs:825
-#: crates/ui-egui/src/plugin_form.rs:669
+#: crates/ui-egui/src/plugin_form.rs:670
 #: crates/ui-egui/src/plugin_panels.rs:556
 #: crates/ui-egui/src/plugin_panels.rs:769
 #: crates/ui-egui/src/plugins.rs:638
 #: crates/ui-egui/src/plugins.rs:666
-#: crates/ui-egui/src/plugins.rs:1466
+#: crates/ui-egui/src/plugins.rs:1467
 #: crates/ui-egui/src/presets.rs:532
 #: crates/ui-egui/src/printsets.rs:158
 #: crates/ui-egui/src/printsets.rs:248
@@ -6399,7 +6399,7 @@ msgstr ""
 msgid "Channel stringers need both a Channel Web Thickness and a Channel Flange Thickness. Give both, or leave both at 0 for solid stringers."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1958
+#: crates/ui-egui/src/plugins.rs:1959
 msgid "Channel: {}"
 msgstr ""
 
@@ -6532,7 +6532,7 @@ msgstr ""
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr "检查碰撞或打开 BCF 文件中的视点"
 
-#: crates/ui-egui/src/plugins.rs:1966
+#: crates/ui-egui/src/plugins.rs:1967
 msgid "Check for update"
 msgstr ""
 
@@ -6681,7 +6681,7 @@ msgstr ""
 msgid "Choose folder"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1451
+#: crates/ui-egui/src/plugins.rs:1452
 msgid "Choose folder…"
 msgstr ""
 
@@ -6895,7 +6895,7 @@ msgstr ""
 msgid "Clear This Field's Filters"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1931
+#: crates/ui-egui/src/plugins.rs:1932
 msgid "Clear plugin data"
 msgstr ""
 
@@ -8252,8 +8252,8 @@ msgstr ""
 #: crates/ui-egui/src/plants.rs:972
 #: crates/ui-egui/src/plants.rs:1045
 #: crates/ui-egui/src/plugins.rs:1054
-#: crates/ui-egui/src/plugins.rs:1343
-#: crates/ui-egui/src/plugins.rs:1641
+#: crates/ui-egui/src/plugins.rs:1344
+#: crates/ui-egui/src/plugins.rs:1642
 #: crates/ui-egui/src/popup.rs:304
 #: crates/ui-egui/src/properties.rs:9404
 #: crates/ui-egui/src/properties.rs:12123
@@ -9619,7 +9619,7 @@ msgstr ""
 msgid "Could not write the file: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1621
+#: crates/ui-egui/src/plugins.rs:1622
 #: crates/ui-rune/src/discipline/plugins.rs:132
 msgid "Couldn't be read: {}"
 msgstr ""
@@ -10610,7 +10610,7 @@ msgstr ""
 msgid "Days of water stored, refill time, compartments and pumps."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1457
+#: crates/ui-egui/src/plugins.rs:1458
 msgid "Debug scripts run as code; the folder is read-only."
 msgstr ""
 
@@ -11703,16 +11703,16 @@ msgstr ""
 msgid "Direction"
 msgstr "方向"
 
-#: crates/ui-egui/src/plugins.rs:1809
+#: crates/ui-egui/src/plugins.rs:1810
 #: crates/ui-rune/src/discipline/plugins.rs:101
 msgid "Disable"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1944
+#: crates/ui-egui/src/plugins.rs:1945
 msgid "Disable automatic updates"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1818
+#: crates/ui-egui/src/plugins.rs:1819
 #: crates/ui-rune/src/discipline/plugins.rs:98
 msgid "Disabled"
 msgstr ""
@@ -13580,8 +13580,8 @@ msgstr ""
 msgid "Empty Project"
 msgstr "空项目"
 
-#: crates/ui-egui/src/plugins.rs:1815
-#: crates/ui-egui/src/plugins.rs:1821
+#: crates/ui-egui/src/plugins.rs:1816
+#: crates/ui-egui/src/plugins.rs:1822
 #: crates/ui-rune/src/discipline/plugins.rs:101
 msgid "Enable"
 msgstr ""
@@ -13591,7 +13591,7 @@ msgstr ""
 msgid "Enable Cutting in Views"
 msgstr "在视图中启用剖切"
 
-#: crates/ui-egui/src/plugins.rs:1944
+#: crates/ui-egui/src/plugins.rs:1945
 msgid "Enable automatic updates"
 msgstr ""
 
@@ -13803,7 +13803,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:12264
 #: crates/ui-egui/src/plugins.rs:54
-#: crates/ui-egui/src/plugins.rs:1824
+#: crates/ui-egui/src/plugins.rs:1825
 #: crates/ui-rune/src/discipline/plugins.rs:99
 msgid "Error"
 msgstr "错误"
@@ -14673,7 +14673,7 @@ msgstr ""
 msgid "File Names…"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1855
+#: crates/ui-egui/src/plugins.rs:1856
 #: crates/ui-rune/src/discipline/plugins.rs:114
 msgid "File access"
 msgstr ""
@@ -15786,7 +15786,7 @@ msgid "Fold"
 msgstr "折叠"
 
 #: crates/ui-egui/src/central.rs:395
-#: crates/ui-egui/src/plugins.rs:1576
+#: crates/ui-egui/src/plugins.rs:1577
 #: crates/ui-egui/src/publisher.rs:703
 #: crates/ui-rune/src/discipline/plugins.rs:88
 msgid "Folder"
@@ -17838,7 +17838,7 @@ msgstr ""
 msgid "Host this project"
 msgstr "主持此项目"
 
-#: crates/ui-egui/src/plugins.rs:1903
+#: crates/ui-egui/src/plugins.rs:1904
 msgid "Hosts: {}"
 msgstr ""
 
@@ -20240,7 +20240,7 @@ msgstr ""
 msgid "Last specified at the internal point {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1801
+#: crates/ui-egui/src/plugins.rs:1802
 msgid "Last update: {} → {} · {}"
 msgstr ""
 
@@ -21390,7 +21390,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:389
 #: crates/ui-egui/src/manage_links.rs:61
-#: crates/ui-egui/src/plugins.rs:1812
+#: crates/ui-egui/src/plugins.rs:1813
 #: crates/ui-egui/src/properties.rs:1013
 #: crates/ui-rune/src/discipline/linkset.rs:29
 #: crates/ui-rune/src/discipline/plugins.rs:97
@@ -21579,7 +21579,7 @@ msgstr "已锁定第 {} 段"
 msgid "Locked to {}: click to unlock"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1627
 #: crates/ui-rune/src/discipline/plugins.rs:144
 msgid "Log"
 msgstr ""
@@ -23849,7 +23849,7 @@ msgstr ""
 msgid "Net Cut/Fill"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1886
+#: crates/ui-egui/src/plugins.rs:1887
 msgid "Network access"
 msgstr ""
 
@@ -24257,7 +24257,7 @@ msgstr ""
 msgid "No category has that name."
 msgstr "没有类别叫这个名称。"
 
-#: crates/ui-egui/src/plugins.rs:1957
+#: crates/ui-egui/src/plugins.rs:1958
 msgid "No channel declared"
 msgstr ""
 
@@ -24485,7 +24485,7 @@ msgstr ""
 msgid "No planting family"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1613
+#: crates/ui-egui/src/plugins.rs:1614
 #: crates/ui-rune/src/discipline/plugins.rs:91
 msgid "No plugins in the folder."
 msgstr ""
@@ -24750,7 +24750,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:941
 #: crates/ui-egui/src/notes.rs:842
 #: crates/ui-egui/src/orbit/sweep_edit.rs:827
-#: crates/ui-egui/src/plugins.rs:1541
+#: crates/ui-egui/src/plugins.rs:1542
 #: crates/ui-egui/src/properties.rs:308
 #: crates/ui-egui/src/properties.rs:2362
 #: crates/ui-egui/src/properties.rs:2741
@@ -24928,8 +24928,8 @@ msgstr ""
 msgid "Not a shortcuts file"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1872
-#: crates/ui-egui/src/plugins.rs:1898
+#: crates/ui-egui/src/plugins.rs:1873
+#: crates/ui-egui/src/plugins.rs:1899
 #: crates/ui-rune/src/discipline/plugins.rs:112
 msgid "Not allowed"
 msgstr ""
@@ -25201,7 +25201,7 @@ msgid "Nothing picks from it yet"
 msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:318
-#: crates/ui-egui/src/plugin_form.rs:708
+#: crates/ui-egui/src/plugin_form.rs:709
 #: crates/ui-egui/src/plugin_panels.rs:1430
 #: crates/ui-egui/src/pyaddins.rs:764
 #: crates/ui-rune/src/discipline/pluginpanel.rs:385
@@ -25254,7 +25254,7 @@ msgstr ""
 msgid "Nothing was left out."
 msgstr "没有未导入的内容。"
 
-#: crates/ui-egui/src/plugins.rs:1631
+#: crates/ui-egui/src/plugins.rs:1632
 #: crates/ui-rune/src/discipline/plugins.rs:144
 msgid "Nothing yet."
 msgstr ""
@@ -26752,7 +26752,7 @@ msgstr "面板颜色"
 msgid "Panels"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1848
+#: crates/ui-egui/src/plugins.rs:1849
 #: crates/ui-rune/src/discipline/plugins.rs:107
 msgid "Panels: {}"
 msgstr ""
@@ -28807,7 +28807,7 @@ msgstr ""
 msgid "Plies:"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1930
+#: crates/ui-egui/src/plugins.rs:1931
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -28815,7 +28815,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1939
+#: crates/ui-egui/src/plugins.rs:1940
 msgid "Plugin updates"
 msgstr ""
 
@@ -28825,7 +28825,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9840
 #: crates/ui-egui/src/plugins.rs:693
-#: crates/ui-egui/src/plugins.rs:1573
+#: crates/ui-egui/src/plugins.rs:1574
 #: crates/ui-rune/src/discipline/plugins.rs:74
 #: crates/ui-rune/src/ui/ribbon.rs:55
 msgid "Plugins"
@@ -29273,7 +29273,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:103
 #: crates/ui-egui/src/linestyles/creator.rs:120
 #: crates/ui-egui/src/materials.rs:1151
-#: crates/ui-egui/src/plugins.rs:1299
+#: crates/ui-egui/src/plugins.rs:1300
 #: crates/ui-egui/src/sectiontypes.rs:80
 #: crates/ui-egui/src/standards.rs:704
 #: crates/ui-egui/src/standards.rs:731
@@ -29720,7 +29720,7 @@ msgstr ""
 msgid "Publisher"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1960
+#: crates/ui-egui/src/plugins.rs:1961
 msgid "Publisher key: {}"
 msgstr ""
 
@@ -30590,7 +30590,7 @@ msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/plugin_panels.rs:490
-#: crates/ui-egui/src/plugins.rs:1642
+#: crates/ui-egui/src/plugins.rs:1643
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
 msgid "Refresh"
@@ -31732,12 +31732,12 @@ msgstr ""
 msgid "Revit-like"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1862
+#: crates/ui-egui/src/plugins.rs:1863
 #: crates/ui-rune/src/discipline/plugins.rs:111
 msgid "Revoke file access"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1891
+#: crates/ui-egui/src/plugins.rs:1892
 msgid "Revoke network access"
 msgstr ""
 
@@ -31915,7 +31915,7 @@ msgstr ""
 msgid "Roll"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1973
+#: crates/ui-egui/src/plugins.rs:1974
 msgid "Roll back"
 msgstr ""
 
@@ -32601,7 +32601,7 @@ msgstr ""
 msgid "Rules and Standards"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:670
+#: crates/ui-egui/src/plugin_form.rs:671
 #: crates/ui-egui/src/pyaddins.rs:508
 #: crates/ui-egui/src/pyaddins.rs:639
 #: crates/ui-egui/src/script.rs:175
@@ -32773,7 +32773,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/code_window.rs:238
 #: crates/ui-egui/src/lib.rs:7660
 #: crates/ui-egui/src/plugins.rs:1056
-#: crates/ui-egui/src/plugins.rs:1467
+#: crates/ui-egui/src/plugins.rs:1468
 #: crates/ui-egui/src/publisher.rs:481
 #: crates/ui-egui/src/standards.rs:922
 #: crates/ui-rune/src/discipline/codecheck.rs:508
@@ -33241,12 +33241,12 @@ msgstr ""
 msgid "Scripts are now kept in {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1472
+#: crates/ui-egui/src/plugins.rs:1473
 #: crates/ui-egui/src/pyaddins.rs:500
 msgid "Scripts folder"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1836
+#: crates/ui-egui/src/plugins.rs:1837
 msgid "Scripts folder: not chosen"
 msgstr ""
 
@@ -34103,7 +34103,7 @@ msgstr ""
 #: crates/ui-egui/src/generate_layout.rs:215
 #: crates/ui-egui/src/lib.rs:7701
 #: crates/ui-egui/src/plugins.rs:718
-#: crates/ui-egui/src/plugins.rs:1833
+#: crates/ui-egui/src/plugins.rs:1834
 #: crates/ui-egui/src/pyaddins.rs:632
 #: crates/ui-egui/src/revisions/numbering.rs:142
 #: crates/ui-egui/src/settings.rs:826
@@ -35391,7 +35391,7 @@ msgstr ""
 msgid "Some cells hold what couldn't be taken (in red). Put them right, or close again to let them go."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1918
+#: crates/ui-egui/src/plugins.rs:1919
 msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
 msgstr ""
 
@@ -38866,7 +38866,7 @@ msgstr ""
 msgid "The plants by botanical name, with how many there are of each"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1909
+#: crates/ui-egui/src/plugins.rs:1910
 msgid "The plugin can send requests to these hosts while you allow it. It cannot reach other addresses."
 msgstr ""
 
@@ -38919,7 +38919,7 @@ msgstr ""
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1520
+#: crates/ui-egui/src/plugins.rs:1521
 msgid "The plugin's settings were saved."
 msgstr ""
 
@@ -40361,7 +40361,7 @@ msgstr ""
 msgid "This plant grows as a {}."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1856
+#: crates/ui-egui/src/plugins.rs:1857
 #: crates/ui-rune/src/discipline/plugins.rs:119
 msgid "This plugin asks to read and write files on your computer. Its commands reach the disk only while you allow it."
 msgstr ""
@@ -40661,7 +40661,7 @@ msgstr ""
 msgid "Tick every proposal that has a code"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:656
+#: crates/ui-egui/src/plugin_form.rs:657
 msgid "Tick the fields and run the plugin's command"
 msgstr ""
 
@@ -42268,8 +42268,8 @@ msgstr "有未保存的更改"
 msgid "Unshaped Top"
 msgstr "原始顶面"
 
-#: crates/ui-egui/src/plugin_form.rs:409
-#: crates/ui-egui/src/plugin_form.rs:714
+#: crates/ui-egui/src/plugin_form.rs:410
+#: crates/ui-egui/src/plugin_form.rs:715
 msgid "Unsupported field: {}"
 msgstr ""
 
@@ -42338,13 +42338,13 @@ msgstr ""
 msgid "Update from Current Layout"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1970
+#: crates/ui-egui/src/plugins.rs:1971
 #: crates/ui-egui/src/start.rs:575
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"
 msgstr "立即更新"
 
-#: crates/ui-egui/src/plugins.rs:1586
+#: crates/ui-egui/src/plugins.rs:1587
 msgid "Update settings"
 msgstr ""
 
@@ -46850,7 +46850,7 @@ msgstr ""
 msgid "{} ft/s"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1788
+#: crates/ui-egui/src/plugins.rs:1789
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "{} functions"
 msgstr ""
@@ -46967,7 +46967,7 @@ msgstr ""
 msgid "{} is already in this loop, so {} has no square footage: draw a line between them, or delete one."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1794
+#: crates/ui-egui/src/plugins.rs:1795
 msgid "{} is available from {}"
 msgstr ""
 
@@ -47510,7 +47510,7 @@ msgid "{} scripts, {} buttons."
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:500
-#: crates/ui-egui/src/plugin_form.rs:706
+#: crates/ui-egui/src/plugin_form.rs:707
 #: crates/ui-egui/src/plugin_panels.rs:1430
 #: crates/ui-egui/src/pyaddins.rs:764
 #: crates/ui-rune/src/discipline/pluginpanel.rs:387
@@ -47865,10 +47865,10 @@ msgstr ""
 msgid "{}:"
 msgstr "{}："
 
-#: crates/ui-egui/src/plugin_form.rs:361
-#: crates/ui-egui/src/plugin_form.rs:369
-#: crates/ui-egui/src/plugin_form.rs:378
-#: crates/ui-egui/src/plugin_form.rs:387
+#: crates/ui-egui/src/plugin_form.rs:362
+#: crates/ui-egui/src/plugin_form.rs:370
+#: crates/ui-egui/src/plugin_form.rs:379
+#: crates/ui-egui/src/plugin_form.rs:388
 #: crates/ui-egui/src/plugin_panels.rs:1246
 #: crates/ui-rune/src/discipline/pluginpanel.rs:214
 msgid "{}: A number is expected"
@@ -47918,7 +47918,7 @@ msgstr "{}：线宽"
 msgid "{}: Name"
 msgstr "{}：名称"
 
-#: crates/ui-egui/src/plugin_form.rs:562
+#: crates/ui-egui/src/plugin_form.rs:563
 #: crates/ui-egui/src/plugin_panels.rs:1248
 #: crates/ui-rune/src/discipline/pluginpanel.rs:216
 msgid "{}: Out of range"
@@ -47941,8 +47941,8 @@ msgstr "{}：起点"
 msgid "{}: The folder can't be read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_form.rs:395
-#: crates/ui-egui/src/plugin_form.rs:400
+#: crates/ui-egui/src/plugin_form.rs:396
+#: crates/ui-egui/src/plugin_form.rs:401
 msgid "{}: This field is required"
 msgstr ""
 

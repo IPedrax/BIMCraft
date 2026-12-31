@@ -1224,6 +1224,7 @@ impl BimApp {
                     let empty = if dialog.empty.is_empty() { t("No items").to_string() } else { dialog.empty.clone() };
                     ui.label(RichText::new(empty).color(pal().muted));
                 }
+                let scope = format!("plugin-dialog:{}:{}", dialog.plugin, dialog.serial);
                 let PluginDialog { rows, forms, open_rows, .. } = &mut dialog;
                 for idx in visible {
                     let row = &rows[idx];
@@ -1291,7 +1292,7 @@ impl BimApp {
                     {
                         let mut more_pressed: Option<(String, String)> = None;
                         egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
-                            form.draw(ui, &model);
+                            form.draw(ui, &model, &format!("{scope}:{}", row.id));
                             if let Some(source) = &row.preview_large
                                 && let Some(texture) = crate::plugin_panels::large_preview_texture(ui.ctx(), source)
                             {
@@ -1446,7 +1447,7 @@ impl BimApp {
                 if !dialog.buttons.is_empty() {
                     ui.add_space(6.0);
                 }
-                dialog.form.draw(ui, &model);
+                dialog.form.draw(ui, &model, &format!("plugin-settings:{}", dialog.plugin));
                 for id in &dialog.folders {
                     if ui.button(t("Choose folder…")).clicked() {
                         choose = Some(id.clone());

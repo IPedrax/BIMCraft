@@ -297,15 +297,16 @@ impl PluginForm {
 
     /// The form drawn in a panel's row or a Settings window: its fields top to bottom, with a `visible_when` field
     /// left out while its condition is false. The condition is read as the frame draws it, so changing the field it names
-    /// hides or shows this one at once.
-    pub(crate) fn draw(&mut self, ui: &mut Ui, model: &Model) {
+    /// hides or shows this one at once. `scope` identifies this form among all the forms drawn in the same frame, so
+    /// two rows with a field of the same name never share an egui widget id.
+    pub(crate) fn draw(&mut self, ui: &mut Ui, model: &Model, scope: &str) {
         let info = FormInfo::of(model);
         for i in 0..self.fields.len() {
             let shown = self.fields[i].visible_when.as_ref().is_none_or(|when| self.field_has_value(&when.field, &when.equals));
             if !shown {
                 continue;
             }
-            field_ui(ui, &mut self.fields[i], &info);
+            field_ui(ui, &mut self.fields[i], &info, scope, i);
             ui.add_space(2.0);
         }
     }
@@ -655,8 +656,8 @@ impl crate::BimApp {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Tick the fields and run the plugin's command")).color(pal().muted));
                 ui.add_space(4.0);
-                for field in &mut form.fields {
-                    field_ui(ui, field, &info);
+                for (i, field) in form.fields.iter_mut().enumerate() {
+                    field_ui(ui, field, &info, &format!("plugin-form-window:{id}"), i);
                     ui.add_space(2.0);
                 }
                 if let Some(error) = &form.error {
@@ -692,7 +693,7 @@ impl crate::BimApp {
     }
 }
 
-fn field_ui(ui: &mut Ui, field: &mut PluginField, info: &FormInfo) {
+fn field_ui(ui: &mut Ui, field: &mut PluginField, info: &FormInfo, scope: &str, index: usize) {
     match &field.kind {
         Kind::Bool => {
             let r = ui.checkbox(&mut field.on, &field.title);
@@ -720,7 +721,7 @@ fn field_ui(ui: &mut Ui, field: &mut PluginField, info: &FormInfo) {
                 .as_ref()
                 .and_then(|value| options.iter().find(|c| &c.value == value))
                 .map_or_else(|| field.text.clone(), |c| c.label.clone());
-            ComboBox::from_id_salt(("plugin-form-choice", &field.name))
+            ComboBox::from_id_salt(("plugin-form-choice", scope, index, &field.name))
                 .selected_text(shown)
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
@@ -747,7 +748,7 @@ fn field_ui(ui: &mut Ui, field: &mut PluginField, info: &FormInfo) {
                 field.text =
                     if names.iter().any(|name| name == "{3D}") { "{3D}".to_string() } else { names.first().cloned().unwrap_or_default() };
             }
-            ComboBox::from_id_salt(("plugin-form-list", &field.name))
+            ComboBox::from_id_salt(("plugin-form-list", scope, index, &field.name))
                 .selected_text(field.text.clone())
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
