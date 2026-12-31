@@ -548,7 +548,7 @@ there are meshes a section slices (`view3d::slice`), their layers split in plan,
 a plan clears the voids' slice at its cut plane within the wall's faces (`render::level_slice`).
 
 `Drawing::detail` is the level the plan or the section is drawn at: coarse leaves out a compound element's layers and an opening's
-symbols, medium its patterns (`cut_layer`, a floor's `surface`), fine draws as before. In the 3D view `Look::style` picks how
+symbols, and draws a beam in plan as one line (`runs::one_line`), medium its patterns (`cut_layer`, a floor's `surface`), fine draws as before. In the 3D view `Look::style` picks how
 `Scene::picture` draws: shaded as ever, hidden line as a section's picture is (paper faces, edges), wireframe by `Scene::edges` (where
 surfaces meet at an angle or end, found once) drawn through the faces; a pixel within two of a line picks its element.
 
