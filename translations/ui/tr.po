@@ -2745,6 +2745,10 @@ msgstr "Bir dışa aktarma yazılıyor"
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr "Ekstrüzyon çatı profili düz çizgileri ve çoklu çizgileri destekler"
 
+#: crates/ui-egui/src/materials.rs:914
+msgid "An image fill shows in plans only: sections and elevations leave it out."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:9707
 msgid "An older formula, worked out in mm, m² and m³"
 msgstr ""
@@ -47384,6 +47388,10 @@ msgstr "{} seçili"
 msgid "{} selected."
 msgstr "{} seçildi."
 
+#: crates/ui-egui/src/materials.rs:959
+msgid "{} shows in plans only: sections and elevations leave it out."
+msgstr ""
+
 #: crates/ui-egui/src/codes/catalog.rs:92
 msgid "{} sizes"
 msgstr ""
@@ -55614,4 +55622,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/schedgrid.rs:988
 #~ msgid "Which elements the schedule lists"
+#~ msgstr ""
+#: crates/ui-egui/src/materials.rs:912
+#~ msgid "In plans, elevations and sections"
 #~ msgstr ""

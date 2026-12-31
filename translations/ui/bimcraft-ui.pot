@@ -2745,6 +2745,10 @@ msgstr ""
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:914
+msgid "An image fill shows in plans only: sections and elevations leave it out."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:9707
 msgid "An older formula, worked out in mm, m² and m³"
 msgstr ""
@@ -47382,6 +47386,10 @@ msgstr ""
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:168
 #: crates/ui-rune/src/family/dialogs/selection.rs:321
 msgid "{} selected."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:959
+msgid "{} shows in plans only: sections and elevations leave it out."
 msgstr ""
 
 #: crates/ui-egui/src/codes/catalog.rs:92

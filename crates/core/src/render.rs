@@ -4291,6 +4291,12 @@ pub fn paint_shows_in_section(m: &Model, name: &str) -> bool {
     m.materials.get(name).is_some_and(|x| surfaces::patterned(m, x))
 }
 
+/// Whether sections and elevations draw a surface's pattern, fill pattern `fill` of the project or else ready-made `pattern`: they draw
+/// lines, so not one that fills solid, nor concrete's dots or insulation's zigzag. True of no pattern, which leaves nothing out.
+pub fn pattern_shows_in_section(m: &Model, pattern: Pattern, fill: Option<&str>) -> bool {
+    (fill.is_none() && pattern == Pattern::None) || surfaces::of_lines(m, fill, pattern).is_some()
+}
+
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
 /// picture its cut, levels and grids ([`section`]) go over.
 pub fn section_image(m: &Model, scene: &Scene, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
@@ -9948,7 +9954,7 @@ fn shaft(d: &mut Drawing, ring: &[P2], openings: &[Vec<P2>]) {
 const GAP: f64 = 6.0;
 /// How far apart a surface pattern's lines are, mm: a model pattern, its tiles and courses their
 /// size in the building (a tile 200 mm square, a brick 250 by 100).
-const MODULE: f64 = 100.0;
+pub(crate) const MODULE: f64 = 100.0;
 /// How wide a layer is to be, px of a sheet's drawing, to show its pattern: 0.8 mm on the paper (an 80 mm layer at 1 : 100),
 /// whatever the zoom; narrower, it's filled instead.
 const PATTERN_ROOM: f64 = 4.0;
@@ -12949,12 +12955,11 @@ fn roof_patterns(
     };
     let colour = |c: Option<[u8; 3]>| c.map_or(FAINT, |[r, g, b]| Rgb(r, g, b));
     let behind = x.surface_background.as_ref().filter(|_| over.as_ref().is_none_or(|s| s.background.is_none()));
-    let front = x.surface_pattern.as_ref().filter(|_| over.as_ref().is_none_or(|s| s.foreground.is_none()));
-    let layers: Vec<(&crate::fills::FillPattern, Rgb)> =
-        [behind.and_then(|b| Some((b.fill.as_ref()?, colour(b.color)))), front.map(|n| (n, colour(x.surface_color)))]
+    let front = surfaces::front(m, x).filter(|_| over.as_ref().is_none_or(|s| s.foreground.is_none()));
+    let layers: Vec<(surfaces::Named, Rgb)> =
+        [behind.and_then(|b| Some((surfaces::behind(m, b)?, colour(b.color)))), front.map(|p| (p, colour(x.surface_color)))]
             .into_iter()
             .flatten()
-            .filter_map(|(n, color)| Some((m.fill_patterns.get(n).filter(|p| !p.is_solid())?, color)))
             .collect();
     if layers.is_empty() {
         return;
@@ -13012,13 +13017,15 @@ fn roof_patterns(
         let seen = |q: P2| start + across * q.0 + up * (q.1 * k);
         let rings: Vec<Vec<P2>> = pieces.iter().map(|ring| ring.iter().map(|q| on(*q)).collect()).collect();
         let Some(window) = bounds(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)].map(on)) else { continue };
-        for (p, color) in &layers {
+        for (named, color) in &layers {
+            let p = named.p;
             let size = match p.target {
                 Target::Drafting => sheet::DENSITY * f64::from(d.paper) / d.view.scale,
                 Target::Model => scale,
             };
             // As close as they show from above: under a pixel apart they can't be read.
-            if p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * size * d.view.scale * k < 1.0 {
+            let apart = p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * size * d.view.scale;
+            if apart * k < 1.0 || apart < named.least() {
                 continue;
             }
             for ring in &rings {
