@@ -86,7 +86,7 @@ msgstr "Набор площадей"
 msgid "Area Summary"
 msgstr "Сводка площадей"
 
-#: crates/core/src/family.rs:5614
+#: crates/core/src/family.rs:5617
 msgid "Arm Width"
 msgstr "Ширина подлокотника"
 
@@ -114,7 +114,7 @@ msgstr ""
 msgid "Bark"
 msgstr ""
 
-#: crates/core/src/family.rs:5658
+#: crates/core/src/family.rs:5661
 msgid "Base Cabinet"
 msgstr "Напольный шкаф"
 
@@ -134,7 +134,7 @@ msgstr ""
 msgid "Base Offset"
 msgstr "Смещение снизу"
 
-#: crates/core/src/family.rs:5712
+#: crates/core/src/family.rs:5715
 msgid "Bathtub"
 msgstr "Ванна"
 
@@ -151,7 +151,7 @@ msgstr "Балка"
 msgid "Beam Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5599
+#: crates/core/src/family.rs:5602
 msgid "Bed"
 msgstr "Кровать"
 
@@ -267,7 +267,7 @@ msgstr "Камера"
 msgid "Carrier"
 msgstr ""
 
-#: crates/core/src/family.rs:5916
+#: crates/core/src/family.rs:5919
 msgid "Casement Window"
 msgstr "Створчатое окно"
 
@@ -297,7 +297,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
-#: crates/core/src/render.rs:9225
+#: crates/core/src/render.rs:9292
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "План потолка"
@@ -326,7 +326,7 @@ msgstr "Осевые линии"
 msgid "Ceramic tile"
 msgstr "Керамическая плитка"
 
-#: crates/core/src/family.rs:5584
+#: crates/core/src/family.rs:5587
 msgid "Chair"
 msgstr "Стул"
 
@@ -371,7 +371,7 @@ msgstr "Компонент"
 msgid "Component Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5523
+#: crates/core/src/family.rs:5526
 msgid "Concrete"
 msgstr "Бетон"
 
@@ -497,8 +497,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Вырезать в буфер обмена"
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11621
+#: crates/core/src/render.rs:12218
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -552,7 +552,7 @@ msgstr ""
 msgid "Dependent"
 msgstr "Зависимый"
 
-#: crates/core/src/family.rs:5521
+#: crates/core/src/family.rs:5524
 #: crates/core/src/schedule.rs:1692
 msgid "Depth"
 msgstr "Глубина"
@@ -570,7 +570,7 @@ msgstr ""
 msgid "Description"
 msgstr "Описание"
 
-#: crates/core/src/family.rs:5630
+#: crates/core/src/family.rs:5633
 msgid "Desk"
 msgstr "Письменный стол"
 
@@ -646,7 +646,7 @@ msgstr ""
 msgid "Dot"
 msgstr "Точка"
 
-#: crates/core/src/family.rs:5818
+#: crates/core/src/family.rs:5821
 msgid "Double Door"
 msgstr "Двустворчатая дверь"
 
@@ -744,7 +744,7 @@ msgstr ""
 msgid "Existing"
 msgstr "Существующие"
 
-#: crates/core/src/family.rs:5523
+#: crates/core/src/family.rs:5526
 msgid "Fabric"
 msgstr "Ткань"
 
@@ -774,7 +774,7 @@ msgstr ""
 msgid "Fixed"
 msgstr "Неподвижный"
 
-#: crates/core/src/family.rs:5890
+#: crates/core/src/family.rs:5893
 msgid "Fixed Window"
 msgstr "Глухое окно"
 
@@ -842,11 +842,11 @@ msgstr "Фундамент"
 msgid "Formwork Area"
 msgstr "Площадь опалубки"
 
-#: crates/core/src/family.rs:5753
+#: crates/core/src/family.rs:5756
 msgid "Frame Depth"
 msgstr "Глубина рамы"
 
-#: crates/core/src/family.rs:5755
+#: crates/core/src/family.rs:5758
 msgid "Frame Material"
 msgstr "Материал рамы"
 
@@ -854,7 +854,7 @@ msgstr "Материал рамы"
 msgid "Frame Type"
 msgstr ""
 
-#: crates/core/src/family.rs:5753
+#: crates/core/src/family.rs:5756
 msgid "Frame Width"
 msgstr "Ширина рамы"
 
@@ -887,7 +887,7 @@ msgstr "Гараж"
 msgid "Gate Valve"
 msgstr "Задвижка"
 
-#: crates/core/src/family.rs:5755
+#: crates/core/src/family.rs:5758
 #: crates/core/src/model.rs:8372
 #: crates/core/src/railings/starters.rs:141
 #: crates/core/src/view3d.rs:4420
@@ -1023,7 +1023,7 @@ msgstr ""
 msgid "Head Height"
 msgstr "Высота верха"
 
-#: crates/core/src/family.rs:5592
+#: crates/core/src/family.rs:5595
 msgid "Headboard Height"
 msgstr "Высота изголовья"
 
@@ -1031,7 +1031,7 @@ msgstr "Высота изголовья"
 msgid "Header Length"
 msgstr ""
 
-#: crates/core/src/family.rs:534
+#: crates/core/src/family.rs:537
 #: crates/core/src/table.rs:1291
 msgid "Height"
 msgstr "Высота"
@@ -1163,7 +1163,7 @@ msgstr "Кухонная мойка"
 msgid "Landings"
 msgstr ""
 
-#: crates/core/src/family.rs:5755
+#: crates/core/src/family.rs:5758
 msgid "Leaf Material"
 msgstr "Материал полотна"
 
@@ -1171,7 +1171,7 @@ msgstr "Материал полотна"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:5753
+#: crates/core/src/family.rs:5756
 msgid "Leaf Thickness"
 msgstr "Толщина полотна"
 
@@ -1179,11 +1179,11 @@ msgstr "Толщина полотна"
 msgid "Left"
 msgstr ""
 
-#: crates/core/src/family.rs:5522
+#: crates/core/src/family.rs:5525
 msgid "Leg Width"
 msgstr "Ширина ножки"
 
-#: crates/core/src/family.rs:5521
+#: crates/core/src/family.rs:5524
 msgid "Length"
 msgstr "Длина"
 
@@ -1347,7 +1347,7 @@ msgstr "Мембрана"
 #: crates/core/src/commands.rs:9032
 #: crates/core/src/commands.rs:36606
 #: crates/core/src/curtain.rs:336
-#: crates/core/src/family.rs:5755
+#: crates/core/src/family.rs:5758
 #: crates/core/src/model.rs:13683
 #: crates/core/src/quantities.rs:128
 #: crates/core/src/railings/starters.rs:173
@@ -1383,7 +1383,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8729
+#: crates/core/src/render.rs:8796
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
@@ -1503,7 +1503,7 @@ msgstr "Смещение"
 msgid "Opening"
 msgstr ""
 
-#: crates/core/src/family.rs:538
+#: crates/core/src/family.rs:541
 #: crates/core/src/schedule.rs:1138
 msgid "Opening Area"
 msgstr "Площадь проёма"
@@ -1702,7 +1702,7 @@ msgstr ""
 msgid "Poles"
 msgstr "Полюса"
 
-#: crates/core/src/family.rs:5523
+#: crates/core/src/family.rs:5526
 msgid "Porcelain"
 msgstr "Фарфор"
 
@@ -1746,12 +1746,12 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8729
-#: crates/core/src/render.rs:9081
+#: crates/core/src/render.rs:8796
+#: crates/core/src/render.rs:9148
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
-#: crates/core/src/family.rs:362
+#: crates/core/src/family.rs:365
 msgid "Rack"
 msgstr "Стойка"
 
@@ -2078,7 +2078,7 @@ msgstr "Область видимости"
 msgid "Screed"
 msgstr "Стяжка"
 
-#: crates/core/src/family.rs:5522
+#: crates/core/src/family.rs:5525
 msgid "Seat Height"
 msgstr "Высота сиденья"
 
@@ -2219,7 +2219,7 @@ msgstr "Обшивка"
 msgid "Sill"
 msgstr "Подоконник"
 
-#: crates/core/src/family.rs:5794
+#: crates/core/src/family.rs:5797
 msgid "Single Door"
 msgstr "Одностворчатая дверь"
 
@@ -2233,11 +2233,11 @@ msgstr ""
 msgid "Sliding"
 msgstr "Раздвижная"
 
-#: crates/core/src/family.rs:5847
+#: crates/core/src/family.rs:5850
 msgid "Sliding Door"
 msgstr "Раздвижная дверь"
 
-#: crates/core/src/family.rs:5948
+#: crates/core/src/family.rs:5951
 msgid "Sliding Window"
 msgstr "Раздвижное окно"
 
@@ -2252,7 +2252,7 @@ msgstr "Уклон"
 msgid "Slot"
 msgstr "Гнездо"
 
-#: crates/core/src/family.rs:5616
+#: crates/core/src/family.rs:5619
 msgid "Sofa"
 msgstr "Диван"
 
@@ -2371,7 +2371,7 @@ msgstr ""
 msgid "Switch"
 msgstr "Выключатель"
 
-#: crates/core/src/family.rs:5563
+#: crates/core/src/family.rs:5566
 msgid "Table"
 msgstr "Стол"
 
@@ -2407,7 +2407,7 @@ msgstr ""
 msgid "Thermal"
 msgstr ""
 
-#: crates/core/src/family.rs:5522
+#: crates/core/src/family.rs:5525
 #: crates/core/src/takeoff.rs:330
 msgid "Thickness"
 msgstr "Толщина"
@@ -2424,7 +2424,7 @@ msgstr "Трёхфазная розетка"
 msgid "Tile 300"
 msgstr "Плитка 300"
 
-#: crates/core/src/family.rs:5523
+#: crates/core/src/family.rs:5526
 #: crates/core/src/fascia/starters.rs:46
 msgid "Timber"
 msgstr "Древесина"
@@ -2503,8 +2503,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11621
+#: crates/core/src/render.rs:12218
 msgid "UP"
 msgstr "ВВЕРХ"
 
@@ -2621,7 +2621,7 @@ msgstr "Объём"
 msgid "Volume (m³)"
 msgstr "Объём (м³)"
 
-#: crates/core/src/family.rs:5672
+#: crates/core/src/family.rs:5675
 msgid "WC"
 msgstr "Унитаз"
 
@@ -2670,11 +2670,11 @@ msgstr ""
 msgid "Wall Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5644
+#: crates/core/src/family.rs:5647
 msgid "Wardrobe"
 msgstr "Платяной шкаф"
 
-#: crates/core/src/family.rs:5691
+#: crates/core/src/family.rs:5694
 msgid "Washbasin"
 msgstr "Умывальник"
 
@@ -2769,7 +2769,7 @@ msgstr ""
 msgid "Wide Lines"
 msgstr "Толстые линии"
 
-#: crates/core/src/family.rs:533
+#: crates/core/src/family.rs:536
 #: crates/core/src/table.rs:1290
 msgid "Width"
 msgstr "Ширина"
@@ -2817,7 +2817,7 @@ msgstr "Провод"
 msgid "Wood"
 msgstr "Дерево"
 
-#: crates/core/src/family.rs:5656
+#: crates/core/src/family.rs:5659
 msgid "Worktop"
 msgstr "Столешница"
 
