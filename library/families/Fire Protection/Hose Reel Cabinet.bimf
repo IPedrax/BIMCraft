@@ -1,0 +1,213 @@
+{
+ "category": "fireprotection",
+ "connectors": [
+  {
+   "at": [
+    "-Width / 2 - 50",
+    "-Depth / 2",
+    "Bottom Height + Height - 120"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "fire",
+   "flow": "in",
+   "guid": "3984c136-78ed-41cf-9d96-567306dc69f2",
+   "id": 998437,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Fire water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet b = p.Bottom_Height;\nlet c = b + h / 2;\no.push(bx(-w / 2, -4, b, w / 2, 0, b + h).material(p.Cabinet_Material));\no.push(ring(-w / 2, b, w / 2, b + h, 6, -d, -4).material(p.Cabinet_Material));\no.push(ring(-w / 2, b, w / 2, b + h, 70, -d - 20, -d).material(p.Cabinet_Material));\no.push(bx(-w / 2 + 62, -d - 13, b + 62, w / 2 - 62, -d - 8, b + h - 62).material(\"Clear Glass\"));\no.push(bx(w / 2 - 45, -d - 34, c - 60, w / 2 - 25, -d - 20, c + 60).material(\"Black Steel\"));\n// the reel and its hose\nlet r = min(w, h) / 2 - 95;\no.push(cyl(0, 0, r, 0, 6).rotate_x(90).move(0, -50, c).material(p.Cabinet_Material));\no.push(cyl(0, 0, r * 0.48, 0, 6).rotate_x(90).move(0, -d + 30, c).material(p.Cabinet_Material));\no.push(slab(ngon(r - 25, 28).hole(ngon(r * 0.4, 28)), -d + 34, -60).move(0, 0, c).material(\"Rubber\"));\no.push(cyl(0, 0, r * 0.4, 0, d - 90).rotate_x(90).move(0, -56, c).material(\"Black Steel\"));\no.push(rod([[r - 40, -d + 50, c - r * 0.5], [r - 40, -d + 50, b + 90]], 14).material(\"Black Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "3dd27896-daed-4a98-99e3-f8e4de55de47",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998436,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Fire water\no.push(mt(port([-p.Width / 2.0 - 50, -p.Depth / 2.0, p.Bottom_Height + p.Height - 120], [-1, 0, 0], 58, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "1ea547d2-1502-4bd1-9587-b1128cdf690c",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998435,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCFIRESUPPRESSIONTERMINAL",
+  "predefined": "HOSEREEL"
+ },
+ "name": "Hose Reel Cabinet",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 750
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 250
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 25
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Cabinet Material",
+   "value": "Signal Red"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "DN 25": {},
+  "DN 33": {
+   "Depth": 280,
+   "Height": 900,
+   "Pipe Size": 32,
+   "Width": 850
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  }
+ }
+}

@@ -167,6 +167,7 @@ mod rooms;
 mod rvt_rs;
 mod shapes;
 mod sketch;
+mod sweeps;
 mod systems;
 mod walls;
 

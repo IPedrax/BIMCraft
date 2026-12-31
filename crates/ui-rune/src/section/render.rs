@@ -67,12 +67,13 @@ impl Renderer {
             return None;
         }
         let m = &request.model;
-        if !self.model.as_ref().is_some_and(|old| Arc::ptr_eq(old, m)) {
+        let kept = self.model.as_ref().is_some_and(|old| Arc::ptr_eq(old, m));
+        if !kept || !self.work.as_ref().is_some_and(|w| w.serves(m, request.id)) {
             // The old model's geometry goes before the new one's work is made.
             self.base = None;
             self.work = None;
             self.model = None;
-            self.work = Some(render::SectionWork::new_deferred_cancellable(m, cancelled)?);
+            self.work = Some(render::SectionWork::new_deferred_for_view_cancellable(m, request.id, cancelled)?);
             self.model = Some(Arc::clone(m));
         }
         let work = self.work.as_ref()?;

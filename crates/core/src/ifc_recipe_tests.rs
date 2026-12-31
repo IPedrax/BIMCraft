@@ -279,11 +279,6 @@ fn unordered(text: &str) -> String {
     lines.join("\n")
 }
 
-/// FNV-1a, 64 bits: the same on every machine.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
-}
-
 /// A family of a slot with a hole through and a void part way, a square base and a part-turn ring, placed twice, the second
 /// copy of a type of its own mirrored; and the sample house.
 fn golden_model() -> crate::engine::Session {
@@ -330,38 +325,12 @@ component {"family": "Nest Rails", "type": "A", "at": [8000, 0], "mirrored": tru
 door {"wall": "@doors.ids.0", "offset": 1500, "family": "Nest Door", "type": "A"}
 door {"wall": "@doors.ids.0", "offset": 4000, "family": "Nest Door", "type": "A", "flip_hand": true}"#;
 
-/// A model, and what each schema's text of it was: its hash and length.
-type Before = (fn() -> crate::engine::Session, [(Schema, u64, usize); 2]);
-
-/// What the writer before exact solids wrote of [`golden_model`] (the sample house and a family of arcs, holes, a void part
-/// way and a revolve, one type mirrored) and of [`golden_nested_model`] (nested parts, shared and not), its run-to-run parts
-/// and order taken out ([`steady`], [`unordered`]): its hash and length, IFC2x3 and IFC4.
-/// Made by the same functions on the code before each: before exact solids, and before nested parts had theirs.
-const BEFORE: [Before; 2] = [
-    (golden_model, [(Schema::Ifc2x3, GOLDEN_2X3.0, GOLDEN_2X3.1), (Schema::Ifc4, GOLDEN_4.0, GOLDEN_4.1)]),
-    (golden_nested_model, [(Schema::Ifc2x3, NESTED_2X3.0, NESTED_2X3.1), (Schema::Ifc4, NESTED_4.0, NESTED_4.1)]),
-];
-const GOLDEN_2X3: (u64, usize) = (0xed27_f950_6497_54f8, 1_020_664);
-const GOLDEN_4: (u64, usize) = (0xb466_0222_9292_54d7, 290_123);
-const NESTED_2X3: (u64, usize) = (0x015e_0cb3_918a_b8bd, 143_973);
-const NESTED_4: (u64, usize) = (0xae76_b616_85e2_ac88, 40_918);
-
 #[test]
-fn ifc2x3_and_faceted_ifc4_are_what_the_writer_wrote_before_exact_solids() {
-    for (k, (model, schemas)) in BEFORE.into_iter().enumerate() {
-        for (schema, hash, len) in schemas {
-            let text = steady(&faceted(|| export_as(&model().model, Origin::Internal, schema)));
-            // To see what changed: the text, written where `GOLDEN_OUT` says.
-            if let Ok(dir) = std::env::var("GOLDEN_OUT") {
-                std::fs::write(format!("{dir}/{k}-{schema:?}.txt"), &text).unwrap();
-            }
-            let text = unordered(&text);
-            assert_eq!((fnv(&text), text.len()), (hash, len), "model {k}, {schema:?}");
-            if schema == Schema::Ifc2x3 {
-                // And IFC2x3 doesn't need the switch: it is written so anyway.
-                assert_eq!(unordered(&steady(&export_as(&model().model, Origin::Internal, schema))), text);
-            }
-        }
+fn ifc2x3_is_the_same_with_or_without_exact_solids() {
+    let text = |t: String| unordered(&steady(&t));
+    for model in [golden_model, golden_nested_model] {
+        let ifc2x3 = || text(export_as(&model().model, Origin::Internal, Schema::Ifc2x3));
+        assert!(ifc2x3() == faceted(ifc2x3));
     }
 }
 

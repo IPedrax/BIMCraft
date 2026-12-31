@@ -174,9 +174,8 @@ impl Family {
     pub fn clip(&self, copying: &Copying) -> Result<Clip, CopyRefused> {
         let copies = self.copies(copying)?;
         let reporting = |l: &str| self.reporting(l);
-        // The originals copied, by GUID: what a dimension measures to.
         let copied: BTreeSet<Guid> = copies.guids.keys().copied().collect();
-        let names_copied = |r: &DimRef| copied_ref(r, &copied);
+        let names_copied = |r: &DimRef| !matches!(r, DimRef::Plane(g) if self.host_face(*g).is_some()) && copied_ref(r, &copied);
         let mut dropped = 0;
         for (k, d) in self.dimensions.iter().enumerate() {
             if copies.dimensions_of.contains(&k) || !d.constrains(&reporting) {
@@ -258,10 +257,19 @@ impl Family {
             PlaneRef::Plane(g) => out.planes.iter().any(|p| p.guid == *g),
             PlaneRef::Line(g, _) => out.lines.iter().any(|l| l.guid == *g),
         };
-        let hosts = out.lines.iter().map(|l| l.host).chain(out.forms.iter().map(|f| f.host)).chain(out.nested.iter().map(|n| n.host));
+        let hosts =
+            out.lines.iter().map(|l| l.host).chain(out.forms.iter().flat_map(|f| f.hosts())).chain(out.nested.iter().map(|n| n.host));
         for host in hosts {
             if !own(&host) && !has_host(self, &host) {
                 let (PlaneRef::Plane(g) | PlaneRef::Line(g, _)) = host;
+                return Err(PasteRefused::Host(g));
+            }
+        }
+        // And what each path follows.
+        let brought = |g: Guid| out.forms.iter().any(|f| f.guid == g) || out.lines.iter().any(|l| l.guid == g);
+        let held = |g: Guid| self.forms.iter().any(|f| f.guid == g) || self.lines.iter().any(|l| l.guid == g);
+        for g in out.forms.iter().flat_map(|f| f.follows()) {
+            if !brought(g) && !held(g) {
                 return Err(PasteRefused::Host(g));
             }
         }
@@ -292,7 +300,8 @@ fn copied_ref(r: &DimRef, copied: &BTreeSet<Guid>) -> bool {
         | DimRef::Line(g, _)
         | DimRef::LinePoint(g, _)
         | DimRef::ModelLine(g)
-        | DimRef::ModelLinePoint(g, _) => copied.contains(&g),
+        | DimRef::ModelLinePoint(g, _)
+        | DimRef::Symbol(g, ..) => copied.contains(&g),
         DimRef::Sketch(_, l) | DimRef::Point(_, l, _) => copied.contains(&l),
     }
 }

@@ -22,13 +22,39 @@ triangles turned out (IFC4 and IFC4.3 write a component's extrusions and revolve
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
 one side of the axis); a `void` cuts the solid forms listed before it by default (`csg::subtract`: convex polygons in binary space
 partitions, built and walked with a worklist rather than recursion and bounded by a `Meter`, so a hostile shape ends in an error;
-a cut piece keeps its uncut outline in plan). A family of category `door` or `window` is hosted: its `Width` and `Height` (English
+a cut piece keeps its uncut outline in plan). For extrusion forms on parallel planes, a void that reaches across both caps
+and fits inside the solid's profile gives the extrusion a profile hole. Every void whose bounds reach the solid must qualify,
+and the holes must stay clear of all the profile boundaries and each other. When these checks or the closed mesh cannot be
+completed, the mesh kernel subtracts the voids in form order. An ignored `geo_bench` test measures family builds with mesh
+subtraction and profile holes. A family of category `door` or `window` is hosted: its `Width` and `Height` (English
 names, whatever the project's language) size the wall's opening, `Sill Height` is a window's default sill, its forms are drawn in
 the opening's axes (x along the wall from the middle of the opening, y across it from the wall's middle plane and + toward its
-exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
+exterior, z up from the sill) and its formulas read `Wall Thickness`; its `symbols` also draw in plan (a door's swing), or in
+elevation on an upright plane ([below](#symbolic-lines-in-elevation)). Its `connectors` say what an electrical device draws ([structure and MEP](structure-and-mep.md)); a family file keeps them. An
 `Opening` holds a `family`, or none (one of the project's own types): `Model::opening_dims` gives its size either way
-(`opening_type` returns it by value), its flips are mirrors (`opening_local`), and `Element::family()` is the one way to ask what
+(`opening_type` returns it by value), its flips are mirrors (`opening_local`; which it has, [flip arrows](#flip-arrows)), and `Element::family()` is the one way to ask what
 family a component or an opening is of. A section cuts a family opening's forms where its line passes through them.
+
+Door and window dimensions can reference their host wall's Exterior and Interior faces. In family coordinates the faces
+sit at the insertion origin's y plus and minus half the wall thickness. Host voids cut across that same interval. A lining
+locked to a face follows its actual wall. An offset keeps the side on which the witness was drawn in the standard
+200 mm wall. For example, a plane drawn at y = 80 mm sits 20 mm inside Exterior. It moves to y = 30 mm in a 100 mm
+wall and y = 130 mm in a 300 mm wall. An EQ chain referencing a host face keeps the drawn order of all its witnesses
+as the wall thickness changes. For a chain of three equal intervals between Exterior and Interior, each interval is
+one third of the wall thickness. A window whose `Sill Height` formula measures the span between the faces uses the
+thickness of its chosen wall during preview and placement.
+A facing flip carries it to the opposite physical face. A hand flip leaves it on the same face. The faces are fixed references
+for alignment and linear dimensions. Families continue to use their planes and reference line faces as work planes.
+
+The existing plane witness syntax stores Exterior as `{"plane":"9e3c0a10-1f0b-4d8c-8a5e-0000000000a4"}`.
+The Interior GUID ends in `0000000000a5`. A user plane with either GUID keeps precedence. An older reader reports
+an unsupported dimension in `left_out` and omits it when saving.
+
+A hosted `family` query with `{"name":"Lined Door","solve":"A","wall_thickness":300}` reports numeric `from` and `to`
+values for the solved form ends, including ends driven by formulas. The family definition keeps its expressions. The
+query also reports each available face's GUID, name and y in `host_faces`. At an insertion origin of y = 0, the two faces are at
++150 and −150 mm. Omitting `wall_thickness` uses 200 mm.
+
 A hosted family's voids cut its wall as Revit's do (`Family::host_voids`): a void that reaches into the wall (its `Wall
 Thickness` about the opening's middle plane), wherever it is listed, is the opening's shape in the wall in place of the
 rectangle of its `Width` and `Height`, unless its `cuts` says otherwise (F10d, below); a family with no such void cuts the
@@ -36,7 +62,9 @@ rectangle as before. `Model::opening_voids_local` gives them in the family's axe
 stands. The wall's prisms leave such an opening out (`walls::prisms_in`; `prisms_rect_in` keeps every rectangle) and
 `view3d::wall_solids` takes each prism a void reaches as triangles less it (`csg::subtract`), a `Solid::Mesh` a section cuts
 (`cut: true`), so the 3D view and sections show an arch as an arch and a void deeper than the wall goes right through it;
-should cutting fail, every opening cuts its rectangle. On a straight wall the flat faces keep their planes across the cut
+should cutting fail, every opening cuts its rectangle. A straight wall is cut across halfway between openings with voids
+first (`walls::between_voids`), so each void meets its own stretch of wall and the cost of a wall grows with its openings, not
+with their square: a long wall of arched windows stays within what one wall's cuts may cost. On a straight wall the flat faces keep their planes across the cut
 and adjoining prisms. A long triangle edge can meet several shorter ones after subtraction without drawing a seam in
 elevation or shaded 3D. `view3d::layered` keeps those planes when splitting the piece into the wall type's layers (each
 the piece within its two boundaries in plan, `walls::layer_lines`), and a section's lines between layers follow the cut round
@@ -141,15 +169,16 @@ remembered else the `Family:Type` name, and a type object only where IFC4 has a 
 `*StandardCase` or a flow terminal), with the predefined type but `USERDEFINED`, which a type object would have to name. A
 class IFC4 doesn't have (IFC4X3's `IfcKerb`) goes out as a proxy, `USERDEFINED`, its object type the class. The `family`
 command sets it (`ifc`, written in capitals, `null` to forget it) and `Family::check` refuses what IFC can't write: a class that
-isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. A
-family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
+isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. So
+does a family of a category in `Category::SORTED` (mechanical and specialty equipment, columns, beams…), which goes out as its
+category's class where it has none; a family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
 a project and opens it, its components going out as proxies, so the field took no `FORMAT` step.
 A generic family is full at `family::MAX_FORMS` forms or `MAX_PLANES` less three planes. Then its types go on in a family of
 the same name and class numbered on, `Bolt assembly (2)`, `(3)`, up to `import::MAX_NAMESAKES` (100); past that a product is
 left out, saying so. A fastener whose file gives its size (Tekla's `Bolt Name` property) comes in in a family named with it,
 `Bolt M20`, so a steel model's thousands of bolts fill families by size rather than one family in order.
-A material's `texture` (`texture.rs`) is a pattern drawn in code or a picture of `Model::images` (a PNG or JPEG comes in, is kept
-as a PNG of at most 1024 px, its header checked before the decoder makes room for it), laid on a face at its `size` in mm by the
+A material's `texture` (`texture.rs`) is a pattern drawn in code or a picture of `Model::images` (a PNG, a JPEG or a WebP comes in, turned
+upright as its camera says, and is kept as a PNG or a JPEG of at most 1024 px, its header checked before the decoder makes room for it), laid on a face at its `size` in mm by the
 face's own axes (`view3d::basis`: across is level, up goes up it, east and north where it lies flat), sampled per pixel from the
 depth buffer, in the 3D view alone, from a mip chain. A triangle carries a skin (`view3d::skin`): in its low 24 bits a texture id (one more than its material's place in the
 library), in its high 8 its material's `transparency`; `Scene::new` resolves the textures. A material's `transparency` (percent,
@@ -187,9 +216,15 @@ selected, the family's own (Identity Data, then Family Category and Parameters' 
 plane or line, a dimension or a nested instance, its own. The forms and the plan symbols of a family that isn't adaptive are
 listed in the Project Browser (Forms and Symbols, `family_browser`): a click selects one, and its right-click menu has Select,
 Delete and, for a form, Move Up and Move Down (the list's order is what a void's "the forms listed above it" means) and Edit
-Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Forms are made on the Create tab (Extrusion,
-Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line or an arc; Text; Dot; Filled Region, sketched),
-each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
+Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Symbols are listed by kind, not one by one,
+since a family drawn from a CAD file has thousands of lines (`FamilyEditor::symbol_groups`): one entry for each line style (a
+line's, an arc's or a curve's; none, Thin Lines), each region type (Masking Region apart), Text, Label and Dot, with how many it has
+("Solid Line (22)"), folded until it is opened; an entry's right-click menu has Select All Instances. Forms are made on the Create tab (Extrusion,
+Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, the project's Detail Line in the plan: `editor/line_tool.rs`, as an
+annotation family's Line; Text; Dot; Filled Region, sketched). A 2D family (an annotation family, a title block: `Category::is_paper`)
+has no forms and no Annotate tab: its Create tab has its Detail panel in the Forms panel's place (`paper_detail_panel`: Line, Text,
+Label, Dot, Filled Region, Masking Region). The Modify tab's Modify panel is two rows, as the project's: Align, Offset, the two
+Mirrors, Split and Trim/Extend Single; then Move, Copy, Rotate, Scale, Array, Trim/Extend to Corner and Multiple, and Delete, each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
 or Four-Point Panel for a ready-made one); Family Types and Family Category and Parameters open dialogs
 (Apply, OK, and Cancel putting back what the dialog began from). Extrusion, Blend, Revolve, Sweep, Swept Blend and Void Forms
 sketch forms (below). Each of the six has an icon of its own (`icons.rs`: a block rising, a square base under a
@@ -198,13 +233,14 @@ round top, a ring on its axis, a tube, a horn, a solid in dots), and a selected 
 On a family's tabs a panel's name lists its tools only while some are out of sight (handed over or folded to make room): with
 every tool on the ribbon it is painted, and no button (`ribbon::panel`, on a `family:` tab only; a project's panels keep theirs).
 Undo and Redo are the document's own (`Draft`), and never undo the project.
-Find/Replace, beside Text on Annotate's Detail panel (`editor/find_replace.rs`), works on the family's text: Find and Replace
+Find/Replace, beside Text on Annotate's Detail panel (`editor/find_replace.rs`; the replacing is the core's `text::find::replaced`), works on the family's text: Find and Replace
 with, Match case, Match whole word only; Find All selects the texts it is found in, Replace All replaces it in every one, the dialog's visit one step of the history. What a text names in braces (`{Width}`, a parameter) is
 neither found nor changed. It has no key in a family yet (the project's FR is Filled Region); Find lists it.
 Family Types is Revit's (`editor/types_dialog.rs`): Type name, a drop-down of the types with New Type (a name asked, the type
 shown copied), Rename Type and Delete Type (refused for the last, saying why); Search parameters (by name, case aside); one table,
 Parameter, Value, Formula and Lock, under the groups' headings in `Group::ALL`'s order (the Properties palette's), each folding.
 A type parameter's Value is the type shown's own (else the family's), an instance parameter's, marked "(default)", the family's;
+a value being typed stays as typed while the cursor is in it, and reads as the project writes a length once it is left (`Typing`);
 a row a formula drives is greyed with what it comes to; words and reporting parameters take no formula. Apply and OK are refused,
 with T9's words, while a parameter's formula doesn't read (`formula_refusal`). Lock (T21) locks every dimension the parameter
 labels (their first segment's padlock), so a drag in a view can't change its value; it is greyed for a parameter that labels
@@ -216,7 +252,12 @@ parameter opens on the loaded dictionary that holds its GUID; name, Type or Inst
 `Family::rename_parameter` does; Delete Parameter, the `family` command's `delete_parameter` on a private session holding the
 draft, so it is refused with the command's reason while a formula or a form uses it; Move Up and Move Down within a group and
 Ascending and Descending sorting each group, since `Family::parameters`' order is saved and is the order every list shows.
-Lookup tables and type catalogs are not there.
+Lookup tables are not there, and a type catalog is loaded by a command (*Type catalogs*).
+In Family Types, suggestions appear below the formula cell as you type. Parameter names that start with the typed text
+come first, followed by other matches and functions. Matching ignores case. Parameters that would introduce a circular
+reference are omitted. Use the arrow keys to select a suggestion and Enter or Tab to insert it, or click a suggestion.
+A function leaves the caret inside its parentheses. A complete parameter name stays as typed unless you choose another
+suggestion. Escape dismisses the suggestions while keeping the dialog open.
 The editor keeps text drafts (`FormText`, `ParamText`, ...) and changes the project's family only when Load into Project
 or Load into Project and Close runs a `family` command. Close Family discards the draft. Save Family and Add to Favorites
 prepare a private `Session`, so saving never implicitly loads the draft into the project. The preview is a scratch
@@ -233,7 +274,16 @@ when given no file, so a family opened from the start page needs nothing more; c
 (`family_from_home`) unless the page was over a project or the family was loaded into the blank one. A file that isn't a family
 opens nothing and says why. Edit Family (`edit_family`) is on the contextual tab's Mode panel, at its right end as Revit's (`mode_panel`): a family's instance
 selected (the tab named for its family's category, Modify | Furniture), or a component being placed (Modify | Place Component,
-beside Load Family, the family being placed); and on the right-click menu. Manage has neither New Family nor Edit Family.
+beside Load Family, the family being placed); and on the right-click menu. In the project's Project Browser, every family
+of `Model::families` is listed inside the group of its category (`Family::category`), never at the top level: hosted
+window and door families share `Windows` and `Doors` with the system types of those categories, annotation families sit
+under `Generic Annotation`, title blocks under `Title Blocks`, and the rest under their category names (`Furniture`,
+`Casework`, `Plumbing Fixtures`, `Generic Components`, …). Each family row's right-click menu starts with Edit Family and
+Save Family As… (before Rename and Delete Family): Edit Family opens the family's document, bringing forward the one
+already open with its draft kept; Save Family As… writes the project's definition of the family, not a draft in an open
+Family Editor, to a `.bimf` file picked in the save dialog, taking the snapshot when chosen and writing locally so the
+project, its history, the active tab and open drafts stay as they were; system families and type rows have neither.
+Manage has neither New Family nor Edit Family.
 
 A form selected in the document (from the Project Browser's Forms, or by a click in a view; Escape, a click in the view on
 nothing or Modify lets it go) shows its own Properties in place of the family's, as Revit's do for an Extrusion (`editor/extrusion.rs`):
@@ -247,15 +297,75 @@ Depth (End less Start: typed, Start stays and End moves; greyed while End is tie
 and Edit Work Plane run `family` (its `form` patch) and `edit_work_plane` on a private session holding the draft, as Save Family
 does, and take the form back with the id and GUID it had: the form moves with the plane. Its shape is its sketch's: Edit
 Extrusion and the like draw it again, and its dimensions flex it; Properties have no field of its corners. A symbol selected (from
-the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's points, as typed; an arc's, a text's or a dot's
-centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's rings, one point a line and a blank
-line between rings, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
-unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a component's fill's Edit Boundary).
+the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's or an arc's Work Plane and, on an upright one, Seen From; a line's points, as typed; an arc's, a text's or a dot's
+centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's boundary Line Style, Invisible lines by
+default, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type; its lines are Edit Boundary's), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
+unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a fill's Edit Boundary).
 Annotate > Filled Region is sketch mode (`FormSketch::region`, `region_sketch`) on Ref. Level in a plan (the plan shown, unless
 one is): the Draw panel's shapes, without Depth, Align, Dimension or Work Plane, since a symbol keeps no locks; Finish checks the
-lines as a filled region's sketch (`sketch::solve`) and writes each loop as its points, an arc as its chords, to a new `fill`
-symbol, selected, or to the one Edit Boundary sketched again, which keeps its pattern, colour and the rest. Symbols draw in plan only, so their numbers are
-typed rather than dragged in a view. Sketch mode (Edit Extrusion, Finish and
+lines as a filled region's sketch (`sketch::solve`) and keeps the lines as they were drawn (an arc an arc, a circle a circle,
+each with its id and GUID, a line not moved keeping its formulas: `family::sketch::kept`) as a new `fill` symbol's sketch,
+selected, of the pattern (a component's) or Fill Type (an annotation's; Masking Region's `Masking`) Properties pick
+while it is sketched (`FormSketch::region_type`), or to the one Edit Boundary sketched again, which keeps its pattern, colour and
+the rest. Edit Boundary has the project's sketch mode's tools: the Draw panel in two rows (`draw::shape_rows`, which the
+project's Draw panel and the Family Editor's Line tool share) and, with Modify, a box from nothing picking the sketch's lines
+(`Sketch::in_screen_box`, the project's: from the left those wholly inside, from the right those it touches). A region moves
+whole and has no grips: its shape changes by Edit Boundary, as a drafting region's does. Symbols draw in plan, or, on an upright plane, in elevation ([symbolic lines in elevation](#symbolic-lines-in-elevation)).
+
+Groups and arrays of symbols are the project's (`family/groups.rs` in the core, `editor/groups.rs` in the window). Create
+Group (GP, Modify's Create panel) makes the symbols selected one `Group`, named the next free "Group n", which names them by
+GUID (a symbol without one is given one); a symbol is in one group at most. A click, a box or a press on one of a group's
+symbols takes the whole group (`whole_groups`); the contextual tab is "Modify | Groups", with Edit Group and Ungroup (UG), and
+Properties name it and rename its type. Groups of one name are one type: a Copy (or Ctrl+drag) of a whole group is another
+of its name (`Copies::groups`), and Edit Group's Finish Edit Group makes every other of its name what the one edited now is,
+each where it stands, moved, turned or mirrored (`Family::regroup`: the map from the first symbol's points to the other's,
+found by matching their points). A selected group is framed as the project's, a dashed rectangle round its symbols and a
+cross at its middle (`paint_group_controls`), and an arrayed one shows its array's controls: its items lit, a dashed line
+through its first row (an arc round a radial array's centre), a dot at each item, the centre's cross and its count past the
+last. Properties' Array group has its Number, Layout, Move To (2nd, Last, Last −1: `set_array_fit`, its reach or angle
+scaled so every item stays where it stands for the type shown; a formula is multiplied), Select All Items (the group, its
+items lit with it, since they are worked out, not elements) and Dissolve Array (each item another group of its name where it
+stands). While a group is edited, its symbols are picked one by one, another group's not at all,
+and what is drawn meanwhile joins it at Finish; Cancel Edit Group puts back the draft as it was. Ungroup leaves its symbols
+plain; an array of it leaves its items as plain copies where the type shown draws them.
+
+Modify > Array (AR) asks how in the project's dialog (`array::form`), with Linear, Radial and Matrix and every method, then
+takes its clicks on the plan as the project's do (`array_layout`, the selection's copies drawn where they would stand and the
+count beside the cursor). With Group and Associate the selection is grouped (or the group selected used) and kept as a
+`GroupArray` of it: its first item is the group, the others are worked out wherever the family is drawn (`Family::arrayed`,
+in `marks_metered` and `annotation::marks_indexed`, each copy under its symbol's index so a click on it picks the group),
+never stored. So its Number (Properties' Array group, with the group selected) may be a parameter's name or a formula, Revit's
+labelled array count, and each type draws its own count; `Family::check` refuses a count that comes to less than 1 or more
+than `array::MAX_ITEMS` for any type. Without Group and Associate it makes plain copies. Deleting a group's symbols takes
+them from it, and a group left empty goes with its array (`Family::prune_groups`). The `family` command takes `groups` and
+`arrays`, each list replaced whole.
+
+Forms, voids and nested instances repeat too (muntins, louvers, dentils, shelves, balusters): a `Group` may name `forms` and
+`instances` instead of `symbols` (never both yet, and under a name no other group has), and its `GroupArray` lies in the plane
+`host` names, Ref. Level when none, so the items go up as well as along, or turn round that plane's normal. `Fit::Between`
+stands them evenly between the reach's ends with neither taken, counted from where the part is drawn, which is then no item
+itself; and the count may be 0. `Family::repeats` works the items out once for a type, and each part is built once and moved
+to each (`build_indexed`): a void of the same group is cut out of its form before the copies are made, one outside the group
+cuts the form again at each item, and an arrayed void cuts at each of its places, a door's or a window's wall too. A family
+holds at most `MAX_COPIES` (2,000) copies and `MAX_CUTS` (100,000) cuts so made. An item has no paint of its own: the part's
+paint is on them all. A shared nested family's items are elements of their own in the project, each GUID made from the
+instance's, the item's row and column and the element the family stands in, so a type of another count keeps those it still has.
+
+A linear array's count may follow a spacing, center to center, in place of `count`: `Spacing::Most`, the fewest items that
+stand no more than it apart, or `Spacing::Least`, the most that stand no less, worked out over the reach by `fit` each time
+(`layout_from`), so another reach or fit keeps it. The formulas' `roundup` and `rounddown` take a number within a billionth of
+a whole one as that one, as `=` does, so 48" over 16" in millimetres is 3; `<` and `>` are still exact. Between its ends, the
+first item keeps the instance's GUID though it stands a space from where the instance is drawn.
+
+In the window, Array on forms or nested instances takes its two points in a plan or an elevation, on that view's work plane
+(`on_work_plane_of`), and always keeps the array. Its dialog adds Between (Ends left clear). Properties say Count By (Number,
+Max Spacing, Min Spacing), the dialog's Method, and the Reach Across and Up of the plane, each a length or a formula, so
+a type's width sets it; an array of one part has the part's own rows under a header, closed to begin with. Any item clicked, in a view or {3D}, selects the
+group, whose reach is drawn from the part with a tick at each end (`paint_solid_controls`). A part standing where no item does
+is shown as a ghost (`lit3d::drawn_apart`), and not at all while Preview Visibility is on. Ungroup is Remove Array there: the copies
+go and the part stays where it is drawn. Left out so far: symbols and parts in one group, and an array along a path.
+
+Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
 {3D} is drawn by the project's 3D view (`orbit.rs`, `editor/lit3d.rs`, `BimApp::family_3d`): the document owns an `Orbit`, whose
@@ -279,7 +389,7 @@ the selection go. A reference plane selected in a plan or an elevation, and Work
 marks depth tested as the project's work plane is (`view3d::PlaneMark`); a reference line selected, as a strip a few pixels wide.
 The connectors' symbols, the sketch and its padlocks are drawn over it through the `Orbit`'s camera.
 
-A family's connectors (#269) are elements of its document, as Revit's: Create > Connectors places a pipe, power, switch, data
+A family's connectors (#269) are elements of its document, as Revit's: Create > Connectors places a pipe, duct, cable tray, conduit, power, switch, data
 or earthing one at the origin, selected; the browser lists them under Connectors, and a selected one's Properties type its name,
 domain, flow, size, place and direction (numbers or formulas), and a device's poles, voltage, load, power factor and
 classification. Each with a place is drawn over {3D}, the plans and the elevations as a symbol the same size on screen at any
@@ -301,7 +411,7 @@ F2 and Rename use is `rename`: `{family, rename}` goes through `family {rename}`
 and the nested references follow) and `{family, type, rename}` or `{category, type, rename}` through `rename_type`, its reply
 normalized to `{kind, from, to}`. After a rename the window follows them in `BimApp::component` and `BimApp::types`, so the
 Component tool and the Type Selector never place a name that is gone; a family open in the Family Editor is the project's
-family renamed, and the document stays as it is. A type or a family goes with `delete_type` (one entry, refused while an element uses it, and for the last type of a category or of a family: a
+family renamed, and the document stays as it is. A type or a family goes with `delete_type` (one entry, refused while something uses it, naming the users: an element's category and id with its family, type, level and position, or the type heading, standard, type or group that holds it, up to five and then `and N more`; Select by ID finds an element by its id; and for the last type of a category or of a family: a
 tool needs one to place) and `purge` (every entry of the kinds asked that nothing uses). Use is what `Model::lib_refs_mut` visits, the one place
 that names every reference to a library entry: `Model::library_uses` counts them on a copy of the model, `Model::unused_entries` is one pass of
 what purge takes out (each category keeps its default's type, else its first; a family that goes takes its types), the command repeats it
@@ -367,8 +477,18 @@ A formula (`family::eval`, `names`) reads numbers, comparisons, `if`, `and`, `or
 the family's parameters by name (names hold spaces and are case sensitive). A number in it takes a unit right after it
 (`UNITS`): `mm`, `cm`, `dm`, `m`, `mm²`, `cm²`, `m²`, `mm³`, `cm³`, `m³`, and `°` (or `º`) for degrees, each worked out into the
 family's own (mm, mm², mm³, degrees), so `if(Swing Angle = 90°, …)` and `if(Width > 52.6 mm, 1.2 m, 300 mm)` read as Revit's do,
-in a comparison or a result. A word after a number is a unit or refused, naming it and the units there are; no units are
-checked against each other (Revit's "inconsistent units" is not asked), and imperial feet and inches are not read.
+in a comparison or a result. Feet and inches read as drawings write them (`family/imperial.rs`): `in`, `ft`, `in²`, `ft²`, `in³`,
+`ft³`, or the marks `'` and `"` (a phone's curly ones too): `3 1/2"`, `6-1/2"`, `3/4"`, `2'-6"`, `2' 6 1/2"`, `2 ft 6 in`, and
+after feet the inch mark may be left out (`2'-6`). A dash with no space before it joins, one with a space takes away, so
+`3'-6"` is 42 inches and `3' - 6"` is 30; right after a `*`, `/` or `^`, where `Width/2-1/2"` could mean either, it is refused. A whole number and a fraction (`3 1/2`) are one number with any unit or none. A word
+after a number is a unit or refused, naming it and the units there are; no units are
+checked against each other (Revit's "inconsistent units" is not asked). A bare length is in mm in the file and in every command, whatever the project's
+units. In a feet or inches project the window never leaves one unsaid (`editor::Formulas`, the core's `say_lengths`, which
+works out which bare numbers are lengths by what they stand with and what the parameter holds: in a whole number
+`rounddown(Width / 16) + 1` the 16 is one, in a length's `Width / 2` the 2 is none; what it writes is read back and kept only if it
+is the same formula): one in a formula already is shown as `50 mm`, and one typed is
+stored with the mark a bare length has in the project's other fields (`Width - 2` as `Width - 2'`; in inches, `Width - 2"`). A
+formula only looked at is never rewritten. A metric project's formulas show and read as they are written.
 `renamed_in_formula` leaves a unit alone, so a parameter named `m` renamed keeps `2 m` as it was.
 
 Every formula a family holds is listed in one place (`validate::every_formula`: its parameters', its forms' sizes, profile,
@@ -412,7 +532,7 @@ and Forms as a category, in the view shown for good (*View graphics*, below); wh
 or the wall as a category) stays hidden for now. In an adaptive family, whose views hide for now only, it is greyed. It acts on
 what is selected: the form selected in a family that isn't adaptive, the points, lines and forms selected in
 the modelling view; the selection goes. A family has no categories of elements, so the view's own stand for them, as Revit's
-family editor names them: Forms (solid and void alike: forms have no subcategory), Reference Points, Lines, Reference Planes (the
+family editor names them: Forms (solid and void alike, whatever subcategory a solid one is drawn in), Reference Points, Lines, Reference Planes (the
 datums and the family's planes the modelling view draws) and, in a door's or a window's preview, the wall it stands in. Only forms,
 points and lines are selected, so they are what HC hides; IC hides every other category the view draws, and HI the reference
 planes or the wall with the other elements. The preview leaves a hidden solid form out of what it draws (`temp_hide::without`; a
@@ -517,7 +637,38 @@ the session's, Fine when a family opens). Its views draw a form its settings lea
 project would. The plans and elevations take it into the ghost component of forms the type hides (`views.rs::ghosts`), which a
 door's or a window's now has too: a generic copy of the family, its wall's thickness a parameter, placed at the opening's
 frame. {3D} ghosts the forms its Detail Level leaves out in the ghost material. The family editor has no tool yet to draw
-model lines (the `family` command adds them, below), model text or symbolic lines in elevations.
+model text.
+
+### Symbolic lines in elevation
+
+A symbol's `line`, `arc` or `curve` may be drawn on an upright plane of its family (`Symbol::host`, a `PlaneRef` as a form's; a reference
+line's faces too) in place of Ref. Level, its points in the plane's own axes: along it, then up. Then the elevations and sections
+draw it and no plan does (`family/elevation.rs`): a window's opening lines, a door's panels, a cabinet's drawers. It is notation,
+so 3D, IFC and quantities never have it. A text, a dot and a fill stay the plan's, a level plane's symbols are the plan's too, and
+paper and profile families have no such lines (`Family::check_symbol_host`).
+
+A view draws it until it sees the plane nearly edge on (85 degrees, `FACING`), so an angled bay's side lights keep theirs,
+foreshortened. `seen_from` leaves it to one side: `front`, the way the plane faces, for a cabinet whose back shows no doors
+(the editor's row names the two by the views that show them, `front_in`; a level plane has no sides);
+`both`, the default, for a window. Its Visible, Subcategory (Windows > Opening, which Visibility/Graphics hides or restyles),
+Colour and detail levels (Medium and Fine without settings) work as a plan symbol's. Its `style`, one of the project's line
+styles (Hidden Lines), gives it that style's colour and its dashes, as long as the view's scale prints them (`Dashes`), so an
+opening line reads the same at 1:50 and 1:100; one pixel wide, as an elevation's other lines.
+
+The lines are strokes of the section's scene (`Scene::with_symbols`), as model lines are, so what stands in front hides them. A line
+lies in or on its own element, whose solids mustn't: it is drawn moved toward the eye just past the solids over it as the view
+sees it (`toward_eye`), no farther, so an appliance standing in a corner cabinet's notch still hides the panels behind it. It is
+moved in runs, each past what is over that run alone: on an angled bay a sill nose under one end of an opening line doesn't
+bring its other end out over the wall.
+"Its own element" is the one placed, nested families and all. A section whose line has passed the plane draws none of it.
+
+`Derived::facing_lines` keeps a shape's lines and `FacingLines::lifts` how far they move for each way of looking, so windows of one
+type are worked out once, and an edit to one element makes no other's again. A 3D view has none to draw or turn.
+
+In the family document, Annotate > Symbolic Line in an elevation draws on the view's work plane, or, where the view sees that edge
+on, on the centre plane it looks at (`editor/line_tool.rs`, `OnPlane`): the clicks, snaps and preview are the view's, and what they
+make is turned into the plane's own axes, mirrored where the view sees its back. Its Work Plane row puts it on another. The elevations that draw it pick it by a click before the form it lies on, box it, snap to it
+and drag it along its plane; `Family::own_facing_lines`, kept with the staged family, is what they outline.
 
 ## Manage in the family document
 
@@ -525,8 +676,8 @@ FE-19. A family has no object styles, materials or units of its own: it names th
 tab opens the project's own Object Styles, Materials and Project Units, each saying in itself that it changes the project's now,
 not on Load into Project (`editor::PROJECT_NOTE_*`): their changes are the project's commands and steps, which the family's Undo
 leaves and the project's Undo takes back. Object Styles lists the family's category and its subcategories first
-(`ObjectStylesDialog::for_family`); a family's subcategories are among the project's rows, since a family may name only those
-(`Family::check`). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
+(`ObjectStylesDialog::for_family`), with the subcategories the family defines, a Delete on each, which change the family, not the
+project ([plan symbols](#plan-symbols)). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
 unticked, a parameter or a nested family only where it is shown unused. Its name appears nowhere else in the family as a file
 holds it (formulas, forms, labels, dimensions, type values, visibility formulas, connectors, nested instances' parameters, the
 nested definitions), it is no reporting or shared parameter, no component or door or window of the project holds a value of it,
@@ -572,6 +723,36 @@ nothing in BIMCraft reads them yet (no tooltip, no hidden parameters, no read-on
 An export of a parameter the file doesn't have writes it visible, modifiable and with no description. When BIMCraft enforces
 user-modifiable values, the flag becomes a `Parameter` field and a FORMAT of its own.
 
+## Type catalogs
+
+`type_catalog` (`commands/type_catalog.rs`) reads the `.txt` a manufacturer puts beside a Revit family: a first row of
+`Name##KIND##UNITS` columns after an empty cell, then a row for each type, its name first, parted by `;` or `,`, in UTF-8, UTF-16
+or Windows-1252, a decimal comma or a point. The layout is the one files users hold show. It adds the types to `family`, or
+makes that family with the columns as its parameters and no shape, which `model_by_code` then draws from them: one script
+for a whole range. So a maker's range comes in from its table, with nothing taken from its `.rfa` but what `bimcraft-cli info`
+says of it ([Revit files](revit-import.md)).
+
+- **Kinds.** Most columns are `OTHER`, which says nothing. The family's own parameter of the name gives the kind, else the
+  `kinds` given, else a guess the reply lists in `guessed_kinds`: a material by its column's name or its values' colours, yes
+  or no where every value is 0 or 1, a whole number to 99 (a count), else text, so an article number stays as written.
+- **Values.** Lengths, areas, volumes and angles come in as millimetres, mm², mm³ and degrees; any other measure (volts, watts)
+  is the number the file gives. An empty cell sets nothing. A type the family has takes the row's values and keeps the rest.
+- **Materials.** One the project hasn't is made, in the colour its name says (`rgb 250 250 250`), else grey and listed in
+  `materials_plain`, since a type can't hold a material that isn't in the library.
+- **Names.** What a formula here can't say in a parameter's name (`Two-way switch`) becomes a space, listed in `renamed`.
+- **Left out, and listed**: a unit it doesn't know, a second column or row of a name, a cell that isn't of its kind, a parameter
+  the family works out or an instance sets, and a nested family's types.
+
+A family placed for itself writes its type's text and URLs (an article number, its maker) to IFC as
+`BIMCraft_FamilyParameters` on the type object, where its shared nested children write every value; its sizes are its
+body's, and a plant's `Model` and `Plan Symbol`, which choose its drawing, are left out. An import gives them to each component as project parameters.
+
+**A device of several articles.** A wall switch is bought as a mechanism, a finishing set and a surround plate, each of a catalog of
+its own. Load each catalog as a family, give it its shape and `options: {shared: true}`, and `nest` them in the device; the
+device has a `familytype` parameter for each part (`of`: the parts' category), a type's or a component's, and a nested instance
+`label`led with it. The device carries the plan symbol and the connector, and each part is an element of its own in schedules
+and IFC, with its article number. A `.bimf` holds no materials: send them beside it (`export_assets`).
+
 ## Reference planes
 
 A family's `planes` (`family/planes.rs`) are Revit's reference planes, each a `RefPlane`: the line it was drawn as (`start`,
@@ -602,6 +783,12 @@ with `model_lines`, patch a line by id or GUID with `model_line`, or remove it w
 takes it out of any dimension that references it. Earlier families open with an empty list. In the family editor, a
 model line goes with the plane or line it is drawn on when that is moved, rotated, mirrored or scaled.
 
+Create > Model Line draws them in a plan or an elevation with Symbolic Line's tool (`editor/line_tool.rs`) and its straight shapes:
+on the view's work plane where the view looks at it, else on Ref. Level or the centre plane it does look at. A model line is
+`Picked::ModelLine`: a click takes it before the form it lies on (`Scene::drawn_line`), a box takes it, a drag moves it along its
+plane, Ctrl and a drag copies it, Delete removes it with the dimensions to it, and Properties shows its Work Plane, Length and
+Subcategory. Rotate, Mirror, Scale and the clipboard don't take one yet, it has no pin, and {3D} draws it but doesn't pick it.
+
 A family dimension references a model line with `{"model_line": guid}` for its edge or
 `{"model_line": guid, "point": "start" | "end"}` for an endpoint. An aligned dimension measures to the plane through the
 line perpendicular to its host. An Align lock keeps that edge on its reference as a type changes. A labelled endpoint
@@ -618,7 +805,9 @@ shape's lines (its family, type, mirroring and values) are solved once and kept 
 
 A form's `host` is a `PlaneRef`, `{"plane": guid}` or `{"line": guid, "face": …}`, Ref. Level when none: its profile is
 drawn in the host's axes and `from` and `to` run along its normal (Revit's Extrusion Start and End); a revolve turns in it
-(`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). `plane` (`xy`, `xz`, `yz`) is the
+(`Family::frame`, `sweep`, `revolve`, whose triangles turn round where a frame is mirrored). An extrusion's sketch of several
+outlines makes a solid for each (`Family::extruded`), so a plan draws each where it lies, with its holes, and nothing between them; a
+void's are one, which cuts as one. `plane` (`xy`, `xz`, `yz`) is the
 shorthand from before (`family::Plane`), read as it always was by the command and by a file of 17 (`FormIn`): `xy` and `yz`
 are Ref. Level and Center (Left/Right) as they were; `xz` swept along +y and Center (Front/Back)'s normal is -y, so its
 `from` and `to` are negated and swap places (a formula wrapped as `-(…)`), a revolve's angles kept. The starter families
@@ -904,7 +1093,7 @@ the others taken away, each of the family's planes but Ref. Level a project refe
 north, so its right is east, Back south, Left east and Right west, as Revit's. The mapping lives in the scratch model alone:
 the project gets no element and no step from a view, and the family only the planes drawn and moved in one. A view's scale is
 the one at which, fitted, its annotation and pens are their size on paper, so names read as on a sheet and grow when it is
-zoomed (the wheel; the middle button moves it). The plan is `render::draw` with, over it, each component's forms seen from above
+zoomed (the wheel, about the point under the pointer; the middle button moves it). The plan is `render::draw` with, over it, each component's forms seen from above
 at any height and, where a form crosses the level's cut plane (1200), its outline there in the cut pen (`render::family_plan`,
 `plan_cut`, the section's slicing turned on its side); a project's plans never cut a component. The ceiling plan is the project's.
 An elevation is a section's picture and drawing (`section_picture`, `section_over`): forms seen, Ref. Level a level with its name.
@@ -921,17 +1110,33 @@ the interface's thread, being one family, and kept until what they show changes 
 In a family that isn't adaptive, a click selects a form (`views::form_at`: the one nearest the eye there, highest in plan; its
 Properties and contextual tab as T11's) or a plane (Properties: its name, read-only for a datum; "Modify | Reference Planes",
 whose Delete takes away a plane of the family's own unless something is drawn on it). Planes may lie on one another (F10c: a
-window's Sill on Ref. Level, as Revit's window template has it): each is drawn, and where the pointer is over several
-(`Views::under`, each once, nearest first) the one a click takes is lit and Tab steps to the next, as Revit's Tab does, for
-selecting, Aligned Dimension, Align, Pick Lines and the Work Plane dialog's Pick alike; Ref. Level is picked by its level. The
-app's Tab hook leaves Tab to the family document while it is open. The blank window (File > New > Family… > Window) has Sill: a
-plane on Ref. Level seen edge on in the elevations, Align-locked to it, so a Height dimensioned from it moves its head alone (a
-window's axes rise from its sill, so the sill's plane and Ref. Level are one; without the lock the least-change solve would
-share a Height's change between them); a door's blank has none, as Revit's door template. The selected form is outlined, the
+window's Sill on Ref. Level): each is drawn, and where the pointer is over several
+(`Views::under`, each once, nearest first), Tab also steps through them during Aligned Dimension, Align, Pick Lines and
+the Work Plane dialog's Pick. Ref. Level is picked by its level. The app's Tab hook leaves Tab to the family document while it
+is open.
+
+A new door or window has Left, Right and Head reference planes sized to its default metric or imperial type.
+Width sets the distance from Left to Right and EQ keeps them centred about Center (Left/Right). A window also has Sill
+on Ref. Level, Align-locked to it. Height measures from Sill to Head for a window and from Ref. Level to Head for a door.
+After the three solid forms, the browser lists a void extrusion on Center (Front/Back). Its four lines are locked to the
+opening's reference planes. Its Cuts setting is Host. Its ends run from `-Wall Thickness / 2 - 100` to
+`Wall Thickness / 2 + 100` mm. The 100 mm allowance on each side clears the concave face near the jambs of a 900 mm
+opening on a 2 m radius wall. A wider opening or a tighter curve can need more depth. The solid jambs follow the faces
+at the insertion point. IFC exports the authored cutter as the opening body.
+
+The selected form is outlined, the
 selected plane's trace drawn heavier. The outline is the form's own edges as the view sees them (`views::outline_edges`: each
 edge between a face toward the eye and one not, and each crease between two faces toward it, where no face of the form lies in
 front of it: an L's notch, a hole seen from above, a Blend's top, and an elevation's real silhouette; it is picked and boxed by
 them too, FE-20). A plane of the family's own, selected, moves square to itself by a drag; a datum doesn't.
+
+With the selection tool active, hover overlapping elements in a floor plan, ceiling plan, elevation or {3D} view.
+Tab advances through the candidates and Shift+Tab goes back, wrapping at either end. The status bar shows the highlighted
+candidate's name. Click to select it with the usual selection modifiers. In 2D, a drag after cycling moves the highlighted
+candidate, including a form selected through another form. A double-click opens a form's sketch when that form is highlighted.
+In 2D, Select Elements by Face controls whether a form's face enters the cycle. The active drawing and reference tools
+keep their own picking behavior.
+
 Reference Plane (RP, the Create tab's Datum) draws one by two clicks: in plan upright (`up` the vertical), in an elevation
 `up` the way it looks, so its normal lies in the elevation's plane (`views::new_plane`); it has no name, is Weak, and is a step
 of the document's history (`Draft` keeps the planes). Work Plane on the Create tab: each view has its own work plane for the
@@ -1295,6 +1500,15 @@ plans and elevations show its test placement and nothing more (no selection, no 
 
 ## Sketches of forms
 
+While a shape is drawn its numbers show by the pointer in the project's units, a line's length and angle or what the shape takes
+(`editor/typed.rs`, the core's `draw::numbers`, as in the project's views): digits type the first, Tab goes to the other, Enter
+or a click places the point, and Escape gives up the number before the chain. With one straight line picked its length shows on
+it and in the Options Bar's Length box; a length typed there moves the end farther from the family's origin (both ends by
+half where they are as far, so a centred shape stays centred; an arrow at each end that will move), and what joins it goes along
+up to the first line that can take the change in its own length, so a rectangle stays one and square corners stay square
+(`lengthened`). An end a label, a lock or EQ holds is passed over for the other; with both held the box is greyed. A sketch that is
+there already (Edit Extrusion) opens in Modify, a click picking a line; a new one opens with Line.
+
 F5, part of FORMAT 18. A form's profile is its `sketch` (`family/sketch.rs`): lines (`start`, `end`), arcs (`turn` degrees
 counter-clockwise from start to end) and whole circles (`centre`, `radius`) in its host plane's own axes, each number a number or a
 formula, each line a part of the family (an id and a GUID, `parts_now`'s "sketch line", kept by place when a form is given again,
@@ -1303,19 +1517,24 @@ shorthands from before, `profile` (corners in turn), `circle` and `axis`, are re
 command, and never written; a `form` patch giving one replaces what it stands for. Built (`Form::loops`), a sketch that is one
 loop of straight lines in order, or one circle, is built as a profile always was (the same triangles and IFC:
 `family_sketch_tests` against `testdata/family_profiles.golden.json`, which the last build before sketches wrote); any other is solved as the
-project's sketches are (`sketch::solve`: every problem named, each line by its id), arcs cut into chords 32 to a turn: an outline
+project's sketches are (`sketch::solve`: every problem named, each line by its id), arcs cut into chords 32 to a turn at the default tolerance: an outline
 counter-clockwise with its holes clockwise, an island an outline again, several loops one form of several solids. A loop with holes
 is capped by the constrained triangulation (`triangulation::constrained`), every ring gets its sides, and a revolve turns them all.
 Only a lone circle is `round` in plan. `edit_work_plane`'s `keep` maps the sketch's points, a mirroring plane turning its arcs the
 other way; `rename_parameter` and `every_formula` reach its formulas; the conservative bounds box an arc by its circle.
 
+In the family's interactive 3D view, curves are refined after the camera settles. Clicking a form uses
+the geometry shown in that view. Restaging the family after an edit preserves the chord bands of
+surviving forms and nested instances.
+
 In the family document (`editor/sketch.rs`), Create > Extrusion or Revolve, or Void Forms > Void Extrusion or Void Revolve, sketch
-on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode), Draw (Boundary Line
-and, for a revolve, Axis Line; Line, Rectangle, the polygons, Circle, the three arcs, Fillet Arc and, in a plan or an elevation,
+on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode, green and red as
+the project's: `finish_button` and `cancel_button`, which every edit mode's Finish and Cancel use), Draw (Boundary Line
+and, for a revolve, Axis Line; Line, Rectangle, the polygons, Circle, the three arcs, Fillet Arc, Spline, Spline Through
+Points, Ellipse, Partial Ellipse ([below](#ellipses-and-splines)) and, in a plan or an elevation,
 Pick Lines: in a plan or an elevation a plane's or reference line's trace (where the type previewed puts it, as the view draws
 it), or another form's edge; in {3D} another form's edge (`snap::creases`), a reference line or the line a reference plane was
-drawn as, which {3D} draws while sketching, seen square on to the work plane, an edge square to it refused with a message; no
-spline or ellipse), Modify (pick, Delete, a picked line's end dragged; Trim/Extend to Corner, TR, two lines trimmed or extended
+drawn as, which {3D} draws while sketching, seen square on to the work plane, an edge square to it refused with a message), Modify (pick, Delete, a picked line's end dragged; Trim/Extend to Corner, TR, two lines trimmed or extended
 to where they meet, each keeping the part clicked, `draw::corner`, F10a) and Work Plane (Set, the Work Plane dialog for the sketch: the plane taken, its lines go with it in the plane's own
 axes; Show). The pointer snaps as a project's view snaps (`snap::among`, the same switches, guides, order and
 markers, `canvas::snap_mark`) to the reference planes' traces across the work plane, where they cross, the other forms' edges
@@ -1436,8 +1655,68 @@ instance previewed sets, a type parameter of a family with no type (these handle
 the profile inside out, leaves it nothing or the form no depth (whatever the parameter's kind: the profile is checked, not the
 kind), one the search can't reach, and one a type that built as the drag began can't build with (which types built is read once,
 at the press). Greyed handles are the only ones never lit; the handle under the pointer that a drag takes is drawn larger in the
-hover colour (`handles3d::paint_arrow`, in every view). A lock, an Align lock or EQ holding a side or an end with no label on it
-isn't a parameter, and its handle isn't drawn.
+hover colour (`handles3d::paint_arrow`, in every view). An unlabelled lock or EQ ordinarily hides the handle of the side or end
+it holds. In a hosted opening's void, the held sides of its profile show grey handles. Trying to drag one says which constraint
+holds it. Pinning a form hides all its handles.
+
+### Ellipses and splines
+
+A sketch line may be an ellipse or a spline (`FormCurve::{Ellipse, Spline, Fit}` in `family/sketch.rs`), in the fields a project's
+sketch lines have (`curves.rs`), each number a formula where wanted: `{centre, radii: [a, b], angle?, span?: [from, to]}`, whole or
+the part from one angle round to the other; `{control: [[a, b], …], knots?}`; `{fit: [[a, b], …], start_tangent?, end_tangent?}`,
+up to `MAX_SPLINE` points. A radius below zero runs its axis the other way, a mirror's. Every form's sketch takes them: an extrusion's, a
+void's, a blend's base and top, a revolve's, a sweep's path and profile, a leg of a [path on planes of
+its own](#paths-that-follow-edges), a profile family's outline (Convert Lines takes them to symbolic lines and back). A whole ellipse, and a spline
+that ends where it starts, is a loop, or a closed path, by itself.
+
+They are cut into chords as they are built (`fineness::chorded`, `Curve::chorded`): each turns no more than an arc's do and strays
+no more of its length, so small bends get short chords and flat stretches long ones. A finer view takes more ([curves at the view's
+scale](#curves-at-the-views-scale)), and the pieces are kept as every form's are: turning the view builds nothing.
+Where a line joins others into loops, a curve's chords stay longer than what a sketch joins (`JOIN`, a thousandth of a
+millimetre; `sketch::outline`), its ends kept. A chord beside a corner may be shorter than `TOL`, so each edge of a loop is keyed
+by the line nearest to it (`faces::Traced`), and paint on a small curve covers all of it.
+
+**What they follow.** The ends of part of an ellipse and of a spline are vertices, joined with the lines that meet them. A dimension,
+a lock or Align also takes an ellipse's centre and the ends of its axes, `Spot::Q0` to `Q270` by their angle from the first axis: an
+oval's four sides, an arch's crown. In a solve, the parts of an ellipse are its centre, its two radii and its ends, tied linearly
+(`Problem::oval_rows`); it keeps its angles, so half of one keeps its springing points level, and what asks otherwise is refused,
+saying so. The planes and lines go where they would without it, and it follows them: jambs moved apart widen an arch and keep its
+rise; its crown held to a plane, it rises; one side of an oval held carries it, two sides size it. A spline goes with its ends
+(`sketch::stretched`): it stretches along x and y as they part, or, where they are too near in line on an axis they part along,
+along the line between them. A side dragged by its handle takes the curve at its end along the same way. What a solve or a drag
+moves is written as numbers, or added to a formula, on the curve itself (`Edit::Curve`, `FormLine::follow`).
+
+An arch with a rise of its own: a reference plane at the springing, half an ellipse over it, and a dimension from that plane to the
+ellipse's `q90`, labelled Rise (two points alone, its centre and its crown, take no dimension, as any two points don't).
+
+In the window, a spline takes points until Enter or a double click ends it; its first point again closes it, and Finish Edit Mode
+ends one still being drawn. Not there yet: Align to a curve's points while its form is being sketched (finish it first).
+
+**Handles.** A finished extrusion's or Blend's curve has shape handles of its own (`handles::spots`): an ellipse at the ends of its
+axes, which a drag moves by its radius, its centre staying (`Side { line, spot }` says which), and a spline at each point between
+its ends, up to `SPOTS`. Where part of an ellipse ends at an axis, the line beside it has the handle. In a sketch a picked curve's
+handles are `Curve::handles`, dragged by `draw::drag`: the lines that meet a moved end go with it; a springing point of half an
+ellipse widens it, the other staying and both level; another end of part of an ellipse slides round it.
+
+**Trim/Extend** (`draw/crossing.rs`, which `draw::meet` and `draw::trim_to` call for what isn't a line or an arc). Where two curves
+cross is found between their chords, then worked out on the curves themselves. Extended, part of an ellipse goes on round its
+ellipse, a spline straight on from its end, and a polyline by its last segment; where they cross as drawn comes before where they
+would. A whole ellipse or a closed spline can be met but has no end to trim: the message says so, and Split opens it. A spline cut
+is written through as few points as keep its shape (`curves.rs`'s `refit_with`). Detail lines, floor and region sketches use the
+same code.
+
+**In linework.** A symbol's `curve` (`family/linework.rs`, `SymbolCurve`) is an ellipse, whole or part of one, or a spline, in a
+sketch line's fields with no id of its own: a component's plan and an annotation family draw it as a `line` through its points, and
+its numbers may be formulas. In the window the line tool (`editor/line_tool.rs`: Symbolic Line, or an annotation family's Line) draws them
+among its shapes, a spline taking points until Enter, a double-click or its first point again. **Edit Lines** (`editor/linework.rs`), on
+selected symbolic lines, arcs and curves, sketches them again together on Ref. Level, with the whole Draw panel, Trim/Extend and
+the handles; nothing has to close. One that comes back where it was keeps its formulas, one
+changed keeps its line style, subcategory, colour and visibility, its formulas now numbers (the status bar says how many), and one
+drawn takes the first's line style, subcategory and colour. An annotation family's curve also
+drags by its grips where it stands, and Properties show an ellipse's numbers, each with `=`, or a spline's points. In a group or
+an array a curve is moved, turned, mirrored and scaled as a line is, and a region's outline may have ellipses and splines in it.
+A curve with an upright `host` is drawn in elevations and sections as a line there is, by the line tool in an elevation too; Edit
+Lines takes the plan's alone. Model lines (`model_lines`) are straight still, so Model Line offers the straight shapes only.
 
 ## Blends, sweeps and swept blends
 
@@ -1468,10 +1747,14 @@ of no length or a crossing are refused, naming where. Arcs are chorded 32 to a t
 is mitred along the bisector (`stations`); where a bend's set-backs either side of a segment (the profile's reach on the
 inside times tan of half the turn) are longer than it, or the path turns back, it is refused ("would fold over itself").
 A Swept Blend's rings are interpolated along the path's length. Every solid is closed and turned out by its signed volume
-(no volume refused), capped where the path is open. On a level host a sweep's plan outline is the band it covers
-(`Piece::holes` carries the hole of one round a closed path, which `render::component` draws), else the hull of its
-triangles, as for any form not flat on a level plane. IFC writes its triangles: as a closed face set, or in IFC4 and IFC4.3
-as a closed B-rep where it stands beside exact solids ([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)).
+(no volume refused), capped where the path is open. A sweep's plan outline is what it covers (`forms::plan`):
+along a level path the band between the profile's farthest corners to each side, whichever way it stands, else its segments
+taken together (`Piece::holes` carries the hole of one round a closed path, which `render::component` draws). Any other form
+not flat on a level plane has the hull of its triangles; a solid a script makes has its triangles' own outline seen from above
+(`family/silhouette.rs`: an H column's flanges, a tube's hole), or their hull where it hangs over itself. A component's symbols
+draw in the line style they name, in the category's pen when the project hasn't it. IFC writes its triangles: as a closed face set,
+or in IFC4 and IFC4.3 as a closed B-rep where it stands beside exact solids
+([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
@@ -1490,37 +1773,72 @@ In the family document (`editor/sketch.rs`), Create > Blend, Sweep and Swept Ble
 and Void Swept Blend, open sketch mode with every part of the form: `FormSketch::part` (`Part::Main`, `Top`, `Profile`,
 `End`) is on screen, the others wait in `parts` and are drawn grey on their own planes (`other_parts`). A Blend's tab is
 "Modify | Create Blend Base Boundary" with Edit Top ("… Top Boundary", drawn on the plane at its Second End) and Edit Base;
-a Sweep's "Modify | Sweep > Sketch Path" with Sketch Path, Pick Path (Pick Lines on the path), Edit Profile and a greyed
-Select Profile showing "<By Sketch>"; a Swept Blend's the same with Profile 1 and Profile 2. A Sweep and a Swept Blend are
+a Sweep's "Modify | Sweep > Sketch Path" with Sketch Path, Pick Path (Pick Lines on the path), Edit Profile, Select Profile
+and Load Profile (Profile families, below); a Swept Blend's the same with Profile 1 and Profile 2. A Sweep and a Swept Blend are
 made a mode inside a mode (`FormSketch::nested`): Create > Sweep opens "Modify | Sweep" (or
 "Modify | Swept Blend"), which draws nothing itself (no Draw, Modify, Dimension or Work Plane panel; a click in the view adds
 nothing, and Find leaves out Delete, the dimension tools and the Modify panel's tools); Sketch Path and Pick Path open "Modify | Sweep > Sketch Path", Edit Profile (Profile 1, Profile 2) "… > Edit
-Profile", each with the Draw panel and its own Finish Edit Mode (the path checked to chain, a Swept Blend's to be one line
-or one arc; a profile to close into loops) and Cancel Edit Mode (its lines as it began), both back to the sweep's own mode;
+Profile", each with the Draw panel and its own Finish Edit Mode (the path checked to chain, a Swept Blend's to have
+two ends; a profile to close into loops) and Cancel Edit Mode (its lines as it began), both back to the sweep's own mode;
 Ctrl+Z inside one never goes back past where it began. The sweep's own Finish makes the form, one step of the history; a part
 at fault is opened in its own mode. A profile can't be edited before the path chains (said in the status bar); its plane
 faces along the path, so where the view shown doesn't see it flat Go To View is asked (`enter_part`, `work_plane::Then::Part`),
 listing only the views that do ({3D} where none does). Each profile's plane is marked where it crosses the path, a red dot
-and its two axes (`profile_planes`), in every view. The profile's source is `ProfileSource`, a sketch alone until profile
-families come. Edit Vertices' Twist Left and Twist Right step `twist`. The
+and its two axes (`profile_planes`), in every view. The profile is
+sketched or a profile family's, a Swept Blend's two each its own (`FormSketch::profiles`; Profile families, below). Edit Vertices' Twist Left and Twist Right step `twist`. The
 Options Bar's Depth is a Blend's Second End less its First; Properties show First End and Second End, a sweep no ends.
 Finish checks each part (`finish_f6`), putting the part at fault on screen with its lines red, then builds the form with
 every type as F5 does (`commit_form`); Edit Blend, Edit Sweep and Edit Swept Blend (and a double click) sketch it again,
 each part keeping its lines' formulas where they don't move.
 
-Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); the Family Editor's Select Profile
-(choosing a profile family on screen: `sweep.family` is set by command for now, see Profile families); dimensions between a
-sweep's profile and what lies off its plane; paths across planes and Pick Path of 3D edges (F6e).
+Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); dimensions between a sweep's profile and
+what lies off its plane; drawing a path's own lines on several planes in the window (the engine takes them; there, reference
+lines or a hidden form's edges lay such a path out).
+
+### Paths that follow edges
+
+`family/route.rs`. A Sweep's or a Swept Blend's path may be legs in place of its sketch: `sweep.path`, each a part with an id
+and a GUID (`PathLeg`), joined end to end in any order. A leg runs along an edge of another form of the family (`edge`), a
+reference line (`line`), or a line, an arc, a circle, an ellipse or a spline drawn on a plane of its own (`on`), so a path may leave its plane.
+
+- **An edge is named by the two faces that meet along it** (`EdgeRef`), by the face keys paint uses, so it is found again
+  whatever size a type gives the form. `after` tells two edges between the same faces apart (an arc closed by one line): the
+  face whose edge comes before, counter-clockwise round the first. Only a form's own edges can be named: not those a void or a
+  join makes, nor a mesh's or Model by Code's. A form followed is built before anything cuts it, and needn't be shown.
+- **How the profile stands** is the first leg's to say: its y out of `on_face`, one of the edge's two faces (the first named,
+  without it), its x out past the edge. From there it is carried along the path by the least turn at each bend, mitred on the
+  plane that halves it. Once the path has left its first plane it may no longer stand square on the faces further on, which
+  `validate` warns of, a line a form, with the legs, the angle (`Route::leans`) and whether standing on the first edge's other
+  face would lay it flat all the way, as a roof's slope does for its eaves and rakes. A closed path that would come back turned is refused, saying
+  where and by how much, as is one that crosses itself, turns back or follows itself through other sweeps.
+- Moving or copying a sweep alone leaves it on the edges it follows; copied with them, its copy follows theirs.
+- **In the window** (`editor/path_edges.rs`), Pick Edges on Modify | Sweep and Modify | Swept Blend opens a mode of its own in
+  {3D}: the edge under the pointer lit, a click adds it or lets it go, Tab takes the whole edge of one of its faces, then of
+  the other. Reference lines are picked the same way, drawn while there are any, so one drawn on each of several work
+  planes lays out a path across them. The first edge's upper face carries the profile, drawn there at once; Other Face
+  changes to the other. A first edge let go leaves the profile standing as it did (`keep_standing`). Each of a Swept Blend's profiles stays at the end it was at, also where its first edge is let go and the
+  path then runs the other way. Lines drawn for the
+  path go once an edge is picked. The Options Bar counts the edges and says how far the profile leans; the status bar says when
+  Other Face lays it flat. A form or a reference line a sweep follows can't be deleted without it. The edges and the
+  path are worked out once a change (`refresh_path`): the pointer and the camera only read them.
+
+A **Swept Blend's** path is any open chain, drawn or followed: its profile changes evenly along the whole length
+(`Run::parts`), mitred at each bend at the size it has there, which is also the size checked against folding. A closed path is
+refused, having no ends for two profiles. A side only the second profile makes has one key along the whole path
+(`FormFace::TopSide`), so it is painted whole and no path can follow the corner between two stretches of it.
+
+FORMAT 22 holds them. Tests: `family_route_tests.rs`, and the window's `tests/family_path_edges.rs`.
 
 ## Profile families
 
 `family/profile.rs`. A family of category `profile` is a flat cross-section and nothing else, as Revit's Profile families are:
-its `profile` lines and arcs (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
+its `profile` lines, arcs, ellipses and splines (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
 loops round its origin. The orientation is fixed for every user: the host's face lies along y and the shape stands out
 toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
-(`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
+(`check_profiles`) refuses forms, connectors, nested instances and the component options on it, and a type that
 sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
-swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
+swept. An arc or circle is cut into chords none shorter than twice what a sketch joins (0.002 mm) where it allows
+(`sketch::chorded`), so a CAD detail's 1/16" eased edge or 1/8" hole isn't refused as points too close to tell apart. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
 checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
 undo too, so a profile family opened there and loaded back keeps its outline; a project never places one as a component.
 
@@ -1532,13 +1850,47 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
   parameters set by numbers or formulas over the host's (as a nested instance's are, `Family::seeds`), and where its origin
   goes on the profile plane: mirrored across its y axis when `flip`, turned `angle` degrees counter-clockwise about the
   origin, moved by `offset` (x across, y up the plane). `Family::used_profile` works it out for the host's values and
-  `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both, and a
-  swept blend's two profiles stay its own (`forms::check_kind`). The family named must be nested, a profile family, of that
-  type, and set only parameters it has; a profile family is swept, never placed as a nested instance. In the Family
-  Editor, Edit Sweep on such a sweep finishes with no profile drawn (`finish_f6` checks the path alone), and the sweep keeps
-  its family.
+  `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both. A Swept
+  Blend's second profile is its `end` lines or a family's too, `sweep.end_family`, each of the two one outline; two sizes of
+  one profile family are paired line to line, so equal corners run straight (`forms::check_kind`). The family named must be nested, a profile family, of that
+  type, and set only parameters it has; a profile family is swept, never placed as a nested instance.
+  In the Family Editor (`editor/sweep_profile.rs`), Select Profile on Modify | Sweep (Select Profile 1 and 2 on Modify |
+  Swept Blend) lists <By Sketch>, the profiles the
+  family nests and the active project's, with a filter over a long list. One of the project's is copied into the family at
+  Finish, or by Edit Profile, which opens the family's copy over the sweep being made, never the project's; Cancel, or
+  another pick, takes an unused copy out again. Where the family nests a profile of the name otherwise, the project's is
+  listed too, Properties say they differ, and picking it asks Family Already Exists with the count of sweeps. Load Profile
+  reads a file and picks it. A pick that can't be worked out is refused with the reason; its outline shows on the profile's
+  plane, its origin ringed, before Finish. Lines drawn wait while a profile is picked (`FormSketch::profiles`, a step of the
+  sketch's own history) and go at Finish, which says so. Properties' Profile group, while the sweep is made and on a
+  finished one, sets the offsets, angle, flip and the profile's own sizes, each number with "=" (`nested::NestedRows`). A
+  profile loaded again without a size a sweep sets lets it go and says so (`profiles_reloaded`).
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 - **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
+- **Rails** of a railing type name a profile family of the project and its type (`RailPart.profile`, `railings.rs`,
+  [levels, walls and roofs](levels-walls-roofs.md)); Edit Railing picks one from the project's profile families.
+
+**Balusters and Newels** (category `baluster`) are what a railing type's posts and balusters are shaped by (`PostPart.family`,
+`railings/uprights.rs`, [levels, walls and roofs](levels-walls-roofs.md)), never placed as components. New Family starts one as
+a square base, a turning (a revolve) of its own length and a square top that takes up the rest of `Height`, which the railing
+sets.
+
+### Picking a profile
+
+A profile is universal: any tool that takes a profile may take any profile the project has. A family records nothing of what
+it is for, the template it was started from least of all, so no tool leaves a profile out of its list. One function lists them
+for every tool, `family::profile::choices`: each type of each profile family as a `Choice` (family, type), by family and type
+name, one not drawn yet included (it is refused where it is used, with the reason). A profile reads as `Family : Type`
+(`Choice::label`), and a label is turned back into its profile by looking it up in the list (`family::profile::named`), never
+by splitting it, so a family's or a type's name may hold ` : `. Whether the project has a profile is asked without the list
+(`family::profile::has`).
+
+The window picks a profile through one module, `crates/ui-egui/src/profile_pick.rs` (`Profiles::of` a model): a tool's Options
+Bar (`bar`: `Profile:` and a drop-down whose list is as wide as its longest name), a row of a type's
+properties (`row`, under a first entry where the row may have no profile, as a mullion type's Default (Rectangular)), and a
+placed piece's type selector in Properties (`card`). Wall: Sweep's Options Bar, a wall sweep's Properties, a fascia type's
+Profile and a mullion type's Profile use it; a tool that takes a profile adds a call, never a list of its own. A Sweep in the
+Family Editor names a profile nested in its own family, so its list is its own.
 
 ### A profile's dimensions, Align and locks
 
@@ -1563,10 +1915,82 @@ to its planes, 3/4" by 3-1/2" and by 7-1/4"), and the editor's in `editor.rs`.
 Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `profile` reference are FORMAT 22's, which a
 build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
 
-Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
-by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
-filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
-and CAD files placed in a profile, drawn where its sweeps are cut.
+### A profile's symbolic lines and CAD
+
+A profile family's `symbols` are its symbolic lines (Revit's lines a profile draws but never builds: a cornice's blocking,
+a mullion's detail): lines and arcs, numbers or formulas over its parameters, which `profile_regions` never reads. A section
+whose line cuts a wall sweep square to its run, within its length and not where a door or a window stops it, draws the
+profile's symbolic lines there, placed as its outline is (its offset and flip, sized by the sweep's type), in its
+line style and colour, or the projection pen without one, over the cut (`walls::sweeps::symbolic`, drawn by `render::section_base`). A cut that isn't square, a plan, the 3D view
+and a vertical sweep draw none.
+
+`import_cad` with `family` (Import CAD in the Family Editor) explodes a DXF into a family: `as: profile` adds its lines, arcs
+(kept arcs) and circles to a profile family's outline, which builds, and `as: symbolic` adds its lines and arcs to the family's
+symbols; its polylines and splines come in as runs of lines, a symbol's of up to 64 points each. `layers` picks the layers brought in, `at` and `angle` place
+the drawing's origin, `units` or `scale` read it as a plan's import does, and points and texts are left out and counted. It
+goes through `family`, so each line gets its id and GUID and the whole is checked: a drawing whose lines can't make the
+outline is refused and nothing changes. Tests: `profile_cad_tests.rs` (a board drawn in inches, and, ignored, a user's
+cornice by `BIMCRAFT_CORNICE_DXF`), and `wall_sweep_tests.rs`.
+
+`convert_lines` is Revit's Convert Lines: the GUIDs given, of profile lines or of symbolic lines and arcs, each become the
+other kind, their numbers and formulas kept (an arc's worked out for the family's first type, or `type`); the dimensions
+and locks on a line converted go, a symbolic line leaves its group (one left empty goes, with its array), and an outline that no longer closes is refused in a user's words ("converting this
+line would leave its outline open"), not the sketch's. `dxf_layers {path}` reads a drawing's
+layers (each one's entities and lines, and whether its file shows it) and brings nothing in.
+
+A profile's symbolic lines go with its outline as its dimensions and locks size it (`Family::symbols_following`, applied by
+`flexed` to the profile and to its twin): a point drawn as numbers on a corner of the outline stays on that corner, and one
+on a reference plane of the family's own that moved goes with the plane (with each, where moved planes cross); a corner
+moved by a formula rather than a lock doesn't carry it; a point drawn by a formula is the formula's, and an
+arc, a text, a dot or a fill stays where it is drawn. Sections draw the symbolic lines so flexed. A profile's views are
+framed on its lines, its own planes and its origin, a quarter of their size round them (an inch at least), so a 3/4" board
+fills the view (`views::profile_room`).
+
+On screen a profile's Create tab is Revit's Profile template's: a Detail panel with Line and its Subcategory beside it
+(Profiles, the outline: Line opens its sketch, a new one of GUID `PROFILE_SKETCH` when the profile has none; Symbolic Profile
+Lines: Line draws a symbolic line in the plan), Detail Component and Detail Group greyed, then Dimension (Aligned, Angular,
+Radial, Diameter), Text (a note in the plan, which a sweep's section doesn't draw), Datum and Work Plane, and no Forms, Model
+or Connectors panel. A click on the outline picks the one line under it (`Family::profile_line_at`), before a plane lying under
+it, Ctrl adds lines and Shift takes them away, and only the lines picked show their arrows; a click on a symbolic line picks it. Lines selected are Modify | Lines: the Subcategory drop-down
+(blank for a mix; choosing one converts the lines of the other kind), Edit > Convert Lines (every line selected) and Edit
+Lines (the outline's sketch again, Modify | Place Lines), and the outline's Visibility Settings, all running on the draft
+(`editor/document.rs`, `editor/extrusion.rs`). Properties reads Lines (n) and their Subcategory. None of the outline's twin
+shows: no Extrusion Start or End, Depth, Work Plane, Material, Solid/Void, Cut, Join or Paint; the family's own Properties
+keep Shared and OmniClass, without Work Plane-Based, Always Vertical, Cut with Voids, a room point, Cut in Views or Default
+Elevation; the browser lists Profile Lines and Symbolic Profile Lines.
+Insert > Import CAD opens a dialog (`editor/cad_dialog.rs`) listing the drawing's layers by `dxf_layers`, each Profile
+Lines, Symbolic Lines or Don't Import (a layer with lines starts as Symbolic Lines, as an import lands on Symbolic Profile
+Lines; one with none, or hidden in its file, is left out), and its units; OK runs `import_cad` for each kind, origin to
+origin, as one step of the draft's history. Tests: `tests/profile_align.rs`.
+
+### Profile templates
+
+A new profile starts from a template, as Revit's New Family offers its profile templates (`profile::PROFILE_TEMPLATES`,
+`template_notes`, `template_family`; the wording is BIMCraft's own). `family` with `template` makes one: category profile,
+one type, Standard, unless `types` gives others, and the template's notes; it refuses a family of that name already, another
+category, `symbols` given with it, and a template loaded from `path` or `definition`. No template draws an outline or adds a
+plane: each one's notes stand beside the centre planes, which cross at the origin a sweep places, and are text, which a
+sweep's section never draws (it draws lines only).
+
+| Template | Notes |
+|---|---|
+| Profile | none: blank |
+| Profile - Hosted | Host Face on the vertical plane, above and below; Host to its left (the host on the left, the profile toward +x) |
+| Profile - Reveal | Wall Face on the vertical plane; Wall to its right (a reveal is cut into the wall) |
+| Profile - Mullion | Center of Mullion (the grid line, x = 0) beside Center (Front/Back), the panels' plane at y = 0, which the datum names; Interior above, Exterior below, and that curtain panels stop where the outline crosses Center (Front/Back) |
+| Profile - Rail | Rail Centerline and Rail Top |
+| Profile - Stair Nosing | Tread Surface and Riser Face, and "Draw the nosing in this quadrant" below the tread, in front of the riser |
+
+The Family Editor frames a template's notes as it frames an outline (`views::profile_room`). In the desktop, New Family lists
+Profiles among the categories; picked, its templates follow under it, indented, Profile first, and OK opens the one picked
+(`BimApp::new_profile`). The start page's New Family menu gives them as a menu of their own under Profiles. Tests:
+`profile_template_tests.rs`, `tests/family_open.rs`. Revit's Profile Usage, which each template also sets, has no field here.
+
+Left out, each a task: a profile family's usage (Revit's Profile Usage, which filters pick lists);
+a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a profile
+(one insert, not exploded) and detail items nested in one; symbolic lines' constraints and their own Visibility/Graphics
+subcategory; symbolic lines aligned and locked themselves (they follow corners and planes, as above); Arc Length
+dimensions; placing the drawing elsewhere than origin to origin from the dialog.
 
 ## Face tags
 
@@ -1582,8 +2006,8 @@ is found for). Where the shapes have no key, a face is `"all"`: a blend's or a s
 no top edge by place), and the faces a cutter without a GUID makes (two such cutters couldn't be told apart). A swept blend's
 `{"top_side": T}` carries no `along`: its path is one line. A piece lists only the keys its triangles use (`faces::prune`): a
 full revolve has no `"start"` or `"end"`, a flush void's face that made none of the slab's is not listed. A host's voids cut the
-host's own forms only, never a nested instance's pieces, which keep their own keys. Nothing is stored: the tags are worked out
-with the triangles and never change them, and no `FORMAT` changed.
+host's own forms. Nested pieces keep their own keys. A nested cutter's opening is keyed by the placed instance and the void
+inside it. These face tags are derived from the triangles on each build.
 
 Where they come from: `Form::loops_tagged` (and `forms::profile_loops`, `one_loop`) key each ring edge by the line it lies along
 (`faces::Traced`, by `sketch::along` on the chorded lines); a path's segments know their line (`forms::Path::lines`). The
@@ -1696,15 +2120,13 @@ own paint, `all` or its family's) shows its material's surface pattern where it 
   A plan checks the material and the view range before clipping. During a single draw it can reuse visible rings in family
   coordinates for upright copies with the same shape, base elevation and paint. When the view omits a piece, the component tilts or a project void cuts it,
   the plan uses the placed pieces. The cache holds at most 128 entries and 64,000 points.
-- *Sections and elevations*, over the hidden-line picture of what lies past the cut (`render::painted_fronts`): a face facing
-  the viewer, its material's surface fill pattern, laid on the model's lattice in the view's plane, inked only on the pixels
-  whose triangle (`Image::hit`) is one of that face's, so a nearer element hides it. Each triangle of a component carries the
+- *Sections and elevations*, as lines of the drawing over the hidden-line picture, as walls' and roofs' are
+  ([surface patterns in elevations](views-and-graphics.md#surface-patterns-in-elevations)). Each triangle of a component carries the
   material its face is painted (`Tri::paint`, one more than the material's place in the library; 0, none), set with its colour
   from the same per-face skins (`view3d::component_skins`), so the frontmost triangle says it itself, and copies, cuts and the
   scene's updates keep it with the triangle. It lies in what was `Tri`'s padding (a triangle is still 128 bytes), and the
   card's mesh doesn't read it. A material's built-in surface hatch (no fill pattern) shows in plans only.
-- *Known limit*: a face sloped more than a degree from the view's (a roof-like top, a chamfer) shows no pattern in a plan or an
-  elevation; a 3D view's surfaces show the material's texture, not its pattern.
+- *Known limit*: a face sloped more than a degree from the view's (a roof-like top, a chamfer) shows no pattern in a plan; a 3D view's surfaces show the material's texture, not its pattern.
 
 Tests: `component_paint_tests.rs`, `component_paint_plan_tests.rs`, `tests/component_paint.rs`.
 
@@ -1716,7 +2138,8 @@ out of the file (`lenient.rs`) and opens it, the family then as it was before th
 room its insertion point's, no classification). `family {name, options: {…}}` merges what it is given over what the family
 has, `null` taking one back to its default, and every reply that shows a family carries `options` with all eight, defaults
 too (`Family::options_json`); a dry run lists the ones it would change in `changes.options`. A family file holds them flat,
-as a project does, and `path` reads them back into `options`. The family document edits them (T5b, `editor/options.rs`) in Family Category and
+as a project does, and `path` reads them back into `options`. **Cut Host with Voids** belongs to a host's loaded nested entry
+(see *Nested families*). The family document edits them (T5b, `editor/options.rs`) in Family Category and
 Parameters' Family Parameters table (Parameter | Value, Revit's order, under the category list and its filter) and in
 Properties' Other group when nothing is selected, both in the draft, so the dialog's visit is one step of its history and
 Cancel puts back what it began from; it sends them back whole when it loads or saves. Room Calculation Point turned on
@@ -1730,12 +2153,15 @@ family is on a plane is refused by the project on Load into Project, said in the
   `always_vertical` (on, Revit's default, and allowed off without `work_plane_based`: a wall-hosted family has it too) keeps
   one on a sloped plane upright; off, it tilts with the plane (*Work planes*, below). A door's or a window's family is never
   work plane-based, and the option can't be turned off while a component of the family is on a plane.
+- `line_based` (off), a detail item's alone (a Generic Annotation with `scale_with_view` off): its instances are placed by two points and its instance `Length` is the
+  distance between them ([detail items](detail-items.md#line-based)).
 - `default_elevation` (0, mm): the height over its level a component of a family that isn't work plane-based is placed at
   when `component` is given no `offset` (Revit's Default Elevation); finite and within `MAX_COORD`. A component placed keeps
   its offset, so changing it moves nothing. An adaptive one (`Model::placed_by_points`, by `component` or `adaptive_place`)
   never takes it: Revit places it by its points alone.
 - `cut_with_voids_when_loaded` (off): its components' voids that cut a host may cut a selected project element, once Cut Geometry
-  names them (*Cut Geometry in the project*, below); while it is off, the cuts made sleep.
+  names them (*Cut Geometry in the project*, below); while it is off, the cuts made sleep. The loaded-entry option
+  **Cut Host with Voids** controls nested cuts inside the family.
 - `shared` (off) makes the family a shared nested family when another nests it (*Nested families*, below).
 - `cut_in_views`: none, a section cuts the family's forms as its category says (`Category::cut`); `true` or `false`
   overrides that. `Family::cuts_in_views` is the one place that decides, for a component's solids in the 3D scene
@@ -1832,7 +2258,8 @@ Level and Elevation from Level (the same `offset`). Selected work plane-based co
 Work Plane panel on their contextual tab: Edit Work Plane opens the Work Plane dialog (T12) on them, naming the first one's plane,
 and runs `edit_work_plane {ids, host}`: Name puts them on a level or a named reference plane, Pick a plane on the face of a wall,
 a floor, a ceiling or a roof clicked in the 3D view (`Model::face_role`), Pick a line on the level of a line clicked; their
-Offset from Host is kept, and there is no Pick three points, Offset or Dissociate for them. The Reference Plane tool (`Tool::ReferencePlane`: RP, the `reference_plane`
+Offset from Host is kept, and there is no Pick three points, Offset or Dissociate for them. One component is moved to the point
+clicked on another host with Pick New Host (below). The Reference Plane tool (`Tool::ReferencePlane`: RP, the `reference_plane`
 command's alias, as Revit's; Architecture > Datum's Ref Plane, beside Set, where Revit's Work Plane panel has it; Find or
 Create Similar) draws an upright plane through two clicks in plan. A 3D view's work plane may be a reference plane of the
 project, which it then follows (T12, [views and graphics](views-and-graphics.md)). Picking a sloped plane in plan and drawing
@@ -1882,7 +2309,8 @@ rule, as a door's in its wall; `Family::face_voids`), and reaches into its host 
 there; a `forms` void cuts the family's own forms alone. Before, a `both` void listed after a solid it overlapped cut the
 face no more (T22's order rule, which F10d dropped for walls only); Place on Face came with 18, so no file needs a step.
 There is no option: any face-hosted component's such voids cut, whatever
-`cut_with_voids_when_loaded` says, which is about a component cutting what it doesn't stand on (*Cut Geometry in the project*); and a work plane-based family's
+`cut_with_voids_when_loaded` says, which permits an explicit project Cut Geometry tie to a wall. A nested family's host switch is on its loaded entry
+(*Nested families*, below); and a work plane-based family's
 void that cuts none of its forms is not warned of as cutting nothing. `Model::face_voids` gives a component's voids placed
 where it stands (mirrored, on its face's frame), `Model::hosted_voids` those of everything on a host's faces (found through
 the lookup's referrers, so an edit of the component or the host makes the other again in the 3D scene). A wall's go with its
@@ -1922,6 +2350,40 @@ opening has no family face key. It uses the form material unless the whole compo
 IFC writes an opening on each product whose material the tool removes, including shared parts of an assembly. Import
 keeps the opening on that product even when another occurrence occupies exactly the same space.
 
+## Column families
+
+A family of category `column` is a column of any shape, such as a porch column with a base and a cap, filed with the project's
+own columns. Its check asks for a length parameter named `Height`, each instance's own (no formula, not reporting): what its
+levels make. New Family > Columns starts one with it, its shaft locked to both of its levels.
+
+A column family has two levels, seen in its elevations: its base level, which is Ref. Level (shown as Base Level), and its top
+level (`Family::top_level`), a plane of its own marked `level`, `Height` over the first by a labelled dimension. What is locked to
+the top level, or reads `Height`, stretches with it; dragging it changes `Height`. `Family::settle_levels` gives one to a family
+drawn without it (a plane `Height` already holds there becomes it), when a command makes it and when the Family Editor opens it. The
+Family Editor doesn't delete it, and a list of `ref_planes` that leaves it out keeps it.
+
+- **Placed** by the `column` command with `family` (and `type`), which the Column tool passes when the Type Selector's pick is
+  `Family: Type`; the Component tool doesn't offer it. It is an `Element::Component`, so shapes, sections, the 3D view, picking and
+  painting are a component's, kept by the same caches.
+- **From level to level.** `Component::top_level` and `top_offset` hold its top; `offset` over `level` is its base (`base_offset`
+  in `modify` and in its JSON). `Model::settle_hosts` (`hosting.rs`, `column_settled`) sets its `Height` after each command that moved
+  a level or changed it, so instances of one height share one shape. Held to a level, `Height` is refused in `params`; `height`
+  lets the top go and sets it. Levels and offsets are each column's own, never a type's; schedules list them (Level, Base Offset,
+  Top Level, Top Offset), for the project's own types of columns too. A family filed as something else later lets its columns' tops go, each as tall as it stood.
+- **Filed as a column**: `Model::filed_category` says `column` for schedules, takeoffs, `elements`, `tag`, `clash`, Filter and the
+  desktop (whatever picks elements by category asks it, not `Element::category`; its own JSON still says `component`);
+  `graphics::component_category` for Visibility/Graphics and Object Styles. IFC writes `IfcColumn` and `IfcColumnType`.
+- **Cut in plan** at the cut plane with the walls and the other columns (`family_column_cuts`, `render.rs`): poché, one outline
+  with a wall it stands in, a wall's layers stopping at it. What stands out from the cut under it, a base or a plinth, is seen
+  (`under_column_cut`); a cap over the cut isn't. Both are worked out once for a shape and a height of cut (`ColumnCut`), kept with
+  the shape (`Derived::column_cut`) and placed for each column.
+- **To a family and back**: `modify {id, family, type}` puts a column of the project's own types on a family, `{id, family: null,
+  type}` takes it off; it stays the same element, id and GUID.
+
+Not yet: attaching one to a roof or a floor, its bounding rooms, the arrows at its ends in a 3D view. A family of category
+`structuralcolumn` is a component as tall as its own parameters say, held to no top level: the Structural Column tool, the steel
+list and the rebar are of the project's own structural columns. Its project parameters are the `component` category's.
+
 ## Plan symbols
 
 A family's `symbols`, of any category, are what its plan draws besides its forms, in its own axes: each is exactly one of a
@@ -1935,21 +2397,32 @@ tall, `at` the middle of the line, started, centred or ended there (`Align`); `{
 sets the horizontal anchor. A `dot` is a `Circle`, drawn solid in ink. Everything
 numeric is checked finite and within `MAX_COORD`; a label's height and a dot's radius must be above zero.
 
-A `fill` is one filled area, `{rings, type?, pattern?}`: closed rings of points (numbers or formulas, as a `line`'s; the last
-point joins the first, so it isn't repeated). Which of the other two it takes depends on what the family draws on, and
-`Family::check` refuses the wrong one:
+A `fill` is one filled area, `{sketch, type?, pattern?}`: its `sketch` is the lines round it, each a form's sketch line
+(`FormLine`: `{start, end, turn?}`, an arc when it turns `turn` degrees, or a circle, `{centre,
+radius}`; numbers or formulas, each with its id and GUID). It is a drafting filled region's sketch held in the family's
+expressions: `Fill::shape` evaluates the lines to the project's `SketchLine`s and solves them with the project's own
+`sketch::solve`, so a family's region closes, nests and is refused exactly as a project's (the same 0.001 mm `sketch::JOIN`
+for ends that meet; an arc stays an arc). An older file's `rings`, closed rings of points, is read as the straight lines
+round them (`FillIn`). Which of the other two it takes depends on what the family draws on, and `Family::check` refuses the
+wrong one:
 
 - A **component** family's is a plan mark. It takes `pattern`, the project's fill pattern by name (drafting or model, as a filled
   region type names its patterns), or none for solid; one the project lacks (a family loaded into a project without it) is filled
-  solid and the view notes it (`Drawing::notes`). 1 to `MAX_LOOPS` rings of 3 to `MAX_LOOP_POINTS` points, nested as a drafting
-  filled region's sketch is (`family::fill_profile`, through `sketch::solve`): a ring inside another is a hole in it, a ring
-  inside a hole an island; rings that cross, touch or enclose nothing are refused for each type, naming the symbol. A model
+  solid and the view notes it (`Drawing::notes`). Up to `sketch::MAX_SKETCH` lines, nested as a drafting filled region's
+  sketch is: a loop inside another is a hole in it, a loop inside a hole an island; lines that don't close, cross or enclose
+  nothing are refused for each type, naming the symbol and the project's problem (`symbol_region_tests` holds a family's
+  region and the `filled_region` command to the same answers). A model
   pattern starts at the family's origin and turns with the component. A plan draws a family's fills first, under all its lines
-  (`render::marks`), each outline less its holes (`fill_mark`, the same `fill_pattern` and holes rule as `filled_region`); SVG,
+  (`render::marks`), each outline less its holes, painted by the drafting region's own painter (`render::paint_regions`: the
+outline less its holes in `triangulation::pieces`' triangles, as a floor's top, corner to corner so no crack or sliver shows
+round a round hole, triangulated scaled up for details under a millimetre); SVG,
   PDF and DXF (a solid fill as a HATCH) take them from the drawing as they take a filled region.
 - An **annotation** family's is drawn on its paper (`family::annotation`, `render::annotation_marks`). It takes `type`, the
-  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), and the rings after the first are
-  its holes (`annotation::check` has its limits).
+  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), solved and painted by the same
+  code as a component's and a project's.
+
+A region's `style` (the symbol's line style) draws its sketch's lines as its boundary, as a drafting region's lines are; without
+one the boundary is Invisible lines, as Revit's default is.
 
 A symbol's `color` (`[r, g, b]`, as a filled region type's colours) draws its lines, lettering, dot or fill in that colour
 instead of ink; in an annotation family, instead of its line style's, filled region type's or text type's. A view's override of
@@ -1958,24 +2431,101 @@ the element, its category or its subcategory (Visibility/Graphics or a filter) s
 all; a patterned fill's lines, as a filled region's patterns, take only halftone. So a luminaire draws its quadrants yellow
 under a black outline, and a filter that colours sockets red still does.
 
+A symbol's `line` and `arc` may name one of the project's line styles (`style`, as `Hidden Lines`): a plan draws them in its
+pattern, pen and colour, the symbol's own `color` over the style's. A style the project lacks, or none, is the category's line.
+
 A symbol may name the subcategory of its family's category it is drawn in (`subcategory`, by its English name, any case:
-`Opening` for a door or a window; `Family::check` refuses a name its category has none of, saying which it has); a view hides and
-restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter doors' swings and the
-windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's subcategories.
+`Opening` for a door or a window, or one the family defines; `Family::check` refuses a name neither has, saying which there are);
+a view hides and restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter
+doors' swings and the windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's
+subcategories and the family's own.
+
+A solid form may name one the same way (`Form::subcategory`, a built-in one of its category or one of the family's own, any
+case); `Family::check` refuses a name neither has, and refuses one on a void, which is never drawn (made a void in the Family
+Editor, a form leaves the one it had). Its pieces carry the key (`Piece::sub`, a nested family's under its own category), and its
+lines take that subcategory's object style and a view's row of it, under the filters and the element's own override, as a
+symbol's do: its outline in a plan, its cut in a section (outlined on its own, not run together with the component's other
+cuts) and in the family's own plan (`render::family_plan`, in the subcategory's cut pen where the rest keep the cut pen). A view
+that hides the subcategory leaves that form out of the plan, a section's cut, and the 3D view's and sections' and elevations'
+pictures, and draws the rest of the component; its category hidden hides all of it. In those pictures (hidden line, shaded) a
+form's solid takes the view's row of its subcategory for its edges' colour, as its element's row colours them; they draw no pens
+or line patterns, a category's or a subcategory's, so the Object Styles' pens, colour and pattern don't reach them, nor shaded
+faces. IFC export doesn't write a form's subcategory. A selected solid form's Properties (Identity Data) pick it from the
+category's subcategories and the family's own, and a rename or a Delete in the family's Object Styles follows into the forms
+drawn in it as into the symbols (`family_form_subcategory_tests.rs`, `tests/family_subcategories.rs`). It rides format 21.
+
+A family defines subcategories of its own (`subcategories`, `crate::subcategory`), as drafting tools do: each `{name,
+projection?, cut?, color?, pattern?}`, its pens (none: its category's), its colour (none: ink) and its line pattern (one of the
+family's own line patterns by name; none: solid) the style it starts with in a project that hasn't got it. `Family::check`
+refuses a blank name or one of more than 100 characters or lines, a name twice in any case, a name of one of its category's
+built-in subcategories (a door's Opening), a pen that isn't one, a pattern the family hasn't got, and more than 64.
+
+Line styles and subcategories share the family's `line_patterns` table. File > New > Family starts it with the project's
+starter patterns in the project's language, excluding the grid patterns. A family can carry up to 256 patterns. In Object
+Styles the picker uses single-line names without surrounding spaces and reserves Solid for a line without a pattern.
+
+When loading a family, `family::styles::bring_in` imports the patterns needed by its line styles. `Model::merge_line_patterns`
+also imports patterns named by subcategories, including those of nested families. The project keeps its definition when a
+name already exists. Unused patterns stay in the family, so loading a family cannot restore an unused pattern that the
+project deleted. A subcategory merged from a family the project got any
+other way (a library insert, a scratch project) brings the pattern its style names the same way (`Model::merge_subcategories`),
+so nothing a style draws with is lost. Its key is its category's and its name in lower case (`lighting:lens`,
+`subcategory::key`); `Family::subcategory_key` finds a built-in one first. A nested family's are its own, under its category.
+When a family is loaded or reloaded (any command after which a family defines one the project hasn't got: the engine's
+`Model::merge_subcategories`), its subcategories merge into the project's (`Model::subcategories`, `{category, name}`): one the
+project has of that category, by name in any case, keeps the project's style and its name as first brought; one it hasn't is
+added with the family's style, kept among the Object Styles where it isn't its category's. So two families naming Lens share
+one Lighting Fixtures > Lens, and reloading a family whose Lens changed leaves the project's Lens as the project set it. Undo
+takes a load's subcategories back with it. A family deleted leaves its subcategories in the project; nothing purges them yet.
+The family document's Object Styles (Manage) edits them: its own rows are under its category's, a name to type and Delete on each, the name typed, the
+pens, colour and pattern picked (Solid or one of the family's patterns; the category rows, which change the project, pick among
+the project's); New adds one by the name typed, Delete takes one away and a symbol or a form drawn in it goes back to
+its category, and a rename follows into the symbols and forms drawn in it. They are a step of the family's history, not the project's,
+and reach the project on Load into Project (`family_subcategory_tests.rs`, `tests/family_subcategories.rs`).
+
+### Flip arrows
+
+A symbol may be a flip arrow (`flip: {way, at}`, `crates/core/src/flips.rs`): it says that the family's instances turn over that
+way, `hand` left to right or `facing` front to back, and where the arrow a person clicks stands. `Family::symbol_read` gives a
+mark for it only in the Family Editor's own drawing (`Family::samples`), so no plan, sheet or export meets one. It takes `at` and
+`visible` alone, one a way; a 2D or an adaptive family has none, and `Family::check_flip_arrows` refuses the rest.
+
+What an instance turns (`Family::flips`) is the ways of its family's arrows. A door's or a window's family with none turns both
+ways, as families made before arrows did or should have, with the usual ones (`FlipArrow::usual`, the starters' and New Family's too); its option
+`flip_arrows: false` says it turns neither, which the Family Editor sets when the last arrow is taken out, and which a family
+with an arrow is refused. A door of a project type turns both ways (a sectional or a roller one, its face), a window its face.
+An opening turned a way its family has since lost can still be turned back (`Model::opening_flips`), and is no error. An arrow
+whose `visible` hides it for a type isn't shown on it, but the type still turns that way.
+
+An opening's flips are its `flip_hand` and `flip_facing`. A component's are its `mirrored`, which turns its front to its back,
+and half a turn: left to right is both (`flips::turn_component`), always about its insertion point, which stays where it is, so a
+family drawn from a corner jumps its width. One placed by adaptive points or lying tilted turns nothing over, and one on a wall's
+face left to right alone: front to back would put it through the wall.
+
+An arrow on the line it turns the family about (x 0 for `hand`, y 0 for `facing`) stays under the pointer when it is clicked: the
+starter doors and windows and the New Family templates place theirs so, clear of the wall by a formula over `Wall Thickness`, and
+the Family Editor's Annotate > Control > Flip Arrow keeps to that line near it, drawing it dashed. What looks the same left and
+right (a double door, a fixed window) has the `facing` arrow alone. The first arrow placed in a door's or a window's family that
+turned both ways brings the other way's with it, so nothing is lost unsaid. The editor's plan shows each on the project's disc,
+which a click selects and a drag moves over the plane it stands on; a formula keeps its wall, what it moved by added to it. Copies
+leave arrows out, as a family takes one a way.
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
-and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots
-as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
+and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply; a
+symbol given a `color` is marked `BY_CATEGORY_OWN_COLOUR`, which takes the style's pen and pattern and keeps its colour, whatever
+it is, the ink's too), dots as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
 letters never are: they are always drawn at 0 degrees in the view, left to right with a horizontal baseline, however the component
 stands (the simplest rule; no flipping by quadrant). Symbols are annotation of the component's level: they draw in that level's
 plan and its ceiling plan whatever height the component's forms reach (a ceiling light shows its symbols in the floor plan) and
 on no other level's; the forms are outlined by the old rule (whole while any of them is between the view's depth and cut plane,
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
-all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
+the lines, arcs, texts, dots and fills. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
-out or refused, so the file format is unchanged. A component's `fill` and `color` came with format 21 (see `FORMAT`): a project of 21 is
-refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
-(an unknown field), so neither is lost without a word.
+out or refused, so the file format is unchanged. A component's `fill`, `color` and a family's `subcategories` and `line_patterns` came with format 21 (see `FORMAT`): a project of 21 is
+refused by a build that reads up to 20, and a family as a project or a command's `definition` holds it is refused by an older
+build's strict reading (an unknown field). A family file loaded by `path`, which has no format, keeps opening in an older build
+with the field left out and a warning naming it (`\`line_patterns\` in Lamp.json is not a family's and was left out`), as every
+family file field has always been treated, so it is never lost without a word.
 
 
 ## Symbol sets
@@ -2049,15 +2599,41 @@ instance's `params` worked out over the host's values and seeded over the type's
 instances too), then placed on its host plane's frame, flexed with the host's type, so an instance follows a plane a label moves.
 Plans, sections, the 3D view, the family's own views, `render` and IFC all read `pieces_at`, so the nested geometry is in the
 host's triangles and in its IFC body with nothing else to do; an instance standing upright on a level plane adds its plan
-symbols to the host's marks. A host's voids don't cut nested instances and a nested void cuts its own family only (Revit's
-default; a void cutting the host is T23's). `Family::check` builds every type with them and checks each definition in turn: no
+symbols to the host's marks. By default a nested family's voids cut only its own forms. `Family::check` builds every type with them and checks each definition in turn: no
 family nested in itself or in one it is nested in (`Model::check` knows the project family's name), names unique, at most
 `MAX_NESTING` (5) levels, `MAX_NESTED` (32) families and `MAX_NESTED_INSTANCES` (256) instances to a family, `MAX_NESTED_TOTAL`
 (128) definitions in a tree, and a build meter of `MAX_NESTED_BUILDS` (2048) instance builds shared by the tree, so a hostile
 file ends in an error.
 
-The `family` command: `nest {path | definition, name?, overwrite?, shared_nested?}` loads a family into the family
-(`nested::nest_into`), refused over one it nests defined otherwise unless `overwrite` says `version` (its values kept where they
+In the Family Editor's Families browser, right-click a loaded family and choose **Cut Host with Voids**. Each visible instance
+of that entry places its visible `host` and `both` voids into the direct host. Those voids cut the host's solid forms in their
+flexed positions. A child with an adaptive definition contributes no cutters, including any conventional void forms
+authored alongside that definition. A family type parameter uses the switch on the entry it actually selects.
+Enabling the switch checks the available Family Type choices at the authored placement, with the instance's parameter bindings.
+Changing a placed component checks the selected tool against that component's host geometry. If the cut fails, the error
+identifies the choice and the project retains the previous component.
+The cut is local to each direct host's conventional forms. Arrays use each placed item's position, including repeated host
+forms, repeated nested instances, and repeated voids in the child. Wall openings and project Cut Geometry apply to project
+hosts. Two host families can make different choices for the same shared definition, including after a reload.
+
+An authored invisible instance or void makes no cut. Temporary Hide/Isolate and view graphics affect the display only, so
+the hole survives them. Sections through the opening and the project's IFC body carry the same cut. Below the plan cut plane
+the existing projected outline convention still applies. In the family document, a face pick in plan or elevation can pass
+through the opening. Raw 3D geometry references can still reach the host form there. Select by ID or an existing plan symbol
+can reach a void-only nested instance. A generic void-only family checked on its own may still warn that its void cuts
+nothing because the host owns the switch. Faces made by a nested cutter carry the instance and inner void GUIDs for identification.
+These faces cannot store separate face paint.
+
+Project format 72 stores `cut_host: true` on a nested entry only when enabled. Older projects and family files omit the
+field, so the switch starts off and the geometry stays as drawn. A reader through format 71 refuses the newer project
+before it can drop the switch and rebuild the host whole. Standalone family files have no project format number.
+An older family reader rejects a file that contains the new field.
+
+The `family` command accepts `nest {name, cut_host: true | false}` to change one loaded entry. With `dry_run`,
+`changes.nested.cut_host` lists each changed entry as `{name, from, to}`. Choosing the current setting produces an empty list.
+A load can take the choice too.
+`nest {path | definition, name?, overwrite?, shared_nested?, cut_host?}` loads a family into the family
+(`nested::nest_with_instances`), refused over one it nests defined otherwise unless `overwrite` says `version` (its values kept where they
 fit, through the reload rules above) or `version_and_values`; `nested` replaces the list, `delete_nested` takes families away
 (refused while an instance places one); `nested_instance` patches one by id or GUID (none adds one; a `host` may be the Work
 Plane dialog's name), `nested_instances` replaces the list, `delete_nested_instance` takes them away; `dry_run`'s `changes` say
@@ -2155,6 +2731,9 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
   A child without authored parameters carries its family and type names in `BIMCraft_NestedFamily`. Where the IFC schema
   provides a type class, `IfcRelDefinesByType` links occurrences to the shared type object. Its `HasPropertySets` carries
   the family's declared type values. A host binding can give two instances of that type different values.
+  Multiline Text carries its line breaks and whitespace in `IfcText`. Currency travels as an exact signed four-place
+  decimal in `IfcText`. Embedded Image values are portable in native families. Generic IFC reimport stores scalar
+  family properties as project parameters, whose text fields hold up to 256 characters.
 - **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
   it and its tags. Moved, turned, mirrored, deleted, changed (`modify`), pinned or copied apart from its host, it is
   refused, saying it is part of it; named with its host, deleting or copying the host takes it along, and a copy of the host
@@ -2214,14 +2793,27 @@ labels and formulas (`Family::rename_parameter`); deleting it while it labels, o
 FORMAT 22 holds `label` and these values. Readers through 21 refuse the file as newer. Earlier readers of 22
 refuse a file in which a family type parameter holds a value or a formula. A labelled instance supplies a value.
 See `family_type_param_tests.rs`.
-The desktop's editing of them (a picker in Family Types, a Label on the Options Bar, an editable Properties row) is to come;
-until then Properties shows a component's choice read only, `Family : Type`.
 
 The family check tries each Family Type choice with the parameter bindings of the visible nested instances it controls
 (`Family::check_bound_choices`). It follows the active branch of choice formulas and tests one selector at a time, sharing
 the family's build budgets; types whose authored inputs are the same share one trial. A project component checks the choice it
 actually uses with its own overrides. A failed build names the nested instance, its label, the chosen family and type, and
 the part that failed, and the command keeps the family or component as it was. Tests: `family_type_param_tests/bound_choice_tests.rs`.
+
+In the family document, Parameter Properties lists the nested families loaded for the selected category. In Family Types,
+choose `<None>` or a `Family : Type` in that category, or enter a choice formula.
+
+Select a nested instance to show **Label** in the Options Bar. Choose a Family Type parameter of the instance's category,
+choose `<None>` to remove the label, or use **Create Parameter…** to create and assign a type or instance parameter.
+When labelled, the instance's disabled **Type** field and selection name show what the label picks for the previewed type.
+Properties shows `Labelled by …` below the Type field. Removing the label keeps the family and type from the preview and
+removes bindings for parameters the chosen family lacks. Use **=** to associate a nested family's own Family Type parameter
+with one of the host's parameters of the same category.
+
+In the project, Properties edits a component's instance choice through `modify {params}`. Type Properties sends changed
+Family Type values when applied. Closing Family Types or Type Properties with **OK** and no edits leaves the values as they are.
+`tests/family_type_params.rs` covers these workflows. Set `BIMCRAFT_T24_UI_DUMP` to a directory to record screenshots of the
+Label and Family Types pickers, the labelled instance's Properties, and the project's Properties before and after the swap.
 
 ## Reloading a family
 
@@ -2280,9 +2872,22 @@ creates a separate library definition; imported part identities are reconciled b
 or replace an existing family by GUID. A renamed type is added while the old type and its placed instances remain. Switching
 instances to the new family or type is a separate explicit edit.
 
+## Multiline Text, Image and Currency
+
+Family Types and instance Properties support three additional parameter kinds, written in file format 26.
+
+| Kind in a command | Value | Editing and portability |
+| --- | --- | --- |
+| `multilinetext` | A string up to 4,000 characters | Enter inserts a line break. CRLF and CR become LF. Blank lines and leading and trailing spaces are retained. Other control characters are rejected. |
+| `image` | An embedded picture identifier such as `img-…`, or null | Choose an existing picture, browse for a PNG/JPEG, or select **(none)**. Family files carry one copy of each referenced picture, including images used by nested families. A project stores one canonical picture and shares it among parameters and materials. |
+| `currency` | A signed decimal string such as `"132.4950"` | The amount is stored in ten-thousandths, from `-922337203685477.5808` to `922337203685477.5807`. Whole JSON integers also work. Formulas use the family's numeric evaluator and round the result at assignment, with halfway values rounded away from zero. A typed amount uses a decimal point and shows four places; a calculated one is shown in the project's Currency format (its places, grouping and symbol), rounded on the exact decimal. |
+
+For example, a type may set `"Unit Price": "89.9500"`, while an instance supplies its own installation instructions or photograph. The family's shared-parameter dictionary can declare these kinds as `MULTILINETEXT`, `IMAGE` and `CURRENCY`. Existing Text fields retain their single-line rules.
+
 ## Exit test (F10)
 
-0.8's exit criterion: a parametric window drawn from blank and taken all the way through, as a user does it. Two twins build the
+0.8's exit criterion: a parametric window drawn from blank and taken all the way through, as a user does it. The desktop test removes
+the starter's three solids, void, Left, Right and Head, keeping the Sill lock before drawing its own window. Two twins build the
 same window: reference planes Left and Right (the opening's sides) and Head, and the blank's Sill, on Ref. Level and locked to it,
 since a window's axes rise from its sill; an Aligned Dimension Left to Right labelled Width with EQ about Center (Left/Right), and
 Sill to Head labelled Height (a door or window family always has Width and Height, so the labels take them); a frame extruded on
@@ -2428,6 +3033,18 @@ refined target exceeds the Boolean budget, the view uses its default cut result.
 Tests in `family_fineness_tests.rs`, `plan_fineness_tests.rs`, and `section_fineness_tests.rs` cover chord error, the expanded
 bounds, view-depth filtering, picking, cache reuse, and the fallback.
 
+The family editor's floor plan and elevations use the geometry of the displayed view for face and edge picks, box selection,
+and selection outlines. Picks follow curves at the displayed zoom and respect cuts and view range. An edge crossing selects
+only exposed segments in elevation. With Select Elements by Face on, a crossing can include overlapping family faces,
+even when a nearer form covers one. A point click picks the nearest visible face. In plan,
+`render::family_plan` records the drawn strokes and cut outlines for each piece. A hosted door or window contributes the
+parts of its geometry that the plan shows through or below the opening. In elevation, `render::family_elevation` records the
+scene's triangles, including the host wall, so a covered edge is picked only along an exposed segment. `family/views/displayed.rs`
+associates the displayed pieces with their forms or nested instances. The parts Tab steps through (`views::PickGeometry`) come
+from the same pieces, those behind another part included; a ceiling plan, which keeps nothing of what it drew, builds them from
+the family. Core tests are in `family/views/pick_tests.rs`
+and desktop tests are in `tests/family_view_picks.rs`.
+
 ## Where the code lives
 
 Moved from the root `CLAUDE.md`'s module map, which names the files and points here for what each owns.
@@ -2439,12 +3056,19 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 `family/`:
 
 - `family/planes.rs`: reference planes and lines, forms' hosts.
+- `family/elevation.rs`: symbols on upright planes, which elevations and sections draw.
+- `family/host_faces.rs` resolves the implicit wall faces for dimensions of doors and windows.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
+- `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
+- `family/connector_section.rs`: a routed connector's section, the outline of what joins it square to the way it faces ([routing](routing.md#shaped-connectors-and-the-fitting-categories)).
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
+- `family/revision_table.rs`: the table of a sheet's revisions a title block draws ([revisions](revisions.md)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
+- `family/suggest.rs`: what a formula being typed may go on with, parameters then functions.
 - `family/views.rs`: a family's plans and elevations.
-- `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
+- `family/views/displayed.rs`: displayed geometry for picking in the family editor's floor plan and elevations.
+- `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines.
 - `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
 - `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
@@ -2472,19 +3096,33 @@ In `crates/ui-egui`, the Family Editor:
 
 - `editor.rs`: family drafts. `editor/document.rs`: the family document every family opens as. `editor/tabs.rs`: the documents open, as tabs beside the project's, and the rules for closing them.
 - `editor/association.rs`: parameter associations. `editor/extrusion.rs`: a selected form's Properties.
-- `editor/exists.rs`: Family Already Exists. `editor/types_dialog.rs`: Family Types.
+- `editor/exists.rs`: Family Already Exists. `editor/types_dialog.rs`: Family Types. `editor/formula_cell.rs`: its formula cell's
+  list of suggestions.
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
+- `editor/line_tool.rs`: Line and Symbolic Line, the project's Detail Line in the family's plan: the Draw panel's shapes made
+  into line, arc and curve symbols as their points are clicked, the Line Style panel and the Options Bar.
+- `editor/groups.rs`: Create Group, Edit Group, Ungroup, the group's Properties, and Array with its dialog, clicks, preview
+  and Number; `family/groups.rs` in the core holds groups and arrays, their checks, `arrayed` and `regroup`.
+- `editor/rest_marks.rs`: the project's rest ring and marked points in a family's plan, and the alignment guides they lend.
+- `editor/symbol_edit.rs`: Offset, Trim/Extend (Single, Multiple, to Corner) and Split Element on the symbols' lines.
+- `editor/own_styles.rs`: Manage > Additional Settings, the project's Line Styles and Fill Patterns dialogs on the family's own
+  ([styles a family carries](annotation-families.md#styles-a-family-carries)).
+- `editor/cad_dialog.rs`: Insert > Import CAD's dialog, what each layer of a drawing becomes.
+- `editor/revision_table.rs`: a title block's revision table: placed by its corner, and its Properties ([revisions](revisions.md)).
 - `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
   its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
   `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
   `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).
+  `editor/text_box.rs`: a text's and a label's box: its corner and side grips, its size given from its lettering's, and
+  Align stretching a side of it onto a line ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
-- `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
+- `editor/sketch.rs`: sketch mode. `editor/path_edges.rs`: Pick Edges, a sweep's path along other forms' edges. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
+- `editor/starter.rs`: the forms, planes and dimensions of a new family.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.
 - `editor/options.rs`: the family's options (Family Category and Parameters, Properties' Other).
-- `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/pivot.rs`: its pivots and grips.
+- `editor/nested.rs`: its nested families (Load Family, Component, Edit Family). `editor/sweep_profile.rs`: a sweep's profile family, picked, placed, edited and loaded. `editor/pivot.rs`: its pivots and grips.
 - `editor/connectors.rs`: a family's connectors in the document, placed from Create > Connectors, listed in the browser, typed
   in Properties. `editor/connector_marks.rs`: their symbols and arrows over {3D}, plans and elevations, lit and picked (an
   overlay drawn through a view's projection alone).
@@ -2498,12 +3136,14 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/drag_move.rs`: the selection moved by a drag, or copied with Ctrl.
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.
+- `editor/linework.rs`: Edit Lines (symbolic lines sketched again), and an ellipse's or a spline's grips and rows.
 - `editor/clipboard.rs`: the family's Clipboard panel, Ctrl+C, Ctrl+X and Ctrl+V, Paste Aligned.
 - `editor/code_window.rs`: Model by Code's window, its numbered and coloured lines, Save and Close ([model by code](model-by-code.md#the-code-window); tests `tests/family_code.rs`).
 
 ## Pick New Host for an existing opening
 
-`pick_new_host {id, wall, offset}` changes an ordinary door or window's host and its insertion-point distance from the target
+`pick_new_host` takes `{id, wall, offset}` for a door or a window, below, and `{id, host, at?}` for a component, in the section
+after; keys of the one given to the other are refused. `pick_new_host {id, wall, offset}` changes an ordinary door or window's host and its insertion-point distance from the target
 wall's start, in millimetres (the opening centre while the family origin is at its datums). Both references accept an id or GUID. It delegates to `modify`; `Model::check` remains the
 single source of fit, overlap and family-parameter validation. One successful call adds one undo step. Refusal preserves
 the model and history. The element is never deleted/recreated: its id/GUID, mark, family/type, instance/project parameters,
@@ -2528,3 +3168,58 @@ read-only, history, save/open, tags/dimensions, family thickness and fresh/incre
 family evaluators are not part of upstream main and need their own compatibility replay.
 Slanted and profiled walls are supported by the model but remain outside this tool's scope. Both source and target
 eligibility reject nonzero `slant` or a nonempty `profile`; tests verify atomic refusal and ordinary-wall controls.
+
+## Component geometry in plans
+
+Interactive plans use a grid of placed component envelopes, with 4,096 mm cells and a window that includes the rotated
+viewport and the existing pan and pick margin. The grid crosses storeys. Each plan checks its own depth, cut and top,
+so a tall component can appear on another storey. The grid also tracks model-line bounds, including families without
+solids. Floor plans apply each line's visibility settings and check whether it reaches their depth and cut planes. Large
+envelopes and unknown bounds stay eligible for a direct check.
+Plan symbols remain eligible on their own level, even when their forms are too high or far away. Exports and sheets draw
+through their full view.
+
+The index lives in the model's derived cache, alongside the default shape cache. It retains geometry keys and local
+envelopes for live components. Edits refresh changed entries and those that depend on the edited level, host or a host's
+references. Type edits refresh hosted placements, and family edits use a new generation. The generation's lock serializes
+index updates, including when several views ask together. Undo, redo and branching use the elements' revision snapshots.
+
+Missing default shapes build on a dedicated pool of up to eight workers. The cache keeps their pieces, bounds and heights
+under a shared 384 MiB budget and evicts least-recently-used shapes. Upright project plans use placed outlines and holes.
+Draws retain the triangles needed for project cuts and painted surfaces, and the outlines retain shared nested identities
+for picking. The shared shape cache keeps uncut family geometry. Each draw evaluates project cuts using the cutters in its
+model snapshot. Model lines have a separate cache. Family editor plans reuse the same local build for projection and cut
+outlines. Sweeps along a path, nested instances and adaptive geometry can require a build before their placed extent is known.
+
+The ignored `zoomed_plan_bench` test measures a cold draw, redraw, pan, edit and fit. Set `PLAN_BENCH_SIDE` to change the
+grid side length and run it with `cargo test --release -p bimcraft-core zoomed_plan_bench -- --ignored --nocapture`.
+
+
+## Pick New Host for a component
+
+`pick_new_host {id, host, at?}` moves one component of a work plane-based family (Place on Face, Work planes, above) to another
+face, reference plane or level: `host` as `component` and `edit_work_plane` take it, `at` the point on it ([x, y, z] on a wall's
+side or an upright plane, [x, y] elsewhere). It is the same element, changed in place: its id, GUID, type, parameters,
+`mirrored`, `angle`, Offset from Host, Schedule Level, phase and design option, face paint, panel data and Cut Geometry ties
+stay, tags and dimensions keep naming it, and it is one step to undo; the same place on the same host is none. From then on it
+follows the new host and is deleted with it, its voids cut that one and the old one closes up.
+
+`rehosted` (`commands/work_plane.rs`) is the one placing of a component on a host, which `edit_work_plane` runs with no point:
+without `at` both take the nearest place on it. A point given is where the insertion point goes, then Offset from Host lifts it
+along the face's normal; coming from a level that offset is 0, since the height over a level is no offset from a face; on a
+level the component stands on it, which becomes its Schedule Level. The angle is measured from the new face (a wall's level
+direction; east on a slab or a plane, tilted with it), so a move between a wall and a floor may change its heading in the
+model. Another side of the same wall and another slope of the same roof (one face, `top`) are new places like any.
+
+Where Edit Work Plane is lenient this is not: a point off the face (past a wall's end or height, outside a slab's outline or in
+its opening: `HostAt::on`) is refused, so a component picked onto a face is on it; only the insertion point has to be, not the
+family's whole outline. A wall's face counts as long as its location line, so the strip its exterior has past a corner is off
+it. Refused too: a slanted wall (`Model::face_at` places on it as if it stood upright, off the face drawn), a component or
+a host in a group, any Edit Group session, a pinned or an adaptive component, a shared nested instance (its host moves), and
+a family that isn't work plane-based. Of a wall with an edited profile only the length and the height are looked at. A host's
+phase and design option aren't, as in Place on Face. Several components at once are Edit Work Plane's.
+
+`rehost.rs`: `component` (eligibility), `placed` (the component the command would leave, which the preview draws), `in_plan`
+and `in_space` (what a pick in a plan or the 3D view asks for), `own` and `Scene::surface_past` (what the 3D pick looks through,
+and what is behind it) and `corners` (the box of the preview). Tests: `rehost_component_tests.rs`; the window's, *Pick New
+Host* in [desktop](desktop.md).

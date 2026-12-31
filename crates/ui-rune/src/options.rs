@@ -287,9 +287,14 @@ impl Settings {
             let side = Axis::of(w).project(cursor).1 < walls::centre(m, w);
             if !door {
                 object.insert("flip_facing".into(), json!(side ^ self.flip));
-            } else if m.door_flips(o.family.as_deref(), &o.type_name).hand {
-                object.insert("flip_hand".into(), json!(self.flip));
-                object.insert("flip_facing".into(), json!(side));
+            } else {
+                let flips = m.door_flips(o.family.as_deref(), &o.type_name);
+                if flips.hand {
+                    object.insert("flip_hand".into(), json!(self.flip));
+                }
+                if flips.facing {
+                    object.insert("flip_facing".into(), json!(side));
+                }
             }
         }
     }

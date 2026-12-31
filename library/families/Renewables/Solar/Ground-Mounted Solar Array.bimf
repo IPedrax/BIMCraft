@@ -1,0 +1,254 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-(Columns * (Panel Width + 20) - 20) / 2 + 300",
+    "(Rows * (Panel Length + 20) - 20) * cos(Tilt) * 0.3 + 140 * sin(Tilt) + 130",
+    640.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "power",
+   "flow": "out",
+   "guid": "e79630d9-b1b1-4f27-b76b-55a386c534b7",
+   "id": 998046,
+   "kind": "conduit",
+   "load_va": 0.0,
+   "name": "DC output",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 40.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-(Columns * (Panel Width + 20) - 20) / 2 + 380",
+    "(Rows * (Panel Length + 20) - 20) * cos(Tilt) * 0.3 + 140 * sin(Tilt) + 130",
+    700.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "guid": "d3eb09ba-f3f5-4351-8e44-3924f3de991e",
+   "id": 998045,
+   "kind": "earthing",
+   "load_va": 0.0,
+   "name": "Earth",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn pv(x, y, w, l, frame, cells) {\n    let q = [extrude(rect(0, 0, w, l).hole(rect(12, 12, w - 12, l - 12)), -30, 3).material(frame)];\n    let c = (w - 36.0) / 3; let k = (l - 44.0) / 2;\n    // its back in halves too: a plan covers a solid with another whose top is higher, wherever that top is\n    for j in 0..2 { q.push(bx(12, if j == 0 { 12 } else { l / 2.0 }, -14, w - 12, if j == 0 { l / 2.0 } else { l - 12 }, -10).material(\"White Lacquer\")); }\n    for i in 0..3 { for j in 0..2 { q.push(bx(18 + i * c + 2, 18 + j * (k + 8), -10, 18 + (i + 1) * c - 2, 18 + j * (k + 8) + k, 0).material(cells)); } }\n    q.map(|s| s.move(x, y, 0))\n}\nfn tilt(s, a, y, z) { s.map(|q| if type_of(q) == \"array\" { tilt(q, a, y, z) } else { q.rotate_x(a).move(0, y, z) }) }\n\n// ---- the family ----\nlet o = [];\nlet a = p.Panel_Width;\nlet l = p.Panel_Length;\nlet n = max(p.Columns, 1);\nlet m = max(p.Rows, 1);\nlet all = n * (a + 20) - 20.0;\nlet deep = m * (l + 20) - 20.0;\nlet t = p.Tilt;\nlet q = [];\nfor i in 0..n { for k in 0..m { q.push(pv(-all / 2 + i * (a + 20), k * (l + 20), a, l, p.Frame_Material, p.Cells_Material)); } }\nfor k in 0..m { for e in [0.22, 0.78] { let y = k * (l + 20) + e * l; q.push(bx(-all / 2 - 40, y - 25, -90, all / 2 + 40, y + 25, -30).material(p.Rail_Material)); } }\nlet c = max((all / 2600.0).round().to_int(), 1) + 1;\nlet y0 = -deep * cosd(t) / 2;\n// rafters in a length for each half panel, so the panels over them cover them in a plan\nfor i in 0..c { let x = -all / 2 + 300 + i * (all - 600) / (c - 1); for k in 0..(2 * m) { q.push(bx(x - 40, max(k * (l + 20) / 2.0, deep * 0.08), -190, x + 40, min((k + 1) * (l + 20) / 2.0, deep * 0.92), -90).material(p.Rail_Material)); } }\no.push(tilt(q, t, y0, p.Lower_Edge));\n// front and back posts, and a brace between\nfor i in 0..c { let x = -all / 2 + 300 + i * (all - 600) / (c - 1);\n    let f = [0.2, 0.8].map(|k| [y0 + deep * k * cosd(t) + 140 * sind(t), p.Lower_Edge + deep * k * sind(t) - 140 * cosd(t)]);\n    for q in f { o.push(bx(x - 40, q[0] - 40, -600, x + 40, q[0] + 40, q[1]).material(p.Rail_Material)); }\n    o.push(rod([[x, f[1][0], 150], [x, f[0][0], f[0][1] * 0.85]], 24).material(p.Rail_Material)); }\nlet x = -all / 2 + 300;\nlet y = y0 + deep * 0.8 * cosd(t) + 140 * sind(t);\no.push(bx(x - 160, y + 40, 700, x + 160, y + 220, 1200).material(\"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "fb97d1dd-b7b5-4a9c-9ddf-7e6a33dd8681",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998044,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// DC output\no.push(mt(port([-(p.Columns * (p.Panel_Width + 20) - 20) / 2.0 + 300, (p.Rows * (p.Panel_Length + 20) - 20) * cosd(p.Tilt) * 0.3 + 140 * sind(p.Tilt) + 130, 640], [0, 0, -1], 65, ngon(40 / 2.0, 24), ngon(40 / 2.0 + 5, 24)), \"Black Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "9c1b2707-529c-4848-8168-0c0ebe930b5b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998043,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSOLARDEVICE",
+  "predefined": "SOLARPANEL"
+ },
+ "name": "Ground-Mounted Solar Array",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Panel Width",
+   "value": 1134
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Panel Length",
+   "value": 1762
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Rows",
+   "value": 2
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Columns",
+   "value": 6
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Tilt",
+   "value": 30
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Lower Edge",
+   "value": 700
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Cells Material",
+   "value": "Solar Cell"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Rail Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1 x 4": {
+   "Columns": 4,
+   "Rows": 1
+  },
+  "2 x 10": {
+   "Columns": 10
+  },
+  "2 x 6": {},
+  "2 x 6 at 45 Degrees": {
+   "Tilt": 45
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Solar Cell": {
+   "color": [
+    26,
+    36,
+    66
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

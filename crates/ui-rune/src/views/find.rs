@@ -62,8 +62,21 @@ pub fn words(find: &str) -> Vec<String> {
 }
 
 /// Whether a row shows for `words`: each must match the row's name or its group's (a word the group's name matches is spent).
+#[allow(dead_code)]
 pub fn shows(group: &str, row: &str, words: &[String]) -> bool {
     words.iter().all(|w| spans(group, w).is_some() || spans(row, w).is_some())
+}
+
+/// The words of a search still to match after `label` matched the others.
+pub fn remaining(label: &str, words: &[String]) -> Vec<String> {
+    words.iter().filter(|w| spans(label, w).is_none()).cloned().collect()
+}
+
+/// Whether `entry` or one of its nested rows shows for the words still to match: a word the entry's own name matches is spent,
+/// and the rest must match it or a child.
+pub fn entry_shows(entry: &super::Entry, words: &[String]) -> bool {
+    let left = remaining(&entry.label, words);
+    left.is_empty() || entry.children.iter().any(|c| entry_shows(c, &left))
 }
 
 #[cfg(test)]

@@ -79,6 +79,7 @@ fn ends(h: &Harness<BimApp>, i: usize) -> Vec<[f64; 4]> {
         .map(|l| match &l.curve {
             FormCurve::Line { start, end, .. } => [v(&start[0]), v(&start[1]), v(&end[0]), v(&end[1])],
             FormCurve::Circle { centre, radius } => [v(&centre[0]), v(&centre[1]), v(radius), 0.0],
+            _ => panic!("lines, arcs and circles"),
         })
         .collect()
 }
@@ -405,7 +406,8 @@ fn a_thin_slots_handle_is_not_greyed_and_takes_a_widening_drag() {
     let (mut h, _) = open(script, "Plate");
     view(&mut h, Some(Which::Plan));
     select(&mut h, 0);
-    let side = |h: &Harness<BimApp>| editor(h).views.shapes_shown.iter().find(|(_, s)| s.line == 6).cloned().expect("the slot's east side");
+    let side =
+        |h: &Harness<BimApp>| editor(h).views.shapes_shown.iter().find(|(_, s)| s.side.line == 6).cloned().expect("the slot's east side");
     let (at, east) = side(&h);
     assert!(east.blocked.is_none(), "not greyed: {:?}", east.blocked);
     // Out of the solid is into the slot (west): a drag east, 50 mm, widens it.

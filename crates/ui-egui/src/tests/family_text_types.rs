@@ -27,7 +27,7 @@ fn placed(p: [f64; 3]) -> Harness<'static, BimApp> {
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Text").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     click_family(&mut h, p);

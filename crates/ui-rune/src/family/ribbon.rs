@@ -418,6 +418,7 @@ pub fn context(doc: &FamilyDoc) -> Option<&'static str> {
             picked::Kind::Mesh => "Modify | Form",
             picked::Kind::ReferencePlane => "Modify | Reference Planes",
             picked::Kind::ReferenceLine => "Modify | Reference Lines",
+            picked::Kind::ModelLine => "Modify | Model Lines",
             picked::Kind::Dimension => "Modify | Dimensions",
             picked::Kind::Symbol => "Modify | Symbols",
             picked::Kind::Connector => "Modify | Connectors",

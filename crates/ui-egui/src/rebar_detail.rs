@@ -10,7 +10,7 @@ use bimcraft_core::model::{Element, Id};
 use bimcraft_core::render::View;
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_core::units::Units;
-use egui::{Align, Checkbox, Color32, ComboBox, Context, Id as UiId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align, Checkbox, ComboBox, Context, Id as UiId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::canvas::{Place, paint};
@@ -72,22 +72,6 @@ fn free_number(m: &bimcraft_core::model::Model) -> String {
 }
 
 impl BimApp {
-    /// The project's rebar details: their ids and names, by name.
-    pub(crate) fn rebar_details(&self) -> Vec<(Id, &str)> {
-        // A rare kind, kept by the lookup: the browser asks every frame.
-        let m = &self.session.model;
-        let mut out: Vec<(Id, &str)> = m
-            .lookup()
-            .rare("rebardetail")
-            .filter_map(|id| match m.elements.get(id) {
-                Some(Element::RebarDetail(rd)) => Some((id, rd.name.as_str())),
-                _ => None,
-            })
-            .collect();
-        out.sort_by_key(|(_, name)| name.to_lowercase());
-        out
-    }
-
     /// Whether the view on screen is a rebar detail.
     pub(crate) fn showing_rebar_detail(&self) -> Option<Id> {
         match self.sheet {
@@ -139,7 +123,7 @@ impl BimApp {
         };
         let names: Vec<String> = d.hosts.iter().map(Id::to_string).collect();
         let (mut make, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("rebar-detail"), t("Reinforcement Detail")).width(520.0).min_height(260.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("rebar-detail"), t("Reinforcement Detail")).icon(crate::icons::Icon::Rebar).width(520.0).min_height(260.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(tf("Members: {}", &[&names.join(", ")]));
@@ -274,13 +258,19 @@ impl BimApp {
         };
         let Some((view, _)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         let corner = |p: P2| rect.min + vec2(view.px(p).0, view.px(p).1);
-        let at = Place { origin: corner(P2(0.0, size.1)), k: (view.scale / DENSITY) as f32, paper: true, hide: None };
+        let at = Place {
+            origin: corner(P2(0.0, size.1)),
+            k: (view.scale / DENSITY) as f32,
+            paper: true,
+            dark: crate::style::sheets_dark(),
+            hide: None,
+        };
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, pal().desk);
         p.rect(
             Rect::from_two_pos(at.origin, corner(P2(size.0, 0.0))),
             0.0,
-            Color32::WHITE,
+            crate::canvas::sheet_paper(),
             Stroke::new(1.0, pal().border),
             StrokeKind::Outside,
         );

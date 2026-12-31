@@ -35,6 +35,9 @@ pub const FLAT: f64 = 0.25;
 
 /// How far a fitted spline split in two may stray from the original, mm.
 pub const FIT_TOL: f64 = 0.05;
+/// How long a line must be, and how big a circle's or an arc's radius, mm: a thousandth of a millimetre, so a detail of any
+/// size can be drawn (Revit's limit of 0.8 mm isn't one), and no smaller, where two points are one.
+pub const MIN_LENGTH: f64 = 0.001;
 
 /// The most points a curve is drawn with.
 pub const MAX_DRAWN: usize = 8192;
@@ -283,6 +286,65 @@ impl Curve {
             out.push((t0, self.start()));
         }
         out
+    }
+
+    /// Its points as a solid is built of it, from its start to its end, with how far its chords stray from it at most: each
+    /// chord turning no more than `turn` radians and straying no more than `of_length` of its own length, nor further than
+    /// `within` mm where one is given; no more than about `most` of them, and none of a piece halved more than [`HALVINGS`]
+    /// times (a spline's cusp turns however short a chord is). An ellipse starts from even steps of `turn`, a spline from its
+    /// knots, each piece halved until its chord does.
+    pub(crate) fn chorded(&self, turn: f64, of_length: f64, within: Option<f64>, most: usize) -> (Vec<P2>, f64) {
+        /// How many times a piece is halved at most.
+        const HALVINGS: u32 = 10;
+        let (t0, t1) = self.domain();
+        let cubic = match self {
+            Curve::Fit { points, tangents } => Cubic::through(points, *tangents),
+            _ => None,
+        };
+        let knots = match self {
+            Curve::Spline { control, knots } => knot_vector(control.len(), knots.as_deref()),
+            _ => Vec::new(),
+        };
+        let at = |t: f64| match (self, &cubic) {
+            (_, Some(c)) => c.at(t),
+            (Curve::Spline { control, .. }, _) => de_boor(control, &knots, t),
+            _ => self.at(t),
+        };
+        let mut from: Vec<f64> = match (self, &cubic) {
+            (_, Some(c)) => c.t.clone(),
+            (Curve::Spline { .. }, _) => knots.iter().copied().filter(|k| *k >= t0 && *k <= t1).collect(),
+            _ => {
+                let n = (((t1 - t0).to_radians() / turn - 1e-9).ceil().max(1.0) as usize).min(most.max(1));
+                (0..=n).map(|k| t0 + (t1 - t0) * k as f64 / n as f64).collect()
+            }
+        };
+        from.dedup();
+        let mut points = vec![self.start()];
+        let mut stray = 0.0f64;
+        // The pieces still to look at, the next last: their ends and how many times they were halved.
+        let mut todo: Vec<(f64, f64, u32)> = from.windows(2).rev().map(|w| (w[0], w[1], 0)).collect();
+        while let Some((a, b, halved)) = todo.pop() {
+            let ps: [P2; 5] = std::array::from_fn(|i| at(a + (b - a) * i as f64 / 4.0));
+            let chord = ps[0].dist(ps[4]);
+            let off = ps[1..4].iter().map(|p| geom::dist_to_segment(*p, ps[0], ps[4])).fold(0.0, f64::max);
+            // Its quarters turn three quarters of what an even bend turns.
+            let ways: Vec<P2> = ps.windows(2).map(|w| w[1] - w[0]).filter(|d| d.length() > 1e-9).collect();
+            let turned: f64 = ways.windows(2).map(|w| w[0].cross(w[1]).atan2(w[0].dot(w[1])).abs()).sum::<f64>() * 4.0 / 3.0;
+            let fine = turned <= turn * (1.0 + 1e-6) && off <= of_length * chord * (1.0 + 1e-3) && within.is_none_or(|w| off <= w);
+            if !fine && halved < HALVINGS && points.len() + todo.len() < most && off > 1e-6 {
+                let m = (a + b) / 2.0;
+                todo.push((m, b, halved + 1));
+                todo.push((a, m, halved + 1));
+                continue;
+            }
+            stray = stray.max(off);
+            points.push(ps[4]);
+        }
+        if points.len() > 1 && !self.is_closed() {
+            let last = points.len() - 1;
+            points[last] = self.end();
+        }
+        (points, stray)
     }
 
     /// Its points as drawn: see [`Curve::samples`].
@@ -594,6 +656,22 @@ impl Curve {
         }
     }
 
+    /// [`Curve::map`] for a map that may also scale alike both ways (an annotation placed at a view's scale): a circle's radius
+    /// and an ellipse's radii grow with it.
+    pub fn map_scaled(&self, f: impl Fn(P2) -> P2) -> Curve {
+        let o = f(P2(0.0, 0.0));
+        let k = ((f(P2(1e6, 0.0)) - o) * 1e-6).length();
+        let mut c = self.map(&f);
+        if k.is_finite() && (k - 1.0).abs() > 1e-12 {
+            match &mut c {
+                Curve::Circle { radius, .. } => *radius *= k,
+                Curve::Ellipse { radii, .. } => *radii = radii.map(|r| r * k),
+                _ => {}
+            }
+        }
+        c
+    }
+
     /// Cut in two at parameter `t`: the part before and the part after, which meet there. A closed curve is opened there
     /// instead, into one that starts and ends at `t`. None at its ends, where there's nothing to cut off.
     pub fn split(&self, t: f64) -> Option<(Curve, Option<Curve>)> {
@@ -700,6 +778,43 @@ impl Curve {
                 let b = refit(&c, (t, t1), after, [Some(dir), tangents[1]]);
                 Some((a, Some(b)))
             }
+        }
+    }
+
+    /// A spline run on straight from its end to `x`, which lies on the way it ends: up to there the curve it was (a spline
+    /// through points within [`FIT_TOL`] of it). None for any other curve.
+    pub(crate) fn run_on(&self, x: P2) -> Option<Curve> {
+        let end = self.end();
+        let far = end.dist(x);
+        if far <= 0.0 {
+            return None;
+        }
+        match self {
+            Curve::Spline { control, knots } => {
+                // One more span, its control points evenly along the line, the knot at the old end once less than its
+                // ends have; as long in the parameter as keeps the pace it ended at.
+                let mut u = knot_vector(control.len(), knots.as_deref());
+                let p = degree_of(control.len(), &u);
+                let last = *u.last()?;
+                let n = control.len();
+                let pace = control[n - 1].dist(*control.get(n.checked_sub(2)?)?) * p as f64 / (last - u.get(n - 1)?).max(1e-12);
+                let first = u.first().copied().unwrap_or(0.0);
+                let span = if pace > 0.0 { far / pace } else { 1.0 }.clamp((last - first) * 1e-3, (last - first) * 1e3);
+                u.pop();
+                u.extend(std::iter::repeat_n(last + span, p + 1));
+                let mut q = control.clone();
+                q.extend((1..=p).map(|i| if i == p { x } else { end + (x - end) * (i as f64 / p as f64) }));
+                Some(Curve::Spline { control: q, knots: Some(u) })
+            }
+            Curve::Fit { points, tangents } => {
+                let c = Cubic::through(points, *tangents)?;
+                let to = *c.t.last()?;
+                let truth = |s: f64| if s <= to { c.at(s) } else { end + (x - end) * ((s - to) / far) };
+                let points: Vec<P2> = points.iter().copied().chain([x]).collect();
+                let along: Vec<f64> = c.t.iter().copied().chain([to + far]).collect();
+                Some(refit_with(&truth, (0.0, to + far), points, along, [tangents[0], Some(x - end)]))
+            }
+            _ => None,
         }
     }
 
@@ -849,8 +964,8 @@ impl Curve {
     /// it isn't too small to see.
     pub fn check(&self, who: &str) -> Result<(), String> {
         self.sound(who)?;
-        if self.length() <= TOL {
-            return Err(format!("{who}: it is {TOL} mm long or less"));
+        if self.length() <= MIN_LENGTH {
+            return Err(format!("{who}: it is {MIN_LENGTH} mm long or less"));
         }
         Ok(())
     }
@@ -898,8 +1013,8 @@ impl Curve {
         let fine = |p: &P2| p.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD;
         let all_fine = |ps: &[P2]| ps.iter().all(fine);
         let size = |r: f64, what: &str| {
-            if !(r.is_finite() && r > TOL && r <= MAX_COORD) {
-                Err(format!("{who}: its {what} is {r} mm; it's more than {TOL} mm and at most {MAX_COORD}"))
+            if !(r.is_finite() && r > MIN_LENGTH && r <= MAX_COORD) {
+                Err(format!("{who}: its {what} is {r} mm; it's more than {MIN_LENGTH} mm and at most {MAX_COORD}"))
             } else {
                 Ok(())
             }
@@ -1328,11 +1443,12 @@ fn refit_with(truth: &dyn Fn(f64) -> P2, range: (f64, f64), mut points: Vec<P2>,
     let samples: Vec<(f64, P2)> = (0..=k).map(|i| lo + (hi - lo) * i as f64 / k as f64).map(|s| (s, truth(s))).collect();
     for _ in 0..64 {
         let fit = Curve::Fit { points: points.clone(), tangents };
-        let drawn = fit.points();
+        let drawn = fit.samples();
+        let cubic = Cubic::through(&points, tangents);
         // A sample is off the fit by how far it is from the chords drawn near it: those of its own span of the fit and the
         // two either side (all of them, for each sample, was the cost of this: 64 passes of 257 samples over every chord).
         // `first[i]` is where the i-th point of the fit falls among the points drawn, a span having the chords it needs.
-        let chords = Cubic::through(&points, tangents).map_or_else(|| vec![1; points.len().saturating_sub(1)], |c| c.chords());
+        let chords = cubic.as_ref().map_or_else(|| vec![1; points.len().saturating_sub(1)], |c| c.chords());
         let first: Vec<usize> = std::iter::once(0)
             .chain(chords.iter().scan(0, |at, n| {
                 *at += n;
@@ -1344,7 +1460,20 @@ fn refit_with(truth: &dyn Fn(f64) -> P2, range: (f64, f64), mut points: Vec<P2>,
             let span = along.partition_point(|a| *a <= s).clamp(1, points.len().max(2) - 1) - 1;
             let (from, to) =
                 (first.get(span.saturating_sub(2)).copied().unwrap_or(0), first.get(span + 3).copied().unwrap_or(last).min(last));
-            drawn.get(from..=to).unwrap_or_default().windows(2).map(|w| geom::dist_to_segment(q, w[0], w[1])).fold(f64::INFINITY, f64::min)
+            let near = drawn.get(from..=to).unwrap_or_default().windows(2).map(|w| {
+                let k = geom::param_on_segment(q, w[0].1, w[1].1).clamp(0.0, 1.0);
+                (w[0].0 + (w[1].0 - w[0].0) * k, q.dist(w[0].1 + (w[1].1 - w[0].1) * k))
+            });
+            let (mut t, chord) = near.min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0.0, f64::INFINITY));
+            // From the chord to the fit itself: a chord lies up to FLAT from it, more than FIT_TOL.
+            let Some(c) = &cubic else { return chord };
+            let (mut least, end) = (chord.min(q.dist(c.at(t))), c.t.last().copied().unwrap_or(0.0));
+            for _ in 0..2 {
+                let way = c.slope(t);
+                t = (t + (q - c.at(t)).dot(way) / way.dot(way).max(1e-12)).clamp(0.0, end);
+                least = least.min(q.dist(c.at(t)));
+            }
+            least
         };
         let Some((s, q, d)) = samples.iter().map(|(s, q)| (*s, *q, off(*s, *q))).max_by(|a, b| a.2.total_cmp(&b.2)) else { break };
         if d <= FIT_TOL || points.len() >= MAX_POINTS {
@@ -2134,7 +2263,7 @@ mod tests {
             assert!(read(bad.clone()).is_err(), "{bad}");
         }
         let checks = [
-            (Curve::Circle { centre: P2(0.0, 0.0), radius: 0.5 }, "radius"),
+            (Curve::Circle { centre: P2(0.0, 0.0), radius: 0.0005 }, "radius"),
             (Curve::Circle { centre: P2(f64::NAN, 0.0), radius: 50.0 }, "centre"),
             (Curve::Ellipse { centre: P2(0.0, 0.0), radii: [100.0, 100.0], angle: 0.0, span: Some([10.0, 10.0]) }, "span"),
             (Curve::Spline { control: vec![P2(0.0, 0.0), P2(10.0, 10.0), P2(20.0, 0.0)], knots: Some(vec![0.0, 1.0]) }, "knots"),

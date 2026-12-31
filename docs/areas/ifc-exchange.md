@@ -24,13 +24,19 @@ The command-level save/open regressions are `crates/core/tests/ifc_grids.rs`. CI
 axes in `ci/ifc-coverage.txt`, a lone-axis annotation and an all-parallel grid with IfcOpenShell 0.8.5 and EXPRESS rules,
 then builds every represented product's shape (`ci/validate_ifc.py`). This adds no native file fields or migration.
 
+## Ports
+
+Every routed run's ends and every component's connector of a carrier are `IfcDistributionPort`s nested in their product, and
+two that meet are joined by an `IfcRelConnectsPorts`; a fitting read back knows the runs it joins by them:
+[routing](routing.md#exchange-ports).
+
 ## Family forms from their recipe
 
 IFC4 and IFC4.3 write a component's forms from their recipe where its pieces have exact solids (`family::exact`,
 `ifc/exact.rs`), and as closed face sets otherwise, as before. `ExactKernel` builds the triangles exactly as `MeshKernel`
 does (bit for bit) and carries beside each piece:
 
-- an Extrusion as an `IfcExtrudedAreaSolid`, a Revolve as an `IfcRevolvedAreaSolid` (its axis an `IfcAxis1Placement` in
+- an Extrusion as an `IfcExtrudedAreaSolid` for each outline of its sketch, a Revolve as an `IfcRevolvedAreaSolid` (its axis an `IfcAxis1Placement` in
   the profile's plane, its angle in radians, its placement the sketch plane turned to its `from`);
 - a profile of lines, arcs and circles as an `IfcArbitraryClosedProfileDef` (an `IfcArbitraryProfileDefWithVoids` with
   holes): a loop of lines an `IfcPolyline`, one with arcs an `IfcCompositeCurve` of polylines and `IfcTrimmedCurve`s on an
@@ -47,11 +53,11 @@ axes in the host, as its triangles are (`Family::solids_metered`, `nested::neste
 nesting, its type's values and a family type parameter's choice included, whether the nested family is shared or not.
 One instance builds both ways in one pass of the same code, so the pieces, their order and the build errors are those of
 `pieces_at`. An instance whose axes aren't square (a reference line's face that leans off the plane the line is drawn on)
-keeps its triangles only.
+keeps its triangles only. An array's items of a nested family each have their solids.
 
 The body's representation type is `SweptSolid` when nothing is cut, `CSG` when every solid is, else `SolidModel`, each
 difference then held by an `IfcCsgSolid`. A piece has no exact solid when it is a Blend, a Sweep, a Swept Blend, Model by
-Code, a mesh or an adaptive family's, is cut by one of those, or has a profile the solver's loops don't map back onto its
+Code, a mesh, an array's item of a form or an adaptive family's, is cut by one of those or by a nested family's void, or has a profile the solver's loops don't map back onto its
 lines. Where some pieces have one and each other is one closed shell, the body is a `SolidModel`: the exact solids (each
 difference in an `IfcCsgSolid`) beside an `IfcFacetedBrep` of one `IfcClosedShell` for each other piece, its triangles
 facing out (`Step::solid_bodies`), as IFC4 takes no tessellated item in a body of solids. Where one of them isn't one
@@ -136,6 +142,12 @@ connected to the host by their aggregation, not by a group.
 A computed framing that the wall, floor or roof still has is written as before; a plugin that materializes it should `unframe`
 the host, since the core does not guess which of the two is the one to export. IfcOpenShell reads both.
 
+## Wall reveals
+
+Each reveal that cuts its wall (`Wall::reveals`) is an `IfcOpeningElement` of predefined type `RECESS`, its object type too, so
+IFC2x3, which has only the object type, says the same. It voids its wall through `IfcRelVoidsElement`; its body is the groove's
+own closed mesh, its GlobalId the reveal's GUID. One that can't be cut writes nothing.
+
 ## Wall sweeps
 
 Each of a wall's sweeps (`Wall::sweeps`) is a product of its own, never part of the wall's body, as Revit writes a wall sweep
@@ -160,3 +172,19 @@ only widths and areas). A molding round a house is one product per wall, as BIMC
 
 An import reads a covering that isn't a ceiling as a generic component of its class, also where IFC4.3 makes it its host's
 part ([IFC import](ifc-import.md#classes)): the profile family isn't in the file, so a sweep doesn't come back as a sweep.
+
+## Fascias
+
+A roof's fascias (`Roof::fascias`) go out as a wall's sweeps do, through the same writer (`Step::sweeps` in
+`ifc/coverings.rs`, with `roof_fascias` in place of `wall_sweeps`): each fascia one product, whichever eaves it runs along,
+its body a closed face set for each piece the 3D view draws (`fascia::built_each`): its runs along the eaves, its boards up
+the gables with their end cuts, and its level feet and returns, mitres included; a fascia with nothing built writes nothing. IFC's covering types have no value for a fascia, so it is an `IfcCovering` of
+predefined type `USERDEFINED` with the object type `FASCIA` (`CLADDING` would file it with wall cladding), its Name and
+its `IfcCoveringType`'s its fascia type's (`types.fascia`), the type of none defined. Its GlobalId is its own GUID, its Tag its Mark, else its id. It
+covers its roof (`IfcRelCoversBldgElements`; aggregated into the roof in IFC4.3) and stands in the roof's storey.
+`BIMCraft_Fascia` holds Profile and Type (the profile family and its type the fascia type carries), Host, Edges (the footprint's edge numbers), At, Horizontal, Vertical, Flip, UpsideDown
+and Angle (in the file's plane angle unit, the radian), with RakeCut (and RakeCutOffset, of a horizontal cut) where it climbs a
+gable, and Gable (`return`) and ReturnLength (where one is given) of a level return; its quantities are as a wall sweep's but for Length, which is the
+fascia's own (`fascia::length`, Revit's Length: along its origin, out to its mitres, as the `fascia` command and
+Properties give it), and its profile's Export to IFC As is as a wall sweep's. Revit writes a fascia through
+its generic exporter, a proxy by default. It comes back from IFC as a generic component, as a wall's sweep does.

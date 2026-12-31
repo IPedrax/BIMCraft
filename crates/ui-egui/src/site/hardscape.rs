@@ -176,19 +176,19 @@ impl BimApp {
         }
     }
 
-    /// The edge of a hardscape, a floor or a toposolid at plan point `q`, within `reach`: its host, its number and its ends.
-    pub(crate) fn curb_edge_at(&self, q: P2, reach: f64) -> Option<(Id, usize, P2, P2)> {
-        bimcraft_core::site::curb::edge_at(&self.session.model, q, reach)
+    /// The edges of a hardscape, a floor or a toposolid a click at plan point `q` takes, within `reach`: one, or all of a curve.
+    pub(crate) fn curb_edges_at(&self, q: P2, reach: f64, remove: bool) -> Option<bimcraft_core::site::curb::Picked> {
+        bimcraft_core::site::curb::edges_at(&self.session.model, q, reach, remove)
     }
 
     /// Add to Edges and Remove from Edges: a click at plan point `q`, `reach` near enough to an edge.
     pub(crate) fn curb_edge_click(&mut self, q: Option<P2>, reach: f64, remove: bool) {
-        let Some((host, edge, ..)) = q.and_then(|q| self.curb_edge_at(q, reach)) else {
+        let Some(picked) = q.and_then(|q| self.curb_edges_at(q, reach, remove)) else {
             let text = t("Click an edge of a hardscape, a floor or a toposolid").to_string();
             self.status = Status { text, error: true, folders: Vec::new() };
             return;
         };
-        let mut p = json!({"host": host, "edges": [edge]});
+        let mut p = json!({"host": picked.host, "edges": picked.edges});
         if remove {
             p["remove"] = json!(true);
         } else if let Some(ty) = self.types.get("curb").filter(|ty| self.session.model.type_names("curb").contains(&ty.as_str())) {

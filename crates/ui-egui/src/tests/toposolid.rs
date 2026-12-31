@@ -288,6 +288,24 @@ fn ground_and_floor() -> (Harness<'static, BimApp>, Id, Id) {
 }
 
 #[test]
+fn properties_tell_what_walls_and_footings_excavate_from_the_ground() {
+    let mut h = app(&format!(
+        "@g = toposolid {}\nwall {}\nstrip_footing {}",
+        json!({"boundary": [[0, 0], [20000, 0], [20000, 20000], [0, 20000]]}),
+        json!({"points": [[4000, 8000], [9000, 8000]], "base_offset": -200}),
+        json!({"points": [[4000, 8000], [9000, 8000]], "offset": -100}),
+    ));
+    let (ground, wall, footing) = (ids(&h, "toposolid")[0], ids(&h, "wall")[0], ids(&h, "stripfooting")[0]);
+    h.state_mut().selection = vec![ground];
+    h.run();
+    assert!(h.query_by_label("Excavation").is_none(), "nothing digs in it yet");
+    h.state_mut().run("excavate", json!({"id": ground, "by": [wall, footing]})).unwrap();
+    h.state_mut().selection = vec![ground];
+    h.run();
+    assert!(h.query_by_label("Excavation").is_some());
+}
+
+#[test]
 fn excavate_asks_what_digs_and_how_and_then_digs_the_ground_open() {
     let (mut h, id, floor) = ground_and_floor();
     let whole = h.state().session.model.toposolid_volume(&toposolid(&h, id));
@@ -505,6 +523,48 @@ fn a_component_placed_over_the_ground_stands_on_it() {
     h.run();
     let chairs = ids(&h, "component");
     assert_eq!((hosted(&h, chairs[1]), hosted(&h, chairs[2])), ((None, 0.0), (None, 0.0)), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_plant_clicked_onto_sloping_ground_in_3d_stands_on_it() {
+    let (mut h, id) = on_ground();
+    let ground = h.state().session.model.guid(id);
+    press(&mut h, "Default 3D View");
+    h.state_mut().selection.clear();
+    h.state_mut().place_plant("Plant", "Generic Shrub");
+    h.run();
+    // The ground rises 0.2 a mm to the east: 1000 up at its middle, a slope no level face would take.
+    let at = h.state().screen3([5000.0, 5000.0, 1000.0]);
+    click_at(&mut h, at);
+    let made = ids(&h, "component");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    let Some(Element::Component(c)) = h.state().session.model.elements.get(made[0]).cloned() else { panic!("a component") };
+    assert_eq!(c.host.map(|x| x.host.guid()), Some(ground), "{c:?}");
+    assert!(c.at.dist(P2(5000.0, 5000.0)) < 60.0 && (c.offset - 0.2 * c.at.0).abs() < 0.1, "{c:?}");
+}
+
+#[test]
+fn a_plant_in_a_plan_of_another_level_stands_on_the_ground() {
+    let (mut h, id) = on_ground();
+    let ground = h.state().session.model.guid(id);
+    let level = h.state_mut().run("level", json!({"name": "Up", "elevation": 3000})).unwrap()["id"].as_u64().unwrap() as Id;
+    let hosts = |h: &Harness<BimApp>| -> Vec<Option<Guid>> {
+        let m = &h.state().session.model;
+        ids(h, "component")
+            .into_iter()
+            .map(|c| if let Some(Element::Component(c)) = m.elements.get(c) { c.host.map(|x| x.host.guid()) } else { None })
+            .collect()
+    };
+    h.state_mut().open_sheet(crate::Sheet::Plan(level));
+    h.state_mut().selection.clear();
+    h.run();
+    // A plant goes down to the ground; a chair stays on the plan's own level.
+    h.state_mut().place_plant("Plant", "Generic Shrub");
+    h.state_mut().place_component(json!({"family": "Plant", "type": "Generic Shrub", "at": [5000, 5000], "level": level}), 3000.0);
+    assert_eq!(hosts(&h), [Some(ground)], "{}", h.state().status.text);
+    h.state_mut().place_plant("Chair", "Chair 450 x 450");
+    h.state_mut().place_component(json!({"family": "Chair", "at": [2000, 2000], "level": level}), 3000.0);
+    assert_eq!(hosts(&h), [Some(ground), None], "{}", h.state().status.text);
 }
 
 #[test]

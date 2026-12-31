@@ -509,7 +509,7 @@ fn a_framed_floor_undoes_redoes_and_reopens_by_its_framing_types_guid() {
     // Renamed with its type; refused deletion while used; unframed, it goes.
     run(&mut s, "rename_type", json!({"category": "framing", "type": "Cabin Floor", "name": "Floor 16"}));
     assert_eq!(framed(&s).0.as_deref(), Some("Floor 16"));
-    assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Floor 16"})).unwrap_err().contains("used 1 time"));
+    assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Floor 16"})).unwrap_err().contains("is used by floor 1"));
     run(&mut s, "unframe", json!({"id": id}));
     assert!(s.execute("framing", &json!({"id": id})).unwrap_err().contains("isn't framed"));
     run(&mut s, "modify", json!({"id": id, "framing": "Floor 16", "framing_angle": 0}));

@@ -61,12 +61,12 @@ hold its levels and offsets and `Top Outline`, its corners as `x, y` parted by `
 ## Building shell
 
 `building_shell {ids, storeys?, storey_height?, walls?, floors?, roof?, doors?, shape?, angle?, height?, orientation?}` (`commands.rs`, the pure
-roof planning in `shell.rs`) makes, for each mass chosen (up to 200 a command, one check, one undo step): a wall on each plumb edge
+roof planning in `shell.rs`) makes, for each mass chosen (up to 1000 a command, one check, one undo step): a wall on each plumb edge
 (`wall_by_face`); **a floor at the base and over each storey** on the mass's own level at `base_offset + k x rise` (the storeys: `storeys`,
 else the mass's `OSM Levels`, else its height over `storey_height`, 3000; `rise` is `storey_height`, else the facade's height over their
 number), each marked `Mass Face` = `{mass, face: {storey: k, rise}}` so `update_by_face` re-places it (`massing::Face::Storey`); and a
-**roof** on top of the walls: `shape` (else `OSM Roof Shape`) flat, hipped, pyramidal (a hip on a square) or gabled; any other value is a
-flat roof and is said in the reply's `notes`. The slope is `angle` (else `OSM Roof Angle`), else what makes the roof `height` mm tall
+**roof** on top of the walls: `shape` (else `OSM Roof Shape`) flat, hipped, pyramidal (a hip on a square), gabled or one of the
+folded shapes ([below](#roof-shapes-and-colours)); any other value is a flat roof and is said in the reply's `notes`. The slope is `angle` (else `OSM Roof Angle`), else what makes the roof `height` mm tall
 (`OSM Roof Height`: the roof is laid out once at 45 degrees and its peak, proportional to the slope's tangent, gives the slope; cut to 75
 degrees, said), else 30. A gabled roof stands the footprint's two edges across its ridge upright (the ridge runs along the smallest
 enclosing rectangle's longer side, or across it with `orientation: "across"`); a footprint that is not near a rectangle (under 80% of
@@ -78,3 +78,27 @@ the project's door type nearest the entrance's `width` (else 900, main 1000; a n
 `door=sliding` or `revolving` when the project has one), its `Mark` the kind (`main`, `exit`, `emergency`, `service`), and the project
 parameters `OSM Entrance` and `OSM Door`. None where the facade is lower than the door, where no wall is near (a cut edge, a part with no
 walls) or where a door stands already: each is a note. The reply's `doors` counts them. A mass that has walls, floors or a roof made by face already is skipped (`skipped` in the reply), so a second run never doubles.
+
+### Roof shapes and colours
+
+`shell/fold.rs` makes the shapes that are no hip or gable: a flat roof folded by points and split lines (`Roof::shape`), so its creases can be
+edited as any shaped roof's. The proportions are BIMCraft's own, since the tags give none.
+
+- **skillion**: one plane over any footprint, down the way `OSM Roof Direction` says (`SW`, or degrees from true north, by the site's place on
+  Earth), squared to the building when it is within 10 degrees of it (22.5 for a point of the compass). With none it falls across the
+  building, said. 10 degrees steep when neither an angle nor a height is given.
+- **gambrel**, **saltbox**, **round**: a profile along the ridge, which lies as a gabled roof's does, or square to `OSM Roof Direction`. A round
+  roof is an arc of a circle in 12 flat pieces, of an ellipse where it is taller than half its width.
+- **mansard**: the hipped roof of the footprint, its slopes broken 30% of the way in and 70% of the way up.
+- **dome**, **onion**: the footprint drawn in toward its middle in up to 6 rings. An onion's bulge past its walls is not made, said.
+- **half-hipped** is a pitched roof, not a folded one: a gabled one whose ends slope too, from half way up (`Roof::plate_offsets`).
+
+A folded shape is a flat roof, said, where the footprint does not take it: a dome whose middle does not see every corner, a piece of a building
+cut round its courtyard (`OSM Cut Edges`), over 256 corners. The walls under an edge the roof rises over follow it (`attach_top`). When
+`update_by_face` moves, turns, mirrors or scales the roof in plan, its folds go with it, at their heights; when the footprint changes its
+shape, what lies in the new one stays (`refold`). A mass mirrored lists its folded roof's outline the other way round there and then
+(`massing::mirrored`), since a rectangle's corners alone don't tell a mirror image from a turn.
+
+**Colours** (`colours`, true): `OSM Colour` is painted on the outer faces of the walls and `OSM Roof Colour` on the roof's top
+([paint](materials.md)): a CSS colour name (`CSS darkred`) or hex (`OSM #cc8844`), each a material added to the library once. With no colour,
+`OSM Material` and `OSM Roof Material` paint the library's material of that name, if it has one. The reply's `painted` counts the elements.

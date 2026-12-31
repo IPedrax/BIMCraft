@@ -1,0 +1,158 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n\n// ---- the family ----\nlet d = p.Depth;\nlet o = [];\nlet c = p.Cube;\nlet nx = max(p.Columns, 1);\nlet nz = max(p.Rows, 1);\nlet k = 25;\nlet w = nx * c + k;\nlet h = nz * c + k;\nfor i in 0..=nx { let x = -w / 2 + i * c; o.push(bx(x, -d, 0, x + k, 0, h).material(p.Body_Material)); }\nfor i in 0..nx { for j in 0..=nz { let x = -w / 2 + i * c + k; o.push(bx(x, -d + 3, j * c, x + c - k, 0, j * c + k).material(p.Body_Material)); } }\nfor i in 0..nx { for j in 0..nz { if (i * 2 + j * 3) % 4 == 0 { let x = -w / 2 + i * c + k; o.push(bx(x + 8, -d + 12, j * c + k, x + c - k - 8, -15, (j + 1) * c - 25).material(p.Boxes_Material)); } } }\no\n",
+   "from": 0.0,
+   "guid": "9b58f257-c60b-48bf-bf8a-f018b2278594",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998099,
+   "to": 0.0
+  }
+ ],
+ "name": "Cube Shelf",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Cube",
+   "value": 380
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 380
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Columns",
+   "value": 4
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Rows",
+   "value": 3
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Boxes Material",
+   "value": "Cane"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "2 x 4": {
+   "Columns": 2,
+   "Rows": 4
+  },
+  "4 x 1 Bench": {
+   "Columns": 4,
+   "Rows": 1
+  },
+  "4 x 3": {},
+  "5 x 5": {
+   "Columns": 5,
+   "Rows": 5
+  }
+ },
+ "materials": {
+  "Cane": {
+   "color": [
+    208,
+    176,
+    124
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

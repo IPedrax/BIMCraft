@@ -128,7 +128,7 @@ fn a_shapes_material_is_named_anew_when_the_material_is_renamed_and_is_in_use() 
         let id = made(&run(&mut s, command, params));
         run(&mut s, "material", json!({"name": "Render", "color": [200, 50, 50]}));
         give(&mut s, id, ([0.0, 0.0, 0.0], [100.0, 100.0, 100.0]), "Render");
-        assert!(s.model.material_user("Render").is_some(), "{command}");
+        assert!(crate::assets::in_use(&s.model, &crate::library::Kind::Material, "Render").is_some(), "{command}");
         run(&mut s, "material", json!({"name": "Render", "rename": "Stucco"}));
         let shape = s.model.elements.get(id).and_then(Element::imported).unwrap_or_else(|| panic!("{command}: no shape"));
         assert_eq!(shape.parts[0].material, "Stucco", "{command}");

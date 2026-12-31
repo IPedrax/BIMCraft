@@ -157,24 +157,62 @@ impl FamilyEditor {
         }
     }
 
-    /// What each thing selected is called, as the Project Browser and Properties name it, with its id and its GUID.
-    fn named(&self) -> Vec<(String, Id, Guid)> {
-        let family = self.parts();
-        let name = |p: Picked| match p {
+    /// The family selection tools share this predicate between plans, elevations and {3D}.
+    pub(super) fn free_selection(&self) -> bool {
+        let v = &self.views;
+        self.adaptive.is_none()
+            && self.sketch.is_none()
+            && self.placing.is_none()
+            && self.writing.is_none()
+            && v.symbol.is_none()
+            && v.measuring.is_none()
+            && v.cutting.is_none()
+            && v.painting.is_none()
+            && v.drawing.is_none()
+            && v.picking.is_none()
+            && v.pivoting.is_none()
+            && v.dimensioning.is_none()
+            && v.aligning.is_none()
+            && v.witnessing.is_none()
+            && v.modify.is_none()
+            && v.pasting.is_none()
+            && v.drag.is_none()
+            && v.end_drag.is_none()
+            && v.edge_drag.is_none()
+            && v.grip.is_none()
+            && v.moving.is_none()
+            && v.drag3d.is_none()
+            && v.param_drag.is_none()
+    }
+
+    pub(crate) fn lit(&self) -> Option<Picked> {
+        self.views.stack.get(self.views.stack_at).copied()
+    }
+
+    pub(crate) fn lit_name(&self) -> Option<String> {
+        if self.views.chain_active { None } else { self.lit().map(|p| self.name_of(p)) }
+    }
+
+    /// The name the Project Browser and Properties use for the element.
+    fn name_of(&self, p: Picked) -> String {
+        match p {
             Picked::Form(i) => format!("{}. {}", i + 1, self.forms.get(i).map(FormText::describe).unwrap_or_default()),
             Picked::Plane(g) => match self.planes.iter().find(|q| q.guid == g) {
                 Some(q) if !q.name.trim().is_empty() => t(&q.name).to_string(),
                 _ => t("Reference Plane").to_string(),
             },
             Picked::Line(_) => t("Reference Line").to_string(),
+            Picked::ModelLine(_) => t("Model Line").to_string(),
             Picked::Dimension(_) => t("Dimension").to_string(),
             Picked::Symbol(i) => self.symbol_name(i),
             Picked::Connector(i) => self.connector_name(i),
-            Picked::Nested(i) => {
-                self.nested_instances.get(i).map(|n| format!("{}. {} : {}", i + 1, n.family, n.type_name)).unwrap_or_default()
-            }
-        };
-        self.selection.items().iter().filter_map(|p| select::names(&family, *p)).map(|n| (name(n.picked), n.id, n.guid)).collect()
+            Picked::Nested(i) => self.shown_type(i).map(|n| format!("{}. {n}", i + 1)).unwrap_or_default(),
+        }
+    }
+
+    fn named(&self) -> Vec<(String, Id, Guid)> {
+        let family = self.parts();
+        self.selection.items().iter().filter_map(|p| select::names(&family, *p)).map(|n| (self.name_of(n.picked), n.id, n.guid)).collect()
     }
 
     /// IDs of Selection: what names each thing selected; nothing with nothing selected.
@@ -197,18 +235,21 @@ impl FamilyEditor {
         let Some(d) = self.selecting.filter.as_mut() else { return };
         let rows: Vec<(String, usize)> = d.groups.iter().map(|g| (t(g.kind.name()).to_string(), g.items.len())).collect();
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("family-selection-filter"), t("Filter")).width(380.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                crate::filter::checklist(ui, "family-selection-filter-grid", t("Category"), &rows, &mut d.on);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+        let r = Modal::new(UiId::unique("family-selection-filter"), t("Filter")).icon(crate::icons::Icon::Filter).width(380.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    crate::filter::checklist(ui, "family-selection-filter-grid", t("Category"), &rows, &mut d.on);
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
+                });
+            },
+        );
         if ok && let Some(d) = self.selecting.filter.take() {
             let keep: Vec<select::Kind> = d.groups.iter().zip(&d.on).filter(|(_, on)| **on).map(|(g, _)| g.kind).collect();
             let kept = select::kept(&self.parts(), &d.items, &keep);
@@ -226,31 +267,35 @@ impl FamilyEditor {
         let found = select::find(&family, &d.text);
         let any = !found.picked.is_empty();
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("family-select-by-id"), t("Select by ID")).width(440.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                let label = ui.label(t("IDs, GUIDs or IFC GlobalIds, as many as you like:"));
-                let edit = ui.add(TextEdit::multiline(&mut d.text).desired_rows(4).desired_width(f32::INFINITY).hint_text("100005, 3f2a…"));
-                if std::mem::take(&mut d.focus) {
-                    edit.request_focus();
-                }
-                edit.labelled_by(label.id);
-                let summary = match (found.picked.len(), found.missing.is_empty()) {
-                    (0, true) => String::new(),
-                    (n, true) => tf("Finds {}.", &[&n.to_string()]),
-                    (n, false) => tf("Finds {}; nothing has these: {}", &[&n.to_string(), &found.missing.join(", ")]),
-                };
-                ui.label(summary);
-                ui.checkbox(&mut d.add, t("Add to the selection"));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(any, Button::new(t("OK"))).clicked();
+        let r = Modal::new(UiId::unique("family-select-by-id"), t("Select by ID")).icon(crate::icons::Icon::SelectById).width(440.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    let label = ui.label(t("IDs, GUIDs or IFC GlobalIds, as many as you like:"));
+                    let edit =
+                        ui.add(TextEdit::multiline(&mut d.text).desired_rows(4).desired_width(f32::INFINITY).hint_text("100005, 3f2a…"));
+                    if std::mem::take(&mut d.focus) {
+                        edit.request_focus();
+                    }
+                    edit.labelled_by(label.id);
+                    let summary = match (found.picked.len(), found.missing.is_empty()) {
+                        (0, true) => String::new(),
+                        (n, true) => tf("Finds {}.", &[&n.to_string()]),
+                        (n, false) => tf("Finds {}; nothing has these: {}", &[&n.to_string(), &found.missing.join(", ")]),
+                    };
+                    ui.label(summary);
+                    ui.checkbox(&mut d.add, t("Add to the selection"));
                 });
-                ok |= any && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add_enabled(any, crate::popup::primary(t("OK"))).clicked();
+                    });
+                    ok |= any && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
+                });
+            },
+        );
         if ok && let Some(d) = self.selecting.by_id.take() {
             self.selection.apply(&found.picked, if d.add { How::Add } else { How::Replace });
             let n = found.picked.len().to_string();
@@ -274,10 +319,10 @@ impl FamilyEditor {
         let Some(d) = self.selecting.ids.as_mut() else { return };
         let mut close = false;
         let mut copy: Option<(String, String)> = None;
-        let r = Modal::new(UiId::unique("family-ids-of-selection"), t("IDs of Selection")).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-ids-of-selection"), t("IDs of Selection")).icon(crate::icons::Icon::IdsOfSelection).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
-                ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                     egui::Grid::new("family-ids-of-selection-grid").num_columns(3).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
                         for h in [msg!("Name"), msg!("ID"), msg!("GUID")] {
                             ui.label(RichText::new(t(h)).strong());

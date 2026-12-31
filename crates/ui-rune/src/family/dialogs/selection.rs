@@ -228,6 +228,7 @@ impl Ids {
                     _ => t("Reference Plane").to_string(),
                 },
                 (Picked::Line(_), _) => t("Reference Line").to_string(),
+                (Picked::ModelLine(_), _) => t("Model Line").to_string(),
                 (Picked::Dimension(_), _) => t("Dimension").to_string(),
                 (_, Some(i)) => format!("{}. {kind}", i + 1),
                 (_, None) => kind.to_string(),

@@ -194,7 +194,7 @@ fn a_number_the_options_bar_cannot_read_is_said_and_makes_nothing() {
     click(&mut h, P2(1000.0, 1000.0));
     click(&mut h, P2(3000.0, 2000.0));
     press(&mut h, "Finish Edit Mode");
-    assert!(ids(&h, "line").is_empty(), "not a cloud of 500 mm arcs");
+    assert!(ids(&h, "revisioncloud").is_empty(), "not a cloud of some other arcs");
     assert!(h.state().status.error && h.state().status.text.contains("Arc Length") && h.state().status.text.contains("abc"));
     // A polygon's sides.
     let mut h = detailing("");

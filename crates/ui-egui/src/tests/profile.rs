@@ -159,11 +159,25 @@ fn revs_properties_are_the_clean_rows_and_apply_comes_after_them() {
     click(&mut h, P2(0.0, 3000.0));
     assert_eq!(h.state().selection.len(), 1, "a wall, whose rows run past the palette");
     let field = h.get_by_label("Base Offset").rect();
-    assert_eq!(rules_by(&h, field), (0, 0), "no lines between or under the rows");
     let apply = h.get_by_label("Apply").rect();
     assert!(apply.top() > field.bottom() + 40.0, "Apply follows the rows, none of them over it: {apply:?} {field:?}");
     let browser = h.get_by_label_contains("Project Browser ·").rect();
     assert!(apply.top() > browser.top(), "scrolled past the palette's foot with the rows: {apply:?} {browser:?}");
+    // The palette alone on its side, so that the row is seen and no line beside it is another palette's.
+    press(&mut h, "Close Project Browser");
+    let field = h.get_by_label("Base Offset").rect();
+    assert_eq!(rules_by(&h, field), (0, 0), "no lines between or under the rows");
+}
+
+#[test]
+fn the_buttons_of_a_layered_element_stay_inside_the_palette() {
+    let mut h = app(BOX);
+    click(&mut h, P2(0.0, 3000.0));
+    let head = h.get_by_label("Close Properties").rect();
+    for label in ["Edit Type", "Edit Instance Composition…"] {
+        let r = h.get_by_label(label).rect();
+        assert!(r.left() >= 16.0 && r.right() <= head.right() + 4.0, "{label}: {r:?} {head:?}");
+    }
 }
 
 /// The docked cards of a side from `from` to `to` across, as the frame painted them: tall, in the panels' colour.

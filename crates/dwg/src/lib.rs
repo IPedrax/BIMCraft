@@ -303,23 +303,34 @@ pub fn to_dwg(dxf: &[u8], limits: Limits) -> Result<Vec<u8>, String> {
 }
 
 /// The drawing variables dictionary (`AcDbVariableDictionary`) AutoCAD writes in every drawing's named objects, with the
-/// variables of a drawing in standard styles at 1:1, when the drawing has none. A reader may take a 2004 DWG without it for
-/// an empty drawing, as CADCraft found Vectric Aspire does.
+/// variables of a drawing in standard styles at 1:1: made when the drawing has none, and given what it lacks when it has one
+/// (the core's own names only WIPEOUTFRAME). A reader may take a 2004 DWG without it for an empty drawing, as CADCraft found
+/// Vectric Aspire does.
 fn variables(doc: &mut acadrust::CadDocument) {
     use acadrust::objects::{Dictionary, DictionaryVariable, ObjectType};
     const NAME: &str = "AcDbVariableDictionary";
     let root = doc.header.named_objects_dict_handle;
-    match doc.objects.get(&root) {
-        Some(ObjectType::Dictionary(d)) if d.entries.iter().all(|(key, _)| !key.eq_ignore_ascii_case(NAME)) => {}
-        _ => return,
-    }
-    let handle = doc.allocate_handle();
-    let mut dictionary = Dictionary::new();
-    dictionary.handle = handle;
-    dictionary.owner = root;
+    let Some(ObjectType::Dictionary(named)) = doc.objects.get(&root) else { return };
+    let had = named.entries.iter().find(|(key, _)| key.eq_ignore_ascii_case(NAME)).map(|(_, h)| *h);
+    let (handle, mut dictionary) = match had {
+        Some(h) => match doc.objects.get(&h) {
+            Some(ObjectType::Dictionary(d)) => (h, d.clone()),
+            _ => return,
+        },
+        None => {
+            let handle = doc.allocate_handle();
+            let mut dictionary = Dictionary::new();
+            dictionary.handle = handle;
+            dictionary.owner = root;
+            (handle, dictionary)
+        }
+    };
     for (name, value) in
         [("CANNOSCALE", "1:1"), ("CMLEADERSTYLE", "Standard"), ("CTABLESTYLE", "Standard"), ("DIMASSOC", "2"), ("HIDETEXT", "1")]
     {
+        if dictionary.entries.iter().any(|(key, _)| key.eq_ignore_ascii_case(name)) {
+            continue;
+        }
         let h = doc.allocate_handle();
         let mut variable = DictionaryVariable::new(name, value);
         variable.handle = h;
@@ -328,7 +339,9 @@ fn variables(doc: &mut acadrust::CadDocument) {
         doc.objects.insert(h, ObjectType::DictionaryVariable(variable));
     }
     doc.objects.insert(handle, ObjectType::Dictionary(dictionary));
-    if let Some(ObjectType::Dictionary(r)) = doc.objects.get_mut(&root) {
+    if had.is_none()
+        && let Some(ObjectType::Dictionary(r)) = doc.objects.get_mut(&root)
+    {
         r.add_entry(NAME, handle);
     }
 }

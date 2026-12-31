@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>GroundFromCloud</title>
+<g transform="translate(0.4 0.3) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="3.5" cy="5.5" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="6.5" cy="2.8" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="9" cy="6.4" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="11.6" cy="3.4" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="14.4" cy="6" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="17" cy="2.6" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="19.4" cy="5.6" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="21.6" cy="3.6" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="6" cy="9.2" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="12" cy="9.4" r="0.75" fill="#353535" stroke="none"/>
+<circle cx="17.6" cy="8.6" r="0.75" fill="#353535" stroke="none"/>
+<path d="M2 15.4 8 12 14 14.4 22 11.4V20.8H2Z" fill="#f4f4f2"/>
+<path d="M8 12 9.6 20.8M14 14.4 9.6 20.8M14 14.4 17.6 20.8M22 11.4 17.6 20.8" stroke-width="0.7"/>
+</g>
+</g>
+</svg>

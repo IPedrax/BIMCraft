@@ -53,13 +53,20 @@ wall {"points":[[0,0],[8000,0]],"level":"Level 1","height":7200}"#;
     }
 
     #[test]
-    fn host_relative_placement_without_a_different_requested_level_is_preserved() {
+    fn in_a_wall_far_over_its_level_a_types_sill_is_over_its_base_and_one_given_over_the_level() {
         for level in [None, Some("Level 1")] {
             let mut s = Session::new();
             s.script(r#"wall {"points":[[0,0],[8000,0]],"base_offset":6000,"height":3000}"#).unwrap();
-            let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).unwrap().0;
-            let result = s.execute("window", &json!({"wall":wall,"level":level,"sill":900})).unwrap();
-            assert_eq!(sill_z(&s, result["id"].as_u64().unwrap()), 6900.0);
+            let wall = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).unwrap().0;
+            let e = s.execute("window", &json!({"wall":wall,"level":level,"sill":900})).unwrap_err();
+            assert!(e.contains("give a `sill` of 6000 or more"), "{e}");
+            for (offset, sill) in [(2000, None), (5000, Some(6900))] {
+                let result = s.execute("window", &json!({"wall":wall,"offset":offset,"level":level,"sill":sill})).unwrap();
+                assert_eq!(sill_z(&s, result["id"].as_u64().unwrap()), 6900.0);
+                // With no level asked for it is on the story it stands on, and its sill reads over that.
+                let on = if level.is_some() { ("Level 1", 6900.0) } else { ("Level 2", 3900.0) };
+                assert_eq!((&result["level"], &result["sill"]), (&json!(on.0), &json!(on.1)));
+            }
         }
     }
 
