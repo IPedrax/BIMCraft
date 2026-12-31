@@ -2922,7 +2922,7 @@ impl BimApp {
         {
             // Native pointer events carry the modifiers at mouse-up, even when keyboard
             // and mouse changes are grouped into one frame.
-            drag.update(&camera, px(now), click_modifiers(ui).shift);
+            drag.update(&camera, px(now), click_modifiers(ui).shift, &self.session);
             self.status = match drag.model() {
                 Err(reason) => Status { text: reason.clone(), error: true, folders: Vec::new() },
                 Ok(_) => Status::default(),

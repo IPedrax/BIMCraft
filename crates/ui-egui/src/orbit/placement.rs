@@ -117,7 +117,7 @@ impl PlacementDrag {
         }
     }
 
-    pub(super) fn update(&mut self, cam: &Camera, pixel: (f64, f64), shift: bool) {
+    pub(super) fn update(&mut self, cam: &Camera, pixel: (f64, f64), shift: bool, session: &Session) {
         self.shift = shift;
         let delta = self.displacement(cam, pixel);
         if delta == self.delta {
@@ -129,8 +129,11 @@ impl PlacementDrag {
             Some(P2(0.0, 0.0)) => Ok(Arc::clone(&self.base)),
             Some(by) => {
                 let (cmd, params) = self.command(by);
-                let mut trial = Session::new();
-                trial.model = Arc::clone(&self.base);
+                let mut trial = Session::from_model(Arc::clone(&self.base));
+                // A temporary view or linked model may differ from the checked project.
+                if Arc::ptr_eq(&self.base, &session.model) && session.checked() {
+                    trial.reset_shared(Arc::clone(&self.base), None);
+                }
                 trial.execute(cmd, &params).map(|_| trial.model)
             }
         };
