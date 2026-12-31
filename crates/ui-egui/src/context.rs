@@ -78,6 +78,9 @@ pub(crate) enum Action {
     SelectInstances(InstanceScope),
     HideElement,
     HideCategory,
+    /// What of the selection the view hides, picked while Reveal Hidden Elements draws it: shown in the view again.
+    UnhideElement,
+    UnhideCategory,
     OverrideGraphics,
     CreateGroup,
     Ungroup,
@@ -173,6 +176,8 @@ impl Action {
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
             Action::HideElement => "Hide Element",
             Action::HideCategory => "Hide Category",
+            Action::UnhideElement => "Unhide Element",
+            Action::UnhideCategory => "Unhide Category",
             Action::OverrideGraphics => "Override Graphics",
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
@@ -224,6 +229,8 @@ impl Action {
             Action::SelectAllInstances | Action::SelectInstances(InstanceScope::View) => Some("SA"),
             Action::HideElement => Some("EH"),
             Action::HideCategory => Some("VH"),
+            Action::UnhideElement => Some("EU"),
+            Action::UnhideCategory => Some("VU"),
             Action::CreateGroup => Some("GP"),
             Action::Ungroup => Some("UG"),
             Action::EditGroup => Some("GE"),
@@ -530,6 +537,20 @@ impl BimApp {
                 groups.push(items);
             }
         }
+        // What the view hides of the selection comes back, as from the ribbon: each only where it would show something.
+        // A dependent view's graphics are its parent's, and changed there.
+        let (elements, hidden_groups, categories) =
+            if self.graphic_view().is_some() { self.hidden_selection() } else { Default::default() };
+        let mut unhide = Vec::new();
+        if !elements.is_empty() || !hidden_groups.is_empty() {
+            unhide.push(Item::new(Action::UnhideElement, true));
+        }
+        if !categories.is_empty() {
+            unhide.push(Item::new(Action::UnhideCategory, true));
+        }
+        if !unhide.is_empty() {
+            groups.push(unhide);
+        }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
         if matches!(
             self.sheet,
@@ -614,6 +635,8 @@ impl BimApp {
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),
             Action::HideCategory => self.hide_selection(true),
+            Action::UnhideElement => self.unhide_selection(false),
+            Action::UnhideCategory => self.unhide_selection(true),
             Action::OverrideGraphics => self.override_selection(),
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),

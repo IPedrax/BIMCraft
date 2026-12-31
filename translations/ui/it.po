@@ -1626,7 +1626,7 @@ msgstr "Aggiungi linea di griglia orizzontale: in una sezione, un prospetto o ne
 msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:211
+#: crates/ui-egui/src/context.rs:216
 msgid "Add Jog"
 msgstr ""
 
@@ -1690,7 +1690,7 @@ msgstr "Aggiungi punto"
 msgid "Add Point: click on the top to raise or lower it there to the Options Bar's elevation"
 msgstr "Aggiungi punto: clicca sulla superficie superiore per alzarla o abbassarla in quel punto alla quota della Barra delle opzioni"
 
-#: crates/ui-egui/src/context.rs:213
+#: crates/ui-egui/src/context.rs:218
 msgid "Add Post Here"
 msgstr ""
 
@@ -2452,7 +2452,7 @@ msgstr ""
 msgid "All, or names with commas"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:193
+#: crates/ui-egui/src/context.rs:198
 #: crates/ui-rune/src/messages.rs:22
 msgid "Allow Join"
 msgstr "Consenti unione"
@@ -4802,7 +4802,7 @@ msgstr ""
 msgid "Bridging Spacing"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:198
+#: crates/ui-egui/src/context.rs:203
 #: crates/ui-egui/src/lib.rs:10461
 msgid "Bring Forward"
 msgstr ""
@@ -4827,7 +4827,7 @@ msgstr ""
 msgid "Bring the schedule styles of another project"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:197
+#: crates/ui-egui/src/context.rs:202
 #: crates/ui-egui/src/lib.rs:10453
 #: crates/ui-egui/src/lib.rs:10458
 msgid "Bring to Front"
@@ -6216,7 +6216,7 @@ msgid "Change All"
 msgstr ""
 
 #: crates/core/src/commands.rs:5433
-#: crates/ui-egui/src/context.rs:207
+#: crates/ui-egui/src/context.rs:212
 msgid "Change Base Level"
 msgstr ""
 
@@ -6229,7 +6229,7 @@ msgstr ""
 msgid "Change Keynote"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:164
+#: crates/ui-egui/src/context.rs:167
 msgid "Change Keynote…"
 msgstr ""
 
@@ -9395,7 +9395,7 @@ msgstr "Copia la tabella per incollarla in un foglio di calcolo"
 
 #: crates/core/src/commands.rs:5387
 #: crates/ui-egui/src/clipboard.rs:136
-#: crates/ui-egui/src/context.rs:205
+#: crates/ui-egui/src/context.rs:210
 msgid "Copy to Clipboard"
 msgstr "Copia negli appunti"
 
@@ -9768,7 +9768,7 @@ msgstr "Crea forma: un solido o un vuoto dalle linee selezionate: un profilo chi
 
 #: crates/core/src/commands.rs:5770
 #: crates/core/src/shortcuts.rs:112
-#: crates/ui-egui/src/context.rs:177
+#: crates/ui-egui/src/context.rs:182
 #: crates/ui-egui/src/editor/groups.rs:1068
 #: crates/ui-egui/src/groups.rs:133
 #: crates/ui-egui/src/groups.rs:383
@@ -10366,7 +10366,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5397
 #: crates/ui-egui/src/clipboard.rs:130
-#: crates/ui-egui/src/context.rs:204
+#: crates/ui-egui/src/context.rs:209
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
@@ -10906,7 +10906,7 @@ msgstr "Elimina vertice: clicca un angolo di una polilinea o un punto di una spl
 msgid "Delete Wire Type"
 msgstr "Elimina tipo di conduttore"
 
-#: crates/ui-egui/src/context.rs:202
+#: crates/ui-egui/src/context.rs:207
 msgid "Delete Witness Line"
 msgstr ""
 
@@ -11499,7 +11499,7 @@ msgid "Dimension Line Extension"
 msgstr "Prolungamento linea di quota"
 
 #: crates/core/src/commands.rs:6403
-#: crates/ui-egui/src/context.rs:170
+#: crates/ui-egui/src/context.rs:173
 #: crates/ui-egui/src/lib.rs:10239
 msgid "Dimension Stair"
 msgstr ""
@@ -11610,7 +11610,7 @@ msgstr ""
 msgid "Disabled"
 msgstr "Disattivato"
 
-#: crates/ui-egui/src/context.rs:192
+#: crates/ui-egui/src/context.rs:197
 #: crates/ui-rune/src/messages.rs:113
 msgid "Disallow Join"
 msgstr "Non consentire unione"
@@ -12822,7 +12822,7 @@ msgstr ""
 msgid "Edit Code…"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:201
+#: crates/ui-egui/src/context.rs:206
 #: crates/ui-egui/src/lib.rs:9868
 #: crates/ui-egui/src/lib.rs:10634
 msgid "Edit Dimension References"
@@ -12832,7 +12832,7 @@ msgstr "Modifica riferimenti della quota"
 msgid "Edit Dimension References: click a picked reference to take it out, another element to add it; click away places the line. Enter confirms, Esc cancels"
 msgstr "Modifica riferimenti della quota: clicca un riferimento scelto per toglierlo, un altro elemento per aggiungerlo; un clic altrove posiziona la linea. Invio conferma, Esc annulla"
 
-#: crates/ui-egui/src/context.rs:180
+#: crates/ui-egui/src/context.rs:185
 #: crates/ui-egui/src/dormercut.rs:307
 msgid "Edit Dormer Cut"
 msgstr ""
@@ -12891,7 +12891,7 @@ msgid "Edit Graphic Schedule…"
 msgstr ""
 
 #: crates/core/src/commands.rs:5852
-#: crates/ui-egui/src/context.rs:179
+#: crates/ui-egui/src/context.rs:184
 #: crates/ui-egui/src/editor/document.rs:602
 #: crates/ui-egui/src/editor/groups.rs:1052
 #: crates/ui-egui/src/editor/groups.rs:1079
@@ -13078,7 +13078,7 @@ msgstr ""
 msgid "Edit Sketch: change the ramp's sides, its start and end lines and its landings' lines"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:165
+#: crates/ui-egui/src/context.rs:168
 #: crates/ui-egui/src/lib.rs:10339
 msgid "Edit Slopes"
 msgstr ""
@@ -13149,7 +13149,7 @@ msgstr "Modifica impostazioni della vista sottostante"
 msgid "Edit Vertices"
 msgstr "Modifica vertici"
 
-#: crates/ui-egui/src/context.rs:187
+#: crates/ui-egui/src/context.rs:192
 msgid "Edit View on Sheet"
 msgstr ""
 
@@ -13892,7 +13892,7 @@ msgid "Excel workbook"
 msgstr "Cartella di lavoro Excel"
 
 #: crates/core/src/commands.rs:5836
-#: crates/ui-egui/src/context.rs:181
+#: crates/ui-egui/src/context.rs:186
 #: crates/ui-egui/src/framing_members.rs:140
 #: crates/ui-egui/src/groups.rs:419
 msgid "Exclude"
@@ -14905,7 +14905,7 @@ msgstr "Finitura"
 msgid "Finish Dormer Cut"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:151
+#: crates/ui-egui/src/context.rs:154
 #: crates/ui-rune/src/messages.rs:145
 msgid "Finish Drawing"
 msgstr "Termina disegno"
@@ -14977,12 +14977,12 @@ msgstr ""
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:190
+#: crates/ui-egui/src/context.rs:195
 #: crates/ui-egui/src/sketch.rs:2400
 msgid "Finish Editing Schedule"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:189
+#: crates/ui-egui/src/context.rs:194
 #: crates/ui-egui/src/sketch.rs:2400
 msgid "Finish Editing View"
 msgstr ""
@@ -18438,7 +18438,7 @@ msgid "In Dictionary"
 msgstr ""
 
 #: crates/ui-egui/src/context.rs:28
-#: crates/ui-egui/src/context.rs:173
+#: crates/ui-egui/src/context.rs:176
 msgid "In Entire Project"
 msgstr "Nell'intero progetto"
 
@@ -25811,7 +25811,7 @@ msgstr ""
 msgid "Open BCF file"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:186
+#: crates/ui-egui/src/context.rs:191
 msgid "Open Camera View"
 msgstr "Apri vista della camera"
 
@@ -25843,7 +25843,7 @@ msgstr "Apri recenti"
 msgid "Open View"
 msgstr "Apri vista"
 
-#: crates/ui-egui/src/context.rs:188
+#: crates/ui-egui/src/context.rs:193
 msgid "Open View in Its Own Tab"
 msgstr ""
 
@@ -26752,7 +26752,7 @@ msgstr ""
 #: crates/core/src/commands.rs:5405
 #: crates/ui-egui/src/clipboard.rs:56
 #: crates/ui-egui/src/clipboard.rs:115
-#: crates/ui-egui/src/context.rs:206
+#: crates/ui-egui/src/context.rs:211
 #: crates/ui-egui/src/editor/document.rs:1226
 #: crates/ui-rune/src/ui/choose.rs:47
 msgid "Paste"
@@ -27160,7 +27160,7 @@ msgid "Pick Lines: click a straight line, a wall or a grid to run along."
 msgstr ""
 
 #: crates/core/src/commands.rs:148
-#: crates/ui-egui/src/context.rs:169
+#: crates/ui-egui/src/context.rs:172
 #: crates/ui-egui/src/lib.rs:3770
 #: crates/ui-egui/src/lib.rs:9840
 #: crates/ui-egui/src/lib.rs:9843
@@ -27833,7 +27833,7 @@ msgid "Pieces"
 msgstr "Pezzi"
 
 #: crates/core/src/commands.rs:5076
-#: crates/ui-egui/src/context.rs:195
+#: crates/ui-egui/src/context.rs:200
 msgid "Pin"
 msgstr "Blocca"
 
@@ -28299,17 +28299,17 @@ msgid "Place by 2 Clicks"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:2233
-#: crates/ui-egui/src/context.rs:155
+#: crates/ui-egui/src/context.rs:158
 msgid "Place by Centre"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:2234
-#: crates/ui-egui/src/context.rs:156
+#: crates/ui-egui/src/context.rs:159
 msgid "Place by End"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:2232
-#: crates/ui-egui/src/context.rs:154
+#: crates/ui-egui/src/context.rs:157
 msgid "Place by Start"
 msgstr ""
 
@@ -29562,7 +29562,7 @@ msgstr ""
 msgid "Put Back Deleted Parts ({})"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:163
+#: crates/ui-egui/src/context.rs:166
 msgid "Put Tag Back"
 msgstr ""
 
@@ -30021,7 +30021,7 @@ msgstr ""
 msgid "Rear Setback"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:168
+#: crates/ui-egui/src/context.rs:171
 msgid "Reattach Leader"
 msgstr ""
 
@@ -30084,7 +30084,7 @@ msgstr ""
 msgid "Recent"
 msgstr "Recenti"
 
-#: crates/ui-egui/src/context.rs:209
+#: crates/ui-egui/src/context.rs:214
 msgid "Recent Commands"
 msgstr ""
 
@@ -30491,7 +30491,7 @@ msgid "Reload All"
 msgstr "Ricarica tutto"
 
 #: crates/core/src/commands.rs:731
-#: crates/ui-egui/src/context.rs:185
+#: crates/ui-egui/src/context.rs:190
 msgid "Reload CAD"
 msgstr "Ricarica CAD"
 
@@ -30596,7 +30596,7 @@ msgstr ""
 msgid "Remove Constraints"
 msgstr "Rimuovi vincoli"
 
-#: crates/ui-egui/src/context.rs:194
+#: crates/ui-egui/src/context.rs:199
 #: crates/ui-egui/src/site/toposolid.rs:768
 msgid "Remove Contour Labels"
 msgstr ""
@@ -30638,7 +30638,7 @@ msgstr ""
 msgid "Remove Host: click a highlighted host. The railing will stop following it. Click Remove again to stop."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:212
+#: crates/ui-egui/src/context.rs:217
 msgid "Remove Jog"
 msgstr ""
 
@@ -30887,7 +30887,7 @@ msgstr ""
 msgid "Reopen the views that were open"
 msgstr "Riapri le viste che erano aperte"
 
-#: crates/ui-egui/src/context.rs:208
+#: crates/ui-egui/src/context.rs:213
 msgid "Repeat"
 msgstr ""
 
@@ -30895,7 +30895,7 @@ msgstr ""
 msgid "Repeat Last Command: no tool has been picked in this family yet."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:291
+#: crates/ui-egui/src/context.rs:298
 msgid "Repeat [{}]"
 msgstr ""
 
@@ -31085,7 +31085,7 @@ msgstr "Ripristina coordinate"
 msgid "Reset Coordinates…"
 msgstr "Ripristina coordinate…"
 
-#: crates/ui-egui/src/context.rs:184
+#: crates/ui-egui/src/context.rs:189
 msgid "Reset Crop"
 msgstr "Ripristina ritaglio"
 
@@ -31254,7 +31254,7 @@ msgid "Restore"
 msgstr ""
 
 #: crates/core/src/commands.rs:5845
-#: crates/ui-egui/src/context.rs:182
+#: crates/ui-egui/src/context.rs:187
 #: crates/ui-egui/src/groups.rs:412
 msgid "Restore All Excluded"
 msgstr "Ripristina tutti gli esclusi"
@@ -33299,7 +33299,7 @@ msgstr "Seleziona tutto"
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:2251
 #: crates/ui-egui/src/context.rs:27
-#: crates/ui-egui/src/context.rs:171
+#: crates/ui-egui/src/context.rs:174
 #: crates/ui-egui/src/editor/document.rs:2179
 msgid "Select All Instances"
 msgstr "Seleziona tutte le istanze"
@@ -33317,7 +33317,7 @@ msgstr ""
 msgid "Select All Items: the group, every item of the array lit with it; a click on any item selects them too"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:203
+#: crates/ui-egui/src/context.rs:208
 msgid "Select Along Grid"
 msgstr "Seleziona lungo la griglia"
 
@@ -33366,7 +33366,7 @@ msgstr ""
 msgid "Select Profile: sweep a profile family, from this family or the project, or the profile drawn with Edit Profile"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:166
+#: crates/ui-egui/src/context.rs:169
 msgid "Select Room"
 msgstr ""
 
@@ -33694,12 +33694,12 @@ msgstr ""
 msgid "Send"
 msgstr "Invia"
 
-#: crates/ui-egui/src/context.rs:200
+#: crates/ui-egui/src/context.rs:205
 #: crates/ui-egui/src/lib.rs:10474
 msgid "Send Backward"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:199
+#: crates/ui-egui/src/context.rs:204
 #: crates/ui-egui/src/lib.rs:10466
 #: crates/ui-egui/src/lib.rs:10471
 msgid "Send to Back"
@@ -33779,7 +33779,7 @@ msgstr "Rendi da demolire"
 msgid "Set Work Plane: the plane the 3D view sketches on, by name or picked on the model, with an offset; its patch in the view sets it too"
 msgstr "Imposta piano di lavoro: il piano su cui disegna la vista 3D, per nome o scelto sul modello, con un offset; lo imposta anche la sua porzione nella vista"
 
-#: crates/ui-egui/src/context.rs:191
+#: crates/ui-egui/src/context.rs:196
 msgid "Set Work Plane…"
 msgstr "Imposta piano di lavoro…"
 
@@ -34176,7 +34176,7 @@ msgstr ""
 msgid "Show Hidden Columns: here, dimmed; a sheet never has them"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:210
+#: crates/ui-egui/src/context.rs:215
 msgid "Show Level Head"
 msgstr ""
 
@@ -34899,7 +34899,7 @@ msgstr "Linee smussate (anti-aliasing)"
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:153
+#: crates/ui-egui/src/context.rs:156
 msgid "Snap From"
 msgstr ""
 
@@ -36118,7 +36118,7 @@ msgstr ""
 msgid "Straight: the next stretch of the stair runs in a straight line"
 msgstr "Rettilineo: il tratto successivo della scala procede in linea retta"
 
-#: crates/ui-egui/src/context.rs:167
+#: crates/ui-egui/src/context.rs:170
 msgid "Straighten Leader"
 msgstr ""
 
@@ -41681,7 +41681,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5820
 #: crates/core/src/shortcuts.rs:113
-#: crates/ui-egui/src/context.rs:178
+#: crates/ui-egui/src/context.rs:183
 #: crates/ui-egui/src/editor/groups.rs:1087
 #: crates/ui-egui/src/groups.rs:407
 #: crates/ui-egui/src/groups.rs:571
@@ -41925,7 +41925,7 @@ msgid "Unpacking the project"
 msgstr "Estrazione del progetto"
 
 #: crates/core/src/commands.rs:5085
-#: crates/ui-egui/src/context.rs:196
+#: crates/ui-egui/src/context.rs:201
 msgid "Unpin"
 msgstr "Sblocca"
 
@@ -42679,7 +42679,7 @@ msgid "Visible Lines"
 msgstr ""
 
 #: crates/ui-egui/src/context.rs:28
-#: crates/ui-egui/src/context.rs:172
+#: crates/ui-egui/src/context.rs:175
 msgid "Visible in View"
 msgstr "Visibili nella vista"
 

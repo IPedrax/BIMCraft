@@ -7833,6 +7833,64 @@ fn unhide_element_and_unhide_category_bring_back_what_the_selection_hides_while_
 }
 
 #[test]
+fn the_right_click_menu_unhides_what_the_view_hides_of_what_is_selected() {
+    use crate::context::Action;
+    let unhides = |h: &Harness<BimApp>| -> Vec<Action> {
+        let offered = h.state().context_items().into_iter().flatten().filter(|i| i.enabled).map(|i| i.action);
+        offered.filter(|a| matches!(a, Action::UnhideElement | Action::UnhideCategory)).collect()
+    };
+    let mut h = wide(BOX);
+    let walls = ids(&h, "wall");
+    let window = h.state_mut().session.execute("window", &json!({"wall": walls[0], "offset": 2000})).unwrap()["id"].as_u64().unwrap();
+    h.run();
+    // On what the view shows, there is nothing to unhide.
+    let on_screen = |h: &Harness<BimApp>, x: f64| h.state().screen(P2(x, 0.0));
+    let at = on_screen(&h, 6000.0);
+    click_at(&mut h, at);
+    right_click_at(&mut h, at);
+    assert_eq!((h.state().selection.as_slice(), unhides(&h)), (&walls[..1], Vec::new()));
+    key(&mut h, Key::Escape);
+    // The window hidden by itself and its wall with every other, revealed, each offers what brings it back, and that alone.
+    h.state_mut().run("graphics", json!({"view": "Level 1", "hide_elements": [window], "hide": ["wall"]}));
+    shortcut(&mut h, "RH");
+    let at = on_screen(&h, 2000.0);
+    click_at(&mut h, at);
+    right_click_at(&mut h, at);
+    assert_eq!((h.state().selection.as_slice(), unhides(&h)), (&[window][..], vec![Action::UnhideElement]));
+    let said = h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Unhide Element"))).count();
+    assert_eq!(said, 2, "the ribbon's and the menu's");
+    h.state_mut().act(Action::UnhideElement);
+    h.run();
+    let g = plan_graphics(&h, 100000);
+    assert!(g.elements.is_empty() && g.hides("wall"), "the window alone is back");
+    assert!(unhides(&h).is_empty());
+    key(&mut h, Key::Escape);
+    let at = on_screen(&h, 6000.0);
+    click_at(&mut h, at);
+    right_click_at(&mut h, at);
+    assert_eq!((h.state().selection.as_slice(), unhides(&h)), (&walls[..1], vec![Action::UnhideCategory]));
+    h.state_mut().act(Action::UnhideCategory);
+    h.run();
+    assert!(!plan_graphics(&h, 100000).hides("wall"));
+    key(&mut h, Key::Escape);
+    // In the 3D view as in a plan.
+    shortcut(&mut h, "3D");
+    h.state_mut().run("graphics", json!({"view": "{3D}", "hide_elements": [walls[0]], "hide": ["wall"]}));
+    shortcut(&mut h, "RH");
+    h.state_mut().selection = vec![walls[0]];
+    assert_eq!(unhides(&h), [Action::UnhideElement, Action::UnhideCategory]);
+    // A dependent view shows what its parent does, whose graphics are changed there: nothing is offered that wouldn't act.
+    let mut h = wide(BOX);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("graphics", json!({"view": "Level 1", "hide_elements": [wall]}));
+    let part = h.state_mut().run("duplicate_view", json!({"view": "Level 1", "mode": "dependent"})).and_then(|r| r["id"].as_u64()).unwrap();
+    h.state_mut().open_sheet(Sheet::Plan(part));
+    shortcut(&mut h, "RH");
+    h.state_mut().selection = vec![wall];
+    assert!(!h.state().hidden_selection().0.is_empty() && unhides(&h).is_empty());
+}
+
+#[test]
 fn hide_element_hide_category_and_the_elements_tab_work_on_the_selection() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall");
