@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bimcraft_core::graphics::{
-    ANNOTATION, Applied, Dash, Detail, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, Style, VisualStyle,
+    ANNOTATION, Applied, Dash, Detail, Discipline, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, ShowHiddenLines, Style,
+    VisualStyle,
 };
 use bimcraft_core::model::{Element, Guid, Id, Model};
 use bimcraft_core::pen::{MAX_PEN, Pen};
@@ -123,6 +124,8 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Options => "Design Options",
         Group::Scale => "View Scale",
         Group::Detail => "Detail Level",
+        Group::Discipline => msg!("Discipline"),
+        Group::ShowHiddenLines => msg!("Show Hidden Lines"),
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
         Group::Stairs => msg!("Stair Display"),
@@ -144,6 +147,36 @@ pub(crate) fn detail_combo(ui: &mut Ui, salt: &'static str, label: UiId, now: De
     let options: Vec<String> = Detail::ALL.iter().map(|d| t(d.name()).to_string()).collect();
     let picked = crate::properties::combo(ui, (0, salt), label, t(now.name()), &options)?;
     Detail::ALL.into_iter().find(|d| t(d.name()) == picked)
+}
+
+/// The same choices in the Properties palette and the template editor.
+pub(crate) fn discipline_combo(ui: &mut Ui, label: UiId, now: Discipline) -> Option<Discipline> {
+    use Discipline::*;
+    let choices = [
+        (Architectural, t(msg!("Architectural"))),
+        (Structural, t(msg!("Structural"))),
+        (Mechanical, t(msg!("Mechanical"))),
+        (Electrical, t(msg!("Electrical"))),
+        (Plumbing, t(msg!("Plumbing"))),
+        (Coordination, t(msg!("Coordination"))),
+    ];
+    plan_choice(ui, "discipline", label, now, &choices)
+}
+
+pub(crate) fn hidden_combo(ui: &mut Ui, label: UiId, now: ShowHiddenLines) -> Option<ShowHiddenLines> {
+    let choices = [
+        (ShowHiddenLines::ByDiscipline, t(msg!("By Discipline"))),
+        (ShowHiddenLines::All, t(msg!("All"))),
+        (ShowHiddenLines::None, t(msg!("None"))),
+    ];
+    plan_choice(ui, "show-hidden-lines", label, now, &choices)
+}
+
+fn plan_choice<T: Copy + PartialEq>(ui: &mut Ui, salt: &str, label: UiId, now: T, choices: &[(T, &str)]) -> Option<T> {
+    let current = choices.iter().find(|(v, _)| *v == now)?.1;
+    let options: Vec<String> = choices.iter().map(|(_, name)| name.to_string()).collect();
+    let picked = crate::properties::combo(ui, (0, salt), label, current, &options)?;
+    choices.iter().find(|(_, name)| *name == picked).map(|(v, _)| *v)
 }
 
 /// A drop-down for a visual style, named by `label`: the style picked.
@@ -461,7 +494,14 @@ impl BimApp {
                             .filter(|g| {
                                 !matches!(
                                     g,
-                                    Group::Range | Group::Phase | Group::Scale | Group::Detail | Group::Style | Group::BackgroundGrid
+                                    Group::Range
+                                        | Group::Phase
+                                        | Group::Scale
+                                        | Group::Detail
+                                        | Group::Style
+                                        | Group::BackgroundGrid
+                                        | Group::Discipline
+                                        | Group::ShowHiddenLines
                                 )
                             })
                             .map(|g| t(group_name(*g)))
@@ -775,6 +815,29 @@ impl BimApp {
                         let o = if now == Orientation::TrueNorth { "true_north" } else { "project_north" };
                         set = Some(("graphics", json!({"view": view, "orientation": o})));
                     }
+                    ui.end_row();
+                }
+                if matches!(self.sheet, Sheet::Plan(_)) && picked_detail.is_none() {
+                    let note = controlled(Group::Discipline);
+                    let label = ui.label(t(group_name(Group::Discipline)));
+                    let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
+                    ui.add_enabled_ui(note.is_none(), |ui| {
+                        if let Some(discipline) = discipline_combo(ui, label.id, shown.discipline) {
+                            set = Some(("graphics", json!({"view":view,"discipline":discipline})));
+                        }
+                    });
+                    ui.end_row();
+                    let note = controlled(Group::ShowHiddenLines);
+                    let label = ui.label(t(group_name(Group::ShowHiddenLines)));
+                    let tip = t(msg!(
+                        "By Discipline shows hidden edges in structural and building services plans. The view range still applies."
+                    ));
+                    let label = label.on_hover_text(note.as_deref().unwrap_or(tip));
+                    ui.add_enabled_ui(note.is_none(), |ui| {
+                        if let Some(mode) = hidden_combo(ui, label.id, shown.show_hidden_lines) {
+                            set = Some(("graphics", json!({"view":view,"show_hidden_lines":mode})));
+                        }
+                    });
                     ui.end_row();
                 }
             } else if self.sheet == Sheet::View3D {

@@ -49839,6 +49839,18 @@ msgstr ""
 msgid "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new"
 msgstr ""
 
+#: crates/ui-egui/src/graphics.rs:168
+msgid "By Discipline"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:833
+msgid "By Discipline shows hidden edges in structural and building services plans. The view range still applies."
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:128
+msgid "Show Hidden Lines"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"
@@ -51312,4 +51324,17 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/schedgrid.rs:988
 #~ msgid "Which elements the schedule lists"
+#~ msgstr ""
+#: crates/ui-egui/src/graphics.rs:1719
+#: crates/ui-egui/src/graphics.rs:1723
+#~ msgid "Hidden lines"
+#~ msgstr ""
+#: crates/ui-egui/src/graphics.rs:1730
+#~ msgid "In plans: the lines of what lies below the cut plane, where what the view cuts covers them."
+#~ msgstr ""
+#: crates/ui-egui/src/graphics.rs:1717
+#~ msgid "Not shown"
+#~ msgstr ""
+#: crates/ui-egui/src/graphics.rs:1717
+#~ msgid "Shown dashed"
 #~ msgstr ""

@@ -410,6 +410,68 @@ pub fn subtract_convex(ring: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
     pieces
 }
 
+/// The stretch of a→b inside the convex ring of `sides` ([`convex_sides`]), as fractions of its length: where it is on the left of
+/// every side. None where it misses the ring.
+fn stretch_inside(sides: &[(P2, P2)], a: P2, b: P2) -> Option<(f64, f64)> {
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, d) in sides {
+        let (fa, fb) = (d.cross(a - *p), d.cross(b - *p));
+        if fa < 0.0 && fb < 0.0 {
+            return None;
+        }
+        if fa < 0.0 {
+            t0 = t0.max(fa / (fa - fb));
+        } else if fb < 0.0 {
+            t1 = t1.min(fa / (fa - fb));
+        }
+    }
+    (t0 < t1).then_some((t0, t1))
+}
+
+/// The parts of the polyline `line` under the convex rings `covers`, each a polyline: rings that meet cover as one, and what runs
+/// along the outer edge of what they cover, within `edge` of it, isn't under it.
+pub fn line_under_convex(line: &[P2], covers: &[&[P2]], edge: f64) -> Vec<Vec<P2>> {
+    let covers: Vec<_> = covers.iter().map(|c| convex_sides(c)).collect();
+    // The stretches of a→b under any ring, in order, those that meet joined.
+    let under = |a: P2, b: P2, gap: f64| -> Vec<(f64, f64)> {
+        let mut all: Vec<(f64, f64)> = covers.iter().filter_map(|sides| stretch_inside(sides, a, b)).collect();
+        all.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        for (t0, t1) in all {
+            match out.last_mut() {
+                Some((_, end)) if t0 <= *end + gap => *end = end.max(t1),
+                _ => out.push((t0, t1)),
+            }
+        }
+        out
+    };
+    let mut out: Vec<Vec<P2>> = Vec::new();
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let len = a.dist(b);
+        if !(len.is_finite() && len > 0.0) {
+            continue;
+        }
+        // Under what covers it on both sides: along an outer edge, one side is clear.
+        let (side, gap) = ((b - a).perp() * (edge / len), edge / len);
+        let right = under(a - side, b - side, gap);
+        for (l0, l1) in under(a + side, b + side, gap) {
+            for (r0, r1) in &right {
+                let (t0, t1) = (l0.max(*r0), l1.min(*r1));
+                if t0 >= t1 {
+                    continue;
+                }
+                let (p, q) = (a + (b - a) * t0, a + (b - a) * t1);
+                match out.last_mut() {
+                    Some(run) if run.last().is_some_and(|last| last.dist(p) <= 1e-6) => run.push(q),
+                    _ => out.push(vec![p, q]),
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The parts of the polyline `line` outside the convex ring `hole`, each a polyline: a line the hole cuts is two, one it
 /// misses is itself, one inside it is none.
 pub fn line_outside_convex(line: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
@@ -418,31 +480,16 @@ pub fn line_outside_convex(line: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
     let mut now: Vec<P2> = Vec::new();
     for w in line.windows(2) {
         let (a, b) = (w[0], w[1]);
-        // The stretch of a→b inside the hole, as fractions of its length: where it is on the left of every side.
-        let (mut t0, mut t1) = (0.0f64, 1.0f64);
-        for (p, d) in &sides {
-            let (fa, fb) = (d.cross(a - *p), d.cross(b - *p));
-            if fa < 0.0 && fb < 0.0 {
-                (t0, t1) = (1.0, 0.0);
-                break;
-            }
-            if fa < 0.0 {
-                t0 = t0.max(fa / (fa - fb));
-            } else if fb < 0.0 {
-                t1 = t1.min(fa / (fa - fb));
-            }
-        }
-        let missed = t0 >= t1;
         let push = |now: &mut Vec<P2>, q: P2| {
             if now.last() != Some(&q) {
                 now.push(q);
             }
         };
-        if missed {
+        let Some((t0, t1)) = stretch_inside(&sides, a, b) else {
             push(&mut now, a);
             push(&mut now, b);
             continue;
-        }
+        };
         if t0 > 0.0 {
             push(&mut now, a);
             push(&mut now, a + (b - a) * t0);
@@ -1169,6 +1216,28 @@ mod tests {
             }
             assert_eq!(faces(&segs, 1e-3), faces_everywhere(&segs, 1e-3), "round {round}");
         }
+    }
+
+    #[test]
+    fn a_line_under_convex_rings_is_kept_where_they_cover_it_as_one() {
+        let square = |x: f64| [P2(x, 0.0), P2(x + 4.0, 0.0), P2(x + 4.0, 4.0), P2(x, 4.0)];
+        let (a, b, away) = (square(0.0), square(4.0), square(20.0));
+        let covers: [&[P2]; 3] = [&b, &away, &a];
+        // Through two that meet: one run from the first's side to the second's, whichever way round a ring turns.
+        let through = vec![vec![P2(0.0, 2.0), P2(8.0, 2.0)]];
+        assert_eq!(line_under_convex(&[P2(-3.0, 2.0), P2(12.0, 2.0)], &covers, 0.0), through);
+        let turned: Vec<P2> = a.iter().rev().copied().collect();
+        assert_eq!(line_under_convex(&[P2(-3.0, 2.0), P2(12.0, 2.0)], &[&b, &turned], 0.0), through);
+        // Along the joint of the two it is under them; along their outer edge it is not, nor clear of them.
+        assert_eq!(line_under_convex(&[P2(4.0, 1.0), P2(4.0, 3.0)], &covers, 0.1), vec![vec![P2(4.0, 1.0), P2(4.0, 3.0)]]);
+        assert!(line_under_convex(&[P2(1.0, 0.0), P2(3.0, 0.0)], &covers, 0.1).is_empty());
+        assert!(line_under_convex(&[P2(1.0, 9.0), P2(3.0, 9.0)], &covers, 0.1).is_empty());
+        // A line that turns under them stays one line; one of no length, or none, is none.
+        let bent = [P2(1.0, 1.0), P2(3.0, 1.0), P2(3.0, 3.0)];
+        assert_eq!(line_under_convex(&bent, &covers, 0.1), vec![bent.to_vec()]);
+        assert!(line_under_convex(&[P2(1.0, 1.0), P2(1.0, 1.0)], &covers, 0.1).is_empty());
+        assert!(line_under_convex(&[], &covers, 0.1).is_empty() && line_under_convex(&bent, &[], 0.1).is_empty());
+        assert!(line_under_convex(&[P2(f64::NAN, 1.0), P2(3.0, 1.0)], &covers, 0.1).is_empty());
     }
 
     #[test]

@@ -3242,8 +3242,9 @@ msgid "Archicad-like"
 msgstr ""
 
 #: crates/core/src/codes.rs:86
+#: crates/ui-egui/src/graphics.rs:156
 msgid "Architectural"
-msgstr ""
+msgstr "Architecture"
 
 #: crates/ui-egui/src/columnsched.rs:27
 msgid "Architectural Columns"
@@ -9268,9 +9269,10 @@ msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:171
 #: crates/ui-egui/src/export/mod.rs:165
-#: crates/ui-egui/src/lib.rs:9756
+#: crates/ui-egui/src/graphics.rs:161
+#: crates/ui-egui/src/lib.rs:9742
 msgid "Coordination"
-msgstr ""
+msgstr "Coordination"
 
 #: crates/ui-egui/src/coordination.rs:119
 msgid "Coordination check stopped."
@@ -11690,10 +11692,11 @@ msgstr ""
 msgid "Discard the changes made here?"
 msgstr ""
 
+#: crates/ui-egui/src/graphics.rs:127
 #: crates/ui-egui/src/presets.rs:494
 #: crates/ui-egui/src/project_units.rs:285
 msgid "Discipline"
-msgstr ""
+msgstr "Discipline"
 
 #: crates/ui-egui/src/finishes.rs:60
 #: crates/ui-egui/src/finishes.rs:96
@@ -22363,11 +22366,12 @@ msgid "Measuring the scan"
 msgstr ""
 
 #: crates/core/src/codes.rs:89
-#: crates/core/src/family.rs:674
+#: crates/core/src/family.rs:660
 #: crates/ui-egui/src/editor/connectors.rs:288
-#: crates/ui-egui/src/properties.rs:8128
+#: crates/ui-egui/src/graphics.rs:158
+#: crates/ui-egui/src/properties.rs:8094
 msgid "Mechanical"
-msgstr ""
+msgstr "Mécanique"
 
 #: crates/ui-egui/src/editor.rs:1839
 msgid "Mechanical Equipment"
@@ -49837,6 +49841,18 @@ msgstr ""
 msgid "The structure stands in every phase, adjusted as a retrofit adjusts it; it is never marked new"
 msgstr ""
 
+#: crates/ui-egui/src/graphics.rs:168
+msgid "By Discipline"
+msgstr "Par discipline"
+
+#: crates/ui-egui/src/graphics.rs:833
+msgid "By Discipline shows hidden edges in structural and building services plans. The view range still applies."
+msgstr "Par discipline affiche les arêtes cachées dans les plans de structure, de mécanique, d’électricité et de plomberie. La plage de vue reste applicable."
+
+#: crates/ui-egui/src/graphics.rs:128
+msgid "Show Hidden Lines"
+msgstr "Afficher les lignes cachées"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"
@@ -71025,3 +71041,16 @@ msgstr ""
 #: crates/ui-egui/src/schedgrid.rs:988
 #~ msgid "Which elements the schedule lists"
 #~ msgstr ""
+#: crates/ui-egui/src/graphics.rs:1719
+#: crates/ui-egui/src/graphics.rs:1723
+#~ msgid "Hidden lines"
+#~ msgstr "Lignes cachées"
+#: crates/ui-egui/src/graphics.rs:1730
+#~ msgid "In plans: the lines of what lies below the cut plane, where what the view cuts covers them."
+#~ msgstr "Dans les plans : les lignes de ce qui se trouve sous le plan de coupe, là où ce que la vue coupe les couvre."
+#: crates/ui-egui/src/graphics.rs:1717
+#~ msgid "Not shown"
+#~ msgstr "Non affichées"
+#: crates/ui-egui/src/graphics.rs:1717
+#~ msgid "Shown dashed"
+#~ msgstr "Affichées en tirets"

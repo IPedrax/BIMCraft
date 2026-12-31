@@ -7492,6 +7492,23 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     assert!(plan_graphics(&h, 100000).hides("door"), "the draft waited");
 }
 
+#[test]
+fn plan_discipline_and_hidden_lines_are_set_in_properties() {
+    use bimcraft_core::graphics::{Discipline, ShowHiddenLines};
+    let mut h = app(BOX);
+    assert_eq!(combo_value(&h, "Discipline"), "Architectural");
+    assert_eq!(combo_value(&h, "Show Hidden Lines"), "By Discipline");
+    choose(&mut h, "Discipline", "Structural");
+    assert_eq!(plan_graphics(&h, 100000).discipline, Discipline::Structural);
+    choose(&mut h, "Show Hidden Lines", "None");
+    assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::None);
+    choose(&mut h, "Show Hidden Lines", "All");
+    assert_eq!(plan_graphics(&h, 100000).show_hidden_lines, ShowHiddenLines::All);
+    shortcut(&mut h, "VV");
+    pick(&mut h, Role::Button, "Walls: Projection Lines");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Projection: Hidden lines").is_none());
+}
+
 /// What Level 1's plan shows of the model it is drawn from, as the view control bar leaves it.
 fn plan_shows(h: &mut Harness<BimApp>, id: Id) -> bool {
     let model = h.state_mut().view_model();
