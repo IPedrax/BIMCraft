@@ -396,6 +396,25 @@ impl Papers {
 }
 
 impl BimApp {
+    /// The sheet and the faded background of an in-place edit share the same layers, including pictures between them.
+    pub(crate) fn paint_paper(
+        &mut self,
+        ui: &Ui,
+        p: &egui::Painter,
+        at: Place,
+        selected: &[Id],
+        hovered: Option<Id>,
+        pictures: &[TextureId],
+    ) {
+        if !self.paper.layers.is_empty()
+            && let Some(pipeline) = self.card.canvas()
+        {
+            self.paper.paint_kept(ui, &pipeline, p, at, selected, hovered, self.thin, pictures);
+        } else if let Some((_, _, d)) = &self.paper.drawn {
+            paint(p, at, d, selected, hovered, self.thin, pictures);
+        }
+    }
+
     /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, and says once which of its views were too busy to show as lines.
     pub(crate) fn show_paper(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>, mut busy: sheet::Busy) {
         let untold = busy.untold(&model);
@@ -531,12 +550,7 @@ impl BimApp {
         let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
         let lit: Vec<Id> = self.selection.iter().copied().filter(|s| !framed(s)).collect();
         let lit_under = hovered.filter(|h| !framed(h));
-        match self.card.canvas() {
-            Some(pipeline) if !self.paper.layers.is_empty() => {
-                self.paper.paint_kept(ui, &pipeline, &p, at, &lit, lit_under, self.thin, &pictures);
-            }
-            _ => paint(&p, at, &d, &lit, lit_under, self.thin, &pictures),
-        }
+        self.paint_paper(ui, &p, at, &lit, lit_under, &pictures);
         self.image_frames(&p, rect, &view, id, hovered);
         self.image_grip_overlay(ui, &p, rect, &view, id);
         // Rows on no sheet are said under their schedule, on screen and never on paper.
