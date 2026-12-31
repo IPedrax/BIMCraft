@@ -258,7 +258,12 @@ impl Maker<'_> {
             let belongs = Belongs::new(self.m, &rooms);
             ids.iter()
                 .filter_map(|id| Some((*id, self.m.elements.get(*id)?)))
-                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts), &belongs).map(Arc::new))
+                .flat_map(|(id, e)| {
+                    let facts = element_facts_of(self.m, id, &rooms, parts);
+                    let rows = if matches!(e, Element::Truss(_)) { super::trusses(self.m, id, facts) } else { vec![facts] };
+                    let belongs = &belongs;
+                    rows.into_iter().filter_map(move |facts| self.row(id, e, facts, belongs).map(Arc::new))
+                })
                 .collect()
         };
         if ids.len() < SPREAD {

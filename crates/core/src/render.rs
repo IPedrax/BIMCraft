@@ -2046,7 +2046,7 @@ fn curb_shows(m: &Model, e: &Element, x: &crate::model::Run, level: Guid, r: &Pl
 
 /// How low and how high truss `id` reaches; none where it can't be worked out.
 fn truss_heights(m: &Model, id: Id) -> Option<(f64, f64)> {
-    crate::truss::worked(m, id)?.as_ref().as_ref().ok().map(crate::truss::Shape::heights)
+    crate::truss::worked(m, id)?.as_ref().as_ref().ok().map(crate::truss::Laid::heights)
 }
 
 /// Whether a plan of `level`, range `r`, shows truss `id`: its own level's at any height, as a framing plan has it; another's
@@ -2055,30 +2055,31 @@ fn truss_shows(m: &Model, id: Id, t: &crate::truss::Truss, level: Guid, r: &Plan
     t.level == level || crate::truss::bearing(m, t) < r.top - TOL && truss_heights(m, id).is_some_and(|(_, top)| top > r.depth - TOL)
 }
 
-/// Truss `id` in a plan of range `range`. One that can't be worked out is its line alone, so it is still there to pick.
+/// Truss `id`, each of its run, in a plan of range `range`. One that can't be worked out is its line alone, so it is still there to pick.
 fn truss(d: &mut Drawing, m: &Model, id: Id, t: &crate::truss::Truss, range: &PlanRange, covers: impl Fn(Id) -> bool) {
     d.drawing(Some(id));
     d.owner = Some(id);
     let worked = crate::truss::worked(m, id);
-    let (Some(ty), Some(Ok(shape))) = (m.types.truss.get(&t.type_name), worked.as_deref()) else {
+    let (Some(ty), Some(Ok(laid))) = (m.types.truss.get(&t.type_name), worked.as_deref()) else {
         d.dashed(&[t.start, t.end], BY_CATEGORY, INK, false);
         return;
     };
-    let hidden = shape.heights().0 > range.cut || t.attach_top.and_then(|g| m.elements.id(g)).is_some_and(covers);
+    let hidden = laid.heights().0 > range.cut || t.attach_top.and_then(|g| m.elements.id(g)).is_some_and(covers);
     let line = |d: &mut Drawing, pts: &[P2], closed: bool| {
         if hidden { d.dashed(pts, BY_CATEGORY, INK, closed) } else { d.line(pts, BY_CATEGORY, INK, closed) }
     };
     if d.detail == Detail::Fine {
-        for ring in crate::truss::plan(ty, t, shape) {
+        for ring in laid.places.iter().flat_map(|p| crate::truss::plan(ty, &p.truss, &p.shape)) {
             line(d, &ring, true);
         }
         return;
     }
-    let sticks = crate::truss::sticks(ty, t, shape);
-    for stick in &sticks {
-        line(d, stick, false);
+    for p in &laid.places {
+        for stick in crate::truss::sticks(ty, &p.truss, &p.shape) {
+            line(d, &stick, false);
+        }
+        truss_ticks(d, &p.truss, BY_CATEGORY);
     }
-    truss_ticks(d, t, BY_CATEGORY);
 }
 
 /// A tick across `t` at each bearing: the drawing's own, as big whatever its scale.
@@ -3233,14 +3234,17 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
         // As wide as it is, with a tick where it bears: what it will be is overhead, and is shown for where it goes.
         Element::Truss(t) => {
-            if let (Some(ty), Ok(shape)) = (m.types.truss.get(&t.type_name), crate::truss::shape(m, t)) {
-                for ring in crate::truss::plan(ty, t, &shape) {
-                    d.line(&ring, Pen::MEDIUM, INK, true);
+            if let (Some(ty), Ok(laid)) = (m.types.truss.get(&t.type_name), crate::truss::lay_out(m, t)) {
+                for p in &laid.places {
+                    for ring in crate::truss::plan(ty, &p.truss, &p.shape) {
+                        d.line(&ring, Pen::MEDIUM, INK, true);
+                    }
+                    truss_ticks(&mut d, &p.truss, Pen::HEAVY);
                 }
             } else {
                 d.dashed(&[t.start, t.end], Pen::MEDIUM, INK, false);
+                truss_ticks(&mut d, t, Pen::HEAVY);
             }
-            truss_ticks(&mut d, t, Pen::HEAVY);
         }
         _ => {}
     }

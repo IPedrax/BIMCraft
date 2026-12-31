@@ -221,6 +221,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A truss's height is its roof's while it is under one, and typed while it isn't.
         (_, "overall_height") if e["category"] == "truss" => !e["attach_top"].is_null(),
         (_, "height") if e["category"] == "truss" => e["attach_top"].is_null(),
+        // How many, how far apart and how far: of a run of them alone.
+        (_, "trusses" | "spacing" | "run") if e["category"] == "truss" => !e["run"].is_null(),
         // A wall's Top Offset is from its top constraint: an unconnected wall stands `height` tall and has none.
         (_, "top_offset") => !e["top_level"].is_null(),
         // Opening Area is for a family that cuts its host, or a door's or a window's rectangle.
@@ -452,6 +454,9 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "attach_top", "Top is Attached", Attached),
             ("Constraints", "note", msg!("Truss Notes"), ShownIf),
             ("Structural", "plies", msg!("Plies"), Number),
+            ("Structural", "trusses", msg!("Number of Trusses"), Shown),
+            ("Structural", "spacing", msg!("Spacing"), Length),
+            ("Structural", "run", msg!("Run Length"), Length),
             ("Dimensions", "length", msg!("Span"), LengthShown),
             ("Dimensions", "overall_height", msg!("Truss Height"), LengthShown),
             ("Dimensions", "height", msg!("Truss Height"), Length),
