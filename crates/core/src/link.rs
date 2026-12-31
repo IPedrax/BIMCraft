@@ -378,7 +378,7 @@ fn bring(to: &mut Model, l: &crate::model::Link, from: &Model) -> Result<BTreeMa
     // Library and parameter imports can fail after staging some entries. Keep a failed link out of
     // both the drawn federation and the checked one, including any partially imported resources.
     let mut staged = to.clone();
-    let inserted = crate::insert::insert_as(&mut staged, &other, &ask, true, &BTreeSet::new())?;
+    let inserted = crate::insert::insert_as(&mut staged, &other, &ask, true, &BTreeSet::new(), None)?;
     *to = staged;
     Ok(inserted.ids)
 }
