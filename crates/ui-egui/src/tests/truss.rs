@@ -20,9 +20,16 @@ fn with_tool(script: &str) -> Harness<'static, BimApp> {
     h
 }
 
+/// [`with_tool`], laying one truss at a time.
+fn with_one(script: &str) -> Harness<'static, BimApp> {
+    let mut h = with_tool(script);
+    lay_out(&mut h, "One Truss");
+    h
+}
+
 #[test]
 fn two_clicks_on_the_walls_place_a_truss_that_takes_its_shape_from_the_roof() {
-    let mut h = with_tool(HOUSE);
+    let mut h = with_one(HOUSE);
     let wall = h.state().session.model.wall(ids(&h, "wall")[0]).unwrap().clone();
     let half = h.state().session.model.types.wall[&wall.type_name].thickness / 2.0;
     click(&mut h, P2(4000.0, 0.0));
@@ -127,8 +134,8 @@ fn lay_out(h: &mut Harness<BimApp>, lay: &str) {
 #[test]
 fn along_the_walls_two_clicks_lay_a_row_shown_before_the_second() {
     let mut h = with_tool(HOUSE);
-    assert!(h.query_by_label("Spacing:").is_none(), "one truss has no spacing");
-    lay_out(&mut h, "Along the Walls");
+    assert_eq!(h.state().truss_lay, crate::truss_ui::Lay::Walls, "a whole roof of them is what it starts with");
+    assert_eq!(h.get_by_label("Spacing:").value().as_deref(), Some("600"), "the usual spacing is in the box");
     type_into(&mut h, "Spacing:", "50");
     click(&mut h, P2(4000.0, 0.0));
     click(&mut h, P2(4000.0, 6000.0));
@@ -147,7 +154,7 @@ fn along_the_walls_two_clicks_lay_a_row_shown_before_the_second() {
     key(&mut h, Key::Escape);
     h.state_mut().selection = made.clone();
     h.run();
-    for shown in ["Number of Trusses", "Run Length"] {
+    for shown in ["Truss Row (1)", "Number of Trusses", "Run Length"] {
         assert!(h.query_all_by_label(shown).next().is_some(), "Properties shows its {shown}");
     }
     type_into(&mut h, "Spacing", "1000");

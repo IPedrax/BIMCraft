@@ -719,7 +719,7 @@ msgstr "Elektro Energie"
 
 #: crates/core/src/commands.rs:30560
 #: crates/core/src/commands.rs:30592
-#: crates/core/src/commands.rs:39638
+#: crates/core/src/commands.rs:39645
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -2135,7 +2135,7 @@ msgstr "Sitzhöhe"
 
 #: crates/core/src/commands.rs:30394
 #: crates/core/src/commands.rs:30438
-#: crates/core/src/commands.rs:39637
+#: crates/core/src/commands.rs:39644
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2065
 #: crates/core/src/schedule.rs:2093

@@ -205,7 +205,7 @@ impl Action {
             Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::SplitTruss => msg!("Split Off This Truss"),
-            Action::SplitTrussShapes => msg!("Split Where Their Shape Changes"),
+            Action::SplitTrussShapes => msg!("Split Where the Shape Changes"),
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
@@ -342,7 +342,11 @@ pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen
             } else if let Some(keys) = item.action.shortcut() {
                 button = button.shortcut_text(keys);
             }
-            if ui.add_enabled(item.enabled, button).clicked() {
+            let mut r = ui.add_enabled(item.enabled, button);
+            if item.action == Action::SplitTrussShapes {
+                r = r.on_disabled_hover_text(t("Every truss in this row has the same shape"));
+            }
+            if r.clicked() {
                 *chosen = Some(item.action);
                 ui.close();
             }

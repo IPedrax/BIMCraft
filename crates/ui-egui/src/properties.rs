@@ -453,8 +453,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "offset", "Height Offset From Level", Length),
             ("Constraints", "attach_top", "Top is Attached", Attached),
             ("Constraints", "note", msg!("Truss Notes"), ShownIf),
-            ("Structural", "plies", msg!("Plies"), Number),
             ("Structural", "trusses", msg!("Number of Trusses"), Shown),
+            ("Structural", "plies", msg!("Plies"), Number),
             ("Structural", "spacing", msg!("Spacing"), Length),
             ("Structural", "run", msg!("Run Length"), Length),
             ("Dimensions", "length", msg!("Span"), LengthShown),
@@ -3735,7 +3735,10 @@ impl BimApp {
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (
-                    format!("{} (1)", lang::category(shown_category(&model, e), true)),
+                    match bimcraft_core::truss::callout::is_run(&model, id) {
+                        true => format!("{} (1)", t(msg!("Truss Row"))),
+                        false => format!("{} (1)", lang::category(shown_category(&model, e), true)),
+                    },
                     vec![id],
                     match e {
                         // A reference callout has no name of its own: its number, parent and region.

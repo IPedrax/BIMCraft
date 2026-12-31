@@ -895,15 +895,16 @@ end, less than 0 to the right), and a `spacing`: one every spacing from the line
 are set (`Truss::stations`). `run: "walls"` finds that length once, as it is placed (`truss::place::along`): along the walls its ends are on,
 with those in line with them, to the outside faces of the walls at the corners, the trusses at the two ends flush with them; with no wall, the roof from edge to
 edge. Each is worked out under its own stretch of the roof (`truss::Laid`), so under a hip they differ as they are built; those alike share one
-shape, and an edit makes again only the shapes whose outline it changed. One there is no room for is left out, and a note says which, by number from the line. What a truss maker counts
+shape, and an edit makes again only the shapes whose outline it changed. One there is no room for is left out, and a note says which, by number from the line.
+A run copied or mirrored keeps its roof, so off that roof all of it is left out until it is attached to another. What a truss maker counts
 is a shape, so a schedule has a row for each with its Count, `elements` each of the run's `kinds` with its own `cut_list`, and
 IFC an assembly for each truss, whose GlobalId is made of the element's and the truss's number, so a longer run renames none.
 
 `tag` with `span` calls a run out (`truss/callout.rs`): `(14) T1 TRUSSES @ 24" O.C.`, how many there are, their mark and spacing;
 with no mark `(14) ROOF TRUSSES @ 24" O.C.`. One truss is tagged by its mark, as any element. `truss_split` parts a run at one of its trusses, which is then by itself with a run
 each side (a girder, a gable end), or `at: "changes"` into a run for each stretch of one shape, so a hip's can each have a mark; a callout stays
-with the part it crosses most of. In the window the Options Bar's Lay Out has One Truss, At a Spacing (a third click says how far) and Along the Walls;
-the right-click menu of a run has Split Off This Truss and Split Where Their Shape Changes, and Annotate's Framing Callout takes a run.
+with the part it crosses most of. In the window the Options Bar's Lay Out has Along the Walls (what it starts with), At a Spacing (a third click says how far) and One Truss;
+the right-click menu of a run has Split Off This Truss and Split Where the Shape Changes, and Annotate's Framing Callout takes a run.
 
 Not yet: one truss of a run made different without splitting it; jacks and hip girders at a hip's end; scissor, attic and gable-end trusses; a truss carried by
 another; a family that sets the outline of a truss under no roof; bearing at the top chord; steel.

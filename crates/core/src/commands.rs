@@ -37506,8 +37506,15 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             }
             _ => None,
         };
+        if matches!(e, Element::Truss(_)) && fields.get("run").is_some_and(Value::is_string) {
+            return Err(bad(c, "a truss's `run` is changed to a length, or null for one truss: \"walls\" is for `truss`, as it is placed"));
+        }
         let mut v = serde_json::to_value(off_roof.as_ref().unwrap_or(e)).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+        // One truss has no spacing.
+        if matches!(e, Element::Truss(_)) && fields.get("run").is_some_and(Value::is_null) {
+            obj.remove("spacing");
+        }
         // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
         if let Element::PropertyLine(pl) = e
             && fields.get("points").and_then(Value::as_array).is_some_and(|a| a.len() != pl.points.len())
@@ -41613,6 +41620,12 @@ fn truss_split(s: &mut Session, p: &Value) -> R {
             ));
         }
     };
+    // Two closer than a run may be, as the last two of one often are, are each by themselves.
+    let far = |a: usize, b: usize| stations.get(b).zip(stations.get(a)).map_or(0.0, |(b, a)| (b - a).abs());
+    let parts: Vec<(usize, usize)> = parts
+        .into_iter()
+        .flat_map(|(a, b)| if far(a, b) < truss::CLOSEST { (a..=b).map(|i| (i, i)).collect() } else { vec![(a, b)] })
+        .collect();
     let made: Vec<Truss> = parts
         .iter()
         .filter_map(|&(a, b)| {
