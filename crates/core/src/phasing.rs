@@ -207,6 +207,13 @@ pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
     *o == default_overrides()
 }
 
+/// Whether `o` is what a new project starts with ([`overrides`]): IFC leaves
+/// those out, as a project read from IFC starts with them, and writes any
+/// other set — the older pair included — as the project's own.
+pub fn is_new_project_overrides(o: &BTreeMap<Status, Override>) -> bool {
+    *o == overrides()
+}
+
 /// Where phase `name` stands in the project's order.
 pub fn index(m: &Model, name: &str) -> Option<usize> {
     m.phases.iter().position(|p| p == name)
