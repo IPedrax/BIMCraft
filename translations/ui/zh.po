@@ -49478,6 +49478,235 @@ msgstr ""
 msgid "Extend Below Base"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs:308
+msgid "+ Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:311
+msgid "+ Panel"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:302
+msgid "+ Post"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:298
+msgid "+ Rail"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:303
+msgid "A railing has one kind of post. Change the one it has."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9478
+msgid "Available fields:"
+msgstr "可用的字段："
+
+#: crates/ui-egui/src/railingtype.rs:578
+msgid "Baluster: {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9567
+#: crates/ui-egui/src/properties.rs:9570
+msgid "Calculate totals"
+msgstr "计算总数"
+
+#: crates/ui-egui/src/properties.rs:9926
+msgid "Cell orientation"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10000
+msgid "Cells Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10072
+msgid "Cells case"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1030
+msgid "Click a part in the picture to change it."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10225
+msgid "Column width (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10495
+msgid "Conditional Formatting…"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:838
+msgid "Cut across"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:990
+msgid "Each column's heading, alignment, units and conditional formats"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:628
+msgid "End newel"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8937
+msgid "Everything"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9819
+msgid "Fields:"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:926
+msgid "Fields…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8837
+msgid "Formatting"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:11186
+msgid "Frame border lines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9960
+msgid "Heading Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10040
+msgid "Heading case"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9898
+msgid "Heading orientation"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:936
+msgid "Hidden Columns"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10717
+msgid "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:989
+msgid "How its rows are sorted and grouped, and its totals"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:991
+msgid "Its text, lines, fills and stripes on a sheet"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10103
+msgid "Left, centre or right for this column's cells. Use schedule setting follows the Cells alignment in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10840
+msgid "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Move toward the exterior"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7509
+msgid "Move toward the interior"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:626
+msgid "Newels"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:782
+msgid "Pick a part on the left or in the picture to change it."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:578
+msgid "Post: {}"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:408
+msgid "Rail: {}"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:622
+msgid "Same as posts"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:926
+msgid "Schedule Properties: the fields it shows"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9521
+msgid "Scheduled fields (in order):"
+msgstr "明细表字段（按顺序）："
+
+#: crates/ui-egui/src/schedgrid.rs:938
+msgid "Show only the rows of what is selected in the model"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:936
+msgid "Show the columns it hides, dimmed; a sheet never has them"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:934
+msgid "Show the fills, colours and letter case the sheet has"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:941
+msgid "Show the selected elements in a view of the model"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10375
+msgid "Shown only in grouped schedules where the group's values differ (turn off Itemize every instance in Sorting/Grouping)."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:837
+msgid "Side view"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:627
+msgid "Start newel"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:987
+msgid "The fields the schedule shows, and their order"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9748
+msgid "The project text type the schedule title is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10807
+msgid "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10657
+msgid "The text type every column is lettered in unless the field sets its own Text Type in Formatting."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9727
+msgid "The totals of every row, at the end. Fields are totalled in Formatting."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10917
+msgid "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting)."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:11208
+msgid "Title border lines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10133
+msgid "Top, middle or bottom placement of this column's cell text. Use schedule setting follows the Cells vertical alignment in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:10191
+msgid "Top, middle or bottom placement of this column's heading. Use schedule setting follows Heading, then Cells, vertical alignment in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:988
+msgid "Which elements the schedule lists"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"

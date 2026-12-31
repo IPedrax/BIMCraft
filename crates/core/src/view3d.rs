@@ -2211,6 +2211,19 @@ pub(crate) fn grooves_fail(m: &Model, id: Id, index: &walls::Index) -> bool {
 /// Wall `id`'s own solids with its openings, niches and joins cut out, before its reveals and its framing; as an error those of
 /// a wall that leans, or meets one that does, whole as they are drawn.
 fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Result<Vec<Solid>, Vec<Solid>> {
+    let mut voids = walls::host_voids_in_phase(m, id, index, phase);
+    voids.extend(join_voids(m, id, index));
+    wall_body_cut(m, id, index, &voids, phase)
+}
+
+/// The same wall pieces for drawing and measuring. Join Geometry is separate from the openings a schedule measures.
+fn wall_body_cut(
+    m: &Model,
+    id: Id,
+    index: Option<&walls::Index>,
+    voids: &[Vec<[P3; 3]>],
+    phase: Option<&str>,
+) -> Result<Vec<Solid>, Vec<Solid>> {
     let prism = |p: walls::Prism| Solid::Prism {
         owner: id,
         color: WALL,
@@ -2222,9 +2235,7 @@ fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str
         part: 0,
         vis: 0,
     };
-    let mut voids = walls::host_voids_in_phase(m, id, index, phase);
-    voids.extend(join_voids(m, id, index));
-    let between = walls::between_voids(m, id, &voids);
+    let between = walls::between_voids(m, id, voids);
     // Lofted pieces, cut as a section cuts any mesh.
     let leaning = |voided: bool| -> Vec<Solid> {
         let pieces = if voided {
@@ -2253,14 +2264,14 @@ fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str
     // Slanted, or joined to a slanted wall at an end: its ends move as it rises.
     if walls::slant::lofted_in_phase(m, id, index, phase) {
         let solids = leaning(true);
-        let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
+        let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, voids).unwrap_or_else(|| leaning(false)) };
         return Err(solids.into_iter().map(|s| shared_faces(m, s)).collect());
     }
     let prisms = walls::prisms_apart_in_phase(m, id, index, &between, phase).into_iter().map(prism).collect();
     Ok(if voids.is_empty() {
         prisms
     } else {
-        cut_by_voids(m, id, WALL, prisms, &voids)
+        cut_by_voids(m, id, WALL, prisms, voids)
             .unwrap_or_else(|| walls::prisms_rect_in_phase(m, id, index, phase).into_iter().map(prism).collect())
     })
 }
@@ -2693,14 +2704,26 @@ fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
         .abs()
 }
 
-/// What wall `id` holds, mm³, whole or round its doors and windows (with `openings`), measured on the solid the view draws: its
-/// prisms, or its lofted pieces where it leans or meets a wall that does ([`walls::slant::lofted`]). Kept with the model until
-/// something it depends on changes.
+/// What wall `id` holds, mm³, whole or net of doors, windows and hosted voids (with `openings`).
+/// Measure the prisms or lofts directly where possible and the cut body for shaped openings.
 pub(crate) fn wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
     m.derived.wall_volume(m, id, openings, || measured_wall_volume(m, id, openings))
 }
 
 fn measured_wall_volume(m: &Model, id: Id, openings: bool) -> f64 {
+    if openings {
+        let voids = walls::host_voids_in(m, id, None);
+        if !voids.is_empty() {
+            let body = wall_body_cut(m, id, None, &voids, None).unwrap_or_else(|lofted| lofted);
+            return body
+                .iter()
+                .map(|s| match s {
+                    Solid::Mesh { tris, .. } => mesh_volume(tris),
+                    _ => mesh_volume(&s.triangles()),
+                })
+                .sum();
+        }
+    }
     if walls::slant::lofted(m, id, None) {
         return walls::slant::pieces(m, id, openings, None).iter().map(|p| mesh_volume(p)).sum();
     }

@@ -5,7 +5,7 @@
 //! over a rectangle) come in as BIMCraft elements, each measured from its
 //! geometry: an extruded profile, a Brep or a triangle mesh alike, so how a file describes an
 //! element doesn't matter. A wall cut to a roof over it comes in attached to it; the openings
-//! through floors, ceilings and roofs, as shafts.
+//! through floors, ceilings and roofs, as shafts. An unfilled wall opening cuts only its wall.
 //! What BIMCraft has no element for, or what breaks one of its rules, is left out and listed.
 //! Phases and design options come back from the property sets BIMCraft writes them in, `ifc::PHASING`.
 
@@ -22,6 +22,7 @@ use crate::family::{
     Category, Connector, ConnectorKind, ConnectorSystem, Expr, Family, Flow, Form, IfcClass, Load, MAX_TRIANGLES, Parameter,
 };
 use crate::geom::{self, P2};
+use crate::hosting::{FaceRole, HostRef, Hosted, Placement};
 use crate::library::Kind;
 use crate::memory::Budget;
 use crate::model::{
@@ -2635,6 +2636,72 @@ fn triangles(face: &[P3]) -> Vec<[P3; 3]> {
     let v = cross(n, u);
     let ring: Vec<P2> = face.iter().map(|p| P2(dot(*p, u), dot(*p, v))).collect();
     geom::triangulate(&ring).into_iter().map(|[a, b, c]| [pt(a), pt(b), pt(c)]).collect()
+}
+
+/// A wall opening without a filling, as a void on the wall's inside face. Place the actual solid in
+/// the face's axes so that it follows the wall. Its bounds only locate the insertion point.
+fn wall_cut(r: &Reader, opening: &Entity, m: &Model, host: Id, body: &[Vec<[P3; 3]>]) -> Result<(Hosted, Vec<Form>), &'static str> {
+    const INCOMPLETE: &str = "the wall opening has no complete closed cutting shape";
+    // A replacement body can be useful for a product, but a bounding box, the first operand of a
+    // difference or the outside of a hollow profile would cut away material the wall should keep.
+    let supported = |item: &Entity| match item.name.as_str() {
+        "IFCEXTRUDEDAREASOLID" => r.at(item.args.first()).is_some_and(|p| {
+            matches!(
+                p.name.as_str(),
+                "IFCRECTANGLEPROFILEDEF" | "IFCARBITRARYCLOSEDPROFILEDEF" | "IFCCIRCLEPROFILEDEF" | "IFCELLIPSEPROFILEDEF"
+            )
+        }),
+        "IFCFACETEDBREP" => r.at(item.args.first()).is_some_and(|shell| {
+            shell.name == "IFCCLOSEDSHELL"
+                && refs(shell.args.first())
+                    .into_iter()
+                    .all(|id| r.get(id).is_some_and(|face| face.name == "IFCFACE" && refs(face.args.first()).len() == 1))
+        }),
+        "IFCPOLYGONALFACESET" => {
+            refs(item.args.get(2)).into_iter().all(|id| r.get(id).is_some_and(|face| face.name == "IFCINDEXEDPOLYGONALFACE"))
+        }
+        "IFCTRIANGULATEDFACESET" | "IFCBLOCK" => true,
+        _ => false,
+    };
+    if r.chosen(opening).into_iter().any(|id| !r.get(id).is_some_and(supported)) {
+        return Err("the wall opening isn't a supported closed solid");
+    }
+    let frame = r.frame(opening);
+    let world = |p| {
+        let q = frame.at(p);
+        let P2(x, y) = r.flat(q);
+        [x, y, q[2]]
+    };
+    let mut meshes = Vec::new();
+    for (_, faces) in r.body_items(opening) {
+        let mut mesh: Vec<_> = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(world)).collect();
+        if crate::project_geometry::occupied(&mesh).ok_or(INCOMPLETE)? < 0.0 {
+            mesh.iter_mut().for_each(|t| t.swap(1, 2));
+        }
+        meshes.push(mesh);
+    }
+    if meshes.is_empty() || r.unread(opening).is_some() {
+        return Err(INCOMPLETE);
+    }
+    let mut meter = crate::csg::Meter::default();
+    if !meshes.iter().all(|tool| body.iter().any(|part| crate::view3d::removes_material(part, tool, &mut meter))) {
+        return Err("the opening could not cut its wall");
+    }
+    let middle = |axis: usize| span(meshes.iter().flatten().flatten().map(|p| p[axis])).map(|(a, b)| (a + b) * 0.5).ok_or(INCOMPLETE);
+    let element = Guid::of_id(host);
+    let face = FaceRole::Interior;
+    let uv = m.face_uv(element, face, [middle(0)?, middle(1)?, middle(2)?]).ok_or(INCOMPLETE)?;
+    let at = m.face_at(element, face, uv).ok_or(INCOMPLETE)?;
+    let axes = [at.across.ok_or(INCOMPLETE)?, [0., 0., 1.], at.normal];
+    let place = Placement::by_origin(at.point, axes, false, [0.; 3]);
+    let forms = meshes
+        .into_iter()
+        .map(|mut mesh| {
+            mesh.iter_mut().flatten().for_each(|p| *p = place.local(*p));
+            Form { mesh: Arc::new(mesh), void: true, cuts: Some(crate::family::Cuts::Host), ..Form::default() }
+        })
+        .collect();
+    Ok((Hosted { host: HostRef::Face { element, face }, uv, offset: 0.0 }, forms))
 }
 
 /// A type of `map` like `same` says, by `base` or `base (2)`, `base (3)`… made as `new` when
@@ -5918,60 +5985,110 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         skipped.push(format!("{early} Phase Demolished values: before the phase the element is made in"));
     }
 
-    // An explicit occurrence cut belongs only to its IfcRelVoidsElement host. The IFC opening
-    // carries the tool shapes, even when its original void-only family has no visible IFC product.
-    // Keep those static shapes as one placed cutting tool; an ordinary shaft still spans storeys.
+    // A filled wall opening is already cut by its door or window. An unfilled one belongs only to
+    // its wall, as an explicit occurrence cut belongs only to its target. Neither is a shaft.
+    let filled: HashSet<_> = l.fills.values().copied().collect();
+    let mut wall_index = None;
+    let mut last_wall = None;
+    let mut body = Vec::new();
     let mut reported_aggregates = BTreeSet::new();
     let mut family_names: BTreeSet<String> = m.families.keys().cloned().collect();
+    let mut cutters = HashMap::<u64, String>::new();
     for id in named(&["IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE"]) {
-        let Some(opening) = e(id).filter(|o| text(o.args.get(4)) == Some(crate::ifc::PROJECT_VOID)) else { continue };
+        budget.check()?;
+        let Some(opening) = e(id) else { continue };
+        let explicit = text(opening.args.get(4)) == Some(crate::ifc::PROJECT_VOID);
         let Some(&target) = l.host.get(&id) else {
-            leave(&mut skipped, &mut seen, id, "the explicit opening has no related product to cut");
+            if explicit {
+                leave(&mut skipped, &mut seen, id, "the explicit opening has no related product to cut");
+            }
             continue;
         };
-        let Some(&host) = origin.get(&target).filter(|host| m.elements.get(**host).and_then(Element::void_cuts).is_some()) else {
-            leave(&mut skipped, &mut seen, id, &format!("the explicit opening's target {} has no supported native solid", who(target)));
-            continue;
+        let (host, face, level, at, offset, forms) = if explicit {
+            let Some(&host) = origin.get(&target).filter(|host| m.elements.get(**host).and_then(Element::void_cuts).is_some()) else {
+                leave(&mut skipped, &mut seen, id, &format!("the explicit opening's target {} has no supported native solid", who(target)));
+                continue;
+            };
+            let frame = r.frame(opening);
+            let level = level_for(id, frame.o[2]);
+            let forms: Vec<Form> = r
+                .body_items(opening)
+                .into_iter()
+                .map(|(_, faces)| {
+                    let mesh = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(|p| sub(frame.at(p), frame.o))).collect();
+                    Form { mesh: Arc::new(mesh), void: true, ..Form::default() }
+                })
+                .collect();
+            if forms.is_empty() || forms.iter().any(|f| crate::project_geometry::occupied(&f.mesh).is_none()) {
+                leave(&mut skipped, &mut seen, id, "the explicit opening has no complete closed cutting shape");
+                continue;
+            }
+            (host, None, level, r.flat(frame.o), frame.o[2] - elevation(level), forms)
+        } else {
+            if filled.contains(&id) || !e(target).is_some_and(|x| WALLS.contains(&x.name.as_str())) {
+                continue;
+            }
+            let Some((&host, wall)) = origin.get(&target).and_then(|host| Some((host, m.wall(*host)?))) else {
+                leave(&mut skipped, &mut seen, id, "its wall was left out");
+                continue;
+            };
+            // Reuse the wall for a row of openings without retaining every wall's triangles.
+            if last_wall != Some(host) {
+                let index = wall_index.get_or_insert_with(|| m.wall_index());
+                body = crate::view3d::own_meshes(&m, host, Some(index));
+                last_wall = Some(host);
+            }
+            let (face, forms) = match wall_cut(&r, opening, &m, host, &body) {
+                Ok(cut) => cut,
+                Err(why) => {
+                    leave(&mut skipped, &mut seen, id, why);
+                    continue;
+                }
+            };
+            let Some((at, offset)) = m.hosted_at(&face, wall.level) else {
+                leave(&mut skipped, &mut seen, id, "the opening couldn't be placed on its wall");
+                continue;
+            };
+            (host, Some(face), wall.level, at, offset, forms)
         };
-        let frame = r.frame(opening);
-        let at = r.flat(frame.o);
-        let level = level_for(id, frame.o[2]);
-        let forms: Vec<Form> = r
-            .body_items(opening)
-            .into_iter()
-            .map(|(_, faces)| {
-                let mesh = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(|p| sub(frame.at(p), frame.o))).collect();
-                Form { mesh: Arc::new(mesh), void: true, ..Form::default() }
-            })
-            .collect();
         let family = Family {
             forms,
-            cut_with_voids_when_loaded: true,
+            work_plane_based: !explicit,
+            always_vertical: explicit,
+            cut_with_voids_when_loaded: explicit,
             types: BTreeMap::from([("Opening".into(), BTreeMap::new())]),
             ..Family::default()
         };
-        if family.forms.is_empty() || family.forms.iter().any(|f| crate::project_geometry::occupied(&f.mesh).is_none()) {
-            leave(&mut skipped, &mut seen, id, "the explicit opening has no complete closed cutting shape");
-            continue;
-        }
-        if let Err(why) = family.check(&|_| true) {
-            leave(&mut skipped, &mut seen, id, &why);
-            continue;
-        }
-        let name = fresh(&mut family_names, &format!("Opening {id}"));
-        m.families.insert(name.clone(), family);
+        // A run of identical openings needs only one family. Each keeps its own placement and GUID.
+        let key = shape_key(&family.forms);
+        let name = if let Some(name) =
+            cutters.get(&key).filter(|name| !explicit && m.families.get(*name).is_some_and(|f| f.forms == family.forms))
+        {
+            name.clone()
+        } else {
+            if let Err(why) = family.check(&|_| true) {
+                leave(&mut skipped, &mut seen, id, &why);
+                continue;
+            }
+            let name = fresh(&mut family_names, &format!("Opening {id}"));
+            m.families.insert(name.clone(), family);
+            if !explicit {
+                cutters.insert(key, name.clone());
+            }
+            name
+        };
         let by = m.insert(Element::Component(Component {
             adaptive: None,
             family: name,
             type_name: "Opening".into(),
             level,
             at,
-            offset: frame.o[2] - elevation(level),
+            offset,
             angle: 0.0,
             mirrored: false,
             tilt: None,
             params: BTreeMap::new(),
-            host: None,
+            host: face,
             panel: None,
             void_cuts: Vec::new(),
             top_level: None,
@@ -5980,10 +6097,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             fitting: None,
             in_box: None,
         }));
-        if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
+        if explicit && let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));
         }
-        if let Some(&whole) = l.whole.get(&target)
+        if explicit
+            && let Some(&whole) = l.whole.get(&target)
             && e(whole).is_some_and(|p| !SPATIAL.contains(&p.name.as_str()))
             && reported_aggregates.insert(whole)
         {
@@ -6206,14 +6324,18 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         skipped.extend(crate::classification::onto_types(&mut m, number, title.as_deref()));
     }
     stage(ui_msg!("Checking the model"), 0);
-    // What breaks a rule is left out, with the rule; a wall takes its doors and windows along. What an element breaks of its own
+    // A wall that breaks a rule takes its doors, windows and unfilled openings along. What an element breaks of its own
     // rules is found for every element at once (`Model::element_errors`) and all of it left out together; then what is wrong
     // between them, one thing at a time, as `Model::check` says it. Checking the whole model again for each element left out
     // took the 324 doors a tower's walls don't fit (of 97,000 elements) nearly three minutes.
     let mut openings_of: HashMap<Guid, Vec<Id>> = HashMap::new();
     for (k, x) in m.elements.iter() {
-        if let Element::Door(o) | Element::Window(o) = x {
-            openings_of.entry(o.host).or_default().push(*k);
+        match x {
+            Element::Door(o) | Element::Window(o) => openings_of.entry(o.host).or_default().push(*k),
+            Element::Component(Component { host: Some(Hosted { host: HostRef::Face { element, .. }, .. }), .. }) => {
+                openings_of.entry(*element).or_default().push(*k);
+            }
+            _ => {}
         }
     }
     let leave_out = |m: &mut Model, skipped: &mut Vec<String>, id: Id, error: &str| {
