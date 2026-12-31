@@ -10723,6 +10723,14 @@ impl Image {
         }
     }
 
+    pub(crate) fn section_edges(&self) -> Option<&[bool]> {
+        self.section_paint.as_ref().map(|paint| paint.edges.as_slice())
+    }
+
+    pub(crate) fn set_section_edges(&mut self, edges: Vec<bool>) {
+        self.section_paint = Some(Arc::new(SectionPaint { base: self.rgba.clone(), edges }));
+    }
+
     /// A section's or an elevation's picture as a card drew it from `mesh` of `scene` ([`crate::render::SectionCard`]): its
     /// pixels `rgba`, `width` by `height`, and at each pixel the plane and the element the card's ids give (each one more than
     /// its number in the scene's planes and the mesh's owners; 0 for none). It picks, selects, tints and is covered as the
