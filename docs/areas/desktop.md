@@ -1971,6 +1971,10 @@ Changing them is one command, so Undo is one step.
 
 ## The welcome
 
+The optional startup splash replays the house from the first page without reopening the setup dialog.
+Settings → User Interface → Startup saves `show_animated_splash`, off by default. Only a new desktop launch
+plays it. A click or Escape dismisses it for that launch. Benchmarks skip it.
+
 A newcomer is met by six pages over the window (`welcome.rs`): what BIMCraft is, with links to the website, the wiki and its
 contribution page; the layout; the colours; the preset (a discipline); the shortcuts and the orbit key; and where to change all of
 it later. Next is the only button, the dots under the page go to any page, and the × closes it.

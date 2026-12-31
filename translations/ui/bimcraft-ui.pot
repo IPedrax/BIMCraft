@@ -34447,6 +34447,10 @@ msgstr ""
 msgid "Show a piece of wall"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:942
+msgid "Show animated splashscreen at startup"
+msgstr ""
+
 #: crates/ui-egui/src/underlay.rs:307
 msgid "Show another view under this one"
 msgstr ""
@@ -36041,6 +36045,10 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:138
 #: crates/ui-rune/src/messages.rs:347
 msgid "Starts below the top"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:941
+msgid "Startup"
 msgstr ""
 
 #: crates/ui-egui/src/rebar_detail.rs:132

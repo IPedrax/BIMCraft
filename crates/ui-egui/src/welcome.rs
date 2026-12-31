@@ -35,6 +35,52 @@ const SIDE: f32 = 14.0;
 const BUILD: f64 = 2.4;
 const FADE: f64 = 0.22;
 
+pub(crate) enum Splash {
+    Pending,
+    Playing(f64),
+}
+
+impl BimApp {
+    /// Only the desktop launch requests a replay. Opening projects never restarts it.
+    pub fn start_animated_splash(&mut self) {
+        if self.show_animated_splash && self.welcome.is_none() {
+            self.splash_started = Some(Splash::Pending);
+        }
+    }
+
+    pub(crate) fn startup_splash(&mut self, ctx: &Context) {
+        let Some(start) = &mut self.splash_started else { return };
+        let now = ctx.input(|i| i.time);
+        let age = match start {
+            Splash::Pending => {
+                *start = Splash::Playing(now);
+                0.0
+            }
+            Splash::Playing(since) => now - *since,
+        };
+        if age >= BUILD + 0.45 {
+            self.splash_started = None;
+            ctx.request_repaint();
+            return;
+        }
+        let response = egui::Modal::new(Id::unique("animated-startup")).show(ctx, |ui| {
+            ui.set_width(268.0);
+            ui.vertical_centered(|ui| {
+                ui.add_space(20.0);
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(206.0), Sense::hover());
+                house(ui.painter(), rect, age);
+                ui.add_space(8.0);
+                ui.label(RichText::new("BIMCraft").size(26.0).strong());
+                ui.add_space(18.0);
+            });
+        });
+        if response.should_close() || ctx.input(|i| i.pointer.any_click()) {
+            self.splash_started = None;
+        }
+        ctx.request_repaint();
+    }
+}
+
 /// A page of the welcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Page {

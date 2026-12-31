@@ -280,3 +280,40 @@ fn welcome_screenshots() {
         h.render().unwrap().save(folder.join(format!("logo-{step}.png"))).unwrap();
     }
 }
+
+#[test]
+fn animated_splash_is_opt_in_after_welcome_and_stays_selected_until_cleared() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let mut first = newcomer(&file);
+    assert!(!first.state().show_animated_splash);
+    press(&mut first, "Close dialog");
+    first.run();
+    assert!(!first_run(&file));
+    drop(first);
+
+    for (expected, toggle) in [(false, true), (true, false), (true, true), (false, false)] {
+        let mut h = harness(BOX, 0.25, Profile::BimCraft);
+        h.state_mut().use_settings(file.clone());
+        assert_eq!(h.state().show_animated_splash, expected);
+        h.state_mut().start_animated_splash();
+        h.step();
+        assert_eq!(h.state().splash_started.is_some(), expected);
+        assert!(h.state().welcome.is_none());
+        if expected {
+            for _ in 0..15 {
+                h.step();
+            }
+            assert!(h.state().splash_started.is_none());
+            assert!(h.state().show_animated_splash);
+        }
+        if toggle {
+            h.state_mut().settings_page = Some(crate::settings::Page::Interface);
+            h.run();
+            pick(&mut h, Role::CheckBox, "Show animated splashscreen at startup");
+            assert_ne!(h.state().show_animated_splash, expected);
+            press(&mut h, "Close");
+            h.run();
+        }
+    }
+}
