@@ -424,6 +424,7 @@ pub fn category(category: &str, several: bool) -> String {
         "railingpost" => (msg!("category", "Railing Post"), msg!("category-plural", "Railing Posts")),
         "railingbaluster" => (msg!("category", "Railing Baluster"), msg!("category-plural", "Railing Balusters")),
         "railingpanel" => (msg!("category", "Railing Panel"), msg!("category-plural", "Railing Panels")),
+        "creeper" => (msg!("category", "Creeper"), msg!("category-plural", "Creepers")),
         "propertyline" => (msg!("category", "Property Line"), msg!("category-plural", "Property Lines")),
         "curtainpanel" => (msg!("category", "Curtain Panel"), msg!("category-plural", "Curtain Panels")),
         "mullion" => (msg!("category", "Mullion"), msg!("category-plural", "Mullions")),

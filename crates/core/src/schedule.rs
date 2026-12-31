@@ -1379,6 +1379,26 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     // A roof's gutters (Revit's Roofs > Gutters), a row each.
     ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    // Creepers (Site > Creepers), which the planting schedule lists too, with their plants' values.
+    (
+        "creeper",
+        6,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            LEVEL,
+            AREA,
+            COUNT,
+            NAME,
+            (ui_msg!("Leaves"), Kind::Number, From::Key("count")),
+            (ui_msg!("Leaf Density"), Kind::Number, From::Key("density")),
+            (ui_msg!("Leaf Size"), Kind::Length, From::Key("leaf_size")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
@@ -2295,7 +2315,7 @@ fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 46] = [
+const OVER_LEVEL: [&str; 47] = [
     "propertyline",
     "room",
     "door",
@@ -2307,6 +2327,7 @@ const OVER_LEVEL: [&str; 46] = [
     "fascia",
     "gutter",
     "downspout",
+    "creeper",
     "soffit",
     "floor",
     "hardscape",

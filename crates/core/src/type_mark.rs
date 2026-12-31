@@ -369,7 +369,7 @@ const SOUND_RATED: [&str; 6] = ["wall", "floor", "ceiling", "roof", "door", "win
 
 /// The categories whose elements have a Mark by this: every built one but rooms, which have a number, and those that hold
 /// one of their own.
-const MARKED: [&str; 26] = [
+const MARKED: [&str; 27] = [
     "wall",
     "floor",
     "hardscape",
@@ -396,10 +396,11 @@ const MARKED: [&str; 26] = [
     "curb",
     "soffit",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// The categories whose elements have Comments: every built one, and rooms.
-const COMMENTED: [&str; 31] = [
+const COMMENTED: [&str; 32] = [
     "wall",
     "floor",
     "hardscape",
@@ -431,6 +432,7 @@ const COMMENTED: [&str; 31] = [
     "soffit",
     "downspout",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// Those of category `cat` a project has no parameter for yet: fields all the same, with no values.

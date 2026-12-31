@@ -56,8 +56,8 @@ fn water(row: &mut Value, area_m2: f64) {
     }
 }
 
-/// The rows of a planting schedule: each placed component of a planting family, then each planting area's plants by type and
-/// each hedge's.
+/// The rows of a planting schedule: each placed component of a planting family, then each planting area's plants by type, each
+/// hedge's and each creeper.
 pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
     let rooms = Rooms::new(m);
     let mut out = Vec::new();
@@ -102,6 +102,17 @@ pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
                     water(&mut row, area_m2 * share.share / 100.0);
                     out.push((id, e, row));
                 }
+            }
+            // A creeper is one plant, which takes the water of the area it covers.
+            Element::Creeper(x) => {
+                let mut row = element_json_with(m, id, &rooms);
+                let plant = row.get("plant").cloned().unwrap_or_default();
+                if let Some(o) = row.as_object_mut() {
+                    o.insert(ROW_COUNT.into(), json!(1));
+                }
+                beside(&mut row, &plant);
+                water(&mut row, x.area() / 1e6);
+                out.push((id, e, row));
             }
             // A hedge's plants are of one type; each takes the water of its own canopy, as a single plant does.
             Element::Hedge(h) => {

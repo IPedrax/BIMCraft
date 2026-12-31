@@ -352,6 +352,7 @@ icon_names! {
     Scatter,
     PlantingArea,
     Hedge,
+    Creeper,
     Season,
     GroundFromCloud,
     SiteCheck,
@@ -2324,6 +2325,17 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(4.0, 6.0), (13.0, 3.5), (21.0, 7.0), (21.5, 15.0), (14.0, 19.0), (4.5, 17.0)]);
             for (x, y, r) in [(9.0, 9.0, 2.2), (15.5, 10.5, 2.6), (10.5, 14.5, 2.0)] {
                 g.circle((x, y), r);
+            }
+        }
+        Icon::Creeper => {
+            // A climbing stem up the edge of a wall, with leaves to both sides.
+            g.line(&[(4.0, 3.0), (4.0, 21.0)]);
+            g.line(&[(12.5, 21.0), (11.0, 16.5), (14.0, 11.5), (12.0, 7.0), (14.0, 3.0)]);
+            g.closed(&[(11.0, 16.5), (6.8, 16.8), (7.6, 12.8)]);
+            g.closed(&[(14.0, 11.5), (19.0, 12.6), (18.4, 7.8)]);
+            g.closed(&[(12.0, 7.0), (7.4, 7.6), (8.2, 3.4)]);
+            if !compact {
+                g.closed(&[(11.8, 18.8), (17.0, 20.4), (16.6, 15.8)]);
             }
         }
         Icon::Hedge => {

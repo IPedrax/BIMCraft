@@ -292,6 +292,19 @@ const SUBDIVISION: &[Row] = &[
 /// What a room not placed yet has: no level, no size and no place.
 const UNPLACED_ROOM: &[Row] = &[("Identity Data", "number", "Number", Text), ("Identity Data", "name", "Name", Text)];
 
+/// A creeper: its leaves are worked out from these and its outline, never kept.
+const CREEPER: &[Row] = &[
+    ("Constraints", "level", "Level", Level),
+    ("Identity Data", "name", "Name", Text),
+    (msg!("Planting"), "type", msg!("Plant"), PlantType),
+    ("Planting", "density", msg!("Leaves per m²"), Number),
+    ("Planting", "leaf_size", msg!("Leaf Size"), Length),
+    ("Planting", "seed", msg!("Seed"), Number),
+    ("Planting", "count", msg!("Leaves"), Shown),
+    ("Dimensions", "area_m2", "Area", AreaShown),
+    ("Dimensions", "slope", msg!("Slope"), Shown),
+];
+
 /// A hedge: its plants are worked out from these and its line, never kept.
 const HEDGE: &[Row] = &[
     ("Constraints", "level", "Level", Level),
@@ -538,6 +551,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "count", msg!("Count"), Shown),
             ("Dimensions", "seed", msg!("Seed"), Number),
         ],
+        "creeper" => CREEPER,
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
             ("Identity Data", "name", "Name", Text),
@@ -1251,6 +1265,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
         "soffit" => Icon::Soffit,
+        "creeper" => Icon::Creeper,
         "fascia" => Icon::Fascia,
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,

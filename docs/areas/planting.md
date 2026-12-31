@@ -273,6 +273,36 @@ it is the same in every export. A type's shape at an age is written once (`IfcRe
 placed (`IfcMappedItem`); its material and its `BIMCraft_Planting` set are said once of all of its share. IFC2x3 has them as
 proxies, as it has a placed plant.
 
+## Creepers
+
+`creeper {boundary | sketch, plane?, plant?, density?, leaf_size?, …}` (`site/creeper.rs`) covers an area of any plane with the
+leaves of a climbing plant: a façade, a sloped roof, a level's plan. It is one element (`Element::Creeper`), under
+Visibility/Graphics > Site > **Creepers**, with the parameters every element has (Mark, Comments, a project's own) and its
+planting type's plant values.
+
+- **Where it lies.** Corners `[x, y, z]` say their own plane, facing the side they go round counter-clockwise from. Corners
+  `[x, y]` and a `sketch` are in the coordinates of `plane` (`{level | points | surface | ref_plane | name, offset?}`, as
+  `work_plane` takes one), of `level`, or else of the 3D view's work plane. `openings` are left bare. It keeps that plane: it does
+  not follow the wall it was drawn on, and moves with its level.
+- **Its plant.** `plant` is a plant of the databases, whose type is made as `plant` makes it, or a planting family's type; left
+  out, the project's first climber, or common ivy.
+- **Its leaves** are worked out and never kept: `density` a square metre (200 unless said, 1 to 2,000), each about `leaf_size`
+  long (100 mm), spread evenly by the R2 sequence from `seed` and tilted 25 to 50° from the plane, hanging down where it is
+  steep. One creeper has at most 100,000; a view draws at most 20,000 of it, larger where there are more, so it looks as covered.
+- **In 3D views**, Simple draws each leaf as a triangle and Low Poly as one of four leaves of the low-poly climber
+  (`plants/lowpoly.rs`), in tones of the type's Foliage. None leaves them out. Neither is ever outlined in Shaded.
+- **In plan** its leaves are drawn as seen from above, within a dashed outline.
+- **What it costs.** A leaf's shape is held once, in the scene and on the graphics card: one triangle, or eight low-poly
+  shapes of two, which every creeper of one foliage shares. Each leaf is a copy of it (`creeper::copies`, a
+  `ComponentInstance`): a place and three axes, 60 bytes on the card. Where the leaves grow is worked out once and kept with
+  the model (`derived/creepers.rs`, `Model::creeper_leaves`) until that creeper is edited: plans, 3D views and edits of
+  anything else find it there. Nothing cuts a creeper, so an edit of the wall under it doesn't make it again
+  (`update::made_again`). `creeper_tests::what_a_creeper_costs` measures it.
+- **Schedules** list creepers as a category of their own (Area, Leaves, Leaf Density, Leaf Size) and as a row of the planting
+  schedule. **IFC** has an `IfcGeographicElement` with its leaves as a surface and its numbers in `BIMCraft_Creeper`.
+
+To look at one: `CREEPER_PICTURES=<folder> cargo test -p bimcraft-core --lib creeper_tests::pictures -- --ignored`.
+
 ## Season
 
 `graphics {view, season: 1..12 | null}` is the month a view's plants are drawn in (`Graphics::season`, `site/season.rs`). A
@@ -351,6 +381,11 @@ the tab has no width left for a panel of its own):
 - **Hedge** sketches a line, planted as the Options Bar says: its plant, its **Spacing**, 1 to 3 **Rows**, **Stagger**, and
   the age or height of a plant that grows. It makes one hedge: selected, all of these are in Properties, and Modify > Hedge
   has **Edit Line** and **Bake**.
+- **Creeper** (`site/creeper.rs` of the desktop) sketches an outline: in a plan on its level, in the 3D view on the work plane at
+  any angle, in the plane's own axes. The Options Bar has its **Plant**, **Density (leaves/m²)** and **Leaf Size**, and in the 3D
+  view **Pick Surface**, which takes the face clicked for the work plane while nothing is drawn yet. Placing a plant that climbs,
+  from the project or the Plant Database, begins a creeper of it instead of placing it at a point. Properties changes its plant
+  and its leaves; **Edit Boundary** edits its outline, in the 3D view facing it unless it lies level in the plan on screen.
 - **Season** sets the month of the view on screen, or none.
 - **Plants** sets how the 3D view on screen draws its plants: None, Simple or Low Poly ([above](#low-poly-plants)).
 - **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options

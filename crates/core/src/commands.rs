@@ -949,7 +949,7 @@ pub static ALL: &[Command] = &[
         "edit_boundary",
         ui_msg!("Edit Boundary"),
         &[],
-        "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
+        "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's, a shaft's or a creeper's (in its plane's own coordinates) outline and its \
          holes (a floor's or a ceiling's openings, a roof's courtyards or a shaft's openings) as a sketch, all at once (see \
          `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Roof lines may carry \
          `slope` (degrees, 0 inherits) and `defines_slope` (false upright, true sloping); explicit choices override the \
@@ -1520,7 +1520,8 @@ pub static ALL: &[Command] = &[
          `Plan Line Style`, a type's values `family {name, types}` changes), and a foliage material of its own in the \
          entry's colour; a family that already has a type of the plant gives that one. `habit` alone (tree_round, shrub, \
          grass…) gives the type of no plant whose 3D model draws it (Generic Tree, Generic Shrub), made where there is \
-         none. Returns {family, type, made, loaded, model, plant}. Place it with `component {family, type, at, age? | \
+         none. Returns {family, type, made, loaded, model, plant}. One whose `model` is Climber covers a surface: `creeper {plant, \
+         boundary}`. Place another with `component {family, type, at, age? | \
          planted_height?}`: a plant is drawn at its mature size (the middle of its entry's range), at `age` years by its \
          growth curve (its entry's years to maturity and growth rate), or at `planted_height` mm with its spread in \
          proportion, which wins over an age; 0 is not said. `type {category: planting, family, name, plant? | values?}` \
@@ -1753,6 +1754,24 @@ pub static ALL: &[Command] = &[
          count, …}, with `places` where each stands. What is no plant (`plant` a family of another category: a road's lamps) is \
          placed as single components in one model group named Hedge – <family>: ids, count, by, group and group_name",
         crate::site::hedge::hedge,
+    ),
+    edit(
+        "creeper",
+        ui_msg!("Creeper"),
+        &[],
+        "{boundary: [[x,y,z],…] | [[x,y],…] | sketch, openings?, plane?, plant?, density?, leaf_size?, seed?, level?, name?, params?} or \
+         {id, …} a creeper: an area on a plane at any angle (a wall's face, a roof's slope, a level) grown over with a climbing \
+         plant's leaves, one element of Site > Creepers. `boundary` with corners in space goes round one plane, counter-clockwise \
+         seen from the side its leaves grow on; corners [x, y] (and `sketch`, lines as a floor's) are in the plane's own \
+         coordinates, across it (level) and up it from its origin: `plane` {level | points: 3 | surface: {point, normal} | \
+         ref_plane | name, offset?}, as `work_plane` takes one; without it `level`'s, else the default 3D view's work plane. \
+         `openings` are outlines left bare. `plant` is a plant of the databases by GUID or botanical name (its type is made), a \
+         planting family or {family, type?}; left out, the project's first climber, or Hedera helix. `density` is leaves a square \
+         metre (200; 1 to 2000), `leaf_size` how long one is, mm (100; 10 to 1000); 100000 leaves at most. Its leaves are not \
+         elements: they are worked out from `seed` (1), each 25 to 50° off the plane, drawn as triangles, or as low-poly leaves \
+         where a 3D view's `plants` is low_poly. It stays where it is drawn when what is under it moves. `edit_boundary` redraws \
+         it in its plane. Returns it: {id, area_m2, count: its leaves, slope, plant, …}",
+        crate::site::creeper::creeper,
     ),
     edit(
         "number",
@@ -8753,6 +8772,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         }
         Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
         Element::Hedge(h) => crate::site::hedge::told(m, h, &mut extra),
+        Element::Creeper(x) => crate::site::creeper::told(m, x, &mut extra),
         Element::PropertyLine(pl) => {
             put_measure(&mut extra, "area_m2", geom::area(&pl.points).abs(), M2);
             put_measure(&mut extra, "perimeter_m", geom::perimeter(&pl.points), METRES);
@@ -29643,6 +29663,7 @@ fn boundary_now(m: &Model, e: &Element) -> Option<Vec<SketchLine>> {
         Element::Soffit(x) => (x.boundary.clone(), x.openings.clone()),
         Element::Roof(r) if r.extrusion.is_none() => (r.boundary.clone(), r.courtyards.clone()),
         Element::Shaft(sh) => (sh.boundary.clone(), sh.openings.clone()),
+        Element::Creeper(x) => (x.boundary.clone(), x.openings.clone()),
         _ => return None,
     };
     let kept = e.sketch().filter(|ls| sketch::draws(ls, &outline, &holes)).cloned();
@@ -29760,7 +29781,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         return crate::site::subdivide::edit_boundary(s, id, r.outer);
     }
     let now = boundary_now(m, &e)
-        .ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft or a filled region")))?;
+        .ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft, a creeper or a filled region")))?;
     if !absent(p.get("sketch"))
         && let Some((room, part)) = m.finish_of(id)
     {
@@ -29805,6 +29826,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             Element::Soffit(crate::soffit::Soffit { boundary: r.outer, openings: r.holes, sketch: lines, locks, ..x })
         }
         Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
+        Element::Creeper(x) => Element::Creeper(crate::site::creeper::Creeper { boundary: r.outer, openings: r.holes, ..x }),
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
@@ -38432,6 +38454,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
         Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
         Element::Hedge(h) => h.line.iter_mut().for_each(|q| *q = f(*q)),
+        Element::Creeper(x) => x.moved(f),
         // Its corners go in plan, at the heights they have; its triangles are read either way round.
         Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
             let q = f(P2(p[0], p[1]));

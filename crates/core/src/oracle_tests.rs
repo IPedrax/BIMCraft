@@ -462,6 +462,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "grid",
     "groundconductor",
     "hedge",
+    "creeper",
     "image",
     // Its own oracle: `irrigation::tests::random_edits_of_a_garden_leave_every_cache_as_made_whole`.
     "irrigationpipe",

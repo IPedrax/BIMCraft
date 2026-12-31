@@ -694,7 +694,7 @@ fn the_three_origins_are_site_subcategories_hidden_until_a_view_shows_them() {
         assert_eq!(ink_near(&s, at), 0);
     }
     let subs: Vec<&str> = crate::graphics::subcategories("site").map(|s| s.key).collect();
-    assert_eq!(subs, ["internalorigin", "projectbasepoint", "surveypoint"]);
+    assert_eq!(subs, ["creeper", "internalorigin", "projectbasepoint", "surveypoint"]);
 }
 
 #[test]

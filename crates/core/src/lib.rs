@@ -92,6 +92,8 @@ mod coordinates_tests;
 pub mod cowork;
 #[cfg(test)]
 mod cowork_tests;
+#[cfg(test)]
+mod creeper_tests;
 pub mod crosscheck;
 pub mod crs;
 mod csg;

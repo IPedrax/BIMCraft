@@ -626,6 +626,37 @@ fn shrub() -> Shape {
 
 /// A climber on its trellis, flat as one trained on a wall is: it stands along its own x axis, so turning it stands it to a
 /// wall, a fence or the open.
+/// The climber's leaves' colours, light, middle and dark.
+const CLIMBER: [Rgb; 3] = [Rgb(112, 156, 80), Rgb(82, 128, 66), Rgb(56, 96, 54)];
+
+/// A leaf of the climber: a kite folded along its middle from its stalk `at` to its `tip`, its two sides `side` out from the
+/// middle and lifted by `lift`.
+fn leaf(at: P3, tip: P3, side: P3, lift: P3) -> [[P3; 3]; 2] {
+    let mid = add(lerp(at, tip, 0.35), lift);
+    [[at, sub(mid, side), tip], [at, tip, add(mid, side)]]
+}
+
+/// The climber's leaves a creeper grows ([`crate::site::creeper`]): how broad each is to the climber's own, and how far aside
+/// its tip points.
+pub(crate) const LEAVES: [(f64, f64); 4] = [(1.0, 0.0), (0.8, 0.4), (1.2, -0.25), (0.95, -0.45)];
+
+/// Leaf `kind` of [`LEAVES`], `long` mm from its stalk `at` to its tip, which is `way` from it, its sides along `side`: unit
+/// vectors, square to each other, that say the leaf's plane.
+pub(crate) fn leaf_on(at: P3, way: P3, side: P3, long: f64, kind: usize) -> [[P3; 3]; 2] {
+    let (broad, aside) = LEAVES[kind % LEAVES.len()];
+    // As the climber's, whose size is what its length is 1.55 of.
+    let size = long / 1.55;
+    let tip = add(at, add(mul(way, long), mul(side, aside * size)));
+    let lift = add(mul(cross(way, side), size * 40.0 / 150.0), mul(way, size * 0.25));
+    leaf(at, tip, mul(side, size * 0.55 * broad), lift)
+}
+
+/// The climber's three tones of leaf in material `foliage`'s colour, or its own while that is the starter one.
+pub(crate) fn leaf_tones(m: &Model, foliage: Option<&str>) -> [Rgb; 3] {
+    let own = foliage.and_then(|n| m.materials.get(n)).map(|x| x.color).filter(|c| *c != generic::FOLIAGE_COLOR);
+    own.map_or(CLIMBER, |[r, g, b]| tones(Rgb(r, g, b)))
+}
+
 fn climber() -> Shape {
     let mut p = Pencil::new(6);
     let wood = Paint::Own(Rgb(158, 128, 94));
@@ -657,11 +688,10 @@ fn climber() -> Shape {
         let at = [reach * evenly(i), front * p.any(70.0, 120.0), 760.0 + 2_140.0 * t];
         let size = p.any(125.0, 175.0);
         let tip = add(at, [p.any(-70.0, 70.0), front * 60.0, -size * 1.55]);
-        let across = [size * 0.55, 0.0, -size * 0.25];
-        let mid = add(lerp(at, tip, 0.35), [0.0, front * 40.0, 0.0]);
         let light = usize::from(i % 3 == 0);
-        p.tri(Paint::Leaf(1 - light), at, sub(mid, [across[0], 0.0, -across[2]]), tip);
-        p.tri(Paint::Leaf(2 - light), at, tip, add(mid, across));
+        for (k, [a, b, d]) in leaf(at, tip, [size * 0.55, 0.0, 0.0], [0.0, front * 40.0, -size * 0.25]).into_iter().enumerate() {
+            p.tri(Paint::Leaf(1 + k - light), a, b, d);
+        }
     }
     for i in 0..9 {
         let front = if i % 2 == 0 { 1.0 } else { -1.0 };
@@ -669,11 +699,7 @@ fn climber() -> Shape {
         star(&mut p, Paint::Flower(0), at, [[1.0, 0.0, 0.0], [0.0, 0.25 * front, 1.0]], 92.0);
         p.gem(Paint::Own(Rgb(236, 186, 76)), add(at, [0.0, front * 12.0, 0.0]), 22.0);
     }
-    p.done(Palette {
-        leaf: [Rgb(112, 156, 80), Rgb(82, 128, 66), Rgb(56, 96, 54)],
-        bark: WOOD,
-        flower: [Rgb(244, 240, 226), Rgb(222, 214, 196)],
-    })
+    p.done(Palette { leaf: CLIMBER, bark: WOOD, flower: [Rgb(244, 240, 226), Rgb(222, 214, 196)] })
 }
 
 /// The `i`th of places spread evenly from -1 to 1, however many there are, no two near each other.

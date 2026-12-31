@@ -157,6 +157,7 @@ impl BimApp {
             });
             crate::stacked(ui, |ui| {
                 self.hedge_button(ui);
+                self.creeper_button(ui);
                 self.season_button(ui);
                 self.plants_in_3d_button(ui);
             });

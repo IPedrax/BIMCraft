@@ -88,8 +88,13 @@ impl BimApp {
         self.tool == Tool::Component && self.placing().is_some_and(|(f, _)| m.families.get(&f).is_some_and(generic::grows))
     }
 
-    /// Place Plant with type `ty` of planting family `family`: the Component tool, placing it.
+    /// Place Plant with type `ty` of planting family `family`: the Component tool, placing it, or a climber's creeper begun.
     pub(crate) fn place_plant(&mut self, family: &str, ty: &str) {
+        // One that climbs covers a surface: it is drawn as a creeper.
+        if self.climber(family, ty) || self.sketching_creeper() {
+            self.start_creeper(Some((family.to_string(), ty.to_string())));
+            return;
+        }
         self.component = Some((family.to_string(), ty.to_string()));
         self.set_tool(Tool::Component);
         self.component = Some((family.to_string(), ty.to_string()));
@@ -100,6 +105,9 @@ impl BimApp {
         let Some(made) = self.run("plant", json!({"plant": plant})) else { return };
         if let (Some(family), Some(ty)) = (made["family"].as_str(), made["type"].as_str()) {
             self.place_plant(family, ty);
+            if self.sketching_creeper() {
+                return;
+            }
             self.status = Status { text: tf("Placing {}: click where it stands.", &[ty]), error: false, folders: Vec::new() };
         }
     }
@@ -303,6 +311,7 @@ impl BimApp {
     /// The Options Bar while a plant is placed (Age, Planted Height), a planting area sketched (its plant, Density) or a
     /// hedge drawn (its plant, Spacing, Rows, Stagger); the last two with the sizes too, where their plant grows.
     pub(crate) fn planting_options(&mut self, ui: &mut Ui) {
+        self.creeper_options(ui);
         let units = self.session.model.units;
         let hedge = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Hedge(_)));
         if hedge || matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_))) {

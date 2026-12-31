@@ -3396,6 +3396,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
     targeted.extend(crate::soffit_tests::sweep_payloads(&mut base));
+    // A creeper on a wall's face, and the payloads that make, change, mirror and redraw one.
+    targeted.extend(crate::creeper_tests::sweep_payloads(&mut base));
     targeted.extend(crate::rehost_component_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));

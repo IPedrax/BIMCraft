@@ -2069,6 +2069,7 @@ fn plan_filter<'a>(
             Element::PropertyLine(pl) => pl.level == level,
             Element::PlantingArea(a) => a.level == level,
             Element::Hedge(h) => h.level == level,
+            Element::Creeper(x) => x.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
             // A 3D view's own dimension shows in no plan.
@@ -3045,6 +3046,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             }
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
+            Element::Creeper(x) if x.level == level => extent.extend(x.plan(m).into_iter().flatten()),
             Element::Hedge(h) if h.level == level => {
                 extent.extend(crate::site::hedge::bed(h).places.iter().map(|p| p.at).chain(h.line.iter().copied()))
             }
@@ -8852,6 +8854,7 @@ fn plan_raw_with_shapes(
             {
                 bed(&mut d, m, id, e, &|sub| resolved.hides(sub), resolved.season);
             }
+            Element::Creeper(x) if x.level == level => creeper(&mut d, m, id, x),
             // A framing member: its section where the cut plane passes through it, else what it covers in plan. A materialized
             // member is a real beam, so its outline is solid: the dashed line in a plan is a framing system's contour, not its
             // members.
@@ -9400,6 +9403,16 @@ fn plant_marks(
         }
     }
     d.sub(None);
+}
+
+/// Creeper `id`, `x`, in its level's plan: its leaves as they lie seen from above, and its edge dashed.
+fn creeper(d: &mut Drawing, m: &Model, id: Id, x: &crate::site::creeper::Creeper) {
+    let color = crate::site::creeper::tones(m, x).0[1];
+    let leaves = crate::site::creeper::mesh(m, id, false).0;
+    d.fill(&leaves.iter().map(|t| t.iter().map(|p| P2(p[0], p[1])).collect()).collect::<Vec<Vec<P2>>>(), color);
+    for ring in x.plan(m) {
+        d.dashed(&ring, BY_CATEGORY, INK, true);
+    }
 }
 
 /// A planting area or a hedge, `e`, in its level's plan: the area's edge dashed or the hedge's line, and each of its plants its type's symbol where it stands, as a

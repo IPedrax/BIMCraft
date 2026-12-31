@@ -3849,11 +3849,11 @@ impl BimApp {
         // The work plane and its patch, drawn into the picture so what stands in front of them hides them: the plane while it's
         // being set, shown (Show) or a new outline is sketched on it; the patch in Modify, lit while the pointer is on it where
         // it is seen.
-        let new_sketch = self.sketch.as_ref().and_then(|sk| sk.surface.filter(|_| sk.plan == crate::Sheet::View3D));
+        let new_sketch =
+            self.sketch.as_ref().filter(|sk| sk.plan == crate::Sheet::View3D).and_then(|sk| sk.frame.or(sk.surface.map(Frame::from)));
         let planed = self.work_plane.is_some() || self.show_work_plane || new_sketch.is_some();
         let patch_lit = hover.is_some_and(|at| on_patch(&o.picker, &cam, at));
-        let plane_marks =
-            crate::workplane::marks(m, &cam, ppp, planed, new_sketch.map(Frame::from), patch.is_some(), patch_lit, o.extent());
+        let plane_marks = crate::workplane::marks(m, &cam, ppp, planed, new_sketch, patch.is_some(), patch_lit, o.extent());
         // The picture, on the card or the processor, and what picks in it.
         let p = ui.painter_at(rect);
         let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps, scale };
@@ -4625,7 +4625,7 @@ impl BimApp {
             if let Some((from, to)) = selected_box {
                 self.sketch3d_box(&plane, from, to, click_modifiers(ui));
             }
-            self.sketch3d(ui, &response, &p, plane, click, under, tabbed);
+            self.sketch3d(ui, &response, &p, plane, click.filter(|_| !picking), under, tabbed);
         }
         if let Some(ring) = patch.filter(|_| patch_lit) {
             let name = self.work_plane_name();

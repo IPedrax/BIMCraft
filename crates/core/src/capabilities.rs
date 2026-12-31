@@ -224,7 +224,7 @@ pub static ALL: &[Capability] = &[
     },
     Capability {
         topic: "planting",
-        question: "How do I place plants, hedges and planting areas from a plant database?",
+        question: "How do I place plants, hedges, creepers and planting areas from a plant database?",
         commands: &[
             "plant",
             "planting_area",
@@ -234,6 +234,7 @@ pub static ALL: &[Capability] = &[
             "plant_database_export",
             "scatter",
             "hedge",
+            "creeper",
             "number",
         ],
         docs: &["docs/areas/planting.md"],
