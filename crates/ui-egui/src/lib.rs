@@ -49,6 +49,7 @@ mod dimtypes;
 mod display;
 mod dock;
 mod dormercut;
+mod double_click;
 mod draw;
 mod editor;
 mod electrical;

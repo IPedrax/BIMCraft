@@ -9010,6 +9010,7 @@ mod display;
 mod dock;
 mod dock_policy;
 mod dormer_cut;
+mod double_click;
 mod downspout;
 mod draw;
 mod edit_on_sheet;
