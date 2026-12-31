@@ -2492,7 +2492,7 @@ msgstr "Płytka 300"
 
 #: crates/core/src/family.rs:5516
 #: crates/core/src/fascia/starters.rs:46
-#: crates/core/src/truss.rs:412
+#: crates/core/src/truss.rs:416
 msgid "Timber"
 msgstr "Drewno"
 
