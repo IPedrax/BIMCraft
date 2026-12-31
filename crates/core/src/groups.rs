@@ -118,6 +118,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) | E::Annotation(_) => Ok(Kind::Detail),
         E::ModelGroup(_) | E::DetailGroup(_) => Err("a group can't hold another group yet; ungroup it first".into()),
         E::Array(_) => Err("an array is held by its groups, which no group holds".into()),
+        E::RevisionCloud(_) => Err("a project revision cloud cannot be grouped".into()),
         E::Level(_) | E::Grid(_) | E::RefPlane(_) | E::ScopeBox(_) => {
             Err("a datum is no group's: groups stand on levels and among grids".into())
         }

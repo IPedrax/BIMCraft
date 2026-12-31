@@ -153,6 +153,7 @@ pub mod recent;
 mod reinforce;
 mod renames;
 mod retained;
+mod revision_cloud_grips;
 mod revisions;
 pub mod revit;
 mod ribbon;
@@ -354,6 +355,8 @@ pub enum Tool {
     Grid(Option<P2>),
     /// A scope box's first corner, once clicked: two opposite corners draw it in a plan.
     ScopeBox(Option<P2>),
+    /// A model-axis-aligned 3D revision region, drawn by two plan corners.
+    RevisionRegion(Option<P2>),
     /// A reference plane's start, once clicked: two clicks draw an upright plane through them.
     ReferencePlane(Option<P2>),
     /// Move the selection: its base point, once clicked.
@@ -1439,6 +1442,8 @@ pub struct BimApp {
     pub(crate) image_grip: Option<(Id, image_grips::Grip)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
+    /// The selected revision region's footprint grip being dragged in a plan.
+    revision_cloud_grip: Option<revision_cloud_grips::Drag>,
     /// The array whose spacing grip is being dragged (`array.rs`).
     pub(crate) array_grip: Option<Id>,
     /// Insert > PDF's page picker, while a PDF of several pages waits for its page.
@@ -3185,6 +3190,7 @@ impl BimApp {
             tag_grip: None,
             image_grip: None,
             scope_box_grip: None,
+            revision_cloud_grip: None,
             array_grip: None,
             pdf_page_box: None,
             curtain_editor: None,
@@ -3819,6 +3825,7 @@ impl BimApp {
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
             Tool::ScopeBox(_) => Some(msg!("Scope Box")),
+            Tool::RevisionRegion(_) => Some(msg!("3D Revision Cloud")),
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
@@ -3902,6 +3909,7 @@ impl BimApp {
                 | Tool::Room
                 | Tool::Area
                 | Tool::ScopeBox(_)
+                | Tool::RevisionRegion(_)
                 | Tool::DetailGroup
                 | Tool::ModelGroup
                 | Tool::RepeatingDetail(_)
@@ -6596,6 +6604,7 @@ impl BimApp {
             Tool::Section(Some(_)) => Tool::Section(None),
             Tool::DetailView(Some(_)) => Tool::DetailView(None),
             Tool::ScopeBox(Some(_)) => Tool::ScopeBox(None),
+            Tool::RevisionRegion(Some(_)) => Tool::RevisionRegion(None),
             Tool::Measure(Some(_)) => Tool::Measure(None),
             Tool::FramingCallout(Some(_)) => Tool::FramingCallout(None),
             Tool::LabelContours(id, Some(_)) => Tool::LabelContours(id, None),
@@ -12006,6 +12015,8 @@ impl BimApp {
             }
             Tool::Floor => msg!("Click inside the walls to floor them: the slab runs under their outline, its top at the level."),
             Tool::Ceiling => msg!("Click inside a room: a ceiling out to its walls' faces, as high as the Options Bar says."),
+            Tool::RevisionRegion(None) => msg!("Click one corner of the 3D revision cloud."),
+            Tool::RevisionRegion(Some(_)) => msg!("Click the opposite corner. Set the height and revision in Properties."),
             Tool::ScopeBox(None) => msg!("Click one corner of the scope box."),
             Tool::ScopeBox(Some(_)) => msg!("Click its opposite corner. Edit Boundary redraws it in any shape."),
             Tool::DetailView(None) => msg!("Click one corner of the fragment to call out."),

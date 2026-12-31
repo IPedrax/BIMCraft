@@ -8,12 +8,15 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::graphics::{Look, scale_of};
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Id, Model};
-use bimcraft_core::render::{Drawing, Rgb, View, element_cloud_overlay};
-use bimcraft_core::view3d::{Camera, Caps, P3, Scene, scan_detail};
+use bimcraft_core::render::{Drawing, Rgb, View, clip_revision_region, element_cloud_overlay};
+use bimcraft_core::revisions::Show;
+use bimcraft_core::view3d::{Camera, Caps, P3, Scene, box_edges, scan_detail};
+use egui::{Pos2, Stroke};
 
-use super::{Orbit, Picker};
-use crate::canvas::{self, Place};
+use super::{Orbit, Picker, on_screen};
+use crate::canvas::{self, PICK, Place};
 use crate::gpu::{Card, owner_bounds};
+use crate::style::canvas_pal;
 use crate::view_worker::{Cancel, Latest};
 
 type Bounds = BTreeMap<Id, (P2, P2)>;
@@ -25,6 +28,7 @@ pub(super) struct Clouds {
     model: Weak<Model>,
     view: Guid,
     ids: HashSet<Id>,
+    regions: BTreeMap<Id, ([P3; 2], Show)>,
     still: Option<(Camera, f64)>,
     picture: Option<Picture>,
     overlay: Option<Overlay>,
@@ -37,7 +41,15 @@ impl Clouds {
         }
         self.model = Arc::downgrade(model);
         self.view = view;
-        self.ids = model.element_clouds_in(view).map(|(id, _, _)| id).filter(|id| look.shows(*id)).collect();
+        self.ids.clear();
+        self.regions.clear();
+        for (id, cloud, _, show) in model.project_clouds_in(view).filter(|(id, _, _, _)| look.shows(*id)) {
+            if let Some(region) = cloud.region {
+                self.regions.insert(id, (region, show));
+            } else {
+                self.ids.extend(cloud.hosts.iter().filter_map(|g| model.elements.id(*g)).filter(|id| look.shows(*id)));
+            }
+        }
         self.picture = None;
         self.overlay = None;
     }
@@ -52,7 +64,7 @@ impl Clouds {
 
     /// Camera movement shows the renderer's existing tints. Let the picture rest long enough to finish the gesture.
     pub(super) fn moving(&mut self, ctx: &egui::Context, cam: Camera, moving: bool) -> bool {
-        if self.ids.is_empty() {
+        if self.ids.is_empty() && self.regions.is_empty() {
             self.still = None;
             return false;
         }
@@ -123,21 +135,9 @@ fn raster(job: Job, cancel: &Cancel) -> Option<Bounds> {
 }
 
 impl Orbit {
-    /// Read the exact ownership picture once per settled camera and geometry. Reuse the bounds when only the tints change.
-    pub(super) fn paint_revision_clouds(
-        &mut self,
-        p: &egui::Painter,
-        card: &mut Card,
-        model: &Arc<Model>,
-        cam: Camera,
-        cut: Option<(P3, P3)>,
-        thin: bool,
-    ) {
-        if self.revision_clouds.ids.is_empty() {
-            return;
-        }
-        let Some(shown) = self.shown.as_ref().filter(|s| Arc::ptr_eq(&s.0, model) && s.1 == cam && s.7.is_full()) else { return };
-        let picture = Picture {
+    fn revision_picture(&self, model: &Arc<Model>, (cam, cut): (Camera, Option<(P3, P3)>)) -> Option<Picture> {
+        let shown = self.shown.as_ref().filter(|s| Arc::ptr_eq(&s.0, model) && s.1 == cam && s.7.is_full())?;
+        Some(Picture {
             cam,
             cut,
             caps: shown.6.as_ref().map(|c| Arc::as_ptr(c) as usize),
@@ -145,7 +145,83 @@ impl Orbit {
             nodes: self.painted_nodes,
             card: self.on_card,
             ppp: self.ppp,
+        })
+    }
+
+    fn revision_place(&self) -> Place {
+        Place { k: self.ppp.recip(), ..Place::at(self.rect.min) }
+    }
+
+    /// Hit the settled overlay in drawing pixels, or a displayed edge of a selected region.
+    pub(super) fn revision_cloud_at(&self, model: &Arc<Model>, frame: (Camera, Option<(P3, P3)>), at: Pos2, selected: &[Id]) -> Option<Id> {
+        if !self.rect.contains(at) {
+            return None;
+        }
+        let picture = self.revision_picture(model, frame)?;
+        let state = &self.revision_clouds;
+        let cloud = match &state.overlay {
+            Some(Overlay::Ready(d)) if state.picture == Some(picture) => pick_overlay(d, self.revision_place(), at),
+            _ => None,
         };
+        cloud.or_else(|| {
+            self.revision_region_edges(frame, selected, false)
+                .filter_map(|(id, [a, b])| {
+                    let distance = crate::sketch3d::to_segment(at, a, b);
+                    (distance <= PICK).then_some((id, distance))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(id, _)| id)
+        })
+    }
+
+    fn revision_region_edges<'a>(
+        &'a self,
+        (cam, cut): (Camera, Option<(P3, P3)>),
+        selected: &'a [Id],
+        moving: bool,
+    ) -> impl Iterator<Item = (Id, [Pos2; 2])> + 'a {
+        self.revision_clouds.regions.iter().flat_map(move |(&id, &(region, show))| {
+            let visible = show == Show::CloudAndTag && (moving || selected.contains(&id));
+            let region = visible.then(|| clip_revision_region(region, cut)).flatten();
+            region.into_iter().flat_map(move |[lo, hi]| {
+                box_edges((lo, hi)).into_iter().filter_map(move |[a, b]| {
+                    let screen = cam.in_front(a, b)?.map(|p| on_screen(&cam, self.rect, self.ppp, p));
+                    screen.iter().all(|p| p.is_finite()).then_some((id, screen))
+                })
+            })
+        })
+    }
+
+    pub(super) fn paint_revision_regions(
+        &self,
+        p: &egui::Painter,
+        frame: (Camera, Option<(P3, P3)>),
+        selected: &[Id],
+        hovered: Option<Id>,
+        moving: bool,
+    ) {
+        for (id, edge) in self.revision_region_edges(frame, selected, moving) {
+            let color = if hovered == Some(id) { canvas_pal().hover } else { canvas::color(Rgb(189, 40, 49)) };
+            p.line_segment(edge, Stroke::new(1.0, color));
+        }
+    }
+
+    /// Read the exact ownership picture once per settled camera and geometry. Reuse the bounds when only the tints change.
+    pub(super) fn paint_revision_clouds(
+        &mut self,
+        p: &egui::Painter,
+        card: &mut Card,
+        model: &Arc<Model>,
+        frame: (Camera, Option<(P3, P3)>),
+        (selected, hovered): (&[Id], Option<Id>),
+        thin: bool,
+    ) {
+        if self.revision_clouds.ids.is_empty() && self.revision_clouds.regions.is_empty() {
+            return;
+        }
+        let Some(picture) = self.revision_picture(model, frame) else { return };
+        let Some(shown) = self.shown.as_ref() else { return };
+        let (cam, cut) = frame;
         if self.revision_clouds.picture != Some(picture) {
             self.revision_clouds.picture = Some(picture);
             self.revision_clouds.overlay = None;
@@ -155,10 +231,11 @@ impl Orbit {
             // Screen annotation uses a fixed paper size in points through the orbit and zoom.
             let scale = 4.0 * f64::from(picture.ppp) / scale_of(model, key);
             let view = View { width: cam.width, height: cam.height, scale, cx: 0.0, cy: 0.0, angle: 0.0 };
-            Overlay::Ready(Box::new(element_cloud_overlay(model, key, view, &bounds)))
+            Overlay::Ready(Box::new(element_cloud_overlay(model, key, view, &bounds, &cam, cut)))
         };
         let ctx = p.ctx();
         let pending = self.revision_clouds.overlay.take();
+        let was_ready = matches!(&pending, Some(Overlay::Ready(_)));
         let worker = || {
             let (_, scene) = self.scene.as_ref()?;
             let wake = ctx.clone();
@@ -195,6 +272,7 @@ impl Orbit {
                     Some(Overlay::Worker(pending))
                 }
             }
+            None if ids.is_empty() => Some(drawing(BTreeMap::new())),
             None => match self.picker.as_ref() {
                 Some(Picker::Image(i)) => Some(drawing(i.visible_bounds(ids))),
                 Some(Picker::Mesh(m, ..)) if m.bounds_need_image(ids) => worker(),
@@ -208,17 +286,51 @@ impl Orbit {
         };
         self.revision_clouds.overlay = overlay;
         if let Some(Overlay::Ready(d)) = &self.revision_clouds.overlay {
-            let at = Place { k: self.ppp.recip(), ..Place::at(self.rect.min) };
-            canvas::paint(p, at, d, &[], None, thin, &[]);
+            canvas::paint(p, self.revision_place(), d, selected, hovered, thin, &[]);
+            if !was_ready && !d.prims.is_empty() {
+                ctx.request_repaint();
+            }
         } else if self.revision_clouds.busy() {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
 }
 
+fn pick_overlay(d: &Drawing, place: Place, at: Pos2) -> Option<Id> {
+    let at = (at - place.origin) / place.k;
+    d.pick_all_kept((at.x, at.y), PICK / place.k).first().copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bimcraft_core::render::{PAPER, Part, Prim};
+
+    #[test]
+    fn overlay_picks_the_outline_and_tag_at_any_pixel_density() {
+        let origin = egui::pos2(32.0, 40.0);
+        for ppp in [1.0, 1.5, 2.0] {
+            let mut d = Drawing::new(View { width: 400, height: 300, scale: 1.0, cx: 0.0, cy: 0.0, angle: 0.0 });
+            let pixels = |pts: &[(f32, f32)]| pts.iter().map(|&(x, y)| (x * ppp, y * ppp)).collect();
+            d.prims.push(Prim::Line {
+                pts: pixels(&[(20.0, 20.0), (70.0, 20.0), (70.0, 70.0), (20.0, 70.0)]),
+                width: ppp,
+                color: Rgb(189, 40, 49),
+                dash: None,
+                closed: true,
+            });
+            d.prims.push(Prim::Fill { rings: vec![pixels(&[(110.0, 20.0), (130.0, 70.0), (90.0, 70.0)])], color: PAPER });
+            d.owners = vec![Some(21), Some(41)];
+            d.parts = vec![Part::Revision; 2];
+            let place = Place { k: ppp.recip(), ..Place::at(origin) };
+            let hit = |x, y| pick_overlay(&d, place, origin + egui::vec2(x, y));
+            assert_eq!(hit(15.0, 45.0), Some(21));
+            assert_eq!(hit(12.0, 45.0), None);
+            assert_eq!(hit(40.0, 45.0), None, "no fill inside the cloud");
+            assert_eq!(hit(109.0, 54.0), Some(41));
+            assert_eq!(hit(94.0, 20.0), None, "outside the triangle but inside its bounds");
+        }
+    }
 
     #[test]
     fn orbit_uses_tints_until_the_camera_is_still_and_resets_the_delay_for_a_new_motion() {

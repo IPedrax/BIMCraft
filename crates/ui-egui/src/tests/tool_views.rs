@@ -46,6 +46,7 @@ fn every(wall: Id, roof: Id, glass: Id) -> Vec<Tool> {
         Tool::AreaWalls,
         Tool::Level,
         Tool::Grid(None),
+        Tool::RevisionRegion(None),
         Tool::ScopeBox(None),
         Tool::ReferencePlane(None),
         Tool::Move(None),

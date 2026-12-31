@@ -57,38 +57,49 @@ number; the field's own heading, or its `over`, stands over them all. With no re
 and sorting read the sheet's numbers as one text, `1, 3`. No check reads it, and no cell of it is typed in. Core asks
 `schedule::columns_of` which field each column is.
 
-## Marking a model element
+## 3D revision clouds
 
-Select a window, wall or other model element. In **Properties → Revisions**, choose an open revision, or open **Revisions…**
-to create one. Choose **Show as** for the cloud and tag, the tag alone, or neither. **All visible views** includes views made
-later. **Only these views** starts with the current views checked. Clear any view that should stay out of this revision. The
-sheet numbers beside the views help identify which drawings will change. Clearing the last view keeps the assignment hidden.
-**Remove** detaches the selected revision from this element.
+A project cloud is a model element with its own id, GUID, revision, mark and comments. Each view draws a projection of that
+same cloud. Select the outline or its tag to edit the cloud in Properties. Deleting the cloud leaves its hosts in place.
+A Revision Clouds schedule lists the cloud once, even when it follows several elements or appears in several views.
 
-A window can appear in plan, in a section through its opening, and in elevation. Each view draws a scalloped outline around
-the geometry it shows. Moving or resizing the window moves the outline with it. When several revisions mark the same
-element, their numbers share one outline. The 3D view tints revised elements while the camera moves and draws the marks
-in screen space once it stops. An unsaved 3D view follows the all-views setting. Save the view to select it individually.
+* **Free region.** In plan, choose **Annotate → 3D Revision Cloud** and click two opposite corners. The box runs from the
+  plan level to the next level, or 3000 mm above the plan level where there is none. It can cover empty space. Drag a corner
+  or edge in plan, use Move, or edit the six limits under **Cloud Bounds**. The box stays parallel to the model axes.
+* **Linked elements.** Select one or more model elements. In **Properties → Revisions**, pick an open revision, or open
+  **Revisions…** to make one. **Select Cloud** selects the cloud itself. Its outline encloses the visible parts of the
+  linked elements in each view. Moving or resizing those elements changes the outline.
+* **Change the definition.** Select the cloud together with the desired elements and use **Link Selected Elements** in Properties,
+  or edit **Host IDs** by number. Both replace the existing list. **Detach Cloud**
+  keeps the current model bounds as a free region. Both changes keep the same cloud id, revision and view settings.
+  When a host is deleted the cloud follows those left. If the last host goes, the cloud keeps its last available bounds.
 
-The sheet lists the revision once if any of its viewports shows an eligible mark. Hiding or cropping away the host,
-hiding the Revision Cloud category or setting the mark or revision to **None** removes that contribution. A visible
-tag alone still counts. Other marks, manual entries and the record of an earlier issue can keep the row on the sheet.
-Selecting a revision schedule row selects its marked elements and hand-drawn clouds. Issuing the revision locks the
-assignments. Deleting a host removes its mark and preserves the issue record.
+Choose **Show as** for the cloud and tag, the tag alone, or neither. **All visible views** includes views made later.
+**Only these views** starts with the current views checked. The sheet numbers beside them help identify which drawings
+will change. Clear the last view to hide the cloud everywhere. Save a 3D view to select it individually. In 3D, orbiting
+shows a simplified preview. The arcs and tag return when the camera stops.
 
-The command `element_revision` takes the element's `id`, a `revision` and optional `show` and `views`. Views can be named or supplied by id or GUID. References are
-stored as GUIDs in `Revision::elements`. Each element can have one mark per revision. The following example starts
-with all views, switches to two specific views, then removes the mark.
+A sheet lists the revision once when any viewport shows an eligible cloud or tag. Crop, view depth, visibility and the
+cloud's view list all matter. Other clouds, manual entries and the record of an earlier issue can keep a revision on a sheet.
+Issuing a revision locks its clouds. Merging revisions preserves the individual clouds. Removing a revision with
+`clouds:true` removes its clouds and leaves their hosts in place.
+
+### Commands
+
+Use `revision_cloud` to create or edit an object. A new one uses the last available open revision or starts one when
+needed. The two corners give world coordinates in millimetres. Host and view references are stored as GUIDs. Omit a
+field to keep its setting. Supply `"views":null` to return to all views or `"views":[]` to select none.
 
 ```text
-element_revision {"id":100003,"revision":997407}
-element_revision {"id":100003,"revision":997407,"views":[100000,100005],"show":"tag"}
-element_revision {"id":100003,"revision":997407,"remove":true}
+@cloud = revision_cloud {"region":[[6150,-500,300],[8250,500,2600]],"mark":"RC-03"}
+revision_cloud {"id":"@cloud.id","views":["Level 1","{3D}"],"comments":"Check opening clearance"}
+revision_cloud {"id":"@cloud.id","hosts":[100003,100004]}
+revision_cloud {"id":"@cloud.id","detach":true}
+revision_cloud {"id":"@cloud.id","remove":true}
 ```
 
-Omit a field to keep its setting. Supply `"views":null` to return to all views or `"views":[]` to select none.
-A copy of a model element starts without marks. Merging revisions combines the view selections for the same host if
-the display settings agree. Removing a revision with `clouds:true` removes the assignments and leaves their hosts in place.
+`element_revision` is a shortcut for a single host. Here `id` identifies that host. Give `revision` to select its cloud,
+and optionally `show`, `views` or `remove`. Removing one host from a shared cloud keeps the other links.
 
 ## Hand-drawn clouds
 

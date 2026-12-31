@@ -113,7 +113,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width, height });
         }
         Element::View3D(v) => {
-            let cam = view3d::camera_of(m, v, k, ROOM * DENSITY, &Look::of(m, view));
+            let cam = revision_view_camera(m, view, v, k, &Look::of(m, view));
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width: cam.width, height: cam.height });
         }
         _ => {}
@@ -122,7 +122,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
     let shown = match render::section_crop_on_paper(m, view, k) {
         Some(crop) => Some(crop),
         None => {
-            let shown = kept::shown(m, work, view)?;
+            let shown = revision_clouds::fit_around(m, view, angle, kept::shown(m, work, view)?);
             let heads = m.section_geometry(view).map(|_| render::HeadRoom::of(m, view));
             shown.map(|bare| heads.map_or(bare, |h| h.round(bare, 1.0 / k)))
         }
@@ -3106,7 +3106,7 @@ fn view_into(
                 inner.own(Some(mk.owner));
                 inner.push(Prim::Line { pts: mk.pts, width: mk.width, color: mk.color, dash: None, closed: false });
             }
-            revision_clouds::append(&mut inner, m, id, &shown.cloud_bounds, Some(revision_clouds::frame(view)));
+            revision_clouds::append_3d(&mut inner, m, id, &shown.cloud_bounds, cam, look.section_box());
             inner
         }
         _ => return None,
@@ -3124,9 +3124,17 @@ fn view_into(
             if (part == render::Part::Text || matches!(prim, Prim::Text { .. })) && blank() {
                 continue;
             }
-            drawn.push((d.prims.len(), owner));
+            let at = d.prims.len();
+            drawn.push((at, owner));
             d.part(part);
             d.push(prim.moved(ox, oy));
+            if part == Part::Revision && m.project_cloud(owner).is_some() {
+                d.owners[at] = Some(owner);
+                // The paper under a viewport is itself pickable; its fill cannot cover the cloud's outline.
+                if !d.on_top.contains(&owner) {
+                    d.on_top.push(owner);
+                }
+            }
         }
     }
     Some(true)
@@ -3326,7 +3334,7 @@ fn draw_3d(
     busy: Option<&mut Busy>,
     targets: &HashSet<Id>,
 ) -> Drawn3D {
-    let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, look);
+    let cam = revision_view_camera(m, id, v, view.scale, look);
     let plants = v.graphics.plants;
     if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
         *scene = None;
@@ -3361,6 +3369,11 @@ fn draw_3d(
     img.capped(&cam, &caps, &[], look);
     let cloud_bounds = img.visible_bounds(targets);
     Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view), cloud_targets: targets.clone(), cloud_bounds }
+}
+
+pub(crate) fn revision_view_camera(m: &Model, key: Guid, view: &crate::model::View3D, scale: f64, look: &Look) -> view3d::Camera {
+    let extra = revision_clouds::revision_points_3d(m, key, look.section_box());
+    view3d::camera_with_points(m, view, scale, ROOM * DENSITY, look, &extra)
 }
 
 /// Model owners visible in a 3D viewport framed for paper. This pass does not draw tags or read revision numbers.

@@ -7687,14 +7687,19 @@ impl Scene {
     /// Fit what `look` shows into `cam`'s picture keeping its target and view direction: a parallel camera's stored target
     /// stays the centre of the picture while its scale takes in all the visible clipped geometry, [`MARGIN`] clear.
     pub fn fit_from_target(&self, cam: Camera, look: &Look) -> Camera {
+        self.fit_from_target_with_points(cam, look, &[])
+    }
+
+    /// Keep the camera target while taking in the supplied annotation extents as well.
+    pub fn fit_from_target_with_points(&self, cam: Camera, look: &Look, points: &[P3]) -> Camera {
         if cam.lens.is_some() {
-            return self.fit_from(cam, look);
+            return self.fit_from_with_points(cam, look, points);
         }
         let (width, height) = (cam.width, cam.height);
         let (back, right, up) = cam.axes();
         let _ = back;
         let (mut max_x, mut max_y, mut any) = (0.0f64, 0.0f64, false);
-        for p in self.fitting_points(look) {
+        for p in self.fitting_points(look).into_iter().chain(points.iter().copied()) {
             let d = sub(p, cam.target);
             max_x = max_x.max(dot(d, right).abs());
             max_y = max_y.max(dot(d, up).abs());
@@ -7712,23 +7717,34 @@ impl Scene {
     /// What `look` shows of the model, fitted into `cam`'s picture from where it looks and through its lens: in perspective,
     /// with the eye as far back as lets all of it in.
     pub fn fit_from(&self, cam: Camera, look: &Look) -> Camera {
+        self.fit_from_with_points(cam, look, &[])
+    }
+
+    /// Fit the scene and the supplied annotation extents into the camera.
+    pub fn fit_from_with_points(&self, cam: Camera, look: &Look, points: &[P3]) -> Camera {
         let oblique = cam.oblique.filter(|_| cam.lens.is_none());
-        let fitted = self.fit_parallel(Camera { lens: None, oblique, ..cam }, look);
+        let fitted = self.fit_parallel(Camera { lens: None, oblique, ..cam }, look, points);
         let Some(lens) = cam.lens else { return fitted };
         let cam = Camera { lens: Some(lens), oblique: None, ..fitted };
         let Some(f) = cam.focal() else { return cam };
         // All of it within a ball round the target, and the ball within the narrower side of the picture.
-        let reach = self.fitting_points(look).into_iter().map(|p| dot(sub(p, cam.target), sub(p, cam.target)).sqrt()).fold(0.0, f64::max);
+        let reach = self
+            .fitting_points(look)
+            .into_iter()
+            .chain(points.iter().copied())
+            .map(|p| dot(sub(p, cam.target), sub(p, cam.target)).sqrt())
+            .fold(0.0, f64::max);
         let half = (f64::from(cam.width.min(cam.height)) / 2.0 - MARGIN).max(1.0);
         let d = reach.max(1000.0) / (half / f).atan().sin().max(1e-9);
         Camera { scale: (f / d).clamp(1e-6, 50.0), ..cam }
     }
 
-    fn fit_parallel(&self, cam: Camera, look: &Look) -> Camera {
+    fn fit_parallel(&self, cam: Camera, look: &Look, points: &[P3]) -> Camera {
         let (width, height) = (cam.width, cam.height);
         let mut cam = Camera { elevation: cam.elevation.clamp(-STEEPEST, STEEPEST), scale: 1.0, target: [0.0; 3], ..cam };
         let room = |px: u32| (f64::from(px) - 2.0 * MARGIN).max(1.0);
         let mut pts = self.fitting_points(look);
+        pts.extend_from_slice(points);
         let Some((target, w, h)) = extent(&cam, &pts) else {
             cam.scale = room(width).min(room(height)) / 10_000.0;
             return cam;
@@ -9631,8 +9647,9 @@ fn framing_points(m: &Model, look: &Look) -> Vec<P3> {
 
 /// Fit `cam` over the visible clipped model at its `scale` and `room` px clear, centring on the visible geometry. With
 /// nothing visible anywhere (an empty model), the picture is just `room` around the origin.
-fn frame_camera(m: &Model, mut cam: Camera, scale: f64, room: f64, look: &Look) -> Camera {
-    let pts = framing_points(m, look);
+fn frame_camera(m: &Model, mut cam: Camera, scale: f64, room: f64, look: &Look, extra: &[P3]) -> Camera {
+    let mut pts = framing_points(m, look);
+    pts.extend_from_slice(extra);
     if let Some((target, w, h)) = extent(&cam, &pts) {
         let side = |d: f64| (d * scale + 2.0 * room).ceil().clamp(1.0, f64::from(MAX_SIDE)) as u32;
         (cam.target, cam.width, cam.height) = (target, side(w), side(h));
@@ -9661,7 +9678,7 @@ pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64,
         lens: None,
         oblique: None,
     };
-    frame_camera(m, cam, scale, room, look)
+    frame_camera(m, cam, scale, room, look, &[])
 }
 
 /// The camera view `v` is drawn through, as large as [`camera_in`] fits it at `scale` and `room` px clear: from the view's
@@ -9669,6 +9686,10 @@ pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64,
 /// the model as the default 3D view is. A camera view on a sheet keeps the picture the fit gives, so it fills its frame the
 /// same way; a parallel view is centred on its visible clipped content so its viewport follows a section box.
 pub fn camera_of(m: &Model, v: &crate::model::View3D, scale: f64, room: f64, look: &Look) -> Camera {
+    camera_with_points(m, v, scale, room, look, &[])
+}
+
+pub(crate) fn camera_with_points(m: &Model, v: &crate::model::View3D, scale: f64, room: f64, look: &Look, extra: &[P3]) -> Camera {
     let cam = v.active_camera();
     if v.lens().is_none() && (v.oblique.is_some() || cam.is_some() || v.parallel_frame.is_some()) {
         let base = if v.oblique.is_some() {
@@ -9697,9 +9718,20 @@ pub fn camera_of(m: &Model, v: &crate::model::View3D, scale: f64, room: f64, loo
                 oblique: None,
             }
         };
-        return frame_camera(m, base, scale, room, look);
+        return frame_camera(m, base, scale, room, look, extra);
     }
-    let fitted = camera_in(m, v.azimuth, v.elevation, scale, room, look);
+    let base = Camera {
+        azimuth: v.azimuth,
+        elevation: v.elevation.clamp(-STEEPEST, STEEPEST),
+        scale,
+        target: [0.0; 3],
+        width: 1,
+        height: 1,
+        lens: None,
+        oblique: None,
+    };
+    let extra = if v.lens().is_some() { &[] } else { extra };
+    let fitted = frame_camera(m, base, scale, room, look, extra);
     if v.lens().is_some() { placed_camera(v, fitted.width, fitted.height).unwrap_or(fitted) } else { fitted }
 }
 

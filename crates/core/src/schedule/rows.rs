@@ -170,6 +170,7 @@ fn in_list(m: &Model, e: &Element) -> bool {
     match e {
         Element::Sheet(s) => !s.unlisted,
         Element::DetailLine(l) => l.cloud.is_none() || m.cloud_is_current(l),
+        Element::RevisionCloud(c) => m.revision(c.revision).is_some_and(|(_, r)| m.is_current(r)),
         _ => true,
     }
 }
@@ -247,6 +248,10 @@ impl Maker<'_> {
     /// The rows of elements `ids`, in their order, on every core where they are many.
     fn of(&self, ids: &[Id]) -> Vec<Arc<Made>> {
         let names = self.names();
+        let cloud_placements = self.cat == crate::revisions::CLOUD
+            && (["Sheet Number", "Sheet Name", "View Name"].iter().any(|name| names.contains(*name))
+                || (self.m.revisions_by_sheet && names.contains("Revision")));
+        let placements = cloud_placements.then(|| super::project_cloud_placements(self.m));
         let parts = Parts {
             told: false,
             quantities: names.iter().any(|n| super::measured(n)),
@@ -258,7 +263,14 @@ impl Maker<'_> {
             let belongs = Belongs::new(self.m, &rooms);
             ids.iter()
                 .filter_map(|id| Some((*id, self.m.elements.get(*id)?)))
-                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts), &belongs).map(Arc::new))
+                .filter_map(|(id, e)| {
+                    let mut json = element_facts_of(self.m, id, &rooms, parts);
+                    if let (Some(placements), Element::RevisionCloud(cloud)) = (&placements, e) {
+                        let on = placements.get(&id).map_or(&[][..], Vec::as_slice);
+                        super::project_cloud_placement_facts(self.m, cloud, on, &mut json);
+                    }
+                    self.row(id, e, json, &belongs).map(Arc::new)
+                })
                 .collect()
         };
         if ids.len() < SPREAD {

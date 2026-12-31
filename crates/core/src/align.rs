@@ -106,6 +106,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
         Element::Hedge(h) => path(&h.line, false),
         // Its outline's edges, which another element lines up with and which line up with another.
+        Element::RevisionCloud(_) => vec![],
         Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],
         Element::Text(n) => axes(n.at, n.angle, m.text_types.get(&n.type_name).map_or(crate::model::NOTE_SIZE, |t| t.size)),

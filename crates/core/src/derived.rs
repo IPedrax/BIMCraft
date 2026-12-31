@@ -1095,7 +1095,13 @@ type KeptViewBoxes = (
     BTreeMap<Guid, crate::sheet::kept::Kept>,
 );
 type KeptHosts =
-    ((u64, u64), crate::shared::Identity<crate::model::Types>, crate::shared::Identity<Families>, HashMap<(Guid, u64), Arc<BTreeSet<Id>>>);
+    ((u64, u64), crate::shared::Identity<crate::model::Types>, crate::shared::Identity<Families>, HashMap<(Guid, u64), FramedOwners>);
+
+struct FramedOwners {
+    /// Free clouds contributing to the current frame. The system or show mode can change independently of the elements.
+    clouds: Vec<Id>,
+    owners: Arc<BTreeSet<Id>>,
+}
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
 pub(crate) type Anchors = Arc<(crate::geom::P2, Vec<f64>)>;
@@ -1434,6 +1440,7 @@ impl Derived {
         m: &crate::model::Model,
         view: Guid,
         scale: f64,
+        clouds: Vec<Id>,
         make: impl FnOnce() -> BTreeSet<Id>,
     ) -> Arc<BTreeSet<Id>> {
         let key = (view, scale.to_bits());
@@ -1441,9 +1448,9 @@ impl Derived {
             |(state, types, families, _): &KeptHosts| *state == m.elements.state() && types.is_of(&m.types) && families.is_of(&m.families);
         if let Ok(kept) = self.revision_hosts.lock()
             && let Some((_, _, _, all)) = kept.as_ref().filter(|k| valid(k))
-            && let Some(ids) = all.get(&key)
+            && let Some(entry) = all.get(&key).filter(|entry| entry.clouds == clouds)
         {
-            return Arc::clone(ids);
+            return Arc::clone(&entry.owners);
         }
         let found = Arc::new(make());
         if let Ok(mut kept) = self.revision_hosts.lock() {
@@ -1451,7 +1458,7 @@ impl Derived {
                 *kept = Some((m.elements.state(), m.types.identity(), m.families.identity(), HashMap::new()));
             }
             if let Some((_, _, _, all)) = kept.as_mut() {
-                all.insert(key, Arc::clone(&found));
+                all.insert(key, FramedOwners { clouds, owners: Arc::clone(&found) });
             }
         }
         found

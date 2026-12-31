@@ -138,6 +138,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Area
         | Tool::AreaWalls
         | Tool::Grid(_)
+        | Tool::RevisionRegion(_)
         | Tool::ScopeBox(_)
         | Tool::ReferencePlane(_)
         | Tool::RotateNorth { .. }

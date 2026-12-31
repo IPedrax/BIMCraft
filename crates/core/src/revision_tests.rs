@@ -807,7 +807,9 @@ fn element_revision_has_one_row_on_each_included_sheet_and_shares_numbering_with
     let sheet = |s: &mut Session, n: &str| run(s, "schedule", json!({"category":"revision", "sheet":n}));
     let a1 = sheet(&mut s, "A1");
     assert_eq!(a1["rows"], json!([["1", null, "Owner changes"], ["2", null, "Note"]]));
-    assert_eq!(a1["elements"], json!([[wall], [manual]]));
+    let cloud = s.model.project_clouds().next().unwrap().0;
+    assert_ne!(cloud, wall);
+    assert_eq!(a1["elements"], json!([[cloud], [manual]]));
     assert_eq!(field(&s, "A1", "Current Revision"), "2");
     run(&mut s, "element_revision", json!({"revision":r, "id":wall, "views":[detail]}));
     assert_eq!(field(&s, "A1", "Current Revision"), "1");
@@ -828,8 +830,11 @@ fn element_revision_issued_rows_survive_deletion_and_undo_and_refuse_edits() {
     for edit in [json!({"id":wall, "revision":r, "remove":true}), json!({"id":wall, "revision":r, "views":[level]})] {
         assert!(refused(&mut s, "element_revision", edit).contains("issued"));
     }
+    let id = s.model.project_clouds().next().unwrap().0;
+    let bounds = s.model.project_cloud_region(id).unwrap();
+    assert!(refused(&mut s, "delete", json!({"id":id})).contains("issued"));
     run(&mut s, "delete", json!({"id":wall}));
-    assert!(!s.model.has_element_clouds());
+    assert_eq!(s.model.project_cloud(id).unwrap().region, Some(bounds));
     assert_eq!(on(&mut session(read(&s.model)), "A1"), ["Owner changes"]);
     run(&mut s, "undo", json!({}));
     assert!(s.model.has_element_clouds());
@@ -843,11 +848,11 @@ fn element_revision_merge_and_deletion_leave_the_model_element_intact() {
     run(&mut s, "element_revision", json!({"id":wall, "revision":a, "views":[]}));
     run(&mut s, "element_revision", json!({"id":wall, "revision":b, "views":[level]}));
     let row = run(&mut s, "revision_merge", json!({"id":b, "into":a}));
-    assert_eq!(row["clouds"], 1);
+    assert_eq!(row["clouds"], 2, "merging rows keeps both cloud identities");
     assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
     refused(&mut s, "revision_delete", json!({"id":a}));
     let deleted = run(&mut s, "revision_delete", json!({"id":a, "clouds":true}));
-    assert_eq!(deleted["clouds"], 1);
+    assert_eq!(deleted["clouds"], 2);
     assert!(s.model.elements.contains_key(wall));
     assert!(on(&mut s, "A1").is_empty());
 }
@@ -864,7 +869,7 @@ fn element_revision_scope_survives_rename_and_never_expands_when_a_view_is_delet
     run(&mut s, "element_revision", json!({"id":wall, "revision":r, "views":["S"]}));
     run(&mut s, "delete", json!({"id":section}));
     let m = read(&s.model);
-    assert!(m.revisions[0].elements[&m.guid(wall)].views.as_ref().unwrap().is_empty());
+    assert!(m.cloud_for_host(m.guid(wall), m.revisions[0].guid).unwrap().1.views.as_ref().unwrap().is_empty());
     assert!(on(&mut s, "A1").is_empty());
 }
 
@@ -889,4 +894,96 @@ fn element_revision_is_scoped_to_its_system_and_rejects_bad_hosts_and_views() {
     assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
     run(&mut s, "graphics", json!({"view":level,"hide":["revisioncloud"]}));
     assert!(on(&mut s, "A1").is_empty());
+}
+
+#[test]
+fn revision_cloud_is_a_project_object_even_without_any_host() {
+    let (mut s, level) = sheets();
+    let region = [[900., 1200., 500.], [1900., 2500., 2300.]];
+    let created = run(&mut s, "revision_cloud", json!({"region":region,"mark":"RC7","comments":"Check the new soffit"}));
+    let cloud = id_of(&created);
+    let guid = s.model.guid(cloud);
+    let revision = s.model.revisions[0].id;
+    assert_eq!(created["revision"], revision);
+    assert_eq!(s.model.elements.get(cloud).unwrap().category(), "revisioncloud");
+    let stored = read(&s.model);
+    assert_eq!(stored.project_cloud(guid), s.model.project_cloud(cloud));
+    let data = stored.project_cloud(guid).unwrap();
+    assert!(data.hosts.is_empty());
+    assert_eq!(data.region, Some(region));
+    assert_eq!(data.mark, "RC7");
+    assert_eq!(data.comments, "Check the new soffit");
+    assert_eq!(s.model.revision_targets(data.revision, Some(s.model.guid(s.model.sheet_numbered("A1").unwrap()))), [cloud]);
+    run(&mut s, "graphics", json!({"view":level,"hide_elements":[cloud]}));
+    assert!(on(&mut s, "A1").is_empty());
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "move", json!({"ids":[cloud],"by":[500,-300,100]}));
+    assert_eq!(s.model.project_cloud(guid).unwrap().region, Some([[1400., 900., 600.], [2400., 2200., 2400.]]));
+    run(&mut s, "revision_cloud", json!({"id":cloud,"region":region,"views":[]}));
+    assert!(on(&mut s, "A1").is_empty());
+    run(&mut s, "revision_cloud", json!({"id":cloud,"views":null}));
+    assert_eq!(on(&mut s, "A1").len(), 1);
+    run(&mut s, "delete", json!({"id":cloud}));
+    assert!(s.model.project_cloud(guid).is_none());
+    assert!(on(&mut s, "A1").is_empty());
+    assert_eq!(s.model.revisions[0].id, revision);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.project_cloud(guid).unwrap().region, Some(region));
+}
+
+#[test]
+fn revision_cloud_links_a_selection_then_detaches_at_its_current_bounds() {
+    let mut s = Session::new();
+    s.script(
+        r#"wall {"points":[[0,0],[8000,0]]}
+        window {"at":[2000,0]}
+        window {"at":[5600,0]}"#,
+    )
+    .unwrap();
+    let windows: Vec<_> = s.model.elements.iter().filter_map(|(id, e)| matches!(e, Element::Window(_)).then_some(*id)).collect();
+    let id = id_of(&run(&mut s, "revision_cloud", json!({"hosts":windows})));
+    let guid = s.model.guid(id);
+    let start = s.model.project_cloud_region(id).unwrap();
+    run(&mut s, "pin", json!({"ids":[id]}));
+    refused(&mut s, "revision_cloud", json!({"id":id,"detach":true}));
+    refused(&mut s, "revision_cloud", json!({"id":id,"hosts":[windows[0]]}));
+    refused(&mut s, "revision_cloud", json!({"id":id,"region":start}));
+    run(&mut s, "unpin", json!({"ids":[id]}));
+    let first = windows[0];
+    run(&mut s, "move", json!({"ids":[first], "by":[-500,0]}));
+    let moved = s.model.project_cloud_region(id).unwrap();
+    assert!((moved[0][0] - start[0][0] + 500.).abs() < 0.01);
+    assert_eq!(moved[1], start[1]);
+    run(&mut s, "revision_cloud", json!({"id":id,"detach":true}));
+    assert_eq!(s.model.project_cloud(guid).unwrap().region, Some(moved));
+    run(&mut s, "move", json!({"ids":[first],"by":[500,0]}));
+    assert_eq!(s.model.project_cloud_region(id), Some(moved));
+    run(&mut s, "revision_cloud", json!({"id":id,"hosts":windows}));
+    assert_eq!(s.model.project_cloud_region(id), Some(start));
+    run(&mut s, "delete", json!({"id":first}));
+    assert_eq!(s.model.project_cloud(guid).unwrap().hosts, [s.model.guid(windows[1])]);
+    let remaining = s.model.project_cloud_region(id).unwrap();
+    run(&mut s, "delete", json!({"id":windows[1]}));
+    assert_eq!(s.model.project_cloud(guid).unwrap().region, Some(remaining));
+    assert_eq!(s.model.project_clouds().count(), 1);
+    assert_eq!(read(&s.model).project_cloud(guid).unwrap().region, Some(remaining));
+}
+
+#[test]
+fn revision_cloud_refuses_invalid_or_ambiguous_definitions_without_creating_a_revision() {
+    let (mut s, level) = sheets();
+    let wall = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).unwrap().0;
+    for params in [
+        json!({}),
+        json!({"region":[[0,1,2],[5,4,2]]}),
+        json!({"region":[[5,3,2],[0,2,1]]}),
+        json!({"region":[[0,0,0],[5,6,7]],"hosts":[wall]}),
+        json!({"hosts":[]}),
+        json!({"hosts":[wall,wall]}),
+        json!({"hosts":[level]}),
+        json!({"detach":true}),
+    ] {
+        refused(&mut s, "revision_cloud", params);
+    }
+    assert!(s.model.revisions.is_empty());
 }

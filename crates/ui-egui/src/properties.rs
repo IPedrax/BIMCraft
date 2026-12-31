@@ -3668,7 +3668,20 @@ impl BimApp {
             return;
         }
         let model = Arc::clone(&self.session.model);
+        // A group's member, Tab-selected outside Edit Group of it, is its group type's: only its values of the parameters that
+        // vary by group instance change here, the rest greyed.
+        let group_scope = self.session.group_scope();
+        if self.link_selected_cloud(ui, &model, group_scope.as_ref()) {
+            return;
+        }
+        let held = bimcraft_core::groups::held(&model, &self.selection, group_scope.as_ref());
         let subject = self.subject();
+        let cloud_object = match subject {
+            Subject::Element(id) => model.project_cloud(id).map(|cloud| (id, cloud)),
+            _ => None,
+        };
+        let cloud_group =
+            subject == Subject::Elements("revisioncloud") && self.palette_ids().iter().any(|id| model.project_cloud(*id).is_some());
         // A camera view picked on a plan: its Properties are its camera's, the same panel the 3D tab shows for it.
         let camera_view = match subject {
             Subject::Element(id) => matches!(model.elements.get(id), Some(Element::View3D(v)) if v.camera.is_some()),
@@ -3682,11 +3695,8 @@ impl BimApp {
             return;
         }
         let active_3d = self.active_3d();
-        // A group's member, Tab-selected outside Edit Group of it, is its group type's: only its values of the parameters that
-        // vary by group instance change here, the rest greyed.
-        let group_scope = self.session.group_scope();
-        let held = bimcraft_core::groups::held(&model, &self.selection, group_scope.as_ref());
-        if !crate::style::archicad() || self.family_doc() {
+        let project_cloud = cloud_object.is_some() || cloud_group;
+        if !project_cloud && (!crate::style::archicad() || self.family_doc()) {
             ui.add_enabled_ui(held.is_none(), |ui| self.type_selector(ui, &model, subject));
         }
         // A wall in place of a curtain wall's panel, or a door or window that fills one: under the Type Selector, a way
@@ -3773,7 +3783,7 @@ impl BimApp {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let below = layered_id.or(wall_id).or(member_id).is_some();
-                if !below && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if !project_cloud && !below && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3860,6 +3870,13 @@ impl BimApp {
             .on_hover_text(t(crate::parameters::GROUP_VALUES_TIP));
             ui.add_space(4.0);
         }
+        if let Some((id, cloud)) = cloud_object {
+            ui.add_enabled_ui(held.is_none(), |ui| self.project_cloud_properties(ui, &model, id, cloud));
+            return;
+        }
+        if cloud_group {
+            return;
+        }
         ui.add_enabled_ui(held.is_none(), |ui| {
             if let Subject::Element(id) = subject {
                 self.connected_finishes(ui, &model, id);
@@ -3890,11 +3907,9 @@ impl BimApp {
                 self.property_limits(ui, &model, &ids);
                 self.circuit_parameters(ui, &model, &ids);
             }
-            if let Subject::Element(id) = subject
-                && !self.selection.is_empty()
-                && model.can_revise_element(id)
-            {
-                self.element_revisions(ui, &model, id);
+            if !self.selection.is_empty() && self.selection.iter().all(|id| model.can_revise_element(*id)) {
+                let hosts = self.selection.clone();
+                self.element_revisions(ui, &model, &hosts);
             }
         });
         if !ids.is_empty() {

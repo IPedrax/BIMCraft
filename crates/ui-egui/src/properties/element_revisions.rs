@@ -1,4 +1,4 @@
-//! Revision attachments in a model element's Properties.
+//! Properties for project revision clouds and their linked model elements.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,13 +8,13 @@ use bimcraft_i18n::msg;
 use egui::{ComboBox, Id as UiId, ScrollArea, Ui};
 use serde_json::{Value, json};
 
-use super::{composition_act_once, group_header, kind_of_view};
-use crate::BimApp;
-use crate::lang::t;
+use super::{composition_act_once, group_header, kind_of_view, length_text, link};
+use crate::lang::{t, tf};
 use crate::revisions::{element_label, show_name};
+use crate::{BimApp, Status};
 
 impl BimApp {
-    pub(super) fn element_revisions(&mut self, ui: &mut Ui, model: &Model, id: Id) {
+    pub(super) fn element_revisions(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let group = msg!("Revisions");
         let open = !self.collapsed.contains(group);
         if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
@@ -24,23 +24,34 @@ impl BimApp {
             return;
         }
 
-        let element = model.guid(id);
-        let key = UiId::unique(("element-revision", model.uid, element));
+        let hosts: BTreeSet<Guid> = ids.iter().map(|id| model.guid(*id)).collect();
+        let key = UiId::unique(("element-revisions", model.uid, &hosts));
         let current = ui.data(|d| d.get_temp::<Guid>(key));
-        let (attached, addable): (Vec<_>, Vec<_>) = model
-            .current_revisions()
-            .filter(|(_, r)| !r.issued || r.elements.contains_key(&element))
-            .partition(|(_, r)| r.elements.contains_key(&element));
-        let active = attached.iter().find(|(_, r)| Some(r.guid) == current).or_else(|| attached.last());
+        let mut occupied = BTreeSet::new();
+        let mut common = BTreeMap::new();
+        for (id, cloud) in model.project_clouds() {
+            let count = cloud.hosts.iter().filter(|g| hosts.contains(*g)).count();
+            if count > 0 {
+                occupied.insert(cloud.revision);
+            }
+            if count == hosts.len() {
+                common.insert(cloud.revision, (id, cloud));
+            }
+        }
+        let attached: Vec<_> =
+            model.revisions.iter().enumerate().filter_map(|(i, r)| common.get(&r.guid).map(|&(id, cloud)| (i, r, id, cloud))).collect();
+        let addable: Vec<_> = model.current_revisions().filter(|(_, r)| !r.issued && !occupied.contains(&r.guid)).collect();
+        let active = attached.iter().find(|(_, r, _, _)| Some(r.guid) == current).or_else(|| attached.last());
         let numbers = model.revision_numbers();
         let name = |i| element_label(model, &numbers, i);
         let mut pick = None;
-        row(ui, ("element-revision", id), t("Revision"), |ui, label| {
+        let first = ids[0];
+        row(ui, ("element-revision", first), t("Revision"), |ui, label| {
             ui.add_enabled_ui(!attached.is_empty() || !addable.is_empty(), |ui| {
-                let shown = active.map_or_else(|| t("None").to_string(), |(i, _)| name(*i));
+                let shown = active.map_or_else(|| t("None").to_string(), |(i, _, _, _)| name(*i));
                 let c = ComboBox::from_id_salt("revision").selected_text(&shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
-                    for &(i, r) in &attached {
-                        if ui.selectable_label(active.is_some_and(|(_, a)| a.guid == r.guid), name(i)).clicked() {
+                    for &(i, r, _, _) in &attached {
+                        if ui.selectable_label(active.is_some_and(|(_, a, _, _)| a.guid == r.guid), name(i)).clicked() {
                             pick = Some((r, true));
                         }
                     }
@@ -48,7 +59,7 @@ impl BimApp {
                         if !attached.is_empty() {
                             ui.separator();
                         }
-                        ui.label(t("Add Revision"));
+                        ui.label(t(if ids.len() == 1 { msg!("Add Revision") } else { msg!("Create Cloud for Selection") }));
                         for &(i, r) in &addable {
                             if ui.selectable_label(false, name(i)).clicked() {
                                 pick = Some((r, false));
@@ -61,40 +72,192 @@ impl BimApp {
         });
         if let Some((r, attached)) = pick
             && (attached
-                || composition_act_once(ui.ctx(), "element-revision", id)
-                    && self.run("element_revision", json!({"id": id, "revision": r.id})).is_some())
+                || composition_act_once(ui.ctx(), "element-revision", first)
+                    && self.run("revision_cloud", json!({"hosts": ids, "revision": r.id})).is_some())
         {
             ui.data_mut(|d| d.insert_temp(key, r.guid));
         }
         let mut change = None;
-        if let Some((_, r)) = active
-            && let Some(cloud) = r.elements.get(&element)
-        {
+        if let Some(&(_, r, id, cloud)) = active {
             if r.issued {
                 ui.label(t("Issued"));
             }
             ui.add_enabled_ui(!r.issued, |ui| {
-                change = display(ui, model, id, cloud).map(|p| (r.id, p));
+                change = display(ui, model, id, cloud).map(|p| (id, p));
             });
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button(t("Revisions…")).clicked() {
                 self.open_revisions();
             }
-            if let Some((_, r)) = active
-                && ui.add_enabled(!r.issued, egui::Button::new(t("Remove"))).clicked()
-            {
-                change = Some((r.id, json!({"remove": true})));
+            if let Some(&(_, r, id, _)) = active {
+                if ui.button(t(msg!("Select Cloud"))).clicked() {
+                    self.selection = vec![id];
+                }
+                if ui
+                    .add_enabled(!r.issued, egui::Button::new(t("Remove")))
+                    .on_hover_text(t(msg!("Remove this cloud from all its linked elements")))
+                    .clicked()
+                {
+                    change = Some((id, json!({"remove": true})));
+                }
             }
         });
-        if let Some((revision, mut params)) = change
-            && composition_act_once(ui.ctx(), "element-revision", id)
+        if let Some((id, mut params)) = change
+            && composition_act_once(ui.ctx(), "element-revision", first)
         {
             params["id"] = json!(id);
-            params["revision"] = json!(revision);
-            self.run("element_revision", params);
+            self.run("revision_cloud", params);
         }
         ui.add_space(6.0);
+    }
+
+    /// Replaces the cloud's links with the other selected elements. Returns whether the command changed the selection.
+    pub(super) fn link_selected_cloud(&mut self, ui: &mut Ui, model: &Model, group_scope: Option<&bimcraft_core::groups::Scope>) -> bool {
+        if self.selection.len() < 2 {
+            return false;
+        }
+        let mut clouds = self.selection.iter().filter_map(|&id| model.project_cloud(id).map(|cloud| (id, cloud)));
+        let Some((id, cloud)) = clouds.next() else { return false };
+        if clouds.next().is_some() {
+            return false;
+        }
+        let hosts: Vec<_> = self.selection.iter().copied().filter(|host| *host != id).collect();
+        if !hosts.iter().all(|host| model.can_revise_element(*host)) {
+            return false;
+        }
+
+        let locked = if model.is_pinned(id) {
+            Some(msg!("Unpin the cloud to change its linked elements."))
+        } else if model.revision(cloud.revision).is_some_and(|(_, r)| r.issued) {
+            Some(msg!("The cloud's revision is issued."))
+        } else {
+            None
+        };
+        let group_editable = bimcraft_core::groups::held(model, &[id], group_scope).is_none();
+        let response = ui
+            .add_enabled(group_editable && locked.is_none(), egui::Button::new(t(msg!("Link Selected Elements"))))
+            .on_hover_text(t(msg!("Replace the cloud's linked elements with the current selection.")));
+        let response = match locked {
+            Some(why) => response.on_disabled_hover_text(t(why)),
+            None => response,
+        };
+        if response.clicked()
+            && composition_act_once(ui.ctx(), "link-selected-cloud", id)
+            && self.run("revision_cloud", json!({"id": id, "hosts": hosts})).is_some()
+        {
+            self.selection = vec![id];
+            return true;
+        }
+        ui.add_space(4.0);
+        false
+    }
+
+    pub(super) fn project_cloud_properties(&mut self, ui: &mut Ui, model: &Model, id: Id, cloud: &ElementCloud) {
+        let revision = model.revision(cloud.revision).map(|(_, r)| r);
+        let issued = revision.is_some_and(|r| r.issued);
+        if issued {
+            ui.label(t("Issued"));
+        }
+
+        let mut changes = serde_json::Map::new();
+        let mut error = None;
+        ui.add_enabled_ui(!issued, |ui| {
+            row(ui, ("cloud-revision", id), t("Revision"), |ui, label| {
+                if let Some(to) = crate::revisions::combo(ui, (id, "revision"), label, model, Some(cloud.revision)) {
+                    changes.insert("revision".into(), to);
+                }
+            });
+            for (key, caption, value) in [("mark", "Mark", &cloud.mark), ("comments", "Comments", &cloud.comments)] {
+                row(ui, (id, key), t(caption), |ui, label| {
+                    if let Some(typed) = self.field(ui, id, key, value.clone(), label, "") {
+                        changes.insert(key.into(), json!(typed));
+                    }
+                });
+            }
+            if let Some(Value::Object(display)) = display(ui, model, id, cloud) {
+                changes.extend(display);
+            }
+        });
+
+        if let Some(r) = revision.filter(|r| !r.date.is_empty()) {
+            row(ui, (id, "revision-date"), t("Date"), |ui, _| {
+                ui.label(&r.date);
+            });
+        }
+
+        ui.add_space(6.0);
+        ui.label(t(msg!("Linked Elements")));
+        let hosts: Vec<Id> = cloud.hosts.iter().filter_map(|g| model.elements.id(*g)).collect();
+        ui.indent(("cloud-links", id), |ui| {
+            for host in &hosts {
+                if link(ui, model, *host) {
+                    self.selection = vec![*host];
+                }
+            }
+        });
+        let fixed = issued || model.is_pinned(id);
+        ui.add_enabled_ui(!fixed, |ui| {
+            let current = hosts.iter().map(Id::to_string).collect::<Vec<_>>().join(", ");
+            row(ui, (id, "hosts"), t(msg!("Host IDs")), |ui, label| {
+                if let Some(typed) = self.field(ui, id, "hosts", current, label, t(msg!("Comma-separated IDs"))) {
+                    match typed.split(',').map(|s| s.trim().parse::<Id>()).collect::<Result<Vec<_>, _>>() {
+                        Ok(hosts) => {
+                            changes.insert("hosts".into(), json!(hosts));
+                        }
+                        Err(_) => {
+                            error = Some(t(msg!("Enter element IDs separated by commas. Use Detach Cloud to clear the links.")).into())
+                        }
+                    }
+                }
+            });
+        });
+
+        if let Some(mut region) = cloud.region {
+            ui.add_space(6.0);
+            ui.label(t(msg!("Cloud Bounds")));
+            let fields = [
+                [("min-x", msg!("Min X")), ("min-y", msg!("Min Y")), ("min-z", msg!("Min Z"))],
+                [("max-x", msg!("Max X")), ("max-y", msg!("Max Y")), ("max-z", msg!("Max Z"))],
+            ];
+            let mut changed = false;
+            for (corner, fields) in region.iter_mut().zip(fields) {
+                for (coord, (key, caption)) in corner.iter_mut().zip(fields) {
+                    row(ui, (id, key), t(caption), |ui, label| {
+                        let current = length_text(model, *coord, self.show_units);
+                        if fixed {
+                            ui.label(current);
+                        } else if let Some(typed) = self.field(ui, id, key, current, label, "") {
+                            if let Some(mm) = model.units.parse(&typed).filter(|mm| mm.is_finite()) {
+                                *coord = mm;
+                                changed = true;
+                            } else {
+                                error = Some(tf("`{}` is not a length", &[typed.trim()]));
+                            }
+                        }
+                    });
+                }
+            }
+            if changed {
+                changes.insert("region".into(), json!(region));
+            }
+        }
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(t("Revisions…")).clicked() {
+                self.open_revisions();
+            }
+            if !hosts.is_empty() && ui.add_enabled(!fixed, egui::Button::new(t(msg!("Detach Cloud")))).clicked() {
+                changes.remove("hosts");
+                changes.insert("detach".into(), json!(true));
+            }
+        });
+        if let Some(text) = error {
+            self.status = Status { text, error: true, folders: Vec::new() };
+        } else if !changes.is_empty() && composition_act_once(ui.ctx(), "project-cloud", id) {
+            changes.insert("id".into(), json!(id));
+            self.run("revision_cloud", Value::Object(changes));
+        }
     }
 }
 

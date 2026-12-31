@@ -59,6 +59,8 @@ pub mod overrides;
 #[cfg(test)]
 mod overrides_tests;
 pub mod register;
+#[cfg(test)]
+mod revision_cloud_tests;
 pub(crate) mod rows;
 pub mod scope;
 #[cfg(test)]
@@ -2164,6 +2166,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (ui_msg!("Revision Date"), Kind::Text, From::Key("revision_date")),
             (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
             (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            (ui_msg!("Show"), Kind::Text, From::Key("show")),
             MARK,
             (msg!("Sheet Name"), Kind::Text, From::Key("sheet_name")),
             (msg!("View Name"), Kind::Text, From::Key("view_name")),
@@ -3592,6 +3595,7 @@ impl Row<'_> {
                 From::Key(k) if matches!(self.e, Element::Area(_)) && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 // What the irrigation can't work out is blank, not none of it.
                 From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
+                From::Key("length") if matches!(self.e, Element::RevisionCloud(_)) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
@@ -3811,6 +3815,74 @@ fn alike(kind: Option<Kind>, v: &Value) -> Value {
         _ => return v.clone(),
     };
     v.as_f64().map_or_else(|| v.clone(), |x| serde_json::json!((x * places).round() / places))
+}
+
+/// Revision fields that are independent of where the cloud is drawn. These may also be read while laying out a view.
+pub(crate) fn project_cloud_facts(m: &Model, _id: Id, cloud: &crate::revisions::ElementCloud) -> impl Iterator<Item = (String, Value)> {
+    let revision = m.revision(cloud.revision);
+    let number = revision.and_then(|(i, _)| m.revision_numbers().into_iter().nth(i));
+    let text = |read: fn(&crate::revisions::Revision) -> &str| revision.map(|(_, r)| read(r));
+    [
+        ("revision_number", serde_json::json!(number)),
+        ("revision_date", serde_json::json!(text(|r| &r.date))),
+        ("issued_to", serde_json::json!(text(|r| &r.issued_to))),
+        ("issued_by", serde_json::json!(text(|r| &r.issued_by))),
+        ("show", serde_json::json!(cloud.show)),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), value))
+}
+
+/// The viewports that show each project cloud, computed once for a schedule that needs them.
+fn project_cloud_placements(m: &Model) -> BTreeMap<Id, Vec<(crate::ids::Guid, crate::ids::Guid)>> {
+    let mut placements: BTreeMap<Id, Vec<_>> = BTreeMap::new();
+    for at in m.rare("viewport") {
+        let Some(Element::Viewport(vp)) = m.elements.get(at) else { continue };
+        for id in m.marks_in_viewport(at).into_values().flatten() {
+            placements.entry(id).or_default().push((vp.sheet, vp.view));
+        }
+    }
+    placements
+}
+
+/// Facts derived from placements are only needed while making schedule rows.
+fn project_cloud_placement_facts(
+    m: &Model,
+    cloud: &crate::revisions::ElementCloud,
+    placements: &[(crate::ids::Guid, crate::ids::Guid)],
+    json: &mut Value,
+) {
+    let Some(o) = json.as_object_mut() else { return };
+    let mut sheets = BTreeMap::new();
+    let mut views = BTreeSet::new();
+    for &(on, view) in placements {
+        if let Some(sheet) = m.sheet(on) {
+            sheets.insert(&sheet.number, (on, sheet.name.as_str()));
+        }
+        if let Some(name) = m.view_name(view) {
+            views.insert(name);
+        }
+    }
+    if let Some(scope) = &cloud.views {
+        views.extend(scope.iter().filter_map(|view| m.view_name(*view)));
+    }
+    let number = sheets.keys().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+    let name = sheets.values().map(|(_, name)| *name).collect::<Vec<_>>().join(", ");
+    o.insert("sheet_number".into(), serde_json::json!(number));
+    o.insert("sheet_name".into(), serde_json::json!(name));
+    o.insert("view_name".into(), serde_json::json!(views.into_iter().collect::<Vec<_>>().join(", ")));
+    if m.revisions_by_sheet && m.revision(cloud.revision).is_some_and(|(_, r)| r.number.is_none()) {
+        let mut numbers = Vec::new();
+        for (sheet, _) in sheets.into_values() {
+            if let Some(n) = m.revision_number(cloud.revision, sheet)
+                && !n.is_empty()
+                && !numbers.contains(&n)
+            {
+                numbers.push(n);
+            }
+        }
+        o.insert("revision_number".into(), serde_json::json!(numbers.join(", ")));
+    }
 }
 
 /// What schedule `sc` of category `cat` has a row for, each with its JSON: an element of the category, or of the categories

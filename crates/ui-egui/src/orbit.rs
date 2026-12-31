@@ -157,44 +157,32 @@ pub(crate) fn built_key(model: &Model, view: Option<Id>) -> Built {
 /// The camera a 3D view is fitted through in the window: its own perspective camera, its oblique preset, its parallel
 /// camera (keeping its target) or its parallel framing, over what its look shows clipped to its section box.
 fn view_fit_camera(scene: &Scene, model: &Model, view: Option<Id>, width: u32, height: u32, lens: Option<f64>, look: &Look) -> Camera {
-    // The default `{3D}` view is stored as `view = None` by the 3D tab, so resolve it to its element: its oblique preset,
-    // angles and section box must frame it too.
+    // The default `{3D}` view is stored as `view = None` by the 3D tab.
     let view = view.or_else(|| model.default_3d());
+    let key = view.map(|id| model.guid(id)).unwrap_or_default();
+    let points = bimcraft_core::render::revision_points_3d(model, key, look.section_box());
+    let fit = |azimuth, elevation, lens, oblique| {
+        let base = Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width, height, lens, oblique };
+        scene.fit_from_with_points(base, look, &points)
+    };
     if let Some(v) = view.and_then(|id| match model.elements.get(id) {
         Some(Element::View3D(v)) => Some(v),
         _ => None,
     }) {
         if v.lens().is_some() {
-            if let Some(cam) = view3d::placed_camera(v, width, height) {
-                return cam;
-            }
-            return scene
-                .fit_from(Camera { lens: v.lens(), oblique: None, ..scene.fit_in(v.azimuth, v.elevation, width, height, look) }, look);
+            return view3d::placed_camera(v, width, height).unwrap_or_else(|| fit(v.azimuth, v.elevation, v.lens(), None));
         }
         if let Some(cam) = view3d::placed_camera(v, width, height) {
             if v.parallel_frame.is_some() {
                 return cam;
             }
             if v.active_camera().is_some() {
-                return scene.fit_from_target(cam, look);
+                return scene.fit_from_target_with_points(cam, look, &points);
             }
         }
-        if let Some(oblique) = view3d::ObliqueView::from_view(v) {
-            let base = Camera {
-                azimuth: v.azimuth,
-                elevation: v.elevation.clamp(-STEEPEST, STEEPEST),
-                scale: 1.0,
-                target: [0.0; 3],
-                width,
-                height,
-                lens: None,
-                oblique: Some(oblique),
-            };
-            return scene.fit_from(base, look);
-        }
-        return scene.fit_from(Camera { lens: None, ..scene.fit_in(v.azimuth, v.elevation, width, height, look) }, look);
+        return fit(v.azimuth, v.elevation, None, view3d::ObliqueView::from_view(v));
     }
-    scene.fit_from(Camera { lens, ..scene.fit_in(AZIMUTH, ELEVATION, width, height, look) }, look)
+    fit(AZIMUTH, ELEVATION, lens, None)
 }
 
 struct SceneJob {
@@ -496,7 +484,9 @@ fn fit_scene(job: FitJob, cancel: &crate::view_worker::Cancel) -> Option<FitDone
         return None;
     }
     let look = Look::of_3d_view(&job.model, job.view);
-    let camera = job.scene.fit_from(job.camera, &look);
+    let key = job.view.or_else(|| job.model.default_3d()).map(|id| job.model.guid(id)).unwrap_or_default();
+    let points = bimcraft_core::render::revision_points_3d(&job.model, key, look.section_box());
+    let camera = job.scene.fit_from_with_points(job.camera, &look, &points);
     (!cancel.cancelled()).then_some(FitDone { model: job.model, scene: job.scene, from: job.from, target: job.camera, camera })
 }
 
@@ -3465,6 +3455,7 @@ impl BimApp {
             && self.roof_edge_edit.is_none()
             && let Some(origin) = ui.input(|i| i.pointer.press_origin())
             && !on_patch(&o.picker, &cam, origin)
+            && o.revision_cloud_at(&model, (cam, reboxed.or(boxed)), origin, &selection).is_none()
             && !active.is_some_and(|v| {
                 let marks = dims3d::marks(&model, v, &cam, &Look::of_3d(&model), dims3d::SCREEN * f64::from(ppp));
                 dims3d::pick(&marks, px(origin), f64::from(PICK) * f64::from(ppp)).is_some()
@@ -3581,12 +3572,25 @@ impl BimApp {
         let dim_at = |at: Pos2| dims3d::pick(&marks, px(at), f64::from(PICK) * f64::from(ppp));
         let points: Vec<_> = shown_points.into_iter().map(|(pt, q)| (pt, on_screen(&cam, rect, ppp, q))).collect();
         let point_at = |at: Pos2| points.iter().filter(move |(_, p)| p.distance(at) <= 10.0).filter_map(|(pt, _)| pt.id(&model));
+        let revision_frame = (cam, section_box);
+        let cloud_pickable = modify
+            && fresh
+            && !revisions_moving
+            && o.hot_grip.is_none()
+            && o.hot_handle.is_none()
+            && sketch_z.is_none()
+            && self.roof_edge_edit.is_none()
+            && !picking;
+        let cloud_hover = hover
+            .filter(|_| cloud_pickable && o.drag.is_none() && o.select.is_none())
+            .and_then(|at| o.revision_cloud_at(&model, revision_frame, at, &selection));
         let overlay = hover
             .filter(|_| modify && o.drag.is_none() && o.select.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
-            .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
+            .and_then(|at| point_at(at).next().or_else(|| dim_at(at)).or(cloud_hover));
         let hovered = hover
             .filter(|_| {
-                (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
+                overlay.is_none()
+                    && (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
                     && o.drag.is_none()
                     // Under a selection box nothing lies under the pointer: the box lights what it takes.
                     && o.select.is_none()
@@ -3760,7 +3764,7 @@ impl BimApp {
             let pixel = px(at);
             // The lines and edges near the pointer that it sees, nearest first, before what lies along its ray.
             let near = picks_ready.then(|| scene.pointer_candidates(&cam, pixel, reach, near_look)).into_iter().flatten().map(|c| c.owner);
-            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).chain(near).collect();
+            let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).chain(cloud_hover).chain(near).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
             let tints = o.shown.as_ref().map(|s| s.2.as_slice()).unwrap_or_default();
@@ -3857,6 +3861,7 @@ impl BimApp {
                     .filter(|id| !lit_alone.contains(&Some(**id)))
                     .map(|id| (*id, rgb(canvas_pal().hover))),
             )
+            .filter(|(id, _)| !matches!(model.elements.get(*id), Some(Element::RevisionCloud(_))))
             .collect();
         if revisions_moving {
             let lit: std::collections::HashSet<Id> = tints.iter().map(|(id, _)| *id).collect();
@@ -3879,8 +3884,11 @@ impl BimApp {
         if let Some(status) = o.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;
         }
-        if !revisions_moving && fresh {
-            o.paint_revision_clouds(&p, &mut self.card, &model, cam, section_box, self.thin);
+        if fresh {
+            o.paint_revision_regions(&p, revision_frame, &selection, hovered, revisions_moving);
+            if !revisions_moving {
+                o.paint_revision_clouds(&p, &mut self.card, &model, revision_frame, (&selection, hovered), self.thin);
+            }
         }
         let on_view = |(x, y): (f32, f32)| rect.min + vec2(x / ppp, y / ppp);
         let draw_marks = |marks: &[dims3d::Mark], ink: &dyn Fn(Id, Rgb) -> Color32| {
@@ -4439,7 +4447,8 @@ impl BimApp {
         let click = click.filter(|_| !placement_captured);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
-        let patched = click.is_some_and(|at| on_patch(&o.picker, &cam, at));
+        let cloud_hit = click.filter(|_| cloud_pickable).and_then(|at| o.revision_cloud_at(&model, revision_frame, at, &selection));
+        let patched = cloud_hit.is_none() && click.is_some_and(|at| on_patch(&o.picker, &cam, at));
         let click = click.filter(|_| !patched);
         // Shape Editing's clicks are the floor's, not the picture's; one on a height label is the label's.
         let label_rects: Vec<Rect> =
@@ -4450,7 +4459,7 @@ impl BimApp {
         let click = click.filter(|_| shaping.is_none());
         // While sketching here a click is the sketch's, with what's under it for Pick Walls and Pick Lines.
         let under = click.filter(|_| sketch_z.is_some()).and_then(|at| pick(&o.picker, at)).map(|h| h.id);
-        // A dimension's lines are picked before what the picture shows under them.
+        // A dimension's lines and revision annotations are picked before what the picture shows under them.
         // Site's points the view shows, as marks over the picture; a click on one picks it before what's under it.
         for (pt, c) in &points {
             let lit = pt.id(&model).is_some_and(|id| lit_ids.contains(&id) || hovered == Some(id));
@@ -4464,7 +4473,7 @@ impl BimApp {
             if chooses_owner && Some(at) == hover {
                 hovered
             } else {
-                dim_at(at).filter(|_| modify).or_else(|| pick(&o.picker, at).map(|h| h.id))
+                dim_at(at).filter(|_| modify).or(cloud_hit).or_else(|| pick(&o.picker, at).map(|h| h.id))
             }
         });
 
@@ -4534,7 +4543,11 @@ impl BimApp {
             Some(found) if modify => {
                 let chain = self.canvas.chain_members();
                 // A dormer cut by its outline, over the roof and the wall that meet there.
-                let found = click.and_then(|at| self.dormer_cut_under(px(at))).or(found);
+                let found = if found.is_some() && found == cloud_hit {
+                    found
+                } else {
+                    click.and_then(|at| self.dormer_cut_under(px(at))).or(found)
+                };
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));

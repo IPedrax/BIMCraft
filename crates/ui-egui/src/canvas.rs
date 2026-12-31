@@ -630,6 +630,11 @@ impl std::ops::Deref for Shown {
     }
 }
 
+/// Revision annotations sit over the model geometry, including fills that ordinarily pick first.
+pub(crate) fn revision_clouds_first(model: &Model, ids: &mut [Id]) {
+    ids.sort_by_key(|id| model.project_cloud(*id).is_none());
+}
+
 /// What an alignment service was built from: the level, the model's counters and address, and so the model it is for.
 struct AlignmentCache {
     level: Id,
@@ -1450,8 +1455,7 @@ pub(crate) fn paint_prim(
     }
     let accent = match owner {
         // A picture keeps its colours, a tint over it lighting it (`image_frames`): lit line by line, a page would read as ink.
-        // Keep the revision ink distinct from the selection highlight on its host.
-        _ if matches!(part, render::Part::Picture | render::Part::Revision) => None,
+        _ if part == render::Part::Picture => None,
         Some(id) if selected.contains(&id) => Some((lit_pal(white).accent, lit_pal(white).select_fill)),
         Some(id) if Some(id) == hovered => Some((lit_pal(white).hover, lit_pal(white).hover_fill)),
         _ => None,
@@ -2624,6 +2628,7 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::Copy(start)
         | Tool::Section(start)
         | Tool::DetailView(start)
+        | Tool::RevisionRegion(start)
         | Tool::ScopeBox(start)
         | Tool::Measure(start)
         | Tool::LabelContours(_, start)
@@ -2700,6 +2705,7 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::PatternCorner(start)
         | Tool::Shaft(start)
         | Tool::DetailView(start)
+        | Tool::RevisionRegion(start)
         | Tool::ScopeBox(start)
         | Tool::RepeatingDetail(start) => start.iter().copied().collect(),
         _ => Vec::new(),
@@ -3956,6 +3962,7 @@ impl BimApp {
                         _ => 2,
                     });
                 }
+                revision_clouds_first(&model, &mut under);
                 under
             }
             (Tool::CutGeometry { uncut, target: None }, Some(q)) => cut_targets(q, *uncut),
@@ -4329,7 +4336,12 @@ impl BimApp {
         // Over a selected dimension's grip, the grip is what a press takes: it lights, and nothing under it.
         let grip = local.and_then(|q| self.placed_witness_at(&model, &view, key, q)).map(|(.., of, which)| (of, which));
         // So over a temporary dimension's, and while a witness line is dragged: the line it goes to is lit then.
-        let on_grip = grip.is_some() || self.tool == Tool::Modify && local.is_some_and(|q| self.canvas.witnesses.on_grip(pos(rect.min, q)));
+        let revision_region = self.revision_region_gripped(&model, key, &d);
+        let on_revision_grip = |at| revision_region.is_some_and(|region| region.hits_grip(&view, rect, at));
+        let on_grip = grip.is_some()
+            || revision_region.is_some() && self.revision_cloud_grip.is_some()
+            || self.tool == Tool::Modify
+                && local.is_some_and(|q| self.canvas.witnesses.on_grip(pos(rect.min, q)) || on_revision_grip(pos(rect.min, q)));
         let rehosting = self.rehosting_component();
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
@@ -4353,7 +4365,11 @@ impl BimApp {
             }
             match &tool {
                 Tool::Modify if sketching => None,
-                Tool::Modify => picks(&d.pick_all(q, PICK), false).first().copied(),
+                Tool::Modify => {
+                    let mut found = picks(&d.pick_all(q, PICK), false);
+                    revision_clouds_first(&model, &mut found);
+                    found.first().copied()
+                }
                 Tool::SketchPick => d.pick(q, PICK).filter(|id| model.wall(*id).is_some()),
                 // An area line may lie on the wall already: the wall under it all the same.
                 Tool::AreaWalls => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()),
@@ -4563,6 +4579,7 @@ impl BimApp {
         self.image_grip_drag(ui, &response, rect, &view, key, None);
         self.note_grip_press(ui, &response);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
+        let resizing_revision = self.revision_region_grip_drag(&response, &model, level, &view, rect, revision_region);
         self.array_grip_drag(ui, &response, rect, &view);
         self.camera_grip_drag(ui, &response, rect, &view, level, key);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
@@ -4570,6 +4587,7 @@ impl BimApp {
         let ceiling = matches!(self.sheet, Sheet::Ceiling(_));
         let dragged = self.dimension_text_drag(ui, &response, rect, &view, key, ceiling, &model) || dragged;
         let dragged = self.witness_drag(ui, &response, rect, &view, &d) || dragged;
+        let dragged = resizing_revision || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
         // panel takes every drag as a box over the walls it picks.
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks and drags wait.
@@ -4598,6 +4616,7 @@ impl BimApp {
             && self.image_grip.is_none()
             && self.note_grip.is_none()
             && self.scope_box_grip.is_none()
+            && !resizing_revision
             && self.array_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
@@ -4803,7 +4822,9 @@ impl BimApp {
         }
         // A click on a shape point's height label is the label's.
         let on_label = |at: &Pos2| self.shape_label_rects.iter().any(|r| r.contains(*at));
-        if let Some(at) = self.clicked_at(&response).filter(|at| !dragged && !writing && !picking && !on_label(at)) {
+        if let Some(at) =
+            self.clicked_at(&response).filter(|at| !dragged && !writing && !picking && !on_label(at) && !on_revision_grip(*at))
+        {
             let q = (at.x - rect.min.x, at.y - rect.min.y);
             // What lay under the press, which the hand may have left by the time the button came up. Walls' Outline's
             // Ctrl click always looks again: its hover was taken without Ctrl, when a wall was not what it sought.
@@ -5438,6 +5459,9 @@ impl BimApp {
         crate::connectors::paint(&ui.painter_at(rect), &connectors, ui.input(|i| i.pointer.latest_pos()));
         self.layout_overlay(&ui.painter_at(rect), rect, &|q| view.px(q));
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
+        if let Some(region) = revision_region {
+            self.revision_region_grip_overlay(&ui.painter_at(rect), &model, level, &view, rect, region);
+        }
         self.shape_overlay(ui, &model, &view, rect, level);
         self.ceiling_slope_overlay(ui, &model, &view, rect);
         // The active view's alone: another drawing the number being typed would take the keyboard from its field.
@@ -7067,6 +7091,22 @@ impl BimApp {
                 match first {
                     None => self.tool = Tool::PatternCorner(Some(p)),
                     Some(a) => self.pattern_corners(a, p),
+                }
+            }
+            &Tool::RevisionRegion(first) => {
+                let b = self.snap_point(m, level, v, at, first.as_slice(), false);
+                match first {
+                    None => self.tool = Tool::RevisionRegion(Some(b)),
+                    Some(a) if (b.0 - a.0).abs() > 1e-6 && (b.1 - a.1).abs() > 1e-6 => {
+                        let z = m.elevation(level);
+                        let top = m.level_above(level).map_or(z + 3000.0, |l| m.elevation(l));
+                        let region = [[a.0.min(b.0), a.1.min(b.1), z], [a.0.max(b.0), a.1.max(b.1), top]];
+                        if let Some(made) = self.run("revision_cloud", json!({"region":region})) {
+                            self.tool = Tool::Modify;
+                            self.selection = made["id"].as_u64().into_iter().collect();
+                        }
+                    }
+                    Some(_) => {}
                 }
             }
             // A scope box: two opposite corners; then it is selected, to put what follows it on it in Properties.
@@ -9981,6 +10021,7 @@ impl BimApp {
             | Tool::Copy(_)
             | Tool::Section(None)
             | Tool::DetailView(None)
+            | Tool::RevisionRegion(None)
             | Tool::ScopeBox(None)
             | Tool::Shaft(None)
             | Tool::PatternCorner(None)
@@ -10728,6 +10769,12 @@ impl BimApp {
                 let b = self.found(sc, q, &[a], false);
                 let c = [a, P2(b.0, a.1), b, P2(a.0, b.1)].map(|pt| sc.screen(pt));
                 p.add(Shape::closed_line(c.to_vec(), stroke));
+                return;
+            }
+            &Tool::RevisionRegion(Some(a)) => {
+                let b = self.found(sc, q, &[a], false);
+                let ring = [a, P2(b.0, a.1), b, P2(a.0, b.1)].map(|q| sc.screen(q));
+                p.add(Shape::closed_line(ring.to_vec(), stroke));
                 return;
             }
             // A scope box stands upright on screen, however the plan is turned.

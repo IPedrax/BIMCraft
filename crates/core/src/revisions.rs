@@ -1,7 +1,7 @@
 //! Revisions: the project's list of what was issued, in order, and the clouds that belong to it.
 //!
 //! [`Model::revisions`] is the list. A revision is a part of the project ([`crate::library::HasPart`]), with an id and a GUID;
-//! a cloud (a [`DetailLine`] with a `cloud`) holds its revision's GUID, so moving a row or giving it another number changes
+//! both a hand-drawn [`DetailLine`] and a project [`ElementCloud`] hold their revision by GUID, so renumbering changes
 //! no cloud. A revision's number is worked out from its place in the list by its numbering ([`Numbering`], a library entry),
 //! or is the one typed for it.
 //!
@@ -97,9 +97,6 @@ pub struct Revision {
     /// The sheets it was on as it was issued, whatever becomes of its clouds.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub issued_sheets: BTreeSet<Guid>,
-    /// One projected mark per model element, keyed by its persistent identity.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub elements: BTreeMap<Guid, ElementCloud>,
 }
 
 fn is_shown(s: &Show) -> bool {
@@ -559,7 +556,7 @@ impl Model {
         Why {
             cloud: self.clouds_drawn().any(|(id, l)| {
                 l.revision == Some(RevisionRef::Of(g)) && self.sheets_of_cloud_in(id, l, &self.on_sheet(sheet)).contains(&sheet)
-            }) || (self.revision(g).is_some_and(|(_, r)| !r.elements.is_empty())
+            }) || (self.project_clouds().any(|(_, c)| c.revision == g)
                 && self.on_sheet(sheet).into_iter().any(|id| self.marks_in_viewport(id).contains_key(&g))),
             ticked: self.sheet(sheet).is_some_and(|s| s.revisions.contains(&g)),
             issued: self.revision(g).is_some_and(|(_, r)| r.issued_sheets.contains(&sheet)),
@@ -683,7 +680,7 @@ impl Model {
         for (id, l) in self.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))) {
             out.extend(self.sheets_of_cloud(id, l));
         }
-        if self.revision(g).is_some_and(|(_, r)| !r.elements.is_empty()) {
+        if self.project_clouds().any(|(_, c)| c.revision == g) {
             for id in self.rare("viewport") {
                 if let Some(Element::Viewport(v)) = self.elements.get(id)
                     && self.marks_in_viewport(id).contains_key(&g)
@@ -768,7 +765,7 @@ impl Model {
 
     /// Whether any cloud, drawn or in a group type, is of revision `g`.
     pub fn revision_clouded(&self, g: Guid) -> bool {
-        self.revision(g).is_some_and(|(_, r)| !r.elements.is_empty()) || self.cloud_refs().any(|r| *r == RevisionRef::Of(g))
+        self.project_clouds().any(|(_, c)| c.revision == g) || self.cloud_refs().any(|r| *r == RevisionRef::Of(g))
     }
 
     /// Gives every cloud that says its revision as text the revision it means: the one of that id or number, or a new one,
@@ -856,13 +853,12 @@ impl Model {
                 }
             }
             r.issued_sheets.extend(gone.issued_sheets);
-            for (host, mark) in gone.elements {
-                match r.elements.get_mut(&host) {
-                    Some(existing) => existing.include(mark),
-                    None => {
-                        r.elements.insert(host, mark);
-                    }
-                }
+        }
+        // Keep the identity, comments and scope of each cloud, including two on the same hosts.
+        let moved: Vec<_> = self.project_clouds().filter(|(_, c)| c.revision == from).map(|(id, _)| id).collect();
+        for id in moved {
+            if let Some(Element::RevisionCloud(c)) = self.elements.get_mut(id) {
+                c.revision = into;
             }
         }
     }
@@ -875,6 +871,9 @@ impl Model {
     /// Everything that must hold of the list, its numberings and the clouds of group types; a cloud in a view is held to it
     /// by [`check_cloud`](Model::check_cloud), and a sheet's by [`check_ticked`](Model::check_ticked).
     pub(crate) fn check_revisions(&self) -> Result<(), String> {
+        for (id, c) in self.project_clouds() {
+            c.check(self).map_err(|why| format!("revision cloud {id}: {why}"))?;
+        }
         if self.revisions.len() > MAX_REVISIONS {
             return Err(format!("the project lists {} revisions; the most is {MAX_REVISIONS}", self.revisions.len()));
         }
@@ -888,7 +887,6 @@ impl Model {
         let mut seen = BTreeSet::new();
         let mut used: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for (i, r) in self.revisions.iter().enumerate() {
-            self.check_element_clouds(r)?;
             let who = format!("revision {} of the list", i + 1);
             if r.guid.is_nil() || r.guid.pending().is_some() || !seen.insert(r.guid) {
                 return Err(format!("{who}: it has no GUID of its own"));
@@ -974,14 +972,7 @@ pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
     if m.cloud_refs().any(|r| matches!(r, RevisionRef::Named(_))) {
         s.model_mut().settle_revisions();
     }
-    let m = &s.model;
-    if m.revisions.iter().any(|r| {
-        r.elements
-            .iter()
-            .any(|(host, mark)| !m.elements.contains_key(*host) || mark.views.iter().flatten().any(|g| !m.elements.contains_key(*g)))
-    }) {
-        elements::prune(s.model_mut());
-    }
+    elements::prune(before, s);
     let m = &s.model;
     if !m.revisions.iter().any(|r| r.issued) && !m.revision_sheets_dangle() {
         return;
@@ -1055,7 +1046,7 @@ pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
         return true;
     }
     // Even an unmarked wall can occlude a revised window in a section or a 3D view.
-    if now.has_element_clouds() {
+    if now.has_element_clouds() || before.has_element_clouds() {
         return true;
     }
     match now.elements.changed_since(&before.elements) {
@@ -1089,7 +1080,7 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
         }
         // Its system may be renamed, and then is no longer there by its name; it stays in it.
         let moved = r.system != n.system && now.revision_systems.contains_key(&r.system);
-        if moved || r.row() != n.row() || !elements::unchanged(&r.elements, &n.elements, now) {
+        if moved || r.row() != n.row() || !elements::unchanged(before, now, r.guid) {
             return Err(format!("revision {} is issued, so its row stays as it is: {release}", r.id));
         }
         if let (Some(a), Some(b)) = (was.get(i), is.get(j))
@@ -1171,16 +1162,7 @@ fn bring_one(to: &mut Model, from: &Model, g: Guid) -> Option<String> {
     let numbers = to.revision_numbers();
     let number = r.number.clone().filter(|n| !to.current_revisions().any(|(i, _)| numbers.get(i) == Some(n)));
     let Revision { numbering, system, .. } = to.next_revision();
-    to.revisions.push(Revision {
-        id: 0,
-        number,
-        numbering,
-        system,
-        issued: false,
-        issued_sheets: BTreeSet::new(),
-        elements: BTreeMap::new(),
-        ..r.clone()
-    });
+    to.revisions.push(Revision { id: 0, number, numbering, system, issued: false, issued_sheets: BTreeSet::new(), ..r.clone() });
     let number = to.revision_numbers().pop().unwrap_or_default();
     Some([number, r.description.clone()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" - "))
 }
