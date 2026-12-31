@@ -57,7 +57,7 @@ fn by(m: &Model, g: Guid, sheet: Guid) -> Vec<&'static str> {
 fn row(m: &Model, g: Guid, numbers: &[String]) -> Value {
     let Some((i, r)) = m.revision(g) else { return Value::Null };
     let sequence = m.revision_sequence(i);
-    let clouds = m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
+    let clouds = r.elements.len() + m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
     let on = |s: Guid| Some(json!({"id": m.elements.id(s)?, "number": m.sheet(s)?.number, "by": by(m, g, s)}));
     let mut sheets: Vec<Value> = m.sheets_of_revision(g).into_iter().filter_map(on).collect();
     sheets.sort_by(|a, b| a["number"].as_str().cmp(&b["number"].as_str()));
@@ -222,6 +222,63 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
+/// Attach, edit or remove one element's mark. The revision is the sole owner, so copying or
+/// deleting a mark can never copy or delete its host.
+pub(super) fn element_revision(s: &mut Session, p: &Value) -> R {
+    let c = "element_revision";
+    only(c, p, &["id", "revision", "views", "show", "remove"])?;
+    let m = &s.model;
+    let id = element_id(c, m, &p["id"])?;
+    if !m.can_revise_element(id) {
+        return Err(bad(c, format!("choose a model element for the cloud, not {id}")));
+    }
+    let g = listed(c, m, p, "revision")?;
+    let Some((index, r)) = m.revision(g) else { return Err(bad(c, "unknown revision")) };
+    if r.issued {
+        return Err(bad(c, format!("revision {} is issued: clear its `issued` first", r.id)));
+    }
+    let host = m.guid(id);
+    let revision = r.id;
+    let mut mark = r.elements.get(&host).cloned().unwrap_or_default();
+    let remove = flag(c, p, "remove")?;
+    if remove && (p.get("views").is_some() || p.get("show").is_some()) {
+        return Err(bad(c, "give `remove` or change the cloud's `views` and `show`"));
+    }
+    if let Some(show) = one_of(c, p, "show", &Show::ALL)? {
+        mark.show = show;
+    }
+    if let Some(views) = p.get("views") {
+        mark.views = match views {
+            Value::Null => None,
+            Value::Array(values) if values.len() <= graphics::MAX_ENTRIES => {
+                let mut selected = BTreeSet::new();
+                for v in values {
+                    let id = match v {
+                        Value::String(name) if Guid::parse(name).is_none() => {
+                            m.view_named(name).ok_or_else(|| bad(c, format!("no view named `{name}`")))?
+                        }
+                        _ => element_id(c, m, v)?,
+                    };
+                    let view = m.guid(id);
+                    if !m.revision_view(view) {
+                        return Err(bad(c, format!("{v} is not a model view")));
+                    }
+                    selected.insert(m.revision_view_key(view));
+                }
+                Some(selected)
+            }
+            _ => return Err(bad(c, format!("give up to {} model views or null for all", graphics::MAX_ENTRIES))),
+        };
+    }
+    let Some(row) = s.model_mut().revisions.get_mut(index) else { return Err(bad(c, "unknown revision")) };
+    if remove {
+        row.elements.remove(&host);
+    } else {
+        row.elements.insert(host, mark);
+    }
+    Ok(json!({"id": id, "revision": revision, "mark": row.elements.get(&host)}))
+}
+
 pub(super) fn sheet_revisions(s: &mut Session, p: &Value) -> R {
     let c = "sheet_revisions";
     only(c, p, &["sheets", "add", "remove"])?;
@@ -300,6 +357,11 @@ pub(super) fn revision_merge(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("revision {} is issued: clear its `issued` first", r.id)));
         }
     }
+    if let (Some((_, a)), Some((_, b))) = (s.model.revision(from), s.model.revision(into))
+        && a.elements.iter().any(|(host, mark)| b.elements.get(host).is_some_and(|other| other.show != mark.show))
+    {
+        return Err(bad(c, "an element has different `show` settings on both revisions: make them match first"));
+    }
     let m = s.model_mut();
     m.merge_revisions(from, into);
     Ok(row(m, into, &m.revision_numbers()))
@@ -331,6 +393,7 @@ fn delete_rows(c: &str, s: &mut Session, gone: &[Guid], with: bool) -> Result<(V
     let m = &s.model;
     let mut ids = Vec::new();
     let mut clouds: Vec<Id> = Vec::new();
+    let mut attached = 0;
     for g in gone {
         let Some((_, r)) = m.revision(*g) else { return Err(bad(c, "there's no such revision")) };
         let id = r.id;
@@ -349,6 +412,7 @@ fn delete_rows(c: &str, s: &mut Session, gone: &[Guid], with: bool) -> Result<(V
                 format!("group type `{name}` has a cloud of revision {id}: take it out of the group, or merge the revision"),
             ));
         }
+        attached += r.elements.len();
         clouds.extend(m.clouds_of(*g, None));
         ids.push(id);
     }
@@ -359,14 +423,14 @@ fn delete_rows(c: &str, s: &mut Session, gone: &[Guid], with: bool) -> Result<(V
     let m = s.model_mut();
     gone.iter().for_each(|g| m.untick_revision(*g));
     m.revisions.retain(|r| !gone.contains(&r.guid));
-    Ok((ids, clouds.len()))
+    Ok((ids, clouds.len() + attached))
 }
 
 /// What `revision_system` answers without a `name`: the project's systems, and the current one.
 fn systems_listed(m: &Model) -> Value {
     let row = |name: &String| {
         let of: Vec<&Revision> = m.revisions_of(name).map(|(_, r)| r).collect();
-        let clouds: usize = of.iter().map(|r| m.clouds_of(r.guid, None).len()).sum();
+        let clouds: usize = of.iter().map(|r| r.elements.len() + m.clouds_of(r.guid, None).len()).sum();
         json!({"name": name, "revisions": of.len(), "clouds": clouds, "issued": of.iter().filter(|r| r.issued).count()})
     };
     json!({"current": m.revision_system, "systems": m.revision_systems.keys().map(row).collect::<Vec<_>>()})
@@ -415,7 +479,15 @@ pub(super) fn revision_system(s: &mut Session, p: &Value) -> R {
             let rows: Vec<Revision> = m.revisions_of(&name).map(|(_, r)| r.clone()).collect();
             for r in rows {
                 let guid = m.elements.fresh();
-                m.revisions.push(Revision { id: 0, guid, system: to.clone(), issued: false, issued_sheets: BTreeSet::new(), ..r });
+                m.revisions.push(Revision {
+                    id: 0,
+                    guid,
+                    system: to.clone(),
+                    issued: false,
+                    issued_sheets: BTreeSet::new(),
+                    elements: BTreeMap::new(),
+                    ..r
+                });
             }
             to
         }

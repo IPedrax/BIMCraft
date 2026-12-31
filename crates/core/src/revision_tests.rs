@@ -764,3 +764,129 @@ fn a_revision_moved_to_a_system_with_an_issued_one_goes_after_it() {
     assert!(refused(&mut s, "revision", json!({"id": issued, "system": "Main"})).contains("issued"));
     assert_eq!(s.model.check(), Ok(()));
 }
+
+#[test]
+fn element_revision_follows_only_the_views_that_show_the_host() {
+    let (mut s, level) = sheets();
+    let wall = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).unwrap().0;
+    let r = revision(&mut s, "Owner changes");
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall}));
+    assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
+    assert!(on(&mut s, "A2").is_empty());
+    assert_eq!(read(&s.model).revisions, s.model.revisions);
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall, "views":[]}));
+    assert!(on(&mut s, "A1").is_empty());
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall, "views":[level], "show":"tag"}));
+    assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
+    run(&mut s, "graphics", json!({"view":level, "hide_elements":[wall]}));
+    assert!(on(&mut s, "A1").is_empty());
+    run(&mut s, "undo", json!({}));
+    assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
+    run(&mut s, "crop", json!({"view":level, "region":[[20000,20000],[25000,25000]]}));
+    assert!(on(&mut s, "A1").is_empty());
+}
+
+fn revised_wall() -> (Session, Id, Id, Id) {
+    let (mut s, level) = sheets();
+    let wall = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).unwrap().0;
+    let r = revision(&mut s, "Owner changes");
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall}));
+    (s, level, wall, r)
+}
+
+#[test]
+fn element_revision_has_one_row_on_each_included_sheet_and_shares_numbering_with_drawn_clouds() {
+    let (mut s, level, wall, r) = revised_wall();
+    run(&mut s, "duplicate_view", json!({"view":level, "mode":"detailing", "name":"Window details"}));
+    let detail = s.model.view_named("Window details").unwrap();
+    run(&mut s, "place", json!({"sheet":"A2", "view":detail}));
+    assert_eq!(on(&mut s, "A2"), ["Owner changes"], "the all-views scope includes later views");
+    let other = revision(&mut s, "Note");
+    let manual = cloud(&mut s, json!(level), 2000.0, 1000.0, json!({"revision":other}));
+    run(&mut s, "revision_settings", json!({"by_sheet":true}));
+    let sheet = |s: &mut Session, n: &str| run(s, "schedule", json!({"category":"revision", "sheet":n}));
+    let a1 = sheet(&mut s, "A1");
+    assert_eq!(a1["rows"], json!([["1", null, "Owner changes"], ["2", null, "Note"]]));
+    assert_eq!(a1["elements"], json!([[wall], [manual]]));
+    assert_eq!(field(&s, "A1", "Current Revision"), "2");
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall, "views":[detail]}));
+    assert_eq!(field(&s, "A1", "Current Revision"), "1");
+    assert_eq!(on(&mut s, "A1"), ["Note"]);
+    assert_eq!(on(&mut s, "A2"), ["Owner changes"]);
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall, "views":null}));
+    run(&mut s, "element_revision", json!({"revision":r, "id":wall, "show":"none"}));
+    assert_eq!(on(&mut s, "A1"), ["Note"]);
+    assert!(on(&mut s, "A2").is_empty());
+    assert!(s.model.cloud(manual).is_some());
+}
+
+#[test]
+fn element_revision_issued_rows_survive_deletion_and_undo_and_refuse_edits() {
+    let (mut s, level, wall, r) = revised_wall();
+    let row = run(&mut s, "revision", json!({"id":r, "issued":true}));
+    assert_eq!(row["sheets"][0]["by"], json!(["cloud", "issued"]));
+    for edit in [json!({"id":wall, "revision":r, "remove":true}), json!({"id":wall, "revision":r, "views":[level]})] {
+        assert!(refused(&mut s, "element_revision", edit).contains("issued"));
+    }
+    run(&mut s, "delete", json!({"id":wall}));
+    assert!(!s.model.has_element_clouds());
+    assert_eq!(on(&mut session(read(&s.model)), "A1"), ["Owner changes"]);
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.has_element_clouds());
+    assert_eq!(s.model.element_clouds_in(s.model.guid(level)).next().unwrap().0, wall);
+}
+
+#[test]
+fn element_revision_merge_and_deletion_leave_the_model_element_intact() {
+    let (mut s, level, wall, a) = revised_wall();
+    let b = revision(&mut s, "Bid");
+    run(&mut s, "element_revision", json!({"id":wall, "revision":a, "views":[]}));
+    run(&mut s, "element_revision", json!({"id":wall, "revision":b, "views":[level]}));
+    let row = run(&mut s, "revision_merge", json!({"id":b, "into":a}));
+    assert_eq!(row["clouds"], 1);
+    assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
+    refused(&mut s, "revision_delete", json!({"id":a}));
+    let deleted = run(&mut s, "revision_delete", json!({"id":a, "clouds":true}));
+    assert_eq!(deleted["clouds"], 1);
+    assert!(s.model.elements.contains_key(wall));
+    assert!(on(&mut s, "A1").is_empty());
+}
+
+#[test]
+fn element_revision_scope_survives_rename_and_never_expands_when_a_view_is_deleted() {
+    let (mut s, level, wall, r) = revised_wall();
+    run(&mut s, "element_revision", json!({"id":wall, "revision":r, "views":[level]}));
+    run(&mut s, "rename", json!({"level":level, "plan":"floor", "rename":"Ground"}));
+    let plan = s.model.view_named("Ground").unwrap();
+    assert_eq!(s.model.element_clouds_in(s.model.guid(plan)).count(), 1);
+    run(&mut s, "section", json!({"name":"S", "start":[0,0], "end":[5000,0]}));
+    let section = s.model.view_named("S").unwrap();
+    run(&mut s, "element_revision", json!({"id":wall, "revision":r, "views":["S"]}));
+    run(&mut s, "delete", json!({"id":section}));
+    let m = read(&s.model);
+    assert!(m.revisions[0].elements[&m.guid(wall)].views.as_ref().unwrap().is_empty());
+    assert!(on(&mut s, "A1").is_empty());
+}
+
+#[test]
+fn element_revision_is_scoped_to_its_system_and_rejects_bad_hosts_and_views() {
+    let (mut s, level, wall, r) = revised_wall();
+    let sheet = s.model.sheet_numbered("A1").unwrap();
+    for edit in [
+        json!({"id":level,"revision":r}),
+        json!({"id":wall,"revision":r, "views":[sheet]}),
+        json!({"id":wall,"revision":r, "views":[wall]}),
+        json!({"id":wall,"revision":r, "views":"all"}),
+        json!({"id":wall,"revision":r, "show":"invalid"}),
+        json!({"id":wall,"revision":r, "remove":true, "views":null}),
+    ] {
+        refused(&mut s, "element_revision", edit);
+    }
+    run(&mut s, "revision_system", json!({"name":"Main","duplicate":"Tender","current":true}));
+    assert_eq!(s.model.element_clouds_in(s.model.guid(level)).count(), 0);
+    assert!(on(&mut s, "A1").is_empty());
+    run(&mut s, "revision_system", json!({"name":"Main","current":true}));
+    assert_eq!(on(&mut s, "A1"), ["Owner changes"]);
+    run(&mut s, "graphics", json!({"view":level,"hide":["revisioncloud"]}));
+    assert!(on(&mut s, "A1").is_empty());
+}

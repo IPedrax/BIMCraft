@@ -57,9 +57,42 @@ number; the field's own heading, or its `over`, stands over them all. With no re
 and sorting read the sheet's numbers as one text, `1, 3`. No check reads it, and no cell of it is typed in. Core asks
 `schedule::columns_of` which field each column is.
 
-## Clouds
+## Marking a model element
 
-A cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
+Select a window, wall or other model element. In **Properties → Revisions**, choose an open revision, or open **Revisions…**
+to create one. Choose **Show as** for the cloud and tag, the tag alone, or neither. **All visible views** includes views made
+later. **Only these views** starts with the current views checked. Clear any view that should stay out of this revision. The
+sheet numbers beside the views help identify which drawings will change. Clearing the last view keeps the assignment hidden.
+**Remove** detaches the selected revision from this element.
+
+A window can appear in plan, in a section through its opening, and in elevation. Each view draws a scalloped outline around
+the geometry it shows. Moving or resizing the window moves the outline with it. When several revisions mark the same
+element, their numbers share one outline. The 3D view tints revised elements while the camera moves and draws the marks
+in screen space once it stops. An unsaved 3D view follows the all-views setting. Save the view to select it individually.
+
+The sheet lists the revision once if any of its viewports shows an eligible mark. Hiding or cropping away the host,
+hiding the Revision Cloud category or setting the mark or revision to **None** removes that contribution. A visible
+tag alone still counts. Other marks, manual entries and the record of an earlier issue can keep the row on the sheet.
+Selecting a revision schedule row selects its marked elements and hand-drawn clouds. Issuing the revision locks the
+assignments. Deleting a host removes its mark and preserves the issue record.
+
+The command `element_revision` takes the element's `id`, a `revision` and optional `show` and `views`. Views can be named or supplied by id or GUID. References are
+stored as GUIDs in `Revision::elements`. Each element can have one mark per revision. The following example starts
+with all views, switches to two specific views, then removes the mark.
+
+```text
+element_revision {"id":100003,"revision":997407}
+element_revision {"id":100003,"revision":997407,"views":[100000,100005],"show":"tag"}
+element_revision {"id":100003,"revision":997407,"remove":true}
+```
+
+Omit a field to keep its setting. Supply `"views":null` to return to all views or `"views":[]` to select none.
+A copy of a model element starts without marks. Merging revisions combines the view selections for the same host if
+the display settings agree. Removing a revision with `clouds:true` removes the assignments and leaves their hosts in place.
+
+## Hand-drawn clouds
+
+Use a hand-drawn cloud for a note, dimension or area that belongs to a particular view or sheet. A hand-drawn cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
 arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scale, or a length in the view's own terms. A new
 one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
 revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
@@ -76,8 +109,8 @@ follow the elements alone).
 
 ## Sheets
 
-`Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of the clouds the sheet shows (its
-own and its views', where the crop leaves any of them; one hidden there by itself doesn't count, one hidden with its category or by its
+`Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of its visible element marks,
+the revisions of its hand-drawn clouds (its own and its views', where the crop leaves any of them; one hidden there by itself doesn't count, one hidden with its category or by its
 revision's `show` does), those ticked for it by hand (`revision` `add_to`), and
 those it was issued with, which stay after Issued is cleared until `remove_from` takes them off (`Model::why_on_sheet` says which
 of the three it is).

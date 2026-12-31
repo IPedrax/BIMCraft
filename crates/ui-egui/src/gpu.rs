@@ -17,6 +17,7 @@ use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark, SOFT_PLANE};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
+pub(crate) mod owner_bounds;
 #[cfg(test)]
 mod patch_tests;
 mod raster;
@@ -766,6 +767,8 @@ pub struct Gpu {
     /// A mesh sent up beside the one drawn, which goes on being drawn until this one is ([`preload`](Self::preload)).
     preloaded: Option<Uploaded>,
     targets: Option<Targets>,
+    has_seen_through: bool,
+    owner_bounds: Option<Result<wgpu::ComputePipeline, String>>,
     texture: Option<TextureId>,
     adapter: String,
     /// The most bytes of vertices in one buffer.
@@ -1689,6 +1692,8 @@ impl Gpu {
             upload_requested: None,
             preloaded: None,
             targets: None,
+            has_seen_through: false,
+            owner_bounds: None,
             texture: None,
             adapter: String::new(),
             vertex_bytes: VERTEX_BUFFER,
@@ -2424,6 +2429,7 @@ impl Gpu {
             || patch.is_some_and(|p| p.clear_from < p.count)
             || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty())
             || !mesh.clear_owners.is_empty();
+        self.has_seen_through = through;
         let mut globals = Words::new();
         // In perspective, a mm a mm in front of the eye: the focal length.
         let across = view.perspective.map_or(view.scale, |p| p.focal);
@@ -3766,6 +3772,41 @@ mod tests {
         let mut s = Session::new();
         s.script(bimcraft_core::sample::SAMPLE).unwrap();
         s
+    }
+
+    #[test]
+    fn visible_bounds_on_the_card_match_its_visible_owner_pixels() {
+        use bimcraft_core::geom::P2;
+        let Some(mut gpu) = headless() else { return };
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[-1600,0],[1600,0]]}
+               wall {"points": [[-1600,600],[1600,600]]}
+               wall {"points": [[1000,1200],[1900,1200]]}"#,
+        )
+        .unwrap();
+        let walls: Vec<_> = s.model.elements.iter().filter(|(_, e)| e.category() == "wall").map(|(id, _)| *id).collect();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = Camera::parallel_at([0.0, -5000.0, 1500.0], [0.0, 0.0, 1500.0], 0.08, 385, 213);
+        assert!(gpu.draw_capped(&mesh, &cam, &[], PAPER, None, None).unwrap());
+        assert!(!gpu.has_seen_through);
+        let ids = mesh.owners.iter().map(|o| o.id).collect();
+        let pending = gpu.visible_owner_bounds(&egui::Context::default(), &ids).unwrap().unwrap();
+        gpu.wait();
+        let bounds = pending.poll(&gpu).unwrap().unwrap();
+        let mut pixels = BTreeMap::<Id, (P2, P2)>::new();
+        for (i, [_, owner]) in read_ids(&gpu).into_iter().enumerate() {
+            let Some(id) = owner.checked_sub(1).and_then(|o| mesh.owners.get(o as usize)).map(|o| o.id) else { continue };
+            let x = (i % cam.width as usize) as f64;
+            let y = (i / cam.width as usize) as f64;
+            let (lo, hi) = pixels.entry(id).or_insert((P2(x, y), P2(x + 1.0, y + 1.0)));
+            (*lo, *hi) = (P2(lo.0.min(x), lo.1.min(y)), P2(hi.0.max(x + 1.0), hi.1.max(y + 1.0)));
+        }
+        assert!(pixels.contains_key(&walls[0]));
+        assert!(!pixels.contains_key(&walls[1]), "the wall behind is completely occluded");
+        assert!(pixels.contains_key(&walls[2]));
+        assert_eq!(bounds, pixels);
     }
 
     /// A section's and an elevation's pictures drawn on the card, from one scene each through its fitted view, turned to look

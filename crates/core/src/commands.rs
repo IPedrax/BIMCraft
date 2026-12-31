@@ -5952,6 +5952,15 @@ pub static ALL: &[Command] = &[
         revisions::revision,
     ),
     edit(
+        "element_revision",
+        ui_msg!("Revision Cloud"),
+        &[],
+        "{id, revision, views?: [view, …] or null, show?: cloud_and_tag|tag|none, remove?: bool} mark a model element with an \
+         existing revision. Each view draws the mark where it shows the element. Give view names, ids or GUIDs to restrict it, [] for \
+         no views, null for all (the default). Omitted fields keep their values. Use remove alone with id and revision to detach it",
+        revisions::element_revision,
+    ),
+    edit(
         "sheet_revisions",
         ui_msg!("Revisions on Sheet"),
         &[],
@@ -11316,6 +11325,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         if let Some(v) = three {
             crate::dims3d::paint(&mut image, &crate::dims3d::marks(m, v, &cam, &look, crate::dims3d::SCREEN));
         }
+        render::paint_element_clouds_3d(m, three.map(|id| m.guid(id)).unwrap_or_default(), &mut image);
         let png = image.png().map_err(|e| bad(c, e))?;
         return png_reply(
             c,

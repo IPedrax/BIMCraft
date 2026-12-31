@@ -1450,7 +1450,8 @@ pub(crate) fn paint_prim(
     }
     let accent = match owner {
         // A picture keeps its colours, a tint over it lighting it (`image_frames`): lit line by line, a page would read as ink.
-        _ if part == render::Part::Picture => None,
+        // Keep the revision ink distinct from the selection highlight on its host.
+        _ if matches!(part, render::Part::Picture | render::Part::Revision) => None,
         Some(id) if selected.contains(&id) => Some((lit_pal(white).accent, lit_pal(white).select_fill)),
         Some(id) if Some(id) == hovered => Some((lit_pal(white).hover, lit_pal(white).hover_fill)),
         _ => None,

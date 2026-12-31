@@ -24,6 +24,8 @@ use crate::language::Language;
 use crate::lines::DetailLine;
 use crate::model::{Element, Id, Key, MAX_TEXT, Model, Tag};
 
+mod elements;
+pub use elements::ElementCloud;
 mod systems;
 pub use systems::{MAIN, MAX_SYSTEMS, System, main, systems};
 
@@ -95,6 +97,9 @@ pub struct Revision {
     /// The sheets it was on as it was issued, whatever becomes of its clouds.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub issued_sheets: BTreeSet<Guid>,
+    /// One projected mark per model element, keyed by its persistent identity.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub elements: BTreeMap<Guid, ElementCloud>,
 }
 
 fn is_shown(s: &Show) -> bool {
@@ -489,11 +494,14 @@ impl Model {
         if let Some(sheet) = sheet {
             return self.all_revisions_on(sheet);
         }
-        let of: BTreeSet<Guid> = self
+        let mut of: BTreeSet<Guid> = self
             .clouds_drawn()
             .filter(|(_, l)| l.view == at)
             .filter_map(|(_, l)| l.revision.as_ref().and_then(RevisionRef::guid))
             .collect();
+        if self.has_element_clouds() {
+            of.extend(self.element_marks_in(at, crate::graphics::scale_of(self, at)).into_keys());
+        }
         self.revisions.iter().enumerate().filter(|(_, r)| of.contains(&r.guid)).map(|(i, _)| i).collect()
     }
 
@@ -551,7 +559,8 @@ impl Model {
         Why {
             cloud: self.clouds_drawn().any(|(id, l)| {
                 l.revision == Some(RevisionRef::Of(g)) && self.sheets_of_cloud_in(id, l, &self.on_sheet(sheet)).contains(&sheet)
-            }),
+            }) || (self.revision(g).is_some_and(|(_, r)| !r.elements.is_empty())
+                && self.on_sheet(sheet).into_iter().any(|id| self.marks_in_viewport(id).contains_key(&g))),
             ticked: self.sheet(sheet).is_some_and(|s| s.revisions.contains(&g)),
             issued: self.revision(g).is_some_and(|(_, r)| r.issued_sheets.contains(&sheet)),
         }
@@ -674,6 +683,15 @@ impl Model {
         for (id, l) in self.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))) {
             out.extend(self.sheets_of_cloud(id, l));
         }
+        if self.revision(g).is_some_and(|(_, r)| !r.elements.is_empty()) {
+            for id in self.rare("viewport") {
+                if let Some(Element::Viewport(v)) = self.elements.get(id)
+                    && self.marks_in_viewport(id).contains_key(&g)
+                {
+                    out.insert(v.sheet);
+                }
+            }
+        }
         out
     }
 
@@ -690,6 +708,11 @@ impl Model {
         let at = self.guid(sheet);
         let mut on: BTreeSet<Guid> = self.sheet(at).map(|s| s.revisions.clone()).unwrap_or_default();
         let viewports = self.on_sheet(at);
+        if self.has_element_clouds() {
+            for id in &viewports {
+                on.extend(self.marks_in_viewport(*id).into_keys());
+            }
+        }
         for (id, l) in self.clouds_drawn() {
             if let Some(g) = l.revision.as_ref().and_then(RevisionRef::guid)
                 && !on.contains(&g)
@@ -745,7 +768,7 @@ impl Model {
 
     /// Whether any cloud, drawn or in a group type, is of revision `g`.
     pub fn revision_clouded(&self, g: Guid) -> bool {
-        self.cloud_refs().any(|r| *r == RevisionRef::Of(g))
+        self.revision(g).is_some_and(|(_, r)| !r.elements.is_empty()) || self.cloud_refs().any(|r| *r == RevisionRef::Of(g))
     }
 
     /// Gives every cloud that says its revision as text the revision it means: the one of that id or number, or a new one,
@@ -833,6 +856,14 @@ impl Model {
                 }
             }
             r.issued_sheets.extend(gone.issued_sheets);
+            for (host, mark) in gone.elements {
+                match r.elements.get_mut(&host) {
+                    Some(existing) => existing.include(mark),
+                    None => {
+                        r.elements.insert(host, mark);
+                    }
+                }
+            }
         }
     }
 
@@ -857,6 +888,7 @@ impl Model {
         let mut seen = BTreeSet::new();
         let mut used: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for (i, r) in self.revisions.iter().enumerate() {
+            self.check_element_clouds(r)?;
             let who = format!("revision {} of the list", i + 1);
             if r.guid.is_nil() || r.guid.pending().is_some() || !seen.insert(r.guid) {
                 return Err(format!("{who}: it has no GUID of its own"));
@@ -943,6 +975,14 @@ pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
         s.model_mut().settle_revisions();
     }
     let m = &s.model;
+    if m.revisions.iter().any(|r| {
+        r.elements
+            .iter()
+            .any(|(host, mark)| !m.elements.contains_key(*host) || mark.views.iter().flatten().any(|g| !m.elements.contains_key(*g)))
+    }) {
+        elements::prune(s.model_mut());
+    }
+    let m = &s.model;
     if !m.revisions.iter().any(|r| r.issued) && !m.revision_sheets_dangle() {
         return;
     }
@@ -1014,6 +1054,10 @@ pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
     {
         return true;
     }
+    // Even an unmarked wall can occlude a revised window in a section or a 3D view.
+    if now.has_element_clouds() {
+        return true;
+    }
     match now.elements.changed_since(&before.elements) {
         crate::ids::Changed::Ids(ids) => {
             ids.into_iter().any(|id| (places_revisions(before, id) || places_revisions(now, id)) && !only_moved(before, now, id))
@@ -1045,7 +1089,7 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
         }
         // Its system may be renamed, and then is no longer there by its name; it stays in it.
         let moved = r.system != n.system && now.revision_systems.contains_key(&r.system);
-        if moved || r.row() != n.row() {
+        if moved || r.row() != n.row() || !elements::unchanged(&r.elements, &n.elements, now) {
             return Err(format!("revision {} is issued, so its row stays as it is: {release}", r.id));
         }
         if let (Some(a), Some(b)) = (was.get(i), is.get(j))
@@ -1127,7 +1171,16 @@ fn bring_one(to: &mut Model, from: &Model, g: Guid) -> Option<String> {
     let numbers = to.revision_numbers();
     let number = r.number.clone().filter(|n| !to.current_revisions().any(|(i, _)| numbers.get(i) == Some(n)));
     let Revision { numbering, system, .. } = to.next_revision();
-    to.revisions.push(Revision { id: 0, number, numbering, system, issued: false, issued_sheets: BTreeSet::new(), ..r.clone() });
+    to.revisions.push(Revision {
+        id: 0,
+        number,
+        numbering,
+        system,
+        issued: false,
+        issued_sheets: BTreeSet::new(),
+        elements: BTreeMap::new(),
+        ..r.clone()
+    });
     let number = to.revision_numbers().pop().unwrap_or_default();
     Some([number, r.description.clone()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" - "))
 }

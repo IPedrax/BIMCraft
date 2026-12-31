@@ -32,6 +32,7 @@ mod placement;
 mod sweep_edit;
 pub(crate) use sweep_edit::ReturnOptions;
 pub(crate) mod reveals;
+mod revision_clouds;
 mod sweeps;
 pub(crate) use reveals::RevealUi;
 mod tools3d;
@@ -961,6 +962,7 @@ pub struct Orbit {
     refine_asked: Option<RefineJob>,
     refine_worker: Option<crate::view_worker::Latest<RefineJob, RefineDone>>,
     staged_refinement: Option<RefineDone>,
+    revision_clouds: revision_clouds::Clouds,
 }
 
 /// The next view's slot on the card.
@@ -991,6 +993,7 @@ impl Default for Orbit {
             whole_ready: false,
             picker: None,
             shown: None,
+            revision_clouds: revision_clouds::Clouds::default(),
             unmarked: None,
             backdrop: None,
             marked: None,
@@ -1606,6 +1609,7 @@ impl Orbit {
             || self.cap_worker.as_ref().is_some_and(Latest::busy)
             || self.refine_worker.as_ref().is_some_and(Latest::busy)
             || self.staged_refinement.is_some()
+            || self.revision_clouds.busy()
     }
 
     /// The picture background `b` names, as a texture, made once for each picture.
@@ -1661,6 +1665,7 @@ impl Orbit {
     }
 
     pub(crate) fn suspend(&mut self) {
+        self.revision_clouds = revision_clouds::Clouds::default();
         self.pending_tab = None;
         self.dim_witness = None;
         self.handle = None;
@@ -3523,6 +3528,15 @@ impl BimApp {
             }
         };
         let look3 = o.look(&model).with_section_box(section_box);
+        let revision_view = active.map_or_else(bimcraft_core::ids::Guid::default, |id| model.guid(id));
+        o.revision_clouds.watch(&model, revision_view, &look3);
+        let revisions_moving = o.revision_clouds.moving(
+            ui.ctx(),
+            cam,
+            moving
+                || matches!(input.house, Some(crate::view_house::Ask::Turn(_)))
+                || flying && (fly_keys.moving() || fly_look != egui::Vec2::ZERO),
+        );
         let cut_now = section_box.filter(|_| self.cut_fills_3d && look3.style() != VisualStyle::Wireframe);
         let caps = cut_now.and_then(|cut| o.caps_for(ui.ctx(), &model, cut));
         // The processor's temporary half-resolution picture leaves the caps hollow while a grip moves.
@@ -3844,6 +3858,11 @@ impl BimApp {
                     .map(|id| (*id, rgb(canvas_pal().hover))),
             )
             .collect();
+        if revisions_moving {
+            let lit: std::collections::HashSet<Id> = tints.iter().map(|(id, _)| *id).collect();
+            let revision = rgb(canvas_pal().error);
+            tints.extend(o.revision_clouds.ids().iter().filter(|id| !lit.contains(id)).map(|&id| (id, revision)));
+        }
         let lit_now: Vec<Id> = tints.iter().map(|(id, _)| *id).collect();
         tints.extend(crate::groups::greyed(&model, scope.as_ref(), &lit_now).into_iter().map(|id| (id, crate::groups::grey())));
         // The work plane and its patch, drawn into the picture so what stands in front of them hides them: the plane while it's
@@ -3859,6 +3878,9 @@ impl BimApp {
         let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps, scale };
         if let Some(status) = o.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;
+        }
+        if !revisions_moving && fresh {
+            o.paint_revision_clouds(&p, &mut self.card, &model, cam, section_box, self.thin);
         }
         let on_view = |(x, y): (f32, f32)| rect.min + vec2(x / ppp, y / ppp);
         let draw_marks = |marks: &[dims3d::Mark], ink: &dyn Fn(Id, Rgb) -> Color32| {

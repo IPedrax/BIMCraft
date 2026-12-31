@@ -102,6 +102,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `sketch/roof.rs`: a roof's edges with and without a slope: the No Slope and Defines Slope tools, the sketch's slope marks and its picked edge's temporary dimensions ([roofs](../../docs/areas/levels-walls-roofs.md)).
 - `cursor.rs`: the pointer of the tool in hand over a view: the arrow and the tool's symbol beside it, the dotted crosshair or the craft knife; `cursor/image.rs`: the crosshair's and the knife's pictures, drawn in code and handed to the system as cursors ([the desktop](../../docs/areas/desktop.md#the-pointer-of-a-tool)).
 - `flips.rs`: the flip arrows of the one door, window or component selected on a plan, and what Space flips while a door or window is placed.
+- `properties/element_revisions.rs`: revision attachments, display settings and the view checklist in a model element's Properties.
 - `rehost.rs`: Pick New Host for openings in plans and components in plans and 3D, with snapshot-bound previews and commits through the shared command ([desktop](../../docs/areas/desktop.md)).
 - `background_grid.rs`: the view/template grid editor and canvas layer.
 - `length.rs`: a length's field, in the project's units ([lengths in fields](../../docs/areas/desktop.md#lengths-in-fields)): a new one uses `length::model`, or `length::paper` for a size on a sheet.

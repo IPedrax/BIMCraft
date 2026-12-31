@@ -552,6 +552,7 @@ pub static ALL: &[Capability] = &[
             "viewport_type",
             "revisions",
             "revision",
+            "element_revision",
             "sheet_revisions",
             "revision_move",
             "revision_merge",

@@ -4507,7 +4507,7 @@ fn table_of(
     // A revision's row picks its clouds.
     let ids: Vec<Vec<Id>> = if cat == crate::revisions::LIST {
         let clouds =
-            |id: &Id| m.revisions.iter().find(|r| r.id == *id).map_or_else(Vec::new, |r| m.clouds_of(r.guid, on.map(|s| m.guid(s))));
+            |id: &Id| m.revisions.iter().find(|r| r.id == *id).map_or_else(Vec::new, |r| m.revision_targets(r.guid, on.map(|s| m.guid(s))));
         ids.iter().map(|row: &Vec<Id>| row.iter().flat_map(clouds).collect()).collect()
     } else {
         ids

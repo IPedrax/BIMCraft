@@ -8748,7 +8748,19 @@ impl Scene {
     /// The picture `cam` takes of what `look` shows, with the points `detail` read of the scans' indexes
     /// ([`scan_detail`]) drawn as theirs.
     pub fn render_detailed(&self, cam: &Camera, tints: &[(Id, Rgb)], look: &Look, detail: &Detail) -> Image {
-        self.picture_with(cam, None, tints, look, &|| false, &detail.scans)
+        self.render_detailed_cancellable(cam, tints, look, detail, &|| false)
+    }
+
+    /// [`Scene::render_detailed`] for a worker that can abandon a picture when the view changes.
+    pub fn render_detailed_cancellable(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        look: &Look,
+        detail: &Detail,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Image {
+        self.picture_with(cam, None, tints, look, cancelled, &detail.scans)
     }
 
     fn picture_with(
@@ -10953,6 +10965,35 @@ impl Image {
         self.hit.iter().filter_map(|t| self.owners.get(*t as usize).copied()).filter(|id| !crate::link::is_linked(*id)).collect()
     }
 
+    /// The bounds of the pixels showing each requested element, in view pixels with the origin at top left.
+    /// The upper bound is exclusive, so a single visible pixel still has an area.
+    pub fn visible_bounds(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P2, P2)> {
+        if ids.is_empty() || self.width == 0 || self.height == 0 {
+            return BTreeMap::new();
+        }
+        let included: HashMap<Id, u32> = ids.iter().enumerate().map(|(i, &id)| (id, i as u32)).collect();
+        let slots: Vec<u32> = self.owners.iter().map(|id| included.get(id).copied().unwrap_or(u32::MAX)).collect();
+        let mut bounds = vec![[u32::MAX, u32::MAX, 0, 0]; included.len()];
+        let w = self.width as usize;
+        for (y, row) in self.hit.chunks(w).enumerate() {
+            for (x, &hit) in row.iter().enumerate() {
+                if let Some([left, top, right, bottom]) = slots.get(hit as usize).and_then(|&slot| bounds.get_mut(slot as usize)) {
+                    let (x, y) = (x as u32, y as u32);
+                    (*left, *top, *right, *bottom) = ((*left).min(x), (*top).min(y), (*right).max(x + 1), y + 1);
+                }
+            }
+        }
+        let (sx, sy) = (f64::from(self.view_width) / f64::from(self.width), f64::from(self.view_height) / f64::from(self.height));
+        included
+            .into_iter()
+            .filter_map(|(id, slot)| {
+                let [left, top, right, bottom] = bounds[slot as usize];
+                (left < right)
+                    .then_some((id, (P2(f64::from(left) * sx, f64::from(top) * sy), P2(f64::from(right) * sx, f64::from(bottom) * sy))))
+            })
+            .collect()
+    }
+
     /// The colour of the pixel at `(x, y)`; the paper's, off the picture.
     pub fn color(&self, x: f64, y: f64) -> Rgb {
         match self.index(x, y).and_then(|k| self.rgba.get(4 * k..4 * k + 3)) {
@@ -11534,6 +11575,21 @@ mod tests {
             tris
         };
         assert_eq!(triangles(solids(&m)), triangles(solids_in_omitting(&m, &elements, None, None, None, Plants::Simple)));
+    }
+
+    #[test]
+    fn visible_bounds_union_an_owners_pixels_and_omit_hidden_owners() {
+        let image = Image {
+            view_width: 8,
+            view_height: 6,
+            hit: Arc::new(vec![u32::MAX, 0, u32::MAX, u32::MAX, 1, 0, u32::MAX, 2, u32::MAX, u32::MAX, 3, 0]),
+            owners: Arc::new(vec![7, 11, 11, 20, 33]),
+            ..Image::blank(4, 3)
+        };
+        assert_eq!(
+            image.visible_bounds(&HashSet::from([11, 20, 33])),
+            BTreeMap::from([(11, (P2(0.0, 2.0), P2(8.0, 4.0))), (20, (P2(4.0, 4.0), P2(6.0, 6.0)))])
+        );
     }
 
     #[test]

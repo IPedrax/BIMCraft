@@ -38,6 +38,8 @@ use egui::{
 };
 use serde_json::{Value, json};
 
+mod element_revisions;
+
 /// Whether a composition dialog's action may run in this frame, recording that it
 /// did. egui may discard a pass and run the dialog again in the same frame with the
 /// same click — a grid whose rows just swapped is exactly what asks for that — and
@@ -3887,6 +3889,12 @@ impl BimApp {
                 self.planting_mix(ui, &model, &ids);
                 self.property_limits(ui, &model, &ids);
                 self.circuit_parameters(ui, &model, &ids);
+            }
+            if let Subject::Element(id) = subject
+                && !self.selection.is_empty()
+                && model.can_revise_element(id)
+            {
+                self.element_revisions(ui, &model, id);
             }
         });
         if !ids.is_empty() {

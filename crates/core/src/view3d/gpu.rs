@@ -468,6 +468,14 @@ fn bounds<'a>(points: impl Iterator<Item = &'a P3>) -> Option<(P3, P3)> {
 }
 
 impl Mesh {
+    /// These owners need the ownership recorded by the processor's line passes.
+    pub fn bounds_need_image(&self, ids: &std::collections::HashSet<Id>) -> bool {
+        self.wireframe
+            || self.levels.iter().any(|(id, ..)| ids.contains(id))
+            || self.boxes.iter().any(|(id, _)| ids.contains(id))
+            || self.strokes.iter().any(|(id, ..)| ids.contains(id))
+    }
+
     /// The mesh of what `look` shows of `scene`, or what a card can't draw of it as the CPU picture does.
     pub fn new(scene: &Scene, look: &Look) -> Result<Mesh, String> {
         Self::new_cancellable(scene, look, &|| false).and_then(|mesh| mesh.ok_or_else(|| "mesh build was cancelled".into()))

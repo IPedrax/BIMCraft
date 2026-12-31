@@ -249,6 +249,107 @@ fn a_clouds_revision_and_arcs_are_changed_in_properties() {
 }
 
 #[test]
+fn element_properties_attach_and_edit_several_revisions_independently() {
+    use bimcraft_core::revisions::Show;
+
+    let drawing = r#"sheet {"number": "A1", "name": "Plans"}
+place {"sheet": "A1", "view": "Level 1"}
+section {"name": "East section", "start": [-1000, 3000], "end": [9000, 3000]}"#;
+    let mut h = app(&format!("{BOX}\n{TWO}\n{drawing}"));
+    let wall = ids(&h, "wall")[0];
+    let model = &h.state().session.model;
+    let host = model.guid(wall);
+    let plan = model.revision_view_key(model.guid(model.view_named("Level 1").unwrap()));
+    let section = model.guid(model.view_named("East section").unwrap());
+    let all: std::collections::BTreeSet<_> = model.revision_views().into_iter().map(|id| model.revision_view_key(model.guid(id))).collect();
+    let first = model.revisions[0].id;
+    let mark = |h: &Harness<BimApp>, i: usize| h.state().session.model.revisions[i].elements.get(&host).cloned();
+    h.state_mut().selection = vec![wall];
+    h.run();
+
+    choose(&mut h, "Revision", "1 · Permit set");
+    choose(&mut h, "Show as", "Tag only");
+    pick(&mut h, Role::RadioButton, "Only these views");
+    assert_eq!(mark(&h, 0).unwrap().views, Some(all));
+    pick(&mut h, Role::CheckBox, "Floor Plan: Level 1 (A1)");
+    assert!(!mark(&h, 0).unwrap().views.unwrap().contains(&plan));
+    pick(&mut h, Role::CheckBox, "Floor Plan: Level 1 (A1)");
+    pick(&mut h, Role::CheckBox, "Section: East section");
+    let saved = mark(&h, 0).unwrap();
+    let views = saved.views.as_ref().unwrap();
+    assert!(views.contains(&plan) && !views.contains(&section));
+    assert_eq!(saved.show, Show::Tag);
+
+    choose(&mut h, "Revision", "2 · Porch");
+    assert_eq!((mark(&h, 1).unwrap().show, combo_value(&h, "Revision").as_str()), (Show::CloudAndTag, "2 · Porch"));
+    choose(&mut h, "Revision", "1 · Permit set");
+    assert_eq!(combo_value(&h, "Show as"), "Tag only");
+    h.state_mut().run("revision", json!({"id": first, "issued": true})).unwrap();
+    h.run();
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Show as").accesskit_node().is_disabled());
+    assert!(h.get_by_role_and_label(Role::Button, "Remove").accesskit_node().is_disabled());
+
+    choose(&mut h, "Revision", "2 · Porch");
+    press(&mut h, "Remove");
+    assert!(mark(&h, 1).is_none());
+    assert_eq!(mark(&h, 0), Some(saved));
+}
+
+#[test]
+fn element_properties_open_revisions_when_the_project_has_none() {
+    let mut h = app(BOX);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![wall];
+    h.run();
+    press(&mut h, "Revisions…");
+    press(&mut h, "New Revision");
+    cell(&mut h, "Description 1", "Owner changes");
+    press(&mut h, "Close");
+    choose(&mut h, "Revision", "1 · Owner changes");
+    let model = &h.state().session.model;
+    assert!(model.revisions[0].elements.contains_key(&model.guid(wall)));
+}
+
+/// A selected window with its revision and the plan it marks, saved only when `BIMCRAFT_ELEMENT_REVISION_SHOTS` is set.
+#[test]
+fn element_revision_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_ELEMENT_REVISION_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let drawing = r#"window {"at": [4000, 0], "mark": "W7"}
+window {"at": [8000, 3500]}
+revision {"description": "Owner changes"}
+section {"name": "East section", "start": [4000, -1000], "end": [4000, 7000]}
+camera {"name": "Overview", "eye": [-6000, -6000, 5000], "target": [4000, 3000, 1000]}
+sheet {"number": "A1", "name": "Floor plan"}
+sheet {"number": "A2", "name": "Sections"}
+place {"sheet": "A1", "view": "Level 1"}
+place {"sheet": "A2", "view": "East section"}"#;
+    let (light, dark) = (egui::ThemePreference::Light, egui::ThemePreference::Dark);
+    for (look, theme, light_canvas) in [("light", light, false), ("dark", dark, false), ("dark-ui-light-canvas", dark, true)] {
+        let mut h = app(&format!("{BOX}\n{TWO}\n{drawing}"));
+        use crate::dock::{Palette, Side, Target};
+        h.set_size(vec2(1660.0, 1080.0));
+        h.state_mut().docking.put(Palette::Browser, Target::Side(Side::Right));
+        h.ctx.set_theme(theme);
+        h.state_mut().theme_wanted = Some(theme);
+        h.state_mut().light_canvas = light_canvas;
+        let window = ids(&h, "window")[0];
+        let m = &h.state().session.model;
+        let revision = m.revisions[2].id;
+        let views = [m.view_named("Level 1").unwrap(), m.view_named("East section").unwrap()];
+        h.state_mut().run("element_revision", json!({"revision": revision, "id": window, "views": views})).unwrap();
+        h.state_mut().selection = vec![window];
+        h.state_mut().tab = Tab::Context;
+        h.run();
+        h.state_mut().fit();
+        h.run();
+        h.get_by_role_and_label(Role::Button, "Remove").scroll_to_me();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("element-revisions-{look}.png"))).unwrap();
+    }
+}
+
+#[test]
 fn a_cloud_gets_its_tag_whose_family_opens_and_whose_type_is_drawn_by_another() {
     let cloud = "detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\"}";
     let round = "family {\"name\": \"Round\", \"category\": \"annotation\", \"types\": {\"Standard\": {}}, \"parameters\": \

@@ -5,7 +5,7 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use bimcraft_i18n::msg;
@@ -17,6 +17,7 @@ use crate::ids::Changed;
 use crate::language::Language;
 use crate::model::{Element, Guid, Id, Key, Model, Schedule, TitleAlign, Viewport};
 use crate::pen::Pen;
+use crate::render::revision_clouds;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
 use crate::text::TextType;
 use crate::viewport::TitleSource;
@@ -3079,10 +3080,11 @@ fn view_into(
         }
         Some(Element::View3D(v)) => {
             let look = Look::of(m, id);
+            let targets = revision_clouds::targets(m, id);
             let shown = match busy {
-                None => Arc::new(draw_3d(m, scene, (id, v), view, &look, None)),
-                Some(busy) => busy.drawn(m, id, view).unwrap_or_else(|| {
-                    let shown = Arc::new(draw_3d(m, scene, (id, v), view, &look, Some(&mut *busy)));
+                None => Arc::new(draw_3d(m, scene, (id, v), view, &look, None, &targets)),
+                Some(busy) => busy.drawn(m, id, view, &targets).unwrap_or_else(|| {
+                    let shown = Arc::new(draw_3d(m, scene, (id, v), view, &look, Some(&mut *busy), &targets));
                     busy.keep(m, id, view, Arc::clone(&shown));
                     shown
                 }),
@@ -3098,11 +3100,13 @@ fn view_into(
             }
             let cam = &shown.cam;
             let mut inner = Drawing::new(view);
+            inner.weights = m.line_weights().at(DENSITY / view.scale);
             // Its dimensions, over it: lines of the sheet's, at paper size.
             for mk in crate::dims3d::marks(m, id, cam, &look, DENSITY) {
                 inner.own(Some(mk.owner));
                 inner.push(Prim::Line { pts: mk.pts, width: mk.width, color: mk.color, dash: None, closed: false });
             }
+            revision_clouds::append(&mut inner, m, id, &shown.cloud_bounds, Some(revision_clouds::frame(view)));
             inner
         }
         _ => return None,
@@ -3223,6 +3227,8 @@ struct Drawn3D {
     cam: view3d::Camera,
     picture: Option<Prim>,
     lines: Drawing,
+    cloud_targets: HashSet<Id>,
+    cloud_bounds: revision_clouds::Bounds,
 }
 
 /// Whether all that changed from `before` to `after` is what stands on sheets and in 2D views, which no 3D view shows.
@@ -3258,8 +3264,11 @@ impl Busy {
     }
 
     /// What 3D view `view` of `m` draws in `frame`, if it was drawn there and nothing it shows has changed since.
-    fn drawn(&self, m: &Model, view: Guid, frame: View) -> Option<Arc<Drawn3D>> {
-        self.kept.iter().find(|k| k.view == view && k.frame == frame && same_in_3d(&k.of, m)).map(|k| Arc::clone(&k.drawn))
+    fn drawn(&self, m: &Model, view: Guid, frame: View, targets: &HashSet<Id>) -> Option<Arc<Drawn3D>> {
+        self.kept
+            .iter()
+            .find(|k| k.view == view && k.frame == frame && &k.drawn.cloud_targets == targets && same_in_3d(&k.of, m))
+            .map(|k| Arc::clone(&k.drawn))
     }
 
     /// One that lets a sheet's 3D views have no more than `most` lines.
@@ -3315,6 +3324,7 @@ fn draw_3d(
     view: View,
     look: &Look,
     busy: Option<&mut Busy>,
+    targets: &HashSet<Id>,
 ) -> Drawn3D {
     let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, look);
     let plants = v.graphics.plants;
@@ -3336,13 +3346,27 @@ fn draw_3d(
     };
     if let Some(busy) = busy.filter(|b| view3d::view_lines::lined(look) && !b.holds(id, view)) {
         match scene.view_lines(&cam, look, &caps, busy.most) {
-            Ok((tones, lines)) => return Drawn3D { cam, picture: tones.map(picture), lines: view_lines(m, view, look, lines) },
+            Ok((tones, lines)) => {
+                let lines = view_lines(m, view, look, lines);
+                let mut cloud_bounds = tones.as_ref().map_or_else(BTreeMap::new, |img| img.visible_bounds(targets));
+                if !targets.is_empty() {
+                    revision_clouds::drawn(&mut cloud_bounds, &lines, Some(revision_clouds::frame(view)), |id| targets.contains(&id));
+                }
+                return Drawn3D { cam, picture: tones.map(picture), lines, cloud_targets: targets.clone(), cloud_bounds };
+            }
             Err(_) => busy.add(id, view),
         }
     }
     let mut img = scene.render_in(&cam, &[], look);
     img.capped(&cam, &caps, &[], look);
-    Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view) }
+    let cloud_bounds = img.visible_bounds(targets);
+    Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view), cloud_targets: targets.clone(), cloud_bounds }
+}
+
+/// Model owners visible in a 3D viewport framed for paper. This pass does not draw tags or read revision numbers.
+pub(crate) fn element_cloud_hosts_3d(m: &Model, key: Guid, v: &crate::model::View3D, view: View, look: &Look) -> BTreeSet<Id> {
+    let targets: HashSet<_> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.can_revise_element(*id) && look.shows(*id)).collect();
+    draw_3d(m, &mut None, (key, v), view, look, None, &targets).cloud_bounds.into_keys().collect()
 }
 
 /// `lines` of a 3D view in its frame `view`: the edges in their categories' projection pens, or the weight and pattern `look`
