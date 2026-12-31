@@ -643,7 +643,9 @@ section or an elevation at an angle is looked along without one. The command set
 What the box cuts is capped, as Revit fills it (`view3d/caps.rs`): `CapSource` holds the solids a section cuts (no mass, no
 component's form), in their layers (`layered_with`, which says which layer each piece is), found once for a model, and each face's
 cut is made once for where it stands (`CapSource::face`, kept for the last `KEPT` faces): a level face by `level`, an upright one
-by `Solid::cuts`, a section's own, so the caps match what a section at the face would show. `CapSource::caps` clips each ring to
+by `Solid::cuts`, a section's own, so the caps match what a section at the face would show. `CapSource::caps` leaves out what the view
+doesn't draw, as its shaded solids do (`Solid::seen_in`: a stair's headroom unless shown, any part whose subcategory is hidden, a
+curtain wall's panels or mullions; a demolished layer the phase filter doesn't display), clips each ring to
 the face, fills it as a section at the view's scale and detail fills it (`render::cap_fill`: the view's or its template's cut
 pattern override, else the layer's material's cut pattern, drawn by the 2D code into a drawing as dense as a sheet and read back
 as strokes; a solid pattern is the cap's colour, else the cut fill override, else the layer's material colour) and outlines it in
