@@ -2091,6 +2091,12 @@ the project's precision. A type may therefore read metres to three places while 
 elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
 project setting; a type has no field for it.
 
+The decimal point is the project's as well: `decimal_style` (`units`, or Project Units' **Decimal symbol/digit grouping**) is
+what dimensions in plans, sections and 3D views, angles, spot elevations, spot coordinates and level labels write, so
+`comma-dot` draws `4,20` and `+3,600`. Thousands stay ungrouped on a drawing. The number is written with a `.` first
+(`dims::rounded`) and styled last (`DecimalStyle::apply`), before the sign's own text is put round it (`dims::signed_in`); a
+length typed over a dimension is read with either point (`Model::typed_length`).
+
 The type also draws the marker: a spot elevation's filled triangle, none, a rectangle or an annotation family (`symbol`,
 `symbol_size`), and a level's open triangle, circle, none or an annotation family, with `show_name` for its name over the line
 and its height below. With `annotation_family`, the type's `heading.family` draws the symbol; the built-in mark is not drawn. A rectangle

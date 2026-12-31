@@ -12,7 +12,7 @@ use crate::coordinates::Origin;
 use crate::dims::{Background, dim_text, rounded};
 use crate::pen::Pen;
 use crate::text::TextType;
-use crate::units::Units;
+use crate::units::{DecimalStyle, Units};
 
 /// The type a spot coordinate starts in: from the Project Base Point.
 pub const DEFAULT: &str = "Spot Coordinate - Project Base Point";
@@ -331,18 +331,20 @@ impl SpotCoordinateType {
     }
 
     /// Its lines of text for what it reads (none known: `?`), lengths in `project` units unless it has its own: the top
-    /// value, the bottom one and the elevation, each with its indicator, and the alternate units as it says.
-    pub fn lines(&self, read: Option<Reads>, project: Units) -> Vec<String> {
+    /// value, the bottom one and the elevation, each with its indicator, and the alternate units as it says. Decimal points
+    /// are the project's `style`.
+    pub fn lines(&self, read: Option<Reads>, project: Units, style: DecimalStyle) -> Vec<String> {
         let units = self.units.unwrap_or(project);
+        let number = |units, decimals, x| style.apply(rounded(units, decimals, x), false);
         let mut out = Vec::new();
         let mut put = |indicator: &str, mm: Option<f64>| {
-            let shown = mm.map_or_else(|| "?".to_string(), |x| rounded(units, self.decimals, x));
+            let shown = mm.map_or_else(|| "?".to_string(), |x| number(units, self.decimals, x));
             let mut line = match self.indicator {
                 Indicator::Prefix => format!("{indicator}{shown}"),
                 Indicator::Suffix => format!("{shown}{indicator}"),
             };
             let alt = mm.map(|x| {
-                format!("{}{}{}", self.alternate_prefix, rounded(self.alternate_units, self.alternate_decimals, x), self.alternate_suffix)
+                format!("{}{}{}", self.alternate_prefix, number(self.alternate_units, self.alternate_decimals, x), self.alternate_suffix)
             });
             match (self.alternate, alt) {
                 (Alternate::Right, Some(a)) => {
@@ -404,12 +406,12 @@ mod tests {
     fn a_type_reads_its_lines_as_revit_lays_them() {
         let t = SpotCoordinateType::default();
         let r = Reads { east: 3000.0, north: 4000.0, elevation: Some(-300.0) };
-        assert_eq!(t.lines(Some(r), Units::Millimetres), ["N 4000", "E 3000"]);
-        assert_eq!(t.lines(None, Units::Metres), ["N ?", "E ?"]);
+        assert_eq!(t.lines(Some(r), Units::Millimetres, DecimalStyle::default()), ["N 4000", "E 3000"]);
+        assert_eq!(t.lines(None, Units::Metres, DecimalStyle::default()), ["N ?", "E ?"]);
         let t = SpotCoordinateType { alternate: Alternate::Right, alternate_units: Units::Feet, top: Value::None, ..t };
-        assert_eq!(t.lines(Some(r), Units::Millimetres), ["E 3000 9.84'"]);
+        assert_eq!(t.lines(Some(r), Units::Millimetres, DecimalStyle::default()), ["E 3000 9.84'"]);
         let t = SpotCoordinateType { alternate: Alternate::Below, alternate_prefix: "[".into(), alternate_suffix: "]".into(), ..t };
-        assert_eq!(t.lines(Some(r), Units::Millimetres), ["E 3000", "[9.84']"]);
+        assert_eq!(t.lines(Some(r), Units::Millimetres, DecimalStyle::default()), ["E 3000", "[9.84']"]);
     }
 
     #[test]

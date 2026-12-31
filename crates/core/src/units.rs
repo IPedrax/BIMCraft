@@ -899,6 +899,12 @@ impl DecimalStyle {
         };
         if point.is_empty() { format!("{sign}{grouped}") } else { format!("{sign}{grouped}{}{point}", self.decimal()) }
     }
+
+    /// `text`, a number typed as this style writes it, with a `.` for its decimal point, as [`Units::parse`] reads it: where a
+    /// comma is the decimal point, `1.234,50` is `1234.50`. A number with no comma stays as it is, so `4.20` is still read.
+    pub fn typed(self, text: &str) -> std::borrow::Cow<'_, str> {
+        if self.decimal() == ',' && text.contains(',') { text.replace('.', "").replace(',', ".").into() } else { text.into() }
+    }
 }
 
 /// A format with nothing set, for a quantity that has none.

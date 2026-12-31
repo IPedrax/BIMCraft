@@ -99,7 +99,7 @@ fn text_rows(tb: &mut Table, f: &mut TextForm<'_>, find: &mut String, fonts: &[S
 fn preview(tb: &mut Table, m: &Model, format: ElevationFormat, level: bool) {
     tb.group("Preview");
     let signs = if level { bimcraft_core::elevation_types::level_signs(m) } else { bimcraft_core::elevation_types::spot_signs(m) };
-    let values = [0.0, 3600.0, -450.0].map(|z| format.text(z, m.units, m.decimals, &signs));
+    let values = [0.0, 3600.0, -450.0].map(|z| format.text(z, m.units, m.decimals, m.display.decimal_style, &signs));
     tb.shown(t("Preview"), &values.join("   "));
 }
 

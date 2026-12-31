@@ -16841,6 +16841,7 @@ component {"family":"Cutter","at":[0,0]}"#,
                 z,
                 units,
                 None,
+                crate::units::DecimalStyle::default(),
                 &crate::dims::Signs::default(),
             )
         };

@@ -9058,7 +9058,7 @@ impl BimApp {
             let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, key, id, i, label, place, editable) else {
                 continue;
             };
-            match m.units.parse(&typed) {
+            match m.typed_length(&typed) {
                 Some(value) => {
                     self.run("dimension_value", json!({"id": id, "segment": i, "value": value}));
                 }
@@ -9121,7 +9121,7 @@ impl BimApp {
                 let Some(Some(typed)) = self.number_field(ui, at, (id, i), &label, bimcraft_i18n::msg!("Dimension {}"), look) else {
                     continue;
                 };
-                let Some(value) = m.units.parse(&typed) else {
+                let Some(value) = m.typed_length(&typed) else {
                     self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() };
                     continue;
                 };

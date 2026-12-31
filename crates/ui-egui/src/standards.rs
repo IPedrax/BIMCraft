@@ -636,7 +636,9 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
     }
     let level_signs = bimcraft_core::elevation_types::level_signs(m);
     let levels = match def.adopted_level_head() {
-        Some((_, head)) => [-450.0, 0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &level_signs)).join("   "),
+        Some((_, head)) => {
+            [-450.0, 0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, m.display.decimal_style, &level_signs)).join("   ")
+        }
         None => String::new(),
     };
     ui.label(tf("Preview: levels {}", &[&levels]));
@@ -673,7 +675,9 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
     }
     let spot_signs = bimcraft_core::elevation_types::spot_signs(m);
     let spots = match def.adopted_spot_elevation() {
-        Some((_, spot)) => [-450.0, 0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, &spot_signs)).join("   "),
+        Some((_, spot)) => {
+            [-450.0, 0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, m.display.decimal_style, &spot_signs)).join("   ")
+        }
         None => String::new(),
     };
     ui.label(tf("Preview: spot elevations {}", &[&spots]));

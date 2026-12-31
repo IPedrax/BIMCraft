@@ -13,7 +13,7 @@ use crate::dims::Signs;
 use crate::level_heads::Sides;
 use crate::model::Model;
 use crate::text::TextType;
-use crate::units::Units;
+use crate::units::{DecimalStyle, Units};
 
 /// The type a spot elevation starts in.
 pub const DEFAULT_SPOT: &str = "Spot Elevation";
@@ -66,11 +66,12 @@ impl ElevationFormat {
         Ok(())
     }
 
-    /// A height in mm as the label reads it: the type's units and places, else the project's, signed as `signs` says.
-    pub fn text(&self, mm: f64, project: Units, project_decimals: Option<u8>, signs: &Signs) -> String {
+    /// A height in mm as the label reads it: the type's units and places, else the project's, its decimal point as the
+    /// project's `style` writes it, signed as `signs` says.
+    pub fn text(&self, mm: f64, project: Units, project_decimals: Option<u8>, style: DecimalStyle, signs: &Signs) -> String {
         let units = self.units.unwrap_or(project);
         let decimals = self.decimals.or(project_decimals);
-        crate::dims::signed(units, decimals, signs, mm)
+        crate::dims::signed_in(units, decimals, style, signs, mm)
     }
 }
 
@@ -380,9 +381,9 @@ mod tests {
     #[test]
     fn a_format_takes_its_own_units_and_places_over_the_projects() {
         let f = ElevationFormat { units: Some(Units::Metres), decimals: Some(3) };
-        assert_eq!(f.text(3600.0, Units::Millimetres, Some(0), &Signs::default()), "+3.600");
+        assert_eq!(f.text(3600.0, Units::Millimetres, Some(0), DecimalStyle::default(), &Signs::default()), "+3.600");
         let f = ElevationFormat { units: None, decimals: None };
-        assert_eq!(f.text(3600.0, Units::Metres, Some(3), &Signs::default()), "+3.600");
+        assert_eq!(f.text(3600.0, Units::Metres, Some(3), DecimalStyle::default(), &Signs::default()), "+3.600");
     }
 
     #[test]
