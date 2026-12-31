@@ -54,11 +54,21 @@ impl BimApp {
         if before != self.truss_lay && matches!(self.tool, Tool::TrussRun(_)) {
             self.tool = Tool::Truss(None);
         }
-        if self.truss_lay != Lay::One {
-            let usual = self.session.model.length(truss::usual_spacing(self.session.model.units));
+        // The usual spacing until another is typed: emptied, it comes back.
+        let m = &self.session.model;
+        ui.add_enabled_ui(self.truss_lay != Lay::One, |ui| {
             let l = ui.label(t("Spacing:"));
-            ui.add(TextEdit::singleline(&mut self.truss_spacing).desired_width(64.0).hint_text(usual)).labelled_by(l.id);
-        }
+            let field = egui::Id::unique("truss-spacing");
+            let typing = ui.memory(|x| x.has_focus(field));
+            let mut shown = match self.truss_spacing.trim() {
+                "" if !typing => m.field(truss::usual_spacing(m.units)),
+                _ => self.truss_spacing.clone(),
+            };
+            let r = ui.add(TextEdit::singleline(&mut shown).id(field).desired_width(64.0)).labelled_by(l.id);
+            if r.changed() || r.gained_focus() {
+                self.truss_spacing = shown;
+            }
+        });
     }
 
     /// The truss a second click at `end` would make, drawn from `start` on the plan of `level`: on the walls, under the roof, a row
@@ -129,7 +139,13 @@ impl BimApp {
         let [a, b] = ends;
         let mut params = json!({"start": [a.0, a.1], "end": [b.0, b.1], "level": level, "on_walls": true, "plies": plies});
         if self.truss_lay == Lay::Walls {
-            (params["run"], params["spacing"]) = (json!("walls"), json!(by));
+            // With no wall under it and no roof over it there is nothing to go along: it is one, as the preview showed.
+            let shown = self.truss_sketch(&self.session.model, level, a, b);
+            if matches!(shown, Some(Element::Truss(Truss { run: None, .. }))) {
+                (params["run"], params["spacing"]) = (Value::Null, Value::Null);
+            } else {
+                (params["run"], params["spacing"]) = (json!("walls"), json!(by));
+            }
         } else if let Some(to) = to {
             let run = Truss::plain(self.session.model.guid(level), a, b).off(to);
             if run.abs() < truss::CLOSEST {
@@ -195,11 +211,11 @@ impl BimApp {
 /// How the Truss tool lays them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Lay {
-    #[default]
     One,
     /// A row to a third click.
     Spaced,
-    /// A row along all of the walls it stands on.
+    /// A row along all of the walls it stands on: what the tool is for nearly every time.
+    #[default]
     Walls,
 }
 

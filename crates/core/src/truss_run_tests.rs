@@ -204,6 +204,23 @@ fn split_at_one_it_is_by_itself_between_two_runs_and_nothing_moves() {
 }
 
 #[test]
+fn the_last_two_of_a_run_closer_than_a_run_may_be_are_split_into_one_and_one() {
+    let (mut s, _) = house(json!([1, 3]));
+    let one = json!({"start": [7000, 0], "end": [7000, 6000], "on_walls": true, "level": "Level 2", "run": 6050, "spacing": 600});
+    let id = id_of(&run(&mut s, "truss", one));
+    let all = xs(&laid(&s, id));
+    assert_eq!(all.len(), 12);
+    let r = run(&mut s, "truss_split", json!({"id": id, "at": 10}));
+    assert_eq!(r["numbers"], json!([[1, 9], [10, 10], [11, 11], [12, 12]]), "{r}");
+    let ids: Vec<Id> = r["ids"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    assert_eq!(ids.iter().flat_map(|i| xs(&laid(&s, *i))).collect::<Vec<_>>(), all);
+    // A run is changed to a length; to null it is one truss, with no spacing.
+    assert!(err(&mut s, "modify", json!({"id": id, "run": "walls"})).contains("as it is placed"));
+    run(&mut s, "modify", json!({"id": id, "run": null}));
+    assert_eq!((truss(&s.model, id).run, truss(&s.model, id).spacing), (None, None));
+}
+
+#[test]
 fn split_where_the_shape_changes_each_part_has_one_shape() {
     let (mut s, _) = house(json!([]));
     let id = id_of(&along(&mut s, json!({"spacing": 500})));
@@ -272,6 +289,13 @@ fn every_one_of_a_run_is_drawn_is_in_3d_and_is_an_assembly_of_its_own_in_ifc() {
     each.dedup();
     assert_eq!((was.len(), each.len()), (n, n), "each its own GlobalId");
     assert_eq!(ifc.lines().filter(|l| l.contains("IFCMEMBER(")).count(), n * 7);
+    // Under a hip, where the first is left out, none of the others is called by the element's own.
+    let (mut s, roof) = house(json!([]));
+    run(&mut s, "modify", json!({"id": roof, "slope": 15}));
+    let id = id_of(&along(&mut s, json!({"spacing": 500})));
+    assert!(laid(&s, id).places[0].number > 1);
+    let ifc = crate::ifc::export(&s.model);
+    assert!(!ifc.lines().any(|l| l.contains("IFCELEMENTASSEMBLY(") && l.contains(&format!("'{id}'"))), "each by its number");
     // Longer at its far end, those there were are the same.
     run(&mut s, "modify", json!({"id": id, "run": 10_000}));
     let now = ids(&crate::ifc::export(&s.model));

@@ -2869,8 +2869,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 for (i, crate::truss::Placed { number, truss: t, shape }) in laid.places.iter().enumerate() {
                     let at = w.place(Some(storey), (t.start.0, t.start.1, 0.0), Some(t.along()));
                     let key = w.truss_key(id, *number);
-                    let (own, tag) =
-                        if i == 0 { (w.guid(ELEMENT, id), id.to_string()) } else { (w.guid(TRUSS_PLACE, key), format!("{id}-{number}")) };
+                    let (own, tag) = if *number == 1 {
+                        (w.guid(ELEMENT, id), id.to_string())
+                    } else {
+                        (w.guid(TRUSS_PLACE, key), format!("{id}-{number}"))
+                    };
                     let ent = w.add(format!(
                         "IFCELEMENTASSEMBLY({own},$,{},$,{},#{at},$,{},.FACTORY.,.TRUSS.)",
                         s(&t.type_name),
