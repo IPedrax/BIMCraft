@@ -998,6 +998,22 @@ impl Drawing {
         caps.resize(self.prims.len(), crate::lines::LineCap::Round);
         caps
     }
+    /// The primitives from `from` on, and what each is of, taken off.
+    fn cut_back(&mut self, from: usize) {
+        self.prims.truncate(from);
+        self.owners.truncate(from);
+        self.parts.truncate(from);
+        self.pens.truncate(from);
+        self.subs.truncate(from);
+        self.caps.truncate(from);
+    }
+    /// Whether the box of a primitive from `from` on meets `near`, a box in plan, mm.
+    fn meets(&self, from: usize, near: [f64; 4]) -> bool {
+        self.prims.iter().skip(from).map(pick::bounds).filter(|b| b[0] <= b[2]).any(|[x0, y0, x1, y1]| {
+            let b = geom::ring_box(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|p| self.view.mm(p)), 0.0);
+            b[0] <= near[2] && near[0] <= b[2] && b[1] <= near[3] && near[1] <= b[3]
+        })
+    }
     fn push_pen(&mut self, p: Prim, pen: Option<Pen>) {
         self.subs.resize(self.prims.len(), None);
         self.subs.push(self.sub);
@@ -1917,7 +1933,7 @@ fn plan_elements<'a>(
 ) -> Vec<(Id, &'a Element)> {
     if up {
         let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
-        return near_only(m, all.map(|(id, e)| (*id, e)).collect(), near);
+        return near_only(m, key, all.map(|(id, e)| (*id, e)).collect(), near);
     }
     let found = plan_candidates(m, key, level, r, components, near);
     // Where its tags stand is asked of each below and again as it draws: found here, with one look at the rooms.
@@ -1925,11 +1941,11 @@ fn plan_elements<'a>(
         Some(Element::Tag(t)) => Some(t),
         _ => None,
     }));
-    let candidates = near_only(m, found.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect(), near);
+    let candidates = near_only(m, key, found.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect(), near);
     let shown = plan_filter(m, key, level, r, components, candidates.into_iter());
     #[cfg(test)]
     if !WITHOUT_PLAN_TWIN.with(std::cell::Cell::get) {
-        let all = near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near);
+        let all = near_only(m, key, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near);
         let every = plan_filter(m, key, level, r, components, all.into_iter());
         assert!(
             every.iter().map(|(id, _)| id).eq(shown.iter().map(|(id, _)| id)),
@@ -6553,6 +6569,10 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
 
 /// How far past its box an element may draw in a plan, mm: a door's swing, a mitre, a symbol past its form.
 const NEAR_SLACK: f64 = 3000.0;
+/// How far past its points a tag may draw, mm of the plan's paper: the span line a beam's tag family draws from its middle, a
+/// long label. On paper, so however large the scale no more tags are near a view than a sheet that size holds. Of the tags this far,
+/// those that draw nothing near the view are left out once drawn.
+const TAG_REACH: f64 = 200.0;
 
 /// The tags of room or area `id` in plan `key`, or its ceiling plan where `up`.
 fn tags_of(m: &Model, id: Id, (key, up): (Guid, bool)) -> Vec<(Id, &Tag)> {
@@ -6622,13 +6642,19 @@ fn grown_box(view: &View, times: f64) -> Option<[f64; 4]> {
     b.iter().all(|v| v.is_finite()).then_some(b)
 }
 
-/// Those of `elements` whose boxes in plan meet `near` ([`plan_box`]), and those of no box, in order; all of them, none.
-/// Each asked on its own, on every core.
-fn near_only<'a>(m: &Model, elements: Vec<(Id, &'a Element)>, near: Option<[f64; 4]>) -> Vec<(Id, &'a Element)> {
+/// Those of `elements` whose boxes in plan `key` meet `near` ([`plan_box`]), a tag's grown by [`TAG_REACH`], and those of no box, in
+/// order; all of them, none. Each asked on its own, on every core.
+fn near_only<'a>(m: &Model, key: Guid, elements: Vec<(Id, &'a Element)>, near: Option<[f64; 4]>) -> Vec<(Id, &'a Element)> {
     use rayon::prelude::*;
     let Some(b) = near else { return elements };
-    let meets = |x: [f64; 4]| x[0] <= b[2] && b[0] <= x[2] && x[1] <= b[3] && b[1] <= x[3];
-    elements.into_par_iter().filter(|(id, e)| matches!(e, Element::Component(_)) || plan_box(m, *id, e).is_none_or(meets)).collect()
+    let reach = TAG_REACH * scale_of(m, key);
+    let meets = |x: [f64; 4], by: f64| x[0] - by <= b[2] && b[0] <= x[2] + by && x[1] - by <= b[3] && b[1] <= x[3] + by;
+    let near = |id: Id, e: &Element| match e {
+        Element::Component(_) => true,
+        Element::Tag(_) => plan_box(m, id, e).is_none_or(|x| meets(x, reach)),
+        _ => plan_box(m, id, e).is_none_or(|x| meets(x, 0.0)),
+    };
+    elements.into_par_iter().filter(|(id, e)| near(*id, e)).collect()
 }
 
 /// The box an element takes in plan, `[x0, y0, x1, y1]`, before what [`NEAR_SLACK`] allows: a wall's location line and
@@ -6650,7 +6676,7 @@ pub(crate) fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         Element::Floor(f) => of_ring(&f.boundary),
         Element::Ceiling(c) => of_ring(&c.boundary),
         Element::Roof(r) => of_ring(&r.boundary),
-        // A tag stands at its host's anchor and its own offset from it; its lettering past that is the slack's.
+        // A tag stands at its host's anchor and its own offset from it; its lettering past that is [`TAG_REACH`]'s.
         Element::Tag(t) if t.view.is_some_and(|v| m.vertical_view(v)) => None,
         Element::Tag(t) => {
             let points = m.tag_points(t);
@@ -6715,16 +6741,16 @@ pub fn draw_ceiling(m: &Model, level: impl Key, view: View) -> Drawing {
 /// holds it as paper at that scale would: its lettering and marks a fixed size on paper, which `scale` mm of the model per
 /// mm of paper and `view` showing `view.scale` pixels to the mm make of it ([`sheet::DENSITY`] pixels to a mm of paper); on
 /// a sheet, where the viewport sets the scale, it is 1. A view with no scale of its own is at the units' default
-/// ([`crate::units::Units::default_scale`]). A shortcut: clamped to a tenth and ten times, so a hostile scale or zoom
-/// can't draw lettering a screen tall; widen it if a plan at 1 : 10000 on screen wants more. The pens aren't clamped
-/// ([`paper_of`], [`Drawing::width`]): a line is as wide as on the paper the view stands for, however far in or out.
+/// ([`crate::units::Units::default_scale`]). It is the pens' own factor ([`paper_of`]) at any zoom: held to a tenth and ten
+/// times, as it was, lettering, marks and what a tag's family draws came apart from the model and their own lines past that.
 pub fn annotation(m: &Model, id: impl Key, view: View) -> f32 {
     annotation_of(scale_of(m, id), view.scale)
 }
 
 /// [`annotation`] for a view at scale 1 : `n` shown at `scale` pixels to the mm.
 fn annotation_of(n: f64, scale: f64) -> f32 {
-    (n * scale / sheet::DENSITY).clamp(0.1, 10.0) as f32
+    // Never 0: what is laid out in paper's pixels is divided by it.
+    paper_of(n, scale).max(1e-6)
 }
 
 /// An area's name and what it covers, as an area plan writes them: how far below its place each is, and how tall, in px.
@@ -6743,8 +6769,8 @@ pub(crate) fn on_paper(pattern: &[f32], k: f32) -> Option<Vec<f32>> {
     (repeat.is_finite() && repeat >= 2.0 && dash.iter().all(|x| *x >= 0.0)).then_some(dash)
 }
 
-/// [`annotation_of`] unclamped, what sizes the pens: but for a hostile scale or zoom, 0 (a hairline) when it isn't a
-/// number and no more than a million.
+/// How many times [`sheet::DENSITY`] pixels a mm of the paper a view at 1 : `n` stands for is, at `scale` pixels to the mm: what
+/// sizes the pens. For a hostile scale or zoom, 0 (a hairline) when it isn't a number and no more than a million.
 fn paper_of(n: f64, scale: f64) -> f32 {
     let k = n * scale / sheet::DENSITY;
     if k.is_finite() && k > 0.0 { k.min(1e6) as f32 } else { 0.0 }
@@ -7623,7 +7649,7 @@ fn plan_raw_with_shapes(
         None if among => (plan_elements(m, key, level, &range, up, components, near), None, None, false, true, None),
         None => {
             let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
-            (near_only(m, all.map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None)
+            (near_only(m, key, all.map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None)
         }
     };
     let drawn = |id: Id| only.as_ref().is_none_or(|o| o.contains(&id));
@@ -9244,7 +9270,15 @@ fn plan_raw_with_shapes(
                 d.grow(from, (x, y));
             }
             Element::Dimension(dm) if m.annotation_in(e, key, up) && noted.dimension(m, dm) => dimension(&mut d, m, dm),
-            Element::Tag(t) if plan_letters(m, (key, up), &look, &noted, (e, t)) => tag(&mut d, m, t, &rooms, false),
+            Element::Tag(t) if plan_letters(m, (key, up), &look, &noted, (e, t)) => {
+                let (from, notes) = (d.prims.len(), d.notes.len());
+                tag(&mut d, m, t, &rooms, false);
+                // Taken from [`TAG_REACH`] past the rest: kept where what it draws comes that near.
+                if near.is_some_and(|near| !d.meets(from, near)) {
+                    d.cut_back(from);
+                    d.notes.truncate(notes);
+                }
+            }
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
             Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) && opaque_note(m, e).is_none() => note(&mut d, m, n),
@@ -14271,11 +14305,7 @@ pub(crate) fn lettering(d: &mut Drawing, layout: &crate::text::Layout, frame: No
     let from = d.prims.len();
     lettering_fallback(d, layout, frame, color);
     let fallback = d.prims.split_off(from);
-    d.owners.truncate(from);
-    d.parts.truncate(from);
-    d.pens.truncate(from);
-    d.subs.truncate(from);
-    d.caps.truncate(from);
+    d.cut_back(from);
     if !fallback.is_empty() {
         let part = std::mem::replace(&mut d.part, Part::Text);
         d.push(Prim::Text { frame, layout: std::sync::Arc::new(layout.clone()), fallback });
@@ -17334,6 +17364,37 @@ component {"family":"Cutter","at":[0,0]}"#,
         s.execute("scale", &serde_json::json!({"view": 100000, "scale": 100})).unwrap();
         let (t, _) = grid(&s, View { scale: 0.2, ..view });
         assert!((t - text * 4.0).abs() < 2.0, "{t}");
+    }
+
+    #[test]
+    fn annotation_keeps_its_size_in_the_model_however_far_in_or_out_the_view_is_zoomed() {
+        let mut s = house();
+        s.execute("scale", &serde_json::json!({"view": 100000, "scale": 48})).unwrap();
+        s.script("section {\"start\": [-1000, 3000], \"end\": [9000, 3000]}").unwrap();
+        s.execute("scale", &serde_json::json!({"view": 100010, "scale": 48})).unwrap();
+        // How tall the grid's lettering and how wide its bubble are in the model, mm: from a storey a few pixels across to the
+        // nearest the window zooms.
+        let sizes = |zoom: f64| {
+            let view = View { angle: 0.0, scale: zoom, cx: 0.0, cy: 8000.0, width: 1000, height: 800 };
+            let d = draw(&s.model, 100000, view);
+            [lettering(&d, 100009), bubble(&d, 100009)].map(|px| f64::from(px) / zoom)
+        };
+        let up = |zoom: f64| {
+            let view = View { angle: 0.0, scale: zoom, cx: 5000.0, cy: 1500.0, width: 1200, height: 800 };
+            f64::from(lettering(&section(&s.model, 100010, view), 100009)) / zoom
+        };
+        let (paper, level) = (sizes(0.1), up(0.1));
+        assert!(paper.iter().all(|mm| *mm > 0.0) && level > 0.0, "{paper:?} {level}");
+        for zoom in [0.002, 0.01, 1.0, 2.0, 10.0, 50.0] {
+            let now = sizes(zoom);
+            assert!(now.iter().zip(&paper).all(|(a, b)| (a - b).abs() < 0.01 * b), "{now:?} at {zoom} px to the mm, {paper:?} at 0.1");
+            assert!((up(zoom) - level).abs() < 0.01 * level, "{} at {zoom} px to the mm in the section, {level} at 0.1", up(zoom));
+        }
+        // A scale or a zoom that is no number, or past any, is a size still.
+        for (n, scale) in [(f64::NAN, 1.0), (48.0, f64::INFINITY), (0.0, 1.0), (1e300, 1e300), (48.0, -1.0)] {
+            let k = annotation_of(n, scale);
+            assert!(k.is_finite() && k > 0.0, "{k} at 1 : {n}, {scale} px to the mm");
+        }
     }
 
     #[test]
