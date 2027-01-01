@@ -1005,6 +1005,7 @@ impl Model {
                 "fascia" => self.types.fascia.remove(name).is_some(),
                 "gutter" => self.types.gutter.remove(name).is_some(),
                 "downspout" => self.types.downspout.remove(name).is_some(),
+                "creeper" => self.types.creeper.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "truss" => self.types.truss.remove(name).is_some(),
@@ -1066,6 +1067,7 @@ impl Model {
                 "fascia" => mv(&mut self.types.fascia, from, to),
                 "gutter" => mv(&mut self.types.gutter, from, to),
                 "downspout" => mv(&mut self.types.downspout, from, to),
+                "creeper" => mv(&mut self.types.creeper, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "truss" => mv(&mut self.types.truss, from, to),
@@ -1195,6 +1197,7 @@ impl Model {
         add(Kind::Type("fascia".into()), &mut t.fascia.keys());
         add(Kind::Type("gutter".into()), &mut t.gutter.keys());
         add(Kind::Type("downspout".into()), &mut t.downspout.keys());
+        add(Kind::Type("creeper".into()), &mut t.creeper.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("truss".into()), &mut t.truss.keys());
@@ -2198,6 +2201,7 @@ impl crate::model::Element {
             }
             Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
             Element::Hedge(h) => family_and_type(&mut h.family, &mut h.type_name, f),
+            Element::Creeper(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::PlantingArea(a) => {
                 for s in &mut a.mix {
                     family_and_type(&mut s.family, &mut s.type_name, f);

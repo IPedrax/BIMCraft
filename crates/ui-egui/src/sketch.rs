@@ -66,6 +66,8 @@ pub enum Of {
     Profile(Id),
     /// An existing extrusion roof's open profile, in its upright reference plane.
     RoofProfile(Id),
+    /// A new creeper's outline, on this level's plan, or on any plane in the 3D view (`Sketch::frame`), snapping to the level's.
+    Creeper(Id),
     /// A railing's path, redrawn in plan: lines joined end to end into one open line.
     RailingPath(Id),
     /// A new ramp on the level, sketched: its sides, and its run lines.
@@ -170,6 +172,8 @@ pub struct Sketch {
     pub plan: Sheet,
     /// The work plane a new one begun in the 3D view lies on (`workplane.rs`): what it makes stands on the level below it.
     pub surface: Option<bimcraft_core::walls::Plane>,
+    /// The plane a new creeper begun in the 3D view lies on, at any angle; its lines are in the plane's own coordinates.
+    pub frame: Option<bimcraft_core::workplane::Frame>,
     /// The lines as they were before each change, oldest first, and as the last frame saw them: Ctrl+Z takes back one change
     /// (a line drawn, a trim, a fillet, a grip moved), not one line. The picks go with them, so a line taken back keeps its
     /// wall while it is still at that face.
@@ -213,6 +217,7 @@ impl Sketch {
             Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
             Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
             Of::PlantingArea(_) => msg!("Create Planting Area Boundary"),
+            Of::Creeper(_) => msg!("Create Creeper Boundary"),
             Of::Hedge(_) => msg!("Create Hedge Line"),
             Of::HedgeLine(_) => msg!("Edit Hedge Line"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
@@ -252,6 +257,7 @@ impl Sketch {
             hosts: BTreeMap::new(),
             plan: Sheet::View3D,
             surface: None,
+            frame: None,
             history: Vec::new(),
             seen_picks: BTreeMap::new(),
             seen_outlines: Vec::new(),
@@ -998,6 +1004,7 @@ impl BimApp {
             hosts,
             plan,
             surface: None,
+            frame: None,
             history: Vec::new(),
             seen,
             seen_picks: picks,
@@ -1021,6 +1028,7 @@ impl BimApp {
         if let Some(r) = self.run("edit_boundary", json!({"id": id}))
             && let Ok(lines) = serde_json::from_value::<Vec<SketchLine>>(r["sketch"].clone())
         {
+            self.face_creeper(id);
             self.start_sketch(Of::Edit(id), lines);
             // A roof's opens in Modify, its edges ready to be picked: a line is drawn once a shape is taken.
             if self.sketching_roof() {
@@ -1098,7 +1106,8 @@ impl BimApp {
                     | Element::FilledRegion(_)
                     | Element::FramingSystem(_)
                     | Element::Soffit(_)
-                    | Element::Toposolid(_),
+                    | Element::Toposolid(_)
+                    | Element::Creeper(_),
                 ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,
@@ -1298,6 +1307,7 @@ impl BimApp {
                 Some(p) => ("planting_area", p),
                 None => return,
             },
+            Of::Creeper(level) => ("creeper", self.creeper_params(level, lines)),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }

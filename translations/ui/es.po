@@ -3594,6 +3594,10 @@ msgstr ""
 msgid "As in the type"
 msgstr ""
 
+#: crates/ui-egui/src/site/creeper.rs:69
+msgid "As its plant"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8574
 msgid "As its roof"
 msgstr ""
@@ -7750,6 +7754,10 @@ msgstr "Haz clic en el final del tramo. Esc detiene la cadena."
 msgid "Click the face of a wall, a floor, a ceiling or a roof to place it there."
 msgstr ""
 
+#: crates/ui-egui/src/site/creeper.rs:282
+msgid "Click the face the creeper is drawn on: a wall's, a roof's, a column's. It becomes the work plane"
+msgstr ""
+
 #: crates/ui-egui/src/align_material.rs:234
 msgid "Click the face to align the material on: it lights under the cursor. Esc cancels."
 msgstr ""
@@ -10015,6 +10023,10 @@ msgstr ""
 msgid "Create Circuit: the selected devices on the selected distribution board, behind one breaker"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:220
+msgid "Create Creeper Boundary"
+msgstr ""
+
 #: crates/ui-egui/src/properties/element_revisions.rs:62
 msgid "Create Cloud for Selection"
 msgstr ""
@@ -10266,6 +10278,18 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:971
 msgid "Creator"
+msgstr ""
+
+#: crates/core/src/commands.rs:1760
+msgid "Creeper"
+msgstr ""
+
+#: crates/ui-egui/src/site/creeper.rs:162
+msgid "Creeper: draw an area and it is covered with the leaves of a climbing plant, as its type says: its plant, how many, how large and what of. In the 3D view it is drawn on the work plane at any angle: a wall's face, a roof, a reference plane. It is one element, changed in Properties and by Edit Boundary"
+msgstr ""
+
+#: crates/core/src/graphics.rs:247
+msgid "Creepers"
 msgstr ""
 
 #: crates/ui-egui/src/framing_diagram.rs:497
@@ -20781,6 +20805,10 @@ msgstr ""
 msgid "Leaf"
 msgstr ""
 
+#: crates/core/src/schedule.rs:1394
+msgid "Leaf Density"
+msgstr ""
+
 #: crates/core/src/family.rs:5771
 msgid "Leaf Material"
 msgstr "Material de la hoja"
@@ -20788,6 +20816,12 @@ msgstr "Material de la hoja"
 #: crates/core/src/schedule.rs:1944
 #: crates/ui-egui/src/plants.rs:851
 msgid "Leaf Retention"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1395
+#: crates/ui-egui/src/site/creeper.rs:77
+#: crates/ui-egui/src/site/creeper.rs:124
+msgid "Leaf Size"
 msgstr ""
 
 #: crates/core/src/family.rs:5769
@@ -20849,6 +20883,17 @@ msgstr ""
 
 #: crates/ui-egui/src/spelling.rs:184
 msgid "Leave the word as it is until this closes"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1393
+#: crates/ui-egui/src/properties.rs:299
+#: crates/ui-egui/src/site/creeper.rs:66
+msgid "Leaves"
+msgstr ""
+
+#: crates/ui-egui/src/site/creeper.rs:76
+#: crates/ui-egui/src/site/creeper.rs:121
+msgid "Leaves per m²"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:1386
@@ -27947,6 +27992,10 @@ msgstr ""
 msgid "Pick Roof Edges: point to a roof's edge, it lights along its length; click to put a line on it."
 msgstr ""
 
+#: crates/ui-egui/src/site/creeper.rs:281
+msgid "Pick Surface"
+msgstr ""
+
 #: crates/ui-egui/src/areas.rs:227
 #: crates/ui-egui/src/draw.rs:564
 msgid "Pick Walls"
@@ -27980,6 +28029,10 @@ msgstr ""
 #: crates/ui-rune/src/family/dims/pick.rs:257
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Designa un círculo o un arco y luego haz clic donde va la cota."
+
+#: crates/ui-egui/src/site/creeper.rs:275
+msgid "Pick a climbing plant in the Plant Database, then Place This Plant: the creeper is of its type, made if there is none"
+msgstr ""
 
 #: crates/ui-egui/src/plants.rs:1118
 msgid "Pick a colour"
@@ -39436,6 +39489,10 @@ msgstr "Las líneas se muestran en rojo."
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "Las líneas no se encuentran: son paralelas, o el círculo de un arco no alcanza la otra."
 
+#: crates/ui-egui/src/site/creeper.rs:283
+msgid "The lines drawn lie on the surface already picked: delete them to pick another"
+msgstr ""
+
 #: crates/ui-egui/src/areas.rs:376
 msgid "The lines round {} don't close yet, so it has no square footage."
 msgstr ""
@@ -49318,6 +49375,11 @@ msgctxt "category"
 msgid "Corner Mullion"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:427
+msgctxt "category"
+msgid "Creeper"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:453
 msgctxt "category"
 msgid "Curb"
@@ -50063,6 +50125,11 @@ msgstr "Tubos conduit"
 #: crates/ui-rune/src/props/names.rs:73
 msgctxt "category-plural"
 msgid "Corner Mullions"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:427
+msgctxt "category-plural"
+msgid "Creepers"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:453

@@ -241,6 +241,8 @@ pub const PLANTING: &str = "BIMCraft_Planting";
 pub const PLANTING_AREA: &str = "BIMCraft_PlantingArea";
 /// A hedge's own: how many plants it has, in how many rows, how far apart, and how long it is.
 pub const HEDGE: &str = "BIMCraft_Hedge";
+/// A creeper's own: how many leaves it is drawn with, how thick they grow and the area it covers.
+pub const CREEPER: &str = "BIMCraft_Creeper";
 
 /// The property set a circuit's own data goes in, on its `IfcDistributionCircuit`: `Number`, `Rating` (the breaker, amperes), `Poles`,
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
@@ -3480,6 +3482,45 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     if !props.is_empty() {
                         w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);
                     }
+                }
+            }
+            // A creeper: a geographic element whose body is its leaves, an open surface, with its plant's parameters.
+            Element::Creeper(x) => {
+                let Some(&(_, storey)) = storeys.get(&x.level) else { continue };
+                let base = m.elevation(x.level);
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let tris: Vec<[P3; 3]> =
+                    crate::site::creeper::mesh(m, id, false).0.into_iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                let item = w.surface(&tris);
+                let kind = if w.schema == Schema::Ifc2x3 { "'SurfaceModel'" } else { "'Tessellation'" };
+                let made = crate::site::creeper::tones(m, x).1.map(|name| w.material_style(m, name));
+                if let Some((_, Some(style))) = made {
+                    w.add(format!("IFCSTYLEDITEM(#{item},(#{style}),$)"));
+                }
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{kind},(#{item}))", w.body));
+                let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let Some(t) = x.kind(m) else { continue };
+                let ent = w.add(format!(
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,'Creeper',#{at},#{shape},'{id}',.USERDEFINED.)",
+                    w.guid(ELEMENT, id),
+                    s(if x.name.is_empty() { &x.type_name } else { &x.name }),
+                ));
+                contained.entry(x.level).or_default().push(ent);
+                products.insert(id, ent);
+                if let Some((material, _)) = made {
+                    let guid = w.guid(PLANTS_MATERIALS, id);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({guid},$,$,$,(#{ent}),#{material})"));
+                }
+                let props = [
+                    w.typed_property("LeafCount", "IFCINTEGER", &x.count(m).to_string()),
+                    w.typed_property("LeavesPerSquareMetre", "IFCREAL", &real(t.density)),
+                    w.typed_property("AreaInSquareMetres", "IFCREAL", &real(x.area() / 1e6)),
+                ];
+                w.define(ent, CREEPER, &props, (AREA_PROPERTIES, AREA_DEFINES), id);
+                let params = m.families.get(&t.family).and_then(|f| crate::plants::params::parameters(m, f, &t.type_name));
+                let props = w.plant_properties(&params.unwrap_or_default());
+                if !props.is_empty() {
+                    w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);
                 }
             }
             // A planting area or a hedge: a geographic element that is made of its plants, each one too, with a GlobalId of its own that is

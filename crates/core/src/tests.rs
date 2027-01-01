@@ -3398,6 +3398,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     targeted.extend(crate::gutter_tests::sweep_payloads(&mut base));
     targeted.extend(crate::soffit_tests::sweep_payloads(&mut base));
+    // A creeper on a wall's face, and the payloads that make, change, mirror and redraw one.
+    targeted.extend(crate::creeper_tests::sweep_payloads(&mut base));
     targeted.extend(crate::rehost_component_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
@@ -8030,7 +8032,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 94 lets tags name materialized framing members.
     // 95 is a truss's run and spacing, a row of them as one element.
     // 96 is project revision clouds, an element older versions do not know.
-    assert_eq!(FORMAT, 96);
+    // 97 is creepers, an element older versions do not know, and their types.
+    assert_eq!(FORMAT, 97);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

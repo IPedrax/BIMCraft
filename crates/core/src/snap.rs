@@ -781,6 +781,7 @@ impl<'a> Scene<'a> {
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
                 Element::PlantingArea(a) if a.level == level => s.polyline(&a.boundary, true, of),
                 Element::Hedge(h) if h.level == level => s.polyline(&h.line, false, of),
+                Element::Creeper(x) if x.level == level => x.plan(m).iter().for_each(|r| s.polyline(r, true, of)),
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
                 Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),

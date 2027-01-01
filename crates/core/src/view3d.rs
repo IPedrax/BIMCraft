@@ -3765,7 +3765,7 @@ fn solids_in_finer(
 pub(crate) fn is_plant(m: &Model, e: &Element) -> bool {
     match e {
         Element::Component(c) => m.families.get(&c.family).is_some_and(|f| f.category == crate::family::Category::Planting),
-        Element::PlantingArea(_) | Element::Hedge(_) => true,
+        Element::PlantingArea(_) | Element::Hedge(_) | Element::Creeper(_) => true,
         _ => false,
     }
 }
@@ -4230,6 +4230,32 @@ fn unwoven(
                         vis: 0,
                     }));
                 }
+            }
+            // A creeper's leaves, all one mesh: a triangle each, or the low-poly climber's leaves in its tones, as its type says. Never outlined.
+            Element::Creeper(x) => {
+                if components.plants == Plants::None {
+                    continue;
+                }
+                let low = crate::site::creeper::low_poly(m, x);
+                let (tris, of) = crate::site::creeper::mesh(m, id, low);
+                let (tones, foliage) = crate::site::creeper::tones(m, x);
+                let color = foliage.and_then(|n| m.materials.get(n)).map_or(tones[1], |x| Rgb(x.color[0], x.color[1], x.color[2]));
+                let tex = foliage.map_or(0, |n| skin(m, n) & !(TEXTURE | PART));
+                let paint = low.then(|| of.iter().map(|k| (tones[usize::from(*k).min(2)], tex, 0)).collect());
+                out.push(Solid::Mesh {
+                    owner: id,
+                    color,
+                    tex,
+                    tris,
+                    caps: 0,
+                    round: false,
+                    shared: false,
+                    cut: false,
+                    vis: crate::family::visibility::soft(0),
+                    part: foliage.map_or(0, |f| crate::site::season::part(Some(f), f, 0)),
+                    flat_top: true,
+                    details: paint.map(|p| Arc::new(MeshDetails::Paint(p))),
+                });
             }
             // A hedge's plants and a planting area's, each as the component it would be; a bed of more than a 3D view shows one by one
             // is one mass, as tall as its plants and in the first one's foliage.
@@ -5509,6 +5535,8 @@ fn triangles_of(m: &Model, e: &Element) -> u64 {
         Element::Wall(_) => 160,
         e if e.run().is_some() => 100,
         Element::Rebar(_) => 100,
+        // About 600 bytes a leaf, its shape held once.
+        Element::Creeper(x) => (x.count(m).min(crate::site::creeper::MAX_DRAWN) as u64 * 600).div_ceil(BYTES_PER_TRIANGLE),
         _ => 12,
     }
 }
@@ -6013,6 +6041,8 @@ enum ShapeKey {
     Tube(String, u32, [u8; 3]),
     /// A curtain wall's box part: its material, and its size to the last bit.
     Part(String, [u64; 3]),
+    /// A creeper's leaf: its material and the colour of it, whether it is a low-poly one, and which of its shapes.
+    Leaf(String, [u8; 3], bool, usize),
 }
 
 /// Each element's run of `tris`, in their order: an element's triangles are made together.

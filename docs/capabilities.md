@@ -118,9 +118,9 @@ How do I analyse a terrain's slopes and where its rain runs?
 
 ## planting
 
-How do I place plants, hedges and planting areas from a plant database?
+How do I place plants, hedges, creepers and planting areas from a plant database?
 
-- Commands: `plant`, `planting_area`, `plant_search`, `plant_database`, `plant_database_import`, `plant_database_export`, `scatter`, `hedge`, `number`
+- Commands: `plant`, `planting_area`, `plant_search`, `plant_database`, `plant_database_import`, `plant_database_export`, `scatter`, `hedge`, `creeper`, `number`
 - Docs: `docs/areas/planting.md`
 
 ## surroundings

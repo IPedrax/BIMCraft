@@ -91,6 +91,7 @@ pub fn in_plan(e: &Element) -> Option<Plan> {
         | Element::PropertyLine(_)
         | Element::PlantingArea(_)
         | Element::Hedge(_)
+        | Element::Creeper(_)
         | Element::Floor(_)
         | Element::Ceiling(_)
         | Element::Roof(_)

@@ -833,7 +833,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 96: project revision clouds can enclose a volume or follow model elements. Earlier readers don't
 /// know the new element kind. Earlier files have no such clouds and need no step.
-pub const FORMAT: u32 = 96;
+///
+/// 97: creepers ([`crate::site::creeper`]), an element of their own, and their types. A build that reads up to 96 would leave them
+/// out, and drop them on save. A file of 96 holds none and needs no step.
+pub const FORMAT: u32 = 97;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6839,6 +6842,7 @@ macro_rules! visit_refs {
                     f(h);
                 }
             }
+            Element::Creeper(x) => f(& $($m)? x.level),
             Element::Hedge(h) => {
                 f(& $($m)? h.level);
                 if let Some(g) = & $($m)? h.host {
@@ -7380,6 +7384,8 @@ pub enum Element {
     PlantingArea(PlantingArea),
     /// A hedge: a line planted in rows, its plants worked out and none kept.
     Hedge(Hedge),
+    /// A creeper ([`crate::site::creeper`]): an area on a plane at any angle grown over with a climbing plant's leaves.
+    Creeper(crate::site::creeper::Creeper),
     Dimension(Dimension),
     /// A dimension in a 3D view, between points or edges of the model.
     Dimension3D(Dimension3D),
@@ -7510,6 +7516,7 @@ impl Element {
             | Element::Toposolid(Toposolid { params, .. })
             | Element::Soffit(crate::soffit::Soffit { params, .. })
             | Element::Downspout(crate::downspout::Downspout { params, .. })
+            | Element::Creeper(crate::site::creeper::Creeper { params, .. })
             | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
@@ -7597,6 +7604,7 @@ impl Element {
             | Element::Toposolid(Toposolid { params, .. })
             | Element::Soffit(crate::soffit::Soffit { params, .. })
             | Element::Downspout(crate::downspout::Downspout { params, .. })
+            | Element::Creeper(crate::site::creeper::Creeper { params, .. })
             | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
@@ -7834,6 +7842,7 @@ impl Element {
             Element::AreaLine(_) => "arealine",
             Element::PropertyLine(_) => "propertyline",
             Element::PlantingArea(_) | Element::Hedge(_) => "planting",
+            Element::Creeper(_) => "creeper",
             Element::Rebar(_) => "rebar",
             Element::Dimension(_) => "dimension",
             Element::Dimension3D(_) => "dimension3d",
@@ -9851,6 +9860,9 @@ pub struct Types {
     /// Downspout types: round or rectangular, their size and their material.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub downspout: BTreeMap<String, crate::downspout::DownspoutType>,
+    /// Creeper types: their plant, their leaves and what those are made of. A project's first creeper brings the first.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub creeper: BTreeMap<String, crate::site::creeper::CreeperType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -9965,13 +9977,14 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 42] = [
+pub const PARAMETER_CATEGORIES: [&str; 43] = [
     "wall",
     "floor",
     "ceiling",
     "roof",
     "soffit",
     "downspout",
+    "creeper",
     "toposolid",
     "door",
     "window",
@@ -13605,6 +13618,11 @@ impl Model {
             Element::Roof(r) => r.offset,
             Element::Toposolid(t) => t.offset,
             Element::PlantingArea(a) => a.offset,
+            // Its lowest corner's height.
+            Element::Creeper(x) => {
+                let low = x.rings(self).iter().flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+                low - self.elevation(x.level)
+            }
             Element::Component(c) => c.offset,
             Element::Room(r) => r.base_offset,
             Element::Mass(ms) => ms.base_offset,
@@ -13986,6 +14004,7 @@ impl Model {
             "fascia" => names(&self.types.fascia),
             "gutter" => names(&self.types.gutter),
             "downspout" => names(&self.types.downspout),
+            "creeper" => names(&self.types.creeper),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             "truss" => names(&self.types.truss),
@@ -14015,6 +14034,7 @@ impl Model {
             "soffit" => crate::soffit::DEFAULT_TYPE,
             "downspout" => crate::downspout::DEFAULT_TYPE,
             "truss" => crate::truss::DEFAULT_TYPE,
+            "creeper" => crate::site::creeper::DEFAULT_TYPE,
             "door" => "Single 900 x 2100",
             "column" => "Rectangular 400 x 400",
             "roof" => "Generic - 300mm",
@@ -14665,6 +14685,7 @@ impl Model {
             Element::PropertyLine(pl) => Some(pl.level),
             Element::PlantingArea(a) => Some(a.level),
             Element::Hedge(h) => Some(h.level),
+            Element::Creeper(x) => Some(x.level),
             Element::Rebar(rb) => Some(rb.level),
             Element::Dimension(d) => Some(d.level),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
@@ -17326,6 +17347,10 @@ impl Model {
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
             Element::Hedge(h) => h.line.first().zip(h.line.get(1)).map(|(a, b)| (*a + *b) * 0.5),
+            Element::Creeper(x) => {
+                let p = x.frame(self).point(geom::centroid(&x.boundary));
+                Some(P2(p[0], p[1]))
+            }
             e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().map(|(p, _)| p),
             run_arm!(r) => Some(self.run_middle(r)),
             Element::Stair(s) => Some(s.start),
@@ -19756,6 +19781,7 @@ impl Model {
         crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
         crate::truss::check_types(self)?;
+        crate::site::creeper::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -20585,6 +20611,7 @@ impl Model {
         crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
         crate::truss::check_types(self)?;
+        crate::site::creeper::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -21089,6 +21116,13 @@ impl Model {
                 level_ok(h.level)?;
                 text(&who, "name", &h.name)?;
                 crate::site::hedge::check(self, &who, h)?;
+            }
+            Element::Creeper(x) => {
+                level_ok(x.level)?;
+                text(&who, "name", &x.name)?;
+                boundary(&who, &x.boundary)?;
+                openings(&who, &x.boundary, &x.openings)?;
+                crate::site::creeper::check(self, &who, x)?;
             }
             Element::Toposolid(t) => {
                 point(&format!("{who} pattern origin"), t.pattern_origin)?;

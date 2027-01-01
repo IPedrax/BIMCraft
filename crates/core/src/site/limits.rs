@@ -272,7 +272,7 @@ struct Built {
 fn is_building(m: &Model, e: &Element) -> bool {
     match e {
         Element::Toposolid(_) | Element::Toposurface(_) | Element::Rebar(_) | Element::PropertyLine(_) => false,
-        Element::PlantingArea(_) | Element::Hedge(_) => false,
+        Element::PlantingArea(_) | Element::Hedge(_) | Element::Creeper(_) => false,
         Element::Component(_) => !crate::view3d::is_plant(m, e),
         Element::Mass(ms) => !ms.params.contains_key("OSM Id"),
         _ => crate::view3d::update::draws(e),

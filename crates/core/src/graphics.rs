@@ -30,7 +30,7 @@ mod hidden_line_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 73] = [
+pub const MODEL: [&str; 74] = [
     "wall",
     "floor",
     "ceiling",
@@ -101,6 +101,7 @@ pub const MODEL: [&str; 73] = [
     "railing",
     "roof",
     "site",
+    "creeper",
     "irrigationsprinkler",
     "irrigationvalve",
     "hanger",
@@ -253,6 +254,8 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
     Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
     Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
+    // Creepers, a kind of element of their own ([`crate::site::creeper`]).
+    Sub { key: "creeper", parent: "planting", name: ui_msg!("Creepers"), off: false },
     Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
     Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.

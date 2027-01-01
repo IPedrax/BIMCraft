@@ -510,6 +510,8 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
             to.library.insert(id, Entry { kind: e.kind.clone(), name: e.name.clone(), guid: e.guid })?;
         }
     }
+    // A creeper type's plant, where this project's family of that name hasn't it.
+    let creeper = Kind::Type("creeper".into());
     // What came in names what it's made of (materials, pictures, patterns, profiles) as this project does.
     let here = |kind: &Kind, name: &mut String| {
         if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
@@ -517,7 +519,13 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
         }
     };
     for (kind, name) in copied {
+        // By the names it has there, before it takes this project's.
+        let plant = to.types.creeper.get(&name).filter(|_| kind == creeper);
+        let plant = plant.map(|t| (t.family.clone(), t.type_name.clone()));
         to.entry_names_mut(&kind, &name, &mut |k, n| here(k, n));
+        if let Some(plant) = plant {
+            crate::site::creeper::bring_plant(to, from, &name, &plant, &here)?;
+        }
     }
     Ok(renames)
 }
@@ -846,6 +854,7 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
             "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
             "gutter" => one(&mut t.gutter, Some(&f.gutter), name),
             "downspout" => one(&mut t.downspout, Some(&f.downspout), name),
+            "creeper" => one(&mut t.creeper, Some(&f.creeper), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
             "truss" => one(&mut t.truss, Some(&f.truss), name),

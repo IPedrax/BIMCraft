@@ -9,13 +9,13 @@
 //!   none does;
 //! - the library (types, materials, families) and the project's settings: an edit of those is a whole scene again.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::tris::Tris;
 use super::{
-    Faces, Finer, P3, Scene, Shape, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames,
-    plane_of, rules_of, skins_for, whole_model,
+    Faces, Finer, P3, Rgb, Scene, Shape, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted,
+    pattern_frames, plane_of, rules_of, skins_for, whole_model,
 };
 use crate::component_geometry::{ComponentInstance, Components};
 use crate::family::Fineness;
@@ -382,6 +382,11 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
             // What it cuts by its material may be hidden in it, cut out by another.
             regions.extend(super::weave::moved((before, index_before.as_deref()), (after, Some(&index)), *id));
             let now = own.get(id);
+            // Nor does what touches a creeper answer to it: its own edit makes it alone again.
+            let creeper = |m: &Model| m.elements.get(*id).is_none_or(|e| matches!(e, Element::Creeper(_)));
+            if creeper(before) && creeper(after) {
+                continue;
+            }
             if changed.contains(id) || kept.differs(*id, now) {
                 regions.extend(kept.bounds(*id));
                 regions.extend(now.and_then(K::bounds_of));
@@ -435,7 +440,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         if !grown.is_empty() {
             pending.extend(empty.iter().copied());
         }
-        pending.retain(|id| !made.contains_key(id));
+        // What touches a creeper never changes its leaves: nothing cuts it, joins it or carries it. Only its own edit makes it again.
+        pending.retain(|id| !made.contains_key(id) && !matches!(after.elements.get(*id), Some(Element::Creeper(_))));
     }
     Made::Whole
 }
@@ -694,6 +700,35 @@ fn copies_of(
 ) -> Vec<(usize, ComponentInstance)> {
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
+    }
+    // A creeper's leaves, one after another: each a copy of one of a few shapes, which its creepers of one material share.
+    if let Element::Creeper(x) = e {
+        if drawn == Plants::None {
+            return Vec::new();
+        }
+        let low = crate::site::creeper::low_poly(m, x);
+        let (tones, foliage) = crate::site::creeper::tones(m, x);
+        let (foliage, Rgb(r, g, b)) = (foliage.unwrap_or_default(), tones[1]);
+        // Each of its shapes looked for once, not for every leaf.
+        let mut found: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        let mut first = 0;
+        let mut out = crate::site::creeper::copies(m, id, x, &m.creeper_leaves(id), low)
+            .into_iter()
+            .map(|copy| {
+                let &mut (shape, len) = found.entry(copy.shape).or_insert_with(|| {
+                    let key = ShapeKey::Leaf(foliage.to_string(), [r, g, b], low, copy.shape);
+                    let at = *keys.entry(key).or_insert_with(|| {
+                        shapes.push(crate::site::creeper::shape(low, copy.shape).into_iter().map(|(t, _)| t).collect());
+                        shapes.len() - 1
+                    });
+                    (at, shapes.get(at).map_or(0, |s| s.len()))
+                });
+                first += len;
+                (first - len, ComponentInstance { shape, ..copy })
+            })
+            .collect::<Vec<_>>();
+        out.retain(|(_, c)| c.solid());
+        return out;
     }
     // A planting area's plants or a hedge's, one after another: each a copy of its type's shape at its size.
     if let Some(bed) = crate::site::planting::Bed::of(e) {

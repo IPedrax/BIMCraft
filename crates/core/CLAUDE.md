@@ -87,7 +87,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
 | The site: toposolids, toposurfaces, paths, stormwater (`site/`; a top's pieces found by place: `site/pieces.rs`; what a drag of a shape point would change: `shape_change.rs`), heights for flat contours (`site/flat.rs`), what may be built on a property (`site/limits.rs`, on `overlay.rs`: regions cut and joined) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
-| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), their low-poly shapes in 3D views (`plants/lowpoly.rs`; tests in `low_poly_tests.rs`), planting areas (`site/planting.rs`), hedges (`site/hedge.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
+| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), their low-poly shapes in 3D views (`plants/lowpoly.rs`; tests in `low_poly_tests.rs`), planting areas (`site/planting.rs`), hedges (`site/hedge.rs`), creepers (`site/creeper.rs`; tests in `creeper_tests.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
 
 ## Testing
 
@@ -130,6 +130,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `model/roof_join.rs` refuses cycles and paths longer than 32 joins before cutting. `derived/roofs.rs` keeps each roof's heights and
   slab pieces (`Model::roof_heights`, `Model::roof_prisms_kept`) until that roof, any host along the chain, a level they
   use or a type changes. The model's copies share them. A pass that draws every roof reads these, never `roof_prisms`.
+- `derived/creepers.rs`: each creeper's leaves, kept until the creeper or its type's leaves change ([planting](../../docs/areas/planting.md#creepers)).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `routing/ports.rs`: the ports of pipes, ducts, trays and conduits (runs' ends and components' connectors) by millimetre

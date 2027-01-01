@@ -208,6 +208,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
         fascia,
         gutter,
         downspout,
+        creeper,
         framing,
         framing_system,
         truss,
@@ -234,6 +235,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("fascia"), fascia, |x, f| x.names_mut(f));
     w.each(of("gutter"), gutter, |x, f| x.names_mut(f));
     w.each(of("downspout"), downspout, |x, f| x.names_mut(f));
+    w.each(of("creeper"), creeper, |x, f| x.names_mut(f));
     w.each(of("stair"), stair, |x, f| x.names_mut(f));
     w.each(of("ramp"), ramp, |x, f| x.names_mut(f));
     w.each(of("railing"), railing, |x, f| x.names_mut(f));

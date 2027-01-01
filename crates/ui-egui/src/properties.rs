@@ -354,6 +354,15 @@ const SUBDIVISION: &[Row] = &[
 /// What a room not placed yet has: no level, no size and no place.
 const UNPLACED_ROOM: &[Row] = &[("Identity Data", "number", "Number", Text), ("Identity Data", "name", "Name", Text)];
 
+/// A creeper: its plant and its leaves are its type's, in Type Properties.
+const CREEPER: &[Row] = &[
+    ("Constraints", "level", "Level", Level),
+    ("Identity Data", "name", "Name", Text),
+    ("Planting", "count", msg!("Leaves"), Shown),
+    ("Dimensions", "area_m2", "Area", AreaShown),
+    ("Dimensions", "slope", msg!("Slope"), Shown),
+];
+
 /// A hedge: its plants are worked out from these and its line, never kept.
 const HEDGE: &[Row] = &[
     ("Constraints", "level", "Level", Level),
@@ -619,6 +628,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "count", msg!("Count"), Shown),
             ("Dimensions", "seed", msg!("Seed"), Number),
         ],
+        "creeper" => CREEPER,
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
             ("Identity Data", "name", "Name", Text),
@@ -1365,6 +1375,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
         "soffit" => Icon::Soffit,
+        "creeper" => Icon::Creeper,
         "fascia" => Icon::Fascia,
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,
@@ -2409,6 +2420,8 @@ pub(crate) struct TypeDialog {
     stair: Option<crate::stairtype::StairDraft>,
     /// A ramp type's structure and how plans draw it.
     ramp: Option<crate::stairtype::RampDraft>,
+    /// A creeper type's own: its plant and its leaves.
+    pub(crate) creeper: Option<crate::site::creeper::CreeperRows>,
     /// A curtain wall type's pattern and how thick that makes it: it has no fields or layers to type.
     curtain: Option<(bimcraft_core::curtain::CurtainLayout, f64)>,
     /// A column's or a beam's type: its kind, its segments and their sections, or its family.
@@ -3140,6 +3153,7 @@ impl TypeDialog {
             stair,
             ramp,
             member,
+            creeper: (category == "creeper").then(|| crate::site::creeper::CreeperRows::new(m, &name_of)).flatten(),
             curtain,
             railing_rows: railing.as_ref().map(|t| crate::railingtype::RailingRows::new(m, t)),
             railing,
@@ -3358,6 +3372,9 @@ impl TypeDialog {
         if let Some(ramp) = &self.ramp {
             ramp.params(&mut p);
         }
+        if let Some(creeper) = &self.creeper {
+            creeper.params(&mut p, units)?;
+        }
         if let Some((l, _)) = &self.curtain {
             p["curtain"] = json!(l);
             p.as_object_mut().map(|o| o.remove("layers"));
@@ -3472,6 +3489,7 @@ impl BimApp {
             Some(crate::sketch::Of::HardscapeCentreline(_) | crate::sketch::Of::HardscapeArea(_) | crate::sketch::Of::Hardscape(_)) => {
                 return Subject::New("hardscape");
             }
+            Some(crate::sketch::Of::Creeper(_)) => return Subject::New("creeper"),
             _ => {}
         }
         // A soffit's boundary being sketched: the Type Selector and Properties of the soffit Finish makes, as Revit's.
@@ -8715,6 +8733,9 @@ impl BimApp {
                     if let Some(ramp) = &mut d.ramp {
                         ramp.show(tb, &model);
                     }
+                    if let Some(creeper) = &mut d.creeper {
+                        creeper.show(tb, &model, &materials);
+                    }
                     // A sheet type's title block, and so its sheets' paper.
                     if let Some((now, _)) = &mut d.title_block {
                         tb.group("Graphics");
@@ -8815,7 +8836,7 @@ impl BimApp {
                             }
                         }
                     }
-                    if d.shape.is_none() && d.framing.is_none() && d.member.is_none() {
+                    if d.shape.is_none() && d.framing.is_none() && d.member.is_none() && d.creeper.is_none() {
                         for key in ["round", "material"] {
                             if !from[key].is_null() {
                                 p[key] = from[key].clone();

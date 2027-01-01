@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use crate::ids::{Elements, Guid, Id};
 use crate::model::Element;
 
+mod creepers;
 mod roofs;
 
 pub use roofs::RoofPrism;
@@ -104,6 +105,7 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::PropertyLine(_)
             | Element::PlantingArea(_)
             | Element::Hedge(_)
+            | Element::Creeper(_)
             | Element::Ceiling(_)
             | Element::Text(_)
             | Element::DetailLine(_)
@@ -905,6 +907,8 @@ pub struct Derived {
     /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
     /// after an edit works out only the roofs the edit changed.
     roofs: Arc<Mutex<roofs::Kept>>,
+    /// Each creeper's leaves ([`creepers`]), shared by the model's copies.
+    creepers: Arc<Mutex<creepers::Kept>>,
 }
 
 /// A sloped ceiling worked out, or why it can't be.
@@ -2517,6 +2521,7 @@ impl Clone for Derived {
             grooved: Arc::clone(&self.grooved),
             treads: Arc::clone(&self.treads),
             roofs: Arc::clone(&self.roofs),
+            creepers: Arc::clone(&self.creepers),
             weave: Mutex::new(None),
         }
     }

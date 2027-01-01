@@ -1434,6 +1434,22 @@ const OWN: &[(&str, usize, &[Own])] = &[
             OFFSET,
             VOLUME,
             WEIGHT,
+        ],
+    ),
+    // Creepers (Planting > Creepers), which the planting schedule lists too, with their plants' values.
+    (
+        "creeper",
+        5,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            AREA,
+            COUNT,
+            NAME,
+            (ui_msg!("Leaves"), Kind::Number, From::Key("count")),
+            (ui_msg!("Leaf Density"), Kind::Number, From::Key("density")),
+            (ui_msg!("Leaf Size"), Kind::Length, From::Key("leaf_size")),
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
@@ -2383,7 +2399,7 @@ fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 48] = [
+const OVER_LEVEL: [&str; 49] = [
     "propertyline",
     "room",
     "door",
@@ -2395,6 +2411,7 @@ const OVER_LEVEL: [&str; 48] = [
     "fascia",
     "gutter",
     "downspout",
+    "creeper",
     "soffit",
     "floor",
     "hardscape",
