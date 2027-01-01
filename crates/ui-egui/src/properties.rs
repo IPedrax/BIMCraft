@@ -3890,30 +3890,12 @@ impl BimApp {
             Subject::CeilingPlan | Subject::View3D | Subject::Schedule => (self.view_title(self.sheet), Vec::new(), &[][..]),
         };
         let categories = self.selection_categories();
-        // A floor's and a ceiling's two buttons don't fit beside the filter label: they go on the line below it, where they cover
-        // nothing. A wall's likewise, unless it is a curtain wall: it has no layers to version. Every other subject keeps its
-        // buttons on the label's line.
-        let layered_id = match subject {
-            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_) | Element::Ceiling(_))) => Some(id),
-            _ => None,
-        };
-        let wall_id = match subject {
-            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Wall(w)) if !curtain_type(&model, &w.type_name)) => {
-                Some(id)
-            }
-            _ => None,
-        };
-        let member_id = match subject {
-            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::StructuralColumn(_) | Element::Beam(_))) => Some(id),
-            _ => None,
-        };
         ui.horizontal(|ui| {
             if categories.len() < 2 {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let below = layered_id.or(wall_id).or(member_id).is_some();
-                if !below && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3944,32 +3926,6 @@ impl BimApp {
                 }
             });
         });
-        if layered_id.or(wall_id).or(member_id).is_some() {
-            // Side by side where the palette is wide enough, else one under the other: never past its edge.
-            ui.horizontal_wrapped(|ui| {
-                let button = |label| Button::new(t(label)).wrap_mode(egui::TextWrapMode::Extend);
-                let can_edit = if wall_id.is_some() { self.can_edit_type() } else { self.type_subject().is_some() };
-                if ui.add_enabled(can_edit, button(msg!("Edit Type"))).clicked() {
-                    self.edit_type();
-                }
-                let refusal = member_id.and_then(|id| model.elements.get(id).and_then(|e| model.member_finish_refusal_at(id, e)));
-                let compose = ui.add_enabled(refusal.is_none(), button(msg!("Edit Instance Composition…")));
-                let compose = match &refusal {
-                    Some(why) => compose.on_hover_text(why.as_str()),
-                    None => compose,
-                };
-                if compose.clicked()
-                    && let Subject::Element(id) = subject
-                {
-                    match model.elements.get(id) {
-                        Some(Element::Ceiling(_)) => self.open_ceiling_instance_composition(ui.ctx(), &model, id),
-                        Some(Element::Floor(_)) => self.open_floor_instance_composition(ui.ctx(), &model, id),
-                        Some(Element::Wall(_)) => self.open_wall_instance_composition(ui.ctx(), &model, id),
-                        _ => self.open_member_instance_composition(ui.ctx(), &model, id),
-                    }
-                }
-            });
-        }
         ui.add_space(4.0);
         if let Subject::Element(id) = subject {
             match model.elements.get(id) {
@@ -4073,23 +4029,6 @@ impl BimApp {
                 self.underlay_properties(ui);
             }
             self.phasing_properties(ui);
-        }
-        if let Subject::Element(id) = subject {
-            match model.elements.get(id) {
-                Some(Element::Floor(_)) => self.floor_instance_composition_dialog(ui.ctx(), &model, id),
-                Some(Element::Ceiling(_)) => self.ceiling_instance_composition_dialog(ui.ctx(), &model, id),
-                _ => {}
-            }
-        }
-        if let Subject::Element(id) = subject
-            && matches!(model.elements.get(id), Some(Element::Wall(_)))
-        {
-            self.wall_instance_composition_dialog(ui.ctx(), &model, id);
-        }
-        if let Subject::Element(id) = subject
-            && matches!(model.elements.get(id), Some(Element::StructuralColumn(_) | Element::Beam(_)))
-        {
-            self.member_instance_composition_dialog(ui.ctx(), &model, id);
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
@@ -4284,6 +4223,44 @@ impl BimApp {
         }
     }
 
+    /// The element Override Instance Layers gives layers of its own: the one selected, if its kind has any; else why not.
+    pub(crate) fn instance_layers_subject(&self) -> Result<Id, String> {
+        let [id] = self.selection.as_slice() else {
+            return Err(t("Select one element to give it its own layers").to_string());
+        };
+        let m = &self.session.model;
+        match m.elements.get(*id) {
+            Some(Element::Floor(_) | Element::Ceiling(_)) => Ok(*id),
+            Some(Element::Wall(w)) if curtain_type(m, &w.type_name) => Err(t("A curtain wall has no layers").to_string()),
+            Some(Element::Wall(_)) => Ok(*id),
+            Some(e @ (Element::StructuralColumn(_) | Element::Beam(_))) => m.member_finish_refusal_at(*id, e).map_or(Ok(*id), Err),
+            _ => Err(t("Only a wall, a floor, a ceiling, a beam or a structural column takes layers of its own").to_string()),
+        }
+    }
+
+    /// Override Instance Layers' dialog on the element selected, over the window whether or not Properties is on screen.
+    pub(crate) fn instance_layers_window(&mut self, ctx: &Context) {
+        let model = Arc::clone(&self.session.model);
+        if let Some(id) = self.instance_layers_asked.take() {
+            match model.elements.get(id) {
+                Some(Element::Ceiling(_)) => self.open_ceiling_instance_composition(ctx, &model, id),
+                Some(Element::Floor(_)) => self.open_floor_instance_composition(ctx, &model, id),
+                Some(Element::Wall(_)) => self.open_wall_instance_composition(ctx, &model, id),
+                Some(_) => self.open_member_instance_composition(ctx, &model, id),
+                None => {}
+            }
+        }
+        let [id] = self.selection.as_slice() else { return };
+        let id = *id;
+        match model.elements.get(id) {
+            Some(Element::Ceiling(_)) => self.ceiling_instance_composition_dialog(ctx, &model, id),
+            Some(Element::Floor(_)) => self.floor_instance_composition_dialog(ctx, &model, id),
+            Some(Element::Wall(_)) => self.wall_instance_composition_dialog(ctx, &model, id),
+            Some(Element::StructuralColumn(_) | Element::Beam(_)) => self.member_instance_composition_dialog(ctx, &model, id),
+            _ => {}
+        }
+    }
+
     /// Opens the instance-scoped composition dialog, seeded from the effective build-up at the active phase.
     fn open_floor_instance_composition(&mut self, _ctx: &Context, model: &Model, id: Id) {
         let Some(Element::Floor(floor)) = model.elements.get(id) else { return };
@@ -4333,7 +4310,7 @@ impl BimApp {
         // As Type Properties, it says how strong each material is while the project goes by priorities.
         let strong = model.material_priorities;
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
-        let modal = Modal::new(UiId::unique(("floor-instance-composition-window", id)), t("Instance Floor Composition"))
+        let modal = Modal::new(UiId::unique(("floor-instance-composition-window", id)), t("Instance Floor Layers"))
             .icon(Icon::Floor)
             .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
@@ -4381,13 +4358,9 @@ impl BimApp {
                             framing: framing.clone(),
                         });
                     ui.label(
-                        RichText::new(if is_custom {
-                            t("Instance-specific composition")
-                        } else {
-                            t("Inherited from Floor Type until applied")
-                        })
-                        .small()
-                        .color(pal().muted),
+                        RichText::new(if is_custom { t("Instance-specific layers") } else { t("Inherited from Floor Type until applied") })
+                            .small()
+                            .color(pal().muted),
                     );
                     ui.separator();
                     // The top's height over the level in this phase, as the project defines it: ceramic over an existing
@@ -4558,7 +4531,7 @@ impl BimApp {
                                 layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
                             }
                         }
-                        if ui.button(t("Restore Floor Type composition")).clicked()
+                        if ui.button(t("Restore Floor Type layers")).clicked()
                             && composition_act_once(ui.ctx(), "floor-composition-acted", id)
                         {
                             // The type's build-up as the editor seeds it, implicit structure and all.
@@ -4668,7 +4641,7 @@ impl BimApp {
         // As Type Properties, it says how strong each material is while the project goes by priorities.
         let strong = model.material_priorities;
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
-        let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Composition"))
+        let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Layers"))
             .icon(Icon::Wall)
             .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
@@ -4702,7 +4675,7 @@ impl BimApp {
                         || draft.changed(&WallComposition::new(phase.clone(), layers.clone()));
                     ui.label(
                         RichText::new(if is_custom {
-                            t("Instance-specific composition")
+                            t("Instance-specific layers")
                         } else {
                             t("Inherited from Wall Type until applied")
                         })
@@ -4891,7 +4864,7 @@ impl BimApp {
                             let at = layers.iter().position(|layer| layer.function == Function::Structure).unwrap_or(layers.len());
                             layers.insert(at, Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
                         }
-                        if ui.button(t("Restore Wall Type composition")).clicked()
+                        if ui.button(t("Restore Wall Type layers")).clicked()
                             && composition_act_once(ui.ctx(), "wall-composition-acted", id)
                         {
                             layers = if wall_type.layers.is_empty() {
@@ -5002,8 +4975,8 @@ impl BimApp {
         let mut draft = dialog.draft.clone();
         let held = model.member_held_sides(id, Some(&phase));
         let (type_name, title, icon) = match e {
-            Element::StructuralColumn(c) => (c.type_name.as_str(), t("Instance Column Composition"), Icon::Column),
-            Element::Beam(r) => (r.type_name.as_str(), t("Instance Beam Composition"), Icon::Beam),
+            Element::StructuralColumn(c) => (c.type_name.as_str(), t("Instance Column Layers"), Icon::Column),
+            Element::Beam(r) => (r.type_name.as_str(), t("Instance Beam Layers"), Icon::Beam),
             _ => return,
         };
         let side_label = member_side_label;
@@ -5075,7 +5048,7 @@ impl BimApp {
                         || draft.edited_at_or_before(&model.phases, &phase);
                     ui.label(
                         RichText::new(if is_custom {
-                            t("Instance-specific composition")
+                            t("Instance-specific layers")
                         } else {
                             t("Inherited from an earlier phase until applied")
                         })
@@ -5385,7 +5358,7 @@ impl BimApp {
         // As Type Properties, it says how strong each material is while the project goes by priorities.
         let strong = model.material_priorities;
         // Modal, as Type Properties is: nothing outside it takes a click until it closes.
-        let modal = Modal::new(UiId::unique(("ceiling-instance-composition-window", id)), t("Instance Ceiling Composition"))
+        let modal = Modal::new(UiId::unique(("ceiling-instance-composition-window", id)), t("Instance Ceiling Layers"))
             .icon(Icon::Ceiling)
             .width(630.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
@@ -5433,7 +5406,7 @@ impl BimApp {
                         });
                     ui.label(
                         RichText::new(if is_custom {
-                            t("Instance-specific composition")
+                            t("Instance-specific layers")
                         } else {
                             t("Inherited from Ceiling Type until applied")
                         })
@@ -5615,7 +5588,7 @@ impl BimApp {
                                 layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
                             }
                         }
-                        if ui.button(t("Restore Ceiling Type composition")).clicked() {
+                        if ui.button(t("Restore Ceiling Type layers")).clicked() {
                             // The type's build-up as the editor seeds it, implicit structure and all.
                             layers = if ceiling_type.layers.is_empty() {
                                 vec![Layer {

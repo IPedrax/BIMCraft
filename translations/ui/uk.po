@@ -601,6 +601,10 @@ msgstr "Копія намальована на опорній площині а�
 msgid "A copy of this plant in a database of the project, where it can be changed"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4090
+msgid "A curtain wall has no layers"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:1352
 msgid "A curtain wall's location line is its exterior or interior face. Move the location line to:"
 msgstr "Лінія розташування навісної стіни - це її зовнішня або внутрішня грань. Перемістіть лінію розташування до:"
@@ -16819,6 +16823,10 @@ msgstr ""
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr "Надає кожному розміру стандартний тип розміру, додає його головки рівня та типи висот у проєкті, відмовляється від іншого типу розміру, поки він увімкнений, і зберігає цей стан у проєкті."
 
+#: crates/ui-egui/src/context.rs:339
+msgid "Gives this element its own layers from a chosen phase on. Its type isn't changed."
+msgstr ""
+
 #: crates/core/src/family.rs:5771
 msgid "Glass"
 msgstr "Скло"
@@ -19258,6 +19266,26 @@ msgstr "Примірник (xyz)"
 msgid "Instance (z) then Host (xy)"
 msgstr "Примірник (z), потім хост (xy)"
 
+#: crates/ui-egui/src/properties.rs:4737
+msgid "Instance Beam Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5016
+msgid "Instance Ceiling Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4736
+msgid "Instance Column Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4175
+msgid "Instance Floor Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4447
+msgid "Instance Wall Layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5006
 msgid "Instance Beam Composition"
 msgstr ""
@@ -19284,6 +19312,13 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:2141
 msgid "Instance or Type of {}"
 msgstr "Примірник або тип {}"
+
+#: crates/ui-egui/src/properties.rs:4203
+#: crates/ui-egui/src/properties.rs:4473
+#: crates/ui-egui/src/properties.rs:4796
+#: crates/ui-egui/src/properties.rs:5064
+msgid "Instance-specific layers"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4385
 #: crates/ui-egui/src/properties.rs:4705
@@ -26243,6 +26278,10 @@ msgstr "Можна заблокувати лише параметр, який п
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Лише ламана або сплайн має вершину, а лінія зберігає свої два кінці."
 
+#: crates/ui-egui/src/properties.rs:4093
+msgid "Only a wall, a floor, a ceiling, a beam or a structural column takes layers of its own"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7007
 msgid "Only inherited pitches change. Individual pitches keep their angles but may move vertically."
 msgstr "Змінюються лише успадковані висоти. Індивідуальні кроки зберігають свої кути, але можуть рухатися вертикально."
@@ -26867,6 +26906,10 @@ msgstr "Запит на естакаду"
 msgid "Overridden"
 msgstr "Перевизначено"
 
+#: crates/ui-egui/src/context.rs:180
+msgid "Override"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:787
 #: crates/ui-egui/src/properties.rs:654
 #: crates/ui-rune/src/props/table.rs:175
@@ -26885,6 +26928,10 @@ msgstr "Перевизначати графіку за елементом"
 #: crates/ui-egui/src/lib.rs:9939
 msgid "Override Graphics by Element (EO): draw the selected elements their own way in this view"
 msgstr "Перевизначати графіку за елементом (EO): малюйте вибрані елементи власним способом у цьому поданні"
+
+#: crates/ui-egui/src/context.rs:181
+msgid "Override Instance Layers"
+msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1195
 msgid "Override…"
@@ -31897,6 +31944,10 @@ msgstr "Відновити всі виключені"
 msgid "Restore All Excluded: every member excluded from the group back, as its type has it"
 msgstr "Відновити всіх вилучених: усі учасники, вилучені з групи, повертаються відповідно до свого типу"
 
+#: crates/ui-egui/src/properties.rs:5231
+msgid "Restore Ceiling Type layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5618
 msgid "Restore Ceiling Type composition"
 msgstr ""
@@ -31905,6 +31956,10 @@ msgstr ""
 msgid "Restore Down"
 msgstr "ÐÑÐ´Ð½Ð¾Ð²Ð¸ÑÐ¸ Ð²Ð½Ð¸Ð·"
 
+#: crates/ui-egui/src/properties.rs:4348
+msgid "Restore Floor Type layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4561
 msgid "Restore Floor Type composition"
 msgstr ""
@@ -31912,6 +31967,10 @@ msgstr ""
 #: crates/core/src/commands.rs:1165
 #: crates/ui-egui/src/properties.rs:3840
 msgid "Restore Panel"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4637
+msgid "Restore Wall Type layers"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4894
@@ -34185,6 +34244,10 @@ msgstr "Виберіть один розподільний щит, щоб ств
 #: crates/ui-rune/src/app/types.rs:197
 msgid "Select one element that has a type first"
 msgstr "Спочатку виберіть один елемент, який має тип"
+
+#: crates/ui-egui/src/properties.rs:4085
+msgid "Select one element to give it its own layers"
+msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:87
 msgid "Select one floor first"

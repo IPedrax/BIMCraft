@@ -601,6 +601,10 @@ msgstr ""
 msgid "A copy of this plant in a database of the project, where it can be changed"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4090
+msgid "A curtain wall has no layers"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:1352
 msgid "A curtain wall's location line is its exterior or interior face. Move the location line to:"
 msgstr ""
@@ -16819,6 +16823,10 @@ msgstr ""
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:339
+msgid "Gives this element its own layers from a chosen phase on. Its type isn't changed."
+msgstr ""
+
 #: crates/core/src/family.rs:5771
 msgid "Glass"
 msgstr "玻璃"
@@ -19259,6 +19267,26 @@ msgstr ""
 msgid "Instance (z) then Host (xy)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4737
+msgid "Instance Beam Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5016
+msgid "Instance Ceiling Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4736
+msgid "Instance Column Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4175
+msgid "Instance Floor Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4447
+msgid "Instance Wall Layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5006
 msgid "Instance Beam Composition"
 msgstr ""
@@ -19284,6 +19312,13 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1738
 #: crates/ui-egui/src/parameters.rs:2141
 msgid "Instance or Type of {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4203
+#: crates/ui-egui/src/properties.rs:4473
+#: crates/ui-egui/src/properties.rs:4796
+#: crates/ui-egui/src/properties.rs:5064
+msgid "Instance-specific layers"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4385
@@ -26244,6 +26279,10 @@ msgstr "只有标记了尺寸标注且不由公式计算的参数才能锁定。
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "只有多段线和样条曲线可以添加顶点，直线保留其两个端点。"
 
+#: crates/ui-egui/src/properties.rs:4093
+msgid "Only a wall, a floor, a ceiling, a beam or a structural column takes layers of its own"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7007
 msgid "Only inherited pitches change. Individual pitches keep their angles but may move vertically."
 msgstr ""
@@ -26868,6 +26907,10 @@ msgstr ""
 msgid "Overridden"
 msgstr "已替换"
 
+#: crates/ui-egui/src/context.rs:180
+msgid "Override"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:787
 #: crates/ui-egui/src/properties.rs:654
 #: crates/ui-rune/src/props/table.rs:175
@@ -26886,6 +26929,10 @@ msgstr "按图元替换图形"
 #: crates/ui-egui/src/lib.rs:9939
 msgid "Override Graphics by Element (EO): draw the selected elements their own way in this view"
 msgstr "按图元替换图形 (EO)：在此视图中以自定义方式绘制所选图元"
+
+#: crates/ui-egui/src/context.rs:181
+msgid "Override Instance Layers"
+msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1195
 msgid "Override…"
@@ -31898,6 +31945,10 @@ msgstr ""
 msgid "Restore All Excluded: every member excluded from the group back, as its type has it"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:5231
+msgid "Restore Ceiling Type layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5618
 msgid "Restore Ceiling Type composition"
 msgstr ""
@@ -31906,6 +31957,10 @@ msgstr ""
 msgid "Restore Down"
 msgstr "向下还原"
 
+#: crates/ui-egui/src/properties.rs:4348
+msgid "Restore Floor Type layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4561
 msgid "Restore Floor Type composition"
 msgstr ""
@@ -31913,6 +31968,10 @@ msgstr ""
 #: crates/core/src/commands.rs:1165
 #: crates/ui-egui/src/properties.rs:3840
 msgid "Restore Panel"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4637
+msgid "Restore Wall Type layers"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4894
@@ -34185,6 +34244,10 @@ msgstr ""
 #: crates/ui-rune/src/app/properties.rs:197
 #: crates/ui-rune/src/app/types.rs:197
 msgid "Select one element that has a type first"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4085
+msgid "Select one element to give it its own layers"
 msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:87

@@ -49,8 +49,8 @@ stayed bare, because they could not take finish layers at all.
 - With material priorities on, the core and each finish layer take part
   separately: the core keeps its strength, a finish layer counts by its own
   material and never inherits the core's 900.
-- The dialog follows the floor/wall one: Edit Type first and Edit Instance
-  Composition after it, on the line below the label; icon in the title,
+- The dialog follows the floor/wall one: Override > Override Instance Layers
+  on the right-click menu; icon in the title,
   Priority column where the project goes by priorities, Cancel/Apply at the
   right; phase and side chosen before the layer grid; "apply to all sides" as
   a convenience, skipping held sides. One sitting configures the phases and

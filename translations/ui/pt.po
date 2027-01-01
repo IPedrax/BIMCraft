@@ -601,6 +601,10 @@ msgstr ""
 msgid "A copy of this plant in a database of the project, where it can be changed"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4090
+msgid "A curtain wall has no layers"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:1352
 msgid "A curtain wall's location line is its exterior or interior face. Move the location line to:"
 msgstr "A linha de localização de uma parede cortina é a sua face externa ou interna. Mover a linha de localização para:"
@@ -16819,6 +16823,10 @@ msgstr ""
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:339
+msgid "Gives this element its own layers from a chosen phase on. Its type isn't changed."
+msgstr ""
+
 #: crates/core/src/family.rs:5771
 msgid "Glass"
 msgstr "Vidro"
@@ -19259,6 +19267,26 @@ msgstr ""
 msgid "Instance (z) then Host (xy)"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4737
+msgid "Instance Beam Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5016
+msgid "Instance Ceiling Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4736
+msgid "Instance Column Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4175
+msgid "Instance Floor Layers"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4447
+msgid "Instance Wall Layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5006
 msgid "Instance Beam Composition"
 msgstr ""
@@ -19285,6 +19313,13 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:2141
 msgid "Instance or Type of {}"
 msgstr "Instância ou Tipo de {}"
+
+#: crates/ui-egui/src/properties.rs:4203
+#: crates/ui-egui/src/properties.rs:4473
+#: crates/ui-egui/src/properties.rs:4796
+#: crates/ui-egui/src/properties.rs:5064
+msgid "Instance-specific layers"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4385
 #: crates/ui-egui/src/properties.rs:4705
@@ -26245,6 +26280,10 @@ msgstr "Só se pode bloquear um parâmetro que rotule uma cota e que nenhuma fó
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Só polilinhas e splines aceitam vértices, e uma linha mantém suas duas extremidades."
 
+#: crates/ui-egui/src/properties.rs:4093
+msgid "Only a wall, a floor, a ceiling, a beam or a structural column takes layers of its own"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7007
 msgid "Only inherited pitches change. Individual pitches keep their angles but may move vertically."
 msgstr ""
@@ -26869,6 +26908,10 @@ msgstr "Consulta Overpass"
 msgid "Overridden"
 msgstr "Com substituição"
 
+#: crates/ui-egui/src/context.rs:180
+msgid "Override"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:787
 #: crates/ui-egui/src/properties.rs:654
 #: crates/ui-rune/src/props/table.rs:175
@@ -26887,6 +26930,10 @@ msgstr "Substituir gráficos por elemento"
 #: crates/ui-egui/src/lib.rs:9939
 msgid "Override Graphics by Element (EO): draw the selected elements their own way in this view"
 msgstr "Substituir gráficos por elemento (EO): desenha os elementos selecionados a seu modo nesta vista"
+
+#: crates/ui-egui/src/context.rs:181
+msgid "Override Instance Layers"
+msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1195
 msgid "Override…"
@@ -31899,6 +31946,10 @@ msgstr "Restaurar todos os excluídos"
 msgid "Restore All Excluded: every member excluded from the group back, as its type has it"
 msgstr "Restaurar todos os excluídos: todos os membros excluídos do grupo voltam, como o seu tipo os tem"
 
+#: crates/ui-egui/src/properties.rs:5231
+msgid "Restore Ceiling Type layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5618
 msgid "Restore Ceiling Type composition"
 msgstr ""
@@ -31907,6 +31958,10 @@ msgstr ""
 msgid "Restore Down"
 msgstr "Restaurar tamanho"
 
+#: crates/ui-egui/src/properties.rs:4348
+msgid "Restore Floor Type layers"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4561
 msgid "Restore Floor Type composition"
 msgstr ""
@@ -31914,6 +31969,10 @@ msgstr ""
 #: crates/core/src/commands.rs:1165
 #: crates/ui-egui/src/properties.rs:3840
 msgid "Restore Panel"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4637
+msgid "Restore Wall Type layers"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4894
@@ -34186,6 +34245,10 @@ msgstr "Selecione um quadro de distribuição para fazer o seu quadro de cargas.
 #: crates/ui-rune/src/app/properties.rs:197
 #: crates/ui-rune/src/app/types.rs:197
 msgid "Select one element that has a type first"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4085
+msgid "Select one element to give it its own layers"
 msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:87
