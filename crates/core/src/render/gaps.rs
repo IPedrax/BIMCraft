@@ -123,13 +123,22 @@ pub(super) struct Tint {
     /// The area or the room it is of, whose look it takes: not the window's, which a plan may show in halftone.
     of: Id,
     color: Rgb,
-    pieces: Vec<Vec<P2>>,
+    /// The box round its region, and the pieces of it, found once something meets that.
+    within: [f64; 4],
+    pieces: std::cell::OnceCell<Vec<Vec<P2>>>,
 }
 
 impl Tint {
     /// Of the region `rings`, as [`holed`] gives them.
     pub(super) fn of(of: Id, color: Rgb, rings: &[Vec<P2>]) -> Tint {
-        Tint { of, color, pieces: rings.iter().flat_map(|r| walls::convex_pieces(r)).collect() }
+        let points: Vec<P2> = rings.iter().flatten().copied().collect();
+        let pieces = rings.iter().flat_map(|r| walls::convex_pieces(r)).collect::<Vec<_>>();
+        Tint { of, color, within: geom::ring_box(&points, 0.0), pieces: pieces.into() }
+    }
+
+    /// Of room `of`, whose region is `within` a box: found when a sill there asks for it ([`Sill::region`]).
+    pub(super) fn of_room(of: Id, color: Rgb, within: [f64; 4]) -> Tint {
+        Tint { of, color, within, pieces: std::cell::OnceCell::new() }
     }
 }
 
@@ -141,6 +150,8 @@ pub(super) struct Sill<'a> {
     pub(super) always: bool,
     /// The colours over it, found once one is laid.
     pub(super) tints: &'a dyn Fn() -> &'a [Tint],
+    /// A room's region, as [`holed`] gives it.
+    pub(super) region: &'a dyn Fn(Id) -> Vec<Vec<P2>>,
 }
 
 impl Sill<'_> {
@@ -160,9 +171,11 @@ impl Sill<'_> {
     /// at its edge.
     pub(super) fn cover(&self, d: &mut Drawing, ring: &[P2]) {
         let mut bare = walls::convex_pieces(ring);
-        for tint in (self.tints)() {
+        let [left, low, right, high] = geom::ring_box(ring, 0.0);
+        let near = |t: &&Tint| t.within[0] <= right && left <= t.within[2] && t.within[1] <= high && low <= t.within[3];
+        for tint in (self.tints)().iter().filter(near) {
             let mut inside = Vec::new();
-            for piece in &tint.pieces {
+            for piece in tint.pieces.get_or_init(|| (self.region)(tint.of).iter().flat_map(|r| walls::convex_pieces(r)).collect()) {
                 let mut left = Vec::new();
                 for part in std::mem::take(&mut bare) {
                     if boxes_meet(&part, piece) {

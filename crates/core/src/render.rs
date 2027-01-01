@@ -2216,6 +2216,7 @@ fn find_shown_in_plan(m: &Model, key: Guid, up: bool) -> std::collections::BTree
         only,
         outlines: Vec::new(),
         gaps: gaps::Gaps::new(),
+        rooms: std::collections::BTreeMap::new(),
         coloured: false,
         under: false,
         base: None,
@@ -3220,7 +3221,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             if let Some(w) = m.wall(o.host) {
                 // A selected one's model lines, all of them, as a component's are.
                 let all = (f64::NEG_INFINITY, f64::INFINITY);
-                let sill = gaps::Sill { floor: f64::NEG_INFINITY, always: true, tints: &|| &[] };
+                let sill = gaps::Sill { floor: f64::NEG_INFINITY, always: true, tints: &|| &[], region: &|_| Vec::new() };
                 opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, Some(&sill), None, None);
             }
         }
@@ -6539,6 +6540,7 @@ pub(crate) fn draw_only(m: &Model, level: impl Key, view: View, ceiling: bool, i
         only,
         outlines: Vec::new(),
         gaps: gaps::Gaps::new(),
+        rooms: std::collections::BTreeMap::new(),
         coloured: false,
         under,
         base: None,
@@ -7551,6 +7553,8 @@ pub(crate) struct Redraw<'a, 'b> {
     pub(crate) outlines: Vec<(Id, Vec<P2>)>,
     /// Their gaps, likewise.
     pub(crate) gaps: gaps::Gaps,
+    /// The boxes of the rooms of the draw before.
+    pub(crate) rooms: std::collections::BTreeMap<Id, Option<[f64; 4]>>,
     /// Whether rooms it doesn't draw again have their colour.
     pub(crate) coloured: bool,
     /// Whether its scans, pictures and CAD drawings are drawn again.
@@ -7617,13 +7621,31 @@ fn plan_raw_with_shapes(
         found = plan_components(m, level, &range, up, component_window, among);
         &found
     };
-    let (elements, only, kept, kept_gaps, coloured_others, under_again, base) = match redraw {
-        Some(r) => (r.elements, Some(r.only), Some(r.outlines), r.gaps, r.coloured, r.under, r.base),
+    let (elements, only, kept, kept_gaps, kept_rooms, coloured_others, under_again, base) = match redraw {
+        Some(r) => (r.elements, Some(r.only), Some(r.outlines), r.gaps, r.rooms, r.coloured, r.under, r.base),
         // Near the view only, where it asks: what lies farther draws nothing it shows.
-        None if among => (plan_elements(m, key, level, &range, up, components, near), None, None, gaps::Gaps::new(), false, true, None),
+        None if among => (
+            plan_elements(m, key, level, &range, up, components, near),
+            None,
+            None,
+            gaps::Gaps::new(),
+            Default::default(),
+            false,
+            true,
+            None,
+        ),
         None => {
             let all = m.elements.iter().filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id));
-            (near_only(m, all.map(|(id, e)| (*id, e)).collect(), near), None, None, gaps::Gaps::new(), false, true, None)
+            (
+                near_only(m, all.map(|(id, e)| (*id, e)).collect(), near),
+                None,
+                None,
+                gaps::Gaps::new(),
+                Default::default(),
+                false,
+                true,
+                None,
+            )
         }
     };
     let drawn = |id: Id| only.as_ref().is_none_or(|o| o.contains(&id));
@@ -8728,15 +8750,28 @@ fn plan_raw_with_shapes(
                     && r.level == level
                     && inside(r.point)
                     && let Some([red, green, blue]) = m.room_colour(r)
-                    && let Some(g) = bounded.get(id).map_or_else(|| region_of(r).0, |(g, _)| g.clone())
                 {
-                    tints.push(gaps::Tint::of(*id, Rgb(red, green, blue), &holed(&g.outer, &g.holes)));
+                    // One not drawn again is where it was; not known from before, anywhere.
+                    let within = room_boxes.get(id).or_else(|| kept_rooms.get(id)).copied().unwrap_or(Some([
+                        f64::MIN,
+                        f64::MIN,
+                        f64::MAX,
+                        f64::MAX,
+                    ]));
+                    tints.extend(within.map(|b| gaps::Tint::of_room(*id, Rgb(red, green, blue), b)));
                 }
             }
             tints
         })
     };
-    let sill = gaps::Sill { floor: m.elevation(level), always: up, tints: &tints_over };
+    let region = |id: Id| {
+        let found = match m.elements.get(id) {
+            Some(Element::Room(r)) => bounded.get(&id).map_or_else(|| region_of(r).0, |(g, _)| g.clone()),
+            _ => None,
+        };
+        found.map_or_else(Vec::new, |g| holed(&g.outer, &g.holes))
+    };
+    let sill = gaps::Sill { floor: m.elevation(level), always: up, tints: &tints_over, region: &region };
     d.stage(stage::OPENING);
     let at = crate::graphics::phase_at(m, &graphics);
     for (&id, e) in all() {

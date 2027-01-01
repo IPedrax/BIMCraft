@@ -345,6 +345,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
             only: only_set,
             outlines,
             gaps,
+            rooms: old.rooms.clone(),
             coloured,
             under: again_under,
             base: Some(&mut base),
