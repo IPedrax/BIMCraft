@@ -556,6 +556,12 @@ impl TagType {
             let heading = Heading { family: self.family.clone(), ..Heading::default() };
             heading.check(&who, &[])?;
             m.check_heading_family(&heading, &who)?;
+            if !hf.params.is_empty()
+                && let Some(family) = self.drawn_by(m)
+                && let Some(p) = family.parameters.iter().find(|p| !p.instance && hf.params.contains_key(&p.name))
+            {
+                return Err(format!("{who}: `{}` is a type parameter of `{}`; change it in its type, with `family`", p.name, hf.family));
+            }
         }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));

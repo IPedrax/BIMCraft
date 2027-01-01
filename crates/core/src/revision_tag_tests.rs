@@ -213,6 +213,42 @@ fn a_line_a_tags_family_draws_shows_where_a_view_zoomed_in_far_from_its_head_loo
 }
 
 #[test]
+fn a_tag_type_sets_only_instance_parameters_of_its_annotation_family() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Badge", "category": "annotation", "types": {"Standard": {"Note": "BASE"}},
+            "parameters": [
+                {"name": "Note", "kind": "text", "instance": false, "value": "DEFAULT"},
+                {"name": "Suffix", "kind": "text", "instance": true, "value": ""}],
+            "symbols": [{"text": {"at": [0, 0], "value": "{Note} {Suffix}", "height": 3}}]}),
+    );
+    let name = "Badge / wall";
+    let badge = |params: Value| json!({"name": name, "of": "wall", "family": {"family": "Badge", "params": params}});
+    let mixed = badge(json!({"Note": "OVERRIDE", "Suffix": "OTHER"}));
+    let err = s.execute("tag_type", &mixed).expect_err("Note belongs to the family type");
+    assert!(err.contains("`Note` is a type parameter of `Badge`"), "{err}");
+    assert!(!s.model.tag_types.contains_key(name));
+
+    run(&mut s, "tag_type", badge(json!({"Suffix": "END"})));
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let t = id_of(&run(&mut s, "tag", json!({"ids": wall["ids"], "type": name}))["ids"][0]);
+    assert_eq!(said(&s, t), "BASE END");
+    assert!(s.execute("tag_type", &mixed).is_err());
+    assert_eq!(said(&s, t), "BASE END", "the failed edit changed neither value");
+
+    // Earlier builds saved the ignored override. Keep the family type's value and the working instance override.
+    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    file["tag_types"][name]["family"]["params"]["Note"] = json!("OVERRIDE");
+    let (m, left_out) = crate::model::Model::read(&file.to_string()).unwrap();
+    m.check().unwrap();
+    assert_eq!(left_out, ["/tag_types/Badge ~1 wall/family/params/Note"]);
+    let Some(Element::Tag(loaded)) = m.elements.get(t) else { panic!("the tag was lost") };
+    assert_eq!(m.tag_text(loaded), "BASE END");
+}
+
+#[test]
 fn a_duplicated_view_has_its_clouds_tags_on_its_own_clouds() {
     let mut s = Session::new();
     let (c, _) = cloud(&mut s, "Level 1");
