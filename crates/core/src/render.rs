@@ -16791,8 +16791,8 @@ component {"family":"Cutter","at":[0,0]}"#,
     #[test]
     fn plans_draw_what_their_view_range_sees() {
         let mut s = house();
-        // A low wall across the room (11), 900 mm tall; a floor (12); the roof over it all (13).
-        s.script("wall {\"points\": [[1000, 4500], [5000, 4500]], \"height\": 900}\nfloor {}\nroof {}").unwrap();
+        // A low wall across the room (11), 900 mm tall; a floor wider than the house (12); the roof over it all (13).
+        s.script("wall {\"points\": [[1000, 4500], [5000, 4500]], \"height\": 900}\nfloor {\"boundary\": [[-1000, -1000], [9000, -1000], [9000, 7000], [-1000, 7000]]}\nroof {}").unwrap();
         let d = plan(&s.model, 100000, 800, 600);
         let png = png(&d).unwrap();
         // Cut at 1200: the window (900 to 2400 up) is open, and the low wall below the cut is seen from

@@ -175,7 +175,7 @@ fn a_drain_on_a_floors_top_cuts_a_hole_in_section_3d_plan_and_ifc() {
     let mut s = Session::new();
     drain(&mut s);
     let f = floor(&mut s);
-    put(&mut s, "Drain", f, "top", json!([3000, 2000]));
+    let drain = put(&mut s, "Drain", f, "top", json!([3000, 2000]));
     // The section across the floor through the drain: floor either side, the hole through its whole depth.
     let at = filled(&mut s, f, [0.0, 2000.0], [6000.0, 2000.0]);
     assert!(at(1000.0, -100.0) && at(5000.0, -100.0), "floor round it");
@@ -191,7 +191,13 @@ fn a_drain_on_a_floors_top_cuts_a_hole_in_section_3d_plan_and_ifc() {
     // The floor's plan, which sees its top: the hole's edge.
     let view = View { angle: 0.0, scale: 0.2, cx: 3000.0, cy: 2000.0, width: 1600, height: 1200 };
     let d = render::draw(&s.model, LEVEL, view);
-    assert!(drawn_near(&d, f, P2(3150.0, 2000.0)) && drawn_near(&d, f, P2(3000.0, 1850.0)), "the hole drawn in plan");
+    assert!(!drawn_near(&d, f, P2(3150.0, 2000.0)), "the grate hides the hole under it");
+    run(&mut s, "graphics", json!({"view": LEVEL, "elements": {(drain.to_string()): {"transparency": 50}}}));
+    let d = render::draw(&s.model, LEVEL, view);
+    assert!(
+        drawn_near(&d, f, P2(3150.0, 2000.0)) && drawn_near(&d, f, P2(3000.0, 1850.0)),
+        "the hole, through a grate the view makes transparent"
+    );
     // IFC: an opening, the void's body, voiding the slab.
     assert_eq!(voided(&ifc(&mut s), "IFCSLAB"), 1);
 }
