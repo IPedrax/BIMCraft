@@ -447,3 +447,37 @@ fn what_cannot_stand_is_refused_with_what_to_do() {
     );
     assert!(fails(&mut s, "strip_footing", json!({"points": [[0, 0], [1000, 0]], "curve": {"bow": 30}})).contains("beam"));
 }
+
+#[test]
+#[ignore = "draws pictures to look at, where BIMCRAFT_SHOTS says"]
+fn plan_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let mut s = project();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "structural_column", "name": "Hammer", "segments": [
+            {"width": 800, "depth": 800, "length": 500}, {"width": 300, "depth": 300, "length": 1200}, {"width": 600, "depth": 600}]}),
+    );
+    run(&mut s, "type", json!({"category": "structural_column", "name": "Steel", "profile": "HEB 300", "above_cut": "Dash Dot"}));
+    run(&mut s, "type", json!({"category": "structural_column", "name": "Round", "width": 400, "round": true}));
+    for (k, p) in [
+        json!({"type": "C", "slant": {"angle": 30}}),
+        json!({"type": "Steel", "slant": {"angle": 30, "toward": 20}}),
+        json!({"type": "Round", "slant": {"angle": 40, "toward": -15}}),
+        json!({"type": "Hammer"}),
+        json!({"type": "Stack", "slant": {"angle": 30}}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut p = p;
+        (p["at"], p["height"]) = (json!([0, 1500 * k]), json!(3000));
+        made(&mut s, "structural_column", p);
+    }
+    made(&mut s, "beam", json!({"points": [[-3500, 0], [-3500, 6000]], "type": "B", "offset": 300, "end_offset": 3000}));
+    let level = s.model.levels()[0].0;
+    for (what, d) in [("plan", render::plan(&s.model, level, 1400, 1400)), ("ceiling", render::ceiling_plan(&s.model, level, 1400, 1400))] {
+        std::fs::write(std::path::Path::new(&folder).join(format!("slant-{what}.png")), render::png(&d).unwrap()).unwrap();
+    }
+}

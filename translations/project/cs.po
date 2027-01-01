@@ -31,11 +31,11 @@ msgstr ""
 msgid "Acoustic Rating"
 msgstr ""
 
-#: crates/core/src/commands.rs:5297
+#: crates/core/src/commands.rs:5299
 msgid "Add Starter Fascias"
 msgstr ""
 
-#: crates/core/src/commands.rs:5348
+#: crates/core/src/commands.rs:5350
 msgid "Add Starter Gutters"
 msgstr ""
 
@@ -110,7 +110,7 @@ msgstr ""
 msgid "Backflow Preventer"
 msgstr ""
 
-#: crates/core/src/model.rs:10804
+#: crates/core/src/model.rs:10818
 msgid "Bark"
 msgstr ""
 
@@ -195,7 +195,7 @@ msgstr ""
 msgid "Branch Width"
 msgstr ""
 
-#: crates/core/src/model.rs:10785
+#: crates/core/src/model.rs:10799
 msgid "Brick"
 msgstr "Cihla"
 
@@ -211,7 +211,7 @@ msgstr ""
 msgid "Building Story"
 msgstr ""
 
-#: crates/core/src/lines.rs:169
+#: crates/core/src/lines.rs:171
 msgid "Butt"
 msgstr ""
 
@@ -259,7 +259,7 @@ msgstr ""
 msgid "Cable Tray Vertical Outside Bend"
 msgstr ""
 
-#: crates/core/src/commands.rs:13340
+#: crates/core/src/commands.rs:13345
 msgid "Camera"
 msgstr "Kamera"
 
@@ -297,7 +297,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Stropní svítidlo"
 
-#: crates/core/src/render.rs:9273
+#: crates/core/src/render.rs:9332
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "Půdorys podhledu"
@@ -310,7 +310,7 @@ msgstr ""
 msgid "Centered"
 msgstr ""
 
-#: crates/core/src/lines.rs:224
+#: crates/core/src/lines.rs:226
 msgid "Centre"
 msgstr "Osa"
 
@@ -318,11 +318,11 @@ msgstr "Osa"
 msgid "Centre Line Length"
 msgstr ""
 
-#: crates/core/src/lines.rs:277
+#: crates/core/src/lines.rs:279
 msgid "Centre Lines"
 msgstr "Osové čáry"
 
-#: crates/core/src/model.rs:10793
+#: crates/core/src/model.rs:10807
 msgid "Ceramic tile"
 msgstr "Keramická dlažba"
 
@@ -375,7 +375,7 @@ msgstr ""
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:10787
+#: crates/core/src/model.rs:10801
 msgid "Concrete block"
 msgstr "Betonová tvárnice"
 
@@ -420,17 +420,17 @@ msgstr ""
 
 #: crates/core/src/downspout.rs:87
 #: crates/core/src/gutter/starters.rs:44
-#: crates/core/src/model.rs:10801
+#: crates/core/src/model.rs:10815
 msgid "Copper"
 msgstr "Měď"
 
-#: crates/core/src/commands.rs:5394
-#: crates/core/src/commands.rs:31257
-#: crates/core/src/commands.rs:31506
+#: crates/core/src/commands.rs:5396
+#: crates/core/src/commands.rs:31262
+#: crates/core/src/commands.rs:31511
 msgid "Copy"
 msgstr "Kopie"
 
-#: crates/core/src/commands.rs:5403
+#: crates/core/src/commands.rs:5405
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -493,20 +493,20 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:5413
+#: crates/core/src/commands.rs:5415
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:11602
-#: crates/core/src/render.rs:12199
+#: crates/core/src/render.rs:11661
+#: crates/core/src/render.rs:12258
 msgid "DN"
 msgstr "DOLŮ"
 
-#: crates/core/src/lines.rs:219
+#: crates/core/src/lines.rs:221
 msgid "Dash"
 msgstr "Čárkovaná"
 
-#: crates/core/src/lines.rs:222
+#: crates/core/src/lines.rs:224
 msgid "Dash Dot"
 msgstr "Čerchovaná"
 
@@ -548,7 +548,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:31301
+#: crates/core/src/commands.rs:31306
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -575,7 +575,7 @@ msgid "Desk"
 msgstr "Pracovní stůl"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:30893
+#: crates/core/src/commands.rs:30898
 msgid "Detail"
 msgstr ""
 
@@ -612,7 +612,7 @@ msgstr "Průměr"
 msgid "Diameter 2"
 msgstr ""
 
-#: crates/core/src/lines.rs:170
+#: crates/core/src/lines.rs:172
 msgid "Diamond"
 msgstr ""
 
@@ -624,7 +624,7 @@ msgstr "Rozváděč"
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/commands.rs:25476
+#: crates/core/src/commands.rs:25481
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 msgid "Door"
@@ -642,7 +642,7 @@ msgstr "Výkaz dveří"
 msgid "Door Tag"
 msgstr ""
 
-#: crates/core/src/lines.rs:221
+#: crates/core/src/lines.rs:223
 msgid "Dot"
 msgstr "Tečkovaná"
 
@@ -650,11 +650,11 @@ msgstr "Tečkovaná"
 msgid "Double Door"
 msgstr "Dvoukřídlé dveře"
 
-#: crates/core/src/model.rs:9170
+#: crates/core/src/model.rs:9184
 msgid "Double Sliding"
 msgstr "Dvoukřídlé posuvné"
 
-#: crates/core/src/model.rs:9168
+#: crates/core/src/model.rs:9182
 msgid "Double Swing"
 msgstr "Dvoukřídlé otočné"
 
@@ -662,7 +662,7 @@ msgstr "Dvoukřídlé otočné"
 msgid "Down Conductor"
 msgstr "Svod hromosvodu"
 
-#: crates/core/src/commands.rs:30964
+#: crates/core/src/commands.rs:30969
 msgid "Drafting"
 msgstr ""
 
@@ -714,9 +714,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:30601
-#: crates/core/src/commands.rs:30633
-#: crates/core/src/commands.rs:39669
+#: crates/core/src/commands.rs:30606
+#: crates/core/src/commands.rs:30638
+#: crates/core/src/commands.rs:39690
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -770,7 +770,7 @@ msgstr ""
 msgid "Fire Rating"
 msgstr ""
 
-#: crates/core/src/model.rs:9172
+#: crates/core/src/model.rs:9186
 msgid "Fixed"
 msgstr "Pevné"
 
@@ -821,11 +821,11 @@ msgstr ""
 msgid "Flower Colour"
 msgstr ""
 
-#: crates/core/src/model.rs:9171
+#: crates/core/src/model.rs:9185
 msgid "Folding"
 msgstr "Skládací"
 
-#: crates/core/src/model.rs:10803
+#: crates/core/src/model.rs:10817
 msgid "Foliage"
 msgstr ""
 
@@ -898,14 +898,14 @@ msgstr "Sklo"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:25340
-#: crates/core/src/commands.rs:25365
-#: crates/core/src/commands.rs:25368
+#: crates/core/src/commands.rs:25345
+#: crates/core/src/commands.rs:25370
+#: crates/core/src/commands.rs:25373
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:25477
+#: crates/core/src/commands.rs:25482
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -914,18 +914,18 @@ msgid "Graphical Column Schedule"
 msgstr ""
 
 #: crates/core/src/fills.rs:411
-#: crates/core/src/model.rs:10828
-#: crates/core/src/model.rs:10958
+#: crates/core/src/model.rs:10842
+#: crates/core/src/model.rs:10972
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:10830
-#: crates/core/src/model.rs:10959
+#: crates/core/src/model.rs:10844
+#: crates/core/src/model.rs:10973
 msgid "Gravel"
 msgstr ""
 
 #: crates/core/src/grids.rs:29
-#: crates/core/src/lines.rs:247
+#: crates/core/src/lines.rs:249
 msgid "Grid - ASME Chain"
 msgstr ""
 
@@ -938,7 +938,7 @@ msgid "Grid - Architectural"
 msgstr ""
 
 #: crates/core/src/grids.rs:30
-#: crates/core/src/lines.rs:248
+#: crates/core/src/lines.rs:250
 msgid "Grid - Architectural Chain"
 msgstr ""
 
@@ -947,7 +947,7 @@ msgid "Grid - Compact"
 msgstr ""
 
 #: crates/core/src/grids.rs:31
-#: crates/core/src/lines.rs:249
+#: crates/core/src/lines.rs:251
 msgid "Grid - Compact Dash Dot"
 msgstr ""
 
@@ -960,7 +960,7 @@ msgid "Grid - DIN 1356"
 msgstr ""
 
 #: crates/core/src/grids.rs:28
-#: crates/core/src/lines.rs:246
+#: crates/core/src/lines.rs:248
 msgid "Grid - DIN Dash Dot"
 msgstr ""
 
@@ -969,7 +969,7 @@ msgid "Grid - ISO 128"
 msgstr ""
 
 #: crates/core/src/grids.rs:27
-#: crates/core/src/lines.rs:245
+#: crates/core/src/lines.rs:247
 msgid "Grid - ISO Dash Dot"
 msgstr ""
 
@@ -986,10 +986,10 @@ msgstr "Hrubá podlažní plocha"
 msgid "Growth Rate"
 msgstr ""
 
-#: crates/core/src/model.rs:10792
-#: crates/core/src/model.rs:10921
-#: crates/core/src/model.rs:10923
-#: crates/core/src/model.rs:10934
+#: crates/core/src/model.rs:10806
+#: crates/core/src/model.rs:10935
+#: crates/core/src/model.rs:10937
+#: crates/core/src/model.rs:10948
 msgid "Gypsum board"
 msgstr "Sádrokarton"
 
@@ -1001,7 +1001,7 @@ msgstr ""
 msgid "Habit"
 msgstr ""
 
-#: crates/core/src/lines.rs:272
+#: crates/core/src/lines.rs:274
 msgid "Hairline"
 msgstr "Vlasová čára"
 
@@ -1040,11 +1040,11 @@ msgstr "Výška"
 msgid "Hexagon"
 msgstr ""
 
-#: crates/core/src/lines.rs:223
+#: crates/core/src/lines.rs:60
 msgid "Hidden"
 msgstr "Skrytá"
 
-#: crates/core/src/lines.rs:264
+#: crates/core/src/lines.rs:266
 msgid "Hidden Lines"
 msgstr "Skryté čáry"
 
@@ -1193,8 +1193,8 @@ msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:232
 #: crates/core/src/commands/osm_plans.rs:483
-#: crates/core/src/commands.rs:16531
-#: crates/core/src/model.rs:11137
+#: crates/core/src/commands.rs:16536
+#: crates/core/src/model.rs:11151
 #: crates/core/src/schedule/belongs.rs:41
 #: crates/core/src/takeoff.rs:321
 msgid "Level"
@@ -1237,11 +1237,11 @@ msgstr ""
 msgid "Location"
 msgstr ""
 
-#: crates/core/src/lines.rs:220
+#: crates/core/src/lines.rs:222
 msgid "Long Dash"
 msgstr "Dlouhá čárkovaná"
 
-#: crates/core/src/model.rs:10850
+#: crates/core/src/model.rs:10864
 msgid "MDF"
 msgstr ""
 
@@ -1269,7 +1269,7 @@ msgstr ""
 msgid "Manufacturer"
 msgstr ""
 
-#: crates/core/src/model.rs:10861
+#: crates/core/src/model.rs:10875
 msgid "Marble"
 msgstr ""
 
@@ -1283,7 +1283,7 @@ msgstr "Označení"
 msgid "Masking"
 msgstr "Maskovací"
 
-#: crates/core/src/commands.rs:21450
+#: crates/core/src/commands.rs:21455
 #: crates/core/src/schedule.rs:2070
 #: crates/core/src/schedule.rs:2144
 #: crates/core/src/tag_types.rs:933
@@ -1335,7 +1335,7 @@ msgstr ""
 msgid "Mature Spread"
 msgstr ""
 
-#: crates/core/src/lines.rs:263
+#: crates/core/src/lines.rs:265
 msgid "Medium Lines"
 msgstr "Střední čáry"
 
@@ -1344,11 +1344,11 @@ msgstr "Střední čáry"
 msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
-#: crates/core/src/commands.rs:9070
-#: crates/core/src/commands.rs:36768
+#: crates/core/src/commands.rs:9075
+#: crates/core/src/commands.rs:36782
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5737
-#: crates/core/src/model.rs:13758
+#: crates/core/src/model.rs:13772
 #: crates/core/src/quantities.rs:140
 #: crates/core/src/railings/starters.rs:173
 msgid "Metal"
@@ -1362,15 +1362,15 @@ msgstr ""
 msgid "Model"
 msgstr ""
 
-#: crates/core/src/commands.rs:5305
+#: crates/core/src/commands.rs:5307
 msgid "Modify Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:5357
+#: crates/core/src/commands.rs:5359
 msgid "Modify Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:5185
+#: crates/core/src/commands.rs:5187
 msgid "Modify Returns"
 msgstr ""
 
@@ -1383,7 +1383,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8777
+#: crates/core/src/render.rs:8836
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -1481,8 +1481,8 @@ msgstr ""
 msgid "O.C."
 msgstr ""
 
-#: crates/core/src/model.rs:10849
-#: crates/core/src/model.rs:10932
+#: crates/core/src/model.rs:10863
+#: crates/core/src/model.rs:10946
 msgid "OSB"
 msgstr ""
 
@@ -1525,7 +1525,7 @@ msgstr "Ostatní"
 msgid "Outlet"
 msgstr "Zásuvka"
 
-#: crates/core/src/lines.rs:278
+#: crates/core/src/lines.rs:280
 msgid "Overhead Lines"
 msgstr "Promítnuté horní obrysy"
 
@@ -1550,11 +1550,11 @@ msgstr ""
 msgid "Part"
 msgstr ""
 
-#: crates/core/src/commands.rs:5421
+#: crates/core/src/commands.rs:5423
 msgid "Paste"
 msgstr ""
 
-#: crates/core/src/commands.rs:17565
+#: crates/core/src/commands.rs:17570
 msgid "Pasted picture"
 msgstr "Vložený obrázek"
 
@@ -1574,8 +1574,8 @@ msgstr ""
 msgid "Patio"
 msgstr "Terasa"
 
-#: crates/core/src/model.rs:10839
-#: crates/core/src/model.rs:10950
+#: crates/core/src/model.rs:10853
+#: crates/core/src/model.rs:10964
 msgid "Paving"
 msgstr ""
 
@@ -1598,10 +1598,10 @@ msgid "Photo"
 msgstr "Fotografie"
 
 #: crates/core/src/framing.rs:1597
-#: crates/core/src/model.rs:10848
-#: crates/core/src/model.rs:10915
-#: crates/core/src/model.rs:10922
-#: crates/core/src/model.rs:10933
+#: crates/core/src/model.rs:10862
+#: crates/core/src/model.rs:10929
+#: crates/core/src/model.rs:10936
+#: crates/core/src/model.rs:10947
 msgid "Pine"
 msgstr ""
 
@@ -1673,7 +1673,7 @@ msgstr "Plocha v půdorysu"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:11597
+#: crates/core/src/commands.rs:11602
 msgid "Plant List"
 msgstr ""
 
@@ -1722,8 +1722,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:9817
-#: crates/core/src/commands.rs:9872
+#: crates/core/src/commands.rs:9822
+#: crates/core/src/commands.rs:9877
 #: crates/core/src/engine.rs:1933
 #: crates/core/src/schedule/belongs.rs:42
 msgid "Project"
@@ -1733,7 +1733,7 @@ msgstr "Projekt"
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:18294
+#: crates/core/src/commands.rs:18299
 #: crates/core/src/tag_types.rs:921
 msgid "Property Line"
 msgstr ""
@@ -1746,8 +1746,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8777
-#: crates/core/src/render.rs:9129
+#: crates/core/src/render.rs:8836
+#: crates/core/src/render.rs:9188
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -1845,19 +1845,19 @@ msgstr ""
 msgid "Rectangular to Round Transition"
 msgstr ""
 
-#: crates/core/src/commands.rs:5316
+#: crates/core/src/commands.rs:5318
 msgid "Remove Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:5368
+#: crates/core/src/commands.rs:5370
 msgid "Remove Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:5257
+#: crates/core/src/commands.rs:5259
 msgid "Remove Wall Reveal"
 msgstr ""
 
-#: crates/core/src/commands.rs:5220
+#: crates/core/src/commands.rs:5222
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -1918,7 +1918,7 @@ msgstr "Počet stupňů"
 msgid "Role"
 msgstr ""
 
-#: crates/core/src/model.rs:9174
+#: crates/core/src/model.rs:9188
 msgid "Roller"
 msgstr ""
 
@@ -1930,24 +1930,24 @@ msgstr "Střecha"
 msgid "Roof Tag"
 msgstr ""
 
-#: crates/core/src/model.rs:10794
+#: crates/core/src/model.rs:10808
 msgid "Roof tiles"
 msgstr "Střešní tašky"
 
-#: crates/core/src/commands.rs:5376
+#: crates/core/src/commands.rs:5378
 msgid "Roof: Downspout"
 msgstr ""
 
-#: crates/core/src/commands.rs:5265
+#: crates/core/src/commands.rs:5267
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:5324
+#: crates/core/src/commands.rs:5326
 msgid "Roof: Gutter"
 msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:251
-#: crates/core/src/commands.rs:23119
+#: crates/core/src/commands.rs:23124
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/schedule/belongs.rs:37
 #: crates/core/src/tag_types.rs:908
@@ -1994,7 +1994,7 @@ msgstr ""
 msgid "Rotor Sprinkler"
 msgstr ""
 
-#: crates/core/src/lines.rs:167
+#: crates/core/src/lines.rs:169
 msgid "Round"
 msgstr ""
 
@@ -2074,7 +2074,7 @@ msgstr ""
 msgid "Scope Box"
 msgstr ""
 
-#: crates/core/src/model.rs:10790
+#: crates/core/src/model.rs:10804
 msgid "Screed"
 msgstr "Potěr"
 
@@ -2082,9 +2082,9 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:30435
-#: crates/core/src/commands.rs:30479
-#: crates/core/src/commands.rs:39668
+#: crates/core/src/commands.rs:30440
+#: crates/core/src/commands.rs:30484
+#: crates/core/src/commands.rs:39689
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2039
 #: crates/core/src/schedule.rs:2067
@@ -2095,7 +2095,7 @@ msgstr "Řez"
 msgid "Section Area"
 msgstr ""
 
-#: crates/core/src/model.rs:9173
+#: crates/core/src/model.rs:9187
 msgid "Sectional"
 msgstr ""
 
@@ -2208,9 +2208,9 @@ msgstr ""
 msgid "Side Angle"
 msgstr ""
 
-#: crates/core/src/model.rs:10853
-#: crates/core/src/model.rs:10920
-#: crates/core/src/model.rs:10930
+#: crates/core/src/model.rs:10867
+#: crates/core/src/model.rs:10934
+#: crates/core/src/model.rs:10944
 msgid "Siding"
 msgstr ""
 
@@ -2229,7 +2229,7 @@ msgstr "Jednokřídlé dveře"
 msgid "Size"
 msgstr ""
 
-#: crates/core/src/model.rs:9169
+#: crates/core/src/model.rs:9183
 msgid "Sliding"
 msgstr "Posuvné"
 
@@ -2301,7 +2301,7 @@ msgstr ""
 msgid "Sprinklers"
 msgstr ""
 
-#: crates/core/src/lines.rs:168
+#: crates/core/src/lines.rs:170
 msgid "Square"
 msgstr ""
 
@@ -2359,7 +2359,7 @@ msgstr ""
 msgid "Substrate"
 msgstr ""
 
-#: crates/core/src/model.rs:9167
+#: crates/core/src/model.rs:9181
 msgid "Swing"
 msgstr "Otočné"
 
@@ -2412,7 +2412,7 @@ msgstr ""
 msgid "Thickness"
 msgstr "Tloušťka"
 
-#: crates/core/src/lines.rs:261
+#: crates/core/src/lines.rs:263
 msgid "Thin Lines"
 msgstr "Tenké čáry"
 
@@ -2445,7 +2445,7 @@ msgstr "Horní podlaží"
 msgid "Top Offset"
 msgstr "Horní odsazení"
 
-#: crates/core/src/commands.rs:18574
+#: crates/core/src/commands.rs:18579
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -2503,8 +2503,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11602
-#: crates/core/src/render.rs:12199
+#: crates/core/src/render.rs:11661
+#: crates/core/src/render.rs:12258
 msgid "UP"
 msgstr "NAHORU"
 
@@ -2552,7 +2552,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:31926
+#: crates/core/src/commands.rs:31931
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
@@ -2642,11 +2642,11 @@ msgstr ""
 msgid "Wall Finish Totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:5229
+#: crates/core/src/commands.rs:5231
 msgid "Wall Reveal"
 msgstr ""
 
-#: crates/core/src/commands.rs:5247
+#: crates/core/src/commands.rs:5249
 msgid "Wall Reveal Properties"
 msgstr ""
 
@@ -2654,15 +2654,15 @@ msgstr ""
 msgid "Wall Schedule"
 msgstr "Výkaz stěn"
 
-#: crates/core/src/commands.rs:5166
+#: crates/core/src/commands.rs:5168
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:5198
+#: crates/core/src/commands.rs:5200
 msgid "Wall Sweep Ends"
 msgstr ""
 
-#: crates/core/src/commands.rs:5207
+#: crates/core/src/commands.rs:5209
 msgid "Wall Sweep Properties"
 msgstr ""
 
@@ -2682,7 +2682,7 @@ msgstr "Umyvadlo"
 msgid "Waste (%)"
 msgstr ""
 
-#: crates/core/src/model.rs:10846
+#: crates/core/src/model.rs:10860
 msgid "Water"
 msgstr ""
 
@@ -2765,7 +2765,7 @@ msgstr ""
 msgid "Who uses the room"
 msgstr ""
 
-#: crates/core/src/lines.rs:275
+#: crates/core/src/lines.rs:277
 msgid "Wide Lines"
 msgstr "Tlusté čáry"
 
@@ -2779,7 +2779,7 @@ msgstr "Šířka"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:25476
+#: crates/core/src/commands.rs:25481
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 msgid "Window"
@@ -2813,7 +2813,7 @@ msgstr ""
 msgid "Wire"
 msgstr "Vodič"
 
-#: crates/core/src/model.rs:10837
+#: crates/core/src/model.rs:10851
 msgid "Wood"
 msgstr ""
 
@@ -2849,11 +2849,11 @@ msgstr "žádné"
 msgid "spatial"
 msgstr ""
 
-#: crates/core/src/model.rs:17479
+#: crates/core/src/model.rs:17493
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:17481
+#: crates/core/src/model.rs:17495
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
