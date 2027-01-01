@@ -269,7 +269,7 @@ pub static ALL: &[Command] = &[
         "insert",
         ui_msg!("Insert from File"),
         &[],
-        "{path, ids?: [id, …], with_contents?, same_parameters?: [name, …]} import a .bimc, .bimcraft or .ifc, or the source `ids` \
+        "{path, ids?: [id, …], with_contents?, same_parameters?: [name, …]} import a .bimc, .bimcraft or .ifc, or the source `ids` (as many as the file holds) \
          and their dependencies. Each drafting view in `ids` brings its drawing unless `with_contents: false`. An unselected level \
          reuses a local level of the same name if present. A whole file reuses a level of the same name only at the same \
          elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
@@ -7994,7 +7994,7 @@ pub(crate) fn ids_param(c: &str, m: &Model, p: &Value) -> Result<Vec<Id>, String
     ids_param_with_limit(c, m, p, MAX_POINTS)
 }
 
-/// Queries may name an entire large project's selection rather than a drawing's points.
+/// Queries and an insert may name an entire large project's selection rather than a drawing's points.
 fn ids_param_with_limit(c: &str, m: &Model, p: &Value, limit: usize) -> Result<Vec<Id>, String> {
     let as_id = |v: &Value| element_id(c, m, v);
     let ids: Vec<Id> = match (p.get("ids"), p.get("id")) {
@@ -10482,7 +10482,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let mut sources = crate::central::folder::files::ImportSources::default();
     let at = sources.source(s, &path)?;
     let other = read_for(s, at).map_err(|e| bad(c, e))?;
-    let mut ids = if absent(p.get("ids")) { Vec::new() } else { ids_param(c, &other, p)? };
+    // Each is an element of that file and counts once, so the file itself bounds them.
+    let mut ids = if absent(p.get("ids")) { Vec::new() } else { ids_param_with_limit(c, &other, p, usize::MAX)? };
     let with_contents = flag_or(c, p, "with_contents", true)?;
     if with_contents {
         crate::insert::include_drafting_contents(&other, &mut ids);
@@ -10492,7 +10493,8 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
         None => BTreeSet::new(),
     };
-    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same).map_err(|e| bad(c, e))?;
+    let progress = s.progress.clone();
+    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same, progress.as_deref()).map_err(|e| bad(c, e))?;
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
@@ -10511,7 +10513,7 @@ fn read_for(s: &mut Session, full: PathBuf) -> Result<Arc<Model>, String> {
     {
         return Ok(m);
     }
-    read_project(&full, None)
+    read_project(&full, s.progress.clone())
 }
 
 /// The project at `path` as a link or `insert` reads it: as `open` does, its own links not followed. `progress` says how far

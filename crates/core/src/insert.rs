@@ -9,13 +9,14 @@
 //! the exception: what a parameter means is in its values, so one of a name taken here by another GUID comes in apart, as
 //! `name 2`, unless `same_parameters` says it's the same; and only the parameters what comes in uses come along.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
 use crate::model::{Element, Guid, Id, Level, Model, ProjectParameter};
 use crate::phasing;
+use crate::progress::Progress;
 
 /// What an insert made.
 #[derive(Debug, Default, PartialEq)]
@@ -35,17 +36,31 @@ pub struct Inserted {
 /// Elements `ids` of `from` (all of them when none), and what they point at that `to` hasn't, brought into `to`. Unchecked:
 /// the engine checks the model after the command.
 pub fn insert(to: &mut Model, from: &Model, ids: &[Id]) -> Result<Inserted, String> {
-    insert_as(to, from, ids, false, &BTreeSet::new())
+    insert_as(to, from, ids, false, &BTreeSet::new(), None)
 }
 
-/// [`insert`], the parameters named in `same` taken for this project's of that name, whatever their GUIDs.
-pub fn insert_with(to: &mut Model, from: &Model, ids: &[Id], same: &BTreeSet<String>) -> Result<Inserted, String> {
-    insert_as(to, from, ids, false, same)
+/// [`insert`], the parameters named in `same` taken for this project's of that name, whatever their GUIDs. `progress` counts the
+/// elements as they come in, and its Cancel stops it there: `to` is then left half done, for the engine to put back.
+pub fn insert_with(
+    to: &mut Model,
+    from: &Model,
+    ids: &[Id],
+    same: &BTreeSet<String>,
+    progress: Option<&Progress>,
+) -> Result<Inserted, String> {
+    insert_as(to, from, ids, false, same, progress)
 }
 
-/// [`insert`], where with `linked` every element comes in under an id from [`LINKED`] up, which is how a view tells it from
+/// [`insert_with`], where with `linked` every element comes in under an id from [`LINKED`] up, which is how a view tells it from
 /// the project's own.
-pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, same: &BTreeSet<String>) -> Result<Inserted, String> {
+pub(crate) fn insert_as(
+    to: &mut Model,
+    from: &Model,
+    ids: &[Id],
+    linked: bool,
+    same: &BTreeSet<String>,
+    progress: Option<&Progress>,
+) -> Result<Inserted, String> {
     if linked {
         to.next_id = to.next_id.max(LINKED);
     }
@@ -107,12 +122,13 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         }
     }
     let mut out = Inserted::default();
-    // An element whose GUID this project has is a copy: a GUID of its own.
+    // An element whose GUID this project has is a copy: a GUID of its own, none of those given out already.
+    let mut given: HashSet<Guid> = instead.values().copied().collect();
     for &id in &take {
         let Some(g) = from.elements.guid(id) else { continue };
         if to.elements.contains_key(g) {
             let mut fresh = to.elements.fresh();
-            while instead.values().any(|v| *v == fresh) {
+            while !given.insert(fresh) {
                 fresh = to.elements.fresh();
             }
             instead.insert(g, fresh);
@@ -142,7 +158,14 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     let mut names = Names::of(to, whole);
     // Keep an explicit cut or join only when both elements come along.
     let coming: BTreeSet<Guid> = take.iter().filter_map(|id| from.elements.guid(*id)).collect();
+    if let Some(p) = progress {
+        p.stage("Inserting elements", take.len() as u64);
+    }
     for &id in &take {
+        if let Some(p) = progress {
+            p.check()?;
+            p.step(1);
+        }
         let (Some(e), Some(g)) = (from.elements.get(id), from.elements.guid(id)) else { continue };
         let mut e = e.clone();
         if !matches!(e, Element::Wall(_))
@@ -1195,6 +1218,75 @@ mod tests {
             _ => panic!(),
         };
         assert!(name(first).starts_with(&name_there) && name(copy).starts_with(&name_there) && name(copy) != name(first));
+    }
+
+    /// A drafting view and `n` lines in it, saved to a file of its own: the path, and the ids of them all.
+    fn many_lines(name: &str, n: usize) -> (String, Vec<u64>) {
+        let mut s = Session::new();
+        let view = run(&mut s, "drafting_view", json!({"name": "Bank", "scale": 10}))["id"].as_u64().unwrap();
+        let line = run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [100, 0]}));
+        let line = line["id"].as_u64().or_else(|| line["ids"][0].as_u64()).unwrap();
+        let (like, mut ids) = (s.model.elements.get(line).unwrap().clone(), vec![view, line]);
+        let m = std::sync::Arc::make_mut(&mut s.model);
+        ids.extend((1..n).map(|_| m.insert(like.clone())));
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-{name}-{}.bimcraft", std::process::id()));
+        let path = path.to_string_lossy().into_owned();
+        run(&mut s, "save", json!({"path": path}));
+        (path, ids)
+    }
+
+    /// A list of elements is as long as what its file holds, past the 10,000 a drawing's points stop at, and one named twice
+    /// counts once. All of it is one step to undo.
+    #[test]
+    fn a_selection_of_more_than_ten_thousand_elements_comes_in_as_one_step() {
+        let n = crate::model::MAX_POINTS + 50;
+        let (path, ids) = many_lines("many", n);
+        let mut s = Session::new();
+        let before = s.model.elements.len();
+        let twice: Vec<u64> = ids.iter().chain(&ids).copied().collect();
+        let r = run(&mut s, "insert", json!({"path": path, "ids": twice}));
+        assert_eq!(r["ids"].as_object().unwrap().len(), n + 1, "the view and its lines, each once");
+        assert_eq!(s.model.elements.len(), before + n + 1);
+        assert_eq!(r["copies"], json!([]));
+        // Again, each is a copy, no two of one GUID.
+        let r = run(&mut s, "insert", json!({"path": path, "ids": ids}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(r["copies"].as_array().unwrap().len(), n + 1);
+        assert_eq!(guids(&s).into_iter().collect::<std::collections::BTreeSet<_>>().len(), before + 2 * (n + 1));
+        assert_eq!(s.model.check(), Ok(()));
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.elements.len(), before + n + 1, "the second is one step");
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.elements.len(), before, "and so is the first");
+    }
+
+    /// One element of the list that isn't in the file, and nothing of the rest comes in; nor does it when the insert is cancelled.
+    #[test]
+    fn a_large_insert_that_fails_or_is_cancelled_leaves_the_project_as_it_was() {
+        let (path, mut ids) = many_lines("stopped", 40);
+        let mut s = Session::new();
+        let before = s.model.clone();
+        // Cancelled from the first element on, halfway into the command: the file is read already.
+        let from = crate::engine::read_project(std::path::Path::new(&path), None).unwrap();
+        let progress = std::sync::Arc::new(crate::progress::Progress::new());
+        progress.cancel();
+        s.ready = Some((path.clone().into(), from.clone()));
+        s.progress = Some(progress.clone());
+        let e = s.execute("insert", &json!({"path": path, "ids": ids})).unwrap_err();
+        assert!(e.ends_with(crate::progress::CANCELLED), "{e}");
+        assert_eq!(progress.now().0, "Inserting elements");
+        assert!(s.model.elements == before.elements, "nothing came in");
+        s.progress = None;
+        ids.push(5);
+        assert!(s.execute("insert", &json!({"path": path, "ids": ids})).unwrap_err().contains("no element 5"));
+        assert!(s.model.elements == before.elements, "nothing came in");
+        ids.pop();
+        // Let run, it counts them all.
+        let progress = crate::progress::Progress::new();
+        let _ = std::fs::remove_file(&path);
+        let to = std::sync::Arc::make_mut(&mut s.model);
+        super::insert_with(to, &from, &ids, &Default::default(), Some(&progress)).unwrap();
+        assert_eq!(progress.now(), ("Inserting elements", Some(1.0)));
     }
 
     #[test]
