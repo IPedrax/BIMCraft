@@ -152,6 +152,24 @@ fn every_annotation_tool_makes_its_annotation_in_the_view_it_is_used_in() {
 }
 
 #[test]
+fn a_click_on_a_wall_a_shallow_section_cuts_tags_it_where_the_click_is() {
+    let mut h = app(r#"wall {"points": [[2000, -1000], [2000, 6000]], "height": 3000}
+section {"name": "Cut", "start": [0, 0], "end": [4000, 0], "depth": 50}
+crop {"view": "Cut", "region": [[0, 0], [4000, 1200]]}"#);
+    let cut = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(cut));
+    h.run();
+    let before = ids(&h, "tag");
+    tool(&mut h, Tool::Tag);
+    click(&mut h, P2(2000.0, 900.0));
+    let tag = made(&h, "tag", &before);
+    let m = &h.state().session.model;
+    let Some(Element::Tag(t)) = m.elements.get(tag) else { panic!("{tag} is no tag: {}", h.state().status.text) };
+    let head = m.tag_head(t).map(|(_, head)| head).unwrap_or_else(|| panic!("the tag points nowhere"));
+    assert!(head.dist(P2(2000.0, 900.0)) < 50.0, "the tag's head {head:?} is where the click was");
+}
+
+#[test]
 fn a_detail_line_a_note_and_a_tag_in_a_callout_of_a_plan_are_the_callouts() {
     let mut h = app(ROOM);
     let level = h.state().session.model.levels()[0].0;

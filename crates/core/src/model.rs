@@ -16527,7 +16527,8 @@ impl Model {
     }
 
     /// Where tag `t` points, in its view: in a plan, its host's [`Model::anchor`]; in a section, an elevation or a detail of
-    /// one, its host's [`Model::tag_point`] in that view's drawing plane (along its line, and up); a note on a place, that place. A framing
+    /// one, its host's [`Model::tag_point_in`] it, in that view's drawing plane (along its line, and up), or its
+    /// [`Model::tag_point`] while the view has nothing of it; a note on a place, that place. A framing
     /// tag's points at its member (none while the host's framing hasn't it), a framing callout's at the middle of its line.
     pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
         if let Some([a, b]) = t.span {
@@ -16541,31 +16542,23 @@ impl Model {
             return Some(note.at);
         }
         match t.view.filter(|v| self.vertical_view(*v)) {
-            Some(v) => Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tagged_point(t)?)),
+            Some(v) => {
+                // Windows named as one are tagged at the middle of them all.
+                let seen = self.tagged_unit(t).is_none().then(|| self.tag_point_in(v, t.host)).flatten();
+                Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(seen.or_else(|| self.tagged_point(t))?))
+            }
             None => self.tagged_unit(t).and_then(|u| self.unit_middle(t.host, &u)).or_else(|| self.anchor(t.host)),
         }
     }
 
-    /// Whether section or elevation `view` (or a detail of one) sees `host`'s [`Model::tag_point`]: along its line, between
-    /// its near and far clips, inside its crop's heights, and shown by its graphics. What may be tagged there.
+    /// Whether section or elevation `view` (or a detail of one) sees somewhere of `host` for a tag to point at
+    /// ([`Model::tag_point_in`]): along its line, between its near and far clips, inside its crop's heights, and shown by its
+    /// graphics. What may be tagged there.
     pub fn tag_seen_in(&self, view: impl Key, host: impl Key) -> bool {
-        let (Some(s), Some(id)) = (self.section_geometry(view), self.elements.id(host)) else { return false };
+        let Some(id) = self.elements.id(host) else { return false };
         // An area is a plan's alone.
-        if matches!(self.elements.get(id), Some(Element::Area(_))) {
-            return false;
-        }
-        let Some([x, y, z]) = self.tag_point(id) else { return false };
-        let length = s.start.dist(s.end);
-        if length <= TOL {
-            return false;
-        }
-        let (u, d) = (P2(x, y) - s.start, (s.end - s.start).unit());
-        let (along, past) = (u.dot(d), u.dot(s.looking()));
-        let near = s.near.unwrap_or(0.0);
-        (-TOL..=length + TOL).contains(&along)
-            && past >= near - TOL
-            && s.depth.is_none_or(|far| past <= far + TOL)
-            && s.crop.is_none_or(|[lo, hi]| (lo - TOL..=hi + TOL).contains(&z))
+        !matches!(self.elements.get(id), Some(Element::Area(_)))
+            && self.tag_point_in(view, id).is_some()
             && crate::graphics::Look::of(self, view).shows(id)
     }
 
