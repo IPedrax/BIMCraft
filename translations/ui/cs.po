@@ -3246,7 +3246,7 @@ msgstr ""
 #: crates/core/src/commands.rs:2144
 #: crates/core/src/schedule.rs:1136
 #: crates/core/src/schedule.rs:1229
-#: crates/core/src/tag_types.rs:909
+#: crates/core/src/tag_types.rs:915
 #: crates/core/src/takeoff.rs:332
 #: crates/ui-egui/src/areas.rs:216
 #: crates/ui-egui/src/dormercut.rs:430
@@ -4316,7 +4316,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2771
 #: crates/core/src/shortcuts.rs:103
-#: crates/core/src/tag_types.rs:922
+#: crates/core/src/tag_types.rs:928
 #: crates/ui-egui/src/steel.rs:282
 msgid "Beam"
 msgstr "Průvlak"
@@ -4325,7 +4325,7 @@ msgstr "Průvlak"
 msgid "Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"
 msgstr "Průvlak (BM): klikněte na jeho počátek a konec; řetězec kliknutí vytvoří průvlak pro každý krok"
 
-#: crates/core/src/tag_types.rs:1520
+#: crates/core/src/tag_types.rs:1526
 msgid "Beam Tag"
 msgstr ""
 
@@ -5252,7 +5252,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2935
 #: crates/core/src/shortcuts.rs:106
-#: crates/core/src/tag_types.rs:927
+#: crates/core/src/tag_types.rs:933
 msgid "Cable Tray"
 msgstr "Kabelový žlab"
 
@@ -5912,7 +5912,7 @@ msgid "Cavalier"
 msgstr ""
 
 #: crates/core/src/commands.rs:889
-#: crates/core/src/tag_types.rs:916
+#: crates/core/src/tag_types.rs:922
 #: crates/ui-egui/src/finishes.rs:47
 #: crates/ui-egui/src/properties.rs:2366
 msgid "Ceiling"
@@ -5973,7 +5973,7 @@ msgstr "Půdorys podhledu: {}"
 msgid "Ceiling Plans"
 msgstr "Půdorysy podhledů"
 
-#: crates/core/src/tag_types.rs:1516
+#: crates/core/src/tag_types.rs:1522
 msgid "Ceiling Tag"
 msgstr ""
 
@@ -8496,7 +8496,7 @@ msgid "Colours of the walls and the roof"
 msgstr ""
 
 #: crates/core/src/commands.rs:2740
-#: crates/core/src/tag_types.rs:911
+#: crates/core/src/tag_types.rs:917
 #: crates/ui-egui/src/curtain.rs:374
 #: crates/ui-egui/src/key_tables.rs:470
 #: crates/ui-egui/src/key_tables.rs:686
@@ -8712,7 +8712,7 @@ msgid "Comparison"
 msgstr "Porovnání"
 
 #: crates/core/src/commands.rs:4960
-#: crates/core/src/tag_types.rs:914
+#: crates/core/src/tag_types.rs:920
 #: crates/ui-egui/src/editor/document.rs:953
 msgid "Component"
 msgstr "Komponenta"
@@ -8725,7 +8725,7 @@ msgstr "Komponenta (CM): typ rodiny v místě kliknutí; Mezerník jej otočí"
 msgid "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
 msgstr "Komponenta (CM): instance rodiny načtené do této rodiny, umístěná kliknutím v půdorysu nebo pohledu"
 
-#: crates/core/src/tag_types.rs:1518
+#: crates/core/src/tag_types.rs:1524
 msgid "Component Tag"
 msgstr ""
 
@@ -8782,7 +8782,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2925
 #: crates/core/src/shortcuts.rs:105
-#: crates/core/src/tag_types.rs:926
+#: crates/core/src/tag_types.rs:932
 msgid "Conduit"
 msgstr "Trubka elektroinstalace"
 
@@ -10042,7 +10042,7 @@ msgid "Cubic millimetres"
 msgstr ""
 
 #: crates/core/src/commands.rs:1828
-#: crates/core/src/tag_types.rs:931
+#: crates/core/src/tag_types.rs:937
 msgid "Curb"
 msgstr ""
 
@@ -11823,7 +11823,7 @@ msgstr ""
 #: crates/core/src/commands.rs:819
 #: crates/core/src/commands.rs:25435
 #: crates/core/src/table.rs:1207
-#: crates/core/src/tag_types.rs:906
+#: crates/core/src/tag_types.rs:912
 #: crates/ui-egui/src/curtain.rs:719
 #: crates/ui-egui/src/curtain.rs:730
 #: crates/ui-egui/src/properties.rs:5601
@@ -11857,7 +11857,7 @@ msgstr ""
 msgid "Door Schedule"
 msgstr "Výkaz dveří"
 
-#: crates/core/src/tag_types.rs:1511
+#: crates/core/src/tag_types.rs:1517
 msgid "Door Tag"
 msgstr ""
 
@@ -11948,7 +11948,7 @@ msgstr "Dolů"
 
 #: crates/core/src/commands.rs:2953
 #: crates/core/src/shortcuts.rs:107
-#: crates/core/src/tag_types.rs:929
+#: crates/core/src/tag_types.rs:935
 msgid "Down Conductor"
 msgstr "Svod hromosvodu"
 
@@ -12345,7 +12345,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2911
 #: crates/core/src/shortcuts.rs:100
-#: crates/core/src/tag_types.rs:925
+#: crates/core/src/tag_types.rs:931
 msgid "Duct"
 msgstr "Vzduchovod"
 
@@ -12652,7 +12652,7 @@ msgstr "Uzemnění"
 
 #: crates/core/src/commands.rs:2962
 #: crates/core/src/shortcuts.rs:108
-#: crates/core/src/tag_types.rs:930
+#: crates/core/src/tag_types.rs:936
 msgid "Earthing Conductor"
 msgstr "Zemnicí vodič"
 
@@ -15447,7 +15447,7 @@ msgid "Floating"
 msgstr "Plovoucí"
 
 #: crates/core/src/commands.rs:849
-#: crates/core/src/tag_types.rs:915
+#: crates/core/src/tag_types.rs:921
 #: crates/ui-egui/src/finishes.rs:46
 #: crates/ui-egui/src/properties.rs:896
 #: crates/ui-egui/src/properties.rs:2365
@@ -15537,7 +15537,7 @@ msgstr ""
 msgid "Floor Schedule"
 msgstr "Výkaz podlah"
 
-#: crates/core/src/tag_types.rs:1515
+#: crates/core/src/tag_types.rs:1521
 msgid "Floor Tag"
 msgstr ""
 
@@ -15770,7 +15770,7 @@ msgstr ""
 msgid "Footer title"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:913
+#: crates/core/src/tag_types.rs:919
 msgid "Footing"
 msgstr ""
 
@@ -19792,7 +19792,7 @@ msgstr ""
 msgid "Keyboard shortcuts applied."
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1528
+#: crates/core/src/tag_types.rs:1534
 #: crates/ui-egui/src/keynote_tool.rs:272
 #: crates/ui-egui/src/lib.rs:3816
 #: crates/ui-egui/src/lib.rs:8979
@@ -19811,7 +19811,7 @@ msgstr ""
 msgid "Keynote Text"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1531
+#: crates/core/src/tag_types.rs:1537
 msgid "Keynote with Text"
 msgstr ""
 
@@ -21929,7 +21929,7 @@ msgstr "Maskovací oblast: načrtněte v tomto pohledu oblast, která skryje prv
 #: crates/core/src/commands.rs:1058
 #: crates/core/src/schedule.rs:2070
 #: crates/core/src/schedule.rs:2144
-#: crates/core/src/tag_types.rs:933
+#: crates/core/src/tag_types.rs:939
 #: crates/ui-egui/src/lib.rs:8612
 msgid "Mass"
 msgstr "Objem"
@@ -22046,7 +22046,7 @@ msgstr ""
 msgid "Material Priorities"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1521
+#: crates/core/src/tag_types.rs:1527
 #: crates/ui-egui/src/lib.rs:3815
 msgid "Material Tag"
 msgstr ""
@@ -23399,7 +23399,7 @@ msgstr ""
 msgid "Mullions"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1525
+#: crates/core/src/tag_types.rs:1531
 msgid "Multi-Category Tag"
 msgstr ""
 
@@ -27845,7 +27845,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2797
 #: crates/core/src/shortcuts.rs:104
-#: crates/core/src/tag_types.rs:924
+#: crates/core/src/tag_types.rs:930
 msgid "Pipe"
 msgstr "Potrubí"
 
@@ -29449,7 +29449,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1314
 #: crates/core/src/commands.rs:18256
-#: crates/core/src/tag_types.rs:921
+#: crates/core/src/tag_types.rs:927
 #: crates/ui-egui/src/site/toposolid.rs:120
 msgid "Property Line"
 msgstr ""
@@ -29720,7 +29720,7 @@ msgid "Rail Runs On By"
 msgstr ""
 
 #: crates/core/src/commands.rs:3062
-#: crates/core/src/tag_types.rs:932
+#: crates/core/src/tag_types.rs:938
 #: crates/ui-egui/src/railingtype.rs:1641
 msgid "Railing"
 msgstr "Zábradlí"
@@ -29796,7 +29796,7 @@ msgid "Rainfall:"
 msgstr ""
 
 #: crates/core/src/commands.rs:3046
-#: crates/core/src/tag_types.rs:919
+#: crates/core/src/tag_types.rs:925
 msgid "Ramp"
 msgstr "Rampa"
 
@@ -30025,7 +30025,7 @@ msgid "Reattach Leader"
 msgstr ""
 
 #: crates/core/src/commands.rs:2199
-#: crates/core/src/tag_types.rs:934
+#: crates/core/src/tag_types.rs:940
 msgid "Rebar"
 msgstr ""
 
@@ -31351,7 +31351,7 @@ msgstr ""
 msgid "Revision"
 msgstr "Revize"
 
-#: crates/core/src/tag_types.rs:935
+#: crates/core/src/tag_types.rs:941
 #: crates/ui-egui/src/draw.rs:981
 msgid "Revision Cloud"
 msgstr "Revizní obláček"
@@ -31680,7 +31680,7 @@ msgid "Roller"
 msgstr ""
 
 #: crates/core/src/commands.rs:3116
-#: crates/core/src/tag_types.rs:917
+#: crates/core/src/tag_types.rs:923
 #: crates/ui-egui/src/view_house.rs:1112
 #: crates/ui-rune/src/discipline/framing_system.rs:118
 msgid "Roof"
@@ -31698,7 +31698,7 @@ msgstr ""
 msgid "Roof Profile"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1517
+#: crates/core/src/tag_types.rs:1523
 msgid "Roof Tag"
 msgstr ""
 
@@ -31812,7 +31812,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1278
 #: crates/core/src/schedule/belongs.rs:37
-#: crates/core/src/tag_types.rs:908
+#: crates/core/src/tag_types.rs:914
 #: crates/ui-egui/src/lib.rs:8754
 msgid "Room"
 msgstr "Místnost"
@@ -31867,11 +31867,11 @@ msgstr ""
 msgid "Room Name"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1535
+#: crates/core/src/tag_types.rs:1541
 msgid "Room Name and Area"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1535
+#: crates/core/src/tag_types.rs:1541
 msgid "Room Name, Number and Area"
 msgstr ""
 
@@ -31902,7 +31902,7 @@ msgstr ""
 msgid "Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point"
 msgstr "Oddělovač místností: čáry, které místnosti ohraničují stejně jako stěny a rozdělují otevřený prostor; klikejte od bodu k bodu"
 
-#: crates/core/src/tag_types.rs:1513
+#: crates/core/src/tag_types.rs:1519
 msgid "Room Tag"
 msgstr ""
 
@@ -35589,7 +35589,7 @@ msgstr ""
 #: crates/core/src/commands.rs:2980
 #: crates/core/src/schedule.rs:2011
 #: crates/core/src/stairs/numbers.rs:14
-#: crates/core/src/tag_types.rs:918
+#: crates/core/src/tag_types.rs:924
 msgid "Stair"
 msgstr "Schodiště"
 
@@ -36147,7 +36147,7 @@ msgstr ""
 msgid "Stringers and Supports"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:923
+#: crates/core/src/tag_types.rs:929
 msgid "Strip Footing"
 msgstr ""
 
@@ -36174,7 +36174,7 @@ msgid "Structural"
 msgstr "Konstrukční"
 
 #: crates/core/src/commands.rs:2753
-#: crates/core/src/tag_types.rs:912
+#: crates/core/src/tag_types.rs:918
 #: crates/ui-egui/src/steel.rs:284
 msgid "Structural Column"
 msgstr "Konstrukční sloup"
@@ -36183,7 +36183,7 @@ msgstr "Konstrukční sloup"
 msgid "Structural Column (CL): click where it stands"
 msgstr "Konstrukční sloup (CL): klikněte na místo umístění"
 
-#: crates/core/src/tag_types.rs:1519
+#: crates/core/src/tag_types.rs:1525
 msgid "Structural Column Tag"
 msgstr ""
 
@@ -40760,7 +40760,7 @@ msgstr ""
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
 #: crates/core/src/site/toposurface.rs:803
-#: crates/core/src/tag_types.rs:920
+#: crates/core/src/tag_types.rs:926
 #: crates/ui-egui/src/properties.rs:289
 #: crates/ui-egui/src/properties.rs:298
 #: crates/ui-egui/src/properties.rs:448
@@ -42880,7 +42880,7 @@ msgid "Walk Line and Arrow"
 msgstr ""
 
 #: crates/core/src/commands.rs:749
-#: crates/core/src/tag_types.rs:910
+#: crates/core/src/tag_types.rs:916
 #: crates/ui-egui/src/canvas.rs:3241
 #: crates/ui-egui/src/curtain.rs:686
 #: crates/ui-egui/src/curtain.rs:709
@@ -43004,7 +43004,7 @@ msgstr ""
 msgid "Wall Sweeps ({})"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1514
+#: crates/core/src/tag_types.rs:1520
 msgid "Wall Tag"
 msgstr ""
 
@@ -43809,7 +43809,7 @@ msgstr ""
 #: crates/core/src/commands.rs:838
 #: crates/core/src/commands.rs:25435
 #: crates/core/src/table.rs:1207
-#: crates/core/src/tag_types.rs:907
+#: crates/core/src/tag_types.rs:913
 #: crates/ui-egui/src/curtain.rs:719
 #: crates/ui-egui/src/curtain.rs:730
 #: crates/ui-egui/src/lib.rs:10963
@@ -43841,15 +43841,15 @@ msgstr ""
 msgid "Window Schedule"
 msgstr "Výkaz oken"
 
-#: crates/core/src/tag_types.rs:1538
+#: crates/core/src/tag_types.rs:1544
 msgid "Window Size"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1538
+#: crates/core/src/tag_types.rs:1544
 msgid "Window Size, Overall"
 msgstr ""
 
-#: crates/core/src/tag_types.rs:1512
+#: crates/core/src/tag_types.rs:1518
 msgid "Window Tag"
 msgstr ""
 
@@ -43873,7 +43873,7 @@ msgid "Windows side by side with the same text are one unit; with another text t
 msgstr ""
 
 #: crates/core/src/commands.rs:2945
-#: crates/core/src/tag_types.rs:928
+#: crates/core/src/tag_types.rs:934
 msgid "Wire"
 msgstr "Vodič"
 
