@@ -7602,10 +7602,22 @@ fn plan_raw_with_shapes(
         gaps
     };
     let cleared: Vec<&[P2]> = gaps.values().flatten().map(Vec::as_slice).collect();
-    // Where a click finds a door, whose gap has nothing of its own in it.
+    // Where a click finds a door, whose gap has nothing of its own in it, and Tab the wall it is in.
     d.stage(stage::OPEN);
     d.part(Part::Open);
     for (&id, e) in all().filter(|(id, _)| shown(**id) && !omitted.contains(id)) {
+        if let Element::Wall(w) = e
+            && let Some(rings) = gaps.get(&id)
+            && !look.no_fill(id, true)
+        {
+            let (axis, faces) = (Axis::of(w), walls::faces_at_in_phase(m, w, Some(range.cut), look.phase()));
+            let rings: Vec<Vec<P2>> = rings.iter().map(|r| void_gap(&axis, faces, 0.0, r)).filter(|r| r.len() >= 3).collect();
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            for ring in rings {
+                d.fill(&[ring], PAPER);
+            }
+        }
         if let Element::Door(o) | Element::Window(o) = e
             && let Some(w) = m.wall(o.host).filter(|w| m.spans(w, range.cut))
             && m.elements.id(o.host).is_none_or(|host| !look.no_fill(host, true))

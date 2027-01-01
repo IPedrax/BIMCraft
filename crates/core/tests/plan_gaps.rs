@@ -123,7 +123,12 @@ mod tests {
         let door = id_of(&run(&mut s, "door", json!({"at": [5_000, 6_500]})));
         let d = draw(&s, LEVEL);
         assert_eq!(d.pick(d.view.px(P2(5_010.0, 6_480.0)), 1.0), Some(door));
-        assert!(!d.pick_all(d.view.px(P2(5_100.0, 6_480.0)), 1.0).iter().any(|id| *id != door), "no wall's line crosses it");
+        let across = s.model.elements.iter().find_map(|(id, e)| match e {
+            Element::Wall(w) if w.start.0 == 5_000.0 && w.end.0 == 5_000.0 => Some(*id),
+            _ => None,
+        });
+        let wall = across.expect("the wall across the house");
+        assert_eq!(d.pick_all(d.view.px(P2(5_010.0, 6_480.0)), 1.0), [door, wall], "then the wall it is in, which Tab reaches");
     }
 
     #[test]

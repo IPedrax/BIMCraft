@@ -10404,8 +10404,8 @@ msgstr "Silindir"
 msgid "Cyrillic Upper"
 msgstr "Kiril Büyük Harf"
 
-#: crates/core/src/render.rs:11618
-#: crates/core/src/render.rs:12215
+#: crates/core/src/render.rs:11630
+#: crates/core/src/render.rs:12227
 msgid "DN"
 msgstr "İN"
 
@@ -23463,7 +23463,7 @@ msgid "N/S"
 msgstr "K/G"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8824
+#: crates/core/src/render.rs:8836
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -29624,8 +29624,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8824
-#: crates/core/src/render.rs:9176
+#: crates/core/src/render.rs:8836
+#: crates/core/src/render.rs:9188
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -41517,8 +41517,8 @@ msgstr "Virgülle ayrılmış tipler (boş: tümü):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11618
-#: crates/core/src/render.rs:12215
+#: crates/core/src/render.rs:11630
+#: crates/core/src/render.rs:12227
 msgid "UP"
 msgstr "ÇIK"
 
