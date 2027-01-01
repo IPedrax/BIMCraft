@@ -8024,7 +8024,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 88 is the Section Boxes category in views' graphics.
     // 89 is a number on its sheet for any view with a title.
     // 90 allows a roof to join one that has a host of its own.
-    assert_eq!(FORMAT, 90);
+    // 91 is dimensions to the lines of footings.
+    assert_eq!(FORMAT, 91);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
