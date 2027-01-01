@@ -207,10 +207,23 @@ fn intersect(a: &Part, b: &Part, meter: &mut csg::Meter) -> Result<Option<(Box3,
     };
     let origin = overlap.centre();
     let local = |p: &Part| p.tris.iter().map(|t| t.map(|q| sub(q, origin))).collect::<Vec<_>>();
-    let result = csg::intersect(&local(a), &local(b), meter)?;
-    let v = volume(&result, [0.0; 3]);
-    let bounds = Box3::of(&result).filter(|b| b.overlap(*b).is_some());
-    Ok(bounds.filter(|_| v > EPS).map(|b| (Box3 { lo: add(b.lo, origin), hi: add(b.hi, origin) }, v)))
+    let (a, b) = (local(a), local(b));
+    let (lo, hi) = (sub(overlap.lo, origin), sub(overlap.hi, origin));
+    let measure = |tris: &[[P3; 3]]| {
+        let Some(bounds) = Box3::of(tris) else { return Ok(None) };
+        let v = volume(tris, [0.0; 3]);
+        // No intersection can reach past either part or hold more than its own bounding box.
+        let capacity: f64 = sub(bounds.hi, bounds.lo).into_iter().map(|size| size + 2.0 * EPS).product();
+        if (0..3).any(|k| bounds.lo[k] < lo[k] - EPS || bounds.hi[k] > hi[k] + EPS) || !v.is_finite() || v < -EPS || v > capacity + EPS {
+            return Err("the solid cutter returned an intersection outside the parts' bounds".to_string());
+        }
+        Ok((v > EPS && bounds.overlap(bounds).is_some()).then(|| (Box3 { lo: add(bounds.lo, origin), hi: add(bounds.hi, origin) }, v)))
+    };
+    let cut = csg::intersect(&a, &b, meter)?;
+    match measure(&cut) {
+        Ok(hit) => Ok(hit),
+        Err(_) => measure(&csg::intersect_near(&a, &b, (lo, hi), meter)?),
+    }
 }
 
 pub(crate) fn check(model: &Arc<Model>, q: Query) -> Result<Report, String> {

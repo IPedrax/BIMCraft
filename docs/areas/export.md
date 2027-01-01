@@ -66,7 +66,10 @@ are left out. Exclusions accept link names, stored paths or link GUIDs. The repo
 could not be brought in, and elements with open or otherwise unusable geometry.
 
 The check sweeps the elements' bounds, then intersects their closed tessellated solids with the core's solid cutter. Contact
-without overlap is ignored. Curves are tested at the resolution of the 3D geometry. When two elements intersect at several
+without overlap is ignored. If a cut extends beyond either solid or reports an impossible volume, the check retries with the
+faces near their common bounds. This keeps a tight bend elsewhere in a swept rail from creating a clash at the end of a stair.
+The retry uses the same work budget. A second invalid result is reported as an error with the element IDs.
+Curves are tested at the resolution of the 3D geometry. When two elements intersect at several
 solid parts, one result records the largest overlap and its centre. Report coordinates are model millimetres and volumes
 are in cubic millimetres.
 
