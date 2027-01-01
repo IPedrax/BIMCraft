@@ -94,6 +94,13 @@
    "publisher": "e-Gov",
    "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
    "accessed": "2027-01-01"
+  },
+  "electrical_ordinance": {
+   "title": "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997)",
+   "edition": "rev. 409M50000400052_20230320_504M60000400096",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/409M50000400052",
+   "accessed": "2027-01-01"
   }
  },
  "kinds": {

@@ -153,6 +153,13 @@
    "publisher": "e-Gov",
    "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
    "accessed": "2027-01-01"
+  },
+  "act": {
+   "title": "Building Standards Act (e-Gov)",
+   "edition": "rev. 325AC0000000201_20261124_508AC0000000023",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325AC0000000201",
+   "accessed": "2027-01-01"
   }
  },
  "kinds": {},

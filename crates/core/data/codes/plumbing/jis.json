@@ -6,7 +6,7 @@
  "region": "Japan",
  "references": [
   "Building Standards Act Enforcement Order, articles 28 to 32 (toilets, septic tanks) and 129-2-4 (water supply, drainage and other piping)",
-  "Order on the Standards for the Structure and Material of Water Supply Fixtures (MLIT Ordinance No. 14 of 2003), articles 1, 3 and 5 (pressure, water hammer and backflow)"
+  "Order on the Standards for the Structure and Material of Water Supply Fixtures (Ministry of Health and Welfare Ordinance No. 14 of 1997), articles 1, 3 and 5 (pressure, water hammer and backflow)"
  ],
  "note": "Fixture counts and Water Supply and Sewage are reference sections: nothing checks them yet. The Enforcement Order sets toilet structure (articles 29 and 30), the septic tank (article 31: two or more chambers, 0.75 m3 and 100 days, or 0.6 m3 and 80 days where the sewage temperature is kept), sewage treatment performance (article 32: BOD limits by area and plant size, E. coli 800 CFU/mL or less) and piping requirements (article 129-2-4: corrosion protection, no piping through elevator shafts, safety devices on pressure tanks and hot water, noncombustible ducts, fire compartment penetration rules and noncombustible gas piping in common dwellings of 3 or more storeys). The Water Supply Fixtures Ordinance sets the test pressure 1.75 MPa for one minute (article 1), the water hammer limit 1.5 MPa (article 3) and the backflow prevention distances (article 5). Fixture counts and pipe sizing come from Japanese practice and standards, not from these texts.",
  "sections": {
@@ -73,6 +73,13 @@
    "edition": "rev. 325CO0000000338_20261124_508CO0000000355",
    "publisher": "e-Gov",
    "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2027-01-01"
+  },
+  "water_fittings": {
+   "title": "Order on the Standards for the Structure and Material of Water Supply Fixtures (Ministry of Health and Welfare Ordinance No. 14 of 1997)",
+   "edition": "rev. 409M50000100014_20240401_506M60000100065",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/409M50000100014",
    "accessed": "2027-01-01"
   }
  },
