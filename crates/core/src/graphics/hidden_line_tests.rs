@@ -245,11 +245,17 @@ fn a_plan_template_styles_only_the_edges_hidden_under_the_wall() {
         assert!(strokes.iter().any(|(pen, c, dash)| *pen == 7 && *c == custom && dash.as_deref() == Some(&[0.75 * k, 0.68 * k][..])));
         assert!(strokes.iter().any(|(_, c, dash)| *c != custom && dash.is_none()));
     }
-    let styled_edges = |d: &Drawing| lines(d, under).iter().filter(|(_, c, _)| *c == custom).count();
-    assert_eq!(styled_edges(&draw), 4);
+    // Its sides may be drawn as one line round the corners: what counts is the edges, and that they all take the style.
+    let styled_edges = |d: &Drawing| {
+        assert!(lines(d, under).iter().all(|(_, c, dash)| dash.is_some() == (*c == custom)));
+        dashed(d, under)
+    };
+    let (left, bottom, top, right) = ([1943, -70, 1943, 70], [1943, -70, 2057, -70], [1943, 70, 2057, 70], [2057, -70, 2057, 70]);
+    assert_eq!(styled_edges(&draw), [left, bottom, top, right]);
     run(&mut s, "linework", json!({"view":UPPER,"id":under,"at":[2000,69.85],"invisible":true}));
-    assert_eq!(styled_edges(&render::draw(&s.model, UPPER, VIEW)), 3);
+    assert_eq!(styled_edges(&render::draw(&s.model, UPPER, VIEW)), [left, bottom, right]);
     run(&mut s, "linework", json!({"view":UPPER,"id":under,"at":[2000,69.85],"remove":true}));
+    assert_eq!(styled_edges(&render::draw(&s.model, UPPER, VIEW)), [left, bottom, top, right]);
     assert!(s.execute("graphics", &json!({"view":UPPER,"hidden_line_style":null})).is_err());
     assert!(s.execute("line_style", &json!({"name":"Support","delete":true})).is_err());
     run(&mut s, "line_style", json!({"name":"Support","rename":"Post"}));
