@@ -17530,12 +17530,28 @@ msgstr ""
 msgid "Head Height {}"
 msgstr ""
 
+#: crates/ui-egui/src/gridheads.rs:94
+msgid "Head at End"
+msgstr ""
+
+#: crates/ui-egui/src/gridheads.rs:94
+msgid "Head at Start"
+msgstr ""
+
+#: crates/ui-egui/src/gridheads.rs:61
+msgid "Head at the end of {}"
+msgstr ""
+
 #: crates/ui-egui/src/levelheads.rs:156
 msgid "Head at the left of {}"
 msgstr ""
 
 #: crates/ui-egui/src/levelheads.rs:157
 msgid "Head at the right of {}"
+msgstr ""
+
+#: crates/ui-egui/src/gridheads.rs:61
+msgid "Head at the start of {}"
 msgstr ""
 
 #: crates/core/src/family.rs:5607
@@ -35251,6 +35267,10 @@ msgstr ""
 
 #: crates/ui-egui/src/tagcheck.rs:123
 msgid "Shows its own label, others here have a tag: {}"
+msgstr ""
+
+#: crates/ui-egui/src/gridheads.rs:68
+msgid "Shows or hides the grid's head at this end, in this view only."
 msgstr ""
 
 #: crates/ui-egui/src/levelheads.rs:176

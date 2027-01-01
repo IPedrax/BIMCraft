@@ -133,6 +133,101 @@ fn a_types_pen_colour_and_text_change_the_line_and_the_bubble() {
     assert!(big > small * 1.5, "a larger name needs a larger bubble: {small} then {big}");
 }
 
+/// The ends of grid `g`'s line with a bubble, its start at the left and its end at the right of a plan of [`grid`].
+fn bubbled(d: &Drawing, g: u64) -> [bool; 2] {
+    let middle = d.view.px(bimcraft_core::geom::P2(5000.0, 0.0)).0;
+    let mut ends = [false; 2];
+    for (p, o) in d.prims.iter().zip(&d.owners) {
+        if let Prim::Line { pts, closed: true, .. } = p
+            && *o == Some(g)
+            && pts.len() == 32
+        {
+            ends[usize::from(pts[0].0 > middle)] = true;
+        }
+    }
+    ends
+}
+
+#[test]
+fn a_view_draws_a_grids_head_at_the_ends_it_says_and_no_other_view_follows() {
+    let mut s = Session::new();
+    let g = grid(&mut s);
+    let other = s.execute("grid", &json!({"start": [0, 2000], "end": [10000, 2000], "name": "2"})).unwrap()["id"].as_u64().unwrap();
+    let level = s.model.levels()[0].0;
+    let second = id(s.execute("duplicate_view", &json!({"view": level, "name": "Second"})).unwrap());
+    let view = View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 0.0, width: 800, height: 600 };
+    let ends = |s: &Session, v: u64, g: u64| bubbled(&render::draw(&s.model, v, view), g);
+    assert_eq!(ends(&s, level, g), [true, true]);
+    for (heads, drawn) in [("start", [true, false]), ("end", [false, true]), ("none", [false, false]), ("both", [true, true])] {
+        s.execute("graphics", &json!({"view": level, "elements": {g.to_string(): {"heads": heads}}})).unwrap();
+        assert_eq!(ends(&s, level, g), drawn, "{heads}");
+        assert_eq!((ends(&s, level, other), ends(&s, second, g)), ([true, true], [true, true]), "{heads}: this grid, in this view");
+    }
+    // The line, its name and its ends are as they were.
+    let Some(Element::Grid(kept)) = s.model.elements.get(g) else { panic!("the grid") };
+    assert_eq!((kept.name.as_str(), kept.start.0, kept.end.0), ("1", 0.0, 10000.0));
+    // For every grid of a view, and one grid its own way over that.
+    s.execute(
+        "graphics",
+        &json!({"view": second, "categories": {"grids": {"heads": "start"}}, "elements": {g.to_string(): {"heads": "end"}}}),
+    )
+    .unwrap();
+    assert_eq!((ends(&s, second, g), ends(&s, second, other)), ([false, true], [true, false]));
+    // Kept with the project, and taken back with null.
+    let (again, left) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(bubbled(&render::draw(&again, second, view), g), [false, true]);
+    s.execute("graphics", &json!({"view": second, "elements": {g.to_string(): {"heads": null}}})).unwrap();
+    assert_eq!(ends(&s, second, g), [true, false], "as its category again");
+}
+
+#[test]
+fn a_template_and_a_section_say_where_heads_stand_too() {
+    let mut s = Session::new();
+    let g = grid(&mut s);
+    let level = s.model.levels()[0].0;
+    let view = View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 0.0, width: 800, height: 600 };
+
+    s.execute("template", &json!({"name": "Starts", "categories": {"grid": {"heads": "start"}}})).unwrap();
+    s.execute("graphics", &json!({"view": level, "template": "Starts"})).unwrap();
+    assert_eq!(bubbled(&render::draw(&s.model, level, view), g), [true, false], "by a template");
+    // In a section a grid's start is its foot and its end its top.
+    let section = id(s.execute("section", &json!({"start": [5000, -3000], "end": [5000, 3000]})).unwrap());
+    s.execute("graphics", &json!({"view": section, "elements": {g.to_string(): {"heads": "end"}}})).unwrap();
+    let d = render::section(&s.model, section, render::section_fit(&s.model, section, 800, 600));
+    let rings: Vec<f32> = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .filter_map(|(p, o)| match p {
+            Prim::Line { pts, closed: true, .. } if *o == Some(g) && pts.len() == 32 => Some(pts[0].1),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rings.len(), 1, "one head");
+    assert!(rings[0] < 300.0, "at the top: {rings:?}");
+}
+
+#[test]
+fn heads_are_refused_of_what_has_none() {
+    let mut s = Session::new();
+    grid(&mut s);
+    let wall = s.execute("wall", &json!({"points": [[0, 3000], [5000, 3000]]})).unwrap()["ids"][0].as_u64().unwrap();
+    s.execute("filter", &json!({"name": "Walls", "categories": ["wall"]})).unwrap();
+    let level = s.model.levels()[0].0;
+    for (p, says) in [
+        (json!({"categories": {"walls": {"heads": "start"}}}), "only `grid` takes it"),
+        (json!({"elements": {wall.to_string(): {"heads": "start"}}}), "it isn't a grid"),
+        (json!({"filters": [{"filter": "Walls", "heads": "start"}]}), "heads"),
+        (json!({"categories": {"grid": {"heads": "left"}}}), "left"),
+    ] {
+        let mut q = p.clone();
+        q["view"] = json!(level);
+        let e = s.execute("graphics", &q).unwrap_err();
+        assert!(e.contains(says), "{p}: {e}");
+    }
+}
+
 #[test]
 fn a_views_overrides_are_stronger_than_the_type_and_can_hide_it() {
     let mut s = Session::new();

@@ -821,7 +821,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 92: a tag may be in a plan of another level than its host's (`Tag::view`), a level named for its own plan: what stands through
 /// several storeys is tagged in each. A build that reads up to 91 would refuse the file. A file of 91 holds none and needs no step.
-pub const FORMAT: u32 = 92;
+///
+/// 93: a view may draw a grid's head at one end of its line or at neither (`Override::heads`), by grid or for all of them; a
+/// build that reads up to 92 would draw both, and lose the choice on save. A file of 92 holds none and needs no step.
+pub const FORMAT: u32 = 93;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
