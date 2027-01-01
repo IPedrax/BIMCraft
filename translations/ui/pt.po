@@ -2786,6 +2786,7 @@ msgstr "E:"
 #: crates/ui-egui/src/orbit/gutters.rs:235
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:51
+#: crates/ui-egui/src/project_units.rs:64
 #: crates/ui-egui/src/properties.rs:1207
 #: crates/ui-egui/src/reinforce.rs:83
 #: crates/ui-rune/src/discipline/underlayset.rs:148
@@ -3258,6 +3259,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:384
 #: crates/ui-egui/src/key_tables.rs:39
 #: crates/ui-egui/src/parameters.rs:32
+#: crates/ui-egui/src/project_units.rs:62
 #: crates/ui-egui/src/schedwindow.rs:192
 msgid "Area"
 msgstr "Área"
@@ -5521,7 +5523,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:309
 #: crates/ui-egui/src/profile.rs:151
 #: crates/ui-egui/src/project_templates.rs:244
-#: crates/ui-egui/src/project_units.rs:471
+#: crates/ui-egui/src/project_units.rs:481
 #: crates/ui-egui/src/projectinfo.rs:160
 #: crates/ui-egui/src/properties.rs:4395
 #: crates/ui-egui/src/properties.rs:4682
@@ -8657,10 +8659,10 @@ msgid "Comments"
 msgstr ""
 
 #: crates/core/src/areas.rs:170
-#: crates/ui-egui/src/project_units.rs:286
-#: crates/ui-egui/src/project_units.rs:287
+#: crates/ui-egui/src/project_units.rs:296
+#: crates/ui-egui/src/project_units.rs:297
 msgid "Common"
-msgstr ""
+msgstr "Comum"
 
 #: crates/core/src/schedule.rs:1874
 #: crates/ui-egui/src/plants.rs:766
@@ -10028,23 +10030,23 @@ msgstr "Hachura cruzada"
 
 #: crates/core/src/units.rs:450
 msgid "Cubic centimetres"
-msgstr ""
+msgstr "Centímetros cúbicos"
 
 #: crates/core/src/units.rs:453
 msgid "Cubic feet"
-msgstr ""
+msgstr "Pés cúbicos"
 
 #: crates/core/src/units.rs:452
 msgid "Cubic inches"
-msgstr ""
+msgstr "Polegadas cúbicas"
 
 #: crates/core/src/units.rs:451
 msgid "Cubic metres"
-msgstr ""
+msgstr "Metros cúbicos"
 
 #: crates/core/src/units.rs:449
 msgid "Cubic millimetres"
-msgstr ""
+msgstr "Milímetros cúbicos"
 
 #: crates/core/src/commands.rs:1828
 #: crates/core/src/tag_types.rs:931
@@ -10070,9 +10072,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:381
 #: crates/ui-egui/src/parameters.rs:48
+#: crates/ui-egui/src/project_units.rs:69
 #: crates/ui-rune/src/family/props/associate.rs:47
 msgid "Currency"
-msgstr ""
+msgstr "Moeda"
 
 #: crates/ui-egui/src/properties.rs:7511
 msgid "Current"
@@ -10528,9 +10531,9 @@ msgstr "Casas decimais"
 msgid "Decimal places"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:307
+#: crates/ui-egui/src/project_units.rs:317
 msgid "Decimal symbol/digit grouping:"
-msgstr ""
+msgstr "Símbolo decimal/separador de milhar:"
 
 #: crates/ui-egui/src/leveltypes.rs:52
 #: crates/ui-egui/src/leveltypes.rs:55
@@ -10638,16 +10641,16 @@ msgstr ""
 
 #: crates/core/src/units.rs:516
 msgid "Degrees"
-msgstr ""
+msgstr "Graus"
 
 #: crates/ui-egui/src/ceilingslopes.rs:174
 msgid "Degrees (30°), a pitch (6/12) or a percent (50%): the picked edge's, or what the next edge clicked gets"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2059
-#: crates/ui-egui/src/project_units.rs:403
+#: crates/ui-egui/src/project_units.rs:413
 msgid "Degrees (°)"
-msgstr ""
+msgstr "Graus (°)"
 
 #: crates/ui-egui/src/display.rs:274
 msgid "Degrees above the horizon: 90 is straight overhead"
@@ -11635,9 +11638,9 @@ msgid "Discard the changes made here?"
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:494
-#: crates/ui-egui/src/project_units.rs:285
+#: crates/ui-egui/src/project_units.rs:295
 msgid "Discipline"
-msgstr ""
+msgstr "Disciplina"
 
 #: crates/ui-egui/src/finishes.rs:60
 #: crates/ui-egui/src/finishes.rs:96
@@ -14479,7 +14482,7 @@ msgstr ""
 
 #: crates/core/src/units.rs:642
 msgid "Feet per second"
-msgstr ""
+msgstr "Pés por segundo"
 
 #: crates/ui-egui/src/site/mod.rs:500
 #: crates/ui-egui/src/site/plans.rs:97
@@ -15855,10 +15858,10 @@ msgid "Form {}'s path follows what is picked: delete it too, or give it another 
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:550
-#: crates/ui-egui/src/project_units.rs:295
-#: crates/ui-egui/src/project_units.rs:354
+#: crates/ui-egui/src/project_units.rs:305
+#: crates/ui-egui/src/project_units.rs:364
 msgid "Format"
-msgstr ""
+msgstr "Formato"
 
 #: crates/ui-egui/src/schedgrid/ribbon.rs:116
 msgid "Format Units"
@@ -17720,7 +17723,7 @@ msgstr "Hospedar este projeto"
 
 #: crates/core/src/units.rs:597
 msgid "Hours"
-msgstr ""
+msgstr "Horas"
 
 #: crates/ui-egui/src/view_house.rs:1103
 msgid "House Colors"
@@ -19857,11 +19860,11 @@ msgstr "Expulsar"
 
 #: crates/core/src/units.rs:555
 msgid "Kilograms per cubic metre"
-msgstr ""
+msgstr "Quilogramas por metro cúbico"
 
 #: crates/core/src/units.rs:641
 msgid "Kilometres per hour"
-msgstr ""
+msgstr "Quilômetros por hora"
 
 #: crates/ui-egui/src/codes.rs:845
 #: crates/ui-egui/src/editor/connectors.rs:290
@@ -20450,6 +20453,7 @@ msgstr "Emprestar sua chave de IA?"
 #: crates/ui-egui/src/orbit/sweep_edit.rs:810
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:49
+#: crates/ui-egui/src/project_units.rs:61
 #: crates/ui-egui/src/properties.rs:6790
 #: crates/ui-egui/src/schedwindow.rs:191
 #: crates/ui-egui/src/site/limits.rs:429
@@ -21953,6 +21957,10 @@ msgstr "Massa (MS): clique nos cantos da projeção; Enter, ou o primeiro canto 
 msgid "Mass (kg)"
 msgstr ""
 
+#: crates/ui-egui/src/project_units.rs:66
+msgid "Mass Density"
+msgstr "Densidade de massa"
+
 #: crates/core/src/commands.rs:1073
 msgid "Mass Floors"
 msgstr "Pisos de massa"
@@ -22395,7 +22403,7 @@ msgstr "Metros"
 
 #: crates/core/src/units.rs:640
 msgid "Metres per second"
-msgstr ""
+msgstr "Metros por segundo"
 
 #: crates/ui-egui/src/editor.rs:2277
 #: crates/ui-egui/src/site/stormwater.rs:20
@@ -22421,7 +22429,7 @@ msgstr "Ponto médio"
 
 #: crates/core/src/units.rs:643
 msgid "Miles per hour"
-msgstr ""
+msgstr "Milhas por hora"
 
 #: crates/ui-egui/src/camera.rs:112
 #: crates/ui-egui/src/view_house.rs:1024
@@ -22517,7 +22525,7 @@ msgstr "Sobra mínima"
 
 #: crates/core/src/units.rs:596
 msgid "Minutes"
-msgstr ""
+msgstr "Minutos"
 
 #: crates/core/src/commands.rs:5476
 #: crates/ui-egui/src/editor/modify.rs:1700
@@ -25241,8 +25249,8 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:535
 #: crates/ui-egui/src/printsets.rs:251
 #: crates/ui-egui/src/printsets.rs:310
-#: crates/ui-egui/src/project_units.rs:323
-#: crates/ui-egui/src/project_units.rs:472
+#: crates/ui-egui/src/project_units.rs:333
+#: crates/ui-egui/src/project_units.rs:482
 #: crates/ui-egui/src/projectinfo.rs:161
 #: crates/ui-egui/src/properties.rs:10414
 #: crates/ui-egui/src/properties.rs:10669
@@ -26984,7 +26992,7 @@ msgstr ""
 
 #: crates/core/src/units.rs:517
 msgid "Percent"
-msgstr ""
+msgstr "Porcentagem"
 
 #: crates/ui-egui/src/lib.rs:2058
 msgid "Percent (%)"
@@ -28928,7 +28936,7 @@ msgstr ""
 
 #: crates/core/src/units.rs:556
 msgid "Pounds per cubic foot"
-msgstr ""
+msgstr "Libras por pé cúbico"
 
 #: crates/ui-egui/src/editor/connectors.rs:45
 #: crates/ui-rune/src/messages.rs:294
@@ -29375,7 +29383,7 @@ msgstr "Modelos de projeto"
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-egui/src/editor/document.rs:1175
 #: crates/ui-egui/src/lib.rs:9653
-#: crates/ui-egui/src/project_units.rs:281
+#: crates/ui-egui/src/project_units.rs:291
 #: crates/ui-rune/src/app/family/dialog.rs:169
 msgid "Project Units"
 msgstr "Unidades do projeto"
@@ -32168,10 +32176,10 @@ msgstr ""
 msgid "Rounded Walk Line"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:214
-#: crates/ui-egui/src/project_units.rs:381
+#: crates/ui-egui/src/project_units.rs:224
+#: crates/ui-egui/src/project_units.rs:391
 msgid "Rounding"
-msgstr ""
+msgstr "Arredondamento"
 
 #: crates/ui-egui/src/properties.rs:9391
 msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
@@ -33128,7 +33136,7 @@ msgstr ""
 
 #: crates/core/src/units.rs:595
 msgid "Seconds"
-msgstr ""
+msgstr "Segundos"
 
 #: crates/core/src/commands.rs:3797
 #: crates/core/src/schedule/lists.rs:22
@@ -34111,9 +34119,9 @@ msgstr "Teclas de Atalho"
 msgid "Show"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:436
+#: crates/ui-egui/src/project_units.rs:446
 msgid "Show + for positive values"
-msgstr ""
+msgstr "Mostrar + em valores positivos"
 
 #: crates/core/src/phasing.rs:145
 #: crates/ui-egui/src/phasing.rs:96
@@ -34370,9 +34378,9 @@ msgstr ""
 msgid "Show units"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:432
+#: crates/ui-egui/src/project_units.rs:442
 msgid "Show units in values"
-msgstr ""
+msgstr "Mostrar unidades nos valores"
 
 #: crates/ui-egui/src/properties.rs:10310
 msgid "Show units puts the unit in the cell and removes it from the heading; Hide units puts it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
@@ -34390,9 +34398,9 @@ msgstr ""
 msgid "Show zero as"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:440
+#: crates/ui-egui/src/project_units.rs:450
 msgid "Show ± for zero"
-msgstr ""
+msgstr "Mostrar ± no zero"
 
 #: crates/ui-egui/src/inquiry.rs:173
 #: crates/ui-rune/src/discipline/select_by_id.rs:137
@@ -34490,7 +34498,7 @@ msgstr "Lados:"
 msgid "Siding"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:443
+#: crates/ui-egui/src/project_units.rs:453
 msgid "Sign after the number"
 msgstr "Sinal depois do número"
 
@@ -34808,6 +34816,7 @@ msgstr "Janela de correr"
 #: crates/core/src/model.rs:4617
 #: crates/core/src/schedule.rs:1494
 #: crates/core/src/site/colours.rs:52
+#: crates/ui-egui/src/project_units.rs:65
 #: crates/ui-egui/src/properties.rs:5335
 #: crates/ui-egui/src/properties.rs:5468
 #: crates/ui-egui/src/reinforce.rs:111
@@ -35340,6 +35349,10 @@ msgstr "Especificar ângulo"
 msgid "Specify {}"
 msgstr "Especificar {}"
 
+#: crates/ui-egui/src/project_units.rs:68
+msgid "Speed"
+msgstr "Velocidade"
+
 #: crates/ui-egui/src/lib.rs:8927
 #: crates/ui-egui/src/spelling.rs:114
 #: crates/ui-egui/src/spelling.rs:115
@@ -35572,23 +35585,23 @@ msgstr "Quadriculado"
 
 #: crates/core/src/units.rs:363
 msgid "Square centimetres"
-msgstr ""
+msgstr "Centímetros quadrados"
 
 #: crates/core/src/units.rs:366
 msgid "Square feet"
-msgstr ""
+msgstr "Pés quadrados"
 
 #: crates/core/src/units.rs:365
 msgid "Square inches"
-msgstr ""
+msgstr "Polegadas quadradas"
 
 #: crates/core/src/units.rs:364
 msgid "Square metres"
-msgstr ""
+msgstr "Metros quadrados"
 
 #: crates/core/src/units.rs:362
 msgid "Square millimetres"
-msgstr ""
+msgstr "Milímetros quadrados"
 
 #: crates/ui-egui/src/properties.rs:303
 #: crates/ui-egui/src/site/planting.rs:334
@@ -36364,17 +36377,17 @@ msgstr "Alimenta"
 msgid "Supply From"
 msgstr "Alimentado por"
 
-#: crates/ui-egui/src/project_units.rs:453
+#: crates/ui-egui/src/project_units.rs:463
 msgid "Suppress 0 feet"
-msgstr ""
+msgstr "Suprimir 0 pés"
 
-#: crates/ui-egui/src/project_units.rs:455
+#: crates/ui-egui/src/project_units.rs:465
 msgid "Suppress spaces"
-msgstr ""
+msgstr "Suprimir espaços"
 
-#: crates/ui-egui/src/project_units.rs:452
+#: crates/ui-egui/src/project_units.rs:462
 msgid "Suppress trailing 0's"
-msgstr ""
+msgstr "Suprimir zeros à direita"
 
 #: crates/ui-egui/src/schedwindow.rs:181
 msgid "Suppress zero"
@@ -36576,7 +36589,7 @@ msgstr "Interruptores"
 #: crates/ui-egui/src/gridtypes.rs:95
 #: crates/ui-egui/src/leveltypes.rs:223
 #: crates/ui-egui/src/leveltypes.rs:368
-#: crates/ui-egui/src/project_units.rs:419
+#: crates/ui-egui/src/project_units.rs:429
 #: crates/ui-egui/src/spots.rs:295
 msgid "Symbol"
 msgstr "Símbolo"
@@ -37361,7 +37374,7 @@ msgstr ""
 msgid "Text Types: the project's fonts and text types — family, size, bold/italic/underline, width factor, colour and border; used by notes and annotation family labels"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:445
+#: crates/ui-egui/src/project_units.rs:455
 msgid "Text by the sign"
 msgstr "Texto junto ao sinal"
 
@@ -41824,9 +41837,9 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:457
+#: crates/ui-egui/src/project_units.rs:467
 msgid "Unit symbol"
-msgstr ""
+msgstr "Símbolo da unidade"
 
 #: crates/ui-egui/src/coordinates.rs:967
 msgid "Unit: {}"
@@ -41834,14 +41847,14 @@ msgstr "Unidade: {}"
 
 #: crates/ui-egui/src/clouds.rs:111
 #: crates/ui-egui/src/leveltypes.rs:41
-#: crates/ui-egui/src/project_units.rs:294
-#: crates/ui-egui/src/project_units.rs:363
-#: crates/ui-egui/src/project_units.rs:397
-#: crates/ui-egui/src/project_units.rs:400
-#: crates/ui-egui/src/project_units.rs:406
-#: crates/ui-egui/src/project_units.rs:409
-#: crates/ui-egui/src/project_units.rs:412
-#: crates/ui-egui/src/project_units.rs:415
+#: crates/ui-egui/src/project_units.rs:304
+#: crates/ui-egui/src/project_units.rs:373
+#: crates/ui-egui/src/project_units.rs:407
+#: crates/ui-egui/src/project_units.rs:410
+#: crates/ui-egui/src/project_units.rs:416
+#: crates/ui-egui/src/project_units.rs:419
+#: crates/ui-egui/src/project_units.rs:422
+#: crates/ui-egui/src/project_units.rs:425
 #: crates/ui-egui/src/properties.rs:10257
 #: crates/ui-egui/src/site/toposolid.rs:430
 #: crates/ui-rune/src/ui/settings.rs:93
@@ -42138,9 +42151,9 @@ msgstr "Usar Esta Caixa"
 msgid "Use all-lines style"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:454
+#: crates/ui-egui/src/project_units.rs:464
 msgid "Use digit grouping"
-msgstr ""
+msgstr "Usar separador de milhar"
 
 #: crates/ui-egui/src/section/tools.rs:327
 msgid "Use drawn detail shapes in this view; Pick Lines and Fillet are not supported yet."
@@ -42882,6 +42895,7 @@ msgstr "Tensões"
 #: crates/ui-egui/src/editor.rs:385
 #: crates/ui-egui/src/key_tables.rs:40
 #: crates/ui-egui/src/parameters.rs:33
+#: crates/ui-egui/src/project_units.rs:63
 #: crates/ui-egui/src/schedwindow.rs:193
 msgid "Volume"
 msgstr "Volume"
@@ -49460,6 +49474,12 @@ msgstr ""
 msgctxt "menu"
 msgid "Edit"
 msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:67
+#: crates/ui-egui/src/project_units.rs:76
+msgctxt "quantity"
+msgid "Time"
+msgstr "Tempo"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"

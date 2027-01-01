@@ -2786,6 +2786,7 @@ msgstr "Ve:"
 #: crates/ui-egui/src/orbit/gutters.rs:235
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:51
+#: crates/ui-egui/src/project_units.rs:64
 #: crates/ui-egui/src/properties.rs:1207
 #: crates/ui-egui/src/reinforce.rs:83
 #: crates/ui-rune/src/discipline/underlayset.rs:148
@@ -3258,6 +3259,7 @@ msgstr "Arşiv (PDF/A), sürüm ve belgenin başlığı"
 #: crates/ui-egui/src/editor.rs:384
 #: crates/ui-egui/src/key_tables.rs:39
 #: crates/ui-egui/src/parameters.rs:32
+#: crates/ui-egui/src/project_units.rs:62
 #: crates/ui-egui/src/schedwindow.rs:192
 msgid "Area"
 msgstr "Alan"
@@ -5521,7 +5523,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:309
 #: crates/ui-egui/src/profile.rs:151
 #: crates/ui-egui/src/project_templates.rs:244
-#: crates/ui-egui/src/project_units.rs:471
+#: crates/ui-egui/src/project_units.rs:481
 #: crates/ui-egui/src/projectinfo.rs:160
 #: crates/ui-egui/src/properties.rs:4395
 #: crates/ui-egui/src/properties.rs:4682
@@ -8657,8 +8659,8 @@ msgid "Comments"
 msgstr "Yorumlar"
 
 #: crates/core/src/areas.rs:170
-#: crates/ui-egui/src/project_units.rs:286
-#: crates/ui-egui/src/project_units.rs:287
+#: crates/ui-egui/src/project_units.rs:296
+#: crates/ui-egui/src/project_units.rs:297
 msgid "Common"
 msgstr "Ortak"
 
@@ -10070,6 +10072,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:381
 #: crates/ui-egui/src/parameters.rs:48
+#: crates/ui-egui/src/project_units.rs:69
 #: crates/ui-rune/src/family/props/associate.rs:47
 msgid "Currency"
 msgstr ""
@@ -10528,7 +10531,7 @@ msgstr "Ondalık Basamak"
 msgid "Decimal places"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:307
+#: crates/ui-egui/src/project_units.rs:317
 msgid "Decimal symbol/digit grouping:"
 msgstr "Ondalık simgesi/basamak gruplama:"
 
@@ -10645,7 +10648,7 @@ msgid "Degrees (30°), a pitch (6/12) or a percent (50%): the picked edge's, or 
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2059
-#: crates/ui-egui/src/project_units.rs:403
+#: crates/ui-egui/src/project_units.rs:413
 msgid "Degrees (°)"
 msgstr "Derece (°)"
 
@@ -11635,7 +11638,7 @@ msgid "Discard the changes made here?"
 msgstr "Burada yapılan değişiklikler atılsın mı?"
 
 #: crates/ui-egui/src/presets.rs:494
-#: crates/ui-egui/src/project_units.rs:285
+#: crates/ui-egui/src/project_units.rs:295
 msgid "Discipline"
 msgstr "Disiplin"
 
@@ -15855,8 +15858,8 @@ msgid "Form {}'s path follows what is picked: delete it too, or give it another 
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:550
-#: crates/ui-egui/src/project_units.rs:295
-#: crates/ui-egui/src/project_units.rs:354
+#: crates/ui-egui/src/project_units.rs:305
+#: crates/ui-egui/src/project_units.rs:364
 msgid "Format"
 msgstr "Biçim"
 
@@ -20450,6 +20453,7 @@ msgstr "Yapay zekâ anahtarınızı ödünç verir misiniz?"
 #: crates/ui-egui/src/orbit/sweep_edit.rs:810
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:49
+#: crates/ui-egui/src/project_units.rs:61
 #: crates/ui-egui/src/properties.rs:6790
 #: crates/ui-egui/src/schedwindow.rs:191
 #: crates/ui-egui/src/site/limits.rs:429
@@ -21952,6 +21956,10 @@ msgstr "Kütle (MS): ayak izinin köşelerine tıklayın; Enter veya ilk köşey
 #: crates/ui-rune/src/props/table.rs:129
 msgid "Mass (kg)"
 msgstr "Kütle (kg)"
+
+#: crates/ui-egui/src/project_units.rs:66
+msgid "Mass Density"
+msgstr ""
 
 #: crates/core/src/commands.rs:1073
 msgid "Mass Floors"
@@ -25241,8 +25249,8 @@ msgstr "Sayısal"
 #: crates/ui-egui/src/presets.rs:535
 #: crates/ui-egui/src/printsets.rs:251
 #: crates/ui-egui/src/printsets.rs:310
-#: crates/ui-egui/src/project_units.rs:323
-#: crates/ui-egui/src/project_units.rs:472
+#: crates/ui-egui/src/project_units.rs:333
+#: crates/ui-egui/src/project_units.rs:482
 #: crates/ui-egui/src/projectinfo.rs:161
 #: crates/ui-egui/src/properties.rs:10414
 #: crates/ui-egui/src/properties.rs:10669
@@ -29375,7 +29383,7 @@ msgstr "Proje Şablonları"
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-egui/src/editor/document.rs:1175
 #: crates/ui-egui/src/lib.rs:9653
-#: crates/ui-egui/src/project_units.rs:281
+#: crates/ui-egui/src/project_units.rs:291
 #: crates/ui-rune/src/app/family/dialog.rs:169
 msgid "Project Units"
 msgstr "Proje Birimleri"
@@ -32168,8 +32176,8 @@ msgstr "Eğimin değiştiği yerde yuvarlat"
 msgid "Rounded Walk Line"
 msgstr "Yuvarlak Yürüyüş Çizgisi"
 
-#: crates/ui-egui/src/project_units.rs:214
-#: crates/ui-egui/src/project_units.rs:381
+#: crates/ui-egui/src/project_units.rs:224
+#: crates/ui-egui/src/project_units.rs:391
 msgid "Rounding"
 msgstr "Yuvarlama"
 
@@ -34111,7 +34119,7 @@ msgstr "Kısayollar"
 msgid "Show"
 msgstr "Göster"
 
-#: crates/ui-egui/src/project_units.rs:436
+#: crates/ui-egui/src/project_units.rs:446
 msgid "Show + for positive values"
 msgstr "Pozitif değerler için + göster"
 
@@ -34370,7 +34378,7 @@ msgstr ""
 msgid "Show units"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:432
+#: crates/ui-egui/src/project_units.rs:442
 msgid "Show units in values"
 msgstr "Değerlerde birimleri göster"
 
@@ -34390,7 +34398,7 @@ msgstr ""
 msgid "Show zero as"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:440
+#: crates/ui-egui/src/project_units.rs:450
 msgid "Show ± for zero"
 msgstr "Sıfır için ± göster"
 
@@ -34490,7 +34498,7 @@ msgstr "Kenar sayısı:"
 msgid "Siding"
 msgstr "Dış Cephe Kaplaması"
 
-#: crates/ui-egui/src/project_units.rs:443
+#: crates/ui-egui/src/project_units.rs:453
 msgid "Sign after the number"
 msgstr "İşaret sayıdan sonra"
 
@@ -34808,6 +34816,7 @@ msgstr "Sürme Pencere"
 #: crates/core/src/model.rs:4617
 #: crates/core/src/schedule.rs:1494
 #: crates/core/src/site/colours.rs:52
+#: crates/ui-egui/src/project_units.rs:65
 #: crates/ui-egui/src/properties.rs:5335
 #: crates/ui-egui/src/properties.rs:5468
 #: crates/ui-egui/src/reinforce.rs:111
@@ -35339,6 +35348,10 @@ msgstr "Açı belirt"
 #: crates/ui-egui/src/coordinates.rs:758
 msgid "Specify {}"
 msgstr "{} belirt"
+
+#: crates/ui-egui/src/project_units.rs:68
+msgid "Speed"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8927
 #: crates/ui-egui/src/spelling.rs:114
@@ -36364,15 +36377,15 @@ msgstr "Besler"
 msgid "Supply From"
 msgstr "Besleyen"
 
-#: crates/ui-egui/src/project_units.rs:453
+#: crates/ui-egui/src/project_units.rs:463
 msgid "Suppress 0 feet"
 msgstr "0 fiti gizle"
 
-#: crates/ui-egui/src/project_units.rs:455
+#: crates/ui-egui/src/project_units.rs:465
 msgid "Suppress spaces"
 msgstr "Boşlukları gizle"
 
-#: crates/ui-egui/src/project_units.rs:452
+#: crates/ui-egui/src/project_units.rs:462
 msgid "Suppress trailing 0's"
 msgstr "Sondaki sıfırları gizle"
 
@@ -36576,7 +36589,7 @@ msgstr "Anahtarlar"
 #: crates/ui-egui/src/gridtypes.rs:95
 #: crates/ui-egui/src/leveltypes.rs:223
 #: crates/ui-egui/src/leveltypes.rs:368
-#: crates/ui-egui/src/project_units.rs:419
+#: crates/ui-egui/src/project_units.rs:429
 #: crates/ui-egui/src/spots.rs:295
 msgid "Symbol"
 msgstr "Simge"
@@ -37361,7 +37374,7 @@ msgstr "Metin Tipleri"
 msgid "Text Types: the project's fonts and text types — family, size, bold/italic/underline, width factor, colour and border; used by notes and annotation family labels"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:445
+#: crates/ui-egui/src/project_units.rs:455
 msgid "Text by the sign"
 msgstr "İşaretin yanındaki metin"
 
@@ -41824,7 +41837,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:457
+#: crates/ui-egui/src/project_units.rs:467
 msgid "Unit symbol"
 msgstr "Birim simgesi"
 
@@ -41834,14 +41847,14 @@ msgstr "Birim: {}"
 
 #: crates/ui-egui/src/clouds.rs:111
 #: crates/ui-egui/src/leveltypes.rs:41
-#: crates/ui-egui/src/project_units.rs:294
-#: crates/ui-egui/src/project_units.rs:363
-#: crates/ui-egui/src/project_units.rs:397
-#: crates/ui-egui/src/project_units.rs:400
-#: crates/ui-egui/src/project_units.rs:406
-#: crates/ui-egui/src/project_units.rs:409
-#: crates/ui-egui/src/project_units.rs:412
-#: crates/ui-egui/src/project_units.rs:415
+#: crates/ui-egui/src/project_units.rs:304
+#: crates/ui-egui/src/project_units.rs:373
+#: crates/ui-egui/src/project_units.rs:407
+#: crates/ui-egui/src/project_units.rs:410
+#: crates/ui-egui/src/project_units.rs:416
+#: crates/ui-egui/src/project_units.rs:419
+#: crates/ui-egui/src/project_units.rs:422
+#: crates/ui-egui/src/project_units.rs:425
 #: crates/ui-egui/src/properties.rs:10257
 #: crates/ui-egui/src/site/toposolid.rs:430
 #: crates/ui-rune/src/ui/settings.rs:93
@@ -42138,7 +42151,7 @@ msgstr "Bu Kutuyu Kullan"
 msgid "Use all-lines style"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:454
+#: crates/ui-egui/src/project_units.rs:464
 msgid "Use digit grouping"
 msgstr "Basamak gruplama kullan"
 
@@ -42882,6 +42895,7 @@ msgstr "Gerilimler"
 #: crates/ui-egui/src/editor.rs:385
 #: crates/ui-egui/src/key_tables.rs:40
 #: crates/ui-egui/src/parameters.rs:33
+#: crates/ui-egui/src/project_units.rs:63
 #: crates/ui-egui/src/schedwindow.rs:193
 msgid "Volume"
 msgstr "Hacim"
@@ -49459,6 +49473,12 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:63
 msgctxt "menu"
 msgid "Edit"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:67
+#: crates/ui-egui/src/project_units.rs:76
+msgctxt "quantity"
+msgid "Time"
 msgstr ""
 
 #: crates/core/src/triad.rs:113
