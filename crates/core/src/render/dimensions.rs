@@ -618,8 +618,9 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             _ => 0.0,
         };
         let c = on(s, w);
-        let own = stations.get(k).and_then(|(_, _, r)| dim.gap(r));
-        ink.witness(d, c, u, ((a - c).dot(u), (b - c).dot(u)), own);
+        let of = stations.get(k).map(|(_, _, r)| r);
+        let (a, b) = of.and_then(|r| grid_drawn(d, m, dim, r, c)).unwrap_or((a, b));
+        ink.witness(d, c, u, ((a - c).dot(u), (b - c).dot(u)), of.and_then(|r| dim.gap(r)));
         for &(lw, i, j) in &lines {
             if k < i || k > j {
                 continue;
@@ -640,6 +641,20 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
     for (number, spot) in numbers(m, dim, &ink.t, ink.mm).iter().zip(&spots) {
         ink.draw_spot(d, &number.extra, &number.label, spot);
     }
+}
+
+/// The line through point `c` of dimension `dim` of the grid `r` is of, as tall as section or elevation drawing `d` has it,
+/// where the view itself doesn't say ([`crate::drawing_plane::grid_stands_in`]); past the levels in a sketch, which finds no
+/// heights. None of anything else.
+fn grid_drawn(d: &Drawing, m: &Model, dim: &Dimension, r: &Reference, c: P2) -> Option<Line> {
+    let view = dim.view.filter(|v| m.vertical_view(*v))?;
+    let Some(Element::Grid(g)) = m.elements.get(r.id) else { return None };
+    if crate::drawing_plane::grid_stands_in(m, view, g).is_some() {
+        return None;
+    }
+    let levels = || m.levels().iter().fold((0.0, 0.0), |(lo, hi): (f64, f64), (_, l)| (lo.min(l.elevation), hi.max(l.elevation)));
+    let (lo, hi) = crate::drawing_plane::grid_stands(m, g, d.heights.unwrap_or_else(levels));
+    Some((P2(c.0, lo), P2(c.0, hi)))
 }
 
 /// A witness line of an aligned or linear dimension, as its grips take it.

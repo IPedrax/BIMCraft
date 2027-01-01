@@ -2,7 +2,7 @@
 //! along its section line from its start; y is world height, never model northing.
 use crate::geom::{self, P2};
 use crate::ids::{Guid, Id, Key};
-use crate::model::{Element, End, Face, Line, Model, Reference, Section};
+use crate::model::{Element, End, Face, Grid, Line, Model, Reference, Section};
 
 /// The section line a vertical drawing is measured along: a detail's is its parent's, so its annotation keeps the parent's
 /// coordinates.
@@ -69,7 +69,9 @@ pub fn reference(m: &Model, view: Option<Guid>, r: &Reference) -> Result<Line, S
             }
             let p = geom::line_intersection(s.start, s.end, g.start, g.end).ok_or("the grid does not cross the view plane")?;
             let x = (p - s.start).dot(u);
-            Ok((P2(x, 0.0), P2(x, 1.0)))
+            // Where only the model's heights say how tall it is, which nothing here knows, a unit of it.
+            let (lo, hi) = grid_stands_in(m, view, g).unwrap_or((0.0, 1.0));
+            Ok((P2(x, lo), P2(x, hi)))
         }
         Some(Element::Stair(st)) if r.point.is_none() && r.link.is_none() && matches!(r.face, Face::Stair(_)) => {
             let Face::Stair(line) = r.face else { return Err(MEASURES.into()) };
@@ -84,6 +86,26 @@ pub fn reference(m: &Model, view: Option<Guid>, r: &Reference) -> Result<Line, S
         Some(e) if r.point.is_none() && r.link.is_none() && seen_edge_on(e) => model_reference(m, &s, r, e),
         _ => Err(MEASURES.into()),
     }
+}
+
+/// How far past the lowest and highest heights a section or an elevation shows its grids run, mm.
+pub(crate) const GRID_PAST: f64 = 600.0;
+
+/// From how low to how high grid `g` is drawn in a section or an elevation that shows the model from `lo` to `hi`: past both,
+/// or, on a scope box, from the box's bottom to its top.
+pub(crate) fn grid_stands(m: &Model, g: &Grid, (lo, hi): (f64, f64)) -> (f64, f64) {
+    match g.scope_box.and_then(|b| m.elements.get(b)) {
+        Some(Element::ScopeBox(b)) => (b.bottom, b.top),
+        _ => (lo - GRID_PAST, hi + GRID_PAST),
+    }
+}
+
+/// [`grid_stands`] in section, elevation or callout `view`; none where that takes the heights of the whole model: for a grid
+/// on no scope box, in a view that isn't cropped.
+pub(crate) fn grid_stands_in(m: &Model, view: impl Key, g: &Grid) -> Option<(f64, f64)> {
+    let boxed = g.scope_box.is_some_and(|b| matches!(m.elements.get(b), Some(Element::ScopeBox(_))));
+    let crop = m.section_geometry(view).and_then(|v| v.crop).map(|[lo, hi]| (lo, hi));
+    crop.or(boxed.then_some((0.0, 0.0))).map(|shown| grid_stands(m, g, shown))
 }
 
 /// What a section's or an elevation's dimension measures to, for an error.
@@ -278,7 +300,7 @@ pub fn snap_lines(m: &Model, view: impl Key, hovered: Option<Id>) -> Vec<Line> {
     let lookup = m.lookup();
     let datums = m.levels().into_iter().map(|(id, _)| id).chain(lookup.grids());
     let mut lines: Vec<Line> = datums.filter_map(|id| reference(m, Some(view), &Reference::line(m.guid(id), Face::Centre)).ok()).collect();
-    // A grid's line, which is one point high, stands from the lowest level to the highest.
+    // A grid's line, where it is one point high, stands from the lowest level to the highest.
     let heights: Vec<f64> = m.levels().iter().map(|(_, l)| l.elevation).collect();
     let (lo, hi) = (heights.iter().copied().fold(0.0, f64::min), heights.iter().copied().fold(0.0, f64::max));
     for l in &mut lines {
