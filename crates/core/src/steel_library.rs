@@ -231,7 +231,7 @@ impl Model {
             let as_was = was.section();
             let same = (width, depth) == (as_was.0, as_was.1) && Profile { turned: false, ..p.clone() } == as_was.2;
             let (w, d, to) = is.section();
-            same.then(|| (w, d, Profile { turned: p.turned, ..to }))
+            same.then_some((w, d, Profile { turned: p.turned, ..to }))
         };
         macro_rules! follow {
             ($types:expr) => {
