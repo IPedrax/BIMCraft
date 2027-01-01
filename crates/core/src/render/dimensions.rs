@@ -144,31 +144,29 @@ impl Ink {
     /// when it stands far from it.
     fn draw_spot(&self, d: &mut Drawing, (above, below): &(String, String), label: &str, spot: &Spot) {
         if spot.leader {
-            self.leader(d, spot);
+            self.leader(d, (above, below), spot);
         }
         self.letter(d, label, spot.at, spot.along);
         self.letter(d, above, spot.above, spot.along);
         self.letter(d, below, spot.below, spot.along);
     }
 
-    /// A leader line from `spot.anchor` to the edge of the number's box nearest it.
-    fn leader(&self, d: &mut Drawing, spot: &Spot) {
+    /// A leader line from `spot.anchor` toward the number, as far as the edge of the box it stands in with the text above and
+    /// below it; none from inside that box.
+    fn leader(&self, d: &mut Drawing, (above, below): (&str, &str), spot: &Spot) {
+        let half = spot.height / 2.0;
+        // How far up from the number a line of text stands; an empty one takes no room.
+        let row = |text: &str, at: P2| if text.is_empty() { 0.0 } else { (at - spot.at).dot(spot.up) };
+        let (over, under) = (row(above, spot.above), row(below, spot.below));
+        let (top, bottom) = (over.max(under).max(0.0) + half, half - over.min(under).min(0.0));
         let dir = spot.anchor - spot.at;
-        if dir.length() <= 1e-9 {
-            return;
+        let (across, up) = (dir.dot(spot.along).abs(), dir.dot(spot.up));
+        // How much of the way to the anchor the box reaches, past each of its edges.
+        let share = |edge: f64, way: f64| if way > 1e-9 { edge / way } else { f64::INFINITY };
+        let t = share(spot.width / 2.0, across).min(share(top, up)).min(share(bottom, -up));
+        if t < 1.0 {
+            self.line(d, &[spot.anchor, spot.at + dir * t]);
         }
-        let (hx, hy) = (spot.width / 2.0, spot.height / 2.0);
-        let a = dir.dot(spot.along).abs();
-        let b = dir.dot(spot.up).abs();
-        let mut t = 1.0_f64;
-        if a > 1e-9 {
-            t = t.min(hx / a);
-        }
-        if b > 1e-9 {
-            t = t.min(hy / b);
-        }
-        let end = spot.at + dir * t.clamp(0.0, 1.0);
-        self.line(d, &[spot.anchor, end]);
     }
 }
 
