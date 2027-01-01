@@ -307,6 +307,28 @@ fn framing_members_refuses_a_beam_section_before_replacing_it_with_a_solid_recta
 }
 
 #[test]
+fn framing_members_rejects_unknown_fields_before_changing_the_batch() {
+    let mut s = Session::new();
+    let mut a = json!({
+        "key":"A","role":"joist","start":[0,0,0],"end":[4000,0,0],"width":90,"depth":300,
+        "plies":2,"plies_axis":"width","width_axis":[0,1,0],"depth_axis":[0,0,1],
+        "material":"Timber","density":500,"params":{}
+    });
+    run(&mut s, "framing_members", json!({"members":[a]}));
+    let before = s.model.clone();
+    a["end"] = json!([5000, 0, 0]);
+    let unknown = [("widht_axis", json!([0, 0, 1])), ("materail", json!("Other")), ("section", json!("I")), ("extra", Value::Null)];
+    for (field, value) in unknown {
+        let mut b = a.clone();
+        b["key"] = json!("B");
+        b[field] = value;
+        let error = s.execute("framing_members", &json!({"members":[a,b]})).unwrap_err();
+        assert!(error.contains("`B`") && error.contains(&format!("`{field}`")) && error.contains("width_axis"), "{error}");
+        assert_eq!(*s.model, *before);
+    }
+}
+
+#[test]
 fn a_schedule_of_framing_members_grouped_by_role_section_and_length_is_the_cut_list() {
     let mut s = Session::new();
     let w = cabin(&mut s, false);
