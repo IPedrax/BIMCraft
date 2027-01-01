@@ -9338,7 +9338,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 39] = [
+pub const PARAMETER_CATEGORIES: [&str; 40] = [
     "wall",
     "floor",
     "ceiling",
@@ -9362,6 +9362,7 @@ pub const PARAMETER_CATEGORIES: [&str; 39] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "structuralframing",
     "stripfooting",
     "pipe",
     "duct",
@@ -9401,8 +9402,7 @@ impl ProjectParameter {
         self.kind.holds(v)
     }
 
-    /// Whether what it says of IFC is what a file can hold: a set for each of its categories at most, named as no set
-    /// BIMCraft reads into fields of its own; a classification, a text parameter's in no set, with a system named.
+    /// Checks one non-reserved IFC set per category at most, or a named classification system for a text parameter in no set.
     fn check_ifc(&self) -> Result<(), String> {
         let named = |what: &str, v: &str| -> Result<(), String> {
             if v.trim().is_empty() || v.trim() != v {

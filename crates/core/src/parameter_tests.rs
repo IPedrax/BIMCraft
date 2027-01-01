@@ -114,6 +114,66 @@ fn params_of(s: &Session, id: u64) -> serde_json::Map<String, Value> {
     s.model.elements.get(id).and_then(Element::params).map(|p| p.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default()
 }
 
+#[test]
+fn structural_framing_parameters_follow_the_key_and_validate_the_whole_batch() {
+    let mut s = Session::new();
+    let mut member = json!({"key":"A", "role":"joist", "width":90, "depth":300, "start":[0,200,0], "end":[4000,200,0]});
+    let definition = json!({"name":"Notes", "kind":"text", "categories":["structuralframing"]});
+    run(&mut s, "parameter", definition);
+    let mut first = member.clone();
+    first["params"] = json!({"Notes":"I SECTION"});
+    let made = run(&mut s, "framing_members", json!({"members":[first]}));
+    let id = made["members"][0]["id"].as_u64().unwrap();
+    member["end"] = json!([4200, 200, 0]);
+    let updated = run(&mut s, "framing_members", json!({"members":[member]}));
+    assert_eq!(updated["members"], made["members"]);
+    assert_eq!(params_of(&s, id)["Notes"], "I SECTION");
+    assert_eq!(field(&s, id, "Notes").as_deref(), Some("I SECTION"));
+    member["params"] = json!({"Notes":"RIM JOIST"});
+    run(&mut s, "framing_members", json!({"members":[member]}));
+    assert_eq!(field(&s, id, "Notes").as_deref(), Some("RIM JOIST"));
+
+    run(&mut s, "parameter", json!({"name":"Beam only", "categories":["beam"]}));
+    let before = s.model.to_json().unwrap();
+    for invalid in [json!({"Notes": 42}), json!({"Unknown":"X"}), json!({"Beam only":"X"})] {
+        let mut other = member.clone();
+        other["key"] = json!("B");
+        other["params"] = invalid;
+        assert!(s.execute("framing_members", &json!({"members":[first,other]})).is_err());
+        assert_eq!(s.model.to_json().unwrap(), before);
+    }
+    let e = s.execute("parameter", &json!({"name":"Notes", "scope":"type"})).unwrap_err();
+    assert!(e.contains("structuralframing") && e.contains("types"), "{e}");
+    assert_eq!(s.model.to_json().unwrap(), before);
+    run(&mut s, "parameter", json!({"name":"Notes", "rename":"Joist notes"}));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("joists.bimc");
+    run(&mut s, "save", json!({"path":path}));
+    let mut back = Session::new();
+    run(&mut back, "open", json!({"path":path}));
+    assert_eq!(params_of(&back, id)["Joist notes"], "RIM JOIST");
+}
+
+#[test]
+fn structural_framing_parameters_stay_on_their_member_when_the_system_regenerates() {
+    let mut s = Session::new();
+    run(&mut s, "parameter", json!({"name":"Notes", "categories":["structuralframing"]}));
+    let sys = run(&mut s, "framing_system", json!({"kind":"manual","outline":[[0,0],[4000,0],[4000,1200],[0,1200]],"generate":true}));
+    let members = run(&mut s, "elements", json!({"category":"structuralframing"}));
+    let id = members["elements"][0]["id"].as_u64().unwrap();
+    let guid = s.model.guid(id);
+    run(&mut s, "modify", json!({"id":id, "params":{"Notes":"END JOIST"}}));
+    let result = run(&mut s, "framing_system", json!({"id":sys["id"], "outline":[[0,0],[4500,0],[4500,1600],[0,1600]]}));
+    assert!(result["generated"]["updated"].as_u64().unwrap() > 0);
+    assert_eq!(s.model.guid(id), guid);
+    assert_eq!(params_of(&s, id)["Notes"], "END JOIST");
+    assert_eq!(s.model.elements.values().filter(|e| e.params().is_some_and(|p| p.contains_key("Notes"))).count(), 1);
+    assert_eq!(crate::parameters::match_category("structuralframing"), Some(("structuralframing", false)));
+    for alias in ["OST_StructuralFraming", "Structural Framing", "structural_framing"] {
+        assert_eq!(crate::parameters::match_category(alias), Some(("beam", false)));
+    }
+}
+
 /// The walls of `s`, last made last.
 fn walls(s: &Session) -> Vec<u64> {
     s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).collect()

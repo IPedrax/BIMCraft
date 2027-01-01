@@ -97,7 +97,7 @@ pub struct DictionaryRef {
 }
 
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
-pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
+pub const TYPELESS: [&str; 6] = ["stair", "ramp", "mass", "project", "material", "structuralframing"];
 
 /// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
 pub fn typeless(category: &str, keynote: bool) -> bool {
@@ -315,7 +315,7 @@ pub fn kind_word(k: ParameterKind) -> &'static str {
 }
 
 /// Categories that are ours under another program's name, Revit's above all.
-const NAMED_CATEGORIES: [(&str, &str); 24] = [
+const NAMED_CATEGORIES: [(&str, &str); 23] = [
     ("projectinformation", "project"),
     ("materials", "material"),
     ("walls", "wall"),
@@ -329,7 +329,6 @@ const NAMED_CATEGORIES: [(&str, &str); 24] = [
     ("structuralcolumns", "structuralcolumn"),
     ("structuralfoundations", "footing"),
     ("structuralfoundation", "footing"),
-    ("structuralframing", "beam"),
     ("stairs", "stair"),
     ("ramps", "ramp"),
     ("railings", "railing"),
@@ -375,6 +374,10 @@ pub fn match_category(raw: &str) -> Option<(&'static str, bool)> {
     let trimmed = raw.trim();
     let bare = trimmed.strip_prefix("OST_").unwrap_or(trimmed);
     let key: String = bare.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    // Revit's Structural Framing has always imported as beams. Our own dictionary key names the individual members.
+    if key == "structuralframing" && !trimmed.eq_ignore_ascii_case("structuralframing") {
+        return Some(("beam", false));
+    }
     if let Some(c) = PARAMETER_CATEGORIES.iter().find(|c| **c == key) {
         return Some((c, false));
     }
