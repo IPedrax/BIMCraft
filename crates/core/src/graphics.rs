@@ -698,8 +698,8 @@ fn is_shaded(v: &VisualStyle) -> bool {
 }
 
 /// How a view draws something: hidden, or its lines and fills as they are in projection and
-/// where the view cuts them, lightened (`halftone`, halfway to the paper), and in 3D seen through
-/// (`transparency`, percent).
+/// where the view cuts them, lightened (`halftone`, halfway to the paper), and seen through
+/// (`transparency`, percent): its surfaces in 3D, its surface patterns' solid fills in a plan.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Override {
@@ -2026,6 +2026,11 @@ impl Look {
             .collect()
     }
 
+    /// The elements seen through, each by its percent.
+    pub(crate) fn transparencies(&self) -> BTreeMap<Id, u8> {
+        self.paint.iter().filter(|(_, o)| o.transparency > 0).map(|(id, o)| (*id, o.transparency)).collect()
+    }
+
     /// What view `view` looks like: nothing hidden or painted when it isn't a view, or has no graphics.
     pub fn of(m: &Model, view: impl Key) -> Look {
         let look = graphics_of(m, view).map_or_else(Look::default, |own| Look::with(m, own));
@@ -2549,7 +2554,7 @@ impl Look {
                             {
                                 *pen = Some(p);
                             }
-                        } else if *part != Part::Pattern
+                        } else if !part.is_pattern()
                             && let Some([r, g, b]) = style.fill
                         {
                             *color = Rgb(r, g, b);

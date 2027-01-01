@@ -640,7 +640,7 @@ fn hashes(d: &Drawing) -> Vec<u64> {
                 prim.hash_paint(&mut h);
             }
             d.owners.get(i).hash(&mut h);
-            d.parts.get(i).map(|p| *p as u8).hash(&mut h);
+            d.parts.get(i).hash(&mut h);
             h.finish()
         })
         .collect()

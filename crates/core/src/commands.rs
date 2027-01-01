@@ -6937,7 +6937,9 @@ pub static ALL: &[Command] = &[
          Projection is what a plan sees below its cut plane, a section beyond its line and the annotation; cut is what the view \
          cuts; `fill` is the cut's poché, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
          projection's `color` is the colour of the edges (weight and dash draw lines, and those are vectors). Halftone draws it \
-         halfway to the paper; transparency (percent) sees through it in a 3D view. `scan` is what a point cloud's points are \
+         halfway to the paper; transparency (percent) sees through it: its surfaces in a 3D view, and the solid fills and pictures of its surface in a \
+         plan, where the CAD drawing, the image or the ground under a floor shows through its colour (what the view cuts stays \
+         opaque). `scan` is what a point cloud's points are \
          coloured by (Revit's Color Mode): {by: normal | elevation | intensity, low?, high?}, `normal` their own colours, \
          `elevation` their height from blue through green to red between `low` and `high` (mm in the model; the scan's own foot \
          and head where not given), `intensity` through the same colours by each point's rank among the scan's intensities, \

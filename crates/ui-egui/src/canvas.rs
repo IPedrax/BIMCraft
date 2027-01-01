@@ -1488,7 +1488,8 @@ pub(crate) fn paint_prim(
         }
         // Ordinary fills are convex rings or independent polygons, triangulated without seams.
         Prim::Fill { rings, color: c } => {
-            let fill = accent.map_or(color(*c), |a| a.1);
+            let c = color(*c);
+            let fill = accent.map_or(Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), part.alpha()), |a| a.1);
             match rings.as_slice() {
                 [r] if convex(r) => {
                     out(Shape::convex_polygon(r.iter().map(|q| at.pos(*q)).collect(), fill, Stroke::NONE));
