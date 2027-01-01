@@ -463,7 +463,7 @@ pub fn line_outside_convex(line: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
 }
 
 /// The interpolated depth at a pixel covered by a projected triangle.
-pub fn depth_at([a, b, c]: [(f64, f64, f64); 3], (x, y): (f64, f64)) -> Option<f64> {
+pub(crate) fn depth_at([a, b, c]: [(f64, f64, f64); 3], (x, y): (f64, f64)) -> Option<f64> {
     let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
     if !area.is_finite() || area.abs() <= 1e-12 {
         return None;
@@ -583,7 +583,7 @@ pub fn line_intersection(a: P2, b: P2, c: P2, d: P2) -> Option<P2> {
 }
 
 /// Where `a`→`b` properly crosses `c`→`d`, as a parameter along `a`→`b` strictly inside (0, 1).
-pub fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
+pub(crate) fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
     let (r, s) = (b - a, d - c);
     let den = r.cross(s);
     if den.abs() <= 1e-12 * r.length() * s.length() {
@@ -1218,12 +1218,15 @@ mod tests {
         let tri = [(0., 0., 10.), (4., 0., 14.), (0., 4., 18.)];
         assert_eq!(depth_at(tri, (1., 1.)), Some(13.));
         assert_eq!(depth_at(tri, (2., 2.)), Some(16.));
+        assert_eq!(depth_at([tri[2], tri[1], tri[0]], (2., 2.)), Some(16.));
         assert_eq!(depth_at(tri, (3., 3.)), None);
         assert_eq!(depth_at([tri[0]; 3], (0., 0.)), None);
         let across = |x| crossing(P2(0., 0.), P2(4., 0.), P2(x, -1.), P2(x, 1.));
         assert_eq!(across(1.), Some(0.25));
         assert_eq!(across(0.), None);
         assert_eq!(across(4.), None);
+        // A T junction touches the interior of the first segment at an end of the second.
+        assert_eq!(crossing(P2(0., 0.), P2(4., 0.), P2(1., 0.), P2(1., 1.)), None);
         assert_eq!(crossing(P2(0., 0.), P2(4., 0.), P2(1., 0.), P2(3., 0.)), None);
     }
 
