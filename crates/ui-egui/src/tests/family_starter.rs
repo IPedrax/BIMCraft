@@ -62,7 +62,8 @@ fn the_starter_void_can_be_edited_and_still_cuts_a_project_wall() {
     assert_eq!(body.name, "IFCSHAPEREPRESENTATION");
     let V::List(items) = &body.args[3] else { panic!("expected body items") };
     assert_eq!(items.len(), 1);
-    assert_eq!(entity(&items[0]).name, "IFCTRIANGULATEDFACESET");
+    assert_eq!(body.args[2], V::Str("SweptSolid".into()));
+    assert_eq!(entity(&items[0]).name, "IFCEXTRUDEDAREASOLID");
 }
 
 /// Load an untouched 900 mm starter through the File menu. Its cutter must reach the concave side at the jamb on first placement.
