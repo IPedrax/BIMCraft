@@ -116,9 +116,10 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
 
 ## Revisions and issue history
 
-For a project cloud, pass the revision GUID to `revision_cloud`. A replica records the resolved GUID when a cloud
-uses the current open row. If a pending line created the row, the replica references its reply so replay can assign
-the definitive GUID. Central refuses a stale implicit choice when the register has changed.
+Pass the revision GUID to `revision_cloud` or to `detail_line` with `cloud`. A sketched cloud returns
+`revision_guid` when it resolves a row at creation. A replica records that choice, even if the writer used
+the default open row. If a pending line created the row, the replica references its reply so replay can
+assign the definitive GUID. A deleted GUID is refused. A typed revision number can still start a new row.
 
 An issue must be based on the model reviewed. A `revision` command with `issued: true` cannot be submitted or
 rebased across another model commit. Borrow and release entries alone are safe. On rejection, undo the pending

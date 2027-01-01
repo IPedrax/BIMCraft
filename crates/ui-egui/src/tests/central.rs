@@ -382,3 +382,63 @@ fn central_review_combines_changes_in_one_undoable_region() {
     assert_eq!(h.state().session.model.project_clouds().count(), 0);
     assert!(!h.state().central.as_ref().unwrap().pending());
 }
+
+#[test]
+fn central_sketch_requires_a_new_choice_after_another_writer_issues_or_deletes_the_active_row() {
+    use bimcraft_core::central::{Batch, folder::Folder};
+    for delete in [false, true] {
+        let (folder, mut h) = review_fixture();
+        press(&mut h, "Close");
+        let project = h.state().central.as_ref().unwrap();
+        let stale = project.active_revision.unwrap();
+        let replacement = h.state().session.model.revisions[1].guid;
+        let change =
+            if delete { ("revision_delete".into(), json!({"id":stale})) } else { ("revision".into(), json!({"id":stale,"issued":true})) };
+        let mut other = Folder::open_at(folder.path()).unwrap();
+        other.submit("Bo", project.version(), Batch::Commands(vec![change])).unwrap().unwrap();
+        assert!(h.state_mut().save_central());
+        h.run();
+        assert_eq!(h.state().session.model.open_revision(), Some(replacement));
+        press(&mut h, "Annotate");
+        press(&mut h, "Revision Cloud");
+        press(&mut h, "Rectangle");
+        click(&mut h, P2(1200., 1200.));
+        click(&mut h, P2(3300., 2500.));
+        press(&mut h, "Finish Edit Mode");
+        assert_eq!(h.state().session.model.clouds_drawn().count(), 0);
+        assert!(h.state().sketch.is_some());
+        assert_eq!(h.state().status.text, "Choose an open revision");
+        assert!(!h.state().central.as_ref().unwrap().pending());
+
+        choose(&mut h, "Active revision", "2 - Owner changes");
+        click(&mut h, P2(1200., 1200.));
+        click(&mut h, P2(3300., 2500.));
+        press(&mut h, "Finish Edit Mode");
+        assert_eq!(h.state().central.as_ref().unwrap().active_revision, Some(replacement));
+        assert!(h.state_mut().save_central());
+        let published = Folder::open_at(folder.path()).unwrap().central().head();
+        assert_eq!(published.clouds_drawn().count(), 1);
+        assert_eq!(published.clouds_drawn().next().unwrap().1.revision.as_ref().unwrap().guid(), Some(replacement));
+    }
+}
+
+#[test]
+fn central_sketch_keeps_its_first_implicit_revision_across_save() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut h = central_window();
+    create_central(&mut h, folder.path());
+    assert!(h.state().central.as_ref().unwrap().active_revision.is_none());
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Cloud");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000., 1000.));
+    click(&mut h, P2(3000., 2500.));
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(h.state().session.model.clouds_drawn().count(), 1);
+    assert!(h.state_mut().save_central());
+    let m = &h.state().session.model;
+    let active = h.state().central.as_ref().unwrap().active_revision;
+    assert_eq!(m.revisions.len(), 1);
+    assert_eq!(active, m.open_revision());
+    assert_eq!(m.clouds_drawn().next().unwrap().1.revision.as_ref().unwrap().guid(), active);
+}

@@ -77,7 +77,8 @@ A Revision Clouds schedule lists the cloud once, even when it follows several el
 Choose **Show as** for the cloud and tag, the tag alone, or neither. **All visible views** includes views made later.
 **Only these views** starts with the current views checked. The sheet numbers beside them help identify which drawings
 will change. Clear the last view to hide the cloud everywhere. Save a 3D view to select it individually. In 3D, orbiting
-shows a simplified preview. The arcs and tag return when the camera stops.
+tints linked hosts and shows free regions as wire boxes. **Tag only** skips both effects. The requested marks
+return when the camera stops.
 
 A sheet lists the revision once when any viewport shows an eligible cloud or tag. Crop, view depth, visibility and the
 cloud's view list all matter. Other clouds, manual entries and the record of an earlier issue can keep a revision on a sheet.
@@ -104,9 +105,9 @@ and optionally `show`, `views` or `remove`. Removing one host from a shared clou
 ## Hand-drawn clouds
 
 Use a hand-drawn cloud for a note, dimension or area that belongs to a particular view or sheet. A hand-drawn cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
-arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scale, or a length in the view's own terms. A new
-one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
-revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
+arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scale, or a length in the view's own terms.
+Without an explicit choice a new cloud goes on the last open revision, or starts one when none is open.
+A copy of an issued revision's cloud follows the same rule. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
 revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
 one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows. The
 revisions ticked for a sheet, and those of the clouds in a detail group's type, come the same way (`revisions::bring_ticked`,
@@ -183,6 +184,8 @@ The model used to start the folder is **Initial model · v0**. Rows already issu
 
 1. In **Revisions**, choose the **Active revision** for new clouds in this window. Other writers keep their own choice.
    This choice lasts for the session. On opening a working copy, the last open revision is the default.
+   Both **Revision Cloud** and **3D Revision Cloud** use this choice. You can also change it on the Options Bar.
+   If a refresh shows the row was issued or removed, choose another open revision before drawing.
    Clicking a different row for review leaves the drawing choice alone.
 2. Select a row and choose **Review changes…**. The first comparison uses the preceding issue in this revision system,
    or the initial model. An open row compares against the working copy, including unpublished edits. An issued row

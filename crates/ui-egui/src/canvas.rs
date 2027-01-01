@@ -7105,7 +7105,7 @@ impl BimApp {
                         if let Some(project) = &self.central
                             && let Some(g) = project.active_revision
                         {
-                            if !m.revision(g).is_some_and(|(_, r)| !r.issued && m.is_current(r)) {
+                            if project.stale_revision(m) {
                                 self.open_revisions();
                                 return;
                             }
@@ -7734,6 +7734,9 @@ impl BimApp {
     /// A detail line through the points clicked, round to the first again where `closed`, in the Options Bar's line
     /// style; fewer than two points make none.
     fn finish_detail_line_closed(&mut self, view: Id, closed: bool) {
+        if self.drawing.cloud.is_some() && self.options_refused() {
+            return;
+        }
         let Tool::DetailLine(path) = &mut self.tool else { return };
         let path = std::mem::take(path);
         if path.len() < 2 {

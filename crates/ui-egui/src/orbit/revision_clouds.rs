@@ -28,6 +28,7 @@ pub(super) struct Clouds {
     model: Weak<Model>,
     view: Guid,
     ids: HashSet<Id>,
+    moving_ids: HashSet<Id>,
     regions: BTreeMap<Id, ([P3; 2], Show)>,
     still: Option<(Camera, f64)>,
     picture: Option<Picture>,
@@ -42,20 +43,26 @@ impl Clouds {
         self.model = Arc::downgrade(model);
         self.view = view;
         self.ids.clear();
+        self.moving_ids.clear();
         self.regions.clear();
         for (id, cloud, _, show) in model.project_clouds_in(view).filter(|(id, _, _, _)| look.shows(*id)) {
             if let Some(region) = cloud.region {
                 self.regions.insert(id, (region, show));
             } else {
-                self.ids.extend(cloud.hosts.iter().filter_map(|g| model.elements.id(*g)).filter(|id| look.shows(*id)));
+                for id in cloud.hosts.iter().filter_map(|g| model.elements.id(*g)).filter(|id| look.shows(*id)) {
+                    self.ids.insert(id);
+                    if show == Show::CloudAndTag {
+                        self.moving_ids.insert(id);
+                    }
+                }
             }
         }
         self.picture = None;
         self.overlay = None;
     }
 
-    pub(super) fn ids(&self) -> &HashSet<Id> {
-        &self.ids
+    pub(super) fn moving_ids(&self) -> &HashSet<Id> {
+        &self.moving_ids
     }
 
     pub(super) fn busy(&self) -> bool {
@@ -304,7 +311,49 @@ fn pick_overlay(d: &Drawing, place: Place, at: Pos2) -> Option<Id> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bimcraft_core::engine::Session;
     use bimcraft_core::render::{PAPER, Part, Prim};
+    use serde_json::json;
+
+    fn wall_in_3d() -> (Session, Id, Id) {
+        let mut session = Session::new();
+        let host = session.execute("wall", &json!({"points":[[0,0],[6000,0]]})).unwrap()["ids"][0].as_u64().unwrap();
+        session.execute("graphics", &json!({"view":"{3D}","hide":["level"]})).unwrap();
+        let view = session.model.default_3d().unwrap();
+        (session, host, view)
+    }
+
+    #[test]
+    fn tag_only_cloud_hosts_are_available_for_the_settled_overlay_without_motion_tints() {
+        let (mut session, host, view) = wall_in_3d();
+        let revision = session.execute("revision", &json!({"description":"Wall"})).unwrap()["id"].as_u64().unwrap();
+        session.execute("element_revision", &json!({"revision":revision,"id":host,"show":"tag"})).unwrap();
+        let model = &session.model;
+        let mut state = Clouds::default();
+        state.watch(model, model.guid(view), &Look::of_3d_view(model, Some(view)));
+        assert_eq!(state.ids, HashSet::from([host]));
+        assert!(state.moving_ids().is_empty());
+    }
+
+    #[test]
+    fn a_shared_host_is_tinted_while_any_visible_revision_shows_its_cloud() {
+        let (mut session, host, view) = wall_in_3d();
+        let outline = session.execute("revision", &json!({"description":"Geometry"})).unwrap()["id"].as_u64().unwrap();
+        let tag = session.execute("revision", &json!({"description":"Finish","show":"tag"})).unwrap()["id"].as_u64().unwrap();
+        for revision in [outline, tag] {
+            session.execute("element_revision", &json!({"revision":revision,"id":host})).unwrap();
+        }
+        let mut state = Clouds::default();
+        let key = session.model.guid(view);
+        state.watch(&session.model, key, &Look::of_3d_view(&session.model, Some(view)));
+        assert_eq!(state.ids, HashSet::from([host]));
+        assert_eq!(state.moving_ids(), &HashSet::from([host]));
+
+        session.execute("revision", &json!({"id":outline,"show":"tag"})).unwrap();
+        state.watch(&session.model, key, &Look::of_3d_view(&session.model, Some(view)));
+        assert_eq!(state.ids, HashSet::from([host]));
+        assert!(state.moving_ids().is_empty());
+    }
 
     #[test]
     fn overlay_picks_the_outline_and_tag_at_any_pixel_density() {

@@ -11,7 +11,7 @@ pub(super) struct ReviewGuard {
 impl ReviewGuard {
     pub(super) fn observe(&mut self, command: &str, p: &Value) {
         let id = find(command).map_or(command, |c| c.id);
-        let reference = |v: &Value| v.as_str().and_then(Guid::parse).is_some();
+        let reference = |v: &Value| v.as_str().and_then(Guid::parse).is_some_and(|g| g.pending().is_none());
         match id {
             "revision" => self.issue |= p.get("issued").is_some_and(|v| v == true || is_reference(v)),
             "revision_cloud" if p.get("id").is_none() || p.get("revision").is_some() => {
@@ -56,18 +56,23 @@ impl Replica {
                         local.insert(g, format!("@{}.guid", line.name));
                     }
                 }
-                Some("revision_cloud" | "element_revision") => {
-                    if line.command == "revision_cloud" && line.params.get("id").is_some() && line.params.get("revision").is_none() {
+                Some(id @ ("revision_cloud" | "element_revision" | "detail_line")) => {
+                    if id == "revision_cloud" && line.params.get("id").is_some() && line.params.get("revision").is_none() {
                         continue;
                     }
-                    let Some(g) = reply["cloud"]["revision"].as_str() else { continue };
+                    let (value, key) = if id == "detail_line" {
+                        (&reply["revision_guid"], "revision_guid")
+                    } else {
+                        (&reply["cloud"]["revision"], "cloud.revision")
+                    };
+                    let Some(g) = value.as_str() else { continue };
                     if Guid::parse(g).is_some_and(|guid| self.base.revision(guid).is_some()) {
                         line.params["revision"] = json!(g);
                     } else if let Some(on) = local.get(g).or_else(|| self.made_guids.get(g).and_then(Option::as_ref)) {
                         line.params["revision"] = json!(on);
                     } else {
                         // This line started the first open revision itself.
-                        local.insert(g, format!("@{}.cloud.revision", line.name));
+                        local.insert(g, format!("@{}.{key}", line.name));
                     }
                 }
                 _ => {}
@@ -80,6 +85,7 @@ impl Replica {
             let (g, key) = match find(&line.command).map(|cmd| cmd.id) {
                 Some("revision") => (&reply["guid"], "guid"),
                 Some("revision_cloud" | "element_revision") => (&reply["cloud"]["revision"], "cloud.revision"),
+                Some("detail_line") => (&reply["revision_guid"], "revision_guid"),
                 _ => continue,
             };
             let Some(g) = g.as_str() else { continue };
@@ -158,5 +164,63 @@ mod tests {
         assert!(ana.push(&mut c).is_err());
         assert_eq!(ana.pending(), pending);
         assert_eq!(c.head().project_clouds().count(), 0);
+    }
+
+    fn sketch() -> Value {
+        json!({"cloud":"paper", "start":[0,0], "end":[1200,600]})
+    }
+
+    #[test]
+    fn sketched_clouds_keep_their_row_when_a_newer_row_opens() {
+        let (mut c, g) = start();
+        let mut ana = Replica::join(&c, "Ana");
+        ana.run("detail_line", &sketch()).unwrap();
+        c.submit("Bo", 0, Batch::Script(NEXT.into())).unwrap();
+        ana.pull(&c).unwrap();
+        ana.push(&mut c).unwrap();
+        let m = c.head();
+        let line = m.clouds_drawn().next().unwrap().1;
+        assert_eq!(line.revision.as_ref().unwrap().guid(), Some(g));
+    }
+
+    #[test]
+    fn a_deleted_sketch_revision_is_never_recreated_as_a_number() {
+        let (mut c, g) = start();
+        let mut ana = Replica::join(&c, "Ana");
+        let mut params = sketch();
+        params["revision"] = json!(g);
+        ana.run("detail_line", &params).unwrap();
+        let pending = ana.pending();
+        c.submit("Bo", 0, Batch::Commands(vec![("revision_delete".into(), json!({"id":g}))])).unwrap();
+        assert!(ana.push(&mut c).is_err());
+        assert!(ana.pull(&c).is_err());
+        assert_eq!(ana.pending(), pending);
+        assert!(c.head().revisions.is_empty());
+        assert_eq!(c.head().clouds_drawn().count(), 0);
+
+        // Numbers supplied by an author can still create a named revision.
+        params["revision"] = json!("17");
+        c.submit("Bo", c.version(), Batch::Commands(vec![("detail_line".into(), params)])).unwrap();
+        assert_eq!(c.head().revisions[0].number.as_deref(), Some("17"));
+    }
+
+    #[test]
+    fn a_first_sketch_names_its_implicit_revision_for_following_clouds() {
+        let mut c = Central::new((*Session::new().model).clone()).unwrap();
+        let mut ana = Replica::join(&c, "Ana");
+        let mut params = sketch();
+        params["tag"] = json!(false);
+        let first = ana.run("detail_line", &params).unwrap();
+        assert!(first["revision_guid"].is_string());
+        params["revision"] = first["revision_guid"].clone();
+        ana.run("detail_line", &params).unwrap();
+        ana.script(BOX).unwrap();
+        ana.push(&mut c).unwrap();
+        let m = c.head();
+        assert_eq!(m.revisions.len(), 1);
+        assert_eq!(m.clouds_drawn().count(), 2);
+        assert!(m.clouds_drawn().all(|(_, l)| l.revision.as_ref().unwrap().guid() == m.open_revision()));
+        assert_eq!(m.project_clouds().count(), 1);
+        assert!(m.project_clouds().all(|(_, cloud)| Some(cloud.revision) == m.open_revision()));
     }
 }

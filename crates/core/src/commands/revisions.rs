@@ -39,7 +39,12 @@ pub(super) fn of_new_cloud(c: &str, s: &mut Session, p: &Value) -> Result<Option
         return Ok(Some(RevisionRef::Of(s.model_mut().start_revision())));
     };
     let Some(g) = s.model.revision_named(&named) else {
-        return Ok(Some(RevisionRef::Named(named)));
+        // A replay can name a row that was deleted after the sketch was made.
+        // Only a human-readable number may start a revision.
+        return match RevisionRef::parse(&named) {
+            RevisionRef::Of(_) => Err(bad(c, format!("there's no revision `{named}`; `revisions` lists them"))),
+            number => Ok(Some(number)),
+        };
     };
     if s.model.revision(g).is_some_and(|(_, r)| r.issued) {
         return Err(bad(c, format!("revision `{named}` is issued, so it takes no more clouds: clear its `issued`, or name another")));

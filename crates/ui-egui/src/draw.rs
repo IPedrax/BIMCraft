@@ -419,6 +419,9 @@ impl BimApp {
 
     /// What's wrong with the Options Bar for the shape in hand: which field, and what's in it.
     pub(crate) fn options_error(&self) -> Option<String> {
+        if self.drawing.cloud.is_some() && self.central.as_ref().is_some_and(|p| p.stale_revision(&self.session.model)) {
+            return Some(t("Choose an open revision").to_string());
+        }
         let (field, text) = self.unreadable()?;
         let (label, said) = match field {
             Field::Sides => ("Sides:", tf("`{}` is not a number of sides", &[text.trim()])),
@@ -916,7 +919,11 @@ impl BimApp {
         // An arc length typed that isn't one is refused before this (`options_error`).
         if let Some((arc, revision)) = &self.drawing.cloud {
             p["cloud"] = self.session.model.units.parse(arc).map_or(json!(bimcraft_core::revisions::PAPER), |a| json!(a));
-            if let Some(g) = revision.filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued)) {
+            let picked = match &self.central {
+                Some(project) => project.active_revision,
+                None => revision.filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued)),
+            };
+            if let Some(g) = picked {
                 p["revision"] = json!(g);
             }
         }
@@ -945,12 +952,7 @@ impl BimApp {
     /// Revision Cloud: the Detail Line tool drawing clouds, a rectangle until another shape is picked.
     pub(crate) fn revision_cloud_tool(&mut self) {
         self.set_tool(Tool::DetailLine(Vec::new()));
-        let active = self
-            .central
-            .as_ref()
-            .and_then(|p| p.active_revision)
-            .filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued && self.session.model.is_current(r)));
-        (self.drawing.insulation, self.drawing.cloud) = (None, Some((String::new(), active)));
+        (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
         self.drawing.detail = Shape::Rectangle;
         if let Some(view) = self.plan_key() {
             self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
@@ -1069,11 +1071,17 @@ impl BimApp {
             let l = ui.label(t("Width:"));
             ui.add(field(w, 70.0, bad == Some(Field::Width))).labelled_by(l.id);
         }
+        // In Central both cloud tools read the same choice, including after a refresh.
         let mut list = false;
+        if self.drawing.cloud.is_some() && self.central.is_some() {
+            self.revision_region_options(ui);
+        }
         if let Some((arc, revision)) = &mut self.drawing.cloud {
             let model = &self.session.model;
-            let l = ui.label(t("Revision:"));
-            list = crate::revisions::open_combo(ui, l.id, model, revision);
+            if self.central.is_none() {
+                let l = ui.label(t("Revision:"));
+                list = crate::revisions::open_combo(ui, l.id, model, revision);
+            }
             let l = ui.label(t("Arc Length:"));
             let hint = crate::revisions::paper_arc(model);
             ui.add(field(arc, 110.0, bad == Some(Field::ArcLength)).hint_text(hint)).labelled_by(l.id);

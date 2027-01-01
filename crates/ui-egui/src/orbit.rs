@@ -3866,7 +3866,7 @@ impl BimApp {
         if revisions_moving {
             let lit: std::collections::HashSet<Id> = tints.iter().map(|(id, _)| *id).collect();
             let revision = rgb(canvas_pal().error);
-            tints.extend(o.revision_clouds.ids().iter().filter(|id| !lit.contains(id)).map(|&id| (id, revision)));
+            tints.extend(o.revision_clouds.moving_ids().iter().filter(|id| !lit.contains(id)).map(|&id| (id, revision)));
         }
         let lit_now: Vec<Id> = tints.iter().map(|(id, _)| *id).collect();
         tints.extend(crate::groups::greyed(&model, scope.as_ref(), &lit_now).into_iter().map(|id| (id, crate::groups::grey())));

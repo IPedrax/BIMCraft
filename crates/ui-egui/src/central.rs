@@ -70,6 +70,11 @@ impl Project {
         !self.copy.replica().replies().is_empty()
     }
 
+    /// An unset choice can start the first row. A stale choice needs the writer's decision.
+    pub(crate) fn stale_revision(&self, m: &Model) -> bool {
+        self.active_revision.is_some_and(|g| m.revision(g).is_none_or(|(_, r)| r.issued || !m.is_current(r)))
+    }
+
     fn display(&mut self, session: &mut Session) {
         session.adopt_shared(self.copy.shared_model());
         if self.active_revision.is_none() {
@@ -166,7 +171,9 @@ impl Project {
             return self.copy.reload();
         }
         // The authority assigns the final GUID of a revision created in this batch.
-        let revision = |v: &Value| v["cloud"]["revision"].as_str().or_else(|| v["guid"].as_str()).and_then(Guid::parse);
+        let revision = |v: &Value| {
+            v["cloud"]["revision"].as_str().or_else(|| v["revision_guid"].as_str()).or_else(|| v["guid"].as_str()).and_then(Guid::parse)
+        };
         let local = [self.active_revision, *reviewed]
             .map(|row| row.and_then(|g| self.copy.replica().replies().iter().position(|v| revision(v) == Some(g))));
         let synced = self.copy.sync()?.map_err(|why| match why {

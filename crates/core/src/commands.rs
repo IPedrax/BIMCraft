@@ -45353,14 +45353,19 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
     }
     let l = DetailLine { order: 0, view, ceiling, curve, style, insulation, centre_mark, cloud, revision, mark, comments };
     let tagged = l.cloud.is_some() && (absent(p.get("tag")) || flag(c, p, "tag")?);
+    let revision = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
     let m = s.model_mut();
     let id = m.insert(Element::DetailLine(l));
+    let mut reply = json!({"id": id});
     if let Some(type_name) = tagged.then(|| m.cloud_tag_type()).flatten() {
         let t = cloud_tag(m, id, type_name);
-        let tag = m.insert(Element::Tag(t));
-        return Ok(json!({"id": id, "tag": tag}));
+        reply["tag"] = json!(m.insert(Element::Tag(t)));
     }
-    Ok(json!({"id": id}))
+    // A first sketch can also start a revision. Later lines need its replayed GUID.
+    if let Some(g) = revision {
+        reply["revision_guid"] = json!(g);
+    }
+    Ok(reply)
 }
 
 /// A new tag of cloud `cloud`, of type `type_name`, in the cloud's view.
