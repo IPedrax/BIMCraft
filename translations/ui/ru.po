@@ -324,7 +324,7 @@ msgstr "Перспектива"
 
 #: crates/core/src/schedule/lists.rs:24
 #: crates/core/src/shortcuts.rs:19
-#: crates/ui-egui/src/browser.rs:1865
+#: crates/ui-egui/src/browser.rs:1867
 #: crates/ui-egui/src/lib.rs:9246
 #: crates/ui-egui/src/properties.rs:5725
 #: crates/ui-rune/src/views.rs:536
@@ -909,11 +909,11 @@ msgstr "Одной клавиши-модификатора недостаточ�
 msgid "A name"
 msgstr "Название"
 
-#: crates/ui-egui/src/browser.rs:1656
+#: crates/ui-egui/src/browser.rs:1658
 msgid "A name can't be empty."
 msgstr "Имя не может быть пустым."
 
-#: crates/ui-egui/src/browser.rs:1651
+#: crates/ui-egui/src/browser.rs:1653
 msgid "A name is at most {} characters."
 msgstr "Максимальная длина имени — {} симв."
 
@@ -1206,7 +1206,7 @@ msgstr "Ширина сечения должна быть больше нуля.
 msgid "A sheet with more revisions shows the latest"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1136
+#: crates/ui-egui/src/browser.rs:1138
 msgid "A sheet's number changes in Properties."
 msgstr "Номер листа меняется в свойствах."
 
@@ -2859,7 +2859,7 @@ msgstr "Угловые размеры пока недоступны при со�
 msgid "Annotate"
 msgstr "Аннотации"
 
-#: crates/ui-egui/src/browser.rs:2597
+#: crates/ui-egui/src/browser.rs:2604
 #: crates/ui-egui/src/underlay.rs:430
 #: crates/ui-rune/src/views.rs:677
 msgid "Annotation"
@@ -4153,7 +4153,7 @@ msgstr "Шаг балясин"
 msgid "Balusters"
 msgstr "Балясины"
 
-#: crates/ui-egui/src/browser.rs:2389
+#: crates/ui-egui/src/browser.rs:2391
 #: crates/ui-egui/src/editor.rs:1846
 msgid "Balusters and Newels"
 msgstr ""
@@ -4868,7 +4868,7 @@ msgstr "Организация диспетчера проекта"
 msgid "Browser Organization Scheme"
 msgstr "Схема организации диспетчера проекта"
 
-#: crates/ui-egui/src/browser.rs:2439
+#: crates/ui-egui/src/browser.rs:2441
 msgid "Browser Organization…"
 msgstr "Организация диспетчера проекта…"
 
@@ -6828,7 +6828,7 @@ msgstr ""
 msgid "Clear This Field's Filters"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:682
+#: crates/ui-egui/src/browser.rs:684
 msgid "Clear the Search"
 msgstr "Очистить поиск"
 
@@ -8405,7 +8405,7 @@ msgstr ""
 msgid "Collaborate"
 msgstr "Совместная работа"
 
-#: crates/ui-egui/src/browser.rs:2448
+#: crates/ui-egui/src/browser.rs:2450
 #: crates/ui-rune/src/messages.rs:87
 msgid "Collapse All"
 msgstr "Свернуть всё"
@@ -8624,7 +8624,7 @@ msgstr "Объединить с предыдущей"
 msgid "Combine: what was made, taken down and shown in this phase goes to the neighbouring one, and this one goes"
 msgstr "Перенести создание, снос и отображение элементов на соседнюю стадию и удалить текущую"
 
-#: crates/ui-egui/src/browser.rs:657
+#: crates/ui-egui/src/browser.rs:659
 #: crates/ui-egui/src/settings.rs:1421
 msgid "Coming in a later version"
 msgstr "Будет доступно в следующей версии"
@@ -9477,7 +9477,7 @@ msgstr ""
 msgid "Corner"
 msgstr "Угол"
 
-#: crates/ui-egui/src/browser.rs:2310
+#: crates/ui-egui/src/browser.rs:2312
 #: crates/ui-egui/src/curtain.rs:449
 #: crates/ui-egui/src/curtain.rs:658
 #: crates/ui-rune/src/discipline/curtain.rs:470
@@ -9845,11 +9845,11 @@ msgstr ""
 msgid "Create Print Set"
 msgstr "Создать набор для печати"
 
-#: crates/ui-egui/src/browser.rs:2425
+#: crates/ui-egui/src/browser.rs:2427
 msgid "Create Print Set of {}…"
 msgstr "Создать набор для печати из {}…"
 
-#: crates/ui-egui/src/browser.rs:2427
+#: crates/ui-egui/src/browser.rs:2429
 #: crates/ui-rune/src/messages.rs:97
 msgid "Create Print Set…"
 msgstr "Создать набор для печати…"
@@ -10680,7 +10680,7 @@ msgstr "Угол в градусах, 6:12 или 50%. Нажмите Enter, з�
 #: crates/ui-egui/src/adaptive_editor.rs:829
 #: crates/ui-egui/src/areas.rs:864
 #: crates/ui-egui/src/browser.rs:242
-#: crates/ui-egui/src/browser.rs:1129
+#: crates/ui-egui/src/browser.rs:1131
 #: crates/ui-egui/src/browser_org.rs:210
 #: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes/catalog.rs:154
@@ -10779,11 +10779,11 @@ msgstr "Удалить размеры"
 msgid "Delete Elements"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2250
+#: crates/ui-egui/src/browser.rs:2252
 msgid "Delete Family"
 msgstr "Удалить семейство"
 
-#: crates/ui-egui/src/browser.rs:937
+#: crates/ui-egui/src/browser.rs:939
 #: crates/ui-egui/src/publisher.rs:722
 msgid "Delete Folder"
 msgstr "Удалить папку"
@@ -10792,7 +10792,7 @@ msgstr "Удалить папку"
 msgid "Delete Index"
 msgstr "Удалить индекс"
 
-#: crates/ui-egui/src/browser.rs:2223
+#: crates/ui-egui/src/browser.rs:2225
 msgid "Delete Index…"
 msgstr "Удалить индекс…"
 
@@ -11000,7 +11000,7 @@ msgstr ""
 msgid "Deleted in this project"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1420
+#: crates/ui-egui/src/browser.rs:1422
 msgid "Deleted {} items"
 msgstr "Удалено элементов: {}"
 
@@ -11268,7 +11268,7 @@ msgstr "Щёлкните для размещения группы детализ
 msgid "Detail Item line based"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2275
+#: crates/ui-egui/src/browser.rs:2277
 #: crates/ui-egui/src/editor.rs:2726
 #: crates/ui-egui/src/lib.rs:3881
 msgid "Detail Items"
@@ -11304,7 +11304,7 @@ msgstr "Уровни детализации"
 
 #: crates/core/src/commands.rs:5906
 #: crates/core/src/shortcuts.rs:110
-#: crates/ui-egui/src/browser.rs:2601
+#: crates/ui-egui/src/browser.rs:2608
 #: crates/ui-egui/src/draw.rs:964
 #: crates/ui-rune/src/views.rs:681
 msgid "Detail Line"
@@ -12400,12 +12400,12 @@ msgstr "При заданной длине стены последний сег�
 msgid "Dummy Script"
 msgstr "Пример скрипта"
 
-#: crates/ui-egui/src/browser.rs:1967
-#: crates/ui-egui/src/browser.rs:1995
-#: crates/ui-egui/src/browser.rs:2002
-#: crates/ui-egui/src/browser.rs:2015
-#: crates/ui-egui/src/browser.rs:2026
-#: crates/ui-egui/src/browser.rs:2033
+#: crates/ui-egui/src/browser.rs:1969
+#: crates/ui-egui/src/browser.rs:1997
+#: crates/ui-egui/src/browser.rs:2004
+#: crates/ui-egui/src/browser.rs:2017
+#: crates/ui-egui/src/browser.rs:2028
+#: crates/ui-egui/src/browser.rs:2035
 #: crates/ui-egui/src/codes/catalog.rs:131
 #: crates/ui-egui/src/materials.rs:692
 #: crates/ui-egui/src/publisher.rs:627
@@ -12466,7 +12466,7 @@ msgstr "Копировать вид (DP). Новый план уровня по�
 msgid "Duplicate View: open a plan first"
 msgstr "Для копирования вида сначала откройте план"
 
-#: crates/ui-egui/src/browser.rs:1969
+#: crates/ui-egui/src/browser.rs:1971
 #: crates/ui-rune/src/messages.rs:118
 msgid "Duplicate as Dependent"
 msgstr "Как зависимый"
@@ -12475,9 +12475,9 @@ msgstr "Как зависимый"
 msgid "Duplicate standard"
 msgstr "Создать копию стандарта"
 
-#: crates/ui-egui/src/browser.rs:1968
-#: crates/ui-egui/src/browser.rs:1996
-#: crates/ui-egui/src/browser.rs:2003
+#: crates/ui-egui/src/browser.rs:1970
+#: crates/ui-egui/src/browser.rs:1998
+#: crates/ui-egui/src/browser.rs:2005
 #: crates/ui-rune/src/messages.rs:119
 msgid "Duplicate with Detailing"
 msgstr "С детализацией"
@@ -12753,8 +12753,8 @@ msgstr ""
 msgid "Edges: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2115
 #: crates/ui-egui/src/browser.rs:2117
+#: crates/ui-egui/src/browser.rs:2119
 #: crates/ui-egui/src/editor/document.rs:3590
 #: crates/ui-egui/src/linestyles.rs:318
 #: crates/ui-egui/src/parameters.rs:2029
@@ -12852,7 +12852,7 @@ msgstr "Изменить выдавливание"
 msgid "Edit Extrusion: sketch its profile again"
 msgstr "Изменить выдавливание: заново начертите профиль"
 
-#: crates/ui-egui/src/browser.rs:2265
+#: crates/ui-egui/src/browser.rs:2267
 #: crates/ui-egui/src/editor/nested.rs:585
 #: crates/ui-egui/src/editor/nested.rs:615
 #: crates/ui-egui/src/sketch.rs:2157
@@ -13126,8 +13126,8 @@ msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Изменить верх: начертите верхний контур перехода на его втором конце"
 
 #: crates/core/src/commands.rs:4071
-#: crates/ui-egui/src/browser.rs:2121
-#: crates/ui-egui/src/browser.rs:2320
+#: crates/ui-egui/src/browser.rs:2123
+#: crates/ui-egui/src/browser.rs:2322
 #: crates/ui-egui/src/editor/own_styles.rs:170
 #: crates/ui-egui/src/editor/text_types.rs:163
 #: crates/ui-egui/src/orbit/fascias.rs:576
@@ -13939,7 +13939,7 @@ msgstr "Выход"
 msgid "Exit Full Screen {}"
 msgstr "Выйти из полноэкранного режима {}"
 
-#: crates/ui-egui/src/browser.rs:2444
+#: crates/ui-egui/src/browser.rs:2446
 #: crates/ui-rune/src/messages.rs:138
 msgid "Expand All"
 msgstr "Развернуть всё"
@@ -14255,7 +14255,7 @@ msgstr ""
 msgid "Falls"
 msgstr "Уклоны"
 
-#: crates/ui-egui/src/browser.rs:2336
+#: crates/ui-egui/src/browser.rs:2338
 #: crates/ui-egui/src/editor/nested.rs:602
 #: crates/ui-egui/src/parameters.rs:867
 #: crates/ui-egui/src/start.rs:414
@@ -14644,7 +14644,7 @@ msgstr "Заливка элементов в сечении границы 3D-в
 
 #: crates/core/src/commands.rs:5758
 #: crates/core/src/shortcuts.rs:111
-#: crates/ui-egui/src/browser.rs:2600
+#: crates/ui-egui/src/browser.rs:2607
 #: crates/ui-egui/src/editor/document.rs:1054
 #: crates/ui-egui/src/editor/document.rs:1732
 #: crates/ui-egui/src/editor.rs:2440
@@ -14777,7 +14777,7 @@ msgstr "Найти снова"
 msgid "Find All"
 msgstr "Найти все"
 
-#: crates/ui-egui/src/browser.rs:2220
+#: crates/ui-egui/src/browser.rs:2222
 msgid "Find Index…"
 msgstr "Найти индекс…"
 
@@ -16068,7 +16068,7 @@ msgid "Framing Rule"
 msgstr "Правило построения каркаса"
 
 #: crates/core/src/commands.rs:6449
-#: crates/ui-egui/src/browser.rs:2139
+#: crates/ui-egui/src/browser.rs:2141
 #: crates/ui-egui/src/framing_ui.rs:563
 #: crates/ui-egui/src/structure.rs:166
 #: crates/ui-rune/src/discipline/framing_system.rs:227
@@ -16085,7 +16085,7 @@ msgstr "Тип каркасной системы"
 msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
 msgstr "Каркасная система: начертите контур новой системы в режиме эскиза и завершите построение для открытия диалога или измените выбранную систему"
 
-#: crates/ui-egui/src/browser.rs:2165
+#: crates/ui-egui/src/browser.rs:2167
 msgid "Framing Systems"
 msgstr "Каркасные системы"
 
@@ -16140,7 +16140,7 @@ msgstr "Для размещения элементов каркаса отмет
 msgid "Free Axonometric"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2163
+#: crates/ui-egui/src/browser.rs:2165
 msgid "Free Framing Members"
 msgstr "Свободные элементы каркаса"
 
@@ -16408,13 +16408,13 @@ msgid "Generic"
 msgstr "Общий"
 
 #: crates/ui-egui/src/asset_manager.rs:156
-#: crates/ui-egui/src/browser.rs:2387
+#: crates/ui-egui/src/browser.rs:2389
 #: crates/ui-egui/src/editor.rs:1800
 #: crates/ui-egui/src/editor.rs:1843
 msgid "Generic Annotation"
 msgstr "Типовая аннотация"
 
-#: crates/ui-egui/src/browser.rs:2310
+#: crates/ui-egui/src/browser.rs:2312
 msgid "Generic Panel"
 msgstr "Типовая панель"
 
@@ -16610,7 +16610,7 @@ msgstr "Переопределения графики"
 
 #: crates/core/src/commands.rs:3353
 #: crates/core/src/commands.rs:25436
-#: crates/ui-egui/src/browser.rs:2577
+#: crates/ui-egui/src/browser.rs:2584
 #: crates/ui-egui/src/lib.rs:9322
 #: crates/ui-egui/src/schedgrid/ribbon.rs:88
 #: crates/ui-egui/src/table_edit.rs:433
@@ -20402,7 +20402,7 @@ msgid "Leg Width"
 msgstr "Ширина ножки"
 
 #: crates/core/src/commands.rs:3338
-#: crates/ui-egui/src/browser.rs:2575
+#: crates/ui-egui/src/browser.rs:2582
 #: crates/ui-egui/src/table_edit.rs:431
 #: crates/ui-rune/src/views.rs:660
 msgid "Legend"
@@ -20413,7 +20413,7 @@ msgid "Legend: click a sheet to list a category's types with a sample beside eac
 msgstr "Щёлкните на листе для размещения легенды с перечнем типов категории и их образцами"
 
 #: crates/ui-egui/src/browser.rs:53
-#: crates/ui-egui/src/browser.rs:1915
+#: crates/ui-egui/src/browser.rs:1917
 msgid "Legends"
 msgstr "Легенды"
 
@@ -20986,7 +20986,7 @@ msgstr "Показать рядом с планом 3D-вид с обрезко�
 msgid "Linked File"
 msgstr "Связанный файл"
 
-#: crates/ui-egui/src/browser.rs:2184
+#: crates/ui-egui/src/browser.rs:2186
 #: crates/ui-rune/src/views.rs:816
 msgid "Linked Models"
 msgstr "Связанные модели"
@@ -21028,7 +21028,7 @@ msgstr ""
 msgid "List what changed"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:628
+#: crates/ui-egui/src/browser.rs:630
 msgid "List {}"
 msgstr "Список {}"
 
@@ -21689,7 +21689,7 @@ msgstr "Перейти к ручной настройке"
 msgid "Make Primary"
 msgstr "Сделать основным"
 
-#: crates/ui-egui/src/browser.rs:1146
+#: crates/ui-egui/src/browser.rs:1148
 msgid "Make Starting View"
 msgstr ""
 
@@ -23731,7 +23731,7 @@ msgstr "Новое семейство"
 msgid "New Filter"
 msgstr "Новый фильтр"
 
-#: crates/ui-egui/src/browser.rs:934
+#: crates/ui-egui/src/browser.rs:936
 #: crates/ui-egui/src/browser_org.rs:73
 msgid "New Folder"
 msgstr "Новая папка"
@@ -23842,7 +23842,7 @@ msgid "New Table…"
 msgstr ""
 
 #: crates/ui-egui/src/areas.rs:872
-#: crates/ui-egui/src/browser.rs:2302
+#: crates/ui-egui/src/browser.rs:2304
 #: crates/ui-egui/src/editor/types_dialog.rs:400
 #: crates/ui-rune/src/family/dialogs/types.rs:264
 msgid "New Type"
@@ -23920,7 +23920,7 @@ msgstr "Новая линия {}"
 msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
 msgstr "В меню «Создать» видны первые {} шаблонов. Переместите шаблон выше, чтобы он появился в меню. Для создания файла шаблона .bimt выберите «Сохранить как» → «Шаблон…»."
 
-#: crates/ui-egui/src/browser.rs:1515
+#: crates/ui-egui/src/browser.rs:1517
 #: crates/ui-egui/src/printsets.rs:143
 #: crates/ui-egui/src/publisher.rs:616
 #: crates/ui-egui/src/schedstyle.rs:210
@@ -24619,7 +24619,7 @@ msgstr ""
 msgid "None of the chosen codes has this section yet."
 msgstr "Такого раздела пока нет ни в одном выбранном нормативе."
 
-#: crates/ui-egui/src/browser.rs:1244
+#: crates/ui-egui/src/browser.rs:1246
 #: crates/ui-rune/src/app/browser.rs:260
 msgid "None of these can be printed yet."
 msgstr "Пока ни один из этих элементов нельзя напечатать."
@@ -24839,7 +24839,7 @@ msgid "Note"
 msgstr "Примечание"
 
 #: crates/core/src/commands.rs:3381
-#: crates/ui-egui/src/browser.rs:2576
+#: crates/ui-egui/src/browser.rs:2583
 #: crates/ui-egui/src/table_edit.rs:432
 #: crates/ui-rune/src/views.rs:661
 msgid "Note Block"
@@ -24920,7 +24920,7 @@ msgstr "Не найден ID или GUID: {}"
 msgid "Nothing here has that name."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:727
+#: crates/ui-egui/src/browser.rs:729
 msgid "Nothing here yet."
 msgstr "Здесь пока пусто."
 
@@ -24968,7 +24968,7 @@ msgstr "Ничего не выбрано."
 msgid "Nothing is unused."
 msgstr "Нет неиспользуемых элементов."
 
-#: crates/ui-egui/src/browser.rs:727
+#: crates/ui-egui/src/browser.rs:729
 #: crates/ui-egui/src/editor/document.rs:3467
 #: crates/ui-egui/src/editor/types_dialog.rs:586
 #: crates/ui-rune/src/family/dialogs/category.rs:264
@@ -25904,7 +25904,7 @@ msgstr "Откройте лист для размещения основной �
 msgid "Open a view of the kind ({}) to make a template from it."
 msgstr "Чтобы создать шаблон, откройте вид нужного типа ({})."
 
-#: crates/ui-egui/src/browser.rs:874
+#: crates/ui-egui/src/browser.rs:876
 msgid "Open or close {}"
 msgstr "Развернуть или свернуть «{}»"
 
@@ -28156,7 +28156,7 @@ msgstr "Разместить уровень"
 msgid "Place Lighting Fixture"
 msgstr "Разместить светильник"
 
-#: crates/ui-egui/src/browser.rs:2123
+#: crates/ui-egui/src/browser.rs:2125
 #: crates/ui-egui/src/structure.rs:180
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
@@ -28679,7 +28679,7 @@ msgstr "Индекс облака точек"
 msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
 msgstr "Импортировать облако точек (PTS, XYZ, PLY, LAS, LAZ или E57) из файла или объединить станции съёмки в один скан. Точки видны в 3D, на планах и разрезах, доступны привязки"
 
-#: crates/ui-egui/src/browser.rs:2230
+#: crates/ui-egui/src/browser.rs:2232
 #: crates/ui-egui/src/display.rs:241
 #: crates/ui-egui/src/manage_links.rs:21
 #: crates/ui-rune/src/messages.rs:291
@@ -29104,7 +29104,7 @@ msgstr ""
 msgid "Print"
 msgstr "Печать"
 
-#: crates/ui-egui/src/browser.rs:1786
+#: crates/ui-egui/src/browser.rs:1788
 #: crates/ui-rune/src/app/browser.rs:264
 msgid "Print Set {}"
 msgstr "Набор для печати «{}»"
@@ -29228,7 +29228,7 @@ msgid "Profile:"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:155
-#: crates/ui-egui/src/browser.rs:2388
+#: crates/ui-egui/src/browser.rs:2390
 #: crates/ui-egui/src/editor/document.rs:3571
 #: crates/ui-egui/src/editor/document.rs:3639
 #: crates/ui-egui/src/editor.rs:1845
@@ -29500,7 +29500,7 @@ msgstr "Публикация"
 msgid "Publisher key: {}"
 msgstr "Ключ издателя: {}"
 
-#: crates/ui-egui/src/browser.rs:2435
+#: crates/ui-egui/src/browser.rs:2437
 #: crates/ui-egui/src/lib.rs:8380
 msgid "Publisher…"
 msgstr "Публикация…"
@@ -30062,7 +30062,7 @@ msgstr "Коэффициент армирования"
 msgid "Rebar Weight"
 msgstr "Масса арматуры"
 
-#: crates/ui-egui/src/browser.rs:2222
+#: crates/ui-egui/src/browser.rs:2224
 msgid "Rebuild Index"
 msgstr "Перестроить индекс"
 
@@ -30192,7 +30192,7 @@ msgstr ""
 msgid "Rectangular Duct Wye"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:2310
+#: crates/ui-egui/src/browser.rs:2312
 msgid "Rectangular Mullion"
 msgstr "Прямоугольный импост"
 
@@ -30475,7 +30475,7 @@ msgid "Relative"
 msgstr "Относительный"
 
 #: crates/core/src/shortcuts.rs:89
-#: crates/ui-egui/src/browser.rs:2177
+#: crates/ui-egui/src/browser.rs:2179
 #: crates/ui-egui/src/manage_links.rs:178
 #: crates/ui-rune/src/discipline/linkset.rs:145
 #: crates/ui-rune/src/discipline/pyaddins.rs:645
@@ -30486,7 +30486,7 @@ msgstr "Перезагрузить"
 msgid "Reload 3D Model"
 msgstr "Перезагрузить 3D-модель"
 
-#: crates/ui-egui/src/browser.rs:2184
+#: crates/ui-egui/src/browser.rs:2186
 msgid "Reload All"
 msgstr "Перезагрузить всё"
 
@@ -30508,7 +30508,7 @@ msgstr "Перезагрузить из…"
 msgid "Reload Image"
 msgstr "Перезагрузить изображение"
 
-#: crates/ui-egui/src/browser.rs:2221
+#: crates/ui-egui/src/browser.rs:2223
 msgid "Reload Index"
 msgstr "Перезагрузить индекс"
 
@@ -30775,7 +30775,7 @@ msgstr "Щёлкните по элементам для удаления из г
 
 #: crates/core/src/commands.rs:6025
 #: crates/ui-egui/src/browser.rs:603
-#: crates/ui-egui/src/browser.rs:936
+#: crates/ui-egui/src/browser.rs:938
 #: crates/ui-egui/src/codes/catalog.rs:144
 #: crates/ui-egui/src/parameters.rs:1044
 #: crates/ui-egui/src/phasing.rs:704
@@ -30904,7 +30904,7 @@ msgid "Repeat the stair on every level on the way up, each storey with as many r
 msgstr "Повторять лестницу на каждом уровне, подбирая число подступенков по высоте этажа"
 
 #: crates/core/src/commands.rs:5809
-#: crates/ui-egui/src/browser.rs:2602
+#: crates/ui-egui/src/browser.rs:2609
 #: crates/ui-egui/src/draw.rs:992
 #: crates/ui-rune/src/views.rs:682
 msgid "Repeating Detail"
@@ -32554,7 +32554,7 @@ msgstr "Сохранить словарь"
 msgid "Save Family"
 msgstr "Сохранить семейство"
 
-#: crates/ui-egui/src/browser.rs:2266
+#: crates/ui-egui/src/browser.rs:2268
 #: crates/ui-egui/src/lib.rs:8352
 msgid "Save Family As…"
 msgstr "Сохранить семейство как…"
@@ -32922,7 +32922,7 @@ msgstr ""
 msgid "Schedules"
 msgstr "Спецификации"
 
-#: crates/ui-egui/src/browser.rs:1926
+#: crates/ui-egui/src/browser.rs:1928
 #: crates/ui-rune/src/views.rs:808
 msgid "Schedules/Quantities (all)"
 msgstr "Спецификации и ведомости"
@@ -33023,7 +33023,7 @@ msgstr "Поиск"
 msgid "Search Plants"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:688
+#: crates/ui-egui/src/browser.rs:690
 msgid "Search Project Map…"
 msgstr "Поиск по карте проекта…"
 
@@ -33070,7 +33070,7 @@ msgstr "Поиск скриптов…"
 msgid "Search sheets"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:698
+#: crates/ui-egui/src/browser.rs:700
 msgid "Search the Project Browser"
 msgstr "Поиск в диспетчере проекта"
 
@@ -33080,7 +33080,7 @@ msgstr "Поиск в диспетчере проекта"
 msgid "Search:"
 msgstr "Поиск:"
 
-#: crates/ui-egui/src/browser.rs:690
+#: crates/ui-egui/src/browser.rs:692
 #: crates/ui-egui/src/editor/document.rs:3396
 #: crates/ui-egui/src/editor/types_dialog.rs:357
 #: crates/ui-egui/src/printsets.rs:171
@@ -33297,7 +33297,7 @@ msgstr "Выбрать всё"
 
 #: crates/core/src/commands.rs:7557
 #: crates/core/src/shortcuts.rs:36
-#: crates/ui-egui/src/browser.rs:2251
+#: crates/ui-egui/src/browser.rs:2253
 #: crates/ui-egui/src/context.rs:27
 #: crates/ui-egui/src/context.rs:171
 #: crates/ui-egui/src/editor/document.rs:2179
@@ -33438,7 +33438,7 @@ msgstr ""
 msgid "Select an entry first"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1617
+#: crates/ui-egui/src/browser.rs:1619
 msgid "Select an item in the Project Browser to rename."
 msgstr "Выберите элемент в диспетчере проекта для переименования."
 
@@ -34058,7 +34058,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "Листы"
 
-#: crates/ui-egui/src/browser.rs:1825
+#: crates/ui-egui/src/browser.rs:1827
 #: crates/ui-rune/src/views.rs:811
 msgid "Sheets (all)"
 msgstr "Все листы"
@@ -34266,8 +34266,8 @@ msgstr "Показать другой вид под текущим"
 msgid "Show as"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:1972
-#: crates/ui-egui/src/browser.rs:2006
+#: crates/ui-egui/src/browser.rs:1974
+#: crates/ui-egui/src/browser.rs:2008
 #: crates/ui-rune/src/messages.rs:334
 msgid "Show as Underlay"
 msgstr "Показать как подложку"
@@ -36077,7 +36077,7 @@ msgstr "Высота этажа"
 msgid "Storey height: `{}` is not a length"
 msgstr "Недопустимая высота этажа «{}». Введите длину"
 
-#: crates/ui-egui/src/browser.rs:1803
+#: crates/ui-egui/src/browser.rs:1805
 msgid "Stories"
 msgstr "Этажи"
 
@@ -37402,7 +37402,7 @@ msgid "Text: click where plain text goes, then type it in Properties"
 msgstr "Укажите место текста и введите его в свойствах"
 
 #: crates/core/src/commands.rs:3327
-#: crates/ui-egui/src/browser.rs:2574
+#: crates/ui-egui/src/browser.rs:2581
 #: crates/ui-egui/src/table_edit.rs:430
 #: crates/ui-rune/src/views.rs:659
 msgid "TextTable"
@@ -40015,7 +40015,7 @@ msgstr ""
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr "Это файл справки. Для импорта используйте .bks, .txt или .json."
 
-#: crates/ui-egui/src/browser.rs:1623
+#: crates/ui-egui/src/browser.rs:1625
 msgid "This item can't be renamed."
 msgstr "Этот элемент нельзя переименовать."
 
@@ -42583,7 +42583,7 @@ msgstr ""
 msgid "Views"
 msgstr "Виды"
 
-#: crates/ui-egui/src/browser.rs:1920
+#: crates/ui-egui/src/browser.rs:1922
 #: crates/ui-egui/src/editor/document.rs:2080
 msgid "Views (all)"
 msgstr "Все виды"
@@ -42596,7 +42596,7 @@ msgstr ""
 msgid "Views following it: {}"
 msgstr "Видов с этим шаблоном: {}"
 
-#: crates/ui-egui/src/browser.rs:833
+#: crates/ui-egui/src/browser.rs:835
 msgid "Views on {}"
 msgstr "Виды на листе «{}»"
 
@@ -46073,11 +46073,11 @@ msgstr ""
 msgid "{} (experimental)"
 msgstr "{} (экспериментально)"
 
-#: crates/ui-egui/src/browser.rs:2212
+#: crates/ui-egui/src/browser.rs:2214
 msgid "{} (index missing)"
 msgstr "{} (индекс отсутствует)"
 
-#: crates/ui-egui/src/browser.rs:2211
+#: crates/ui-egui/src/browser.rs:2213
 msgid "{} (index on host)"
 msgstr "{} (индекс на хосте)"
 
@@ -46103,7 +46103,7 @@ msgstr "{} (связанная модель)"
 msgid "{} (not found)"
 msgstr "{} (не найдено)"
 
-#: crates/ui-egui/src/browser.rs:2176
+#: crates/ui-egui/src/browser.rs:2178
 #: crates/ui-rune/src/views.rs:780
 msgid "{} (not loaded)"
 msgstr "{} (не загружено)"
@@ -47806,8 +47806,8 @@ msgstr ""
 msgid "{}: valid"
 msgstr "{}: корректно"
 
-#: crates/ui-egui/src/browser.rs:2580
-#: crates/ui-egui/src/browser.rs:2586
+#: crates/ui-egui/src/browser.rs:2587
+#: crates/ui-egui/src/browser.rs:2593
 #: crates/ui-egui/src/favorites.rs:165
 #: crates/ui-egui/src/structure.rs:359
 #: crates/ui-rune/src/discipline/codecheck.rs:626
@@ -48580,8 +48580,8 @@ msgctxt "category"
 msgid "Tag"
 msgstr "Марка"
 
-#: crates/ui-egui/src/browser.rs:2592
-#: crates/ui-egui/src/browser.rs:2594
+#: crates/ui-egui/src/browser.rs:2599
+#: crates/ui-egui/src/browser.rs:2601
 #: crates/ui-egui/src/lang.rs:454
 #: crates/ui-rune/src/props/names.rs:87
 #: crates/ui-rune/src/views.rs:674
