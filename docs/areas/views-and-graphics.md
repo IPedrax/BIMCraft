@@ -1838,7 +1838,7 @@ with `title_source` = `family`, the annotation family `title_family` (its `famil
 instance `params` and `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`,
 `{Detail Level}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's parameters and the project's
 parameters for its category) whose symbols draw the title at the title's base place plus the viewport's `title_offset` and the family's offset, its bounds from its
-marks; the standard title fields are then unused but kept for switching back. The
+marks, each text's where it is lettered (`family::annotation::bounds`, the frame of every annotation family's instance); the standard title fields are then unused but kept for switching back. The
 automatic scale line under the rule can be hidden (`title_scale_visible`, Show
 Scale in Viewport Type Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or
 `title_bounds`. The rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by
