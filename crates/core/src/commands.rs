@@ -4145,6 +4145,8 @@ pub static ALL: &[Command] = &[
          `finish` ({thickness, material?}, or null) round it, which is no part of its core. `segments` [{width, depth, round?, \
          profile?, material?, finish?, length?}, …] (null, none) makes it of several plain or steel sections one after another, a column's from its base \
          up, a beam's from its start: each `length` mm long, those of 0 sharing what the others leave; it stays one element. \
+         A column's `above_cut` is the line pattern a floor plan draws what of it leans or widens over the cut plane in (one of \
+         `line_pattern`'s, `Solid`, or `none` to leave it out; null, the project's Hidden). \
          Steel beam/column types accept `profile` (a name of `steel_library`, \
          e.g. IPE 300, W12X26, UB 457x191x67) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
          `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
@@ -36023,6 +36025,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 _ => &mut m.types.column,
             };
             let old = types.get(&name).cloned();
+            let was_above_cut = old.as_ref().and_then(|t| t.above_cut.clone());
             let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()).filter(|_| own.is_none()))?;
             let (width, depth) = section.size(width.or(made_of.size.map(|z| z.0)), num(c, p, "depth")?.or(made_of.size.map(|z| z.1)));
             let width = width.or(old.as_ref().map(|t| t.width)).ok_or_else(|| need("width"))?;
@@ -36042,6 +36045,11 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 Some(Value::Null) => String::new(),
                 _ => string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default(),
             };
+            let above_cut = match p.get("above_cut") {
+                None => was_above_cut,
+                Some(Value::Null) => None,
+                Some(_) => string(c, p, "above_cut")?,
+            };
             let t = ColumnType {
                 width,
                 depth,
@@ -36052,6 +36060,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 family: made_of.family,
                 length: made_of.length,
                 segments: made_of.columns,
+                above_cut,
             };
             types.insert(name.clone(), t.clone());
             json!(t)
@@ -45275,6 +45284,10 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         }
         if let Some((user, _)) = m.grid_types.iter().find(|(_, t)| t.line_pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is grid type `{user}`'s pattern; give it another first")));
+        }
+        let mut columns = m.types.column.iter().chain(m.types.structural_column.iter());
+        if let Some((user, _)) = columns.find(|(_, t)| t.above_cut.as_deref() == Some(&*name)) {
+            return Err(bad(c, format!("`{name}` is column type `{user}`'s `above_cut`; give it another first")));
         }
         if let Some((user, _)) = m.object_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is object style `{user}`'s pattern; give it another first")));

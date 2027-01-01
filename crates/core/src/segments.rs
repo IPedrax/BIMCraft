@@ -441,7 +441,7 @@ fn segment_of(c: &str, m: &Model, p: &Value) -> Result<ColumnType, String> {
 
 /// A column's segment as a beam's.
 pub(crate) fn run_segment(t: ColumnType) -> RunType {
-    let ColumnType { width, depth, round, profile, material, finish, family, length, segments } = t;
+    let ColumnType { width, depth, round, profile, material, finish, family, length, segments, above_cut: _ } = t;
     let segments = segments.into_iter().map(run_segment).collect();
     RunType { width, depth, round, profile, material, finish, family, length, segments, ..RunType::default() }
 }

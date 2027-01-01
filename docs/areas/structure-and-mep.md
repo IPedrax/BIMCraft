@@ -929,6 +929,12 @@ length; what a shaped member meets takes nothing off it. A slanted column bounds
 A shaped column can't be attached to a roof or a floor. IFC has the faces of its solids, and `BIMCraft_Member`'s `Shape` says how it
 stands, from which it is read back.
 
+**In a plan** the cut alone would say little of a column that leans. What of a shaped member or a stacked column is under the cut
+plane, down to the view depth, is drawn in projection, under the cut's own outline; what of a column is over it, up to the view
+range's top, in the line pattern its type's `above_cut` names (Type Properties' Above Cut Plane): the project's Hidden unless it says
+another, `Solid`, or `none` to leave it out. A reflected ceiling plan looks up, and sees what is over its cut in projection, up to a
+ceiling the column goes through. `Model::member_between` gives both, a height to a height of the member's solids as they cover the plan.
+
 In the desktop: Properties' group Slant and End Cuts, or Slope, Curve and End Cuts (`ui-egui/src/membershape.rs`). Tests:
 `member_axis.rs`, `member_shape_tests.rs`, `ui-egui/src/tests/membershape.rs`.
 

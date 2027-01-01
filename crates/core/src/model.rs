@@ -8950,16 +8950,23 @@ pub struct ColumnType {
     /// Its other segments, in order after the first: a column's from its base up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub segments: Vec<ColumnType>,
+    /// The line pattern a plan draws what of its columns is over the cut plane in: none, the project's `Hidden`; `Solid`, a
+    /// solid line; [`crate::member_shape::NOT_SHOWN`], nothing is drawn of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub above_cut: Option<String>,
 }
 
 impl ColumnType {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let ColumnType { width: _, depth: _, round: _, profile: _, material, finish, family, length: _, segments } = self;
+        let ColumnType { width: _, depth: _, round: _, profile: _, material, finish, family, length: _, segments, above_cut } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
         crate::segments::names(finish, family, f);
         for s in segments {
             s.names_mut(f);
+        }
+        if let Some(p) = above_cut.as_mut().filter(|p| *p != crate::member_shape::NOT_SHOWN && *p != lines::SOLID) {
+            f(crate::names::Slot::PLAIN, &crate::library::Kind::LinePattern, p);
         }
     }
 }
@@ -18899,6 +18906,17 @@ impl Model {
                 t.line_pattern = None;
             }
         }
+        let types = &mut *self.types;
+        for (n, t) in types.column.iter_mut().chain(types.structural_column.iter_mut()) {
+            if let Some(p) = &t.above_cut
+                && p != crate::member_shape::NOT_SHOWN
+                && p != lines::SOLID
+                && !self.line_patterns.contains_key(p)
+            {
+                warnings.push(format!("column type `{n}`: line pattern `{p}` above the cut plane was replaced with the default"));
+                t.above_cut = None;
+            }
+        }
         for (n, st) in &mut self.object_styles {
             if let Some(p) = &st.pattern
                 && !self.line_patterns.contains_key(p)
@@ -19528,6 +19546,7 @@ impl Model {
                     p.check(&format!("{cat} type `{n}`"), t.width, t.depth, t.round)?;
                 }
                 crate::segments::check(self, &format!("{cat} type `{n}`"), t, cat != "footing", &crate::segments::COLUMN_FAMILIES)?;
+                crate::member_shape::check_above_cut(self, &format!("{cat} type `{n}`"), t, cat != "footing")?;
                 text(&format!("{cat} type `{n}`"), "material", &t.material)?;
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{cat} type `{n}`: material `{}` isn't in the library; add it with `material`", t.material));
