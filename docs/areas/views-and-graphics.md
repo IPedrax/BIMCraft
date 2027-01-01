@@ -1688,6 +1688,7 @@ where it differs from its type's; set to what the type says, it follows the type
 Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
+or to the edge of the text above or below the number where that comes first (none from under the words themselves),
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
 While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
 place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
