@@ -101,6 +101,8 @@ struct Reach {
     flat: Vec<P2>,
     /// The ends of its model lines, which a plan shows by their heights.
     lines: Vec<[f64; 3]>,
+    /// What one plan alone shows of it, each point with that plan.
+    alone: Vec<(Guid, P2)>,
 }
 
 /// Elements, each with how far it reached before an edit and reaches after it.
@@ -122,8 +124,7 @@ fn reach(m: &Model, id: Id) -> Option<Reach> {
     let flat = |flat: Vec<P2>| Some(Reach { flat, ..Reach::default() });
     match e {
         // Views, and what stands on sheets: nothing of them is in a drawn view. A drafting view's own things are its own.
-        Element::Viewport(_)
-        | Element::Sheet(_)
+        Element::Sheet(_)
         | Element::Schedule(_)
         | Element::PanelSchedule(_)
         | Element::RebarDetail(_)
@@ -132,6 +133,8 @@ fn reach(m: &Model, id: Id) -> Option<Reach> {
         | Element::DraftingView(_)
         | Element::Circuit(_)
         | Element::ProjectInfo(_) => Some(Reach::default()),
+        // But for what the callouts that open the view it places print of it: its number, and its sheet's.
+        Element::Viewport(v) => Some(Reach { alone: render::callouts_extent(m, v.view), ..Reach::default() }),
         Element::Text(n) => flat(std::iter::once(n.at).chain(n.leader_points()).collect()),
         Element::Dimension(d) => flat(vec![d.at]),
         Element::Tag(t) => flat(m.tag_points(t)),
@@ -157,7 +160,7 @@ fn reach(m: &Model, id: Id) -> Option<Reach> {
             let lines: Vec<_> = m.component_model_lines(c, None, true).into_iter().flat_map(|(ends, _)| ends).collect();
             let solid = solid();
             // One of nothing known of is asked for.
-            (solid.is_some() || !lines.is_empty() || !flat.is_empty()).then_some(Reach { solid, flat, lines })
+            (solid.is_some() || !lines.is_empty() || !flat.is_empty()).then_some(Reach { solid, flat, lines, alone: Vec::new() })
         }
         _ => None,
     }
@@ -175,7 +178,9 @@ fn seen(m: &Model, view: Guid, r: &Reach) -> Option<Rect> {
     }
     let angle = render::view_angle(m, view);
     let lines = r.lines.iter().map(|p| P2(p[0], p[1]));
-    round(&r.solid.into_iter().flat_map(corners).chain(r.flat.iter().copied()).chain(lines).map(|p| turn(p, angle)).collect::<Vec<_>>())
+    let alone = r.alone.iter().filter(|(plan, _)| *plan == view).map(|(_, p)| *p);
+    let points = r.solid.into_iter().flat_map(corners).chain(r.flat.iter().copied()).chain(lines).chain(alone);
+    round(&points.map(|p| turn(p, angle)).collect::<Vec<_>>())
 }
 
 /// Whether something that took `was` of a view and takes `now` leaves the box `all` round everything there as it is: it stays

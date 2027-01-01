@@ -7977,7 +7977,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 86 is segments, finishes and families of columns' and beams' types.
     // 87 is columns that lean, beams that bow and the cuts of their ends.
     // 88 is the Section Boxes category in views' graphics.
-    assert_eq!(FORMAT, 88);
+    // 89 is a number on its sheet for any view with a title.
+    assert_eq!(FORMAT, 89);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

@@ -288,3 +288,71 @@ fn a_plan_drawn_again_letters_the_sheet_a_section_went_on() {
         kept = next;
     }
 }
+
+/// And so does a callout's mark, of the view it opens.
+#[test]
+fn a_plan_drawn_again_letters_the_sheet_a_callouts_view_went_on() {
+    let (mut s, ..) = project();
+    let level = s.model.view_named("Level 1").unwrap();
+    let view = View { scale: 0.05, cx: 5000.0, cy: 0.0, width: 1200, height: 600, angle: 0.0 };
+    let edge = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
+    run(&mut s, "detail_line", json!({"view": edge, "start": [0, 0], "end": [1000, 0]}));
+    let mark = id_of(&run(&mut s, "detail_view", json!({"parent": "Level 1", "region": [[4000, -500], [5000, 500]], "drafting": edge})));
+    let port = id_of(&run(&mut s, "place", json!({"sheet": "S-301", "view": edge, "detail_number": 4})));
+    let sheet = s.model.sheet_numbered("S-301").unwrap();
+    let letters = |d: &Drawing| (0..d.prims.len()).filter(|i| d.owners[*i] == Some(mark) && d.parts[*i] == Part::Text).count();
+    let (d, mut kept) = render::draw_near_kept(&s.model, level, view, false, None);
+    let mut was = letters(&d);
+    for (c, p) in [
+        ("modify", json!({"id": port, "detail_number": 444})),
+        ("modify", json!({"id": sheet, "number": "S-30111"})),
+        ("modify", json!({"id": port, "detail_number": null})),
+    ] {
+        run(&mut s, c, p);
+        // Held to the whole plan by its twin.
+        let (d, next) = render::draw_near_kept(&s.model, level, view, false, Some(kept));
+        assert!(next.again && letters(&d) != was, "{c} draws the mark again");
+        (kept, was) = (next, letters(&d));
+    }
+}
+
+/// A plan has room for a callout that prints a reference, wherever its mark stands and however the plan is turned. One that prints none
+/// takes none, so a sheet drawn before there were such references stays as it was.
+#[test]
+fn a_plans_frame_takes_in_the_callouts_that_print_a_reference() {
+    for (region, mark, turned) in [
+        ([[11500, -500], [12500, 500]], None, false),
+        ([[-500, -500], [500, 500]], Some(P2(-1500.0, -1800.0)), false),
+        ([[-500, -500], [500, 500]], Some(P2(600.0, 2400.0)), true),
+    ] {
+        let (mut s, ..) = project();
+        if turned {
+            run(&mut s, "location", json!({"name": "Internal", "angle": 30}));
+            run(&mut s, "graphics", json!({"view": "Level 1", "orientation": "true_north"}));
+        }
+        let level = s.model.view_named("Level 1").unwrap();
+        let scale = crate::graphics::scale_of(&s.model, level);
+        let framed = |s: &Session| crate::sheet::framing(&s.model, level, scale).unwrap();
+        let bare = framed(&s);
+        assert_eq!(bare.angle != 0.0, turned);
+        let edge = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
+        run(&mut s, "detail_line", json!({"view": edge, "start": [0, 0], "end": [1000, 0]}));
+        let callout = id_of(&run(&mut s, "detail_view", json!({"parent": "Level 1", "region": region, "drafting": edge})));
+        if let Some(Element::DetailView(v)) = std::sync::Arc::make_mut(&mut s.model).elements.get_mut(callout) {
+            v.mark = mark;
+        }
+        assert_eq!(framed(&s), bare, "a callout that prints no reference");
+        run(&mut s, "place", json!({"sheet": "S-301", "view": edge, "detail_number": 4}));
+        let view = framed(&s);
+        assert_ne!(view, bare);
+        let d = render::draw(&s.model, level, view);
+        let drawn: Vec<(f32, f32)> = d.paint_prims().filter(|(i, _)| d.owners[*i] == Some(callout)).flat_map(|(_, p)| p.points()).collect();
+        assert!(drawn.len() > 40, "its boundary, its circle and its letters");
+        for (x, y) in drawn {
+            assert!(
+                (0.0..=view.width as f32).contains(&x) && (0.0..=view.height as f32).contains(&y),
+                "{region:?}: ({x}, {y}) in {view:?}"
+            );
+        }
+    }
+}

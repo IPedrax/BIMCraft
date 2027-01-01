@@ -3919,8 +3919,9 @@ pub static ALL: &[Command] = &[
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
-         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each (one of revisions lists on each those of that sheet). `detail_number` is only for a section and is unique \
-         on the sheet; `modify` can renumber it or clear it with null. A viewport's title settings belong to its viewport type \
+         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each (one of revisions lists on each those of that sheet). `detail_number` is the view's number on this sheet (3 of 3/A301), \
+         apart from any number the view has of its own: for any view but a schedule, and unique on the sheet. Its title starts with it, \
+         and the marks that open the view print it with the sheet's; `modify` can renumber it or clear it with null. A viewport's title settings belong to its viewport type \
          (`type`, the project's default `Title and Scale` unless named; `viewport_type` lists and edits them); the flat \
          `title_*` fields here pick the type with those settings or make one for this new viewport, leaving other viewports \
          alone. The title is shown unless `title_visible` is \
@@ -32858,7 +32859,8 @@ fn replace_view(s: &mut Session, p: &Value) -> R {
     let scale = if follow { graphics::scale_of(m, with) } else { old_scale };
     let number = match m.elements.get(with) {
         Some(Element::Section(_)) => number.or_else(|| Some(next_detail_number(m, sheet_guid))),
-        _ => number,
+        // A schedule has no title to number.
+        _ => number.filter(|_| sheet::has_view_title(m, with)),
     };
     let warning = {
         let old = sheet::size(m, from, old_scale);

@@ -35,9 +35,14 @@ view to pick it. A schedule or a panel schedule, whose table has no such room, k
 drawn before it, and a 3D view's or an uncropped section's picture covers what it covers.
 `keep_still` leaves such a viewport where it is when its heads take another room.
 
-With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
-sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
-Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
+With `detail_number`, `place` sets `Viewport::detail_number`, the view's number on that sheet: a positive integer no other
+viewport there has, for any view but a schedule or a panel schedule, which have no title. It belongs to the viewport, so it
+stays as that is moved, turned or renumbered, and is apart from any code the view has of its own (a drafting view's or a
+callout's `number`). The sheet titles the viewport `N name`; a viewport type's title text puts both where it says
+(`{Detail Number}`, `{Number}`). A section's head and a callout's mark print a reference such as `3/A301` to the view they open, a
+reference callout's to its drafting view, read each time they are drawn. A plan that isn't cropped has room in its frame for a callout that prints
+one (`render::callout_extent`); a callout that prints none takes no room, as before. Use `modify {detail_number: N}` on the viewport to
+renumber it or `modify {detail_number: null}` to clear its number; in the desktop, Detail Number in its Properties.
 
 The names F2 in the Project Browser changes are the views' own fields: a plan view's, a level's own floor or ceiling plan's
 (see below), a section's or an elevation's, a callout's and a 3D view's. `rename` is the one command for them, by `id`, by
@@ -1878,7 +1883,7 @@ Scale in Viewport Type Properties): the name and rule stay, and a hidden scale l
 `title_rule_extra` mm, and the name and its automatic scale each sit at its left end, centre or right end
 (`title_alignment`); hidden rule, scale and extra width all stay out of `title_bounds`. `title_offset` (Title Offset X/Y in the viewport's Properties, paper mm from the title's base place, `[0, 0]` by default)
 is the viewport instance's own: typing it there or dragging a title changes only that viewport's title, one Undo, leaving
-its type and the other viewports of it alone. The viewport instance's Properties has no other title parameter (they are
+its type and the other viewports of it alone. The viewport instance's Properties has no other title parameter but Detail Number (they are
 reached by Edit Type, Viewport Type Properties); the viewport keeps its sheet, view, place, scale, angle, follow-scale
 flag, `title_offset` and detail number. `place` and `modify` still accept the old flat `title_*` fields: a change picks the
 type with those settings or makes one from the viewport's, so an old script keeps its per-viewport effect without changing
@@ -2029,7 +2034,7 @@ their dependencies. Selecting a single note never selects all the other notes in
 
 **Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
-when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
+when it has none, a schedule drops it), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
 replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
 other sheet, no reference callout or [reference section](#reference-sections) opening it). One command is one undo step.
 

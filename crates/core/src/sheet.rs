@@ -831,6 +831,11 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             }
             push("Parent View", m.view_name(d.parent).unwrap_or_default().to_string());
         }
+        Element::DraftingView(v) => {
+            if !v.number.trim().is_empty() {
+                push("Number", v.number.clone());
+            }
+        }
         Element::View3D(v) => {
             push("Azimuth", format!("{}°", title_number(v.azimuth)));
             push("Elevation", format!("{}°", title_number(v.elevation)));
@@ -881,7 +886,7 @@ fn fill_title_template(template: &str, values: &BTreeMap<String, String>) -> Str
 }
 
 /// `template` with every `{Parameter}` the view has filled with its value, one line; a `{…}` no parameter names stays
-/// as written. A section viewport's detail number keeps its old place before the default template (`{View Name}`).
+/// as written. A viewport's detail number keeps its old place before the default template (`{View Name}`).
 pub fn title_text_resolved(m: &Model, view: impl Key, scale: f64, angle: f64, detail_number: Option<u64>, template: &str) -> String {
     let values: BTreeMap<String, String> =
         title_parameter_list(m, view, scale, angle, detail_number).into_iter().map(|(n, v)| (n.to_lowercase(), v)).collect();

@@ -668,7 +668,7 @@ of the title from the base place in both axes (+x right, +y up), shown in the se
 Viewport Title. Typing them there or dragging the title itself on the sheet in Modify changes only that viewport's
 `title_offset`, so the viewport stays and the other viewports of its type keep their titles, one Undo. Every other title
 setting, standard or annotation family, belongs to its viewport type and is edited only in Viewport Type Properties (Edit
-Type) — the viewport's Properties has no other title controls, only Title Offset X/Y. Title Source (`title_source`, `standard`
+Type) — the viewport's Properties has no other title controls, only Detail Number and Title Offset X/Y. Title Source (`title_source`, `standard`
 by default) picks what draws the title: Standard
 uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
 annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
@@ -684,7 +684,7 @@ given to its viewports on read); the old flat `place`/`modify` title fields stil
 settings or make one for the viewports edited, never changing another viewport's type, while `title_offset` edits only the
 selected viewports' own positions. The core's `sheet::title_plan`/`title_bounds` (and
 `TitleStyle::of(&model, vp)`, `sheet::title_text`, `sheet::title_parameters`) measure, fill and place the title for
-drawing, automatic placement, off-sheet warnings, picking and dragging alike. A section viewport with a `detail_number` keeps
+drawing, automatic placement, off-sheet warnings, picking and dragging alike. A viewport with a `detail_number` keeps
 its old number prefix while its template is still `{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
 
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a

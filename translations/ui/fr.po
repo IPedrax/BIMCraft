@@ -11567,9 +11567,9 @@ msgstr "Ligne de détail"
 msgid "Detail Line (DL): each click makes a line from the one before, in the Options Bar's line style; the Draw panel has the other shapes"
 msgstr "Ligne de détail (DL): chaque clic trace une ligne depuis le précédent, dans le style de ligne de la barre des options; le panneau Dessiner propose les autres formes"
 
-#: crates/core/src/schedule.rs:2185
+#: crates/core/src/schedule.rs:2126
 msgid "Detail Number"
-msgstr ""
+msgstr "Numéro de détail"
 
 #: crates/core/src/schedule/lists.rs:25
 msgid "Detail View"

@@ -808,7 +808,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 88: a view's graphics and a view template may name the `sectionbox` category (Section Boxes), and a 3D view's graphics its own
 /// section box, by the view's GUID; a build that reads up to 87 would refuse the first on opening ("isn't a category views draw"),
 /// not say "saved by a newer BIMCraft". A file of 87 holds neither and needs no step.
-pub const FORMAT: u32 = 88;
+///
+/// 89: any view with a title on its sheet may have a number there (`Viewport::detail_number`), as only a section could; a
+/// build that reads up to 88 refuses the project. A file of 88 needs no step: what numbers it holds are sections'.
+pub const FORMAT: u32 = 89;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6461,7 +6464,8 @@ pub struct Viewport {
     /// FORMAT 18's.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub follow_scale: bool,
-    /// A section's number on this sheet, if given.
+    /// Its view's number on this sheet, if given, no other's there: `3` of `3/A301`. It is the place's, apart from any number the
+    /// view has of its own, and a schedule, which has no title, has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_number: Option<u64>,
     /// Paper mm added to the title's base place: +x right, +y up. Held by the viewport itself, so every viewport's
@@ -22941,8 +22945,11 @@ impl Model {
                     return Err(format!("{who}: scale 1 : {} isn't between 1 : 1 and 1 : 100000", v.scale));
                 }
                 if let Some(n) = v.detail_number {
-                    if n == 0 || !matches!(self.elements.get(v.view), Some(Element::Section(_))) {
-                        return Err(format!("{who}: `detail_number` is a positive integer for a section viewport only"));
+                    if n == 0 {
+                        return Err(format!("{who}: `detail_number` is a positive integer, not 0"));
+                    }
+                    if !crate::sheet::has_view_title(self, v.view) {
+                        return Err(format!("{who}: a schedule has no title on its sheet to number: leave out `detail_number`"));
                     }
                     if !detail_numbers.insert((v.sheet, n)) {
                         return Err(format!("{who}: `detail_number` {n} is already used on sheet {}", sheet.number));
