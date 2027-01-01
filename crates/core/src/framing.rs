@@ -964,11 +964,14 @@ fn tees(m: &Model, id: Id, w: &Wall, mid: f64) -> Vec<(Guid, [f64; 2], bool)> {
     let mut out = Vec::new();
     for other in m.lookup().walls_near_at(&[(reach, lo, hi)], widest + TOL) {
         let Some(o) = m.wall(other).filter(|o| other != id && o.join && o.arc == 0.0 && walls::stacked(m, w, o)) else { continue };
-        let on_side = |node: P2| {
+        let on_side = |end| {
+            let node = if end { o.end } else { o.start };
             let (s, off) = axis.project(node);
             s > TOL && s < len - TOL && (int - TOL..=ext + TOL).contains(&off) && axis.distance(node, off) <= TOL
+                // Match walls::arms: an end already joined at a cap is not also a tee cutting the upper plate.
+                && ![false, true].into_iter().any(|at_end| walls::ends_meet_in_phase(m, w, at_end, o, end, None))
         };
-        if !(on_side(o.start) || on_side(o.end)) {
+        if !(on_side(false) || on_side(true)) {
             continue;
         }
         let uo = (o.end - o.start).unit();

@@ -394,6 +394,9 @@ The rules, in the wall's own frame (`s` along its location line from its start, 
   wall's upper plate runs on over the side wall's structure to its far face, and the side wall's upper plate is cut round it
   (the piece past it keyed `top_plate/0/<piece>/<wall GUID>`), so the two walls are tied over the lower plate and nothing
   overlaps.
+- Where three single-layer framed walls end squarely together, the cross wall runs through to the farther structure face of the two opposing
+  arms, even if their axes are offset. Both arms butt against it on all plies. A cap meeting the end of the cross wall
+  does not cut a second gap in its upper plate as a side tee.
 - Where another wall ends on this one's side, `studs` puts a stud each side of its structure layer (else its whole thickness),
   backing for its end stud, unless it would stand in an opening or against another upright; no grid stud stands between the two.
 - Blocking is laid flat, as thick as a stud and as wide as the layer, centred at each height between neighbouring full-height
