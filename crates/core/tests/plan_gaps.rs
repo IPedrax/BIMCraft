@@ -42,7 +42,7 @@ mod tests {
         render::draw(&s.model, view, View { angle: 0.0, scale: 0.1, cx: 5_000.0, cy: 4_000.0, width: 1400, height: 1200 })
     }
 
-    fn colours(d: &Drawing) -> impl Fn(f64, f64) -> Rgb {
+    fn colours(d: &Drawing) -> impl Fn(f64, f64) -> Rgb + use<> {
         let pm = tiny_skia::Pixmap::decode_png(&render::png(d).expect("a picture")).expect("a png");
         let view = d.view;
         move |x, y| {
@@ -138,7 +138,8 @@ mod tests {
         floored(&mut s);
         for detail in ["coarse", "medium", "fine"] {
             run(&mut s, "graphics", json!({"detail_level": detail}));
-            let at = colours(&draw(&s, LEVEL));
+            let d = draw(&s, LEVEL);
+            let at = colours(&d);
             for y in (3_790..4_210).step_by(10) {
                 assert_eq!(at(5_200.0, f64::from(y)), FLOORING, "{detail}, at {y}");
             }
