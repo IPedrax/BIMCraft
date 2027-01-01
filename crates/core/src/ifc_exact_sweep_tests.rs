@@ -177,6 +177,32 @@ pub(crate) fn trimmed_door(s: &mut Session, name: &str) {
 }
 
 #[test]
+fn a_groove_of_many_segments_comes_back_cut_by_all_of_them() {
+    // A zigzag groove, each of its segments a cut of the plate's: under, at and well past sixteen.
+    for n in [15, 16, 17, 48] {
+        let pts: Vec<[f64; 2]> = (0..=n).map(|i| [100.0 + 120.0 * i as f64, if i % 2 == 0 { 150.0 } else { 350.0 }]).collect();
+        let path: Vec<Json> = pts.windows(2).map(|w| json!({"start": w[0], "end": w[1]})).collect();
+        let long = 200.0 + 120.0 * n as f64;
+        let plate = json!([{"start":[0,0],"end":[long,0]}, {"start":[long,0],"end":[long,500]},
+                           {"start":[long,500],"end":[0,500]}, {"start":[0,500],"end":[0,0]}]);
+        let mut groove = grooved()[1].clone();
+        groove["sketch"] = json!(path);
+        let s = copies("Zigzag", json!([{"sketch": plate, "from": 0, "to": 40}, groove]));
+        let text = ifc4(&s);
+        assert_eq!([count(&text, "IFCBOOLEANRESULT"), count(&text, "IFCTRIANGULATEDFACESET")], [3 * n, 0], "{n}");
+        let back = came_back(&text);
+        assert_eq!(back.len(), 3, "{n}");
+        let Some(Element::Component(c)) = s.model.elements.values().find(|e| matches!(e, Element::Component(_))) else { panic!() };
+        let was: f64 = s.model.component_local_pieces(c).iter().map(|p| volume(&p.tris)).sum();
+        let whole = long * 500.0 * 40.0;
+        for (t, _, is, _) in back {
+            // Within a hundredth of what the groove takes.
+            assert!((is - was).abs() < 0.01 * (whole - was), "{n} {t}: {is} back for {was} of {whole}");
+        }
+    }
+}
+
+#[test]
 fn a_doors_molding_stands_on_its_leaf_each_way_it_is_flipped() {
     let mut s = Session::new();
     trimmed_door(&mut s, "Trimmed Door");

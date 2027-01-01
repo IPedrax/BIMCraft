@@ -419,3 +419,14 @@ fn a_sweep_its_solids_cannot_follow_is_triangles() {
         assert_eq!(f.solids_at(&values, None).unwrap_err(), f.pieces_at(&values, None).unwrap_err());
     }
 }
+
+#[test]
+fn what_is_left_of_a_sweeps_cuts_is_looked_for_within_a_limit() {
+    let void = json!({"sketch":[{"centre":[300,0],"radius":40}],"from":-100,"to":300,"void":true});
+    let f = family(json!([sweep(chain(&[[0.0, 0.0], [600.0, 0.0], [600.0, 500.0]], false), rect(-20.0, 0.0, 20.0, 40.0)), void]));
+    let solids = f.solids_at(&f.values("A", &BTreeMap::new()).unwrap(), None).unwrap();
+    let cut = solids[0].1.as_ref().unwrap().iter().find(|e| !e.minus.is_empty()).unwrap();
+    let mut checks = 10_000;
+    assert!(cut.left(&mut checks) && checks < 10_000, "{checks}");
+    assert!(!cut.left(&mut 3), "not sure, so its Sweep is triangles");
+}

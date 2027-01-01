@@ -333,8 +333,14 @@ impl Swept {
         }
     }
 
-    /// Whether `p` is in it (true) or out of it (false), by [`CLEAR`]: none where it is too near its surface to say.
-    pub(super) fn holds(&self, p: P3) -> Option<bool> {
+    /// Its profile's outline, then its holes, drawn.
+    fn rings(&self) -> Vec<Vec<P2>> {
+        std::iter::once(&self.profile.outer).chain(&self.profile.holes).map(drawn).collect()
+    }
+
+    /// Whether `p` is in it (true) or out of it (false), by [`CLEAR`]: none where it is too near its surface to say. `rings`
+    /// is its profile drawn ([`Swept::rings`]), once for every point asked about.
+    fn holds(&self, rings: &[Vec<P2>], p: P3) -> Option<bool> {
         // How far `p` is out past each face it has besides its profile's sides: below none, in.
         let mut past = self.clips.iter().map(|c| dot(sub(p, c.at), c.out)).fold(f64::NEG_INFINITY, f64::max);
         let q = match self.motion {
@@ -369,7 +375,6 @@ impl Swept {
         if past > CLEAR {
             return Some(false);
         }
-        let rings: Vec<Vec<P2>> = std::iter::once(&self.profile.outer).chain(&self.profile.holes).map(drawn).collect();
         if rings.iter().flat_map(|r| geom::ring_edges(r)).any(|(a, b)| geom::dist_to_segment(q, a, b) <= CLEAR) {
             return None;
         }
@@ -380,9 +385,36 @@ impl Swept {
 
 impl super::Exact {
     /// Whether something of it is sure to be left of its cuts: a point of its boundary clear of them all. A reader may
-    /// take a difference with nothing left for its first solid whole.
-    pub(super) fn left(&self) -> bool {
-        self.minus.is_empty() || self.body.witnesses().iter().any(|p| self.minus.iter().all(|t| t.holds(*p) == Some(false)))
+    /// take a difference with nothing left for its first solid whole. Not sure, too, once it takes more than `checks`: a point
+    /// held against a side of a cut's profile is one.
+    pub(in crate::family) fn left(&self, checks: &mut usize) -> bool {
+        if self.minus.is_empty() {
+            return true;
+        }
+        let cuts: Vec<(&Swept, Vec<Vec<P2>>, usize)> = self
+            .minus
+            .iter()
+            .map(|t| {
+                let rings = t.rings();
+                let sides = rings.iter().map(Vec::len).sum();
+                (t, rings, sides)
+            })
+            .collect();
+        for p in self.body.witnesses() {
+            let mut clear = true;
+            for (t, rings, sides) in &cuts {
+                let Some(left) = checks.checked_sub(*sides) else { return false };
+                *checks = left;
+                if t.holds(rings, p) != Some(false) {
+                    clear = false;
+                    break;
+                }
+            }
+            if clear {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -390,6 +422,6 @@ impl super::Exact {
 impl super::Exact {
     /// Whether `p` is in what is left of it: none where it is too near a surface to say.
     pub(in crate::family) fn has(&self, p: P3) -> Option<bool> {
-        self.minus.iter().try_fold(self.body.holds(p)?, |held, t| Some(held && !t.holds(p)?))
+        self.minus.iter().try_fold(self.body.holds(&self.body.rings(), p)?, |held, t| Some(held && !t.holds(&t.rings(), p)?))
     }
 }

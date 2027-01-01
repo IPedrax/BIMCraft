@@ -274,7 +274,8 @@ impl Family {
             .into_iter()
             .filter_map(|(i, b)| {
                 // One solid of several cut away whole has no exact difference to write.
-                let exact = b.exact.filter(|e| e.len() == 1 || e.iter().all(Exact::left));
+                let mut checks = MAX_CHECKS;
+                let exact = b.exact.filter(|e| e.len() == 1 || e.iter().all(|e| e.left(&mut checks)));
                 let exact = exact.map(|e| e.into_iter().map(Exact::drilled).collect());
                 flexed.finished(i, b.piece, values).map(|p| (p, exact))
             })
