@@ -1400,7 +1400,9 @@ pub struct BimApp {
     pub(crate) note_after: Option<Id>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
-    /// Instance Ceiling Composition, while it's open.
+    /// The element Override Instance Layers was chosen on, until its dialog opens (`instance_layers_window`).
+    instance_layers_asked: Option<Id>,
+    /// Instance Ceiling Layers, while it's open.
     ceiling_composition_dialog: Option<properties::CeilingCompositionDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
@@ -3165,6 +3167,7 @@ impl BimApp {
             note_model: None,
             note_after: None,
             table_edit: None,
+            instance_layers_asked: None,
             ceiling_composition_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
@@ -12584,6 +12587,7 @@ impl BimApp {
         self.check_roof_edge_edit();
         self.site_windows(ctx);
         self.type_properties(ctx);
+        self.instance_layers_window(ctx);
         self.curtain_location_window(ctx);
         self.delete_rooms_window(ctx);
         self.areas_joined_window(ctx);

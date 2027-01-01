@@ -78,6 +78,10 @@ pub(crate) enum Action {
     SelectInstances(InstanceScope),
     HideElement,
     HideCategory,
+    /// Override: the item that opens the list of the two below.
+    Override,
+    /// Layers of its own for the element selected, from a phase on.
+    OverrideLayers,
     OverrideGraphics,
     CreateGroup,
     Ungroup,
@@ -173,6 +177,8 @@ impl Action {
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
             Action::HideElement => "Hide Element",
             Action::HideCategory => "Hide Category",
+            Action::Override => msg!("Override"),
+            Action::OverrideLayers => msg!("Override Instance Layers"),
             Action::OverrideGraphics => "Override Graphics",
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
@@ -224,6 +230,7 @@ impl Action {
             Action::SelectAllInstances | Action::SelectInstances(InstanceScope::View) => Some("SA"),
             Action::HideElement => Some("EH"),
             Action::HideCategory => Some("VH"),
+            Action::OverrideGraphics => Some("EO"),
             Action::CreateGroup => Some("GP"),
             Action::Ungroup => Some("UG"),
             Action::EditGroup => Some("GE"),
@@ -264,6 +271,10 @@ pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
 pub(crate) struct Lists {
     pub levels: Levels,
     pub recent: Vec<String>,
+    /// Why Override Instance Layers can't be chosen, if it can't.
+    pub no_layers: Option<String>,
+    /// Whether the view on screen has graphics to override.
+    pub graphics: bool,
 }
 
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
@@ -316,6 +327,30 @@ pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen
                             }
                         }
                     });
+                });
+                continue;
+            }
+            if item.action == Action::Override {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    let layers = ui.add_enabled(lists.no_layers.is_none(), Button::new(t(Action::OverrideLayers.label())));
+                    let layers = match &lists.no_layers {
+                        Some(why) => layers.on_disabled_hover_text(why.as_str()),
+                        None => {
+                            layers.on_hover_text(t("Gives this element its own layers from a chosen phase on. Its type isn't changed."))
+                        }
+                    };
+                    if layers.clicked() {
+                        *chosen = Some(Action::OverrideLayers);
+                        ui.close();
+                    }
+                    let keys = crate::shortcuts::hint_for_label("Override Graphics by Element");
+                    let keys =
+                        if keys.is_empty() { Action::OverrideGraphics.shortcut().unwrap_or_default().into() } else { keys.join(", ") };
+                    let graphics = Button::new(t(Action::OverrideGraphics.label())).shortcut_text(keys);
+                    if ui.add_enabled(lists.graphics, graphics).clicked() {
+                        *chosen = Some(Action::OverrideGraphics);
+                        ui.close();
+                    }
                 });
                 continue;
             }
@@ -489,8 +524,11 @@ impl BimApp {
                 groups.push(vec![
                     Item::new(Action::HideElement, true),
                     Item::new(Action::HideCategory, true),
-                    Item::new(Action::OverrideGraphics, true),
+                    Item::new(Action::Override, true),
                 ]);
+            } else if self.instance_layers_subject().is_ok() {
+                // A schedule's row: no graphics there, but its element may still take layers of its own.
+                groups.push(vec![Item::new(Action::Override, true)]);
             }
             // What stands on a level may go on another, where it is.
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
@@ -614,6 +652,8 @@ impl BimApp {
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),
             Action::HideCategory => self.hide_selection(true),
+            Action::Override => {}
+            Action::OverrideLayers => self.instance_layers_asked = self.instance_layers_subject().ok(),
             Action::OverrideGraphics => self.override_selection(),
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
@@ -772,7 +812,8 @@ impl BimApp {
     /// What the menu's lists say now.
     pub(crate) fn menu_lists(&self) -> Lists {
         let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
-        Lists { levels: self.level_choices(), recent }
+        let no_layers = self.instance_layers_subject().err();
+        Lists { levels: self.level_choices(), recent, no_layers, graphics: self.graphic_view().is_some() }
     }
 
     /// The menu on a view's `response`, doing what's chosen from it.

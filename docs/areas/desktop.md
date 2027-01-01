@@ -1920,7 +1920,9 @@ The selection is the model's, not a view's: opening any view (a plan, a section,
 (`BimApp::open_sheet`), each view shows it, and a schedule's rows (`schedule::Table::ids`, `elements` in the command's output)
 highlight what's selected and pick what they list.
 Every view has the right-click menu of `context.rs`: an item is an `Action`, offered by `context_items` and done by
-`act`.
+`act`. **Override** opens a list of two: **Override Instance Layers** (`BimApp::instance_layers_window`), one wall's, floor's,
+ceiling's, beam's or structural column's own layers from a phase on, its type left as it is, greyed out with the reason where
+there can be none; and **Override Graphics** (EO), how the view on screen draws the selection.
 
 ## Units in values and signs
 
