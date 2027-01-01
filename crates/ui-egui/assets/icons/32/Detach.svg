@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Detach</title>
-<g transform="translate(-0.51 -0.02) scale(1.4054)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 8.2 20.5 3v2.7L3 11Z" fill="#b3b3b1"/>
-<path d="M7 19.8V12l8-2.5v10.3Z" fill="#dededc"/>
-<path d="M18.5 10.8V17 M16.5 15l2 2 2-2" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M18.39 42.81 L36.12 26.88 L36.12 59.00 L18.39 59.00Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M5.72 45.95 L51.31 5.00 L51.31 13.23 L5.72 54.18Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M51.31 27.34 L51.31 57.73" stroke="#3A88EE" stroke-width="3"/>
+<path d="M44.35 50.13 L51.31 57.73 L58.28 50.13" stroke="#3A88EE" stroke-width="3"/>
 </g>
 </svg>

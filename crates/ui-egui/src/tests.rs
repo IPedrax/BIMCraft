@@ -9172,6 +9172,7 @@ mod schedule_tab;
 mod scope_boxes;
 mod section_box;
 mod section_reference;
+mod shaded_icons;
 mod shape3d;
 mod shared_nested;
 mod sheets;

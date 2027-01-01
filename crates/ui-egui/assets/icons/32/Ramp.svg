@@ -1,16 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Ramp</title>
-<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-<g transform="translate(32 32) scale(0.9571) translate(-31.83 -32)">
-<g transform="translate(24 54) scale(1.13)">
-<defs><clipPath id="clip9"><path d="M30 -30.35 Q30 -31.4 29.05 -31.85 L14.95 -38.63 Q14 -39.08 13.25 -38.35 L-15.25 -10.81 Q-16 -10.08 -16 -9.41 L-16 -8.35 Q-16 -7.68 -15.05 -7.23 L-0.95 -0.45 Q0 0 0.95 -0.45 L29.05 -13.95 Q30 -14.4 30 -15.45 Z"/></clipPath></defs>
-<g clip-path="url(#clip9)">
-<path d="M30 -31.4 L14 -39.08 L-16 -10.08 L0 -2.4 Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M0 -2.4 L-16 -10.08 L-16 -7.68 L0 0 Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M0 0 L30 -14.4 L30 -31.4 L0 -2.4 Z" fill="#dededc" stroke-width="1"/>
-</g>
-<path d="M30 -30.35 Q30 -31.4 29.05 -31.85 L14.95 -38.63 Q14 -39.08 13.25 -38.35 L-15.25 -10.81 Q-16 -10.08 -16 -9.41 L-16 -8.35 Q-16 -7.68 -15.05 -7.23 L-0.95 -0.45 Q0 0 0.95 -0.45 L29.05 -13.95 Q30 -14.4 30 -15.45 Z" fill="none" stroke-width="1.8"/>
-</g>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M24.48 54.56 L61.00 16.96 L39.52 6.22 L3.00 43.81Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M24.48 57.78 L3.00 47.04 L3.00 43.81 L24.48 54.56Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M24.48 57.78 L61.00 39.52 L61.00 16.96 L24.48 54.56Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

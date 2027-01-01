@@ -1,7 +1,9 @@
-//! BIMCraft's icon catalog. The desktop paints the large SVG above 19 points and the separately
-//! drawn compact SVG at smaller sizes. Both use the caller's ink. The original 24-point outlines
-//! are also available to clients of the geometry API and the JSON catalog exporter.
+//! BIMCraft's icon catalog. The desktop paints the large SVG above 19 points, shaded in the accent
+//! and greys with its hue (`colours`), and the separately drawn compact SVG at smaller sizes, in the
+//! caller's ink. The original 24-point outlines are also available to clients of the geometry API
+//! and the JSON catalog exporter.
 
+mod colours;
 mod svg;
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
@@ -354,6 +356,7 @@ icon_names! {
     Scatter,
     PlantingArea,
     Hedge,
+    Creeper,
     Season,
     GroundFromCloud,
     SiteCheck,
@@ -2341,6 +2344,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.circle((x, y), r);
             }
         }
+        Icon::Creeper => {
+            // A climbing plant: its stem up a wall, a leaf to each side in turn.
+            g.closed(&[(4.0, 2.5), (20.0, 2.5), (20.0, 21.5), (4.0, 21.5)]);
+            g.line(&[(12.0, 21.5), (10.5, 17.0), (13.0, 12.0), (11.0, 7.5), (12.0, 4.5)]);
+            g.closed(&[(10.5, 17.0), (7.0, 17.5), (6.5, 14.0)]);
+            g.closed(&[(13.0, 12.0), (16.5, 12.5), (17.0, 9.0)]);
+        }
         Icon::Hedge => {
             // A clipped hedge: a long block with a rounded, leafy top, on its line of trunks.
             g.closed(&[
@@ -3745,9 +3755,20 @@ pub fn shapes(icon: Icon, rect: Rect, ink: Color32) -> Vec<Shape> {
         .collect()
 }
 
-/// Paint the optical size appropriate to the allocation, centered without distortion.
+/// The widest an icon is drawn compact and in one ink by [`paint`].
+const INKED_SIDE: f32 = 19.0;
+
+/// Paint the optical size appropriate to the allocation, centered without distortion: the compact drawing in `ink`, or the
+/// large one in the accent's colours and as faded as `ink` is.
 pub fn paint(painter: &Painter, icon: Icon, rect: Rect, ink: Color32) {
-    svg::paint(painter, icon, rect, ink);
+    let large = rect.width().min(rect.height()) > INKED_SIDE;
+    svg::paint(painter, icon, rect, ink, large.then(|| colours::Colours::of(&crate::style::pal())));
+}
+
+/// Paint the compact drawing in `ink` at any size, where the ink says something: a sketch's green Finish and red Cancel, an
+/// icon on a disc of the accent.
+pub fn paint_inked(painter: &Painter, icon: Icon, rect: Rect, ink: Color32) {
+    svg::paint(painter, icon, rect, ink, None);
 }
 
 #[cfg(test)]
