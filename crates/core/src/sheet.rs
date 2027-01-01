@@ -2818,18 +2818,19 @@ fn section_image(
     (ox, oy): (f32, f32),
     drawn: &mut Vec<(usize, Id)>,
 ) {
-    if let Some(behind) = render::section_behind(m, id, view) {
+    if let Some(mut behind) = render::section_behind(m, id, view) {
         img.clear_paper();
         let part = d.part;
         let within = crop_box(m, id, &view);
-        for ((prim, owner), p) in behind.prims.into_iter().zip(behind.owners).zip(behind.parts) {
+        let caps = behind.take_caps();
+        for (((prim, owner), p), cap) in behind.prims.into_iter().zip(behind.owners).zip(behind.parts).zip(caps) {
             d.part(p);
             // Cut to the view's crop as its own picture is, so neither hides what is beside it.
             for piece in within.map_or_else(|| vec![prim.clone()], |[lo, hi]| prim.clone().cropped(lo, hi)) {
                 if let Some(owner) = owner {
                     drawn.push((d.prims.len(), owner));
                 }
-                d.push(piece.moved(ox, oy));
+                d.push_capped(piece.moved(ox, oy), cap);
             }
         }
         d.part(part);
@@ -3012,7 +3013,7 @@ fn view_into(
     projection: Option<(Option<view3d::Image>, Drawing)>,
     busy: Option<&mut Busy>,
 ) -> Option<bool> {
-    let inner = match m.elements.get(id) {
+    let mut inner = match m.elements.get(id) {
         Some(Element::Level(_) | Element::PlanView(_)) => render::draw_at(m, id, view, 1.0),
         Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) if projection.is_some() => {
             let (background, drawing) = projection?;
@@ -3090,11 +3091,11 @@ fn view_into(
             if let Some(picture) = &shown.picture {
                 d.push(picture.clone().moved(ox, oy));
             }
-            for (prim, owner) in shown.lines.prims.iter().zip(&shown.lines.owners) {
+            for (i, (prim, owner)) in shown.lines.prims.iter().zip(&shown.lines.owners).enumerate() {
                 if let Some(owner) = owner {
                     drawn.push((d.prims.len(), *owner));
                 }
-                d.push(prim.clone().moved(ox, oy));
+                d.push_capped(prim.clone().moved(ox, oy), shown.lines.cap(i));
             }
             let cam = &shown.cam;
             let mut inner = Drawing::new(view);
@@ -3107,6 +3108,7 @@ fn view_into(
         }
         _ => return None,
     };
+    let caps = inner.take_caps();
     for note in inner.notes {
         if d.notes.len() < 32 && !d.notes.contains(&note) {
             d.notes.push(note);
@@ -3114,7 +3116,7 @@ fn view_into(
     }
     // Its own title, owned by no element, gives way to the viewport's. A tag with nothing to say, a question mark in its view, is blank.
     let mut silent: std::collections::BTreeMap<Id, bool> = std::collections::BTreeMap::new();
-    for ((prim, owner), part) in inner.prims.into_iter().zip(inner.owners).zip(inner.parts) {
+    for (((prim, owner), part), cap) in inner.prims.into_iter().zip(inner.owners).zip(inner.parts).zip(caps) {
         if let Some(owner) = owner {
             let mut blank = || *silent.entry(owner).or_insert_with(|| crate::tag_spots::silent(m, owner));
             if (part == render::Part::Text || matches!(prim, Prim::Text { .. })) && blank() {
@@ -3122,7 +3124,7 @@ fn view_into(
             }
             drawn.push((d.prims.len(), owner));
             d.part(part);
-            d.push(prim.moved(ox, oy));
+            d.push_capped(prim.moved(ox, oy), cap);
         }
     }
     Some(true)
@@ -3594,6 +3596,38 @@ mod tests {
         let id = run(s, "sheet", json!({"name": "Views", "title_block": "none"}))["id"].as_u64().unwrap();
         let vp = run(s, "place", json!({"sheet": "A101", "view": view, "at": [210, 145], "scale": 50}))["id"].as_u64().unwrap();
         (id, vp)
+    }
+
+    #[test]
+    fn a_placed_views_lines_keep_the_end_caps_of_their_styles() {
+        use crate::lines::LineCap;
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 2000], [6000, 2000]], "height": 3000}));
+        let section = run(&mut s, "section", json!({"start": [0, 0], "end": [6000, 0], "depth": 4000}))["id"].as_u64().unwrap();
+        let drafting = run(&mut s, "drafting_view", json!({"name": "Notes", "scale": 50}))["id"].as_u64().unwrap();
+        let styles = [
+            ("Round", "round", [200, 10, 10], LineCap::Round),
+            ("Square", "square", [10, 200, 10], LineCap::Square),
+            ("Butt", "butt", [10, 10, 200], LineCap::Butt),
+            ("Diamond", "diamond", [200, 10, 200], LineCap::Diamond),
+        ];
+        for (name, cap, color, _) in styles {
+            run(&mut s, "line_style", json!({"name": name, "pen": 6, "color": color, "cap": cap}));
+        }
+        for view in [100000, section, drafting] {
+            for (i, (name, ..)) in styles.iter().enumerate() {
+                let y = 500 + 400 * i;
+                run(&mut s, "detail_line", json!({"view": view, "start": [1000, y], "end": [4000, y], "style": name}));
+            }
+            let sheet = run(&mut s, "sheet", json!({"name": "Caps", "title_block": "none"}))["id"].as_u64().unwrap();
+            run(&mut s, "place", json!({"sheet": sheet, "view": view, "at": [210, 145], "scale": 50}));
+            let d = draw(&s.model, sheet).unwrap();
+            for (name, _, [r, g, b], cap) in styles {
+                let of = |p: &Prim| matches!(p, Prim::Line { color, .. } if *color == Rgb(r, g, b));
+                let caps: Vec<LineCap> = (0..d.prims.len()).filter(|&i| of(&d.prims[i])).map(|i| d.cap(i)).collect();
+                assert_eq!(caps, [cap], "{name} in view {view}");
+            }
+        }
     }
 
     #[test]

@@ -980,6 +980,12 @@ impl Drawing {
     pub(crate) fn push(&mut self, p: Prim) {
         self.push_pen(p, None);
     }
+    /// A primitive of another drawing, its open ends capped as they are there.
+    pub(crate) fn push_capped(&mut self, p: Prim, cap: crate::lines::LineCap) {
+        let was = std::mem::replace(&mut self.cap, cap);
+        self.push(p);
+        self.cap = was;
+    }
     /// The subcategory the primitives pushed next are drawn in.
     pub(crate) fn sub(&mut self, sub: Option<&'static str>) {
         self.sub = sub;
