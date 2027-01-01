@@ -4446,11 +4446,49 @@ fn a_plans_view_range_is_edited_in_its_own_dialog_each_plane_from_a_level() {
     assert!(h.state().view_range_dialog.is_some(), "the bottom over the cut plane");
     // Which plane is out of place, against which.
     let said = h.state().view_range_dialog.as_ref().and_then(|d| d.error.clone()).unwrap_or_default();
-    assert!(said.contains("bottom (+2000 over the plan's level) is above its cut plane (+1500 over the plan's level)"), "{said}");
-    assert!(said.ends_with("the bottom can't be higher than the cut plane"), "{said}");
+    assert!(said.starts_with("The bottom (2000 mm, Level 1 +2000 mm) is above the cut plane (1500 mm, Level 1 +1500 mm)"), "{said}");
     assert_eq!(h.state().session.model.plan_range(100000u64).bottom, f64::NEG_INFINITY);
     press(&mut h, "Cancel");
     assert!(h.state().view_range_dialog.is_none());
+}
+
+#[test]
+fn view_range_says_what_is_out_of_order_in_the_interfaces_language() {
+    let mut h = app(BOX);
+    h.state_mut().lang = crate::lang::Lang::Portuguese;
+    h.run();
+    let refused = |h: &mut Harness<BimApp>, views: &[u64], range: serde_json::Value| {
+        h.state_mut().open_view_ranges(views);
+        let m = &h.state().session.model;
+        let r = serde_json::from_value(range).unwrap();
+        let mode = match views {
+            [_] => crate::viewrange::Mode::Plan(m.guid(views[0])),
+            _ => crate::viewrange::Mode::Relative,
+        };
+        let form = crate::viewrange::RangeForm::new(m, &r, mode);
+        h.state_mut().view_range_dialog.as_mut().unwrap().form = form;
+        h.run();
+        press(h, "OK");
+        let said = h.state().view_range_dialog.as_ref().and_then(|d| d.error.clone()).unwrap_or_default();
+        assert!(h.query_by_label(&said).is_some(), "shown in the dialog: {said}");
+        assert!(!h.state().status.error, "and nowhere else");
+        press(h, "Cancelar");
+        said
+    };
+    let said = refused(&mut h, &[100000], json!({"bottom_from": "unlimited"}));
+    assert!(said.starts_with("O Inferior está ilimitado"), "{said}");
+    let said = refused(&mut h, &[100001], json!({"depth": 500}));
+    assert!(
+        said.starts_with("A Profundidade da vista (3500 mm, Level 2 +500 mm) está acima do Inferior (3000 mm, Level 2 +0 mm)"),
+        "{said}"
+    );
+    let said = refused(&mut h, &[100000], json!({"bottom": 2000}));
+    assert!(said.starts_with("O Inferior (2000 mm, Level 1 +2000 mm) está acima do Plano de corte (1200 mm"), "{said}");
+    let said = refused(&mut h, &[100000], json!({"top": -100}));
+    assert!(said.starts_with("O Plano de corte (1200 mm, Level 1 +1200 mm) está acima do Superior (-100 mm, Level 1 -100 mm)"), "{said}");
+    // Of several plans, the one it is wrong in.
+    let said = refused(&mut h, &[100000, 100001], json!({"bottom": 2000}));
+    assert!(said.starts_with("Level 1: O Inferior"), "{said}");
 }
 
 #[test]
@@ -10180,8 +10218,21 @@ fn view_range_and_halftone_dialogs_in_three_looks() {
         h.state_mut().light_canvas = light_canvas;
         h.set_size(vec2(1600., 1000.));
         h.state_mut().open_view_ranges(&[100000]);
+        // Its picture's words are set in the interface's language.
+        for lang in [crate::lang::Lang::Portuguese, crate::lang::Lang::English] {
+            h.state_mut().lang = lang;
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}-{}.png", lang.code()))).unwrap();
+        }
+        // And what it says of planes out of order.
+        h.state_mut().lang = crate::lang::Lang::Portuguese;
+        let r = serde_json::from_value(json!({"bottom_from": "unlimited"})).unwrap();
+        let form = crate::viewrange::RangeForm::new(&h.state().session.model, &r, crate::viewrange::Mode::Relative);
+        h.state_mut().view_range_dialog.as_mut().unwrap().form = form;
         h.run();
-        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}.png"))).unwrap();
+        press(&mut h, "OK");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}-refused.png"))).unwrap();
+        h.state_mut().lang = crate::lang::Lang::English;
         h.state_mut().view_range_dialog = None;
         h.state_mut().open_halftone();
         h.run();
