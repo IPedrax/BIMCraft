@@ -3770,7 +3770,9 @@ pub static ALL: &[Command] = &[
          (start, middle or end of the member, Revit's Tag Location) and `orientation`, `model` being along the member; a callout \
          lies along its line and takes no `orientation`. \
          `category: \"framing\"` without `member` tags every member (of `roles`, as `framing` names them) of the framed floors \
-         and roofs the plan shows, or of the hosts `ids` names, that has no tag in the plan yet, as Revit's Beam Annotations",
+         and roofs the plan shows, or of the hosts `ids` names, that has no tag in the plan yet, as Revit's Beam Annotations. \
+         For individual elements made with `framing_members`, use their `ids` or `category: \"structuralframing\"`. Their tags \
+         read Section by default, or a schedule field such as Length, and `orientation: \"model\"` follows the member's axis",
         tag,
     ),
     edit(
@@ -24131,10 +24133,23 @@ fn tag(s: &mut Session, p: &Value) -> R {
     if !absent(p.get("slope")) {
         return Err(bad(c, "`slope` picks a roof's slope for a framing callout: give it with `span`"));
     }
-    if p.get("category")
-        .and_then(Value::as_str)
-        .is_some_and(|k| category(k) == "structuralframing" || k.trim().eq_ignore_ascii_case("framing"))
-    {
+    let given = if absent(p.get("ids")) && absent(p.get("id")) { None } else { Some(ids_param(c, m, p)?) };
+    // "framing" tags a host's calculated members. Keep its old alias for existing scripts that request
+    // those hosts, their roles or attachments, or use it in a project without individual members.
+    let computed = |kind: &str| {
+        if kind.trim().eq_ignore_ascii_case("framing") {
+            return true;
+        }
+        category(kind) == "structuralframing"
+            && typed.is_none()
+            && (!absent(p.get("roles"))
+                || !absent(p.get("attach"))
+                || given.as_ref().map_or_else(
+                    || m.lookup().rare("structuralframing").next().is_none(),
+                    |ids| ids.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Wall(_) | Element::Floor(_) | Element::Roof(_)))),
+                ))
+    };
+    if p.get("category").and_then(Value::as_str).is_some_and(computed) {
         framing_only(c, p)?;
         let (level, view) = annotation_plan_param(c, m, p, "level")?;
         let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
@@ -24149,7 +24164,6 @@ fn tag(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`attach` and `roles` are a framing tag's: give `member`, or `category: framing` to tag many"));
     }
     // Clouds are tagged in their own views, whatever those are.
-    let given = if absent(p.get("ids")) && absent(p.get("id")) { None } else { Some(ids_param(c, m, p)?) };
     let clouds = given.as_ref().is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| m.cloud(*id).is_some()));
     // The kinds asked for: `category`, one or several, else the type's.
     let kinds_asked = || -> Result<Option<Vec<String>>, String> {
@@ -28169,9 +28183,9 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     let generated = if lays || laid.is_some() {
         let beams = if generate { crate::framing::beams::lay(s, id) } else { crate::framing::beams::follow(s, id, laid.as_ref(), None) };
         let beams = beams.map_err(|e| bad(c, e))?;
-        if lays { Some(beams) } else { regenerate_auto(s, id, true) }
+        if lays { Some(beams) } else { regenerate_auto(s, id, true)? }
     } else {
-        regenerate_auto(s, id, generate || contour)
+        regenerate_auto(s, id, generate || contour)?
     };
     let m = &s.model;
     let sys = match m.elements.get(id) {
@@ -28196,7 +28210,7 @@ fn incomplete(type_name: &str) -> String {
 
 /// A system's own (`auto/…`) members remade from its current contour and rule: `Some` with what was made, kept and removed,
 /// or `None` when it has none and none were forced. Members placed by hand (`manual/…`) are never touched.
-fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Option<Value> {
+fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Result<Option<Value>, String> {
     let guid = s.model.guid(system);
     let has_auto = s
         .model
@@ -28204,14 +28218,14 @@ fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Option<Value> {
         .iter()
         .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(guid) && mb.key.starts_with("auto/")));
     if !force && !has_auto {
-        return None;
+        return Ok(None);
     }
     let (specs, warnings) = match s.model.elements.get(system) {
         Some(Element::FramingSystem(sys)) => auto_members(&s.model, sys, guid),
         _ => (Vec::new(), vec!["the framing system went missing".to_string()]),
     };
-    let (created, updated, removed) = apply_auto_members(s.model_mut(), system, specs);
-    Some(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings}))
+    let (created, updated, removed) = apply_auto_members(s.model_mut(), system, specs)?;
+    Ok(Some(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings})))
 }
 
 /// The members a system's kind, contour and rule lay, and what couldn't be laid: its host's computed framing where it has one
@@ -28428,9 +28442,27 @@ fn auto_z_top(m: &Model, sys: &FramingSystem, depth: f64) -> f64 {
     }
 }
 
+/// A removed member takes its tags with it, as in delete. Check the whole batch before removing anything.
+fn remove_framing_members(m: &mut Model, mut ids: Vec<Id>) -> Result<usize, String> {
+    let count = ids.len();
+    if count == 0 {
+        return Ok(0);
+    }
+    let hosts: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    ids.extend(m.elements.iter().filter_map(|(id, e)| match e {
+        Element::Tag(t) if hosts.contains(&t.host) => Some(*id),
+        _ => None,
+    }));
+    refuse_pinned("framing_members", m, &ids, "remove")?;
+    for id in ids {
+        m.elements.remove(id);
+    }
+    Ok(count)
+}
+
 /// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer
 /// name removed. Manual members are left alone.
-fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> (usize, usize, usize) {
+fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> Result<(usize, usize, usize), String> {
     let guid = m.guid(system);
     let mut existing: BTreeMap<String, Id> = BTreeMap::new();
     for (id, e) in m.elements.iter() {
@@ -28455,21 +28487,14 @@ fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> (
             }
         }
     }
-    let mut removed = 0usize;
-    for (key, id) in existing {
-        if !keys.contains(&key) {
-            let guid = m.guid(id);
-            m.pinned.remove(&guid);
-            m.elements.remove(id);
-            removed += 1;
-        }
-    }
+    let gone = existing.into_iter().filter_map(|(key, id)| (!keys.contains(&key)).then_some(id)).collect();
+    let removed = remove_framing_members(m, gone)?;
     let members = framing_system_members(m, guid);
     let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
     if let Some(Element::FramingSystem(written)) = m.elements.get_mut(system) {
         written.members = guids;
     }
-    (created, updated, removed)
+    Ok((created, updated, removed))
 }
 
 fn framing_members(s: &mut Session, p: &Value) -> R {
@@ -28572,15 +28597,8 @@ fn framing_members(s: &mut Session, p: &Value) -> R {
         };
         result.push(json!({"key": member.key, "id": id, "guid": m.guid(id)}));
     }
-    let mut removed = 0usize;
-    for key in removed_keys {
-        if let Some(id) = existing.get(&key) {
-            let guid = m.guid(*id);
-            m.pinned.remove(&guid);
-            m.elements.remove(id);
-            removed += 1;
-        }
-    }
+    let gone = removed_keys.iter().filter_map(|key| existing.get(key).copied()).collect();
+    let removed = remove_framing_members(m, gone)?;
     if let Some(sys) = system {
         let members = framing_system_members(m, m.guid(sys));
         let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
@@ -30191,7 +30209,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
         s.model_mut().elements.insert(id, Element::FramingSystem(new));
         // Its own members follow the contour just drawn, as they do when its grips move it.
-        let generated = regenerate_auto(s, id, false);
+        let generated = regenerate_auto(s, id, false)?;
         let mut out = json!({"id": id, "area_m2": m2(r.area())});
         if let Some(generated) = generated {
             out["generated"] = generated;
@@ -37215,7 +37233,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
     };
     for id in ruled {
-        regenerate_auto(s, id, true);
+        regenerate_auto(s, id, true)?;
     }
     Ok(json!({"category": cat, "name": name, "type": t}))
 }
@@ -38744,7 +38762,7 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             }
             _ => continue,
         };
-        regenerate_auto(s, id, had);
+        regenerate_auto(s, id, had)?;
     }
     match (p.get("ids"), ids.as_slice()) {
         (None, [one]) => Ok(with_level(element_json(&s.model, *one))),

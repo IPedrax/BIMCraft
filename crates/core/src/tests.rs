@@ -8027,7 +8027,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 91 is dimensions to the lines of footings.
     // 92 is tags in the plans of other levels than their hosts'.
     // 93 is the ends of its line a view draws a grid's head at.
-    assert_eq!(FORMAT, 93);
+    // 94 lets tags name materialized framing members.
+    assert_eq!(FORMAT, 94);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

@@ -35,7 +35,7 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 32] = [
+pub const CATEGORIES: [&str; 33] = [
     "door",
     "window",
     "room",
@@ -53,6 +53,7 @@ pub const CATEGORIES: [&str; 32] = [
     "toposolid",
     "propertyline",
     "beam",
+    "structuralframing",
     "stripfooting",
     "pipe",
     "duct",
@@ -935,6 +936,7 @@ fn category_word(c: &str) -> &str {
         "toposolid" => msg!("Toposolid"),
         "propertyline" => msg!("Property Line"),
         "beam" => msg!("Beam"),
+        "structuralframing" => msg!("Framing"),
         "stripfooting" => msg!("Strip Footing"),
         "pipe" => msg!("Pipe"),
         "duct" => msg!("Duct"),
@@ -1329,6 +1331,7 @@ impl Model {
         let (plane, anchor) = (crate::drawing_plane::DrawingPlane::of(self, view)?, self.tag_anchor(t)?);
         let e = self.elements.get(t.host)?;
         let corners: Vec<[f64; 3]> = match e {
+            Element::FramingMember(mb) => mb.corners().to_vec(),
             Element::Door(_) | Element::Window(_) => (self.tag_names(t).into_iter())
                 .filter_map(|id| {
                     let e = self.elements.get(id)?;
@@ -1409,6 +1412,7 @@ impl Model {
                 })
             }
             Element::DetailLine(l) => Reach::of(anchor, along, l.curve.points()),
+            Element::FramingMember(mb) => Reach::of(anchor, along, mb.corners().into_iter().map(|q| P2(q[0], q[1]))),
             Element::Beam(_) if self.member_clad(e, None) => Reach::of(anchor, along, self.beam_finished_footprint(e, None)),
             _ => e.run().and_then(|_| Reach::of(anchor, along, self.run_footprint(e))),
         };
