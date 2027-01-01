@@ -9,6 +9,7 @@ use crate::geom::{self, P2};
 use crate::graphics::testing::run;
 use crate::ids::Id;
 use crate::member_axis::P3;
+use crate::model::Element;
 use crate::render::{self, View};
 use crate::view3d::Scene;
 
@@ -224,6 +225,9 @@ fn past_the_cut(s: &Session, id: u64, up: bool) -> [Option<(f64, f64)>; 2] {
     out
 }
 
+/// Half what a level plane cuts of a 300 wide column leaning 45°.
+const HALF: f64 = 150.0 * std::f64::consts::SQRT_2;
+
 #[test]
 fn a_plan_shows_what_of_a_slanted_column_is_under_its_cut_and_dashed_what_is_over_it() {
     let mut s = project();
@@ -232,13 +236,13 @@ fn a_plan_shows_what_of_a_slanted_column_is_under_its_cut_and_dashed_what_is_ove
     let range = render::plan_range_of(&s.model, s.model.guid(level), s.model.guid(level), false);
     let [under, over] = past_the_cut(&s, id, false);
     let (under, over) = (under.unwrap(), over.unwrap());
-    near(under.0, -150.0, 2.0);
-    assert!(under.1 <= range.cut + 150.0 + 2.0, "{under:?}");
-    near(over.1, range.top.min(3000.0) + 150.0, 2.0);
-    assert!(over.0 >= range.cut - 150.0 - 2.0, "{over:?}");
+    near(under.0, -HALF, 2.0);
+    assert!(under.1 <= range.cut + HALF + 2.0, "{under:?}");
+    near(over.1, range.top.min(3000.0) + HALF, 2.0);
+    assert!(over.0 >= range.cut - HALF - 2.0, "{over:?}");
     // It is picked by what is under the cut too.
     let view = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 1600, height: 1600 };
-    assert_eq!(render::draw(&s.model, level, view).pick(view.px(P2(-150.0, 0.0)), 2.0), Some(id as Id));
+    assert_eq!(render::draw(&s.model, level, view).pick(view.px(P2(-HALF, 0.0)), 2.0), Some(id as Id));
 
     // The type says in which line, or that it isn't shown.
     let type_says = |s: &mut Session, v: Value| run(s, "type", json!({"category": "structural_column", "name": "C", "above_cut": v}));
@@ -272,12 +276,14 @@ fn a_ceiling_plan_shows_what_of_a_slanted_column_is_over_its_cut() {
     let seen = seen.unwrap();
     let level = s.model.guid(s.model.levels()[0].0);
     let range = render::plan_range_of(&s.model, level, level, true);
-    near(seen.1, range.top.min(3000.0) + 150.0, 2.0);
-    assert!(seen.0 >= range.cut - 150.0 - 2.0 && dashed.is_none(), "{seen:?} {dashed:?}");
+    near(seen.1, range.top.min(3000.0) + HALF, 2.0);
+    assert!(seen.0 >= range.cut - HALF - 2.0 && dashed.is_none(), "{seen:?} {dashed:?}");
     // A ceiling it goes through hides what is over it.
     let under = f64::midpoint(range.cut, 3000.0);
-    run(&mut s, "ceiling", json!({"boundary": [[-5000, -5000], [6000, -5000], [6000, 5000], [-5000, 5000]], "height": under}));
-    near(past_the_cut(&s, id, true)[0].unwrap().1, under + 150.0, 2.0);
+    let c = made(&mut s, "ceiling", json!({"boundary": [[-5000, -5000], [6000, -5000], [6000, 5000], [-5000, 5000]], "height": under}));
+    let Some(Element::Ceiling(c)) = s.model.elements.get(c as Id) else { panic!("no ceiling") };
+    let under = s.model.ceiling_heights_at(c, None).0;
+    near(past_the_cut(&s, id, true)[0].unwrap().1, under + HALF, 2.0);
 }
 
 #[test]
@@ -299,9 +305,13 @@ fn a_plan_shows_the_wider_segments_of_a_stack_over_and_under_its_cut() {
 }
 
 #[test]
-fn a_plan_shows_a_steep_beam_it_cuts_from_its_start_to_the_cut() {
+fn a_plan_shows_a_beam_cut_its_own_way_from_its_start_to_the_cut() {
     let mut s = project();
-    let id = made(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "B", "offset": 600, "end_offset": 3000}));
+    let id = made(
+        &mut s,
+        "beam",
+        json!({"points": [[0, 0], [4000, 0]], "type": "B", "offset": 600, "end_offset": 3000, "curve": {"start": "square"}}),
+    );
     let [under, _] = past_the_cut(&s, id, false);
     let under = under.unwrap();
     assert!(under.0 < 100.0 && under.1 > 500.0 && under.1 < 3000.0, "{under:?}");
