@@ -1652,7 +1652,9 @@ Each dimension has a dimension type (`dims.rs`, `Model::dimension_types`, a libr
 Revit's type parameters with lengths in mm on paper: Dimension String Type (continuous, baseline, ordinate), tick mark (diagonal, arrow, open
 arrow, dot, none) and its size, line and tick pens, colour, dimension line extension, Witness Line Control (gap to element, or fixed to the
 dimension line with its length), witness line gap (a witness line may have its own instead: `Dimension::gaps`, model millimetres
-from what it measures, the command's `gaps`, file format 47) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
+from what it measures, the command's `gaps`, file format 47; a grid's in a section, an elevation or a callout of one starts at
+the grid's end there, as `drawing_plane::grid_stands` has it drawn: 600 mm past the crop, or past all an uncropped view shows, or
+at its scope box's top or bottom) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
 `DimensionType::lettering`), size, bold, italic, underline, width factor, offset, opaque or transparent background, Read Convention, units and
 rounding (`DimensionType::length`), and the radius and diameter symbols and the equality text. A project starts with `Diagonal - 2.5mm Arial`,
 which aligned, linear, angular and arc length dimensions start in, and `Arrow - 2.5mm Arial`, which radial and diameter ones do
