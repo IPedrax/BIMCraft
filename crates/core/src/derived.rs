@@ -801,6 +801,8 @@ pub struct Derived {
     /// The box each drawn view on a sheet is framed by: a command's copy of the model starts with none, and is given those the
     /// command can't have moved ([`crate::sheet::kept::carry`]).
     view_boxes: Mutex<Option<KeptViewBoxes>>,
+    /// Visible model geometry before annotation, shared by revision tables, tags and title blocks.
+    revision_hosts: Mutex<Option<KeptHosts>>,
     /// Each dimension's direction and where its references stand along it ([`crate::model::Model::stations`]), with what they
     /// were found from: a snap asks every dimension of the view at each move of the pointer.
     anchors: Mutex<Option<KeptAnchors>>,
@@ -1112,6 +1114,14 @@ type KeptViewBoxes = (
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     BTreeMap<Guid, crate::sheet::kept::Kept>,
 );
+type KeptHosts =
+    ((u64, u64), crate::shared::Identity<crate::model::Types>, crate::shared::Identity<Families>, HashMap<(Guid, u64), FramedOwners>);
+
+struct FramedOwners {
+    /// Eligible clouds and whether they contribute to the frame. The system and show mode can change without an element edit.
+    clouds: Vec<(Id, bool)>,
+    owners: Arc<BTreeSet<Id>>,
+}
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
 pub(crate) type Anchors = Arc<(crate::geom::P2, Vec<f64>)>;
@@ -1447,6 +1457,36 @@ impl Derived {
             *now = Some((token, version, m.types.identity(), m.families.identity(), m.materials.identity(), made));
         }
         made
+    }
+
+    /// A paper view's visible owners. No lock is held while a view is being projected.
+    pub(crate) fn revision_hosts(
+        &self,
+        m: &crate::model::Model,
+        view: Guid,
+        scale: f64,
+        clouds: Vec<(Id, bool)>,
+        make: impl FnOnce() -> BTreeSet<Id>,
+    ) -> Arc<BTreeSet<Id>> {
+        let key = (view, scale.to_bits());
+        let valid =
+            |(state, types, families, _): &KeptHosts| *state == m.elements.state() && types.is_of(&m.types) && families.is_of(&m.families);
+        if let Ok(kept) = self.revision_hosts.lock()
+            && let Some((_, _, _, all)) = kept.as_ref().filter(|k| valid(k))
+            && let Some(entry) = all.get(&key).filter(|entry| entry.clouds == clouds)
+        {
+            return Arc::clone(&entry.owners);
+        }
+        let found = Arc::new(make());
+        if let Ok(mut kept) = self.revision_hosts.lock() {
+            if kept.as_ref().is_none_or(|k| !valid(k)) {
+                *kept = Some((m.elements.state(), m.types.identity(), m.families.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, all)) = kept.as_mut() {
+                all.insert(key, FramedOwners { clouds, owners: Arc::clone(&found) });
+            }
+        }
+        found
     }
 
     /// The box view `view` of `m` is framed by, where it is kept.
@@ -2025,6 +2065,9 @@ impl Derived {
     /// Let go of the kept plans, tables, anchors, wall volumes, tags, framing and roofs' lines: what a model on its way into the undo history need
     /// not carry.
     pub(crate) fn forget(&self) {
+        if let Ok(mut hosts) = self.revision_hosts.lock() {
+            *hosts = None;
+        }
         if let Ok(mut plans) = self.plans.lock() {
             *plans = None;
         }
@@ -2438,6 +2481,7 @@ impl Clone for Derived {
             outlines: Mutex::new(None),
             tables: Mutex::new(None),
             view_boxes: Mutex::new(None),
+            revision_hosts: Mutex::new(None),
             anchors: Mutex::new(None),
             wall_volumes: Mutex::new(None),
             level_tags: Mutex::new(None),

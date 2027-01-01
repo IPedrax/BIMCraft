@@ -2296,6 +2296,7 @@ impl crate::model::Element {
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ProjectInfo(_)
+            | Element::RevisionCloud(_)
             | Element::ScopeBox(_)
             | Element::DormerCut(_) => {}
         }

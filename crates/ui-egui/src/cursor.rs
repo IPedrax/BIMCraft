@@ -88,6 +88,7 @@ pub(crate) fn of(tool: &Tool) -> Cursor {
         | Tool::Camera(_)
         | Tool::Level
         | Tool::Grid(_)
+        | Tool::RevisionRegion(_)
         | Tool::ScopeBox(_)
         | Tool::ReferencePlane(_)
         | Tool::Measure(_)

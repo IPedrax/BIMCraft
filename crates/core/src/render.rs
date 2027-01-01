@@ -68,11 +68,14 @@ pub fn dimension_leader_distance(m: &Model, d: &Dimension) -> f64 {
 #[cfg(test)]
 pub(crate) use joins::{joint_work, joint_work_reset};
 mod regions;
+pub(crate) mod revision_clouds;
 mod section_again;
 mod spots;
 mod surfaces;
 pub(crate) use surfaces::{material_of, surface_pattern};
 mod under_roofs;
+
+pub use revision_clouds::{clip_revision_region, element_cloud_overlay, revision_points_3d, visible_revision_regions};
 
 pub use again::PlanKept;
 pub use spots::leader_end;
@@ -133,6 +136,8 @@ pub enum Part {
     /// What a placed image or PDF draws, and the wall round a graphic schedule's opening: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
     /// and kept in their own colours when it is selected or hovered, which a front end shows over the whole of it.
     Picture,
+    /// Annotation kept with an element when its revision is drawn.
+    Revision,
 }
 
 impl Part {
@@ -2998,14 +3003,15 @@ pub(crate) fn fit_turned(pts: &[P2], width: u32, height: u32, n: f64, angle: f64
 /// a window asks of a plan it fits, a tower's storey being a drawing of a hundred thousand primitives.
 pub fn plan_fit(m: &Model, level: impl Key, width: u32, height: u32, ceiling: bool) -> View {
     let level = m.guid(level);
-    let shows = if ceiling { plan_shows(m, level) } else { plan_noted_extent(m, level) };
+    let mut shows = if ceiling { plan_shows(m, level) } else { plan_noted_extent(m, level) };
+    shows.extend(revision_clouds::fit_points(m, level, ceiling));
     fit_turned(&shows, width, height, scale_of(m, level), view_angle(m, level))
 }
 
 /// The plan of `level` fitted into `width` x `height` px, as an image of it is made: with its name lettered at its bottom left.
 pub fn plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
     let level = m.guid(level);
-    let view = fit_turned(&plan_noted_extent(m, level), width, height, scale_of(m, level), view_angle(m, level));
+    let view = plan_fit(m, level, width, height, false);
     draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), true)
 }
 
@@ -4112,7 +4118,8 @@ pub fn section_fit_cancellable(
     if m.section_geometry(id).is_none() {
         return Some(fit(&[], width, height, m.units.default_scale()));
     }
-    let [lo, hi] = section_bare(m, work, id, cancelled)?;
+    let bare = section_bare(m, work, id, cancelled)?;
+    let [lo, hi] = revision_clouds::fit_around(m, m.guid(id), 0.0, Some(bare)).unwrap_or(bare);
     let (n, room) = (scale_of(m, id), HeadRoom::of(m, id));
     // The margins its annotation crop keeps round it. A detail of a section is seen from its region's start, which its
     // annotation isn't.
@@ -4134,7 +4141,8 @@ pub fn section_fit_cancellable(
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
     let id = m.guid(id);
     let bare = section_extent_bare(m, w, id)?;
-    Some(HeadRoom::of(m, id).round(bare, f64::from(k) / scale))
+    let shown = revision_clouds::fit_around(m, id, 0.0, Some(bare)).unwrap_or(bare);
+    Some(HeadRoom::of(m, id).round(shown, f64::from(k) / scale))
 }
 
 /// [`section_extent`] without the room of its level heads: the same at every scale.
@@ -4939,7 +4947,7 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
     if regions::wanted(m, id) {
         over.regions.projected(&image, view, &projection.prims);
     }
-    let mut over = section_finish(m, id, over, false);
+    let mut over = section_finish(m, id, over, false, Some(&image), Some(&projection));
     let caps = over.take_caps();
     for (((prim, owner), part), cap) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(caps) {
         keep(&mut projection, prim, owner, part, None, cap);
@@ -5065,7 +5073,7 @@ impl SectionOverlay {
             self.patterns.draw(&mut d, m, self.id, image);
             d.picture(m, self.id, image);
         }
-        section_finish_cancellable(m, self.id, d, false, cancelled)
+        section_finish_cancellable(m, self.id, d, false, picture, None, cancelled)
     }
 }
 
@@ -5152,7 +5160,14 @@ fn section_drawn(
         surfaces::draw(&mut d, m, id, image);
         d.picture(m, id, image);
     }
-    section_finish(m, id, d, titled)
+    let projected;
+    let picture = if picture.is_none() && !revision_clouds::targets(m, m.guid(id)).is_empty() {
+        projected = section_picture_in(m, work, id, view, &[]);
+        projected.as_ref()
+    } else {
+        picture
+    };
+    section_finish(m, id, d, titled, picture, None)
 }
 
 fn section_base(m: &Model, work: &SectionWork, id: impl Key, view: View, k: f32, n: f64) -> Drawing {
@@ -6413,12 +6428,20 @@ pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Draw
     Some(d)
 }
 
-fn section_finish(m: &Model, id: Id, d: Drawing, titled: bool) -> Drawing {
+fn section_finish(m: &Model, id: Id, d: Drawing, titled: bool, picture: Option<&Image>, projected: Option<&Drawing>) -> Drawing {
     let view = d.view;
-    section_finish_cancellable(m, id, d, titled, &|| false).unwrap_or_else(|| Drawing::new(view))
+    section_finish_cancellable(m, id, d, titled, picture, projected, &|| false).unwrap_or_else(|| Drawing::new(view))
 }
 
-fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Drawing> {
+fn section_finish_cancellable(
+    m: &Model,
+    id: Id,
+    mut d: Drawing,
+    titled: bool,
+    picture: Option<&Image>,
+    projected: Option<&Drawing>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Drawing> {
     if cancelled() {
         return None;
     }
@@ -6541,6 +6564,26 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
         }
     }
     d.weigh(|o| annotates(m, o));
+    let key = m.guid(id);
+    let ids = revision_clouds::targets(m, key);
+    if m.has_element_clouds() && !cancelled() {
+        let crop = revision_clouds::crop(m, key, d.view);
+        let mut bounds = revision_clouds::Bounds::new();
+        if !ids.is_empty() {
+            revision_clouds::drawn(&mut bounds, &d, crop, |id| ids.contains(&id));
+            if let Some(projected) = projected {
+                revision_clouds::drawn(&mut bounds, projected, crop, |id| ids.contains(&id));
+            }
+            if let Some(image) = picture {
+                let scale = P2(
+                    f64::from(d.view.width) / f64::from(image.view_width.max(1)),
+                    f64::from(d.view.height) / f64::from(image.view_height.max(1)),
+                );
+                revision_clouds::pictured(&mut bounds, image, &ids, (P2(0.0, 0.0), scale), crop);
+            }
+        }
+        revision_clouds::append_2d(&mut d, m, key, &bounds, crop, false);
+    }
     if titled {
         section_title(&mut d, &v.name);
     }
@@ -6885,7 +6928,7 @@ pub(crate) fn near_in_plan(m: &Model, key: Guid, squares: &[[f64; 4]], also: Vec
 /// The reflected ceiling plan of `level` fitted into `width` x `height` px.
 pub fn ceiling_plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
     let level = m.guid(level);
-    let view = fit_turned(&plan_shows(m, level), width, height, scale_of(m, level), view_angle(m, level));
+    let view = plan_fit(m, level, width, height, true);
     draw_plan(m, level, view, true, annotation(m, level, view), scale_of(m, level), true)
 }
 
@@ -6942,7 +6985,8 @@ fn detail_of(m: &Model, id: impl Key) -> Detail {
 
 /// Plan `level` as `draw` draws it, its annotation `k` times the size it is laid out at: a sheet's, at paper size.
 pub fn draw_at(m: &Model, level: impl Key, view: View, k: f32) -> Drawing {
-    draw_plan(m, level, view, false, k, f64::from(k) * sheet::DENSITY / view.scale, false)
+    let key = m.guid(level);
+    draw_plan(m, key, view, revision_clouds::is_ceiling(m, key), k, f64::from(k) * sheet::DENSITY / view.scale, false)
 }
 
 /// What detail view `id` shows of its parent: its region. A reference callout has no drawing of its own: its mark opens the
@@ -7759,7 +7803,7 @@ pub(crate) fn plan_raw(
     redraw: Option<Redraw<'_, '_>>,
 ) -> Raw {
     let mut shapes = PlanShapes::new(m, &view);
-    plan_raw_with_shapes(m, key, view, up, k, n, among, near, redraw, near, &mut shapes, None)
+    plan_raw_with_shapes(m, key, view, up, k, n, among, near, redraw, near, &mut shapes, None, false)
 }
 
 /// [`plan_raw`] with the shapes its caller shares with a pass of its own, and, for the Family Editor, the forms it drew kept in `picks`.
@@ -7777,6 +7821,7 @@ fn plan_raw_with_shapes(
     component_window: Option<[f64; 4]>,
     shapes: &mut PlanShapes<'_>,
     mut picks: Option<&mut DisplayedForms>,
+    model_only: bool,
 ) -> Raw {
     // The plan's own guid says what it is: its graphics, range, crop and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
@@ -9443,6 +9488,9 @@ fn plan_raw_with_shapes(
     if !up && under_again {
         images(&mut d, m, key, level, &look, true);
     }
+    if model_only {
+        return Raw { d, underlay, elements: Vec::new(), outlines, edges, rooms: room_boxes, coloured: coloured_rooms, whole };
+    }
     // Drawn again, a filled region keeps the ink of the model's whole layer under it: the layer put together first.
     let region_again =
         only.is_some() && !up && all().any(|(id, e)| matches!(e, Element::FilledRegion(_)) && shown(*id) && m.annotation_in(e, key, up));
@@ -9655,6 +9703,15 @@ pub(crate) fn plan_finish(
     }
     d.fade_owned(underlay, look.fade());
     d.weigh(|o| annotates(m, o));
+    let ids = revision_clouds::targets(m, key);
+    if m.has_element_clouds() {
+        let crop = revision_clouds::crop(m, key, d.view);
+        let mut bounds = revision_clouds::Bounds::new();
+        if !ids.is_empty() {
+            revision_clouds::drawn(&mut bounds, &d, crop, |id| ids.contains(&id));
+        }
+        revision_clouds::append_2d(&mut d, m, key, &bounds, crop, up);
+    }
     if titled {
         let mut title = m.view_name(key).map_or_else(String::new, str::to_string);
         if up {
@@ -13747,7 +13804,9 @@ fn lines_at(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Ve
     let q = view.px(at);
     let near = |a: (f32, f32), b: (f32, f32)| geom::dist_to_segment(P2(f64::from(q.0), f64::from(q.1)), pt(a), pt(b));
     let mut out: Vec<_> = (d.prims.iter().zip(&d.owners).zip(&d.parts))
-        .filter(|((_, o), part)| **o == Some(id) && if pattern { part.laid() } else { !matches!(part, Part::Text | Part::Pattern) })
+        .filter(|((_, o), part)| {
+            **o == Some(id) && if pattern { part.laid() } else { !matches!(part, Part::Text | Part::Pattern | Part::Revision) }
+        })
         .flat_map(|((p, _), _)| match p {
             Prim::Line { pts, closed, .. } => segments(pts, *closed),
             _ => Vec::new(),
@@ -16280,7 +16339,7 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
     let mut shapes = PlanShapes::new(m, &view);
     let key = m.guid(level);
     let (k, n) = (annotation(m, level, view), scale_of(m, level));
-    let raw = plan_raw_with_shapes(m, key, view, false, k, n, true, None, None, window, &mut shapes, Some(&mut picks));
+    let raw = plan_raw_with_shapes(m, key, view, false, k, n, true, None, None, window, &mut shapes, Some(&mut picks), false);
     let mut d = plan_finish(m, key, false, false, raw.d, &raw.underlay);
     let cut = m.level(level).map_or(crate::model::CUT_HEIGHT, |l| l.view_range.cut);
     let look = Look::of(m, level);
@@ -16440,6 +16499,30 @@ fn image_pixels(width: u32, height: u32, rgba: &[u8]) -> Option<Pixmap> {
         }
     }
     Some(pm)
+}
+
+/// Paint a saved 3D view's revision marks into its PNG, using the picture that provided the visible model pixels.
+pub(crate) fn paint_element_clouds_3d(m: &Model, key: Guid, cam: &Camera, section: Option<(view3d::P3, view3d::P3)>, image: &mut Image) {
+    if !m.has_element_clouds() {
+        return;
+    }
+    let bounds = image.visible_bounds(&revision_clouds::targets(m, key));
+    let scale = crate::dims3d::SCREEN / scale_of(m, key);
+    let view = View { width: image.view_width, height: image.view_height, scale, angle: 0.0, cx: 0.0, cy: 0.0 };
+    let drawing = element_cloud_overlay(m, key, view, &bounds, cam, section);
+    if drawing.prims.is_empty() {
+        return;
+    }
+    let Some(size) =
+        IntSize::from_wh(image.width, image.height).filter(|s| s.width() as usize * s.height() as usize * 4 == image.rgba.len())
+    else {
+        return;
+    };
+    if let Some(mut pm) = Pixmap::from_vec(std::mem::take(&mut image.rgba), size) {
+        let (sx, sy) = (image.width as f32 / view.width as f32, image.height as f32 / view.height as f32);
+        paint(&mut pm, &drawing, Transform::from_scale(sx, sy), None);
+        image.rgba = pm.take();
+    }
 }
 
 /// The display list drawn over what `pm` holds.

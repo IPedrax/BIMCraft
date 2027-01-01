@@ -167,6 +167,11 @@ fn key(m: &Model, e: &Element, key: &str) -> Result<Kept, &'static str> {
         ("spelled", Element::Area(_)) => Ok(Kept::Own("name")),
         ("type", Element::Area(_)) => Ok(Kept::Own("type")),
         ("comments", Element::Area(_)) => Ok(Kept::Own("comments")),
+        ("mark" | "comments", Element::RevisionCloud(c)) if m.revision(c.revision).is_some_and(|(_, r)| r.issued) => {
+            Err(ui_msg!("Its revision is issued"))
+        }
+        ("mark", Element::RevisionCloud(_)) => Ok(Kept::Own("mark")),
+        ("comments", Element::RevisionCloud(_)) => Ok(Kept::Own("comments")),
         ("mark", Element::DetailLine(l)) if l.cloud.is_some() => Ok(Kept::Own("mark")),
         ("comments", Element::DetailLine(l)) if l.cloud.is_some() => Ok(Kept::Own("comments")),
         ("created_by", Element::Sheet(_)) => Ok(Kept::Own("created_by")),

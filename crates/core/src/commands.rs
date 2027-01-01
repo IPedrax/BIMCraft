@@ -6046,6 +6046,25 @@ pub static ALL: &[Command] = &[
         revisions::revision,
     ),
     edit(
+        "revision_cloud",
+        ui_msg!("Revision Cloud"),
+        &[],
+        "{id?, revision?, region?: [[x,y,z],[x,y,z]], hosts?: [id, …], detach?: bool, views?, show?, mark?, comments?, remove?: bool} \
+         create a project revision cloud with lower and upper corners in mm or a set of model elements to follow. Omit revision to \
+         use the latest open revision or create one. Use the returned cloud id to edit, detach at the current bounds or remove. \
+         views takes model view names or ids, null includes all, [] none. show takes cloud_and_tag, tag or none",
+        revisions::revision_cloud,
+    ),
+    edit(
+        "element_revision",
+        ui_msg!("Revision Cloud"),
+        &[],
+        "{id, revision, views?: [view, …] or null, show?: cloud_and_tag|tag|none, remove?: bool} mark a model element with an \
+         existing revision. Each view draws the mark where it shows the element. Give view names, ids or GUIDs to restrict it, [] for \
+         no views, null for all (the default). Returns the cloud id. Use remove with id and revision to remove the host from the cloud",
+        revisions::element_revision,
+    ),
+    edit(
         "sheet_revisions",
         ui_msg!("Revisions on Sheet"),
         &[],
@@ -9716,6 +9735,15 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
         }
+        Element::RevisionCloud(c) => {
+            extra.extend(crate::schedule::project_cloud_facts(m, id, c));
+            extra.insert("host_ids".into(), json!(c.hosts.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
+            if let Some((_, r)) = m.revision(c.revision) {
+                extra.insert("revision_id".into(), json!(r.id));
+                extra.insert("revision_description".into(), json!(r.description));
+                extra.insert("issued".into(), json!(r.issued));
+            }
+        }
         // Its size and its edges (numbered as `scope_box_edge` takes them), and what follows it.
         Element::ScopeBox(b) => {
             let [lo, hi] = b.bounds();
@@ -9767,6 +9795,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("level".into(), json!(m.level_of(e)));
             if l.cloud.is_some() {
                 let of = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
+                extra.insert("show".into(), json!(of.and_then(|g| m.revision(g)).map(|(_, r)| r.show).unwrap_or_default()));
                 extra.insert("revision_number".into(), json!(of.and_then(|g| m.revision_number(g, l.view))));
                 if let Some((_, r)) = of.and_then(|g| m.revision(g)) {
                     for (key, said) in [
@@ -11554,6 +11583,8 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let scene = view3d::Scene::new_for_view(m, three);
         // As the view asked for says: what it hides, its filters and template, its section box.
         let look = Look::of_3d_view(m, three);
+        let key = three.map(|id| m.guid(id)).unwrap_or_default();
+        let cloud_points = render::revision_points_3d(m, key, look.section_box());
         // Through the view's lens, if it's in perspective, and from as high as the eye is put.
         let lens = held.as_ref().and_then(View3D::lens);
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
@@ -11577,11 +11608,11 @@ fn render_view(s: &mut Session, p: &Value) -> R {
                     let c = v.active_camera().unwrap_or(crate::model::ViewCamera { eye: [0.0, -1000.0, 0.0], target: [0.0; 3] });
                     view3d::Camera::parallel_at(c.eye, c.target, 1.0, w3, h3)
                 };
-                scene.fit_from(base, &look)
+                scene.fit_from_with_points(base, &look, &cloud_points)
             }
             Some(v) if v.lens().is_none() && (v.active_camera().is_some() || v.parallel_frame.is_some()) => {
                 view3d::placed_camera(v, w3, h3).unwrap_or_else(|| {
-                    scene.fit_from(
+                    scene.fit_from_with_points(
                         view3d::Camera {
                             azimuth,
                             elevation: elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST),
@@ -11593,13 +11624,14 @@ fn render_view(s: &mut Session, p: &Value) -> R {
                             oblique: view3d::ObliqueView::from_view(v),
                         },
                         &look,
+                        &cloud_points,
                     )
                 })
             }
-            _ => held
-                .as_ref()
-                .and_then(|v| view3d::placed_camera(v, w3, h3))
-                .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look)),
+            _ => held.as_ref().and_then(|v| view3d::placed_camera(v, w3, h3)).unwrap_or_else(|| {
+                let base = view3d::Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width: w3, height: h3, lens, oblique: None };
+                scene.fit_from_with_points(base, &look, &cloud_points)
+            }),
         };
         let cam = match (num(c, p, "eye_elevation")?, lens) {
             (Some(z), Some(_)) if z.is_finite() && z.abs() <= MAX_COORD => fitted.with_eye_elevation(z),
@@ -11620,6 +11652,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         if let Some(v) = three {
             crate::dims3d::paint(&mut image, &crate::dims3d::marks(m, v, &cam, &look, crate::dims3d::SCREEN));
         }
+        render::paint_element_clouds_3d(m, key, &cam, look.section_box(), &mut image);
         let png = image.png().map_err(|e| bad(c, e))?;
         return png_reply(
             c,
@@ -38106,6 +38139,12 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("toposurface {id}: its `{k}` stay as they came. {}", crate::site::toposurface::KEPT)));
         }
+        if let Element::RevisionCloud(cloud) = e {
+            only(c, p, &["id", "ids", "mark", "comments"])?;
+            if m.revision(cloud.revision).is_some_and(|(_, r)| r.issued) {
+                return Err(bad(c, format!("cloud {id} belongs to an issued revision")));
+            }
+        }
         // A truss taken off its roof stands as it stood under it, unless it is told how.
         let off_roof = match e {
             Element::Truss(t) if t.attach_top.is_some() && fields.get("attach_top").is_some_and(Value::is_null) => {
@@ -39238,6 +39277,17 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             let q = f(P2(p[0], p[1]));
             (p[0], p[1]) = (q.0, q.1);
         }),
+        Element::RevisionCloud(cloud) => {
+            if let Some([lo, hi]) = cloud.region.as_mut() {
+                let (Some(_), false) = (mo.slide, mo.mirror) else {
+                    return Err(bad(c, "a revision region stays aligned to the model axes"));
+                };
+                let (a, b) = (f(P2(lo[0], lo[1])), f(P2(hi[0], hi[1])));
+                (lo[0], lo[1], hi[0], hi[1]) = (a.0, a.1, b.0, b.1);
+            } else if !cloud.hosts.iter().all(|g| m.elements.id(*g).is_some_and(|id| with.contains(&id))) {
+                return Err(bad(c, "move the cloud's hosts or detach the cloud first"));
+            }
+        }
         // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
         Element::ScopeBox(b) => {
             b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));
@@ -40440,6 +40490,13 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
             Some(Element::Truss(t)) => vec![&mut t.attach_top],
+            // A linked revision cloud follows the copies of its hosts.
+            Some(Element::RevisionCloud(cloud)) => {
+                for host in &mut cloud.hosts {
+                    *host = hosts.get(host).copied().unwrap_or(*host);
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         for at in ties {
@@ -42689,6 +42746,17 @@ pub(crate) fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), 
             && !raised.contains(&p.host)
         {
             return Err(bad(c, format!("part {id} is where element {} is, which it is a part of: take that", m.shown(p.host))));
+        }
+        if let Element::RevisionCloud(cloud) = e {
+            if let Some(mut region) = cloud.region {
+                for point in &mut region {
+                    point[2] = micron_z(point[2] + dz);
+                }
+                changed.push((id, Element::RevisionCloud(crate::revisions::ElementCloud { region: Some(region), ..cloud.clone() })));
+            } else if !cloud.hosts.iter().all(|host| raised.contains(host)) {
+                return Err(bad(c, "move the cloud's hosts or detach the cloud first"));
+            }
+            continue;
         }
         if let Some(up) = crate::relevel::lifted(m, e, dz) {
             changed.push((id, up));
@@ -46499,14 +46567,19 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
     }
     let l = DetailLine { order: 0, view, ceiling, curve, style, insulation, centre_mark, cloud, revision, mark, comments };
     let tagged = l.cloud.is_some() && (absent(p.get("tag")) || flag(c, p, "tag")?);
+    let revision = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
     let m = s.model_mut();
     let id = m.insert(Element::DetailLine(l));
+    let mut reply = json!({"id": id});
     if let Some(type_name) = tagged.then(|| m.cloud_tag_type()).flatten() {
         let t = cloud_tag(m, id, type_name);
-        let tag = m.insert(Element::Tag(t));
-        return Ok(json!({"id": id, "tag": tag}));
+        reply["tag"] = json!(m.insert(Element::Tag(t)));
     }
-    Ok(json!({"id": id}))
+    // A first sketch can also start a revision. Later lines need its replayed GUID.
+    if let Some(g) = revision {
+        reply["revision_guid"] = json!(g);
+    }
+    Ok(reply)
 }
 
 /// A new tag of cloud `cloud`, of type `type_name`, in the cloud's view.

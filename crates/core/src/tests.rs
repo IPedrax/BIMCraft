@@ -8029,7 +8029,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 93 is the ends of its line a view draws a grid's head at.
     // 94 lets tags name materialized framing members.
     // 95 is a truss's run and spacing, a row of them as one element.
-    assert_eq!(FORMAT, 95);
+    // 96 is project revision clouds, an element older versions do not know.
+    assert_eq!(FORMAT, 96);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

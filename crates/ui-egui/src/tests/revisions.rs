@@ -249,6 +249,258 @@ fn a_clouds_revision_and_arcs_are_changed_in_properties() {
 }
 
 #[test]
+fn element_properties_attach_and_edit_several_revisions_independently() {
+    use bimcraft_core::revisions::Show;
+
+    let drawing = r#"sheet {"number": "A1", "name": "Plans"}
+place {"sheet": "A1", "view": "Level 1"}
+section {"name": "East section", "start": [-1000, 3000], "end": [9000, 3000]}"#;
+    let mut h = app(&format!("{BOX}\n{TWO}\n{drawing}"));
+    let wall = ids(&h, "wall")[0];
+    let model = &h.state().session.model;
+    let host = model.guid(wall);
+    let plan = model.revision_view_key(model.guid(model.view_named("Level 1").unwrap()));
+    let section = model.guid(model.view_named("East section").unwrap());
+    let all: std::collections::BTreeSet<_> = model.revision_views().into_iter().map(|id| model.revision_view_key(model.guid(id))).collect();
+    let first = model.revisions[0].id;
+    let mark = |h: &Harness<BimApp>, i: usize| {
+        let model = &h.state().session.model;
+        model.cloud_for_host(host, model.revisions[i].guid).map(|(_, cloud)| cloud.clone())
+    };
+    h.state_mut().selection = vec![wall];
+    h.run();
+
+    choose(&mut h, "Revision", "1 · Permit set");
+    choose(&mut h, "Show as", "Tag only");
+    pick(&mut h, Role::RadioButton, "Only these views");
+    assert_eq!(mark(&h, 0).unwrap().views, Some(all));
+    pick(&mut h, Role::CheckBox, "Floor Plan: Level 1 (A1)");
+    assert!(!mark(&h, 0).unwrap().views.unwrap().contains(&plan));
+    pick(&mut h, Role::CheckBox, "Floor Plan: Level 1 (A1)");
+    pick(&mut h, Role::CheckBox, "Section: East section");
+    let saved = mark(&h, 0).unwrap();
+    let views = saved.views.as_ref().unwrap();
+    assert!(views.contains(&plan) && !views.contains(&section));
+    assert_eq!(saved.show, Show::Tag);
+
+    choose(&mut h, "Revision", "2 · Porch");
+    assert_eq!((mark(&h, 1).unwrap().show, combo_value(&h, "Revision").as_str()), (Show::CloudAndTag, "2 · Porch"));
+    choose(&mut h, "Revision", "1 · Permit set");
+    assert_eq!(combo_value(&h, "Show as"), "Tag only");
+    h.state_mut().run("revision", json!({"id": first, "issued": true})).unwrap();
+    h.run();
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Show as").accesskit_node().is_disabled());
+    assert!(h.get_by_role_and_label(Role::Button, "Remove").accesskit_node().is_disabled());
+
+    choose(&mut h, "Revision", "2 · Porch");
+    press(&mut h, "Remove");
+    assert!(mark(&h, 1).is_none());
+    assert_eq!(mark(&h, 0), Some(saved));
+}
+
+#[test]
+fn element_properties_open_revisions_when_the_project_has_none() {
+    let mut h = app(BOX);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![wall];
+    h.run();
+    press(&mut h, "Revisions…");
+    press(&mut h, "New Revision");
+    cell(&mut h, "Description 1", "Owner changes");
+    press(&mut h, "Close");
+    choose(&mut h, "Revision", "1 · Owner changes");
+    let model = &h.state().session.model;
+    assert!(model.cloud_for_host(model.guid(wall), model.revisions[0].guid).is_some());
+}
+
+#[test]
+fn mixed_model_selection_creates_one_cloud_editable_from_a_linked_element() {
+    let mut h = app(&format!(
+        r#"{BOX}
+{TWO}
+window {{"at": [4000, 0]}}"#
+    ));
+    let wall = ids(&h, "wall")[0];
+    let window = ids(&h, "window")[0];
+    h.state_mut().selection = vec![wall, window];
+    h.run();
+    let before = h.state().session.history().len();
+
+    choose(&mut h, "Revision", "1 · Permit set");
+    let model = &h.state().session.model;
+    let (id, cloud) = model.cloud_for_host(model.guid(wall), model.revisions[0].guid).unwrap();
+    let hosts = [model.guid(wall), model.guid(window)];
+    assert!(hosts.iter().all(|host| cloud.hosts.contains(host)));
+    assert_eq!(model.project_clouds().count(), 1);
+    assert_eq!(h.state().session.history().len(), before + 1);
+
+    h.state_mut().selection = vec![window];
+    h.run();
+    pick(&mut h, Role::Button, "Select Cloud");
+    assert_eq!(h.state().selection, [id]);
+    assert!(h.query_by_role_and_label(Role::Link, &format!("Window {window}")).is_some());
+    assert!(h.query_by_label("Line Style").is_none());
+    assert!(h.query_by_label("Arc Length").is_none());
+    choose(&mut h, "Revision", "2 - Porch");
+    cell(&mut h, "Mark", "C7");
+    cell(&mut h, "Comments", "Revise window framing");
+    choose(&mut h, "Show as", "Tag only");
+    pick(&mut h, Role::RadioButton, "Only these views");
+    let model = &h.state().session.model;
+    let cloud = model.project_cloud(id).unwrap();
+    assert_eq!(cloud.revision, model.revisions[1].guid);
+    assert_eq!((cloud.mark.as_str(), cloud.comments.as_str()), ("C7", "Revise window framing"));
+    assert_eq!(cloud.show, bimcraft_core::revisions::Show::Tag);
+    assert!(cloud.views.as_ref().is_some_and(|views| !views.is_empty()));
+
+    cell(&mut h, "Host IDs", &wall.to_string());
+    let model = &h.state().session.model;
+    assert_eq!(model.project_cloud(id).unwrap().hosts, [model.guid(wall)]);
+    let region = model.project_cloud_region(id).unwrap();
+    pick(&mut h, Role::Button, "Detach Cloud");
+    let model = &h.state().session.model;
+    let cloud = model.project_cloud(id).unwrap();
+    assert!(cloud.hosts.is_empty());
+    assert_eq!(cloud.region, Some(region));
+    assert_eq!(h.state().selection, [id]);
+}
+
+#[test]
+fn link_selected_elements_reuses_a_cloud_and_respects_pinning_and_issue_status() {
+    let mut h = app(&format!(
+        r#"{BOX}
+{TWO}
+window {{"at": [4000, 0]}}
+revision_cloud {{"revision": "1", "region": [[0, 0, 0], [3000, 2000, 1000]], "mark": "C7"}}"#
+    ));
+    let action = "Link Selected Elements";
+    let cloud = ids(&h, "revisioncloud")[0];
+    let wall = ids(&h, "wall")[0];
+    let window = ids(&h, "window")[0];
+    let level = ids(&h, "level")[0];
+    let model = &h.state().session.model;
+    let guid = model.guid(cloud);
+    let revision = model.revisions[0].id;
+
+    h.state_mut().selection = vec![cloud, level];
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, action).is_none());
+    h.state_mut().run("pin", json!({"ids": [cloud]})).unwrap();
+    h.state_mut().selection = vec![wall, cloud, window];
+    h.run();
+    assert!(h.get_by_role_and_label(Role::Button, action).accesskit_node().is_disabled());
+
+    h.state_mut().run("unpin", json!({"ids": [cloud]})).unwrap();
+    h.run();
+    let before = h.state().session.history().len();
+    pick(&mut h, Role::Button, action);
+    let model = &h.state().session.model;
+    let linked = model.project_cloud(guid).unwrap();
+    assert_eq!(h.state().selection, [cloud]);
+    assert_eq!(model.project_clouds().count(), 1);
+    assert_eq!(linked.region, None);
+    assert_eq!(linked.mark, "C7");
+    assert_eq!(linked.hosts.len(), 2);
+    assert!([wall, window].iter().all(|id| linked.hosts.contains(&model.guid(*id))));
+    assert_eq!(h.state().session.history().len(), before + 1);
+
+    h.state_mut().selection = vec![cloud, window];
+    h.run();
+    pick(&mut h, Role::Button, action);
+    let model = &h.state().session.model;
+    assert_eq!(model.project_cloud(guid).unwrap().hosts, [model.guid(window)]);
+    assert_eq!(h.state().selection, [cloud]);
+
+    h.state_mut().run("revision", json!({"id": revision, "issued": true})).unwrap();
+    h.state_mut().selection = vec![cloud, wall];
+    h.run();
+    assert!(h.get_by_role_and_label(Role::Button, action).accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_free_clouds_bounds_are_edited_in_project_units_and_issued_clouds_are_read_only() {
+    let mut h = app(&format!(
+        r#"{BOX}
+{TWO}
+revision_cloud {{"revision": "1", "region": [[0, 0, 0], [3000, 2000, 1000]]}}"#
+    ));
+    let id = ids(&h, "revisioncloud")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    cell(&mut h, "Min X", "500 mm");
+    cell(&mut h, "Max Z", "1250 mm");
+    let model = &h.state().session.model;
+    let revision = model.revisions[0].id;
+    let region = [[500.0, 0.0, 0.0], [3000.0, 2000.0, 1250.0]];
+    assert_eq!(model.project_cloud(id).unwrap().region, Some(region));
+    cell(&mut h, "Max X", "100 mm");
+    assert_eq!(h.state().session.model.project_cloud(id).unwrap().region, Some(region));
+
+    h.state_mut().run("revision", json!({"id": revision, "issued": true})).unwrap();
+    h.run();
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Revision").accesskit_node().is_disabled());
+    assert!(h.get_by_role_and_label(Role::TextInput, "Mark").accesskit_node().is_disabled());
+    assert!(h.query_by_role_and_label(Role::TextInput, "Max Z").is_none());
+}
+
+/// A selected window and its cloud, saved only when `BIMCRAFT_ELEMENT_REVISION_SHOTS` is set.
+#[test]
+fn element_revision_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_ELEMENT_REVISION_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let drawing = r#"window {"at": [4000, 0], "mark": "W7"}
+window {"at": [8000, 3500]}
+revision {"description": "Owner changes"}
+section {"name": "East section", "start": [4000, -1000], "end": [4000, 7000]}
+camera {"name": "Overview", "eye": [-6000, -6000, 5000], "target": [4000, 3000, 1000]}
+sheet {"number": "A1", "name": "Floor plan"}
+sheet {"number": "A2", "name": "Sections"}
+place {"sheet": "A1", "view": "Level 1"}
+place {"sheet": "A2", "view": "East section"}"#;
+    let (light, dark) = (egui::ThemePreference::Light, egui::ThemePreference::Dark);
+    for (look, theme, light_canvas) in [("light", light, false), ("dark", dark, false), ("dark-ui-light-canvas", dark, true)] {
+        let mut h = app(&format!("{BOX}\n{TWO}\n{drawing}"));
+        use crate::dock::{Palette, Side, Target};
+        h.set_size(vec2(1660.0, 1080.0));
+        h.state_mut().docking.put(Palette::Browser, Target::Side(Side::Right));
+        h.ctx.set_theme(theme);
+        h.state_mut().theme_wanted = Some(theme);
+        h.state_mut().light_canvas = light_canvas;
+        let window = ids(&h, "window")[0];
+        let m = &h.state().session.model;
+        let revision = m.revisions[2].id;
+        let views = [m.view_named("Level 1").unwrap(), m.view_named("East section").unwrap()];
+        h.state_mut().run("element_revision", json!({"revision": revision, "id": window, "views": views})).unwrap();
+        h.state_mut().selection = vec![window];
+        h.state_mut().tab = Tab::Context;
+        h.run();
+        h.state_mut().fit();
+        h.run();
+        h.get_by_role_and_label(Role::Button, "Remove").scroll_to_me();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("element-revisions-{look}.png"))).unwrap();
+        pick(&mut h, Role::Button, "Select Cloud");
+        let cloud = h.state().selection[0];
+        let second = ids(&h, "window")[1];
+        h.state_mut()
+            .run("revision_cloud", json!({"id": cloud, "hosts": [window, second], "mark": "C3", "comments": "Owner changes"}))
+            .unwrap();
+        h.run();
+        h.get_by_role_and_label(Role::ComboBox, "Revision").scroll_to_me();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revision-cloud-properties-{look}.png"))).unwrap();
+        h.state_mut().run("revision_cloud", json!({"id": cloud, "region": [[2300,-500,0],[5700,1800,2600]], "views": null})).unwrap();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revision-cloud-free-{look}.png"))).unwrap();
+        shortcut(&mut h, "3D");
+        h.state_mut().selection = vec![cloud];
+        h.state_mut().fit();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("revision-cloud-volume-{look}.png"))).unwrap();
+    }
+}
+
+#[test]
 fn a_cloud_gets_its_tag_whose_family_opens_and_whose_type_is_drawn_by_another() {
     let cloud = "detail_line {\"centre\": [3000, 3000], \"radius\": 1000, \"cloud\": \"paper\"}";
     let round = "family {\"name\": \"Round\", \"category\": \"annotation\", \"types\": {\"Standard\": {}}, \"parameters\": \
@@ -511,4 +763,29 @@ fn a_moved_row_moves_among_its_own_systems() {
     assert!(h.get_by_label("Merge Up").accesskit_node().is_disabled());
     press(&mut h, "Move Down");
     assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Porch"), row("1", "y"), row("2", "x")]);
+}
+
+#[test]
+fn draw_a_free_revision_region_in_plan_and_delete_it_without_touching_the_walls() {
+    let mut h = wide(BOX);
+    press(&mut h, "Annotate");
+    press(&mut h, "3D Revision Cloud");
+    assert!(matches!(h.state().tool, Tool::RevisionRegion(None)));
+    // Keep the intended opposite corner off the 30-degree guide.
+    h.state_mut().snaps.angle = 0.0;
+    click(&mut h, P2(1500.0, 1500.0));
+    assert!(matches!(h.state().tool, Tool::RevisionRegion(Some(_))));
+    click(&mut h, P2(6500.0, 4500.0));
+    let cloud = h.state().selection[0];
+    let model = &h.state().session.model;
+    let c = model.project_cloud(cloud).unwrap();
+    let [lo, hi] = c.region.unwrap();
+    assert!(P2(lo[0], lo[1]).dist(P2(1500., 1500.)) < 1.);
+    assert!(P2(hi[0], hi[1]).dist(P2(6500., 4500.)) < 1.);
+    assert_eq!([lo[2], hi[2]], [0., 3000.]);
+    assert_eq!(model.revisions.len(), 1);
+    assert!(c.hosts.is_empty());
+    key(&mut h, Key::Delete);
+    assert!(h.state().session.model.project_cloud(cloud).is_none());
+    assert_eq!(ids(&h, "wall").len(), 4);
 }

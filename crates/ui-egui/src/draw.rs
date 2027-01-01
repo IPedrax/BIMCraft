@@ -981,6 +981,16 @@ impl BimApp {
             if crate::big_button(ui, Icon::RevisionCloud, "Revision Cloud", drawing && self.drawing.cloud.is_some(), tip).clicked() {
                 self.revision_cloud_tool();
             }
+            let tip = msg!("Draw a revision cloud between two plan corners. It extends to the next level. Edit its bounds in Properties.");
+            if ui
+                .add_enabled_ui(self.plan_level().is_some(), |ui| {
+                    crate::big_button(ui, Icon::RevisionCloud, msg!("3D Revision Cloud"), matches!(self.tool, Tool::RevisionRegion(_)), tip)
+                })
+                .inner
+                .clicked()
+            {
+                self.set_tool(Tool::RevisionRegion(None));
+            }
             // Groups, stacked three high as Revit's small buttons are.
             crate::stacked(ui, |ui| {
                 let tip = msg!("Detail Group: click to place the group on the Options Bar");

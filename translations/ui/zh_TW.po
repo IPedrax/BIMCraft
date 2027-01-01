@@ -322,6 +322,12 @@ msgstr "3D 模型"
 msgid "3D Perspective"
 msgstr "3D 透視"
 
+#: crates/ui-egui/src/draw.rs:987
+#: crates/ui-egui/src/lib.rs:3828
+#: crates/ui-egui/src/shortcuts.rs:586
+msgid "3D Revision Cloud"
+msgstr ""
+
 #: crates/core/src/schedule/lists.rs:24
 #: crates/core/src/shortcuts.rs:19
 #: crates/ui-egui/src/browser.rs:1865
@@ -1727,6 +1733,10 @@ msgstr "在此新增立柱"
 msgid "Add Print Set"
 msgstr "新增列印集"
 
+#: crates/ui-egui/src/properties/element_revisions.rs:62
+msgid "Add Revision"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/rooms.rs:25
 msgid "Add Room"
 msgstr "新增房間"
@@ -2501,6 +2511,10 @@ msgstr ""
 #: crates/ui-egui/src/table_edit.rs:523
 msgid "All types"
 msgstr "所有類型"
+
+#: crates/ui-egui/src/properties/element_revisions.rs:291
+msgid "All visible views"
+msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:448
 msgid "All, or names with commas"
@@ -7613,6 +7627,10 @@ msgstr ""
 msgid "Click on the work plane where the pasted elements go. Esc cancels."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:12018
+msgid "Click one corner of the 3D revision cloud."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:12068
 msgid "Click one corner of the fragment to call out."
 msgstr ""
@@ -7840,6 +7858,10 @@ msgstr ""
 #: crates/ui-egui/src/draw.rs:227
 msgid "Click the opposite corner. Esc cancels."
 msgstr "單擊對角。按 Esc 取消。"
+
+#: crates/ui-egui/src/lib.rs:12019
+msgid "Click the opposite corner. Set the height and revision in Properties."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:12072
 msgid "Click the opposite corner: the shaft cuts the floors, ceilings and roofs up to its top. Esc cancels."
@@ -8531,6 +8553,10 @@ msgstr "關閉 {}"
 msgid "Closes the Top Floor's Opening"
 msgstr ""
 
+#: crates/ui-egui/src/properties/element_revisions.rs:218
+msgid "Cloud Bounds"
+msgstr ""
+
 #: crates/ui-egui/src/revisions.rs:118
 msgid "Cloud and tag"
 msgstr "雲形與標籤"
@@ -8875,6 +8901,10 @@ msgstr "將在後續版本中推出"
 #: crates/ui-egui/src/schedgrid/exchange.rs:46
 msgid "Comma"
 msgstr "逗號"
+
+#: crates/ui-egui/src/properties/element_revisions.rs:203
+msgid "Comma-separated IDs"
+msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3595
 msgid "Command"
@@ -9983,6 +10013,10 @@ msgstr "建立迴路"
 
 #: crates/ui-egui/src/mep.rs:214
 msgid "Create Circuit: the selected devices on the selected distribution board, behind one breaker"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:62
+msgid "Create Cloud for Selection"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3868
@@ -11486,6 +11520,10 @@ msgstr "書桌"
 msgid "Destination"
 msgstr "目的地"
 
+#: crates/ui-egui/src/properties/element_revisions.rs:250
+msgid "Detach Cloud"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:10331
 msgid "Detach Top/Base"
 msgstr "分離頂部/底部"
@@ -12460,6 +12498,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/limits.rs:121
 msgid "Draw a property line first: Site > Property Line."
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:984
+msgid "Draw a revision cloud between two plan corners. It extends to the next level. Edit its bounds in Properties."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5701
@@ -13961,6 +14003,10 @@ msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:331
 msgid "Enter degrees from 0 to 75, or a positive pitch such as 6:12 or 50%."
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:209
+msgid "Enter element IDs separated by commas. Use Detach Cloud to clear the links."
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:683
@@ -18091,6 +18137,10 @@ msgstr "主體"
 msgid "Host (xyz)"
 msgstr "主體 (xyz)"
 
+#: crates/ui-egui/src/properties/element_revisions.rs:202
+msgid "Host IDs"
+msgstr ""
+
 #: crates/core/src/schedule.rs:2242
 msgid "Host Category"
 msgstr ""
@@ -19941,6 +19991,10 @@ msgstr ""
 msgid "Its points and faces exactly, to show, measure and export; Create Toposolid makes ground from it later"
 msgstr ""
 
+#: crates/core/src/schedule/cells.rs:171
+msgid "Its revision is issued"
+msgstr ""
+
 #: crates/ui-egui/src/revisions/systems.rs:79
 msgid "Its revisions, none issued. Clouds stay with the system copied."
 msgstr ""
@@ -21456,6 +21510,10 @@ msgstr "連結 PDF…"
 msgid "Link Plant…"
 msgstr "連結植栽…"
 
+#: crates/ui-egui/src/properties/element_revisions.rs:139
+msgid "Link Selected Elements"
+msgstr ""
+
 #: crates/ui-egui/src/keynotes.rs:198
 msgid "Link a project that holds keynotes, load your office's file in the Classification Manager, or write the first here."
 msgstr ""
@@ -21467,6 +21525,10 @@ msgstr "鏈接3D視圖"
 #: crates/ui-egui/src/footer.rs:464
 msgid "Linked 3D View: the 3D view beside this plan, cut to its level and to what it shows as it pans or changes level; again to put the 3D view back as it was"
 msgstr "鏈接3D視圖：顯示在此平面旁的3D視圖，隨平移或切換標高而剪切至該標高及其所顯示的內容；再次單擊可將3D視圖恢復原狀"
+
+#: crates/ui-egui/src/properties/element_revisions.rs:190
+msgid "Linked Elements"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1091
 #: crates/ui-egui/src/properties.rs:1105
@@ -22682,6 +22744,18 @@ msgstr "最大屋脊高度"
 msgid "Max Spacing"
 msgstr "最大間距"
 
+#: crates/ui-egui/src/properties/element_revisions.rs:221
+msgid "Max X"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:221
+msgid "Max Y"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:221
+msgid "Max Z"
+msgstr ""
+
 #: crates/ui-egui/src/titlebar.rs:85
 msgid "Maximize"
 msgstr "最大化"
@@ -22956,6 +23030,18 @@ msgstr "最小"
 #: crates/ui-egui/src/editor/groups.rs:618
 msgid "Min Spacing"
 msgstr "最小間距"
+
+#: crates/ui-egui/src/properties/element_revisions.rs:220
+msgid "Min X"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:220
+msgid "Min Y"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:220
+msgid "Min Z"
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:851
 msgid "Min. Area"
@@ -26354,6 +26440,10 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:665
 msgid "Only the selection's materials"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:294
+msgid "Only these views"
 msgstr ""
 
 #: crates/ui-egui/src/site/mod.rs:472
@@ -31459,6 +31549,10 @@ msgstr ""
 msgid "Remove this band"
 msgstr ""
 
+#: crates/ui-egui/src/properties/element_revisions.rs:99
+msgid "Remove this cloud from all its linked elements"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5211
 msgid "Remove this phase's snapshot"
 msgstr ""
@@ -31694,6 +31788,10 @@ msgstr ""
 
 #: crates/ui-egui/src/find_replace.rs:276
 msgid "Replace it in the text picked in the list, and go to the next"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:140
+msgid "Replace the cloud's linked elements with the current selection."
 msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3460
@@ -34113,6 +34211,10 @@ msgstr ""
 
 #: crates/ui-egui/src/context.rs:210
 msgid "Select Along Grid"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:94
+msgid "Select Cloud"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2803
@@ -38791,6 +38893,10 @@ msgstr ""
 msgid "The clock's hours from UTC at the place: begun from its longitude, add one for daylight saving time"
 msgstr ""
 
+#: crates/ui-egui/src/properties/element_revisions.rs:133
+msgid "The cloud's revision is issued."
+msgstr ""
+
 #: crates/ui-rune/src/discipline/codecheck.rs:565
 msgid "The code could not be read"
 msgstr ""
@@ -43015,6 +43121,10 @@ msgstr ""
 #: crates/core/src/commands.rs:5131
 #: crates/ui-egui/src/context.rs:203
 msgid "Unpin"
+msgstr ""
+
+#: crates/ui-egui/src/properties/element_revisions.rs:131
+msgid "Unpin the cloud to change its linked elements."
 msgstr ""
 
 #: crates/core/src/commands.rs:1308
