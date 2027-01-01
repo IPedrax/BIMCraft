@@ -8,7 +8,7 @@
   "Building Standards Act, article 20 (structural safety)",
   "Building Standards Act Enforcement Order, articles 38, 81 to 88 and 93 (foundations, structural calculation, loads, snow, wind, seismic and ground bearing capacity)"
  ],
- "note": "Loads are a reference section: nothing checks them yet. The Order lists the load and action types (article 83) and the calculation rules (articles 81 and 82 to 82-6). Dead loads are calculated from the actual building, with an optional table in article 84 not encoded here. Live loads are the table of article 85, with the column reduction factors of article 85(2) and the 3900 N/m2 minimum for a warehouse of article 85(3). Snow is article 86 (unit load 20 N/m2 per cm of depth, roof shape factor), wind is article 87 (q = 0.6 E V0^2, V0 from 30 to 46 m/s) and seismic force is article 88 (Ci = Z Rt Ai Co, Co at least 0.2, 0.3 for a wooden building on very soft ground and 1.0 for the required bearing capacity calculation). Material strengths and allowable stresses (articles 89 to 99) are not encoded; concrete design rules need JIS standards that are not in the Act. Foundation rules are article 38 (bearing stratum where the building is over 13 m or over 3000 m2 and the load exceeds 100 kN/m2 of the lowest floor), ground allowable bearing capacity is the article 93 table (rock 1000 down to loam 50 kN/m2, short term twice the long term value), the storey drift limit is 1/200 or 1/120 (article 82-2), and article 81(2) sets the structural calculation method by height (over 31 m: holding capacity or limit strength calculation).",
+ "note": "Loads are a reference section: nothing checks them yet. The Order lists the load and action types (article 83) and the calculation rules (articles 81 and 82 to 82-6). Dead loads are calculated from the actual building; the optional table of article 84 is encoded here (N/m2 for roofs, ceilings, floors and walls, with per-centimetre rows for flooring block, asphalt waterproofing and concrete wall plaster). Live loads are the table of article 85, with the column reduction factors of article 85(2) and the 3900 N/m2 minimum for a warehouse of article 85(3). Snow is article 86 (unit load 20 N/m2 per cm of depth, roof shape factor), wind is article 87 (q = 0.6 E V0^2, V0 from 30 to 46 m/s) and seismic force is article 88 (Ci = Z Rt Ai Co, Co at least 0.2, 0.3 for a wooden building on very soft ground and 1.0 for the required bearing capacity calculation). Material strengths and allowable stresses (articles 89 to 99) are not encoded; concrete design rules need JIS standards that are not in the Act. Foundation rules are article 38 (bearing stratum where the building is over 13 m or over 3000 m2 and the load exceeds 100 kN/m2 of the lowest floor), ground allowable bearing capacity is the article 93 table (rock 1000 down to loam 50 kN/m2, short term twice the long term value), the storey drift limit is 1/200 or 1/120 (article 82-2), and article 81(2) sets the structural calculation method by height (over 31 m: holding capacity or limit strength calculation). Wind and climate values are per place: V0 is 30 to 46 m/s as the MLIT sets (article 87(2)), vertical snow depth is set by the prefectural rule (article 86(3)), and climate region 1 to 8 comes from the energy ordinance; the code does not bundle these map values.",
  "sections": {
   "loads": {
    "types": [
@@ -173,6 +173,55 @@
      "holding capacity calculation"
     ],
     "note": "article 81, paragraph 2: buildings over 31 m high need a holding capacity calculation or a limit strength calculation (or an equivalent MLIT method); buildings 31 m or less need an allowable stress calculation, or the methods for higher buildings"
+   },
+   "fixed_loads_n_per_m2": {
+    "roof_tiles_without_soil": 640,
+    "roof_tiles_with_soil": 980,
+    "corrugated_iron_sheet_on_purlin": 50,
+    "thin_iron_sheet": 200,
+    "glass_roof": 290,
+    "thick_slate": 440,
+    "wooden_purlin_span_up_to_2m": 50,
+    "wooden_purlin_span_up_to_4m": 100,
+    "ceiling_lath": 100,
+    "ceiling_fiberboard_or_plywood_or_metal_sheet": 150,
+    "ceiling_wood_wool_cement_board": 200,
+    "ceiling_lattice": 290,
+    "ceiling_plaster": 390,
+    "ceiling_mortar": 590,
+    "floor_wooden_board": 150,
+    "floor_tatami": 340,
+    "floor_wooden_beam_span_up_to_4m": 100,
+    "floor_wooden_beam_span_up_to_6m": 170,
+    "floor_wooden_beam_span_up_to_8m": 250,
+    "floor_concrete_finish_board": 200,
+    "floor_flooring_block": 150,
+    "floor_mortar_artificial_stone_or_tile": 200,
+    "floor_asphalt_waterproofing": 150,
+    "wall_wooden_frame": 150,
+    "wall_wooden_siding_or_fiberboard": 100,
+    "wall_wood_lath_plaster": 340,
+    "wall_wire_lath_mortar": 640,
+    "wall_wooden_mud_wall": 830,
+    "wall_concrete_plaster": 170,
+    "wall_concrete_mortar_or_artificial_stone": 200,
+    "wall_concrete_tile": 200,
+    "per_cm_rows": [
+     "floor_flooring_block",
+     "floor_asphalt_waterproofing",
+     "wall_concrete_plaster"
+    ],
+    "note": "Order article 84 table, N/m2: roof values include the base and rafters (not purlins); a glass roof includes its iron frame; wooden purlin values are per roof area for spans up to 2 m or 4 m; ceiling rows include hangers and bearers; wooden floorboard includes joists and tatami includes boards and joists; concrete finish board includes joists and sleepers; wall frame includes columns, studs and braces, while siding includes the base and not the frame and mud wall includes the frame; the rows in per_cm_rows multiply the value by the finish thickness in centimetres."
+   },
+   "site_climate": {
+    "wind_speed_v0_m_per_s_range": [
+     30,
+     46
+    ],
+    "vertical_snow_depth": "per place: the prefectural administrative agency sets it by rule on MLIT standards (article 86(3))",
+    "climate_region": "1 to 8, from the energy ministerial ordinance appended tables for UA values and heat load",
+    "values_bundled": false,
+    "note": "The wind speed V0 is set by the MLIT from typhoon and wind records in the range 30 to 46 m/s (article 87(2)); vertical snow depth and climate region are also per place. These are map and table values of the Site and Climate settings, so this code does not bundle them: the project enters the values for its place."
    }
   }
  },
@@ -189,7 +238,9 @@
   "loads.foundation": "Building Standards Act Enforcement Order, article 38: bearing stratum reached where height over 13 m or total area over 3000 m2 and load over 100 kN/m2 of the lowest floor; no mixing of foundation methods",
   "loads.allowable_bearing_capacity_kpa": "Building Standards Act Enforcement Order, article 93, table: rock 1000, dense sand 500, hard soil rock 300, dense gravel 300, dense sandy ground 200, sand without liquefaction risk 50, stiff clay 100, clay 20, stiff loam 100, loam 50 kN/m2; short term twice the long term",
   "loads.interstorey_drift_max": "Building Standards Act Enforcement Order, article 82-2: 1/200, or 1/120 where significant damage is not a risk",
-  "loads.calculation_methods_by_height": "Building Standards Act Enforcement Order, article 81, paragraph 2: over 31 m holding capacity or limit strength calculation; 31 m or less allowable stress calculation or those methods"
+  "loads.calculation_methods_by_height": "Building Standards Act Enforcement Order, article 81, paragraph 2: over 31 m holding capacity or limit strength calculation; 31 m or less allowable stress calculation or those methods",
+  "loads.fixed_loads_n_per_m2": "Building Standards Act Enforcement Order, article 84, table: fixed loads in N/m2 for roof, ceiling, floor and wall parts; flooring block, asphalt waterproofing and concrete wall plaster rows are per centimetre of finish thickness",
+  "loads.site_climate": "Building Standards Act Enforcement Order, articles 86(3) and 87(2): vertical snow depth by prefectural rule, V0 from 30 to 46 m/s as the MLIT sets; climate region 1 to 8 in the energy ministerial ordinance appended tables; per place, not bundled"
  },
  "documents": {
   "order": {
@@ -208,5 +259,5 @@
   }
  },
  "kinds": {},
- "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 38, 81 to 88 and 93) on e-Gov, by Daii1414. The load types, live load table, reduction factors, snow unit load, wind speed range and seismic coefficients are taken from articles 83 to 88; the foundation, drift, calculation method by height and ground bearing values are from articles 38, 81(2), 82-2 and 93."
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 38, 81 to 88 and 93) on e-Gov, by Daii1414. The load types, live load table, reduction factors, snow unit load, wind speed range and seismic coefficients are taken from articles 83 to 88; the foundation, drift, calculation method by height and ground bearing values are from articles 38, 81(2), 82-2 and 93. The article 84 fixed load table is included; regional V0, snow depth and climate region values are not bundled."
 }
