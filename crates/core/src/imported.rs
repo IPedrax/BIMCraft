@@ -37,6 +37,7 @@ fn geometry(e: &Element) -> Vec<u8> {
     }
     if let Element::Roof(r) = &mut e {
         r.fascias.clear();
+        r.gutters.clear();
     }
     // A door's, a window's or a component's values may be its family's sizes; anything else's are values said of it.
     if !matches!(e, Element::Door(_) | Element::Window(_) | Element::Component(_))

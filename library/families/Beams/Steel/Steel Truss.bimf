@@ -1,0 +1,179 @@
+{
+ "category": "beam",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet l = p.Length;\nlet c = w / 2;\nlet g = p.Diagonal / 2;\nfor z in [-2 * c, -d] { o.push(bx(-l / 2, -c, z, l / 2, c, z + 2 * c)); }\n// a Warren truss with posts, of an even number of panels\nlet n = max(floor(l / max(p.Panel, 300.0) / 2 + 0.5).to_int(), 1) * 2;\nlet e = l / n;\nfor i in 0..n { let up = i % 2 == 0;\n    let a = [-l / 2 + e * i, 0, if up { -d + c } else { -c }];\n    let b = [-l / 2 + e * (i + 1), 0, if up { -c } else { -d + c }];\n    o.push(sweep(rect(-g, -g, g, g), [a, b])); }\nfor i in 0..=n { let x = min(max(-l / 2 + e * i, -l / 2 + g), l / 2 - g); o.push(bx(x - g * 0.8, -g * 0.8, -d + 2 * c, x + g * 0.8, g * 0.8, -2 * c)); }\no = mt(o, p.Steel_Material);\n\no = mv(o, 0, 0, p.Top_Height);\no\n",
+   "from": 0.0,
+   "guid": "a7319616-cd05-4232-9404-64003e301046",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997908,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Steel Truss",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 120
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diagonal",
+   "value": 70
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Panel",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Top Height",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Length",
+   "value": 9000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Steel Material",
+   "value": "White Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "3ac1722f-9909-4bcd-8fd1-133ea1ca244d",
+   "id": 997909,
+   "line": [
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1500": {
+   "Depth": 1500,
+   "Diagonal": 90,
+   "Panel": 1500,
+   "Width": 160
+  },
+  "900": {}
+ },
+ "materials": {
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

@@ -12,9 +12,10 @@ use super::num::{MAX_TYPED, expr_text, free, split_top};
 use super::{Ctx, Edit, Field, Group, Panel, Row, stale};
 use crate::lang::{t, tf};
 
-/// The domains a pipe connector may carry, none first: a fitting's or an accessory's takes its pipe's.
-const DOMAINS: [Option<Domain>; 7] =
-    [None, Some(Domain::Cold), Some(Domain::Hot), Some(Domain::Waste), Some(Domain::Vent), Some(Domain::Storm), Some(Domain::Gas)];
+/// The domains a connector of `kind` may carry, none first: a fitting's or an accessory's takes its pipe's.
+fn domains(kind: ConnectorKind) -> Vec<Option<Domain>> {
+    std::iter::once(None).chain(Domain::of(kind).iter().copied().map(Some)).collect()
+}
 
 const FLOWS: [Flow; 3] = [Flow::In, Flow::Out, Flow::Both];
 
@@ -31,7 +32,15 @@ pub fn kind_name(kind: ConnectorKind) -> &'static str {
         ConnectorKind::Switch => "Switch Connector",
         ConnectorKind::Data => "Data Connector",
         ConnectorKind::Earthing => "Earthing Connector",
+        ConnectorKind::Duct => "Duct Connector",
+        ConnectorKind::Tray => "Cable Tray Connector",
+        ConnectorKind::Conduit => "Conduit Connector",
     }
+}
+
+/// A rectangular or an oval duct's or tray's section: `rect 400 × 200`.
+fn section(c: &Connector) -> Option<String> {
+    Some(format!("{} {} × {}", word(json!(c.shape?)), expr_text(c.width.as_ref()?), expr_text(c.depth.as_ref()?)))
 }
 
 /// A connector in a line, as the browser lists it: what it is, what it carries, and where it is and faces in the family's axes.
@@ -53,6 +62,7 @@ pub fn describe(c: &Connector) -> String {
     if let Some(e) = &c.size {
         parts.push(format!("{} {}", t("Size"), expr_text(e)));
     }
+    parts.extend(section(c));
     if let Some(p) = &c.at {
         parts.push(format!("{} {}", t("at"), xyz(p)));
     }
@@ -81,9 +91,10 @@ pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {
             let options = vec![word(json!(ConnectorSystem::PowerBalanced)), word(json!(ConnectorSystem::PowerUnbalanced))];
             carries.push(Row::choice(Field::ConnectorSystem, "System", Some(now), options));
         }
-        ConnectorKind::Pipe => {
-            let now = DOMAINS.iter().position(|d| *d == c.domain);
-            let options = DOMAINS.iter().map(|d| d.map_or_else(|| t("(none)").to_string(), |d| word(json!(d)))).collect();
+        _ if kind.routed() => {
+            let all = domains(kind);
+            let now = all.iter().position(|d| *d == c.domain);
+            let options = all.iter().map(|d| d.map_or_else(|| t("(none)").to_string(), |d| word(json!(d)))).collect();
             carries.push(Row::choice(Field::ConnectorDomain, "Domain", now, options));
         }
         _ => {}
@@ -91,7 +102,10 @@ pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {
     if !kind.electrical() {
         let now = FLOWS.iter().position(|f| *f == c.flow);
         carries.push(Row::choice(Field::ConnectorFlow, "Flow", now, FLOWS.iter().map(|f| word(json!(f))).collect()));
-        carries.push(Row::text(Field::ConnectorSize, "Size", c.size.as_ref().map(expr_text).unwrap_or_default()));
+        match section(c) {
+            Some(section) => carries.push(Row::read("Size", section)),
+            None => carries.push(Row::text(Field::ConnectorSize, "Size", c.size.as_ref().map(expr_text).unwrap_or_default())),
+        }
     }
     let mut constraints = Vec::new();
     for (k, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
@@ -102,7 +116,7 @@ pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {
     }
     let mut groups = vec![
         Group::new("Identity Data", identity),
-        Group::new(if kind == ConnectorKind::Pipe { "Mechanical" } else { "System" }, carries),
+        Group::new(if matches!(kind, ConnectorKind::Pipe | ConnectorKind::Duct) { "Mechanical" } else { "System" }, carries),
         Group::new("Constraints", constraints),
     ];
     if kind.electrical() {
@@ -146,7 +160,7 @@ pub fn patch(ctx: &Ctx, i: usize, field: &Field, edit: Edit) -> Result<Value, St
                 _ => return Err(stale()),
             });
         }
-        (Field::ConnectorDomain, Edit::Choice(k)) => c.domain = *DOMAINS.get(k).ok_or_else(stale)?,
+        (Field::ConnectorDomain, Edit::Choice(k)) => c.domain = *domains(c.kind).get(k).ok_or_else(stale)?,
         (Field::ConnectorFlow, Edit::Choice(k)) => c.flow = *FLOWS.get(k).ok_or_else(stale)?,
         (Field::ConnectorSize, Edit::Text(s)) => c.size = if s.trim().is_empty() { None } else { Some(free(s)?) },
         (Field::ConnectorAt(k), Edit::Text(s)) => c.at = with_axis(c.at.take(), *k, free(s)?, s.trim().is_empty())?,

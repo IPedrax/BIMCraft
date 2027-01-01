@@ -90,6 +90,14 @@ pub struct Curb {
     pub ramps: Vec<CurbRamp>,
 }
 
+impl Curb {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let Curb { height: _, width: _, reveal: _, profile: _, material, ramps: _ } = self;
+        crate::names::material(material, crate::names::Slot::by_name("curb"), f);
+    }
+}
+
 impl Default for Curb {
     fn default() -> Curb {
         Curb { height: 300.0, width: 150.0, reveal: 150.0, profile: CurbProfile::Square, material: String::new(), ramps: Vec::new() }
@@ -122,7 +130,7 @@ pub fn offset(line: &[P2], d: f64) -> Option<Vec<P2>> {
     let normal = |a: P2, b: P2| {
         let v = b - a;
         let len = v.length();
-        (len > TOL).then(|| P2(-v.1 / len, v.0 / len))
+        (len > TOL).then_some(P2(-v.1 / len, v.0 / len))
     };
     let n = line.len();
     let mut out = Vec::with_capacity(n);
@@ -217,14 +225,14 @@ fn within(ring: &[P2], region: &[P2]) -> Vec<P2> {
 
 /// A path's top over its host's whole top `whole`: each piece of it under the path, with the plane of its top (the
 /// ground's, raised by the path's offset and tilted across) and the plane it is tilted from (the ground's, raised).
-pub fn pieces(t: &Toposolid, spec: &PathSpec, whole: &[topo::Piece]) -> Vec<(Vec<P2>, Plane, Plane)> {
+pub fn pieces(t: &Toposolid, spec: &PathSpec, whole: &super::pieces::Pieces) -> Vec<(Vec<P2>, Plane, Plane)> {
     let k = spec.cross_slope / 100.0;
     let mut out = Vec::new();
     for strip in strips(spec) {
         // How the top falls across this strip: one way, or from the centreline down on both sides.
         let fall = if spec.crown { -k.abs() * strip.side } else { k };
         let tilt = Plane { z: -fall * strip.a.dot(strip.normal), g: strip.normal * fall };
-        for (ring, plane) in whole {
+        for (_, (ring, plane)) in whole.near(&super::pieces::extent(&strip.ring)) {
             let part = within(ring, &strip.ring);
             if part.len() >= 3 && geom::area(&part).abs() > 1e-6 {
                 let base = Plane { z: plane.z + t.offset, g: plane.g };
@@ -684,6 +692,7 @@ pub fn path(s: &mut Session, p: &Value) -> Result<Value, String> {
         interval: host.interval,
         pattern_origin: host.pattern_origin,
         pattern_angle: host.pattern_angle,
+        pattern_lock: None,
         name: name.clone(),
         params: Default::default(),
         host: Some(s.model.guid(host_id)),

@@ -251,6 +251,35 @@ fn the_same_parameters_make_the_same_triangles_every_time() {
 }
 
 #[test]
+fn types_that_differ_in_what_the_code_doesnt_read_share_one_shape() {
+    let code = "print(p.W); if p.Tall { box(p.W, 10, 41.625) } else { box(p.W, p.D, 5) }";
+    let mut s = Session::new();
+    let types: serde_json::Map<String, Value> = (0..60)
+        .map(|k| (format!("T{k}"), json!({"W": 10 + k % 2, "D": 100 + k % 3, "Tall": k < 30, "Article": format!("A-{k}")})))
+        .collect();
+    let parameters = json!([{"name": "W", "value": 1}, {"name": "D", "value": 1}, {"name": "Tall", "kind": "yesno"},
+        {"name": "Article", "kind": "text", "value": ""}]);
+    run(&mut s, "family", json!({"name": "Shared", "parameters": parameters, "types": types, "forms": [{"code": code}]}));
+    // Tall ones read W alone, two of them; the others D too, two by three.
+    assert_eq!(crate::family::code::kept(code), 2 + 6);
+    let f = &s.model.families["Shared"];
+    for (k, v) in [(0, 10.0 * 10.0 * 41.625), (31, 11.0 * 101.0 * 5.0), (59, 11.0 * 102.0 * 5.0)] {
+        let p = pieces(f, &format!("T{k}"));
+        assert!(near(volume(&p[0].0), v, 1e-9), "T{k}");
+    }
+    // What it printed comes back with it.
+    let r = run(&mut s, "model_by_code", json!({"family": "Shared", "code": code, "dry_run": true}));
+    assert!(r["types"].as_array().unwrap().iter().all(|t| t["printed"].as_array().unwrap().len() == 1), "{r}");
+    // Numbers are the same bit for bit: nought and minus nought are two.
+    let sign = "box(p.W + 3.0, 1.0, 1.625)";
+    let made = |w: f64| crate::family::code::run(sign, [("W".to_string(), crate::family::code::Value::Number(w))].into()).unwrap();
+    assert_eq!(made(0.0), made(0.0));
+    assert_eq!(crate::family::code::kept(sign), 1);
+    made(-0.0);
+    assert_eq!(crate::family::code::kept(sign), 2);
+}
+
+#[test]
 fn renaming_a_parameter_rewrites_the_code_and_deleting_one_it_reads_is_refused() {
     let mut s = made("// p.W in a comment stays\nbox(p.W, p[\"D\"], if p.Frame_Material == \"Oak\" { 1 } else { 2 })").unwrap();
     let e = refused(made("box(p.W, p.D, p.Height)"), "code");
@@ -355,4 +384,80 @@ fn angles_are_degrees_and_rhais_own_maths_is_there() {
     // A function reads p as the script does, and can't make one of its own.
     let s = made("fn leaf(t) { box(p.W, t, p.H) }\nleaf(40)").unwrap();
     assert!(near(pieces(family(&s), "B")[0].2, 1200.0 * 40.0 * 2100.0, 1e-9));
+}
+
+/// A plan shows what a solid is from above, not the hull round it: an H column's flanges and the gaps between them, a
+/// tube's hole. A solid that hangs over itself keeps its hull.
+#[test]
+fn a_plan_outlines_a_concave_solid_as_it_is() {
+    let rings = |code: &str| {
+        let s = made(code).unwrap();
+        let f = family(&s);
+        let pieces = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        (
+            crate::geom::area(&pieces[0].outline),
+            pieces[0].outline.len(),
+            pieces[0].holes.iter().map(|h| crate::geom::area(h)).collect::<Vec<_>>(),
+        )
+    };
+    let h = "extrude(polygon([[-100,-100],[100,-100],[100,-85],[5,-85],[5,85],[100,85],[100,100],[-100,100],[-100,85],[-5,85],[-5,-85],[-100,-85]]), 3000)";
+    let (area, corners, holes) = rings(h);
+    assert!((area - (200.0 * 30.0 + 10.0 * 170.0)).abs() < 1e-3, "an H: {area}");
+    assert_eq!((corners, holes.len()), (12, 0));
+    let (area, _, holes) = rings("extrude(rect(0,0,200,100).hole(rect(10,10,190,90)), 3000)");
+    assert!((area - 20000.0).abs() < 1e-3 && holes.len() == 1 && (holes[0] + 180.0 * 80.0).abs() < 1e-3, "a tube: {area} {holes:?}");
+    // A block with a step in its top, whose upward faces meet along the riser, is one rectangle; an arch's legs join over it.
+    let (area, corners, _) = rings("join([extrude(rect(0,0,200,100), 50), extrude(rect(0,0,80,100), 90)])");
+    assert!((area - 20000.0).abs() < 1e-3 && corners == 4, "a step: {area} {corners}");
+    let (area, _, holes) = rings("extrude(polygon([[0,0],[50,0],[50,400],[250,400],[250,0],[300,0],[300,500],[0,500]]), 100).rotate_x(90)");
+    assert!((area - 30000.0).abs() < 1e-3 && holes.is_empty(), "an arch: {area}");
+}
+
+/// A component's symbol draws in the line style it names, dashes and all; one of a style the project hasn't, as one that names
+/// none.
+#[test]
+fn a_components_symbol_draws_in_its_line_style() {
+    let plan = |style: Option<&str>| {
+        let mut s = Session::new();
+        let mut line = json!({"line": [[0, 0], [2000, 0]]});
+        if let Some(style) = style {
+            line["style"] = json!(style);
+        }
+        s.execute("family", &json!({"name": "Shelf", "category": "furniture", "types": {"A": {}}, "symbols": [line]})).unwrap();
+        s.execute("component", &json!({"family": "Shelf", "type": "A", "at": [0, 0]})).unwrap();
+        let level = s.model.levels()[0].0;
+        let view = crate::render::View { angle: 0.0, scale: 0.2, cx: 1000.0, cy: 0.0, width: 600, height: 200 };
+        crate::render::svg(&crate::render::draw(&s.model, level, view))
+    };
+    let (plain, dashed) = (plan(None), plan(Some("Overhead Lines")));
+    assert_ne!(plain, dashed, "the style shows");
+    assert!(dashed.contains("stroke-dasharray") && !plain.contains("stroke-dasharray"), "in dashes");
+    assert_eq!(plan(Some("Nobody Has This")), plain);
+}
+
+/// A chimney's cap, with its flue open, hides the shaft under it whole: no dot of the shaft's edges shows where the pieces the
+/// cap is split into round its hole meet.
+#[test]
+fn a_form_with_a_hole_hides_what_is_under_it_without_a_gap() {
+    let ring = "let q = []; for i in 0..24 { let a = i * 15; q.push([110 * cosd(a), 110 * sind(a)]); } let f = polygon(q);";
+    let code = format!(
+        "{ring} [extrude(rect(-300, -300, 300, 300).hole(f), 900), extrude(rect(-360, -360, 360, 360).hole(f), 90).move(0, 0, 900)]"
+    );
+    let mut s = made(&code).unwrap();
+    run(&mut s, "component", json!({"family": "D", "type": "A", "at": [0, 0]}));
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 1000, height: 1000 };
+    let d = crate::render::draw(&s.model, level, view);
+    let lines: Vec<f32> = d
+        .prims
+        .iter()
+        .filter_map(|p| match p {
+            crate::render::Prim::Line { pts, .. } if pts.iter().all(|p| (p.0 - 500.0).abs().max((p.1 - 500.0).abs()) < 365.0) => {
+                Some(pts.windows(2).map(|w| (w[0].0 - w[1].0).hypot(w[0].1 - w[1].1)).sum())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines.iter().filter(|l| **l > 700.0).count(), 4, "the cap's four edges: {lines:?}");
+    assert!(lines.iter().all(|l| *l > 1.0), "no dots: {lines:?}");
 }

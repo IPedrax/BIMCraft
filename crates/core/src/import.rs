@@ -747,6 +747,42 @@ fn run_in(pts: &[P3], axis: Option<P3>) -> Option<Found> {
     })
 }
 
+/// The straights of a round run bent along `path`, its section `radius` across: one for each length of it that keeps its
+/// direction, end to end, in the path's order. None where it is one straight, or no line at all.
+fn straights(path: &[P3], radius: f64) -> Option<Vec<Found>> {
+    if radius <= 0.0 || !radius.is_finite() || !path.iter().flatten().all(|c| c.is_finite()) {
+        return None;
+    }
+    let mut ends: Vec<P3> = Vec::new();
+    // The way the straight being followed set out.
+    let mut way = [0.0; 3];
+    for p in path {
+        let Some(last) = ends.last() else {
+            ends.push(*p);
+            continue;
+        };
+        let along = sub(*p, *last);
+        // A point on the last one says no direction.
+        if dot(along, along).sqrt() <= TOL {
+            continue;
+        }
+        let d = unit(along);
+        let turn = sub(d, way);
+        if ends.len() > 1 && dot(turn, turn) < 1e-8 {
+            ends.pop();
+        } else {
+            way = d;
+        }
+        ends.push(*p);
+    }
+    let across = (radius * 200.0).round() / 100.0;
+    let found: Vec<Found> = ends
+        .windows(2)
+        .filter_map(|w| Some(Found { start: *w.first()?, end: *w.get(1)?, width: across, depth: across, round: true }))
+        .collect();
+    (found.len() > 1 && across > 0.0).then_some(found)
+}
+
 struct Reader<'a> {
     f: &'a File,
     /// The file's length unit, in mm; its plane angle unit, in radians.
@@ -2037,12 +2073,15 @@ fn highest(pts: &[P3]) -> P3 {
     pts.iter().copied().max_by(|a, b| a[2].total_cmp(&b[2])).unwrap_or_default()
 }
 
-/// The three authored wall fields, fixed-size even when a property set has many unknown values or targets.
+/// The authored wall fields, fixed-size even when a property set has many unknown values or targets.
 #[derive(Clone, Copy, Default)]
 struct WallProps<'a> {
     location: Option<Location>,
     attach_top: Option<&'a str>,
     attach_base: Option<&'a str>,
+    /// Its base and its top over its placement, mm, where its joins left it no body that low or that high.
+    base: Option<f64>,
+    top: Option<f64>,
 }
 
 /// A wall as the file has it, before walls that nearly meet are made to meet.
@@ -2357,6 +2396,51 @@ fn material_colours(r: &Reader, ids: &[u64]) -> HashMap<String, ([u8; 3], u8)> {
     out
 }
 
+#[derive(Default)]
+struct MaterialProps {
+    density: Option<f64>,
+    mass_per_m2: Option<f64>,
+    grade: Option<String>,
+}
+
+/// Physical properties carried on materials via IFCMATERIALPROPERTIES: density (kg/m³),
+/// mass per area (kg/m²), and structural grade or strength class.
+fn material_properties(r: &Reader, ids: &[u64]) -> HashMap<String, MaterialProps> {
+    let mut out: HashMap<String, MaterialProps> = HashMap::new();
+    for e in ids.iter().filter_map(|id| r.get(*id)).filter(|e| e.name == "IFCMATERIALPROPERTIES") {
+        let Some(name) = r.at(e.args.get(3)).and_then(|m| text(m.args.first())).map(clip) else { continue };
+        let entry = out.entry(name).or_default();
+        for pid in refs(e.args.get(2)) {
+            let Some(p) = r.get(pid).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE") else { continue };
+            let Some(prop_name) = text(p.args.first()) else { continue };
+            let number = |v: Option<&V>| match v {
+                Some(V::Typed(_, inner)) => real(Some(inner)),
+                other => real(other),
+            };
+            match prop_name {
+                "MassDensity" => {
+                    if let Some(v) = number(p.args.get(2)).filter(|v| v.is_finite() && (0.0..=crate::takeoff::MAX_DENSITY).contains(v)) {
+                        entry.density = Some(v);
+                    }
+                }
+                "MassPerArea" => {
+                    if let Some(v) = number(p.args.get(2)).filter(|v| v.is_finite() && (0.0..=crate::takeoff::MAX_MASS_PER_M2).contains(v))
+                    {
+                        entry.mass_per_m2 = Some(v);
+                    }
+                }
+                "Grade" | "StrengthClass" => {
+                    if let Some(v) = text(p.args.get(2)).map(str::trim).filter(|s| !s.is_empty()) {
+                        entry.grade = Some(clip(v));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// The colour `styles` shade with, and how see-through they make it, percent (a shading's or rendering's second argument, 1 for
 /// clear): in IFC2x3 through style assignments; a surface style's, its
 /// shading's or its rendering's.
@@ -2529,6 +2613,11 @@ fn identity(forms: &[Form]) -> Vec<Form> {
                     },
                     FormCurve::Circle { centre, radius } => {
                         FormCurve::Circle { centre: centre.clone().map(|e| length(&e)), radius: length(radius) }
+                    }
+                    other => {
+                        let mut line = crate::family::sketch::FormLine { curve: other.clone(), ..l.clone() };
+                        line.exprs_mut().into_iter().for_each(|e| *e = length(e));
+                        line.curve
                     }
                 };
                 (l.id, l.guid) = (0, Guid::default());
@@ -3001,8 +3090,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // Fixed-size borrowed fields prevent unknown-property count from multiplying the target fan-out.
         let mut said = WallProps::default();
         for p in refs(set.args.get(4)).into_iter().filter_map(e).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE") {
+            let name = text(p.args.first());
+            match name {
+                Some("Base") => said.base = r.len(p.args.get(2)),
+                Some("Top") => said.top = r.len(p.args.get(2)),
+                _ => {}
+            }
             let Some(value) = text(p.args.get(2)) else { continue };
-            match text(p.args.first()) {
+            match name {
                 Some("Location") => said.location = Location::from_name(value),
                 Some("AttachTop") => said.attach_top = Some(value),
                 Some("AttachBase") => said.attach_base = Some(value),
@@ -3014,6 +3109,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
     }
     let located = |id: u64| wall_props.get(&id)?.location;
+    // A wall's height: its body's, and as far past it as the file says its joins cut it short, over its placement at `foot`.
+    let whole = |id: u64, foot: f64, (z0, z1): (f64, f64)| {
+        let said = wall_props.get(&id).copied().unwrap_or_default();
+        (said.base.map_or(z0, |z| z0.min(foot + z)), said.top.map_or(z1, |z| z1.max(foot + z)))
+    };
 
     // What BIMCraft's property set on a run says: its justification and its category, by product.
     let mut run_props: HashMap<u64, (Option<Justify>, Option<String>)> = HashMap::new();
@@ -3166,7 +3266,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 end: on(q),
                 arc,
                 t,
-                z: (z0, z1),
+                z: whole(id, f.o[2], (z0, z1)),
                 peak: r.flat(highest(&pts)),
                 level: level_for(id, z0),
                 type_name,
@@ -3225,7 +3325,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             end: micron(b + mid),
             arc: 0.0,
             t,
-            z: (z0, z1),
+            z: whole(id, f.o[2], (z0, z1)),
             peak: r.flat(highest(&pts)),
             level: level_for(id, z0),
             type_name,
@@ -3264,8 +3364,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
+            compositions: Vec::new(),
+            reveals: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));
@@ -3503,6 +3606,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 shape,
                 framing: None,
                 framing_angle: None,
+                framing_edits: Vec::new(),
                 type_name,
                 level,
                 boundary: outer.into_iter().map(flat).collect(),
@@ -3514,8 +3618,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 exterior: false,
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                pattern_lock: None,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
+                shaft_exclusions: Vec::new(),
+                compositions: Vec::new(),
             };
             // What doesn't fold into planes, or folds into others (a step, which a shape can't make), comes in as before: by
             // its largest face turned up.
@@ -3578,6 +3685,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             type_name,
             level,
             boundary: ring.into_iter().map(flat).collect(),
@@ -3589,8 +3697,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         };
         let fid = m.insert(Element::Floor(floor));
         from.insert(fid, who(id));
@@ -3613,11 +3724,20 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             leave(&mut skipped, &mut seen, id, NO_BODY);
             continue;
         };
-        let Some(geom::Region { outer: ring, holes }) = outline(&faces, Plane::flat(z1), true) else {
-            leave(&mut skipped, &mut seen, id, "its top isn't level");
-            continue;
+        // One that slopes comes in as its edges' slopes; a wedge under a level top, as a level one as before.
+        let sloped = ceiling_from(&m, &faces);
+        let level_top = || outline(&faces, Plane::flat(z1), true).filter(|o| sloped.is_none() || covers(&faces, &o.outer));
+        let (read, geom::Region { outer: ring, holes }) = match &sloped {
+            Some(Ok(read)) => (Some(read), read.region.clone()),
+            _ => match level_top() {
+                Some(region) => (None, region),
+                None => {
+                    leave(&mut skipped, &mut seen, id, sloped.and_then(Result::err).unwrap_or("its top isn't level"));
+                    continue;
+                }
+            },
         };
-        let t = ((z1 - z0) * 100.0).round() / 100.0;
+        let t = ((read.map_or(z1 - z0, |c| c.t)) * 100.0).round() / 100.0;
         let base = label(id).unwrap_or_else(|| format!("Imported - {}mm", num(t)));
         let Some((t, layers)) = top_down(id, t) else {
             seen.remove(&id);
@@ -3641,8 +3761,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            slopes: read.map(|c| c.slopes.clone()).unwrap_or_default(),
+            flat_at: read.and_then(|c| c.flat).map(|rise| ((offset + rise) * 1000.0).round() / 1000.0),
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
         }));
         from.insert(cid, who(id));
         origin.entry(id).or_insert(cid);
@@ -3718,6 +3844,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
                     fascias: Vec::new(),
+                    dormer_cuts: Vec::new(),
+                    gutters: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3747,6 +3876,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
+                    rafter_or_truss: None,
                 };
                 let proxy = m.roof_as_floor(&roof);
                 let meets = |p: &P3| {
@@ -3784,6 +3918,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
                     fascias: Vec::new(),
+                    dormer_cuts: Vec::new(),
+                    gutters: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3804,6 +3941,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
+                    rafter_or_truss: None,
                 };
                 match m.roof_faces(&roof) {
                     Ok(_) => {
@@ -3879,6 +4021,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             height: (height * 1000.0).round() / 1000.0,
             base_offset,
             sketch: Vec::new(),
+            params: Default::default(),
         }));
         from.insert(sid, who(id));
         origin.entry(id).or_insert(sid);
@@ -4024,7 +4167,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
         let base = label(id)
             .unwrap_or_else(|| if round { format!("Imported Round {}", num(w)) } else { format!("Imported {} x {}", num(w), num(d)) });
-        let same = |k: &ColumnType| k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.profile == profile;
+        // Of a material the library has, by name, as a run's is.
+        let material = element_material(&r, &l, id).filter(|n| m.materials.contains_key(n.as_str())).unwrap_or_default();
+        let same = |k: &ColumnType| {
+            k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.material == material && k.profile == profile
+        };
         let make: fn(Column) -> Element = if footing {
             Element::Footing
         } else if structural {
@@ -4039,7 +4186,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         } else {
             &mut m.types.column
         };
-        let type_name = kind(types, &base, same, ColumnType { width: w, depth: d, round, profile: profile.clone() });
+        let type_name =
+            kind(types, &base, same, ColumnType { width: w, depth: d, round, profile: profile.clone(), material: material.clone() });
         let level = level_for(id, z0);
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
         let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
@@ -4057,6 +4205,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             top_offset: 0.0,
             attach_top: None,
             attach_base: None,
+            compositions: Vec::new(),
         };
         let cid = m.insert(make(column));
         from.insert(cid, who(id));
@@ -4090,9 +4239,20 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         named(&classes).into_iter().filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id)).collect();
     stage(ui_msg!("Reading beams, pipes and ducts"), products.len());
     r.ahead(&products);
-    for id in products {
+    // A pipe, a duct or a cable swept round a bent line is a run for each of its straights: a run is one straight.
+    let bent = |id: u64| {
+        let x = e(id).filter(|x| crate::runs::from_ifc(&x.name, None, None).is_some_and(crate::runs::may_stand))?;
+        r.sweep(x).and_then(|(path, radius)| straights(&path, radius))
+    };
+    let products = products.into_iter().flat_map(|id| match bent(id) {
+        Some(found) => found.into_iter().enumerate().map(|(k, f)| (id, k == 0, Some(f))).collect(),
+        None => vec![(id, true, None)],
+    });
+    for (id, first, straight) in products {
         budget.check()?;
-        step();
+        if first {
+            step();
+        }
         let Some(b) = e(id) else { continue };
         let member = matches!(b.name.as_str(), "IFCMEMBER" | "IFCMEMBERSTANDARDCASE");
         if member && !framing(id, b) {
@@ -4106,11 +4266,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let declared = run_props.get(&id).and_then(|(_, c)| c.as_deref());
         let category = if member { Some("beam") } else { crate::runs::from_ifc(&b.name, enumeration(b.args.get(8)), declared) };
         let Some(category) = category else { continue };
-        let pts: Vec<P3> = r.body(b).into_iter().flatten().collect();
         // A body extruded along anything but up runs along it, however short that is for its section (a beam between two columns
         // may be shallower than it is deep); one extruded up is read by its shape, as a strip footing's outline stood up is.
         let along = r.extrusion(b).filter(|d| d[0].hypot(d[1]) > 1e-6);
-        let found = run_in(&pts, along);
+        let found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
         let geom = found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round });
         let ruled = geom.map(|g| crate::runs::check(&who(id), category, &g));
         // A member that is no beam's line is left for the generic components.
@@ -4145,7 +4304,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             types,
             &base,
             same,
-            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None, lift: 0.0 },
+            RunType {
+                routing: None,
+                width: w,
+                depth: d,
+                round,
+                material: material.clone(),
+                profile: profile.clone(),
+                clear_section: None,
+                system: String::new(),
+                insulation: None,
+                lift: 0.0,
+                drip: None,
+            },
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
@@ -4166,6 +4337,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            curb: None,
+            size: None,
+            roll: 0.0,
+            slope_arrow: true,
+            follow: None,
+            drip: None,
             imported: None,
             type_name,
             level,
@@ -4173,10 +4350,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             end: micron(r.flat(found.end)),
             offset: z0,
             end_offset: ((z1 - z0).abs() > 1e-6).then_some(z1),
+            start_extension: 0.0,
+            end_extension: 0.0,
             justify,
             join: true,
             system,
             params: Default::default(),
+            compositions: Vec::new(),
         };
         let Some(made) = Element::of_run(category, run) else { continue };
         let rid = m.insert(made);
@@ -4264,8 +4444,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     // A product to place: it, its family and type, whether mirrored, where, its angle and its height.
     type Placed = (u64, String, String, bool, P2, f64, f64, Option<[P3; 2]>);
     // Reads product `x` as a component of a family of `category` in `made`, its type found or made, and puts it in `placed`; a
-    // generic family remembers `class`, its name apart from those `taken` and from a family of another class. Leaves it out
-    // where it breaks a rule; false where it has no body BIMCraft can read.
+    // generic family remembers `class`, its name apart from a family of another class; any, apart from those `taken`. Leaves
+    // it out where it breaks a rule; false where it has no body BIMCraft can read.
     let component = |id: u64,
                      x: &Entity,
                      category: Category,
@@ -4381,8 +4561,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // A generic family of the name but another class is another family, numbered on; so is one of the class with no room
         // left for another type's forms, its types going on in the next (a steel model's bolts, thousands of sizes).
         let names: Vec<String> = match &class {
-            None => vec![family.clone()],
-            Some(_) => (1..=MAX_NAMESAKES).map(|n| if n == 1 { family.clone() } else { clip(&format!("{family} ({n})")) }).collect(),
+            None if !taken.contains(&family) => vec![family.clone()],
+            _ => (1..=MAX_NAMESAKES).map(|n| if n == 1 { family.clone() } else { clip(&format!("{family} ({n})")) }).collect(),
         };
         let full = format!("family `{family}` has more shapes than one family holds ({} forms)", crate::family::MAX_FORMS);
         if forms.len() > crate::family::MAX_FORMS {
@@ -4403,7 +4583,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let flipped_sig = if forms.iter().any(|f| !f.sketch.is_empty()) { None } else { sig.as_ref().and(moments(&flipped)) };
         let mut chosen = None;
         for name in names {
-            if class.is_some() && (taken.contains(&name) || made.get(&name).is_some_and(|f| f.ifc.as_ref() != class.as_ref())) {
+            if taken.contains(&name) || class.is_some() && made.get(&name).is_some_and(|f| f.ifc.as_ref() != class.as_ref()) {
                 continue;
             }
             let fam = made.entry(name.clone()).or_insert_with(|| Made { category, ifc: class.clone(), ..Made::default() });
@@ -4526,6 +4706,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     at: None,
                     direction: None,
                     size: None,
+                    shape: None,
+                    width: None,
+                    depth: None,
                     poles: c.poles,
                     voltage: Expr::Number(c.voltage),
                     load_va,
@@ -4589,7 +4772,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                top_level: None,
+                top_offset: 0.0,
                 face_paint: Vec::new(),
+                fitting: None,
+                in_box: None,
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -4601,6 +4788,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             m.families.insert(name, f);
         }
     };
+    // A new project's profiles, which its fascia types name: a wall sweep comes back as a family of solids named after its
+    // profile, and takes no profile's name.
+    let profiles: HashSet<String> = m.families.iter().filter(|(_, f)| f.is_profile()).map(|(n, _)| n.clone()).collect();
     let (mut made, mut placed) = (BTreeMap::new(), Vec::new());
     let read = Category::read_classes();
     let readable = named(&read);
@@ -4614,13 +4804,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             if Category::from_ifc(&x.name, enumeration(x.args.get(8)), text(x.args.get(4))) != Some(category) {
                 continue;
             }
-            if !component(id, x, category, None, &HashSet::new(), &mut made, &mut placed, &mut skipped, &mut seen) {
+            if !component(id, x, category, None, &profiles, &mut made, &mut placed, &mut skipped, &mut seen) {
                 leave(&mut skipped, &mut seen, id, NO_BODY);
             }
         }
     }
-    // The families of the file's, which a generic one takes no name of.
-    let of_file: HashSet<String> = made.keys().cloned().collect();
+    // The families of the file's and the project's profiles, which a generic one takes no name of.
+    let of_file: HashSet<String> = made.keys().cloned().chain(profiles).collect();
     settle(made, placed, &mut m, &mut skipped, &mut seen, &mut from, &mut origin, &mut elements_from);
 
     // A distribution board's data: what BIMCraft's property set says of it, else the IfcDistributionSystem it is assigned to for
@@ -4839,9 +5029,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 {
                     // Of materials the project has; else of none.
                     let mut t = t;
-                    for name in [&mut t.material, &mut t.cover_material] {
+                    for name in t.materials_mut() {
                         if !m.materials.contains_key(name.as_str()) {
                             name.clear();
+                        }
+                    }
+                    // Its nosing and cove drawn by profiles the project has; else by the sizes they gave.
+                    for p in [&mut t.nosing_profile, &mut t.cove_profile] {
+                        if p.as_ref().is_some_and(|p| m.families.get(&p.family).is_none_or(|f| !f.types.contains_key(&p.type_name))) {
+                            *p = None;
                         }
                     }
                     // A type that breaks a rule stays out, and its stair comes in of none: the check would refuse the whole
@@ -4918,6 +5114,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             landings,
             line: Default::default(),
             offset: 0.0,
+            swap_stringers: false,
             spiral: None,
             sketch: Vec::new(),
             path: Vec::new(),
@@ -5028,6 +5225,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     side: Some(side),
                     hosts: Vec::new(),
                     flip: false,
+                    over_stringer: false,
+                    newel_seat: crate::model::NewelSeat::Tread,
+                    landing_drop: 0.0,
+                    junctions: Vec::new(),
+                    middle: None,
+                    storey: None,
+                    close_top: false,
                     parts: Vec::new(),
                 };
                 let start = |side| stairs::railing(&m, &on(side)).first().copied();
@@ -5080,6 +5284,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     side: None,
                     hosts: Vec::new(),
                     flip: false,
+                    over_stringer: false,
+                    newel_seat: crate::model::NewelSeat::Tread,
+                    landing_drop: 0.0,
+                    junctions: Vec::new(),
+                    middle: None,
+                    storey: None,
+                    close_top: false,
                     parts: Vec::new(),
                 }
             }
@@ -5258,11 +5469,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             type_name,
             host: Guid::of_id(host),
             offset: micron(P2((s0 + s1) / 2.0, 0.0)).0,
+            level: None,
             sill,
             mark,
             flip_facing,
             flip_hand,
             slanted: false,
+            swap_rooms: false,
             cell: None,
         };
         let oid = m.insert(if is_door { Element::Door(op) } else { Element::Window(op) });
@@ -5445,7 +5658,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 .or_else(|| levels.first().map(|(id, _)| *id))
                 .map(Guid::of_id)
                 .unwrap_or_default();
-            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine { name, level, points }));
+            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine::new(name, level, points)));
             if let Some(guid) = value(1, k).and_then(Guid::parse).filter(|g| g.pending().is_none()) {
                 plot_guids.insert(pid, guid.as_u128());
             }
@@ -5757,11 +5970,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             {
                 continue;
             }
-            // `LoadBearing` is what makes a column or a floor structural, read above.
+            // A wall's `LoadBearing` is a project parameter. Other IFC common sets use their built-in structural fields.
+            let wall_load = called == "Pset_WallCommon" && raw == "LoadBearing";
             let name = if ours { Some(raw.to_string()).filter(|n| crate::family::nameable(n)) } else { parameter_name(raw) };
-            let Some(name) = name.filter(|n| ours || n != "LoadBearing") else { continue };
+            let Some(name) = name.filter(|n| ours || n != "LoadBearing" || wall_load) else { continue };
             let (kind, value) = match prop.args.get(2) {
                 Some(V::Typed(t, v)) => match (t.as_str(), &**v) {
+                    ("IFCTEXT", V::Str(s)) if called == crate::ifc::FAMILY_PARAMETERS => {
+                        (ParameterKind::Text, json!(s.chars().take(MAX_TEXT).collect::<String>()))
+                    }
                     ("IFCTEXT" | "IFCLABEL" | "IFCIDENTIFIER", V::Str(s)) => (ParameterKind::Text, json!(clip(s))),
                     ("IFCBOOLEAN" | "IFCLOGICAL", V::Enum(b)) if b == "T" || b == "F" => (ParameterKind::YesNo, json!(b == "T")),
                     ("IFCLENGTHMEASURE" | "IFCPOSITIVELENGTHMEASURE", v) => match real(Some(v)) {
@@ -5793,6 +6010,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 },
                 _ => continue,
             };
+            if wall_load && kind != ParameterKind::YesNo {
+                continue;
+            }
             // A property renamed to be a parameter's name goes back out by that name: it keeps a set only by its own.
             let how = How { set: how.set.filter(|_| name == raw), ..how };
             if !put(&mut m, &mut skipped, &on, &name, kind, &value, &how) {
@@ -6015,7 +6235,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             host: None,
             panel: None,
             void_cuts: Vec::new(),
+            top_level: None,
+            top_offset: 0.0,
             face_paint: Vec::new(),
+            fitting: None,
+            in_box: None,
         }));
         if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));
@@ -6037,6 +6261,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         if let Some(x) = m.materials.get_mut(&name) {
             x.color = colour;
             x.transparency = clear;
+        }
+    }
+    for (name, props) in material_properties(&r, &named(&["IFCMATERIALPROPERTIES"])) {
+        if let Some(x) = m.materials.get_mut(&name) {
+            if let Some(d) = props.density {
+                x.density = d;
+            }
+            if let Some(ma) = props.mass_per_m2 {
+                x.mass_per_m2 = ma;
+            }
+            if let Some(g) = props.grade {
+                x.grade = Some(g);
+            }
         }
     }
     // Where it lies on a map, where the file says and the project can keep it.
@@ -6065,6 +6302,141 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
     m.elements = m.elements.regiven(&globals);
     m.resolve();
+    // Ports (`routing::exchange`, WP14): what each product nests, in order, and the pairs the file joins. A fitting's are its
+    // `fitting.joins`, each the run its port's partner is of; its family, where it has no connectors, takes one at each port of
+    // its first fitting, so the routing graph sees it. Every fitting read is one placed by hand (`auto` false): the solver
+    // leaves it and its joints alone.
+    {
+        use crate::routing::exchange::{MAX_PORTS, flow_of_ifc};
+        let mut ports_of: HashMap<u64, Vec<u64>> = HashMap::new();
+        let mut owner_of: HashMap<u64, u64> = HashMap::new();
+        let mut add_port = |product: u64, port: u64, owner_of: &mut HashMap<u64, u64>| {
+            if owner_of.len() < MAX_PORTS && e(port).is_some_and(|q| q.name == "IFCDISTRIBUTIONPORT") && !owner_of.contains_key(&port) {
+                owner_of.insert(port, product);
+                ports_of.entry(product).or_default().push(port);
+            }
+        };
+        for rel in named(&["IFCRELNESTS"]) {
+            let Some(x) = e(rel) else { continue };
+            let Some(product) = reference(x.args.get(4)) else { continue };
+            for port in refs(x.args.get(5)) {
+                add_port(product, port, &mut owner_of);
+            }
+        }
+        // IFC2x3's way, and IFC4's for a port added later (a hole drilled in a tank): the port, then its element.
+        for rel in named(&["IFCRELCONNECTSPORTTOELEMENT"]) {
+            let Some(x) = e(rel) else { continue };
+            if let (Some(port), Some(product)) = (reference(x.args.get(4)), reference(x.args.get(5))) {
+                add_port(product, port, &mut owner_of);
+            }
+        }
+        let mut partner: HashMap<u64, u64> = HashMap::new();
+        for rel in named(&["IFCRELCONNECTSPORTS"]) {
+            let Some(x) = e(rel) else { continue };
+            if let (Some(a), Some(b)) = (reference(x.args.get(4)), reference(x.args.get(5))) {
+                partner.entry(a).or_insert(b);
+                partner.entry(b).or_insert(a);
+            }
+        }
+        let run_of = |port: u64| -> Option<Id> {
+            let owner = owner_of.get(partner.get(&port)?)?;
+            let run = |id: &Id| crate::routing::preference::routed(m.elements.get(*id)?).map(|_| *id);
+            // Of a bent run's straights, the one with an end nearest the port.
+            let at = r.frame(e(port)?).o;
+            let far = |id: &Id| {
+                m.elements.get(*id).and_then(|x| m.run_geom(x)).map_or(f64::INFINITY, |g| {
+                    let [a, b] = [g.a, g.b].map(|q| sub(q, at)).map(|d| dot(d, d));
+                    a.min(b)
+                })
+            };
+            match elements_from.get(owner).map(Vec::as_slice) {
+                Some(made @ [_, _, ..]) => made.iter().filter_map(run).min_by(|a, b| far(a).total_cmp(&far(b))),
+                _ => run(origin.get(owner)?),
+            }
+        };
+        // Each fitting read: its runs, and its ports where they stand (place, way out, flow, and the section of the run
+        // it meets: round, width, depth).
+        type At = (P3, P3, crate::family::Flow, Option<(bool, f64, f64)>);
+        let mut fitted: Vec<(Id, Vec<Option<Guid>>, Vec<At>)> = Vec::new();
+        let mut products: Vec<(&u64, &Id)> = origin.iter().collect();
+        products.sort();
+        for (product, id) in products {
+            let Some(Element::Component(c)) = m.elements.get(*id) else { continue };
+            if m.families.get(&c.family).and_then(|f| f.category.fitting_of()).is_none() {
+                continue;
+            }
+            let ports = ports_of.get(product).cloned().unwrap_or_default();
+            let runs: Vec<Option<Id>> = ports.iter().map(|p| run_of(*p)).collect();
+            let joins = runs.iter().map(|r| r.map(|id| m.guid(id))).collect();
+            let at = ports
+                .iter()
+                .zip(&runs)
+                .filter_map(|(p, run)| Some((e(*p)?, run)))
+                .map(|(q, run)| {
+                    let f = r.frame(q);
+                    let section = run.and_then(|id| m.run_geom(m.elements.get(id)?)).map(|g| (g.round, g.width, g.depth));
+                    (f.o, unit(f.z), flow_of_ifc(enumeration(q.args.get(7)).unwrap_or("")), section)
+                })
+                .collect();
+            fitted.push((*id, joins, at));
+        }
+        for (id, joins, at) in fitted {
+            let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+            let (family, placed) = (c.family.clone(), m.component_placement(c));
+            let mirrored = c.mirrored;
+            let carrier = m.families.get(&family).and_then(|f| f.category.fitting_of());
+            let Some(f) = m.families.get(&family) else { continue };
+            // Its family's connectors, where it has none yet: at this fitting's ports, in the family's axes.
+            if f.connectors.is_empty()
+                && !at.is_empty()
+                && at.iter().all(|(p, d, _, section)| section.is_some() && p.iter().chain(d).all(|x| x.is_finite()))
+                && let Some(carrier) = carrier
+            {
+                let kind = match carrier {
+                    crate::routing::Carrier::Pipe => "pipe",
+                    crate::routing::Carrier::Duct => "duct",
+                    crate::routing::Carrier::CableTray => "tray",
+                    crate::routing::Carrier::Conduit => "conduit",
+                };
+                let flip = |p: P3| [p[0], if mirrored { -p[1] } else { p[1] }, p[2]];
+                let local = |d: P3| placed.axes.map(|a| dot(d, a));
+                let connectors: Vec<crate::family::Connector> = at
+                    .iter()
+                    .filter_map(|(p, d, flow, section)| {
+                        let (p, d) = (flip(placed.local(*p)), flip(local(*d)));
+                        let (round, width, depth) = (*section)?;
+                        let mut c = json!({
+                            "kind": kind,
+                            "at": p.map(|x| (x * 1000.0).round() / 1000.0),
+                            "direction": d.map(|x| (x * 1e9).round() / 1e9),
+                            "flow": flow,
+                        });
+                        // Sized as the run it meets: a round one's diameter, a rectangular duct's or tray's width and depth.
+                        match (round, carrier) {
+                            (true, _) => c["size"] = json!(width),
+                            (false, crate::routing::Carrier::Duct | crate::routing::Carrier::CableTray) => {
+                                c["shape"] = json!("rect");
+                                c["width"] = json!(width);
+                                c["depth"] = json!(depth);
+                            }
+                            (false, _) => c["size"] = json!(width),
+                        }
+                        serde_json::from_value(c).ok()
+                    })
+                    .collect();
+                if connectors.len() == at.len() {
+                    let mut f = f.clone();
+                    f.connectors = connectors;
+                    m.families.insert(family.clone(), f);
+                }
+            }
+            let n = m.families.get(&family).map_or(0, |f| f.connectors.len());
+            let joins = if joins.len() == n { joins } else { vec![None; n] };
+            if let Some(Element::Component(c)) = m.elements.get_mut(id) {
+                c.fitting = Some(crate::routing::FittingOf { joins, auto: false, kept_type: false });
+            }
+        }
+    }
     // The project's, its site's and its building's GlobalIds, where they are ones, so the export writes them back: the first
     // of each in the file, as the project's name and units are its first project's (a project writes one site and one
     // building). One an element already took, as a file that gives two things one GlobalId may, the export makes its own.
@@ -6189,6 +6561,107 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
     let moved = (r.shift != P2(0.0, 0.0)).then_some(r.shift * -1.0);
     Ok(Imported { model: m, schema: file.schema.clone(), skipped, moved })
+}
+
+/// A sloped ceiling as `ceiling_from` reads it: its underside's outline in the file's coordinates and the holes in it, the
+/// slope of each edge, how far over its sloped edges it goes level, if it does, and its thickness.
+struct CeilingRead {
+    region: geom::Region,
+    slopes: Vec<f64>,
+    flat: Option<f64>,
+    t: f64,
+}
+
+/// The faces of `faces` turned down, but for a mesh's slivers, each with its plane.
+fn undersides(faces: &[Vec<P3>]) -> Vec<(&Vec<P3>, Plane)> {
+    faces.iter().filter(|f| f.len() >= 3 && normal(f)[2] < -0.01 && area3(f) > 1.0).filter_map(|f| Some((f, Plane::of(f)?))).collect()
+}
+
+/// Whether `ring` is all of what `faces` cover in plan, to one part in a hundred, the holes in them aside.
+fn covers(faces: &[Vec<P3>], ring: &[P2]) -> bool {
+    let plan = |f: &[P3]| geom::area(&f.iter().map(|p| P2(p[0], p[1])).collect::<Vec<P2>>()).abs();
+    geom::area(ring).abs() >= 0.99 * undersides(faces).iter().map(|(f, _)| plan(f)).sum::<f64>()
+}
+
+/// The ceiling whose underside `faces` have, when any of it slopes: each edge of its outline that lies along its lowest, and
+/// from which the underside rises square to it, slopes; the rest stand upright. Worked out again as `Model::ceiling_shape`
+/// does, its underside must be the file's, or it isn't one BIMCraft draws.
+fn ceiling_from(m: &Model, faces: &[Vec<P3>]) -> Option<Result<CeilingRead, &'static str>> {
+    const OTHER: &str = "its slopes don't make a ceiling BIMCraft draws: each rising square to an edge at its lowest";
+    let under = undersides(faces);
+    let &(main, along) = under.iter().filter(|(_, p)| p.g.length() > 0.02).max_by(|a, b| area3(a.0).total_cmp(&area3(b.0)))?;
+    let read = || {
+        let low = under.iter().flat_map(|(f, _)| f.iter().map(|p| p[2])).fold(f64::INFINITY, f64::min);
+        // Its thickness: square to its largest slope, up to the top parallel to it.
+        let n = normal(main);
+        let bottom = dot(n, main.first().copied()?);
+        let t = faces
+            .iter()
+            .filter(|f| f.len() >= 3 && dot(normal(f), n) < -0.999)
+            .filter_map(|f| Some((bottom - dot(n, f.first().copied()?)).abs()))
+            .filter(|t| *t > 0.1)
+            .fold(f64::INFINITY, f64::min);
+        let mut rings: Vec<Vec<P2>> =
+            loops(under.iter().map(|(f, _)| *f)).into_iter().map(|l| geom::corners(&l)).filter(|l| l.len() >= 3).collect();
+        rings.sort_by(|a, b| geom::area(b).abs().total_cmp(&geom::area(a).abs()));
+        let mut rings = rings.into_iter();
+        let mut outer = rings.next()?;
+        if geom::area(&outer) < 0.0 {
+            outer.reverse();
+        }
+        let holes: Vec<Vec<P2>> = rings.filter(|h| h.iter().all(|p| geom::contains(&outer, *p))).collect();
+        let touches = |f: &[P3], q: P2| {
+            let ring: Vec<P2> = f.iter().map(|p| P2(p[0], p[1])).collect();
+            geom::contains(&ring, q) || geom::ring_edges(&ring).any(|(a, b)| geom::dist_to_segment(q, a, b) < 1.0)
+        };
+        let slopes: Vec<f64> = geom::ring_edges(&outer)
+            .map(|(a, b)| {
+                let (middle, inward) = ((a + b) * 0.5, (b - a).unit().perp());
+                under
+                    .iter()
+                    .filter(|(f, p)| touches(f, middle) && p.at(a) <= low + 1.0 && p.at(b) <= low + 1.0)
+                    .map(|(_, p)| p.g.dot(inward))
+                    .filter(|tan| *tan > 0.001)
+                    .fold(0.0, f64::max)
+            })
+            .map(|tan| (tan.atan().to_degrees() * 1e4).round() / 1e4)
+            .collect();
+        let flat = under
+            .iter()
+            .filter(|(_, p)| p.g.length() < 1e-4)
+            .map(|(f, p)| p.at(f.first().map_or(P2(0.0, 0.0), |q| P2(q[0], q[1]))) - low)
+            .filter(|rise| *rise > 1.0)
+            .reduce(f64::max);
+        let made = Ceiling {
+            imported: None,
+            params: Default::default(),
+            sketch: Vec::new(),
+            type_name: String::new(),
+            level: Default::default(),
+            boundary: outer.clone(),
+            openings: Vec::new(),
+            offset: 0.0,
+            slopes: slopes.clone(),
+            flat_at: flat,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
+            compositions: Vec::new(),
+        };
+        let shape = m.ceiling_shape(&made).ok()??;
+        // Every corner of every underside lies on the one worked out, and on nothing past it.
+        let fits = |p: &P3| {
+            let q = P2(p[0], p[1]);
+            let near = |ring: &[P2]| geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) < 1.0);
+            shape.under.iter().any(|(ring, plane)| near(ring) && (plane.at(q) - (p[2] - low)).abs() < 1.0 + plane.g.length())
+        };
+        let rise = under.iter().flat_map(|(f, _)| f.iter().map(|p| p[2] - low)).fold(0.0, f64::max);
+        let whole = under.iter().all(|(f, _)| f.iter().all(fits)) && (shape.rise - rise).abs() < 2.0 && along.g.length() <= 10.0;
+        (whole && t.is_finite()).then_some(CeilingRead { region: geom::Region { outer, holes }, slopes, flat, t })
+    };
+    Some(read().ok_or(OTHER))
 }
 
 /// A roof as `roof_from` reads it: over its footprint, round its courtyards, less its openings,
@@ -6860,6 +7333,84 @@ ENDSEC;END-ISO-10303-21;";
         let t = &i.model.types.runs["wire"][&w.type_name];
         assert_eq!((w.start, w.end, w.offset, w.end_offset), (P2(1000.0, 2000.0), P2(4000.0, 2000.0), 2900.0, None));
         assert!(t.round && (t.width - 7.4).abs() < 0.05, "{} x {}", t.width, t.depth);
+    }
+
+    /// A pipe 16 mm across swept along `points`, a tee on its far end (the ports of the two joined in the file), in one storey.
+    fn bent_pipe(points: &str) -> String {
+        let n = points.matches('(').count();
+        let refs: Vec<String> = (0..n).map(|i| format!("#{}", 100 + i)).collect();
+        let lines: String = points
+            .split_inclusive(')')
+            .enumerate()
+            .map(|(i, p)| format!("#{}=IFCCARTESIANPOINT({});\n", 100 + i, p.trim_start_matches(',')))
+            .collect();
+        let last = points.rsplit('(').next().unwrap_or_default();
+        format!(
+            "ISO-10303-21;HEADER;FILE_SCHEMA(('IFC4'));ENDSEC;DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCPROJECT('p',$,'Pipes',$,$,$,$,$,#2);
+#4=IFCCARTESIANPOINT((0.,0.,0.));
+#5=IFCAXIS2PLACEMENT3D(#4,$,$);
+#6=IFCLOCALPLACEMENT($,#5);
+#7=IFCBUILDINGSTOREY('s',$,'Level 0',$,$,#6,$,$,.ELEMENT.,0.);
+{lines}#11=IFCPOLYLINE(({}));
+#12=IFCSWEPTDISKSOLID(#11,8.,$,$,$);
+#13=IFCSHAPEREPRESENTATION($,'Body','AdvancedSweptSolid',(#12));
+#14=IFCPRODUCTDEFINITIONSHAPE($,$,(#13));
+#15=IFCPIPESEGMENT('3wCz3JYQDKNOyX7$5GelO4',$,'Loop',$,$,#6,#14,$,.FLEXIBLESEGMENT.);
+#20=IFCCARTESIANPOINT(({last});
+#21=IFCAXIS2PLACEMENT3D(#20,$,$);
+#22=IFCLOCALPLACEMENT(#6,#21);
+#23=IFCDIRECTION((0.,0.,1.));
+#24=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,40.,40.);
+#25=IFCEXTRUDEDAREASOLID(#24,#5,#23,40.);
+#26=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#25));
+#27=IFCPRODUCTDEFINITIONSHAPE($,$,(#26));
+#28=IFCPIPEFITTING('0h7gNpWlLKLPrQ25ZMRJd0',$,'Tee',$,$,#22,#27,$,.JUNCTION.);
+#30=IFCDISTRIBUTIONPORT('1QuIbnEc5U6RaBGSm_Cjg9',$,'Port',$,$,#22,$,.NOTDEFINED.,.PIPE.,.HEATING.);
+#31=IFCDISTRIBUTIONPORT('0nHDgRyjTOo8S9srsF6lv6',$,'Port',$,$,#22,$,.NOTDEFINED.,.PIPE.,.HEATING.);
+#32=IFCRELNESTS('n1',$,$,$,#15,(#30));
+#33=IFCRELNESTS('n2',$,$,$,#28,(#31));
+#34=IFCRELCONNECTSPORTS('j',$,$,$,#30,#31,$);
+#40=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,(#15,#28),#7);
+ENDSEC;END-ISO-10303-21;",
+            refs.join(",")
+        )
+    }
+
+    #[test]
+    fn a_pipe_swept_round_a_bent_line_comes_in_as_a_run_for_each_straight_of_it() {
+        // A floor heating pipe: along the floor, a point on its way, round a corner, up to its manifold.
+        let i = ifc(bent_pipe("(0.,0.,50.),(1000.,0.,50.),(3000.,0.,50.),(3000.,2000.,50.),(3000.,2000.,900.)").as_bytes(), "x").unwrap();
+        i.model.check().unwrap();
+        assert_eq!(i.skipped.len(), 0, "{:?}", i.skipped);
+        let mut runs: Vec<(P3, P3)> = Vec::new();
+        for (id, x) in i.model.elements.iter().filter(|(_, x)| x.category() == "pipe") {
+            let g = i.model.run_geom(x).unwrap();
+            assert!(g.round && (g.width - 16.0).abs() < 0.05, "{id}: {} x {}", g.width, g.depth);
+            runs.push((g.a, g.b));
+        }
+        runs.sort_by(|p, q| (p.0[2], p.0[0], p.0[1]).partial_cmp(&(q.0[2], q.0[0], q.0[1])).unwrap());
+        let corner = [3000.0, 0.0, 50.0];
+        let riser = [3000.0, 2000.0, 50.0];
+        assert_eq!(runs.len(), 3, "{runs:?}");
+        assert!(runs.contains(&([0.0, 0.0, 50.0], corner)), "{runs:?}");
+        assert!(runs.contains(&(corner, riser)), "{runs:?}");
+        assert!(runs.contains(&(riser, [3000.0, 2000.0, 900.0])), "{runs:?}");
+        // The product's GlobalId is the first straight's.
+        let guid = Guid::from_u128(crate::ifc::expand("3wCz3JYQDKNOyX7$5GelO4").unwrap());
+        let first = i.model.elements.id(guid).and_then(|id| i.model.elements.get(id)).unwrap();
+        assert_eq!(i.model.run_geom(first).unwrap().a, [0.0, 0.0, 50.0]);
+    }
+
+    #[test]
+    fn a_fitting_on_a_bent_pipe_joins_the_straight_its_port_is_at() {
+        let i = ifc(bent_pipe("(0.,0.,50.),(3000.,0.,50.),(3000.,2000.,50.)").as_bytes(), "x").unwrap();
+        let tee = i.model.elements.values().find_map(|x| if let Element::Component(c) = x { Some(c) } else { None }).unwrap();
+        let joined = tee.fitting.as_ref().unwrap().joins.first().copied().flatten().unwrap();
+        let run = i.model.elements.id(joined).and_then(|id| i.model.elements.get(id)).unwrap();
+        assert_eq!(i.model.run_geom(run).unwrap().b, [3000.0, 2000.0, 50.0]);
     }
 
     #[test]
@@ -7672,7 +8223,6 @@ ENDSEC;END-ISO-10303-21;"
         let late = run(&mut s, "door", json!({"at": [8000, 1500]}))["id"].as_u64().unwrap();
         let room = run(&mut s, "room", json!({"point": [4000, 3000]}))["id"].as_u64().unwrap();
         let chair = run(&mut s, "component", json!({"family": "Chair", "at": [2000, 2000]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "phase", json!({"name": "Landscape"}));
         let filter = json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"});
         run(&mut s, "phase_filter", filter);
@@ -7786,7 +8336,7 @@ ENDSEC;END-ISO-10303-21;"
         let _ = std::fs::remove_file(&path);
         assert_eq!(r["skipped"], json!([]));
         assert_eq!(phasing_of(&t.model), phasing_of(&s.model));
-        assert_eq!(t.model.phases, ["Existente", "Nova construção", phase]);
+        assert_eq!(t.model.phases, ["Existente", "Demolição", "Nova construção", phase]);
         assert_eq!(held(&t.model), held(&s.model));
     }
 
@@ -7796,7 +8346,6 @@ ENDSEC;END-ISO-10303-21;"
         use crate::graphics::testing::{house, run};
         let mut s = crate::engine::Session::new();
         let walls = house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         run(&mut s, "phase_filter", json!({"name": "Renovation", "new": "overridden", "temporary": "not-displayed"}));
         run(&mut s, "phase", json!({"overrides": {"new": {"cut": {"color": [0, 0, 200]}}}}));
@@ -7871,21 +8420,19 @@ ENDSEC;END-ISO-10303-21;"
                 vec![(wall(0, 3000), json!({}))],
                 "phase or design option",
             ),
-            // A project that can't have these phases has none of the values that name a phase it doesn't.
+            // A project that can't have these phases falls back to a new project's, which
+            // name Demolition and New Construction too: the values that name them stand.
             (
                 "IFCTEXT('Existing'),IFCTEXT('Demolition')".into(),
                 "IFCTEXT('Existing'),IFCTEXT('Existing')".into(),
-                vec![
-                    (wall(4000, 6000), json!({"Phase Demolished": "New Construction"})),
-                    (wall(8000, 3000), json!({"Phase Created": "New Construction"})),
-                ],
+                vec![],
                 "the project's phases",
             ),
             // A list with something in it that isn't a name.
             (
                 "IFCTEXT('Existing'),IFCTEXT('Demolition')".into(),
                 "IFCTEXT('Existing'),IFCINTEGER(7)".into(),
-                vec![(wall(4000, 6000), json!({"Phase Demolished": "New Construction"}))],
+                vec![],
                 "the project's phases: it isn't a list of names",
             ),
             (r#"{"Facade":"#.into(), r#"{"Facade"#.into(), vec![(wall(0, 3000), json!({}))], "the project's design option sets"),

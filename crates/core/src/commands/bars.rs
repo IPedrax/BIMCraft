@@ -59,7 +59,13 @@ fn too_long(p: &Piece, stock: f64) -> String {
 }
 
 pub(super) fn write_table(c: &str, path: &str, t: &schedule::Table, sheet: &str) -> Result<(), String> {
-    let bytes = if path.to_lowercase().ends_with(".xlsx") { schedule::to_xlsx(t, sheet) } else { schedule::to_csv(t).into_bytes() };
+    // A bar list is a shop's, in millimetres and kilograms whatever the project's units.
+    let metric = schedule::FileUnits::metric();
+    let bytes = if path.to_lowercase().ends_with(".xlsx") {
+        schedule::to_xlsx(t, sheet, &metric, &[])
+    } else {
+        schedule::to_csv(t, &metric).into_bytes()
+    };
     std::fs::write(path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))
 }
 
@@ -129,6 +135,8 @@ pub(super) fn steel_list(s: &mut Session, p: &Value) -> R {
             ("Weight", K::Number),
         ];
         let table = schedule::Table {
+            bands: Vec::new(),
+            groups: Vec::new(),
             columns: columns.iter().map(|(h, k)| column(h, *k)).collect(),
             rows: rows
                 .iter()
@@ -251,6 +259,8 @@ pub(super) fn cut_plan(s: &mut Session, p: &Value) -> R {
         use schedule::Kind as K;
         let table =
             schedule::Table {
+                bands: Vec::new(),
+                groups: Vec::new(),
                 columns: vec![
                     column("Grade", K::Text),
                     column("Diameter", K::Length),

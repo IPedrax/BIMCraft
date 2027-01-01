@@ -1,0 +1,247 @@
+{
+ "category": "window",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn rz(s, a) { if type_of(s) == \"array\" { s.map(|q| rz(q, a)) } else { s.rotate_z(a) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n// A sash: its ring, a sealed unit of two panes and their spacer\nfn sash(x0, z0, x1, z1, f, y0, y1, frame, glass) {\n    let m = (y0 + y1) / 2.0;\n    let u = f - 8;\n    [ring(x0, z0, x1, z1, f, y0, y1).material(frame), bx(x0 + u, m - 12, z0 + u, x1 - u, m - 8, z1 - u).material(glass),\n        bx(x0 + u, m + 8, z0 + u, x1 - u, m + 12, z1 - u).material(glass), ring(x0 + u, z0 + u, x1 - u, z1 - u, 10, m - 8, m + 8).material(frame)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\nlet e = p.Projection;\nlet y = t / 2;\nlet a = w / 2;\nlet b = a - e * 0.75;\nlet base = |g, k| [[-a - g, y + k], [a + g, y + k], [b + g, y + e + g], [-b - g, y + e + g]];\nlet flat = |g, z0, z1| extrude(polygon(base.call(g, 0)), z0, z1);\no.push(flat.call(20, -40, 30).material(p.Base_Material));\no.push(flat.call(0, -330, -40).material(p.Base_Material));\no.push(flat.call(45, h, h + 45).material(p.Base_Material));\nlet up = |q, z| q.map(|v| [v[0], v[1], z]);\no.push(stack([up.call(base.call(30, 0), h + 45), up.call([[-a * 0.9, y], [a * 0.9, y], [b * 0.8, y + 70], [-b * 0.8, y + 70]], h + 330)]).material(p.Roof_Material));\no.push(bx(-a, -t / 2, -25, a, t / 2, 0).material(p.Frame_Material));\n// three lights: a side, the front, a side\nfor q in [[[-a, y], [-b, y + e]], [[-b, y + e], [b, y + e]], [[b, y + e], [a, y]]] {\n    let v = [q[1][0] - q[0][0], q[1][1] - q[0][1]];\n    let l = sqrt(v[0] * v[0] + v[1] * v[1]);\n    let g = atan(v[1] / v[0]) * 180 / PI();\n    let n = if l > 1100 { 2 } else { 1 };\n    for i in 0..n { o.push(mv(rz(sash(l * i / n + 2, 30, l * (i + 1) / n - 2, h, f, -70, -10, p.Frame_Material, p.Glass_Material), g), q[0][0], q[0][1], 0)); }\n}\no\n",
+   "from": 0.0,
+   "guid": "7678f893-73fb-4927-b582-18ea50bfddb4",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998172,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Bay Window",
+ "operation": "fixed",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Projection",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 60
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Roof Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Base Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "647524b1-193e-436a-8b2c-db9d7e9a9ec6",
+   "id": 998175,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Projection * 0.75",
+     "Wall Thickness / 2 + Projection"
+    ],
+    [
+     "Width / 2 - Projection * 0.75",
+     "Wall Thickness / 2 + Projection"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "ac8ff9d2-c848-411e-9917-4581ebf4fdf7",
+   "id": 998174,
+   "line": [
+    [
+     "-Width / 2 + 85",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Projection * 0.75 + 35",
+     "Wall Thickness / 2 + Projection - 70"
+    ],
+    [
+     "Width / 2 - Projection * 0.75 - 35",
+     "Wall Thickness / 2 + Projection - 70"
+    ],
+    [
+     "Width / 2 - 85",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "4a772507-9443-4f73-b75c-6cab90219838",
+   "id": 998173,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "2400 x 1600": {},
+  "3000 x 1800": {
+   "Height": 1800,
+   "Projection": 750,
+   "Width": 3000
+  },
+  "Sage 2400 x 1600": {
+   "Base Material": "Sage Lacquer"
+  }
+ },
+ "materials": {
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

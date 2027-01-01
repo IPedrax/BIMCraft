@@ -551,8 +551,7 @@ impl Reader<'_> {
     }
 
     /// A profile turned about an axis in its plane through its angle (`IfcRevolvedAreaSolid`): a ring a step, a whole turn
-    /// closed on itself. A positive angle turns it as the right hand turns about the axis (about y, z toward x), as IFC4 says: clockwise,
-    /// looking along the axis.
+    /// closed on itself. A positive angle turns it as the right hand turns about the axis (about y, z toward x).
     pub(super) fn revolved(&self, e: &Entity, depth: usize, out: &mut Vec<Vec<P3>>) {
         let a = |i: usize| e.args.get(i);
         let Some(axis) = self.at(a(2)) else { return };

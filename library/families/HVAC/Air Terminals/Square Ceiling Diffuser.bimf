@@ -1,0 +1,330 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Ceiling Height + 130"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "domain": "supply_air",
+   "flow": "out",
+   "guid": "057fb8bd-a4e3-4cef-9b42-8ce1baebde91",
+   "id": 998492,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Neck",
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet o = [];\nlet c = p.Ceiling_Height;\n\nlet a = w / 2.0;\nlet m = p.Neck / 2.0;\no.push(extrude(rect(-a, -a, a, a).hole(rect(-a + 30, -a + 30, a - 30, a - 30)), c - 8, c).material(p.Finish_Material));\no.push(stack([rr(-a + 30, -a + 30, a - 30, a - 30, 2, c - 1), rr(-a + 30, -a + 30, a - 30, a - 30, 2, c + 4), rr(-m - 4, -m - 4, m + 4, m + 4, m, c + 70)]).material(\"Galvanized Steel\"));\n// four cones, one in another\nfor i in 0..4 { let e = (a - 45) * (1 - i * 0.23); let u = e - (a - 45) * 0.15; let k = c - 9 - i * 6; o.push(stack([rr(-e, -e, e, e, 2, k - 3), rr(-e, -e, e, e, 2, k), rr(-u, -u, u, u, 2, c - 1)]).material(p.Finish_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "858cfc36-da26-4917-a32c-743b13c84503",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998491,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Supply air\no.push(mt(port([0, 0, p.Ceiling_Height + 130], [0, 0, 1], 130, ngon(p.Neck / 2.0, 24), ngon(p.Neck / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "8f5f3ed9-e1ba-4d00-bc36-d4e11e016a87",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998490,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCAIRTERMINAL",
+  "predefined": "DIFFUSER"
+ },
+ "name": "Square Ceiling Diffuser",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 595
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Neck",
+   "value": 250
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ceiling Height",
+   "value": 2700
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Finish Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "cd00ad2d-e1a3-4812-b79c-c83e6e7d0cb1",
+   "id": 998498,
+   "line": [
+    [
+     "-(Width / 2)",
+     "-(Width / 2)"
+    ],
+    [
+     "Width / 2",
+     "-(Width / 2)"
+    ],
+    [
+     "Width / 2",
+     "Width / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "Width / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "-(Width / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "aaeef118-a03a-4a80-83b1-978d5788b037",
+   "id": 998497,
+   "line": [
+    [
+     "-Width * 0.38",
+     "-Width * 0.38"
+    ],
+    [
+     "Width * 0.38",
+     "-Width * 0.38"
+    ],
+    [
+     "Width * 0.38",
+     "Width * 0.38"
+    ],
+    [
+     "-Width * 0.38",
+     "Width * 0.38"
+    ],
+    [
+     "-Width * 0.38",
+     "-Width * 0.38"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "d0fe0bce-a0ab-4973-878f-168913433642",
+   "id": 998496,
+   "line": [
+    [
+     "-Width * 0.25",
+     "-Width * 0.25"
+    ],
+    [
+     "Width * 0.25",
+     "-Width * 0.25"
+    ],
+    [
+     "Width * 0.25",
+     "Width * 0.25"
+    ],
+    [
+     "-Width * 0.25",
+     "Width * 0.25"
+    ],
+    [
+     "-Width * 0.25",
+     "-Width * 0.25"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "6f12a23e-fe32-4c42-8a8c-8dfe22cd16b9",
+   "id": 998495,
+   "line": [
+    [
+     "-Width * 0.12",
+     "-Width * 0.12"
+    ],
+    [
+     "Width * 0.12",
+     "-Width * 0.12"
+    ],
+    [
+     "Width * 0.12",
+     "Width * 0.12"
+    ],
+    [
+     "-Width * 0.12",
+     "Width * 0.12"
+    ],
+    [
+     "-Width * 0.12",
+     "-Width * 0.12"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "4a48157e-59a4-41b2-a21c-07a2856ef251",
+   "id": 998494,
+   "line": [
+    [
+     "-(Width / 2)",
+     "-(Width / 2)"
+    ],
+    [
+     "Width / 2",
+     "Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "33955586-bfa6-477d-9758-61c51abe5210",
+   "id": 998493,
+   "line": [
+    [
+     "-(Width / 2)",
+     "Width / 2"
+    ],
+    [
+     "Width / 2",
+     "-(Width / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "300 Neck 125": {
+   "Neck": 125,
+   "Width": 295
+  },
+  "450 Neck 160": {
+   "Neck": 160,
+   "Width": 445
+  },
+  "600 Neck 200": {
+   "Neck": 200
+  },
+  "600 Neck 250": {}
+ },
+ "materials": {
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

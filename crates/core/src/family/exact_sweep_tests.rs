@@ -103,13 +103,8 @@ fn points(tris: &[[P3; 3]]) -> Vec<P3> {
 /// `solids` fill what the closed `tris` do, once: every point clear of a surface that is in the triangles is in one solid
 /// alone, and any other in none.
 fn fill(solids: &[Exact], tris: &[[P3; 3]], what: &str) {
-    fill_but(solids, tris, what, |_| false);
-}
-
-/// [`fill`], but for the points `skip` says.
-fn fill_but(solids: &[Exact], tris: &[[P3; 3]], what: &str, skip: impl Fn(P3) -> bool) {
     let mut held = 0;
-    for p in points(tris).into_iter().filter(|p| !skip(*p)) {
+    for p in points(tris) {
         let Some(sides) = solids.iter().map(|e| e.has(p)).collect::<Option<Vec<bool>>>() else { continue };
         let n = sides.iter().filter(|s| **s).count();
         assert_eq!(n, usize::from(inside(tris, p)), "{what}: {p:?} in {n} of its solids");
@@ -210,13 +205,13 @@ fn an_arcs_solid_is_a_revolve_about_its_centre_and_square_to_the_lines_it_runs_o
         assert!((total(&exact(&family(json!([sweep(mixed, ogee())])), "A", "mixed")) - want).abs() < 1e-9 * want);
     }
     // Alone; past half a turn; a whole circle; and a slot, corners nowhere.
-    // An open end is square to the arc, where the triangles' is square to its last chord: the two are told apart there.
+    // An open end is square to the arc, as the triangles' is.
     for (name, turn, part) in [("arc", 90.0, 0.25), ("long arc", -270.0, 0.75)] {
         let f = family(json!([sweep(json!([arc([300.0, 0.0], [0.0, 300.0], turn)]), ogee())]));
         let solids = fine(&f, "A");
         let (piece, e) = &solids[0];
         let e = e.as_ref().unwrap();
-        fill_but(e, &piece.tris, name, |p| p[0].abs() < 3.0 || p[1].abs() < 3.0);
+        fill(e, &piece.tris, name);
         let (a, m) = e[0].body.profile.moments();
         let want = a * (300.0 + f64::signum(turn) * m.0 / a) * 2.0 * PI * part;
         assert!(e.len() == 1 && (total(e) - want).abs() < 1e-9 * want, "{name}: {} for {want}", total(e));
@@ -382,6 +377,7 @@ fn a_sweep_one_side_of_which_a_void_takes_whole_is_triangles() {
 fn a_sweep_its_solids_cannot_follow_is_triangles() {
     let square = || rect(-40.0, 0.0, 40.0, 50.0);
     let zigzag: Vec<[f64; 2]> = (0..70).map(|i| [200.0 * f64::from(i), if i % 2 == 0 { 0.0 } else { 100.0 }]).collect();
+    let upright = json!({"plane": super::CENTER_FRONT_BACK.to_string()});
     let cases = [
         // An arc that meets a line, or another arc, at an angle.
         ("arc and line at an angle", sweep(json!([line([0.0, 0.0], [500.0, 0.0]), arc([500.0, 0.0], [900.0, 0.0], 90.0)]), square())),
@@ -399,6 +395,10 @@ fn a_sweep_its_solids_cannot_follow_is_triangles() {
         ),
         // More sides than are worth it.
         ("a path of many lines", sweep(chain(&zigzag, false), square())),
+        // A leg on a plane of its own, and curves that are neither a line nor an arc.
+        ("a path of legs", json!({"sweep": {"path": [{"on": upright, "start": [0.0, 0.0], "end": [500.0, 300.0]}], "profile": square()}})),
+        ("an ellipse", sweep(json!([{"centre": [0.0, 0.0], "radii": [600.0, 400.0]}]), square())),
+        ("a spline", sweep(json!([{"fit": [[0.0, 0.0], [400.0, 100.0], [900.0, 0.0]]}]), square())),
     ];
     for (name, form) in cases {
         let f = family(json!([form]));

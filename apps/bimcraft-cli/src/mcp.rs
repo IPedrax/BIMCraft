@@ -7,6 +7,7 @@
 use std::io::{BufRead, Write};
 
 use bimcraft_core::bridge::{self, Lifecycle, Request};
+use bimcraft_core::catalog;
 use bimcraft_core::engine::Session;
 use bimcraft_plugin::Plugins;
 use bimcraft_pyaddins::{Store, run};
@@ -65,7 +66,11 @@ the menu it sits in, and gives a command's parameters with its id as filter: rea
 inspect_model (the model at a glance; part gives one of its lists whole, such as types) and query_elements, look at it with render (a PNG of a level's plan, with \
 ceiling: true its reflected ceiling plan, of a section or elevation by name, or of the 3D view with view \"{3D}\"; or a family \
 alone with family, type and mode \"3d\", \"plan\" or \"elevation\" — which draws in no project of yours), and save \
-to .bimc or .ifc. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
+to .bimc or .ifc. To make a family (a table, a lamp, a fixture, any component the project lacks), build it with Model by Code: \
+family {name, category, parameters: [{name, kind, value}], types: {type: {parameter: value}}}, then model_by_code {family, code, \
+dry_run: true} (its form a short script of the parameters: let t = box(p.Width, p.Depth, 30); …, the last line the solid; its \
+functions are in model_by_code's parameters) until every type builds as meant, then the same without dry_run, then component \
+{family, type, at} to place it and render to look at it. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
 and a project that has never been saved is refused unless discard_current is true.";
 
 /// What a refusal of a read-only server says lets the agent edit.
@@ -90,6 +95,17 @@ impl Backend {
         match self {
             Backend::Own(_) | Backend::Replica(_) => Err(bimcraft_core::bridge::NO_CONTEXT.into()),
             Backend::Window(w) => w.ask(json!({"op": "context"})),
+        }
+    }
+
+    /// Moves what the window shows: `args` are the request's own (`bridge::Show`), which the window reads and checks.
+    fn desktop_show(&mut self, mut args: Value) -> Result<Value, String> {
+        match self {
+            Backend::Own(_) | Backend::Replica(_) => Err(bridge::NO_CONTEXT.into()),
+            Backend::Window(w) => {
+                args["op"] = json!("show");
+                w.ask(args)
+            }
         }
     }
 
@@ -216,6 +232,8 @@ impl crate::pyaddins::Target for Backend {
             Backend::Window(w) => f(&mut |r: &Request| match r {
                 Request::Hello => w.ask(json!({"op": "hello"})),
                 Request::Context => w.ask(json!({"op": "context"})),
+                // A PyAddin has no way to ask it (`bimcraft_pyaddins::run::message`).
+                Request::Show(_) => Err("a PyAddin does not move what the window shows".into()),
                 Request::Catalog => w.ask(json!({"op": "catalog"})),
                 Request::Execute { command, params, .. } => w.ask(json!({"op": "execute", "command": command, "params": params})),
                 Request::Script { text, atomic, dry_run, .. } => {
@@ -272,40 +290,33 @@ fn with_more(mut answer: Value, more: &str) -> Value {
     answer
 }
 
-/// What `list_commands` answers. The commands whose id, label or shortcut `filter` is part of, with their parameters; of them
-/// the one whose id it is, alone; with no `filter`, or one that matches more than [`MAX_DETAILED`], their headings: one
-/// command a line ([`HEADING`]). With `details`, every one it matches with its parameters.
-fn list_commands(catalog: &Value, filter: &str, details: bool) -> Value {
-    let part = filter.to_ascii_lowercase();
-    let has = |v: &Value| v.as_str().is_some_and(|t| t.to_ascii_lowercase().contains(&part));
-    let matches = |c: &&Value| has(&c["id"]) || has(&c["label"]) || c["aliases"].as_array().is_some_and(|a| a.iter().any(has));
-    let found: Vec<&Value> = catalog.as_array().into_iter().flatten().filter(matches).collect();
-    if details {
-        return text(&json!(found));
+/// What `list_commands` answers. The catalog search finds commands by id, label, menu, shortcut, keywords, phrases, `see_also`
+/// and, with `docs`, parameter text. With no `filter`, or more than [`MAX_DETAILED`] matches, headings come one a line
+/// ([`HEADING`]); a command whose id `filter` is comes first and whole, the others as headings ([`catalog::listed`]). `brief` keeps only id, label and
+/// menu; `details` gives every match whole with its parameters.
+fn list_commands(all: &Value, filter: &str, details: bool, docs: bool, brief: bool) -> Value {
+    let found = catalog::filter_catalog(all, filter, docs, brief);
+    if brief || details {
+        return text(&found);
     }
-    if let Some(one) = found.iter().find(|c| c["id"].as_str().is_some_and(|id| id.eq_ignore_ascii_case(filter))) {
-        let one = text(&json!([one]));
-        return match found.len() - 1 {
-            0 => one,
-            n => with_more(one, &format!("`{filter}` is a command's id: it comes alone; `details: true` gives the {n} others that match.")),
-        };
-    }
-    if !filter.is_empty() && found.len() <= MAX_DETAILED {
-        return text(&json!(found));
-    }
-    let heading = |c: &&Value| {
-        let kept = HEADING.iter().filter_map(|key| Some((key.to_string(), c.get(*key)?.clone())));
-        Value::Object(kept.collect()).to_string()
-    };
-    let headings: Vec<String> = found.iter().map(heading).collect();
+    let filter = filter.trim();
+    let rows = found.as_array().map(Vec::as_slice).unwrap_or_default();
+    let count = rows.len();
+    let Some(headings) = catalog::listed(rows, filter, MAX_DETAILED, &HEADING) else { return text(&found) };
+    let headings: Vec<String> = headings.iter().map(Value::to_string).collect();
     let what = match filter {
-        "" => format!("{} commands,", found.len()),
-        _ => format!("{} commands match `{filter}`, and more than {MAX_DETAILED} come", found.len()),
+        "" => format!("{count} commands,"),
+        _ if catalog::is_id(rows.first(), filter) => {
+            format!("{count} commands match `{filter}`: all but the one whose id it is come")
+        }
+        _ => format!("{count} commands match `{filter}`, and more than {MAX_DETAILED} come"),
     };
     let listed = json!({"content": [{"type": "text", "text": format!("[\n{}\n]", headings.join(",\n"))}]});
     with_more(
         listed,
-        &format!("{what} without their parameters: a command's id as `filter` gives its own, `details: true` gives them all (long)."),
+        &format!(
+            "{what} without their parameters: `filter` with a command's id gives its parameters, `details: true` gives them all (long), `brief: true` gives only id, label and menu."
+        ),
     )
 }
 
@@ -427,6 +438,17 @@ fn core_tools() -> Value {
     json!([
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
+        {"name": "desktop_show", "description": "Show the user something in the connected desktop window: open a view, go to elements or to a place in it, and select. \
+            `view` is a view's name (a plan by its level's, a sheet by its number, `{3D}`), ID or GUID, with `ceiling: true` its ceiling plan; without it, the view on screen, or where that draws none of `ids`, the plan or 3D view that shows them. \
+            `ids` (IDs, GUIDs or IFC GlobalIds) are selected and gone to; `select: false` leaves the selection alone, `ids: []` clears it. `extent` goes to two corners in mm instead: [[x, y], [x, y]] in a plan, \
+            [distance along its line, height] in a section or elevation, [x, y, z] corners in a 3D view. `fit: true` shows all of the view. `margin` is room round it in mm. \
+            It changes no model and no undo history, and answers with the desktop's context afterwards. Refused unless the user ticked File > Settings > Agents > Let agents move my view, and while they are drawing, dragging or in a sketch: tell them, or ask again later. Requires mcp --connect.",
+         "inputSchema": {"type": "object", "properties": {
+            "view": {"type": ["string", "integer"]}, "ceiling": {"type": "boolean"},
+            "ids": {"type": "array", "items": {"type": ["string", "integer"]}}, "select": {"type": "boolean"},
+            "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}}},
+            "fit": {"type": "boolean"}, "margin": {"type": "number", "minimum": 0}}, "additionalProperties": false},
+         "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
             room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands names all commands, and gives a command's parameters with its id as `filter`.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
@@ -440,16 +462,20 @@ fn core_tools() -> Value {
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
             whether it would change anything else (`other_changes`) and the model's `warnings` after it, and nothing of it stays. A central dry run may read the same validated inputs as a real script. Other dry runs refuse file paths. All dry runs refuse a line that would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
-        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut and the menu it sits in (`menu`, null when the interface has no place for it). With `filter` the parameters (`params`) too: a command's id gives that command alone; part of an id, label or shortcut gives each one it matches, and more than 40 come without `params`. `details`: true gives every match with its `params`, very long without a filter.",
-         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "details": {"type": "boolean"}}}},
+        {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut, parameters and the menu it sits in (`menu`, null when the interface has no place for it). `filter` matches part of an id, label, menu, shortcut, keyword (in English or the project's language) or a command it points to (`see_also`); `docs: true` also matches its parameter text. An empty list means no command says those words — check `capabilities` for what the program can do. With no filter, or more than 40 matches, headings (id, label, aliases, menu) come one a line; `details: true` gives every match with its `params` (long), `brief: true` keeps only id, label and menu.",
+         "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "docs": {"type": "boolean"}, "brief": {"type": "boolean"}, "details": {"type": "boolean"}}}},
+        {"name": "schema", "description": "What fields a category of element accepts in `modify`, with kinds, constraints and examples (`category`), or any command's parameters, example, `since` and `see_also` (`command`); without either, lists the categories with a table of fields and every command. Changes nothing.",
+         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "command": {"type": "string"}}}},
+        {"name": "capabilities", "description": "The capability index: questions in task words (such as how to cut a triangular opening or glaze a gable), the commands that answer them and the docs that explain them; `topic` filters it. Changes nothing.",
+         "inputSchema": {"type": "object", "properties": {"topic": {"type": "string"}}}},
         {"name": "inspect_model", "description": "The model at a glance: levels, element counts, warnings (such as rooms no longer enclosed), undo history and settings, and how many types, materials, families and other library entries it has, with their names. `part` gives one part of it whole, by its name in the answer (\"types\", \"materials\", \"families\", \"wire_types\"…), or \"all\" of it, which is long.",
          "inputSchema": {"type": "object", "properties": {"part": {"type": "string"}}}},
         {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Use bounds [[min x,y,z],[max x,y,z]] in internal mm to keep elements with intersecting 3D bounds. Page with limit and offset.",
          "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "level": {"type": ["string", "integer"]}, "field": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "host": {"type": ["string", "integer"]}, "room": {"type": ["string", "integer"]}, "bounds": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}}, "limit": {"type": "integer"}, "offset": {"type": "integer"}}}},
         {"name": "schedule", "description": "A schedule's columns, rows and totals, and the fields it could show (`available`). `category` alone reads that category's own: rooms (number, name, level, area, perimeter), doors, windows, walls, floors, levels; ceilings, roofs, columns, components, stairs, ramps and railings too. `name` and `category` make a new one; category `multicategory` lists the elements of several categories at once, as Revit's Multi-Category Schedule (`categories`: [\"walls\", \"doors\"…], none for every built one), with the fields they share: Category, Family, Type, Level, Count, Width, Height, Length, Thickness, Area, Material. `fields` (names, or {name, formula, kind, heading, total}: a calculated one such as Area * 120, lengths in mm and areas in m²), `filters` ([{field, op: equals, greater, contains, has-value…, value}]), `sort` ([field or {field, descending}]) and `grouped` change it, each list replacing the last.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "category": {"type": "string"}, "categories": {"type": "array", "items": {"type": "string"}}, "fields": {"type": "array"}, "filters": {"type": "array"}, "sort": {"type": "array"}, "grouped": {"type": "boolean"}}}},
-        {"name": "render", "description": "Look at the model as a PNG: a level's floor plan (walls and columns with poché, doors with swings, windows, stairs, ramps and railings, roofs, room tags with areas, grids, dimensions, door and window tags), or with ceiling true its reflected ceiling plan, a section or elevation by name (the cut in poché, what's beyond, levels and grids), a sheet by number (its title block, unless it has none, and the views on it), or with view \"{3D}\" the 3D view, seen from azimuth degrees round from east (counter-clockwise) and elevation degrees up; by default from the south-east, 30° up. With `family`, that family alone instead of the model: its `type` (the first by default) in a model of its own — in a wall `wall_thickness` mm thick (200) if it's a door's or a window's, on a floor of its own footprint if it isn't — mode \"3d\" (default), \"plan\" (what its symbols draw) or \"elevation\" (front-on); the project is touched by none of it and keeps no elements and no undo steps from it. `path` writes a .png there instead of sending it back.",
-         "inputSchema": {"type": "object", "properties": {"view": {"type": ["string", "integer"]}, "family": {"type": "string"}, "type": {"type": "string"}, "mode": {"type": "string", "enum": ["3d", "plan", "elevation"]}, "wall_thickness": {"type": "number"}, "ceiling": {"type": "boolean"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "azimuth": {"type": "number"}, "elevation": {"type": "number"}, "path": {"type": "string"}}}},
+        {"name": "render", "description": "Look at the model as a PNG: a level's floor plan (walls and columns with poché, doors with swings, windows, stairs, ramps and railings, roofs, room tags with areas, grids, dimensions, door and window tags), or with ceiling true its reflected ceiling plan, a section or elevation by name (the cut in poché, what's beyond, levels and grids), a sheet by number (its title block, unless it has none, and the views on it), or with view \"{3D}\" the 3D view, seen from azimuth degrees round from east (counter-clockwise) and elevation degrees up; by default from the south-east, 30° up. With `family`, that family alone instead of the model: its `type` (the first by default) in a model of its own — in a wall `wall_thickness` mm thick (200) if it's a door's or a window's, on a floor of its own footprint if it isn't — mode \"3d\" (default), \"plan\" (what its symbols draw) or \"elevation\" (front-on); the project is touched by none of it and keeps no elements and no undo steps from it. With `file` instead, the family in that .bimf (the `family_library` command lists the ones BIMCraft ships), without loading it; `bare` leaves out the wall and floor. `path` writes a .png there instead of sending it back.",
+         "inputSchema": {"type": "object", "properties": {"view": {"type": ["string", "integer"]}, "family": {"type": "string"}, "file": {"type": "string"}, "bare": {"type": "boolean"}, "type": {"type": "string"}, "mode": {"type": "string", "enum": ["3d", "plan", "elevation"]}, "wall_thickness": {"type": "number"}, "ceiling": {"type": "boolean"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "azimuth": {"type": "number"}, "elevation": {"type": "number"}, "path": {"type": "string"}}}},
         {"name": "new_model", "description": "Start an empty project with Level 1 and Level 2, with no file (saving it asks where). For a project on disk, use `new`.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}},
         {"name": "new", "description": "Start an empty project (Level 1 at 0, Level 2 at 3000) and save it to `file`. Before replacing, the current project is saved to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Refuses to overwrite an existing file unless overwrite is true. In a window the path must be absolute.",
@@ -629,6 +655,10 @@ impl Server {
                 }
                 b.desktop_context()
             }
+            "desktop_show" => {
+                only_keys(name, &args, &bridge::Show::KEYS)?;
+                b.desktop_show(args)
+            }
             "execute" => {
                 let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
                 b.execute(args["command"].as_str().unwrap_or_default(), &params)
@@ -649,9 +679,13 @@ impl Server {
             }
             "list_commands" => {
                 let details = flag_arg(name, &args, "details")?;
+                let docs = flag_arg(name, &args, "docs")?;
+                let brief = flag_arg(name, &args, "brief")?;
                 let all = b.catalog().map_err(|e| (INVALID_PARAMS, e))?;
-                return Ok(list_commands(&all, args["filter"].as_str().unwrap_or_default(), details));
+                return Ok(list_commands(&all, args["filter"].as_str().unwrap_or_default(), details, docs, brief));
             }
+            "schema" => b.execute("schema", &args),
+            "capabilities" => b.execute("capabilities", &args),
             "inspect_model" => {
                 let part = text_arg(name, &args, "part")?;
                 let answer = b.execute("inspect", &json!({})).and_then(|model| inspect_model(model, part.as_deref()));
@@ -686,8 +720,21 @@ impl Server {
                 b.lifecycle(Lifecycle::Save, file.as_deref(), None, false, false, compress)
             }
             "render" => {
-                let keys =
-                    ["family", "type", "mode", "wall_thickness", "view", "ceiling", "width", "height", "azimuth", "elevation", "path"];
+                let keys = [
+                    "family",
+                    "file",
+                    "bare",
+                    "type",
+                    "mode",
+                    "wall_thickness",
+                    "view",
+                    "ceiling",
+                    "width",
+                    "height",
+                    "azimuth",
+                    "elevation",
+                    "path",
+                ];
                 let view: serde_json::Map<String, Value> = keys.iter().map(|k| (k.to_string(), args[*k].clone())).collect();
                 return Ok(match b.execute("render", &Value::Object(view)) {
                     Ok(v) => {
@@ -963,6 +1010,23 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
     }
 
     #[test]
+    fn desktop_show_is_discoverable_takes_only_its_own_keys_and_needs_a_window() {
+        let mut s = Server::new();
+        let list = call(&mut s, 1, "tools/list", json!({}));
+        let tool = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "desktop_show").unwrap();
+        let keys: Vec<&str> = tool["inputSchema"]["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert!(keys.len() == bridge::Show::KEYS.len() && keys.iter().all(|k| bridge::Show::KEYS.contains(k)), "{keys:?}");
+        let reply = call(&mut s, 2, "tools/call", json!({"name": "desktop_show", "arguments": {"view": "Level 1"}}));
+        assert_eq!(reply["result"]["isError"], true);
+        assert_eq!(reply["result"]["content"][0]["text"], bimcraft_core::bridge::NO_CONTEXT);
+        // No argument stands in for the request's own words.
+        for bad in [json!({"zoom": 2}), json!({"fit": true, "op": "execute"}), json!({"fit": true, "token": "x"})] {
+            let reply = call(&mut s, 3, "tools/call", json!({"name": "desktop_show", "arguments": bad}));
+            assert_eq!(reply["error"]["code"], INVALID_PARAMS);
+        }
+    }
+
+    #[test]
     fn lifecycle_and_tool_list() {
         let mut s = Server::new();
         let init = call(&mut s, 1, "initialize", json!({"protocolVersion": "2025-06-18"}));
@@ -1034,11 +1098,13 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
             assert!(said[0].chars().count() < 50_000, "{}", said[0].chars().count());
             assert!(said[1].contains("`filter`") && said[1].contains("`details: true`"), "{said:?}");
             assert_eq!(texts(&mut s, "list_commands", json!({"filter": ""})), said, "an empty filter is none");
-            // A command's id, in any case, is that command alone; what else it matches is said.
+            // A command's id, in any case, brings that command first and whole; what else it matches comes as headings.
             let wall = all.iter().find(|c| c["id"] == "wall").unwrap();
             let said = texts(&mut s, "list_commands", json!({"filter": "Wall"}));
-            assert_eq!(serde_json::from_str::<Value>(&said[0]).unwrap(), json!([wall]));
-            assert!(said[1].contains("comes alone") && said[1].contains("`details: true`"), "{said:?}");
+            let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
+            assert_eq!(&found[0], wall);
+            assert!(found.len() > 1 && found[1..].iter().all(|c| c.get("params").is_none()), "{}", found.len());
+            assert!(said[1].contains("whose id it is") && said[1].contains("`details: true`"), "{said:?}");
             // Part of an id, label or shortcut: each command it matches, whole.
             let said = texts(&mut s, "list_commands", json!({"filter": "wal"}));
             let found: Vec<Value> = serde_json::from_str(&said[0]).unwrap();
@@ -1064,8 +1130,37 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         let catalog = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "params": "{}", "plugin": "a", "inputSchema": {"type": "object"}}]);
         let first = |answer: Value| serde_json::from_str::<Value>(answer["content"][0]["text"].as_str().unwrap()).unwrap();
         let heading = json!([{"id": "plugin:a:run", "label": "Run", "aliases": ["RN"], "menu": null, "plugin": "a"}]);
-        assert_eq!(first(list_commands(&catalog, "", false)), heading);
-        assert_eq!(first(list_commands(&catalog, "run", false)), catalog);
+        assert_eq!(first(list_commands(&catalog, "", false, false, false)), heading);
+        assert_eq!(first(list_commands(&catalog, "run", false, false, false)), catalog);
+        assert_eq!(first(list_commands(&catalog, "", false, false, true)), json!([{"id": "plugin:a:run", "label": "Run", "menu": null}]));
+    }
+
+    #[test]
+    fn list_commands_searches_by_meaning_with_docs_brief_schema_and_capabilities() {
+        let mut s = Server::new();
+        let ids = |s: &mut Server, args: Value| -> Vec<String> {
+            tool(s, "list_commands", args)
+                .as_array()
+                .map(|a| a.iter().filter_map(|c| c["id"].as_str().map(str::to_string)).collect())
+                .unwrap_or_default()
+        };
+        assert!(ids(&mut s, json!({"filter": "profile"})).contains(&"edit_profile".to_string()));
+        assert!(ids(&mut s, json!({"filter": "профиль"})).contains(&"edit_profile".to_string()));
+        assert!(ids(&mut s, json!({"filter": "треугольный фронтон"})).contains(&"edit_profile".to_string()));
+        let docs = ids(&mut s, json!({"filter": "profile", "docs": true}));
+        assert!(docs.contains(&"edit_profile".to_string()) && docs.contains(&"modify".to_string()), "{docs:?}");
+        let brief = tool(&mut s, "list_commands", json!({"filter": "profile", "brief": true}));
+        let entries = brief.as_array().unwrap();
+        assert!(!entries.is_empty() && entries.iter().all(|c| c.get("params").is_none() && c.get("keywords").is_none()), "{brief}");
+        let wall = tool(&mut s, "schema", json!({"category": "wall"}));
+        assert!(wall["fields"].as_array().unwrap().iter().any(|f| f["name"] == "profile" && f["example"].is_array()), "{wall}");
+        let cmd = tool(&mut s, "schema", json!({"command": "edit_profile"}));
+        assert!(cmd["parameters"].as_array().unwrap().iter().any(|p| p["name"] == "sketch"), "{cmd}");
+        let caps = tool(&mut s, "capabilities", json!({"topic": "profile"}));
+        assert!(
+            caps.as_array().unwrap().iter().any(|r| r["commands"].as_array().is_some_and(|a| a.contains(&json!("edit_profile")))),
+            "{caps}"
+        );
     }
 
     #[test]
@@ -1339,6 +1434,18 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
             Backend::Own(session) => session.dirty(),
             Backend::Window(_) => false,
             Backend::Replica(r) => r.pending_lines() != 0,
+        }
+    }
+
+    #[test]
+    fn the_instructions_send_an_agent_asked_for_a_family_to_model_by_code() {
+        let mut s = Server::new();
+        let init = call(&mut s, 1, "initialize", json!({"protocolVersion": "2025-06-18"}));
+        let said = init["result"]["instructions"].as_str().unwrap();
+        let at = said.find("make a family").expect("the instructions say how to make a family");
+        let recipe = &said[at..];
+        for step in ["family {", "model_by_code {", "dry_run", "component {"] {
+            assert!(recipe.contains(step), "the recipe names `{step}`: {recipe}");
         }
     }
 

@@ -1,0 +1,139 @@
+{
+ "category": "structuralcolumn",
+ "forms": [
+  {
+   "code": "let w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet k = p.Thickness;\nlet a = w / 2;\nlet b = d / 2;\no.push(extrude(polygon([[-a, -b], [a, -b], [a, -b + k], [-a + k, -b + k], [-a + k, b], [-a, b]]), h).material(p.Concrete_Material));\no\n",
+   "from": 0.0,
+   "guid": "07c5be0b-b680-4e9a-8083-e7bc2105325a",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997943,
+   "to": 0.0
+  }
+ ],
+ "name": "L Concrete Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Thickness",
+   "value": 250
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Concrete Material",
+   "value": "Cast Concrete"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "700 x 250": {},
+  "900 x 300": {
+   "Depth": 900,
+   "Thickness": 300,
+   "Width": 900
+  }
+ },
+ "materials": {
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}

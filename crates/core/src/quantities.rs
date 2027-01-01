@@ -10,7 +10,7 @@ use bimcraft_i18n::msg;
 use serde_json::{Value, json};
 
 use crate::geom::{self, P2};
-use crate::model::{Element, Floor, Id, Model, Profile, RunType, TOL};
+use crate::model::{Element, Floor, Function, Id, MemberSide, Model, Profile, RunType, TOL};
 use crate::rooms::Rooms;
 use crate::runs::Geom;
 use crate::schedule::{Field, Filter, Op, Sort};
@@ -20,12 +20,28 @@ use crate::walls::Plane;
 /// The categories the quantities count, as a schedule or a command names them.
 pub const CATEGORIES: [&str; 6] = ["beam", "column", "structuralcolumn", "footing", "stripfooting", "floor"];
 
-/// What one member takes off: its concrete in m³, the area of formwork it needs in m² and the weight of the bars it hosts in kg.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// One finish layer on one face of a member, as it stands in the last phase: its own item,
+/// never part of the core's concrete.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finish {
+    pub side: MemberSide,
+    pub material: String,
+    pub function: Function,
+    /// mm.
+    pub thickness: f64,
+    pub demolished: bool,
+    pub area_m2: f64,
+    pub volume_m3: f64,
+}
+
+/// What one member takes off: its concrete in m³, the area of formwork it needs in m², the weight of the bars it hosts in kg
+/// and its finish layers, face by face. The volume is the core's alone.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Take {
     pub volume_m3: f64,
     pub formwork_m2: f64,
     pub rebar_kg: f64,
+    pub finishes: Vec<Finish>,
 }
 
 impl Take {
@@ -132,8 +148,64 @@ pub fn take(m: &Model, ix: &Index, bars: &Bars, id: Id, e: &Element) -> Option<T
         Element::Floor(f) => Some(floor_take(m, ix, f)),
         _ => None,
     }?;
+    let changes = m.material_priorities.then(|| crate::view3d::weave::changes(m, id));
+    if let Some(changes) = &changes
+        && let Some(whole) = whole(m, e, changes)
+    {
+        t.volume_m3 = whole;
+    }
+    // Its finishes, in the last phase as a consumer with no view reads them: each band's own
+    // volume, cut or grown by what stronger and weaker materials hold where priorities are on.
+    if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
+        for band in m.member_bands(id, None) {
+            let mut volume = band.volume(m, e);
+            // A demolished layer is no skin for the priorities to cut; it stands whole in
+            // its phase and is counted as its own item, marked demolished.
+            if !band.layer.demolished
+                && let Some(change) = changes.as_ref().and_then(|c| c.get(&Some(band.flat)))
+            {
+                volume = (volume + change).max(0.0);
+            }
+            let area = if band.layer.thickness > 0.0 { volume / band.layer.thickness / 1e6 } else { 0.0 };
+            t.finishes.push(Finish {
+                side: band.side,
+                material: band.layer.material.clone(),
+                function: band.layer.function,
+                thickness: band.layer.thickness,
+                demolished: band.layer.demolished,
+                area_m2: area,
+                volume_m3: volume / 1e9,
+            });
+        }
+    }
     t.rebar_kg = bars.weight(m, m.guid(id));
-    (t.volume_m3.is_finite() && t.formwork_m2.is_finite() && t.rebar_kg.is_finite()).then_some(t)
+    (t.volume_m3.is_finite()
+        && t.formwork_m2.is_finite()
+        && t.rebar_kg.is_finite()
+        && t.finishes.iter().all(|f| f.area_m2.is_finite() && f.volume_m3.is_finite()))
+    .then_some(t)
+}
+
+/// The concrete of a member where elements cut each other by material (m³): the whole of its core, less what it loses to what
+/// is stronger. Of a column or a beam only the core's change counts here: a finish layer's is its own item's. That says who holds the concrete where
+/// members meet, in place of the rules below; the formwork keeps them.
+fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usize>, f64>) -> Option<f64> {
+    let own = match e {
+        Element::Floor(f) => m.floor_volume(f),
+        Element::Beam(_) | Element::StripFooting(_) => {
+            let (t, g) = (m.run_type(e)?, m.run_geom(e)?);
+            section(g.width, g.depth, g.round, t.profile.as_ref()).0 * g.length()
+        }
+        _ => {
+            let (t, (bottom, top)) = (m.column_type(e)?, m.column_span(e));
+            section(t.width, t.depth, t.round, t.profile.as_ref()).0 * (top - bottom)
+        }
+    };
+    let change = match e {
+        Element::StructuralColumn(_) | Element::Beam(_) => changes.get(&None).copied().unwrap_or(0.0),
+        _ => changes.values().sum(),
+    };
+    Some((own + change).max(0.0) / 1e9)
 }
 
 /// A beam's or a strip footing's section by its length. A rectangular beam is formed on its bottom and its two sides, a strip
@@ -261,17 +333,17 @@ fn floor_take(m: &Model, ix: &Index, f: &Floor) -> Take {
         .flat_map(|(ring, under, _)| ring.iter().map(move |q| under.at(*q)))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), z| (l.min(z), h.max(z)));
     let carrying: Vec<&Member> = ix.columns.iter().chain(&ix.beams).filter(|s| s.span.1 >= low - TOL && s.span.0 < high - TOL).collect();
-    let formwork_m2 = (soffit(m, &prisms, &carrying) + edges(m, f, &carrying)) / 1e6;
+    let formwork_m2 = (soffit(m, &prisms, &carrying, &f.shaft_exclusions) + edges(m, f, &carrying)) / 1e6;
     Take { volume_m3, formwork_m2, ..Take::default() }
 }
 
 /// The true area of a floor's underside (mm²): each piece of it less the shafts through it and less where a column or a beam
 /// that carries it lies, which is formed by that member.
-fn soffit(m: &Model, prisms: &[(Vec<P2>, Plane, Plane)], carrying: &[&Member]) -> f64 {
+fn soffit(m: &Model, prisms: &[(Vec<P2>, Plane, Plane)], carrying: &[&Member], shaft_exclusions: &[crate::ids::Guid]) -> f64 {
     let mut total = 0.0;
     for (ring, under, over) in prisms {
         let rise = ring.iter().map(|q| over.at(*q) - under.at(*q)).fold(0.0, f64::max);
-        let mut pieces = m.less_shafts(&under.lift(ring), rise).0;
+        let mut pieces = m.less_shafts_excluding(&under.lift(ring), rise, None, shaft_exclusions).0;
         for member in carrying {
             pieces = pieces
                 .into_iter()
@@ -319,7 +391,7 @@ fn held_by_floors(ix: &Index, at: P2, bottom: f64, top: f64) -> f64 {
 /// What `element_json` adds for `e`: its `volume_m3` to a thousandth of a cubic metre, its `formwork_m2` to a hundredth of a square
 /// metre, its `rebar_kg` to a hundredth of a kilogram and its `rebar_ratio` (kg/m³, null over no concrete), for the members that have them. The index is found the first time one is asked for, so a look at elements that
 /// are none of these never builds it.
-pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static str, Value)> {
+pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static str, Value, Option<f64>)> {
     let member = matches!(
         e,
         Element::Beam(_)
@@ -333,12 +405,30 @@ pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static st
         return Vec::new();
     }
     let Some(t) = take(m, rooms.quantities(), rooms.takeoff(), id, e) else { return Vec::new() };
-    let mut out = vec![("volume_m3", json!((t.volume_m3 * 1e3).round() / 1e3))];
+    let mut out = vec![("volume_m3", json!((t.volume_m3 * 1e3).round() / 1e3), Some(t.volume_m3))];
     // A floor that is not structure has no forms, which is not the same as none to be formed.
     if !matches!(e, Element::Floor(f) if !f.structural) {
-        out.push(("formwork_m2", json!((t.formwork_m2 * 1e2).round() / 1e2)));
-        out.push(("rebar_kg", json!((t.rebar_kg * 1e2).round() / 1e2)));
-        out.push(("rebar_ratio", t.rebar_ratio().map_or(Value::Null, |r| json!((r * 10.0).round() / 10.0))));
+        out.push(("formwork_m2", json!((t.formwork_m2 * 1e2).round() / 1e2), Some(t.formwork_m2)));
+        out.push(("rebar_kg", json!((t.rebar_kg * 1e2).round() / 1e2), None));
+        out.push(("rebar_ratio", t.rebar_ratio().map_or(Value::Null, |r| json!((r * 10.0).round() / 10.0)), None));
+    }
+    if !t.finishes.is_empty() {
+        let finishes: Vec<Value> = t
+            .finishes
+            .iter()
+            .map(|f| {
+                json!({
+                    "side": f.side.word(),
+                    "material": f.material,
+                    "function": format!("{:?}", f.function).to_lowercase(),
+                    "thickness": f.thickness,
+                    "demolished": f.demolished,
+                    "area_m2": (f.area_m2 * 1e2).round() / 1e2,
+                    "volume_m3": (f.volume_m3 * 1e3).round() / 1e3,
+                })
+            })
+            .collect();
+        out.push(("finishes", json!(finishes), None));
     }
     out
 }
@@ -351,11 +441,11 @@ pub fn template(m: &Model, level: Option<&str>) -> Template {
     let plain = |name: &str| Field { name: name.to_string(), ..Field::default() };
     let total = |name: &str| Field { name: name.to_string(), total: true, ..Field::default() };
     let fields = vec![plain("Level"), plain("Category"), plain("Count"), total("Volume"), total("Formwork Area"), total("Rebar Weight")];
-    let sort: Vec<Sort> = ["Level", "Category"].iter().map(|f| Sort { field: (*f).into(), descending: false }).collect();
+    let sort: Vec<Sort> = ["Level", "Category"].iter().map(|f| Sort { field: (*f).into(), ..Sort::default() }).collect();
     let mut name = m.language.word(msg!("Materials Summary")).to_string();
     let mut filters = Vec::new();
     if let Some(l) = level {
-        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l) });
+        filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l), ..Default::default() });
         name = format!("{name} {l}");
     }
     Template { name, fields, filters, sort }

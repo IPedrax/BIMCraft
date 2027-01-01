@@ -263,6 +263,11 @@ impl Family {
             if turning(&form.host) {
                 return stays(Stays::Pivot(said));
             }
+            // A path's legs go where what they follow does; one drawn on a plane, with the plane.
+            let goes = |g: Guid| lines.contains(&g) || forms.iter().any(|k| self.forms[*k].guid == g);
+            if taking.forms.contains(&i) && !(form.follows().all(goes) && form.hosts().skip(1).all(|h| taken(&h))) {
+                return stays(Stays::Follows(said));
+            }
             if matches!(t, Transform::Scale { .. }) {
                 return Err(TransformRefused::NotScaled(said));
             }
@@ -347,6 +352,14 @@ impl Family {
                         }
                     }
                     (FormCurve::Circle { centre, .. }, FormCurve::Circle { centre: c0, .. }) => ok &= pt(centre, c0)?,
+                    (drawn_now, FormCurve::Ellipse { .. } | FormCurve::Spline { .. } | FormCurve::Fit { .. }) => {
+                        let from = before.curve(&mut |e| worth(e, values)).map_err(|e| TransformRefused::Unsat(e.into()))?.curve;
+                        // Each point it holds on the host first, then moved as one.
+                        from.vertices().into_iter().chain([from.start(), from.end()]).try_for_each(|p| onto(p).map(|_| ()))?;
+                        let turned = from.map(|p| now.local(t.point(was.point(p, 0.0))).0);
+                        ok &=
+                            sketch::rewrite(drawn_now, &from, &turned, &mut |e, a, b| if put(e, a, b) { Ok(()) } else { Err(()) }).is_ok();
+                    }
                     _ => {}
                 }
             }
@@ -375,6 +388,7 @@ impl Family {
             DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, ..) => form_guids.contains(&g),
             DimRef::Line(g, _) | DimRef::LinePoint(g, _) => lines.contains(&g),
             DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => model_lines.contains(&g),
+            DimRef::Symbol(..) => false,
         };
         let scaling = matches!(t, Transform::Scale { factor, .. } if (factor - 1.0).abs() > 1e-12);
         let mut held: Vec<usize> = Vec::new();

@@ -96,6 +96,9 @@ pub fn delete(doc: &mut FamilyDoc, p: Picked) -> Result<bool, String> {
             left.remove(i);
             Ok(json!({"connectors": left}))
         }),
+        Picked::ModelLine(g) => {
+            family.model_lines.iter().find(|l| l.guid == g).map(|l| key(l.id, l.guid).map(|k| json!({"delete_model_line": [k]})))
+        }
         Picked::Plane(_) | Picked::Line(_) | Picked::Dimension(_) => return Ok(false),
     };
     let Some(patch) = patch else { return Ok(false) };

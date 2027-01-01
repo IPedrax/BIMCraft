@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Area</title>
+<g transform="translate(-0.93 -0.93) scale(0.7444)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4h10v5h6v11H4Z" fill="#c9d6e6"/>
+<path d="M8 13h4 M8 16.4h8" fill="none" stroke-width="1.5"/>
+</g>
+</g>
+</svg>

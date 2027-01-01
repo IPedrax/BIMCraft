@@ -24,6 +24,7 @@ use crate::styles::ObjectStyle;
 use crate::units::Units;
 
 mod ua;
+mod vn;
 
 /// A technical standard preset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -47,6 +48,9 @@ pub enum TechnicalStandard {
     /// Ukraine: ДСТУ Б А.2.4-4:2009 (СПДБ), its sheets, line weights, text and annotation types.
     #[serde(rename = "ua")]
     Ua,
+    /// Vietnam: TCVN construction drawing conventions (TCVN 5570, TCVN 5671, TCVN 7285, TCVN 7583-1, TCVN 8).
+    #[serde(rename = "vn")]
+    Vn,
 }
 
 /// Orthographic projection angle / method.
@@ -150,16 +154,17 @@ impl DimensionStyle {
 }
 
 impl TechnicalStandard {
-    pub const ALL: [TechnicalStandard; 6] = [
+    pub const ALL: [TechnicalStandard; 7] = [
         TechnicalStandard::Nbr,
         TechnicalStandard::Iso,
         TechnicalStandard::Ansi,
         TechnicalStandard::Eu,
         TechnicalStandard::Jis,
         TechnicalStandard::Ua,
+        TechnicalStandard::Vn,
     ];
 
-    /// Short code: nbr, iso, ansi, eu, jis, ua.
+    /// Short code: nbr, iso, ansi, eu, jis, ua, vn.
     pub fn code(self) -> &'static str {
         match self {
             TechnicalStandard::Nbr => "nbr",
@@ -168,6 +173,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "eu",
             TechnicalStandard::Jis => "jis",
             TechnicalStandard::Ua => "ua",
+            TechnicalStandard::Vn => "vn",
         }
     }
 
@@ -180,6 +186,7 @@ impl TechnicalStandard {
             "eu" | "en" | "euro" | "europe" => Some(TechnicalStandard::Eu),
             "jis" | "japan" => Some(TechnicalStandard::Jis),
             "ua" | "dstu" | "ukraine" | "ukr" | "дсту" => Some(TechnicalStandard::Ua),
+            "vn" | "vi" | "tcvn" | "vietnam" => Some(TechnicalStandard::Vn),
             _ => None,
         }
     }
@@ -193,6 +200,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "EN / Eurocodes (European Union)",
             TechnicalStandard::Jis => "JIS (Japan)",
             TechnicalStandard::Ua => "UA — DSTU B A.2.4-4:2009 (Ukraine)",
+            TechnicalStandard::Vn => "VN — TCVN 5671 / 5570 (Vietnam)",
         }
     }
 
@@ -205,6 +213,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "EN/EU",
             TechnicalStandard::Jis => "JIS",
             TechnicalStandard::Ua => "UA",
+            TechnicalStandard::Vn => "VN",
         }
     }
 
@@ -217,6 +226,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "European Standards (CEN / EN / Eurocodes)",
             TechnicalStandard::Jis => "Japanese Industrial Standards (JIS)",
             TechnicalStandard::Ua => "DSTU B A.2.4-4:2009 — SPDB. Basic requirements for design and working documentation",
+            TechnicalStandard::Vn => "TCVN — Vietnamese Construction Drawing Standards (TCVN 5570 / TCVN 5671)",
         }
     }
 
@@ -229,6 +239,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "European Union",
             TechnicalStandard::Jis => "Japan",
             TechnicalStandard::Ua => "Ukraine",
+            TechnicalStandard::Vn => "Vietnam",
         }
     }
 
@@ -241,6 +252,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => "CEN — European Committee for Standardization",
             TechnicalStandard::Jis => "JISC — Japanese Industrial Standards Committee",
             TechnicalStandard::Ua => "Мінрегіон України / ДП «УкрНДІпроект»",
+            TechnicalStandard::Vn => "MOST / Bộ Xây dựng (TCVN)",
         }
     }
 
@@ -289,6 +301,13 @@ impl TechnicalStandard {
                 "ДСТУ Б А.2.4-10:2009: СПДБ. Правила виконання специфікацій",
                 "ДБН А.2.2-3:2014: Склад та зміст проектної документації на будівництво",
             ],
+            TechnicalStandard::Vn => &[
+                "TCVN 5570:2012: Hệ thống tài liệu thiết kế xây dựng — Ký hiệu quy ước trên bản vẽ",
+                "TCVN 5671:2012: Hệ thống tài liệu thiết kế xây dựng — Hồ sơ thiết kế kiến trúc",
+                "TCVN 7285:2003 (ISO 5457): Tài liệu kỹ thuật sản phẩm — Khổ giấy và trình bày tờ bản vẽ",
+                "TCVN 7583-1 (ISO 129-1): Bản vẽ kỹ thuật — Thể hiện kích thước và dung sai",
+                "TCVN 8:2002: Bản vẽ kỹ thuật — Nguyên tắc chung biểu diễn (nét vẽ)",
+            ],
         }
     }
 
@@ -324,13 +343,21 @@ impl TechnicalStandard {
                  веса ліній, стилі об'єктів, типи тексту, розмірний тип, головки розрізів (1—1) і фасадів (А—А), рівні \
                  (±0.000) та позначки в рамці. Стартові значення пресета, а не сертифікація ДСТУ."
             }
+            TechnicalStandard::Vn => {
+                "Vietnamese TCVN construction drafting preset (TCVN 5570 / TCVN 5671 / TCVN 7285): metric A0-A4 sheets \
+                 (20 mm filing margin, 10 mm borders on A0-A1, 5 mm on A2-A4, 185 x 45 mm title block), 1st-angle \
+                 projection, oblique 45-degree dim ticks above line, section cuts (1—1) and metre-precision level heads. \
+                 Starting defaults from public standard summaries; not a TCVN certification."
+            }
         }
     }
 
     /// Projection method (1st angle vs 3rd angle).
     pub fn projection_method(self) -> ProjectionMethod {
         match self {
-            TechnicalStandard::Nbr | TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Ua => ProjectionMethod::FirstAngle,
+            TechnicalStandard::Nbr | TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Ua | TechnicalStandard::Vn => {
+                ProjectionMethod::FirstAngle
+            }
             TechnicalStandard::Ansi | TechnicalStandard::Jis => ProjectionMethod::ThirdAngle,
         }
     }
@@ -340,7 +367,9 @@ impl TechnicalStandard {
         match self {
             TechnicalStandard::Nbr => Units::Metres,
             TechnicalStandard::Ansi => Units::FeetInches,
-            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua => Units::Millimetres,
+            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua | TechnicalStandard::Vn => {
+                Units::Millimetres
+            }
         }
     }
 
@@ -349,7 +378,7 @@ impl TechnicalStandard {
         match self {
             TechnicalStandard::Nbr => "A1",
             TechnicalStandard::Ansi => "ARCH D",
-            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua => "A3",
+            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis | TechnicalStandard::Ua | TechnicalStandard::Vn => "A3",
         }
     }
 
@@ -410,6 +439,7 @@ impl TechnicalStandard {
                 }
             }
             TechnicalStandard::Ua => ua::sheet_margins(&size_upper),
+            TechnicalStandard::Vn => vn::sheet_margins(&size_upper),
         }
     }
 
@@ -417,6 +447,7 @@ impl TechnicalStandard {
     pub fn line_weights(self, units: Units) -> LineWeights {
         match self {
             TechnicalStandard::Ua => ua::line_weights(units),
+            TechnicalStandard::Vn => vn::line_weights(units),
             TechnicalStandard::Nbr => {
                 // NBR 16861 line series:
                 // 0.13, 0.15, 0.18, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70, 0.80, 1.00, 1.20, 1.40, 2.00
@@ -448,6 +479,7 @@ impl TechnicalStandard {
         let mut map = BTreeMap::new();
         match self {
             TechnicalStandard::Ua => return ua::object_styles(),
+            TechnicalStandard::Vn => return vn::object_styles(),
             TechnicalStandard::Nbr => {
                 // NBR 6492: Documentação técnica para projetos arquitetônicos
                 // Hierarquia clássica brasileira:
@@ -456,48 +488,48 @@ impl TechnicalStandard {
                 // - Linha média (0.35 mm - Pen 7): esquadrias cortadas (portas, janelas), guarda-corpos.
                 // - Linha fina / projeção (0.18 mm / 0.20 mm - Pen 3 ou 4): esquadrias vistas, projeções.
                 // - Linha média-fina (0.25 mm - Pen 5): contornos de piso em vista, degraus em vista.
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) }); // 0.20mm / 0.50mm
-                map.insert("column", ObjectStyle { projection: Pen(5), cut: Pen(12) }); // 0.25mm / 0.70mm
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(10) }); // 0.20mm / 0.50mm
-                map.insert("roof", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("door", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("window", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("railing", ObjectStyle { projection: Pen(5), cut: Pen(7) }); // 0.25mm / 0.35mm
-                map.insert("stair", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("beam", ObjectStyle { projection: Pen(5), cut: Pen(12) }); // 0.25mm / 0.70mm
-                map.insert("footing", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("ceiling", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("mass", ObjectStyle { projection: Pen(5), cut: Pen(5) }); // 0.25mm / 0.25mm
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10))); // 0.20mm / 0.50mm
+                map.insert("column", ObjectStyle::pens(Pen(5), Pen(12))); // 0.25mm / 0.70mm
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(10))); // 0.20mm / 0.50mm
+                map.insert("roof", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("door", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("window", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("railing", ObjectStyle::pens(Pen(5), Pen(7))); // 0.25mm / 0.35mm
+                map.insert("stair", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("beam", ObjectStyle::pens(Pen(5), Pen(12))); // 0.25mm / 0.70mm
+                map.insert("footing", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("ceiling", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("mass", ObjectStyle::pens(Pen(5), Pen(5))); // 0.25mm / 0.25mm
             }
             TechnicalStandard::Ansi => {
                 // AIA CAD Layering & National CAD Standard
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("column", ObjectStyle { projection: Pen(5), cut: Pen(11) });
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(8) });
-                map.insert("roof", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("door", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("window", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("railing", ObjectStyle { projection: Pen(4), cut: Pen(7) });
-                map.insert("stair", ObjectStyle { projection: Pen(4), cut: Pen(9) });
-                map.insert("beam", ObjectStyle { projection: Pen(4), cut: Pen(11) });
-                map.insert("footing", ObjectStyle { projection: Pen(4), cut: Pen(9) });
-                map.insert("ceiling", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("mass", ObjectStyle { projection: Pen(4), cut: Pen(4) });
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("column", ObjectStyle::pens(Pen(5), Pen(11)));
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(8)));
+                map.insert("roof", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("door", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("window", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("railing", ObjectStyle::pens(Pen(4), Pen(7)));
+                map.insert("stair", ObjectStyle::pens(Pen(4), Pen(9)));
+                map.insert("beam", ObjectStyle::pens(Pen(4), Pen(11)));
+                map.insert("footing", ObjectStyle::pens(Pen(4), Pen(9)));
+                map.insert("ceiling", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("mass", ObjectStyle::pens(Pen(4), Pen(4)));
             }
             TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis => {
                 // ISO 128 standard defaults
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("column", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("roof", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("door", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("window", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("railing", ObjectStyle { projection: Pen(6), cut: Pen(10) });
-                map.insert("stair", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("beam", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("footing", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("ceiling", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("mass", ObjectStyle { projection: Pen(4), cut: Pen(4) });
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("column", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("roof", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("door", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("window", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("railing", ObjectStyle::pens(Pen(6), Pen(10)));
+                map.insert("stair", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("beam", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("footing", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("ceiling", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("mass", ObjectStyle::pens(Pen(4), Pen(4)));
             }
         }
         map
@@ -507,6 +539,7 @@ impl TechnicalStandard {
     pub fn dimension_style(self) -> DimensionStyle {
         match self {
             TechnicalStandard::Ua => ua::dimension_style(),
+            TechnicalStandard::Vn => vn::dimension_style(),
             TechnicalStandard::Nbr => DimensionStyle {
                 terminator: Terminator::Tick45,           // NBR 17068: traço oblíquo a 45°
                 text_placement: TextPlacement::AboveLine, // NBR 17068: texto acima da linha de cota
@@ -644,12 +677,12 @@ pub struct StandardDefinition {
     /// level and spot types may draw.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub annotation_families: BTreeMap<String, crate::family::Family>,
-    /// The name of the title block it owns: the basic inscription a sheet draws when it names none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title_block_name: Option<String>,
-    /// The title block it owns: its box, lines, lettering and fields.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title_block: Option<crate::titleblock::TitleBlock>,
+    /// Read from a project of FORMAT 22 or older only, and never written: the title block of the kind before title block
+    /// families it owned. A standard owns no title block now: a sheet's is a loaded family's (FORMAT 23).
+    #[serde(default, skip_serializing)]
+    pub title_block_name: Option<serde_json::Value>,
+    #[serde(default, skip_serializing)]
+    pub title_block: Option<serde_json::Value>,
 }
 
 /// What's wrong with a text a standard holds, if anything.
@@ -721,13 +754,6 @@ impl StandardDefinition {
     /// The annotation family `name` it owns, if it does.
     pub fn annotation_family(&self, name: &str) -> Option<&crate::family::Family> {
         self.annotation_families.get(name)
-    }
-
-    /// The title block it owns, its name and it: `<name> – Title Block` when it names no name.
-    pub fn adopted_title_block(&self) -> Option<(&str, &crate::titleblock::TitleBlock)> {
-        let block = self.title_block.as_ref()?;
-        let name = self.title_block_name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or("Title Block");
-        Some((name, block))
     }
 
     /// What's wrong with it, if anything: its texts, its sheets inside their paper, its pens and its types.
@@ -816,7 +842,9 @@ impl StandardDefinition {
         self.line_weights.check().map_err(|e| format!("{who}: {e}"))?;
         for (category, style) in &self.object_styles {
             crate::styles::known_standard(category).map_err(|e| format!("{who}: {e}"))?;
-            style.check(category).map_err(|e| format!("{who}: {e}"))?;
+            // Its pens: a line pattern is the project's, by name, which a standard doesn't hold.
+            let pens = crate::styles::ObjectStyle { pattern: None, ..style.clone() };
+            pens.check(category, &BTreeMap::new()).map_err(|e| format!("{who}: {e}"))?;
         }
         for (what, n, most) in [
             ("level heads", self.level_heads.len(), crate::elevation_types::MAX_TYPES),
@@ -878,18 +906,6 @@ impl StandardDefinition {
         for (n, t) in &self.spot_elevations {
             heading(&t.heading, &format!("spot elevation type `{n}`"))?;
         }
-        if let Some(name) = &self.title_block_name {
-            check_text(&format!("{who}: its title block's name"), name, crate::model::MAX_TEXT)?;
-            if name.trim().is_empty() {
-                return Err(format!("{who}: its title block's name is empty"));
-            }
-        }
-        match (&self.title_block_name, &self.title_block) {
-            (Some(name), Some(block)) => block.check(name).map_err(|e| format!("{who}: {e}"))?,
-            (Some(name), None) => return Err(format!("{who}: it names a title block `{name}` but holds none")),
-            (None, Some(_)) => return Err(format!("{who}: it holds a title block but names none")),
-            (None, None) => {}
-        }
         Ok(())
     }
 
@@ -915,9 +931,6 @@ impl StandardDefinition {
             }
         }
         self.dimension_type_name = Some(format!("{name} – Standard"));
-        if self.title_block.is_some() {
-            self.title_block_name = Some(format!("{name} – Title Block"));
-        }
         if let Some((old, _)) = self.adopted_level_head().map(|(n, t)| (n.clone(), t.clone())) {
             let new = format!("{name} – Level Head");
             if renamed(&mut self.level_heads, &old, &new) {
@@ -1071,6 +1084,7 @@ impl TechnicalStandard {
             TechnicalStandard::Eu => 3,
             TechnicalStandard::Jis => 4,
             TechnicalStandard::Ua => 5,
+            TechnicalStandard::Vn => 6,
         }
     }
 
@@ -1094,6 +1108,9 @@ impl TechnicalStandard {
         use crate::elevation_types::{LevelType, SpotElevationType};
         if self == TechnicalStandard::Ua {
             return ua::definition();
+        }
+        if self == TechnicalStandard::Vn {
+            return vn::definition();
         }
         let units = self.default_units();
         StandardDefinition {
@@ -1129,7 +1146,7 @@ impl TechnicalStandard {
 }
 
 /// The built-in definitions, made once: a preset's data never changes.
-static BUILTIN_DEFINITIONS: LazyLock<[StandardDefinition; 6]> =
+static BUILTIN_DEFINITIONS: LazyLock<[StandardDefinition; 7]> =
     LazyLock::new(|| std::array::from_fn(|i| TechnicalStandard::ALL[i].build_definition()));
 
 #[cfg(test)]

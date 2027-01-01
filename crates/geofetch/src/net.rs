@@ -138,6 +138,8 @@ impl Allow {
             Entry::prefix("overpass-api.de", "/api/"),
             // The map the picker draws: one host, tiles only.
             Entry::prefix("tile.openstreetmap.org", "/"),
+            // The ground's heights, when the user asks for terrain: the one bucket, its Terrarium tiles only.
+            Entry::prefix("elevation-tiles-prod.s3.amazonaws.com", "/terrarium/"),
             // A plant's picture, when the user asks for pictures: Wikipedia's summary of the page of that name, the picture it
             // names on Wikimedia's file servers, and, where Wikipedia has none, DuckDuckGo's answer about the name and its picture.
             Entry::prefix("en.wikipedia.org", "/api/rest_v1/page/summary/"),

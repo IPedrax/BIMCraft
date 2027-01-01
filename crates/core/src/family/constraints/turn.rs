@@ -82,6 +82,7 @@ impl Family {
             DimRef::LinePoint(..) | DimRef::Point(..) | DimRef::ModelLinePoint(..) => {
                 Err(Unsat::from("Align takes a plane or a line: a point faces no way to turn onto the reference".to_string()))
             }
+            DimRef::Symbol(..) => Err(Unsat::from("Align moves a symbol in its plan view".to_string())),
             DimRef::Sketch(..) | DimRef::Form(..) => {
                 Err(Unsat::from("Align turns a plane or a line onto the reference; a form's face must be parallel to it".to_string()))
             }
@@ -187,16 +188,32 @@ impl Family {
             .map(|l| match &l.curve {
                 FormCurve::Line { start, end, .. } => Ok(Some((at(start)?, at(end)?))),
                 FormCurve::Circle { .. } => Ok(None),
+                _ => {
+                    let mut read = HashMap::new();
+                    let c = l.curve(&mut |e| number(e, values, &mut read))?.curve;
+                    Ok((!c.is_closed()).then(|| (c.start(), c.end())))
+                }
             })
             .collect::<Result<_, String>>()?;
         let Some(Some((a, b))) = ends.get(line).copied() else { return Err("no such line".into()) };
         let moved = |q: P2| frame.local(turn.point(frame.point(q, 0.0))).0;
         let mut out = Vec::new();
+        // The ellipses and splines joined to it: where their ends go.
+        let mut bent: BTreeMap<usize, [P2; 2]> = BTreeMap::new();
         for (from, spot) in [(a, Spot::Start), (b, Spot::End)] {
             let to = moved(from);
             out.push(Edit::Point(k, line, spot, [to.0, to.1]));
             for (j, e) in ends.iter().enumerate().filter(|(j, _)| *j != line) {
                 let Some((s, t)) = e else { continue };
+                if form.sketch[j].bent() {
+                    let to_ends = bent.entry(j).or_insert([*s, *t]);
+                    for (end, at) in to_ends.iter_mut().zip([s, t]) {
+                        if at.dist(from) <= TOL {
+                            *end = to;
+                        }
+                    }
+                    continue;
+                }
                 if s.dist(from) <= TOL {
                     out.push(Edit::Point(k, j, Spot::Start, [to.0, to.1]));
                 }
@@ -204,6 +221,16 @@ impl Family {
                     out.push(Edit::Point(k, j, Spot::End, [to.0, to.1]));
                 }
             }
+        }
+        for (j, to) in bent {
+            let Some((s, t)) = ends[j] else { continue };
+            if to == [s, t] {
+                continue;
+            }
+            let mut read = HashMap::new();
+            let was = form.sketch[j].curve(&mut |e| number(e, values, &mut read))?.curve;
+            let now = sketch::stretched(&was, to).ok_or("the curve joined to it can't follow it there")?;
+            out.push(Edit::Curve(k, j, now));
         }
         Ok(out)
     }

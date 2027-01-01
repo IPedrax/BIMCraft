@@ -1,0 +1,326 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Tank Length / 2 - 40",
+    "(Collector Length * cos(Tilt) - Tank Diameter) / 2 + Tank Diameter / 2 + 40",
+    "150 + Collector Length * sin(Tilt) + Tank Diameter * 0.275 - Tank Diameter * 0.12"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "544075c8-5b35-4b24-b690-96765a7d0c2d",
+   "id": 998618,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Tank Length / 2 + 40",
+    "(Collector Length * cos(Tilt) - Tank Diameter) / 2 + Tank Diameter / 2 + 40",
+    "150 + Collector Length * sin(Tilt) + Tank Diameter * 0.275 + Tank Diameter * 0.12"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hot",
+   "flow": "out",
+   "guid": "e5a3e9bb-920f-4d4a-8a66-8e76a65153b0",
+   "id": 998617,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Hot water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Tank Length / 2",
+    "(Collector Length * cos(Tilt) - Tank Diameter) / 2 + Tank Diameter / 2 + 40",
+    "150 + Collector Length * sin(Tilt) + Tank Diameter * 0.275 - Tank Diameter * 0.1"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "fbcbe3ff-ac01-4477-be93-5737b3687399",
+   "id": 998616,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\nfn pv(x, y, w, l, frame, cells) {\n    let q = [extrude(rect(0, 0, w, l).hole(rect(12, 12, w - 12, l - 12)), -30, 3).material(frame)];\n    let c = (w - 36.0) / 3; let k = (l - 44.0) / 2;\n    // its back in halves too: a plan covers a solid with another whose top is higher, wherever that top is\n    for j in 0..2 { q.push(bx(12, if j == 0 { 12 } else { l / 2.0 }, -14, w - 12, if j == 0 { l / 2.0 } else { l - 12 }, -10).material(\"White Lacquer\")); }\n    for i in 0..3 { for j in 0..2 { q.push(bx(18 + i * c + 2, 18 + j * (k + 8), -10, 18 + (i + 1) * c - 2, 18 + j * (k + 8) + k, 0).material(cells)); } }\n    q.map(|s| s.move(x, y, 0))\n}\nfn tilt(s, a, y, z) { s.map(|q| if type_of(q) == \"array\" { tilt(q, a, y, z) } else { q.rotate_x(a).move(0, y, z) }) }\n\n// ---- the family ----\nlet o = [];\n// on a flat roof: the water rises from the collector into the tank behind its top by itself\nlet a = p.Collector_Width;\nlet l = p.Collector_Length;\nlet n = max(p.Collectors, 1);\nlet all = n * (a + 50) - 50.0;\nlet t = p.Tilt;\nlet y0 = -(l * cosd(t) + p.Tank_Diameter) / 2;\nlet q = [];\nfor i in 0..n { let x = -all / 2 + i * (a + 50); q.push(extrude(rect(x, 0, x + a, l).hole(rect(x + 28, 28, x + a - 28, l - 28)), 0, 85).material(\"Black Steel\")); q.push(bx(x + 28, 28, 0, x + a - 28, l - 28, 58).material(p.Absorber_Material)); q.push(bx(x + 28, 28, 76, x + a - 28, l - 28, 80).material(p.Glass_Material)); }\nlet s = min(all / 2 - 100, p.Tank_Length / 2.0 - 140);\nfor x in [-s, s] { q.push(bx(x - 20, -20, -40, x + 20, l + 30, 0).material(p.Frame_Material)); }\no.push(tilt(q, t, y0, 150));\nlet r = p.Tank_Diameter / 2.0;\nlet y = y0 + l * cosd(t) + r + 40;\nlet z = 150 + l * sind(t) + r * 0.55;\nlet g = p.Tank_Length / 2.0;\no.push(lathe([[r * 0.5, -g], [r * 0.94, -g + 25], [r, -g + 60], [r, g - 60], [r * 0.94, g - 25], [r * 0.5, g]]).rotate_y(90).move(0, y, z).material(p.Tank_Material));\nlet s = min(all / 2 - 100, g - 140);\nfor x in [-s, s] {\n    o.push(bx(x - 20, y0 + 20, 0, x + 20, y + r + 20, 30).material(p.Frame_Material));\n    for k in [y - r * 0.7, y + r * 0.7] { o.push(bx(x - 20, k - 20, 30, x + 20, k + 20, z - r * 0.6).material(p.Frame_Material)); }\n    o.push(bx(x - 20, y0 + 40, 30, x + 20, y0 + 80, 150 + 40 * tand(t)).material(p.Frame_Material));\n    o.push(rod([[x, y0 + 80, 40], [x, y - r * 0.7, z * 0.75]], 14).material(p.Frame_Material)); }\n// flow and return between them, at the two sides\nlet e = all / 2 + 45;\nlet c = y0 + l * cosd(t);\nlet run = |q| { let r = []; for i in 1..q.len() { r.push(rod([q[i - 1], q[i]], 13)); } r };\no.push(mt([run.call([[e - 60, c - 60 * cosd(t) - 40 * sind(t), 150 + (l - 60) * sind(t) + 40 * cosd(t)], [e, c - 60 * cosd(t) - 40 * sind(t), 150 + (l - 60) * sind(t) + 40 * cosd(t)], [e, y, z + r * 0.4], [min(e, g) - 40, y, z + r * 0.4]]),\n    run.call([[-e + 60, y0 + 60 * cosd(t) - 40 * sind(t), 150 + 60 * sind(t) + 40 * cosd(t)], [-e, y0 + 60 * cosd(t) - 40 * sind(t), 150 + 60 * sind(t) + 40 * cosd(t)], [-e, y, z - r * 0.4], [-min(e, g) + 40, y, z - r * 0.4]])].reduce(|a, q| a + q, []), \"Copper\"));\no\n",
+   "from": 0.0,
+   "guid": "04e5cf86-ca65-474c-b13e-d6aeb99c4528",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998615,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Cold water\no.push(mt(port([-p.Tank_Length / 2.0 - 40, (p.Collector_Length * cosd(p.Tilt) - p.Tank_Diameter) / 2.0 + p.Tank_Diameter / 2.0 + 40, 150 + p.Collector_Length * sind(p.Tilt) + p.Tank_Diameter * 0.275 - p.Tank_Diameter * 0.12], [-1, 0, 0], 60, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Hot water\no.push(mt(port([p.Tank_Length / 2.0 + 40, (p.Collector_Length * cosd(p.Tilt) - p.Tank_Diameter) / 2.0 + p.Tank_Diameter / 2.0 + 40, 150 + p.Collector_Length * sind(p.Tilt) + p.Tank_Diameter * 0.275 + p.Tank_Diameter * 0.12], [1, 0, 0], 60, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "d0c7df2a-3508-4692-99c9-d534f43eaca1",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998614,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSOLARDEVICE",
+  "predefined": "SOLARCOLLECTOR"
+ },
+ "name": "Thermosiphon Solar Water Heater",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Tank Length",
+   "value": 1300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Tank Diameter",
+   "value": 520
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Collector Length",
+   "value": 1950
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Collector Width",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Collectors",
+   "value": 1
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Tilt",
+   "value": 35
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Tank Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Absorber Material",
+   "value": "Absorber"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 1500
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "150 L": {},
+  "200 L": {
+   "Collectors": 2,
+   "Tank Diameter": 580,
+   "Tank Length": 1400
+  },
+  "300 L": {
+   "Collectors": 2,
+   "Tank Diameter": 580,
+   "Tank Length": 2000
+  }
+ },
+ "materials": {
+  "Absorber": {
+   "color": [
+    34,
+    38,
+    58
+   ]
+  },
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Copper": {
+   "color": [
+    184,
+    114,
+    78
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

@@ -3,7 +3,8 @@
 //! triangles follow. Two lines that meet at an angle are each cut by the plane through their corner that halves it
 //! ([`Clip`]), where the triangles are mitred too; a joint along one tangent is square to both and needs no cut.
 //!
-//! The whole Sweep has solids or none has. It has none, and is written as its triangles, where an arc meets its neighbour
+//! The whole Sweep has solids or none has. It has none, and is written as its triangles, where its path is of legs
+//! (`sweep.path`, which may leave its plane) or has an ellipse or a spline, where an arc meets its neighbour
 //! at an angle (a plane cuts the two in different curves), where its profile reaches an arc's centre or all but uses a
 //! line up at its corners, where it runs into itself, or where it makes many solids.
 
@@ -74,7 +75,8 @@ pub(super) fn solids<'a>(
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
     given: Option<Vec<Profile>>,
 ) -> Option<Vec<Swept>> {
-    if form.kind() != FormKind::Sweep {
+    // A path of legs (`sweep.path`) may leave the host's plane.
+    if form.kind() != FormKind::Sweep || form.sweep.as_ref().is_some_and(|s| !s.path.is_empty()) {
         return None;
     }
     let profiles = match given {

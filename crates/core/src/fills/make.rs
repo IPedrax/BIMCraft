@@ -194,7 +194,7 @@ pub fn from_lines(m: &Model, ids: &[Id], a: P2, b: P2) -> Result<Made, String> {
             return Err("the lines are in different views; a pattern's lines are all in one".into());
         }
         view = Some(l.view);
-        let pts = l.drawn();
+        let pts = l.drawn(m);
         points = points.saturating_add(pts.len());
         if points > MAX_POINTS {
             return Err(format!("the lines have more than {MAX_POINTS} points between them"));

@@ -63,7 +63,7 @@ pub const FIELDS: [(&str, &str); 9] = [
     ("building", ui_msg!("Building Name")),
 ];
 
-/// The title-block key each field of [`FIELDS`] fills: an automatic field of every title block ([`crate::titleblock::AUTO`]).
+/// The title-block key each field of [`FIELDS`] fills: what a DXF title block and one of before sheet types call it.
 pub const TITLE_KEYS: [(&str, &str); 9] = [
     ("number", "PROJECT_NUMBER"),
     ("client", "CLIENT"),

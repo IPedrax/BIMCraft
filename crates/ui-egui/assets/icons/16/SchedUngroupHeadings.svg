@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SchedUngroupHeadings</title>
+<g transform="translate(-0.04 -0.04) scale(0.67)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 14L11 14L11 20L3 20Z"/>
+<path d="M13 14L21 14L21 20L13 20Z"/>
+<path d="M3 6.5L7 6.5"/>
+<path d="M17 6.5L21 6.5"/>
+<path d="M8.8 3.3L15.2 9.7"/>
+<path d="M15.2 3.3L8.8 9.7"/>
+</g>
+</g>
+</svg>

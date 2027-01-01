@@ -234,11 +234,35 @@ family {"name": "Cabinet", "nested_instance": {"family": "Lever", "type": "L", "
 component {"family": "Cabinet", "type": "Small", "at": [5000, 0], "params": {"Handle": {"family": "Knob", "type": "K"}}}"#;
 
 #[test]
-fn properties_show_a_components_family_type_as_family_and_type() {
+fn properties_show_a_components_existing_family_type_choice() {
     let mut h = app(HANDLED);
     let cabinet = find(&h, |e| matches!(e, Element::Component(_)));
     h.state_mut().selection = vec![cabinet];
     h.run();
     h.run();
-    assert!(h.query_by_label("Knob : K").is_some(), "the knob it picks, read only until the drop-down comes");
+    let handle = h.get_by_label("Handle");
+    assert_eq!(handle.accesskit_node().value().as_deref(), Some("Knob : K"));
+}
+
+/// The screenshots T24's three levels are looked at by, saved where `BIMCRAFT_T24_DUMP` says (only then): Tab over the back
+/// knob reaching the handle, then the knob, and the knob selected with its Properties.
+#[test]
+fn three_levels_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_T24_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |h: &mut Harness<BimApp>, name: &str| {
+        h.run();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("t24-{name}.png"))).unwrap();
+    };
+    let mut h = knobbed();
+    h.hover_at(h.state().screen(BACK_KNOB));
+    h.run();
+    save(&mut h, "hover-a");
+    key(&mut h, Key::Tab);
+    save(&mut h, "tab-b");
+    key(&mut h, Key::Tab);
+    save(&mut h, "tab-c");
+    click(&mut h, BACK_KNOB);
+    save(&mut h, "c-selected-nested-in");
 }

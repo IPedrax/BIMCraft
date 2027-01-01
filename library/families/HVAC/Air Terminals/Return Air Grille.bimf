@@ -1,0 +1,240 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Ceiling Height + Plenum Height + 60"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "domain": "return_air",
+   "flow": "in",
+   "guid": "6987e1a1-b83b-42fd-b933-60cbe621da45",
+   "id": 998488,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Return air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Neck",
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet c = p.Ceiling_Height;\n\nlet a = w / 2.0;\nlet b = d / 2.0;\no.push(extrude(rect(-a, -b, a, b).hole(rect(-a + 25, -b + 25, a - 25, b - 25)), c - 7, c).material(p.Finish_Material));\no.push(bx(-a + 25, -b + 25, c + 6, a - 25, b - 25, c + p.Plenum_Height).material(\"Galvanized Steel\"));\nlet n = floor((d - 50) / 32.0).to_int();\nfor i in 0..n { o.push(bx(-a + 25, -1.5, -9, a - 25, 1.5, 9).rotate_x(35).move(0, -b + 25 + (i + 0.5) * (d - 50.0) / n, c - 1).material(p.Finish_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "962debbc-12c3-40ee-86ef-c8e8ad396e26",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998487,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Return air\no.push(mt(port([0, 0, p.Ceiling_Height + p.Plenum_Height + 60], [0, 0, 1], 60, ngon(p.Neck / 2.0, 24), ngon(p.Neck / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "f9c31008-f5a8-4ea0-a78d-761b7840d4f7",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998486,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCAIRTERMINAL",
+  "predefined": "GRILLE"
+ },
+ "name": "Return Air Grille",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 595
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 595
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Neck",
+   "value": 250
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Plenum Height",
+   "value": 250
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ceiling Height",
+   "value": 2700
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Finish Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "c5dfefc2-a265-40b3-a8a9-53e11c0cd30d",
+   "id": 998490,
+   "line": [
+    [
+     "-(Width / 2)",
+     "-(Depth / 2)"
+    ],
+    [
+     "Width / 2",
+     "-(Depth / 2)"
+    ],
+    [
+     "Width / 2",
+     "Depth / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "Depth / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "-(Depth / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "67869c57-fafb-463f-b889-9801b50830ac",
+   "id": 998489,
+   "line": [
+    [
+     "-Width / 2",
+     "-Depth / 2"
+    ],
+    [
+     "Width / 2",
+     "Depth / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1200 x 300": {
+   "Depth": 295,
+   "Neck": 250,
+   "Width": 1195
+  },
+  "600 x 300": {
+   "Depth": 295,
+   "Neck": 200
+  },
+  "600 x 600": {}
+ },
+ "materials": {
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

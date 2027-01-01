@@ -61,6 +61,7 @@ pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Option<f64> {
         Expr::Number(x) => Some(*x).filter(|x| x.is_finite()),
         Expr::Formula(f) => bimcraft_core::family::eval(f, &mut |n| match values.get(n) {
             Some(Val::Number(x)) => Ok(*x),
+            Some(Val::Currency(amount)) => Ok(amount.number()),
             _ => Err(format!("`{n}` is not a number")),
         })
         .ok()

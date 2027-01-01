@@ -1,0 +1,140 @@
+{
+ "category": "site",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet l = p.Length / 2;\nfor i in 0..5 { o.push(bx(-l, -375 + i * 150 + 4, h - 40, l, -375 + (i + 1) * 150 - 4, h)); }\nfor s in [-1, 1] { for i in 0..2 { o.push(bx(-l, s * (w / 2 - 75 - i * 145) - 68, 410, l, s * (w / 2 - 75 - i * 145) + 68, 450)); } }\nfor x in [-1, 1] { let a = x * (l - 280);\n    for s in [-1, 1] { o.push(sweep(rect(-22, -45, 22, 45), [[a, s * 620, 0], [a, s * 260, h - 45]])); }\n    o.push(bx(a - 65, -w / 2 + 20, 320, a - 22, w / 2 - 20, 410)); o.push(bx(a - 65, -350, h - 130, a - 22, 350, h - 40)); }\no = mt(o, p.Wood_Material);\no\n",
+   "from": 0.0,
+   "guid": "bf4e33ae-7b06-462a-b80c-5cdfd897b88d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998508,
+   "to": 0.0
+  }
+ ],
+ "name": "Picnic Table",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 740
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Wood Material",
+   "value": "Oak"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1800": {},
+  "2400": {
+   "Length": 2400
+  },
+  "Sage 1800": {
+   "Wood Material": "Sage Lacquer"
+  }
+ },
+ "materials": {
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  }
+ }
+}

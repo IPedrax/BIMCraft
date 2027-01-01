@@ -17,14 +17,20 @@ use crate::font;
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::{MAX_COORD, MAX_TEXT};
+use crate::units::{FOOT, INCH};
 use crate::view3d::{P3, add, cross, dot, mul};
 
 pub mod annotation;
 mod bounds;
 pub mod clipboard;
 pub mod code;
+pub mod connector_section;
 pub mod constraints;
 pub mod cutting;
+mod drill;
+#[cfg(test)]
+mod drill_tests;
+pub mod elevation;
 pub(crate) mod exact;
 #[cfg(test)]
 mod exact_sweep_tests;
@@ -32,43 +38,91 @@ mod exact_sweep_tests;
 mod exact_tests;
 pub mod faces;
 pub mod forms;
+pub mod groups;
 pub mod handles;
+mod host_faces;
+mod imperial;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
+pub mod linework;
 pub mod nested;
-mod options;
+pub mod options;
 mod origin;
 mod paint;
+mod parameter_values;
+pub use parameter_values::{Currency, multiline};
 mod planes;
 pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
+pub mod revision_table;
+pub mod route;
 pub mod select;
+mod silhouette;
 pub mod sketch;
 pub mod styles;
+pub mod suggest;
 pub mod title_block;
 mod validate;
 pub mod views;
 pub mod visibility;
 
+#[cfg(test)]
+pub(crate) use drill::with_budget as with_drill_budget;
 use kernel::{FormKernel, MeshKernel};
 pub(crate) use validate::check_family_edits;
 
 pub mod fineness;
 pub use fineness::Fineness;
+pub use imperial::say_lengths;
 
 pub use constraints::{
     DimKind, DimRef, DimView, Extent, FamilyDimension, MAX_DIMENSIONS, MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint,
     Pivoted, Spot, Unsat,
 };
 pub use faces::FormFace;
+pub use host_faces::{HOST_EXTERIOR, HOST_INTERIOR, HostFace};
 pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
 pub use paint::unread_paint;
-pub use profile::PROFILE_SKETCH;
+pub use profile::{PROFILE_SKETCH, PROFILE_TEMPLATES};
 pub use visibility::Visibility;
+
+/// A nested cutter that reaches any copy makes the co-repeated implicit cuts use the mesh path.
+fn nested_reaches_body(
+    solid: &Piece,
+    form: (usize, usize),
+    repeat: Option<&groups::Repeat>,
+    nested: &[nested::HostCutter],
+    profiles: &mut drill::Profiles<'_, '_>,
+    cuts: &mut csg::Meter,
+) -> Result<bool, String> {
+    if nested.is_empty() {
+        return Ok(false);
+    }
+    let Some(profile) = profiles.region(form) else { return Ok(false) };
+    let mut profile = nested::HostProfile::new(Some(profile));
+    cuts.spend(solid.tris.len() * 3)?;
+    let bounds = csg::bounds(&solid.tris);
+    let places = repeat.map_or(&[groups::Item::ONLY][..], |repeat| repeat.items.as_slice());
+    for place in places {
+        let moved = if repeat.is_some() {
+            cuts.spend(8)?;
+            place.place.bounds(bounds)
+        } else {
+            bounds
+        };
+        cuts.spend(nested.len())?;
+        for tool in nested {
+            if !csg::bounds_miss(moved, tool.mesh.bounds) && profile.reaches(tool, Some(&place.place), cuts)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
 
 /// A resolved model line and its project subcategory.
 pub type TaggedModelLine = ([[f64; 3]; 2], Option<&'static str>);
@@ -90,6 +144,8 @@ pub use planes::{
     CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DATUMS, Face, Frame, MAX_LINES, MAX_PLANES, ModelLine, PlaneRef, Planes, REF_LEVEL, RefLine,
     RefPlane, Reference, datums,
 };
+pub use planes::{keep_planes, keep_ref_lines};
+pub use sketch::keep_forms;
 
 /// What a family is: how IFC names its components; a door or a window is hosted in a wall, which
 /// its `Width` and `Height` open.
@@ -107,6 +163,18 @@ pub enum Category {
     PipeFitting,
     /// A valve, a cleanout.
     PipeAccessory,
+    /// An elbow, a tee, a transition: what joins ducts.
+    #[serde(rename = "ductfitting")]
+    DuctFitting,
+    /// A damper, a duct silencer.
+    #[serde(rename = "ductaccessory")]
+    DuctAccessory,
+    /// A cable tray's bend, tee or cross.
+    #[serde(rename = "cabletrayfitting")]
+    CableTrayFitting,
+    /// A conduit's bend, tee or box.
+    #[serde(rename = "conduitfitting")]
+    ConduitFitting,
     /// A distribution board.
     Equipment,
     /// A power outlet (tomada).
@@ -134,6 +202,32 @@ pub enum Category {
     Planting,
     /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
     Site,
+    /// An architectural column: a porch post, a decorative one, a cladding. It stands from its level up to another (`Component::top_level`),
+    /// or as tall as its own `Height`, which its levels set; the `column` command places it.
+    Column,
+    /// A column that bears, as a component: it stands on its level as tall as its own parameters say, held to no other.
+    StructuralColumn,
+    /// A beam, a joist, a truss: Revit's Structural Framing.
+    Beam,
+    /// What heats, cools and ventilates: a boiler, a radiator, a heat pump, a chimney.
+    Mechanical,
+    /// What is fixed or stands ready for a use of its own: a kitchen appliance, a ladder, a grab rail, a treadmill.
+    Specialty,
+    /// A television, a loudspeaker.
+    AudioVisual,
+    /// A fire extinguisher, a hose reel.
+    FireProtection,
+    /// A smoke detector, a call point.
+    FireAlarm,
+    /// What gives a drawing its scale and is no part of the building: a car, a bicycle.
+    Entourage,
+    /// An irrigation sprinkler: a spray, a rotor, an impact head, a bubbler or a drip emitter, its arc and radius instance
+    /// values ([irrigation](../../../docs/areas/irrigation.md)).
+    #[serde(rename = "irrigationsprinkler")]
+    IrrigationSprinkler,
+    /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
+    #[serde(rename = "irrigationvalve")]
+    IrrigationValve,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -146,6 +240,9 @@ pub enum Category {
     /// origin, which whatever sweeps it places on its path. The host's face lies along y and the shape stands out toward +x.
     /// It is never placed, built or drawn by itself.
     Profile,
+    /// A baluster or a newel (`railings/uprights.rs`): what a railing type's posts and balusters are shaped by, standing on
+    /// its origin with its x along the railing, its `Height` parameter set by the railing. Never placed by itself.
+    Baluster,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -160,13 +257,17 @@ pub enum Space {
 
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
-    /// them.
-    pub const PLACED: [Category; 19] = [
+    /// them; not a column's, whose products an import reads as columns.
+    pub const PLACED: [Category; 25] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
         Category::PipeFitting,
         Category::PipeAccessory,
+        Category::DuctFitting,
+        Category::DuctAccessory,
+        Category::CableTrayFitting,
+        Category::ConduitFitting,
         Category::Equipment,
         Category::Outlet,
         Category::Switch,
@@ -181,6 +282,22 @@ impl Category {
         Category::Rack,
         Category::Planting,
         Category::Site,
+        Category::IrrigationSprinkler,
+        Category::IrrigationValve,
+    ];
+
+    /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
+    /// reads their classes as a column or a beam of its own, else as a generic family that remembers its class.
+    pub const SORTED: [Category; 9] = [
+        Category::Column,
+        Category::StructuralColumn,
+        Category::Beam,
+        Category::Mechanical,
+        Category::Specialty,
+        Category::AudioVisual,
+        Category::FireProtection,
+        Category::FireAlarm,
+        Category::Entourage,
     ];
 
     /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
@@ -195,9 +312,30 @@ impl Category {
                 | Category::Generic
                 | Category::Equipment
                 | Category::Rack
+                | Category::Column
+                | Category::StructuralColumn
+                | Category::Beam
                 | Category::PipeFitting
                 | Category::PipeAccessory
+                | Category::DuctFitting
+                | Category::DuctAccessory
+                | Category::CableTrayFitting
+                | Category::ConduitFitting
+                | Category::IrrigationValve
         )
+    }
+
+    /// The carrier whose runs a family of it joins or sits in, for a fitting's or an accessory's: its connectors take their
+    /// run's domain, and a network goes through it.
+    pub fn fitting_of(self) -> Option<crate::routing::Carrier> {
+        use crate::routing::Carrier;
+        match self {
+            Category::PipeFitting | Category::PipeAccessory | Category::IrrigationValve => Some(Carrier::Pipe),
+            Category::DuctFitting | Category::DuctAccessory => Some(Carrier::Duct),
+            Category::CableTrayFitting => Some(Carrier::CableTray),
+            Category::ConduitFitting => Some(Carrier::Conduit),
+            _ => None,
+        }
     }
 
     /// How IFC writes a component of it: the product's class, its predefined type, and the object type a proxy carries where
@@ -210,6 +348,12 @@ impl Category {
             Category::Drain => ("IFCWASTETERMINAL", ".FLOORTRAP.", None),
             Category::PipeFitting => ("IFCPIPEFITTING", OPEN, None),
             Category::PipeAccessory => ("IFCVALVE", OPEN, None),
+            Category::DuctFitting => ("IFCDUCTFITTING", OPEN, None),
+            // A duct's accessory is most often a damper; IFC4 has a class for each kind (a silencer, a filter), none for all.
+            Category::DuctAccessory => ("IFCDAMPER", OPEN, None),
+            Category::CableTrayFitting => ("IFCCABLECARRIERFITTING", OPEN, None),
+            // IFC4 writes a conduit's fittings as a tray's, cable carrier fittings: the object type tells them apart.
+            Category::ConduitFitting => ("IFCCABLECARRIERFITTING", ".USERDEFINED.", Some("ConduitFitting")),
             Category::Equipment => ("IFCELECTRICDISTRIBUTIONBOARD", ".DISTRIBUTIONBOARD.", None),
             Category::Outlet => ("IFCOUTLET", ".POWEROUTLET.", None),
             Category::Switch => ("IFCSWITCHINGDEVICE", ".TOGGLESWITCH.", None),
@@ -226,9 +370,21 @@ impl Category {
             // type a reader can filter on. What stands on a site is furniture of no listed kind.
             Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
             Category::Site => ("IFCFURNITURE", OPEN, None),
+            Category::Column | Category::StructuralColumn => ("IFCCOLUMN", ".COLUMN.", None),
+            Category::Beam => ("IFCBEAM", ".BEAM.", None),
+            Category::Mechanical => ("IFCUNITARYEQUIPMENT", OPEN, None),
+            Category::Specialty => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("SpecialtyEquipment")),
+            Category::AudioVisual => ("IFCAUDIOVISUALAPPLIANCE", OPEN, None),
+            Category::FireProtection => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("FireProtection")),
+            Category::FireAlarm => ("IFCSENSOR", OPEN, None),
+            Category::Entourage => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("Entourage")),
+            // IFC4 has no irrigation head: a flow terminal (a class with no predefined type) of an object type a reader can
+            // filter on; a valve is a valve, told from a pipe accessory by its object type.
+            Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
+            Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
-            // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
-            Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
+            // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
+            Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
         }
     }
 
@@ -249,12 +405,35 @@ impl Category {
                 ("urinal", ".URINAL."),
             ],
             Category::Drain => &[("floor_drain", ".FLOORTRAP."), ("floor_waste", ".FLOORWASTE."), ("roof_drain", ".ROOFDRAIN.")],
-            Category::PipeFitting => &[
+            // A pipe's and a duct's fittings share IFC4's predefined types.
+            Category::PipeFitting | Category::DuctFitting => &[
                 ("bend", ".BEND."),
                 ("tee", ".JUNCTION."),
+                ("wye", ".JUNCTION."),
                 ("cross", ".JUNCTION."),
                 ("transition", ".TRANSITION."),
                 ("coupling", ".CONNECTOR."),
+                ("cap", ".EXIT."),
+                ("tap", ".JUNCTION."),
+            ],
+            // A cable carrier fitting's: IFC4 has a tee and a cross of its own, and calls a transition a reducer; it has no
+            // coupling and no cap, which go out as NOTDEFINED (read back as the first of them, a coupling).
+            Category::CableTrayFitting | Category::ConduitFitting => &[
+                ("bend", ".BEND."),
+                ("tee", ".TEE."),
+                ("wye", ".TEE."),
+                ("cross", ".CROSS."),
+                ("transition", ".REDUCER."),
+                ("coupling", ".NOTDEFINED."),
+                ("cap", ".NOTDEFINED."),
+            ],
+            Category::IrrigationSprinkler => &[("spray", ""), ("rotor", ""), ("impact", ""), ("bubbler", ""), ("drip_emitter", "")],
+            Category::IrrigationValve => &[
+                ("zone_valve", ".ISOLATING."),
+                ("master_valve", ".SAFETYCUTOFF."),
+                ("valve_box", ".USERDEFINED."),
+                ("quick_coupler", ".DRAWOFFCOCK."),
+                ("backflow", ".DOUBLECHECK."),
             ],
             _ => &[],
         }
@@ -321,13 +500,20 @@ impl Category {
         }
     }
 
-    /// Whether it is a two-dimensional annotation family rather than a component.
+    /// Whether it is a two-dimensional annotation family (Generic Annotation) rather than a component.
     pub fn is_annotation(self) -> bool {
         self == Category::Annotation
     }
 
-    /// Whether a family of it is two-dimensional on paper, its millimetres the paper's: an annotation family or a title
-    /// block. Only an annotation family is placed as a symbol, a heading or a tag.
+    /// Whether a family of it is placed in a view as an `Annotation` element: a Generic Annotation, of paper's size or, as a
+    /// detail item, of the model's ([`Family::is_detail_item`]).
+    pub fn is_symbol(self) -> bool {
+        self == Category::Annotation
+    }
+
+    /// Whether a family of it is two-dimensional, drawn in a plan of its own: an annotation family or a title block. Only
+    /// an annotation family is placed as a heading or a tag; a detail item's millimetres are the model's
+    /// ([`Family::space`]).
     pub fn is_paper(self) -> bool {
         matches!(self, Category::Annotation | Category::TitleBlock)
     }
@@ -382,6 +568,9 @@ pub enum Kind {
     Material,
     /// Words, up to [`MAX_TEXT`] characters: no formula reads them, and none works them out.
     Text,
+    MultilineText,
+    Image,
+    Currency,
     /// A whole number; a formula's result is rounded half away from zero.
     Integer,
     /// Square millimetres, as a formula over lengths in mm works it out; schedules and labels show m².
@@ -398,7 +587,7 @@ pub enum Kind {
 impl Kind {
     /// Whether its values are words (a material's name, text, a URL, a family type), which no formula reads or works out.
     pub fn text(self) -> bool {
-        matches!(self, Kind::Material | Kind::Text | Kind::Url | Kind::FamilyType)
+        matches!(self, Kind::Material | Kind::Text | Kind::MultilineText | Kind::Image | Kind::Url | Kind::FamilyType)
     }
 
     /// What it holds, as messages say: `a length`, `text`.
@@ -410,6 +599,9 @@ impl Kind {
             Kind::YesNo => "yes or no",
             Kind::Material => "a material",
             Kind::Text => "text",
+            Kind::MultilineText => "multiline text",
+            Kind::Image => "an image",
+            Kind::Currency => "a currency amount",
             Kind::Integer => "a whole number",
             Kind::Area => "an area",
             Kind::Volume => "a volume",
@@ -742,32 +934,113 @@ pub enum VAlign {
     Bottom,
 }
 
-/// A filled area of a symbol (a mask, a solid block, a hatch, a luminaire's lit quadrants): closed `rings` of points (numbers
-/// or formulas, as a `line`'s; the last joins the first). An annotation family's is filled as the project's filled region
-/// type `type` says (none, `Solid Black`; a mask with `Masking`), the rings after the first its holes. Any other family's is
-/// drawn by its plans, under its lines, in the symbol's colour: its rings nested as a drafting filled region's sketch is (a
-/// ring inside another a hole in it, a ring inside a hole an island), filled with the project's fill pattern `pattern` names,
-/// drafting or model (none, or one the project lacks, solid).
+/// A Filled Region or a Masking Region of a family: the project's filled region in the family's axes. Its `sketch` is lines
+/// drawn as a project region's sketch is (lines, arcs, circles and curves, each a part with an id and a GUID), whose numbers may be
+/// formulas of the family's parameters (a tag's box as wide as its `Width`); read for a type, they are the project's sketch
+/// lines, closed into an outline with its holes, an island in a hole an outline again, by the project's [`crate::sketch::solve`],
+/// and drawn as a drafting filled region is ([`Fill::shape`]). The filled region type supplies its patterns, colours and
+/// masking, as it does for project regions; an older component symbol may carry a single pattern instead and use the symbol's
+/// colour. Its symbol's `style` is the line style its boundary is drawn in; none, Invisible lines, as it always was.
+///
+/// In a file and a command it is `{sketch: [line, …], type?, pattern?}`, each line as a form's sketch holds it
+/// ([`sketch::FormLine`]). A file from before sketches holds `rings`, closed rings of points: each read as the straight lines
+/// round it ([`sketch::profile_lines`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "FillIn")]
 pub struct Fill {
-    pub rings: Vec<Vec<[Expr; 2]>>,
-    /// An annotation family's alone.
+    pub sketch: Vec<sketch::FormLine>,
+    /// The filled region type. An annotation without an explicit type uses Solid Black.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub type_name: Option<String>,
-    /// Any other family's alone.
+    /// The legacy single fill pattern of an untyped component symbol.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
 }
 
+/// A fill as a file or a command gives it: its sketch, or the rings of a file from before sketches.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FillIn {
+    #[serde(default)]
+    sketch: Option<Vec<sketch::FormLine>>,
+    #[serde(default)]
+    rings: Option<Vec<Vec<[Expr; 2]>>>,
+    #[serde(default, rename = "type")]
+    type_name: Option<String>,
+    #[serde(default)]
+    pattern: Option<String>,
+}
+
+impl TryFrom<FillIn> for Fill {
+    type Error = String;
+    fn try_from(f: FillIn) -> Result<Fill, String> {
+        let sketch = match (f.sketch, f.rings) {
+            (Some(lines), None) => lines,
+            (None, Some(rings)) => rings.iter().flat_map(|r| sketch::profile_lines(r)).collect(),
+            (None, None) => return Err("a fill takes its `sketch`: the lines round it".into()),
+            (Some(_), Some(_)) => return Err("a fill takes its `sketch`, or the `rings` of a file from before sketches, not both".into()),
+        };
+        Ok(Fill { sketch, type_name: f.type_name, pattern: f.pattern })
+    }
+}
+
+/// A fill read for a type ([`Fill::shape`]): its sketch lines, the project's, and the regions they close into, each outline
+/// counter-clockwise with its holes, an arc as its chords, as a drafting filled region's sketch closes ([`crate::sketch::solve`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillShape {
+    pub lines: Vec<crate::sketch::SketchLine>,
+    pub regions: Vec<crate::geom::Region>,
+}
+
+impl FillShape {
+    /// The same shape with every point taken through `f`, a move, a turn, a mirror or a scale.
+    pub fn map(&self, f: impl Fn(P2) -> P2) -> FillShape {
+        let ring = |r: &Vec<P2>| r.iter().map(|p| f(*p)).collect::<Vec<P2>>();
+        FillShape {
+            lines: self.lines.iter().map(|l| crate::sketch::SketchLine { curve: l.curve.map_scaled(&f), ..l.clone() }).collect(),
+            regions: self
+                .regions
+                .iter()
+                .map(|r| crate::geom::Region { outer: ring(&r.outer), holes: r.holes.iter().map(ring).collect() })
+                .collect(),
+        }
+    }
+
+    /// Its regions' rings, outlines and holes, each once.
+    pub fn rings(&self) -> impl Iterator<Item = &Vec<P2>> {
+        self.regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
+    }
+}
+
 impl Fill {
-    /// Its points' numbers and formulas.
+    /// Its lines' numbers and formulas.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
-        self.rings.iter().flatten().flatten()
+        self.sketch.iter().flat_map(sketch::FormLine::exprs)
     }
 
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
-        self.rings.iter_mut().flatten().flatten()
+        self.sketch.iter_mut().flat_map(sketch::FormLine::exprs_mut)
+    }
+
+    /// Its lines read by `num`, as the project's sketch lines; refused where a number can't be read.
+    pub fn lines<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<crate::sketch::SketchLine>, String> {
+        self.sketch.iter().map(|l| l.curve(num)).collect()
+    }
+
+    /// Its lines read by `num` and closed into regions by the project's [`crate::sketch::solve`], as a drafting filled
+    /// region's are; refused, saying why (each line named as a project sketch's are, [`crate::sketch::namer`]), where they
+    /// don't close, cross or overlap, or a number can't be read.
+    pub fn shape<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<FillShape, String> {
+        if self.sketch.len() > sketch::MAX_SKETCH {
+            return Err(format!("its fill's sketch has {} lines, more than {}", self.sketch.len(), sketch::MAX_SKETCH));
+        }
+        if self.sketch.iter().any(|l| l.axis) {
+            return Err("its fill's sketch has an axis line: a region has none".into());
+        }
+        let lines = self.lines(num)?;
+        let solved = crate::sketch::solve(&lines)
+            .map_err(|problems| format!("its fill's sketch: {}", crate::sketch::say(&problems, &crate::sketch::namer(&lines))))?;
+        Ok(FillShape { lines, regions: solved.regions })
     }
 }
 
@@ -788,9 +1061,15 @@ pub struct Label {
     /// Where `at` sits in its lettering; the middle of the line unless it says.
     #[serde(default, skip_serializing_if = "VAlign::is_middle")]
     pub valign: VAlign,
-    /// A width, in the family's units, past which its text wraps; none, it never does.
+    /// Its box's width, in the family's units, past which its text wraps; none, it never does and its box is as wide as its
+    /// lettering. Its box stands on `at` as `align` and `valign` say: its left side, middle or right side on it, and its
+    /// top, middle or bottom (`annotation::text_box`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<Expr>,
+    /// Its box's height, in the family's units: what the Family Editor resizes, snaps to and aligns, the lettering placed in
+    /// it by `valign`; none, as tall as its lettering. An annotation family's only; nothing is drawn of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_height: Option<Expr>,
     /// Its Rotation, degrees counter-clockwise about `at`, a number or a formula, as a note's; none, level. An annotation
     /// family's only: a component's labels are always drawn upright.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -816,28 +1095,54 @@ pub struct LabelPart {
     pub sample: String,
     #[serde(default, rename = "break", skip_serializing_if = "std::ops::Not::not")]
     pub line_break: bool,
+    /// A tag type's: the project's text type the line this part starts is lettered in; none, the tag type's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
 }
 
 /// The most parts a label shows.
 pub const MAX_LABEL_PARTS: usize = 32;
 
 impl Label {
-    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a space between two on a line and
-    /// a line's end after one that breaks.
+    /// Parts `parts` as one `{Parameter}` text: each its prefix, `{parameter}` and suffix, a line's end after one that breaks
+    /// and nothing else between two: a space between them is one a suffix or a prefix says.
     pub fn parts_value(parts: &[LabelPart]) -> String {
+        Self::parts_value_between(parts, "")
+    }
+
+    /// [`Label::parts_value`] with `between` put between two parts on a line: what an older build wrote, a space.
+    fn parts_value_between(parts: &[LabelPart], between: &str) -> String {
         let mut out = String::new();
         for (k, p) in parts.iter().enumerate() {
             if k > 0 {
-                out.push(if parts[k - 1].line_break { '\n' } else { ' ' });
+                out.push_str(if parts[k - 1].line_break { "\n" } else { between });
             }
             out.push_str(&format!("{}{{{}}}{}", p.prefix, p.parameter, p.suffix));
         }
         out
     }
 
+    /// Its parts as it letters them now: one an older build wrote, which put a space between two parts on a line, has that
+    /// space put at the end of the first one's suffix, so it letters as it did; and its `value` their `{Parameter}` text.
+    /// Its `value` says which build wrote it, so a label read again is left as it is.
+    pub fn settle(&mut self) {
+        if self.parts.is_empty() {
+            return;
+        }
+        let older = Self::parts_value_between(&self.parts, " ");
+        if self.value == older && self.value != Self::parts_value(&self.parts) {
+            let n = self.parts.len();
+            for p in self.parts.iter_mut().take(n.saturating_sub(1)).filter(|p| !p.line_break) {
+                p.suffix.push(' ');
+            }
+        }
+        self.value = Self::parts_value(&self.parts);
+    }
+
     /// The parts a `{Parameter}` text of an older family says, where parts say it the same ([`Label::parts_value`]): the
-    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the space or
-    /// the line's end between them, the rest the next one's prefix. None for one that names no parameter or can't be said so.
+    /// words before the first its prefix, after the last its suffix, and between two the first's suffix up to the line's end
+    /// between them, or up to and with the first space, the rest the next one's prefix. None for one that names no parameter
+    /// or can't be said so.
     pub fn parts_of(value: &str) -> Option<Vec<LabelPart>> {
         let names = fields(value).ok()?;
         if names.is_empty() {
@@ -860,14 +1165,15 @@ impl Label {
         }
         for k in 1..names.len() {
             let between = words[k];
-            let (cut, line_break) = match (between.find('\n'), between.find(' ')) {
-                (Some(n), _) => (n, true),
-                (None, Some(sp)) => (sp, false),
-                (None, None) => return None,
+            // A line's end is between them; else the first's suffix takes the words up to and with the first space.
+            let (suffix, prefix, line_break) = match (between.find('\n'), between.find(' ')) {
+                (Some(n), _) => (&between[..n], &between[n + 1..], true),
+                (None, Some(sp)) => (&between[..=sp], &between[sp + 1..], false),
+                (None, None) => (between, "", false),
             };
-            parts[k - 1].suffix = between[..cut].to_string();
+            parts[k - 1].suffix = suffix.to_string();
             parts[k - 1].line_break = line_break;
-            parts[k].prefix = between[cut + 1..].to_string();
+            parts[k].prefix = prefix.to_string();
         }
         (Label::parts_value(&parts) == value && parts.iter().all(|p| part_words(p).is_ok())).then_some(parts)
     }
@@ -883,6 +1189,9 @@ fn part_words(p: &LabelPart) -> Result<(), String> {
             return Err(format!("its {what} `{words}` has a brace, which a label's words can't hold"));
         }
     }
+    if p.text_type.is_some() {
+        return Err("its `text_type` is a tag type's; a label has a text type of its own".into());
+    }
     Ok(())
 }
 
@@ -890,17 +1199,15 @@ impl Family {
     /// Each label with parts given its `value` as their `{Parameter}` text ([`Label::parts_value`]), which a build from
     /// before parts letters the same: what the `family` command does to what it is given.
     pub fn settle_labels(&mut self) {
-        for l in self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).filter(|l| !l.parts.is_empty()) {
-            l.value = Label::parts_value(&l.parts);
-        }
+        self.symbols.iter_mut().filter_map(|y| y.text.as_mut()).for_each(Label::settle);
     }
 }
 
 /// What a label of no parameter says in the Family Editor.
 pub const EMPTY_LABEL: &str = "<Label>";
 
-/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), a
-/// space between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
+/// What label `l` letters for `values`: its parts, each its prefix, value and suffix (one that says nothing left out), nothing
+/// else between two on a line; or, with none, its `value` with each `{Parameter}` read (`placeholder`: a name the family
 /// hasn't left in braces). With `samples` (the Family Editor's drawing) a part shows its sample, else its parameter's name,
 /// and a label of nothing [`EMPTY_LABEL`].
 pub(crate) fn label_text(
@@ -930,8 +1237,8 @@ pub(crate) fn label_text(
         if said.trim().is_empty() {
             continue;
         }
-        if let Some(b) = broke {
-            out.push(if b { '\n' } else { ' ' });
+        if broke == Some(true) {
+            out.push('\n');
         }
         out.push_str(&format!("{}{said}{}", p.prefix, p.suffix));
         broke = Some(p.line_break);
@@ -950,15 +1257,58 @@ impl VAlign {
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
 /// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
-/// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
-/// placed with the component, so the pattern turns with it).
+/// by [`lettering`], wherever it ends up); or a component's fill: its sketch lines and the regions they close into, as a
+/// drafting filled region's ([`Fill::shape`]), its filled region type or the fill pattern it names (none, solid), the line
+/// style its boundary is drawn in (none, invisible), and where the pattern starts and which way its x runs (the family's
+/// origin and x axis, placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
-    Line(Vec<P2>),
-    Dot { centre: P2, radius: f64 },
-    Label { at: P2, height: f64, text: String, align: Align },
-    Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
+    /// A line through `pts`, in the project's line style `style`; none, its category's lines.
+    Line {
+        pts: Vec<P2>,
+        style: Option<String>,
+    },
+    Dot {
+        centre: P2,
+        radius: f64,
+    },
+    Label {
+        at: P2,
+        height: f64,
+        text: String,
+        align: Align,
+    },
+    Fill {
+        shape: FillShape,
+        type_name: Option<String>,
+        pattern: Option<String>,
+        style: Option<String>,
+        origin: P2,
+        x: P2,
+    },
+}
+
+/// What a family's plan snaps to of a symbol ([`Family::snap_shapes`]): a curve, by its ends, middles, centre and
+/// quadrants and along it; or a point an annotation is placed by, which the Snaps dialog's annotation switch turns off.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SnapShape {
+    Curve(crate::curves::Curve),
+    Anchor(P2),
+}
+
+impl SnapShape {
+    /// The same shape moved without turning it over (a rigid motion: an array's step): its points through `f`.
+    pub fn moved(&self, f: impl Fn(P2) -> P2) -> SnapShape {
+        use crate::curves::Curve;
+        match self {
+            SnapShape::Anchor(p) => SnapShape::Anchor(f(*p)),
+            SnapShape::Curve(Curve::Poly { points, arcs, closed }) => {
+                SnapShape::Curve(Curve::Poly { points: points.iter().map(|p| f(*p)).collect(), arcs: arcs.clone(), closed: *closed })
+            }
+            SnapShape::Curve(Curve::Circle { centre, radius }) => SnapShape::Curve(Curve::Circle { centre: f(*centre), radius: *radius }),
+            SnapShape::Curve(c) => SnapShape::Curve(c.map(f)),
+        }
+    }
 }
 
 /// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
@@ -969,46 +1319,43 @@ impl Mark {
     /// The same mark with every point taken through `f`.
     pub fn map(&self, f: impl Fn(P2) -> P2) -> Mark {
         match self {
-            Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
+            Mark::Line { pts, style } => Mark::Line { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
-            Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
-                rings: rings.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+            Mark::Fill { shape, type_name, pattern, style, origin, x } => Mark::Fill {
+                shape: shape.map(&f),
+                type_name: type_name.clone(),
                 pattern: pattern.clone(),
+                style: style.clone(),
                 origin: f(*origin),
                 x: f(*x),
             },
         }
     }
 
+    /// The polyline of a `line` or an `arc`, in a line style or not.
+    pub fn polyline(&self) -> Option<&[P2]> {
+        match self {
+            Mark::Line { pts, .. } => Some(pts),
+            _ => None,
+        }
+    }
+
     /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a fill's rings'.
     pub fn points(&self) -> Vec<P2> {
         match self {
-            Mark::Line(pts) => pts.clone(),
+            Mark::Line { pts, .. } => pts.clone(),
             Mark::Dot { centre, .. } => vec![*centre],
             Mark::Label { at, .. } => vec![*at],
-            Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+            Mark::Fill { shape, .. } => shape.rings().flatten().copied().collect(),
         }
     }
 }
 
-/// The most rings a component's `fill` symbol has, and points a ring of it has: a circle sketched round is chords of 5
-/// degrees at most. (An annotation family's fill has its own limits, `annotation::check`.)
-pub const MAX_LOOPS: usize = 16;
-pub const MAX_LOOP_POINTS: usize = 256;
-
-/// What a component's fill's `rings` enclose, solved as a drafting filled region's sketch is (`sketch::solve`): each outline
-/// with its holes, an island in a hole an outline of its own; or what is wrong with them, each edge named by its place among
-/// all the rings' edges (from 0).
-pub fn fill_profile(rings: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<crate::sketch::Problem>> {
-    let lines: Vec<crate::sketch::SketchLine> =
-        rings.iter().flat_map(|ring| crate::geom::ring_edges(ring).map(|(a, b)| crate::sketch::SketchLine::new(a, b))).collect();
-    crate::sketch::solve(&lines)
-}
-
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `fill`, a filled area; `visible` (a yes/no parameter, or a
-/// formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
+/// through points, an `arc`, a `curve` (an ellipse or a spline), a `text` label, a `dot`, a solid disc, or a `fill`, a filled
+/// area; a line, an arc or a curve on an upright `host` is what its elevations and sections draw instead
+/// (`family/elevation.rs`); `visible` (a yes/no parameter, or a formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
 /// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1025,14 +1372,24 @@ pub struct Symbol {
     pub line: Vec<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc: Option<Curve>,
+    /// An ellipse or a spline ([`linework`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<Box<linework::SymbolCurve>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<Label>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dot: Option<Circle>,
-    /// A filled area; none for a line, an arc, a text or a dot.
+    /// A filled area; none for a line, an arc, a curve, a text or a dot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<Fill>,
-    /// The project's line style its line or arc is drawn in; none, `Thin Lines`.
+    /// The revisions of the sheet a title block is on, in a table; none for any other symbol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revisions: Option<revision_table::RevisionTable>,
+    /// A flip arrow, which turns its instances over: no plan draws it, and a front end shows it on the one selected
+    /// ([`crate::flips`]). It reads `visible` alone of the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flip: Option<crate::flips::FlipArrow>,
+    /// The project's line style its line, arc or curve is drawn in; none, `Thin Lines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1048,10 +1405,17 @@ pub struct Symbol {
     /// ([`visibility::SYMBOL_DEFAULT`]), as a plan's symbols always were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<Visibility>,
+    /// What its line or arc is drawn on, in that plane's own axes as a form's profile is: Ref. Level, the plan's, or an upright
+    /// plane, which elevations and sections that look at it draw it on (a window's opening lines).
+    #[serde(default, skip_serializing_if = "PlaneRef::is_ref_level")]
+    pub host: PlaneRef,
+    /// Which side of its upright plane it is seen from.
+    #[serde(default, skip_serializing_if = "elevation::SeenFrom::is_both")]
+    pub seen_from: elevation::SeenFrom,
 }
 
-/// What a connector joins: `power` carries a load, `switch` only switches one, `pipe` joins a pipe of its `domain`, `data`
-/// a data cable and `earthing` an earthing conductor.
+/// What a connector joins: `power` carries a load, `switch` only switches one, `pipe` joins a pipe of its `domain`, `duct`
+/// a duct, `tray` a cable tray, `conduit` a conduit, `data` a data cable and `earthing` an earthing conductor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ConnectorKind {
@@ -1061,6 +1425,9 @@ pub enum ConnectorKind {
     Pipe,
     Data,
     Earthing,
+    Duct,
+    Tray,
+    Conduit,
 }
 
 impl ConnectorKind {
@@ -1068,11 +1435,45 @@ impl ConnectorKind {
     pub fn electrical(self) -> bool {
         matches!(self, ConnectorKind::Power | ConnectorKind::Switch)
     }
+
+    /// Whether it joins a run (a pipe, a duct, a cable tray or a conduit), so it faces a way and has a section.
+    pub fn routed(self) -> bool {
+        matches!(self, ConnectorKind::Pipe | ConnectorKind::Duct | ConnectorKind::Tray | ConnectorKind::Conduit)
+    }
+
+    /// The carrier whose run it joins: a pipe's, a duct's, a tray's or a conduit's; none for the others.
+    pub fn carrier(self) -> Option<crate::routing::Carrier> {
+        use crate::routing::Carrier;
+        match self {
+            ConnectorKind::Pipe => Some(Carrier::Pipe),
+            ConnectorKind::Duct => Some(Carrier::Duct),
+            ConnectorKind::Tray => Some(Carrier::CableTray),
+            ConnectorKind::Conduit => Some(Carrier::Conduit),
+            _ => None,
+        }
+    }
+
+    /// Its connector's word, as a file spells it.
+    pub fn word(self) -> &'static str {
+        match self {
+            ConnectorKind::Power => "power",
+            ConnectorKind::Switch => "switch",
+            ConnectorKind::Pipe => "pipe",
+            ConnectorKind::Data => "data",
+            ConnectorKind::Earthing => "earthing",
+            ConnectorKind::Duct => "duct",
+            ConnectorKind::Tray => "tray",
+            ConnectorKind::Conduit => "conduit",
+        }
+    }
 }
 
-/// What a pipe connector carries: cold or hot water, waste (sewage), vent, storm water or gas.
+/// What a pipe's, a duct's, a tray's or a conduit's connector carries. A pipe's: cold or hot water, hot water's
+/// recirculation, waste (sewage), vent, storm water, gas, irrigation or fire water, the water that heats or cools (hydronic)
+/// on its way out and back, or refrigerant; a duct's: supply, return, exhaust or
+/// outside air; a tray's or a conduit's: power, data or control cables. Any of them may be `other`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Domain {
     Cold,
     Hot,
@@ -1080,6 +1481,73 @@ pub enum Domain {
     Vent,
     Storm,
     Gas,
+    Irrigation,
+    Fire,
+    Recirculation,
+    HydronicSupply,
+    HydronicReturn,
+    Refrigerant,
+    SupplyAir,
+    ReturnAir,
+    ExhaustAir,
+    OutsideAir,
+    Power,
+    Data,
+    Control,
+    Other,
+}
+
+impl Domain {
+    /// The domains a connector of `kind` may carry, in the order they are offered; none for a kind that carries no domain.
+    pub fn of(kind: ConnectorKind) -> &'static [Domain] {
+        use Domain::*;
+        match kind {
+            ConnectorKind::Pipe => {
+                &[Cold, Hot, Waste, Vent, Storm, Gas, Irrigation, Fire, Recirculation, HydronicSupply, HydronicReturn, Refrigerant, Other]
+            }
+            ConnectorKind::Duct => &[SupplyAir, ReturnAir, ExhaustAir, OutsideAir, Other],
+            ConnectorKind::Tray | ConnectorKind::Conduit => &[Power, Data, Control, Other],
+            _ => &[],
+        }
+    }
+
+    /// Its word, as a file spells it.
+    pub fn word(self) -> &'static str {
+        use Domain::*;
+        match self {
+            Cold => "cold",
+            Hot => "hot",
+            Waste => "waste",
+            Vent => "vent",
+            Storm => "storm",
+            Gas => "gas",
+            Irrigation => "irrigation",
+            Fire => "fire",
+            Recirculation => "recirculation",
+            HydronicSupply => "hydronic_supply",
+            HydronicReturn => "hydronic_return",
+            Refrigerant => "refrigerant",
+            SupplyAir => "supply_air",
+            ReturnAir => "return_air",
+            ExhaustAir => "exhaust_air",
+            OutsideAir => "outside_air",
+            Power => "power",
+            Data => "data",
+            Control => "control",
+            Other => "other",
+        }
+    }
+}
+
+/// A duct's or a cable tray's connector's section: round (sized by `size`, its diameter), rectangular or oval (sized by
+/// `width` and `depth`). A pipe's and a conduit's are round.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConnectorShape {
+    #[default]
+    Round,
+    Rect,
+    Oval,
 }
 
 /// Which way what it carries goes through it: into the family (`in`, as water into a basin), out of it (`out`, as waste
@@ -1150,7 +1618,8 @@ pub struct Connector {
     /// How a `power` connector shares its load, or `switch`; the other kinds have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<ConnectorSystem>,
-    /// What a `pipe` connector carries; none on a pipe fitting or accessory, which takes its pipe's.
+    /// What a `pipe`, `duct`, `tray` or `conduit` connector carries ([`Domain::of`]); none on a fitting or an accessory,
+    /// which takes its run's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<Domain>,
     #[serde(default, skip_serializing_if = "Flow::is_both")]
@@ -1161,9 +1630,18 @@ pub struct Connector {
     /// The way it faces, out of the family, in its axes: any length but none. A `pipe` connector has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<[Expr; 3]>,
-    /// Its size, mm: a pipe connector's nominal diameter, which it has.
+    /// Its size, mm: a pipe's or a conduit's connector's nominal diameter, which it has, and a round duct's or tray's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Expr>,
+    /// A duct's or a tray's connector's section: round (the default) has a `size`, rectangular and oval a `width` and a
+    /// `depth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<ConnectorShape>,
+    /// A rectangular or an oval connector's width and depth, mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<Expr>,
     #[serde(default = "one_pole")]
     pub poles: u8,
     /// Volts.
@@ -1203,8 +1681,12 @@ pub struct ConnectorValues {
     pub at: Option<[f64; 3]>,
     /// A unit vector, in the family's axes.
     pub direction: Option<[f64; 3]>,
-    /// mm.
+    /// mm: a round connector's diameter.
     pub size: Option<f64>,
+    pub shape: ConnectorShape,
+    /// mm: a rectangular or an oval connector's.
+    pub width: Option<f64>,
+    pub depth: Option<f64>,
     pub poles: u8,
     pub voltage: f64,
     /// The whole load, VA: the phases' sum.
@@ -1275,6 +1757,12 @@ pub struct Form {
     /// What a void cuts (F10d): none, [`Cuts::Both`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuts: Option<Cuts>,
+    /// The subcategory of its family's category it is drawn in, as a symbol's ([`Symbol::subcategory`]): one of its
+    /// category's built-in ones or of the family's own, by name in any case. Its lines take that subcategory's object style
+    /// and a view's row of it, and a view that hides it leaves this form out. None, the category itself; a void has none,
+    /// as it is never drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcategory: Option<String>,
     /// Additional cutters by GUID: a solid form, or a form-cutting void listed before this solid ([`cutting`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_by: Vec<crate::ids::Guid>,
@@ -1393,6 +1881,8 @@ struct FormIn {
     #[serde(default)]
     cuts: Option<Cuts>,
     #[serde(default)]
+    subcategory: Option<String>,
+    #[serde(default)]
     cut_by: Vec<crate::ids::Guid>,
     #[serde(default)]
     uncut_by: Vec<crate::ids::Guid>,
@@ -1451,6 +1941,7 @@ impl TryFrom<FormIn> for Form {
             twist: f.twist,
             visibility: f.visibility,
             cuts: f.cuts,
+            subcategory: f.subcategory,
             cut_by: f.cut_by,
             uncut_by: f.uncut_by,
             joined_by: f.joined_by,
@@ -1479,6 +1970,10 @@ pub struct Family {
     /// An annotation family's Text Rotates: its labels turn with the instance, but a half-turn is flipped back to read.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub text_rotates: bool,
+    /// A detail item's Line Based: placed by two points, as a detail line is, and its instance `Length` is the distance
+    /// between them (`detail_component` `end`). Off, placed by one point and turned by an angle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_based: bool,
     /// Which fixture or fitting of its category it is (`wc`, `bend`…), one of [`Category::kinds`]: IFC writes its
     /// components' predefined type from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1488,6 +1983,9 @@ pub struct Family {
     pub ifc: Option<IfcClass>,
     #[serde(default)]
     pub parameters: Vec<Parameter>,
+    /// Pictures embedded in a standalone family. In a project, these are interned in its picture table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::texture::deserialize_images")]
+    pub images: BTreeMap<String, crate::texture::Picture>,
     #[serde(default)]
     pub types: BTreeMap<String, BTreeMap<String, Value>>,
     /// A planting family's types' plants, by the type's name: the plant of the database each is, or the values typed
@@ -1517,6 +2015,14 @@ pub struct Family {
     /// What its plan draws besides its forms: lines, arcs, labels and dots of its own, in any category.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<Symbol>,
+    /// The subcategories of its category it defines, each with the pens, colour and pattern it starts with in a project
+    /// ([`crate::subcategory`]): its symbols may be drawn in them as in its category's built-in ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcategories: Vec<crate::subcategory::FamilySubcategory>,
+    /// Whether a door's or a window's family with no flip arrow of its own turns over both ways (on, the default) or, off,
+    /// neither: its author took its arrows out ([`Family::flips`]).
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
+    pub flip_arrows: bool,
     /// How a door's or a window's leaves open, which IFC and schedules say; none, a door swings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::model::Operation>,
@@ -1534,7 +2040,7 @@ pub struct Family {
     /// placed at when it is given none.
     #[serde(default, skip_serializing_if = "options::is_zero")]
     pub default_elevation: f64,
-    /// Revit's Cut with Voids When Loaded: kept for a project's voids cutting it (not read yet).
+    /// A project component of this family may cut a selected project element through Cut Geometry.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_with_voids_when_loaded: bool,
     /// Revit's Shared, for nested families: kept (not read yet).
@@ -1580,16 +2086,32 @@ pub struct Family {
     /// none of their name; where it has, the project's is used, and a warning says so where the family's differs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub line_styles: BTreeMap<String, crate::lines::LineStyle>,
+    /// Both line styles and subcategories name patterns in this table. On load, the project keeps its own definition
+    /// of an existing name and takes only the patterns used by the family.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fill_patterns: BTreeMap<String, crate::fills::FillPattern>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub region_types: BTreeMap<String, crate::fills::FilledRegionType>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat a group (`family/groups.rs`): an array's items but
+    /// the first are worked out wherever it is drawn, so its count may be a formula of its parameters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<groups::Group>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrays: Vec<groups::GroupArray>,
     /// Its labels' parts that say nothing show their samples (`LabelPart::sample`): the Family Editor's drawing of it, never a
     /// project's, and never kept in a file.
     #[serde(skip)]
     pub samples: bool,
+    /// An array's 3D parts show where they are drawn too, though no item stands there (its count none, or its `fit` between): the
+    /// Family Editor's drawing of it, never a project's, and never kept in a file.
+    #[serde(skip)]
+    pub show_drawn: bool,
+    /// A fitting family's contract with the solver ([`crate::routing::contract`]): which carrier's fitting it is, which
+    /// part, and the parameters its angle and its connectors' sizes are set by; none for any other family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::FittingRole>,
 }
 
 impl Default for Family {
@@ -1600,9 +2122,11 @@ impl Default for Family {
             scale_with_view: true,
             text_upright: false,
             text_rotates: false,
+            line_based: false,
             kind: None,
             ifc: None,
             parameters: Vec::new(),
+            images: BTreeMap::new(),
             types: BTreeMap::new(),
             plants: BTreeMap::new(),
             planes: datums(),
@@ -1612,6 +2136,8 @@ impl Default for Family {
             profile: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
+            subcategories: Vec::new(),
+            flip_arrows: true,
             operation: None,
             connectors: Vec::new(),
             work_plane_based: false,
@@ -1633,7 +2159,11 @@ impl Default for Family {
             line_patterns: BTreeMap::new(),
             fill_patterns: BTreeMap::new(),
             region_types: BTreeMap::new(),
+            groups: Vec::new(),
+            arrays: Vec::new(),
             samples: false,
+            show_drawn: false,
+            routing: None,
         }
     }
 }
@@ -1696,6 +2226,8 @@ impl IfcClass {
 pub enum Val {
     Number(f64),
     Text(String),
+    Currency(Currency),
+    Empty,
     Choice {
         family: String,
         #[serde(rename = "type")]
@@ -1709,6 +2241,8 @@ pub enum Val {
 enum ChoiceTrialInput {
     Number(u64),
     Text(String),
+    Currency(Currency),
+    Empty,
     Choice(String, String),
 }
 
@@ -1717,6 +2251,8 @@ impl From<Val> for ChoiceTrialInput {
         match value {
             Val::Number(n) => Self::Number(n.to_bits()),
             Val::Text(text) => Self::Text(text),
+            Val::Currency(amount) => Self::Currency(amount),
+            Val::Empty => Self::Empty,
             Val::Choice { family, type_name } => Self::Choice(family, type_name),
         }
     }
@@ -1762,6 +2298,8 @@ pub struct Piece {
     pub round: bool,
     /// Its form's Visibility Settings (and a nested instance's over them): where views draw it. None, as a file of 17 drew it.
     pub vis: Option<Visibility>,
+    /// The subcategory key its form is drawn in ([`Family::subcategory_key`]); none, its family's category.
+    pub sub: Option<&'static str>,
     /// The shared nested instance it is part of (T6b), as the GUIDs of the nested instances from the family's down to it: an
     /// element of its own in a project ([`crate::nested_elements`]). Empty for the family's own forms and what a nested
     /// instance that isn't shared absorbs.
@@ -1782,7 +2320,7 @@ pub struct Piece {
 
 impl Piece {
     /// `other` taken into it, as one piece: its triangles, its faces (each key once), its heights, its outline seen from
-    /// above the hull of both. What a form whose code makes several solids is where one piece is asked for.
+    /// above the hull of both. What a form that makes several solids is where one piece is asked for.
     pub(crate) fn absorb(&mut self, other: Piece) {
         let mut tags = Vec::with_capacity(other.keys.len());
         for key in other.keys {
@@ -1842,6 +2380,11 @@ impl Shape {
         (0..3).all(|k| self.min[k] < other.max[k] && other.min[k] < self.max[k])
     }
 
+    /// Whether this form crosses into a host wall centred at the family's insertion point in local y.
+    fn reaches_wall(&self, origin_y: f64, thickness: f64) -> bool {
+        self.max[1] > origin_y - thickness / 2.0 && self.min[1] < origin_y + thickness / 2.0
+    }
+
     /// Whether it lies wholly outside `x` wide each way and `z` tall from `low` up: the box a door's
     /// or a window's opening fills.
     pub fn outside(&self, half_width: f64, low: f64, high: f64) -> bool {
@@ -1867,8 +2410,8 @@ pub const MAX_TRIANGLES: usize = 100_000;
 /// Parameters, forms, symbols and types one family may have.
 pub const MAX_PARAMETERS: usize = 64;
 pub const MAX_FORMS: usize = 256;
-pub const MAX_SYMBOLS: usize = 64;
-pub const MAX_CONNECTORS: usize = 8;
+pub const MAX_SYMBOLS: usize = 256;
+pub const MAX_CONNECTORS: usize = 32;
 /// The highest voltage and load a connector may hold: far past any real device, short of overflow.
 pub const MAX_VOLTAGE: f64 = 1.0e5;
 pub const MAX_LOAD_VA: f64 = 1.0e9;
@@ -1877,18 +2420,25 @@ pub const MAX_TYPES: usize = 1000;
 pub const MAX_FORMULA: usize = 1024;
 
 /// The units a number in a formula may be given in, each with what one of it is in the family's own: lengths in mm, areas in
-/// mm², volumes in mm³. An angle's `°` (or `º`) is a degree, as angles already are.
-const UNITS: [(&str, f64); 10] = [
-    ("mm", 1.0),
-    ("cm", 10.0),
-    ("dm", 100.0),
-    ("m", 1000.0),
-    ("mm²", 1.0),
-    ("cm²", 100.0),
-    ("m²", 1.0e6),
-    ("mm³", 1.0),
-    ("cm³", 1000.0),
-    ("m³", 1.0e9),
+/// mm², volumes in mm³, and what it makes the number: a length 1, an area 2, a volume 3. An angle's `°` (or `º`) is a degree,
+/// as angles already are; feet and inches also take their marks (`imperial.rs`).
+const UNITS: [(&str, f64, u8); 16] = [
+    ("mm", 1.0, 1),
+    ("cm", 10.0, 1),
+    ("dm", 100.0, 1),
+    ("m", 1000.0, 1),
+    ("in", INCH, 1),
+    ("ft", FOOT, 1),
+    ("mm²", 1.0, 2),
+    ("cm²", 100.0, 2),
+    ("m²", 1.0e6, 2),
+    ("in²", INCH * INCH, 2),
+    ("ft²", FOOT * FOOT, 2),
+    ("mm³", 1.0, 3),
+    ("cm³", 1000.0, 3),
+    ("m³", 1.0e9, 3),
+    ("in³", INCH * INCH * INCH, 3),
+    ("ft³", FOOT * FOOT * FOOT, 3),
 ];
 
 /// How long the word at the start of `chars` is (a letter, then letters, digits and `_`, `²` and `³` among them); none when
@@ -1899,8 +2449,12 @@ fn unit_word(chars: &[char]) -> Option<usize> {
 }
 
 /// A formula, read.
+#[derive(Clone)]
 pub(crate) enum Node {
-    Number(f64),
+    /// A number, and what its unit makes it: 0 none, 1 a length, 2 an area, 3 a volume.
+    Number(f64, u8),
+    /// Text in quotes, which only a schedule's formula holds ([`parse_text`]).
+    Text(String),
     Name(String),
     Minus(Box<Node>),
     /// A sum's or a product's first term, then each operator and term after it: flat, so a long one
@@ -1915,9 +2469,27 @@ struct Reader {
     chars: Vec<char>,
     at: usize,
     depth: usize,
+    /// Where each number read ends, in order; none for one that says its unit.
+    numbers: Vec<Option<usize>>,
+    /// Whether it reads text in quotes, `&` and names in brackets too, as a schedule's formulas have.
+    text: bool,
 }
 
 impl Reader {
+    fn new(formula: &str) -> Reader {
+        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new(), text: false }
+    }
+
+    /// The formula from its first character to its last; or why it doesn't read, with where it stopped: a character of it
+    /// counted from 1, since what can't be read is worth pointing at, not only naming.
+    fn whole(&mut self) -> Result<Node, String> {
+        let node = self.compare().map_err(|e| format!("{e} (character {})", self.at + 1))?;
+        match self.peek() {
+            Some(c) => Err(format!("`{c}` follows where it should end (character {})", self.at + 1)),
+            None => Ok(node),
+        }
+    }
+
     fn peek(&mut self) -> Option<char> {
         while self.chars.get(self.at).is_some_and(|c| c.is_whitespace()) {
             self.at += 1;
@@ -1937,32 +2509,54 @@ impl Reader {
         if self.depth > MAX_DEPTH { Err(format!("it's nested too deep (more than {MAX_DEPTH} levels)")) } else { Ok(()) }
     }
 
-    /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees); none, 1.
+    /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees), and what it
+    /// makes the number (`UNITS`); none, 1.
     /// A word after a number is a unit or nothing a formula may say, since a number is never followed by a name.
-    fn unit(&mut self) -> Result<f64, String> {
+    fn unit(&mut self) -> Result<(f64, u8), String> {
         let start = self.at;
-        let Some(c) = self.peek() else { return Ok(1.0) };
+        let Some(c) = self.peek() else { return Ok((1.0, 0)) };
         if matches!(c, '°' | 'º') {
             self.at += 1;
-            return Ok(1.0);
+            return Ok((1.0, 0));
+        }
+        if let Some((x, end)) = imperial::mark(&self.chars, start) {
+            self.at = end;
+            return Ok((x, 1));
         }
         let Some(len) = unit_word(self.chars.get(self.at..).unwrap_or_default()) else {
             self.at = start;
-            return Ok(1.0);
+            return Ok((1.0, 0));
         };
         let word: String = self.chars.get(self.at..self.at + len).unwrap_or_default().iter().collect();
-        match UNITS.iter().find(|(u, _)| *u == word) {
-            Some((_, x)) => {
+        match UNITS.iter().find(|(u, ..)| *u == word) {
+            Some((_, x, d)) => {
                 self.at += len;
-                Ok(*x)
+                Ok((*x, *d))
             }
-            None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, _)| u).join(", "))),
+            None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, ..)| u).join(", "))),
         }
+    }
+
+    /// The number `x` just read, in the unit after it.
+    fn united(&mut self, x: f64) -> Result<Node, String> {
+        let end = self.at;
+        let (unit, d) = self.unit()?;
+        if self.at > end {
+            return Ok(self.number(x * unit, d));
+        }
+        self.numbers.push(Some(end));
+        Ok(Node::Number(x, 0))
+    }
+
+    /// A number that says its unit.
+    fn number(&mut self, x: f64, d: u8) -> Node {
+        self.numbers.push(None);
+        Node::Number(x, d)
     }
 
     fn compare(&mut self) -> Result<Node, String> {
         self.deeper()?;
-        let a = self.sum()?;
+        let a = self.joined()?;
         let op = match self.peek() {
             Some('<') => {
                 self.at += 1;
@@ -1981,9 +2575,36 @@ impl Reader {
                 return Ok(a);
             }
         };
-        let b = self.sum()?;
+        let b = self.joined()?;
         self.depth -= 1;
         Ok(Node::Op(op, Box::new(a), Box::new(b)))
+    }
+
+    /// Sums joined into one text by `&`, where text is read.
+    fn joined(&mut self) -> Result<Node, String> {
+        let first = self.sum()?;
+        let mut rest = Vec::new();
+        while self.text && self.eat('&') {
+            rest.push(('&', self.sum()?));
+        }
+        Ok(if rest.is_empty() { first } else { Node::Chain(Box::new(first), rest) })
+    }
+
+    /// Everything up to `end`, which is doubled where it is meant itself.
+    fn quoted(&mut self, end: char) -> Result<String, String> {
+        let mut out = String::new();
+        loop {
+            let Some(&c) = self.chars.get(self.at) else { return Err(format!("a `{end}` is missing at its end")) };
+            self.at += 1;
+            if c != end {
+                out.push(c);
+            } else if self.chars.get(self.at) == Some(&end) {
+                self.at += 1;
+                out.push(end);
+            } else {
+                return Ok(out);
+            }
+        }
     }
 
     fn sum(&mut self) -> Result<Node, String> {
@@ -2032,6 +2653,14 @@ impl Reader {
 
     fn atom(&mut self) -> Result<Node, String> {
         match self.peek() {
+            Some('"') if self.text => {
+                self.at += 1;
+                self.quoted('"').map(Node::Text)
+            }
+            Some('[') if self.text => {
+                self.at += 1;
+                self.quoted(']').map(|n| Node::Name(n.trim().to_string()))
+            }
             Some('(') => {
                 self.at += 1;
                 let a = self.compare()?;
@@ -2039,6 +2668,10 @@ impl Reader {
             }
             Some(c) if c.is_ascii_digit() || c == '.' => {
                 let start = self.at;
+                if let Some(q) = imperial::quantity(&self.chars, start)? {
+                    self.at = q.end;
+                    return if q.length { Ok(self.number(q.x, 1)) } else { self.united(q.x) };
+                }
                 while self.chars.get(self.at).is_some_and(|c| c.is_ascii_digit() || *c == '.') {
                     self.at += 1;
                 }
@@ -2054,7 +2687,7 @@ impl Reader {
                 }
                 let text: String = self.chars.get(start..self.at).unwrap_or_default().iter().collect();
                 let x: f64 = text.parse().map_err(|_| format!("`{text}` isn't a number"))?;
-                Ok(Node::Number(x * self.unit()?))
+                self.united(x)
             }
             // A name may hold spaces, as Revit's do: `Leg Height`.
             Some(c) if c.is_alphabetic() || c == '_' => {
@@ -2093,7 +2726,8 @@ fn truth(b: bool) -> f64 {
 /// Node `n`'s value: its names' from `get`; an `if` works out only the branch it takes.
 fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
     Ok(match n {
-        Node::Number(x) => *x,
+        Node::Number(x, _) => *x,
+        Node::Text(s) => return Err(format!("\"{s}\" isn't a number")),
         Node::Name(name) => get(name)?,
         Node::Minus(a) => -value(a, get)?,
         Node::Chain(first, rest) => {
@@ -2152,8 +2786,9 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
                 "abs" => one(get)?.abs(),
                 "sqrt" => one(get)?.sqrt(),
                 "round" => one(get)?.round(),
-                "roundup" => one(get)?.ceil(),
-                "rounddown" => one(get)?.floor(),
+                // A whole number but for the last bits of its arithmetic is that number: 48" over 16" in millimetres is 3.
+                "roundup" => rounded(one(get)?, f64::ceil),
+                "rounddown" => rounded(one(get)?, f64::floor),
                 "sin" => deg(one(get)?).sin(),
                 "cos" => deg(one(get)?).cos(),
                 "tan" => deg(one(get)?).tan(),
@@ -2170,16 +2805,35 @@ fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f
     })
 }
 
+/// `x` by `way` (up or down), but to the nearest whole number where it is one within its arithmetic's error.
+fn rounded(x: f64, way: fn(f64) -> f64) -> f64 {
+    let near = x.round();
+    if (x - near).abs() <= 1e-9 * near.abs().max(1.0) { near } else { way(x) }
+}
+
 /// The functions a formula calls.
 const FUNCTIONS: &str =
     "if, and, or, not, min, max, abs, sqrt, round, roundup, rounddown, sin, cos, tan, asin, acos, atan, exp, ln, log and pi()";
+
+/// Whether function `f` is one there is and takes `n` values; or why not.
+pub(crate) fn takes(f: &str, n: usize) -> Result<(), String> {
+    let fits = match f.to_lowercase().as_str() {
+        "if" => n == 3,
+        "and" | "or" | "min" | "max" => n > 0,
+        "pi" => n == 0,
+        "not" | "abs" | "sqrt" | "round" | "roundup" | "rounddown" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "exp" | "ln"
+        | "log" => n == 1,
+        _ => return Err(format!("`{f}` isn't a function: there are {FUNCTIONS}")),
+    };
+    if fits { Ok(()) } else { Err(format!("`{f}` doesn't take {n} values")) }
+}
 
 /// The names `formula` reads, in every branch of its `if`s; or why it can't be worked out: it
 /// doesn't read, or calls a function there isn't or with the wrong number of values.
 pub fn names(formula: &str) -> Result<Vec<String>, String> {
     fn walk(n: &Node, out: &mut Vec<String>) -> Result<(), String> {
         match n {
-            Node::Number(_) => {}
+            Node::Number(..) | Node::Text(_) => {}
             Node::Name(name) if !out.contains(name) => out.push(name.clone()),
             Node::Name(_) => {}
             Node::Minus(a) => walk(a, out)?,
@@ -2194,17 +2848,7 @@ pub fn names(formula: &str) -> Result<Vec<String>, String> {
                 walk(b, out)?;
             }
             Node::Call(f, args) => {
-                let fits = match f.to_lowercase().as_str() {
-                    "if" => args.len() == 3,
-                    "and" | "or" | "min" | "max" => !args.is_empty(),
-                    "pi" => args.is_empty(),
-                    "not" | "abs" | "sqrt" | "round" | "roundup" | "rounddown" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan"
-                    | "exp" | "ln" | "log" => args.len() == 1,
-                    _ => return Err(format!("`{f}` isn't a function: there are {FUNCTIONS}")),
-                };
-                if !fits {
-                    return Err(format!("`{f}` doesn't take {} values", args.len()));
-                }
+                takes(f, args.len())?;
                 for a in args {
                     walk(a, out)?;
                 }
@@ -2223,22 +2867,32 @@ pub fn eval(formula: &str, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> 
     worked(formula, &parse(formula)?, get)
 }
 
+/// `node`, which reads no names, worked out.
+pub(crate) fn worked_out(node: &Node) -> Result<f64, String> {
+    value(node, &mut |n| Err(format!("`{n}` isn't a number")))
+}
+
 /// `formula`, read.
-fn parse(formula: &str) -> Result<Node, String> {
+pub(crate) fn parse(formula: &str) -> Result<Node, String> {
     if formula.trim().is_empty() {
         return Err("a formula is empty".into());
     }
-    let mut r = Reader { chars: formula.chars().collect(), at: 0, depth: 0 };
-    // Where it stopped, a character of the formula counted from 1: what can't be read is worth
-    // pointing at, not only naming.
-    let node = match r.compare() {
-        Ok(node) => node,
-        Err(e) => return Err(format!("formula `{formula}`: {e} (character {})", r.at + 1)),
-    };
-    match r.peek() {
-        Some(c) => Err(format!("formula `{formula}`: `{c}` follows where it should end (character {})", r.at + 1)),
-        None => Ok(node),
+    Reader::new(formula).whole().map_err(|e| format!("formula `{formula}`: {e}"))
+}
+
+/// `formula`, read as a schedule's is: a family's with text in quotes (`"` doubled inside it), joined by `&`, and names in
+/// brackets, which may hold any letter.
+pub(crate) fn parse_text(formula: &str) -> Result<Node, String> {
+    if formula.trim().is_empty() {
+        return Err("a formula is empty".into());
     }
+    Reader { text: true, ..Reader::new(formula) }.whole().map_err(|e| format!("formula `{formula}`: {e}"))
+}
+
+/// `node` worked out as a family's formula is, its names' values from `get`.
+pub(crate) fn worked_node(node: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
+    let x = value(node, get)?;
+    if x.is_finite() { Ok(x) } else { Err(format!("it comes to {x}, which isn't a number")) }
 }
 
 /// `formula`, read as `node`, worked out: a number, or why it isn't one.
@@ -2265,10 +2919,25 @@ pub(crate) fn not_a_parameter(name: &str, parameters: &[Parameter]) -> String {
     format!("the following is not a valid parameter: {name}. Note that parameter names are case sensitive{near}.")
 }
 
+fn computed_value(kind: Kind, number: f64) -> Result<Val, String> {
+    Ok(match kind {
+        Kind::Currency => Val::Currency(Currency::rounded(number)?),
+        Kind::Integer => Val::Number(number.round()),
+        _ => Val::Number(number),
+    })
+}
+
 /// A stored value read as parameter `p` holds it.
 pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
     let bad = |what: &str| format!("parameter `{}` holds {what}, not {v}", p.name);
     match p.kind {
+        Kind::MultilineText => match v {
+            Value::Null => Ok(Val::Text(String::new())),
+            Value::String(s) => multiline(s).map(Val::Text),
+            _ => Err(bad("multiline text")),
+        },
+        Kind::Image => parameter_values::image_value(v).map(|s| s.map_or(Val::Empty, |k| Val::Text(k.to_string()))),
+        Kind::Currency => Currency::from_value(v).map(Val::Currency).map_err(|e| format!("parameter `{}`: {e}", p.name)),
         Kind::Material => match v {
             Value::String(s) => Ok(Val::Text(s.clone())),
             Value::Null => Ok(Val::Text(String::new())),
@@ -2338,6 +3007,7 @@ fn choice_node<'a>(n: &'a Node, get: &mut dyn FnMut(&str) -> Result<Val, String>
             [c, a, b] => {
                 let x = value(c, &mut |n: &str| match get(n)? {
                     Val::Number(x) => Ok(x),
+                    Val::Currency(n) => Ok(n.number()),
                     _ => Err(format!("`{n}` isn't a number")),
                 })?;
                 choice_node(if x != 0.0 { a } else { b }, get)
@@ -2458,13 +3128,31 @@ impl Family {
         self.category.is_annotation()
     }
 
-    /// Whether it is two-dimensional on paper: an annotation family or a title block ([`Category::is_paper`]).
+    /// Whether it is two-dimensional: an annotation family, a detail item or a title block ([`Category::is_paper`]).
     pub fn is_paper(&self) -> bool {
         self.category.is_paper()
     }
 
+    /// Whether it is a detail item, as Revit's Detail Components: a Generic Annotation with `scale_with_view` off, so its
+    /// millimetres are the model's and it is drawn at the size of what it shows in the building. One category serves both
+    /// (Discussion #617): the Detail Component tool, line-based placing and the detail draw order are this kind's.
+    pub fn is_detail_item(&self) -> bool {
+        self.is_annotation() && !self.scale_with_view
+    }
+
+    /// Whether it is placed in a view as an `Annotation` element ([`Category::is_symbol`]).
+    pub fn is_symbol(&self) -> bool {
+        self.category.is_symbol()
+    }
+
+    /// Whether a unit of it is a paper millimetre in a view, so that it grows with the view's scale: a Generic Annotation's
+    /// `scale_with_view`. A detail item's is always the model's; a component's too.
+    pub fn paper_scale(&self) -> bool {
+        self.is_paper() && self.scale_with_view
+    }
+
     /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
-    /// Wall Thickness, and a title block's sheet and project parameters ([`title_block::BUILT_IN`]).
+    /// Wall Thickness, and a title block's sheet and project parameters ([`title_block::is_built_in`]).
     pub fn built_in(&self, name: &str) -> bool {
         (self.category.hosted() && name == WALL) || (self.is_title_block() && title_block::is_built_in(name))
     }
@@ -2476,7 +3164,7 @@ impl Family {
 
     /// Whether its millimetres are its paper's or the model's.
     pub fn space(&self) -> Space {
-        if self.is_paper() { Space::Annotation } else { Space::Model }
+        if self.is_paper() && !self.is_detail_item() { Space::Annotation } else { Space::Model }
     }
 
     /// Each material it names, given to `f`, which may put another in its place: its material parameters' values, its
@@ -2576,7 +3264,7 @@ impl Family {
                 form.code = code::renamed(&form.code, old, new, &names);
             }
             form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
-            form.sweep.iter_mut().flat_map(|s| s.family.iter_mut()).flat_map(profile::ProfileUse::exprs_mut).for_each(&mut expr);
+            form.sweep.iter_mut().flat_map(forms::Swept::exprs_mut).for_each(&mut expr);
             [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
             form.visible.iter_mut().for_each(&mut expr);
             if form.material == old {
@@ -2591,6 +3279,7 @@ impl Family {
             if let Some(a) = &mut sym.arc {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
             }
+            sym.curve.iter_mut().flat_map(|c| c.exprs_mut()).for_each(&mut expr);
             if let Some(l) = &mut sym.text {
                 l.at.iter_mut().chain([&mut l.height]).chain(l.wrap.iter_mut()).chain(l.angle.iter_mut()).for_each(&mut expr);
                 l.value = renamed_in_label(&l.value, old, new);
@@ -2604,10 +3293,15 @@ impl Family {
             if let Some(f) = &mut sym.fill {
                 f.exprs_mut().for_each(&mut expr);
             }
+            if let Some(t) = &mut sym.revisions {
+                t.exprs_mut().for_each(&mut expr);
+            }
+            sym.flip.iter_mut().flat_map(|a| a.at.iter_mut()).for_each(&mut expr);
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
         self.drawing_area.iter_mut().flatten().flatten().for_each(&mut expr);
+        self.arrays.iter_mut().flat_map(groups::GroupArray::exprs_mut).for_each(&mut expr);
         for d in &mut self.dimensions {
             if d.label.as_deref() == Some(old) {
                 d.label = Some(new.to_string());
@@ -2687,44 +3381,6 @@ impl Family {
         out
     }
 
-    /// Material `from`, renamed `to` wherever it names it.
-    pub fn rename_material(&mut self, from: &str, to: &str) {
-        let params: Vec<String> = self.parameters.iter().filter(|p| p.kind == Kind::Material).map(|p| p.name.clone()).collect();
-        let swap = |v: &mut Value| {
-            if v.as_str() == Some(from) {
-                *v = Value::String(to.into());
-            }
-        };
-        self.parameters.iter_mut().filter(|p| p.kind == Kind::Material).for_each(|p| swap(&mut p.value));
-        self.types.values_mut().flat_map(|t| t.iter_mut()).filter(|(k, _)| params.contains(k)).for_each(|(_, v)| swap(v));
-        if let Some(d) = &mut self.adaptive {
-            for node in d.nodes.iter_mut().filter(|n| n.appearance.material == from && !params.contains(&n.appearance.material)) {
-                node.appearance.material = to.into();
-            }
-        }
-        self.forms.iter_mut().filter(|f| f.material == from && !params.contains(&f.material)).for_each(|f| f.material = to.into());
-        self.forms
-            .iter_mut()
-            .flat_map(|f| f.paint.iter_mut())
-            .filter(|p| p.material == from && !params.contains(&p.material))
-            .for_each(|p| p.material = to.into());
-        for i in 0..self.nested_instances.len() {
-            let materials = self.instance_materials(i);
-            for (k, e) in self.nested_instances[i].params.iter_mut() {
-                if let Expr::Formula(m) = e
-                    && materials.contains(k)
-                    && m == from
-                    && !params.contains(m)
-                {
-                    *m = to.into();
-                }
-            }
-        }
-        for n in &mut self.nested {
-            n.family.rename_material(from, to);
-        }
-    }
-
     /// Its parameters' values for type `type_name`, a component's `instance` values over them, and
     /// its formulas worked out; a hosted family's in a wall of the usual thickness.
     pub fn values(&self, type_name: &str, instance: &BTreeMap<String, Value>) -> Result<BTreeMap<String, Val>, String> {
@@ -2749,12 +3405,21 @@ impl Family {
             let names: Vec<&str> = self.types.keys().map(String::as_str).collect();
             format!("type `{type_name}` doesn't exist (there are: {})", names.join(", "))
         })?;
-        let mut done = BTreeMap::new();
+        let mut inputs = BTreeMap::new();
         if self.category.hosted() {
-            done.insert(WALL.to_string(), Val::Number(wall));
+            inputs.insert(WALL.to_string(), Val::Number(wall));
         }
-        done.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
-        let seeded = done.clone();
+        inputs.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self.resolved_values(set, instance, inputs)
+    }
+
+    fn resolved_values(
+        &self,
+        set: &BTreeMap<String, Value>,
+        instance: &BTreeMap<String, Value>,
+        inputs: BTreeMap<String, Val>,
+    ) -> Result<BTreeMap<String, Val>, String> {
+        let mut done = inputs.clone();
         for p in &self.parameters {
             self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
         }
@@ -2762,7 +3427,7 @@ impl Family {
         // over it; no label reads one (`check_dimensions`), so the dimensions come out the same.
         let reported = self.reported(&done);
         if !reported.is_empty() {
-            done = seeded;
+            done = inputs;
             done.extend(reported.into_iter().map(|(name, v)| (name, Val::Number(v))));
             for p in &self.parameters {
                 self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
@@ -2815,11 +3480,23 @@ impl Family {
                 path.pop();
                 v.map_err(|e| format!("parameter `{name}`: {e}"))?
             }
+            // A currency reference carries its stored decimal intact. Arithmetic still uses the numeric formula evaluator.
+            Some(f)
+                if p.kind == Kind::Currency
+                    && nameable(f.trim())
+                    && self.parameters.iter().any(|q| q.kind == Kind::Currency && q.name == f.trim()) =>
+            {
+                path.push(name.to_string());
+                let result = self.resolve(f.trim(), set, instance, done, path);
+                path.pop();
+                result.map_err(|e| format!("parameter `{name}`: {e}"))?
+            }
             Some(f) => {
                 path.push(name.to_string());
                 let x = eval(f, &mut |n: &str| match self.resolve(n, set, instance, done, path)? {
                     Val::Number(x) => Ok(x),
-                    Val::Text(_) | Val::Choice { .. } => {
+                    Val::Currency(n) => Ok(n.number()),
+                    Val::Text(_) | Val::Empty | Val::Choice { .. } => {
                         let kind = self.parameters.iter().find(|q| q.name == n).map_or(Kind::Material, |q| q.kind);
                         Err(format!("`{n}` is {}, not a number", kind.said()))
                     }
@@ -2827,7 +3504,7 @@ impl Family {
                 path.pop();
                 let x = x.map_err(|e| format!("parameter `{name}`: {e}"))?;
                 // A whole number's formula rounds half away from zero, as Revit's does.
-                Val::Number(if p.kind == Kind::Integer { x.round() } else { x })
+                computed_value(p.kind, x)?
             }
             None => read(p, if p.instance { instance.get(name) } else { set.get(name) }.unwrap_or(&p.value))?,
         };
@@ -2855,10 +3532,13 @@ impl Family {
         (class.into(), kind.unwrap_or(predefined).into(), object.map(Cow::Borrowed))
     }
 
-    /// The IFC class it remembers, where it is a generic family: what its components go out as; or a profile family's
-    /// Export to IFC As: what the sweeps of it go out as.
+    /// The IFC class it remembers, where it is a generic family or of a category that holds products of many classes
+    /// ([`Category::SORTED`]): what its components go out as; or a profile family's Export to IFC As: what the sweeps of it
+    /// go out as.
     pub fn remembered(&self) -> Option<&IfcClass> {
-        self.ifc.as_ref().filter(|_| matches!(self.category, Category::Generic | Category::Profile))
+        self.ifc
+            .as_ref()
+            .filter(|_| matches!(self.category, Category::Generic | Category::Profile) || Category::SORTED.contains(&self.category))
     }
 
     /// Whether it's sound: its parameters named once each, so formulas can say them, and holding
@@ -2880,8 +3560,8 @@ impl Family {
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
-            // A title block draws a whole sheet's stamp: as many as an old title block held.
-            ("symbols", self.symbols.len(), if self.is_title_block() { crate::titleblock::MAX_ITEMS } else { MAX_SYMBOLS }),
+            // A title block draws a whole sheet's stamp: as many as a CAD drawing read into one may hold.
+            ("symbols", self.symbols.len(), if self.is_title_block() { title_block::MAX_SYMBOLS } else { MAX_SYMBOLS }),
             ("connectors", self.connectors.len(), MAX_CONNECTORS),
             ("types", self.types.len(), MAX_TYPES),
         ] {
@@ -2897,7 +3577,13 @@ impl Family {
                 return Err("a title block is two-dimensional: use symbols instead of model_lines".into());
             }
             if !self.forms.is_empty() {
-                let what = if self.is_title_block() { "a title block" } else { "an annotation family" };
+                let what = if self.is_title_block() {
+                    "a title block"
+                } else if self.is_detail_item() {
+                    "a detail item"
+                } else {
+                    "an annotation family"
+                };
                 return Err(format!("{what} is two-dimensional: it has no forms or connectors"));
             }
             for (what, present) in [
@@ -2915,8 +3601,6 @@ impl Family {
             if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.pattern.is_some())) {
                 return Err("an annotation family's fill is drawn as its filled region `type` says: leave `pattern` out".into());
             }
-        } else if self.symbols.iter().any(|s| s.fill.as_ref().is_some_and(|f| f.type_name.is_some())) {
-            return Err("a fill's `type` is an annotation family's: a component's fill takes a `pattern`".into());
         }
         if let Some(kind) = &self.kind {
             let kinds = self.category.kinds();
@@ -2952,6 +3636,17 @@ impl Family {
             if self.parameters.iter().any(|p| p.name == WALL) {
                 return Err(format!("`{WALL}` is the wall's, which a door or a window reads; name the parameter otherwise"));
             }
+        }
+        // A column is as tall as its levels say, each its own: its forms read it as `Height`.
+        if self.category == Category::Column
+            && !self
+                .parameters
+                .iter()
+                .any(|p| p.name == HEIGHT && p.kind == Kind::Length && p.instance && p.formula.is_none() && !p.reporting)
+        {
+            return Err(format!(
+                "a column family needs an instance length parameter `{HEIGHT}` with no formula: each column's levels say how tall it is"
+            ));
         }
         let material_ok = |who: &str, m: &str| {
             if m.is_empty() || has_material(m) {
@@ -3029,8 +3724,9 @@ impl Family {
         self.check_choices()?;
         for (i, form) in self.forms.iter().enumerate() {
             let who = format!("form {}", i + 1);
-            let ways =
-                usize::from(form.boundary().next().is_some()) + usize::from(!form.mesh.is_empty()) + usize::from(!form.code.is_empty());
+            let ways = usize::from(form.boundary().next().is_some() || form.routed())
+                + usize::from(!form.mesh.is_empty())
+                + usize::from(!form.code.is_empty());
             if ways != 1 {
                 return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`), a `mesh` or `code`, one of them"));
             }
@@ -3051,7 +3747,7 @@ impl Family {
                 material_ok(&who, &form.material)?;
             }
             self.check_paint(form, &who, &material_ok)?;
-            let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(profile::ProfileUse::exprs);
+            let used = form.sweep.iter().flat_map(forms::Swept::exprs);
             let mut exprs =
                 form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible).chain(used);
             if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
@@ -3059,6 +3755,7 @@ impl Family {
             }
         }
         cutting::check_cutting(&self.forms)?;
+        self.check_routes()?;
         if let Some(definition) = &self.adaptive {
             for node in &definition.nodes {
                 if node.is_form()
@@ -3093,19 +3790,33 @@ impl Family {
                 }
             }
         }
+        crate::subcategory::check_family(self.category.graphics_category(), &self.subcategories, &self.line_patterns)?;
+        // A symbol's or a form's subcategory: one of its category's built-in ones, or of its own.
+        let not_a_subcategory = |who: String, name: &str| {
+            let parent = self.category.graphics_category();
+            let has: Vec<&str> =
+                crate::graphics::subcategories(parent).map(|s| s.name).chain(self.subcategories.iter().map(|s| s.name.as_str())).collect();
+            let shown: String = name.chars().take(40).collect();
+            format!(
+                "{who}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
+                if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
+            )
+        };
         let model_styles = self.model_lines.iter().enumerate().map(|(i, l)| ("model line", i, &l.subcategory));
         let symbol_styles = self.symbols.iter().enumerate().map(|(i, y)| ("symbol", i, &y.subcategory));
         for (part, i, subcategory) in model_styles.chain(symbol_styles) {
             let Some(name) = subcategory else { continue };
             if self.subcategory_key(name).is_none() {
-                let parent = self.category.graphics_category();
-                let has: Vec<&str> = crate::graphics::subcategories(parent).map(|s| s.name).collect();
-                let shown: String = name.chars().take(40).collect();
-                return Err(format!(
-                    "{part} {}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
-                    i + 1,
-                    if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
-                ));
+                return Err(not_a_subcategory(format!("{part} {}", i + 1), name));
+            }
+        }
+        for (i, form) in self.forms.iter().enumerate() {
+            let Some(name) = &form.subcategory else { continue };
+            if form.void {
+                return Err(format!("form {}: a void is never drawn, so it has no subcategory; leave it out", i + 1));
+            }
+            if self.subcategory_key(name).is_none() {
+                return Err(not_a_subcategory(format!("form {}", i + 1), name));
             }
         }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
@@ -3116,9 +3827,12 @@ impl Family {
                 .flatten()
                 .chain(&y.visible)
                 .chain(y.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
+                .chain(y.curve.iter().flat_map(|c| c.exprs()))
                 .chain(label)
                 .chain(dot)
                 .chain(y.fill.iter().flat_map(Fill::exprs))
+                .chain(y.revisions.iter().flat_map(revision_table::RevisionTable::exprs))
+                .chain(y.flip.iter().flat_map(|a| &a.at))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -3127,6 +3841,21 @@ impl Family {
             if let Some(v) = y.visibility {
                 v.check_symbol().map_err(|e| format!("symbol {}: {e}", i + 1))?;
             }
+            if let Some(fill) = &y.fill
+                && let Some(name) = &fill.type_name
+            {
+                if fill.pattern.is_some() {
+                    return Err(format!("symbol {}: a fill uses either a region type or a fill pattern", i + 1));
+                }
+                if name.trim().is_empty() || name.chars().count() > crate::model::MAX_TEXT || name.chars().any(char::is_control) {
+                    return Err(format!(
+                        "symbol {}: its fill type is a name of up to {} characters on one line",
+                        i + 1,
+                        crate::model::MAX_TEXT
+                    ));
+                }
+            }
+            self.check_symbol_host(y).map_err(|e| format!("symbol {}: {e}", i + 1))?;
             if let Some(p) = y.fill.as_ref().and_then(|f| f.pattern.as_ref())
                 && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
             {
@@ -3137,31 +3866,39 @@ impl Family {
                 ));
             }
         }
+        self.check_flip_arrows()?;
         annotation::check_text_types(self)?;
         self.check_styles()?;
+        self.check_groups()?;
         if self.is_paper() {
             annotation::check(self)?;
         }
         self.check_title_block()?;
         self.check_options()?;
         self.check_connectors()?;
+        self.check_routing()?;
         self.check_nested(has_material, chain, total)?;
         // Each formula read once across the types; past what a family may build, refused.
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
         let mut solving = constraints::Meter::default();
         let mut meter = nested::Meter::default();
-        let has_bindings = self.nested_instances.iter().any(|instance| !instance.params.is_empty());
+        let has_choice_trials = self.nested_instances.iter().any(|instance| !instance.params.is_empty())
+            || (self.has_nested_cutters() && self.nested_instances.iter().any(|instance| instance.label.is_some()));
         let mut choice_triangles = HashMap::new();
         for (t, set) in &self.types {
             let pieces = self
                 .values(t, &BTreeMap::new())
                 .and_then(|v| {
                     self.marks_metered(&v, None, &mut meter)?;
+                    // An annotation family's marks are its paper's: its regions closed for the type as a component's are.
+                    if self.is_paper() {
+                        annotation::marks(self, &v)?;
+                    }
                     self.check_dimensions_for(&v)?;
                     self.check_pivot_values(&v)?;
                     // Its dimensions solved for the type: what they hold built where they put it.
                     let flexed = self.flexed_with(&v, &mut solving).map_err(|e| e.to_string())?;
-                    if has_bindings {
+                    if has_choice_trials {
                         // A trial reads the type's authored inputs again with a different choice selected. Formula outputs
                         // can change with that choice. An omitted input and its explicit default describe the same trial.
                         let inputs: Vec<_> = self
@@ -3188,16 +3925,8 @@ impl Family {
                         }
                     }
                     let mut pieces = match flexed {
-                        Cow::Borrowed(_) => {
-                            let mut p = self.build(&MeshKernel, &v, &mut read, &mut cuts)?;
-                            p.extend(self.nested_pieces(&v, &mut meter)?);
-                            p
-                        }
-                        Cow::Owned(f) => {
-                            let mut p = f.build(&MeshKernel, &v, &mut HashMap::new(), &mut cuts)?;
-                            p.extend(f.nested_pieces(&v, &mut meter)?);
-                            p
-                        }
+                        Cow::Borrowed(_) => self.build_with_nested(&v, &mut read, &mut cuts, &mut meter)?,
+                        Cow::Owned(f) => f.build_with_nested(&v, &mut HashMap::new(), &mut cuts, &mut meter)?,
                     };
                     pieces.shrink_to_fit();
                     // What a form's code names its shapes' materials by is the library's, as a form's own is.
@@ -3231,12 +3960,28 @@ impl Family {
             if c.classification.chars().count() > MAX_TEXT || c.name.chars().count() > MAX_TEXT {
                 return Err(format!("{who}: its name or classification is longer than {MAX_TEXT} characters"));
             }
-            let placed = c.at.iter().flatten().chain(c.direction.iter().flatten()).chain(c.size.iter());
+            let placed = c.at.iter().flatten().chain(c.direction.iter().flatten()).chain(c.size.iter()).chain(&c.width).chain(&c.depth);
             if placed.into_iter().any(long) {
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
             }
-            if c.kind != ConnectorKind::Pipe && c.domain.is_some() {
-                return Err(format!("{who}: a `domain` is a pipe connector's: cold, hot, waste, vent, storm or gas"));
+            let kind = c.kind.word();
+            let domains = || Domain::of(c.kind).iter().map(|d| d.word()).collect::<Vec<_>>().join(", ");
+            match (c.kind.carrier(), c.domain) {
+                (None, Some(_)) => {
+                    return Err(format!(
+                        "{who}: a `domain` is a pipe's, a duct's, a tray's or a conduit's connector's, not a {kind} one's"
+                    ));
+                }
+                (Some(_), Some(d)) if !Domain::of(c.kind).contains(&d) => {
+                    return Err(format!("{who}: a {kind} connector's domain is one of {}, not {}", domains(), d.word()));
+                }
+                _ => {}
+            }
+            if !matches!(c.kind, ConnectorKind::Duct | ConnectorKind::Tray) && (c.shape.is_some() || c.width.is_some() || c.depth.is_some())
+            {
+                return Err(format!(
+                    "{who}: a `shape`, a `width` and a `depth` are a duct's or a tray's connector's; a {kind} one is round, its `size` its diameter"
+                ));
             }
             if c.kind.electrical() {
                 if c.flow != Flow::Both {
@@ -3256,17 +4001,41 @@ impl Family {
                     return Err(format!("{who}: only a power connector carries a load; leave `load_va` out"));
                 }
             }
-            if c.kind == ConnectorKind::Pipe {
-                // A fitting's or a valve's takes the domain of the pipe it joins, as its system is the pipe's.
-                if c.domain.is_none() && !matches!(self.category, Category::PipeFitting | Category::PipeAccessory) {
+            if let Some(carrier) = c.kind.carrier() {
+                // A fitting's or an accessory's takes the domain of the run it joins, as its system is the run's. A tray's
+                // and a conduit's may carry none: a tray carries power and data side by side.
+                let run = carrier.noun();
+                if c.domain.is_none()
+                    && matches!(c.kind, ConnectorKind::Pipe | ConnectorKind::Duct)
+                    && self.category.fitting_of() != Some(carrier)
+                {
                     return Err(format!(
-                        "{who}: a pipe connector needs its `domain`: cold, hot, waste, vent, storm or gas (only a pipe fitting's or accessory's takes its pipe's)"
+                        "{who}: a {kind} connector needs its `domain`: {} (only a {run} fitting's or accessory's takes its {run}'s)",
+                        domains()
                     ));
                 }
-                if c.direction.is_none() || c.size.is_none() {
-                    return Err(format!(
-                        "{who}: a pipe connector needs its `direction` (the way the pipe leaves it) and its `size` (DN, mm)"
-                    ));
+                if c.direction.is_none() {
+                    return Err(format!("{who}: a {kind} connector needs its `direction`, the way the {run} leaves it"));
+                }
+                match c.shape.unwrap_or_default() {
+                    ConnectorShape::Round => {
+                        if c.size.is_none() {
+                            return Err(format!("{who}: a round {kind} connector needs its `size`, its diameter (mm)"));
+                        }
+                        if c.width.is_some() || c.depth.is_some() {
+                            return Err(format!(
+                                "{who}: a round {kind} connector takes a `size`, its diameter, not a `width` or a `depth`"
+                            ));
+                        }
+                    }
+                    ConnectorShape::Rect | ConnectorShape::Oval => {
+                        if c.width.is_none() || c.depth.is_none() {
+                            return Err(format!("{who}: a rectangular or an oval connector needs its `width` and its `depth` (mm)"));
+                        }
+                        if c.size.is_some() {
+                            return Err(format!("{who}: a rectangular or an oval connector takes a `width` and a `depth`, not a `size`"));
+                        }
+                    }
                 }
             }
             let loads: &[Expr] = match &c.load_va {
@@ -3307,10 +4076,21 @@ impl Family {
 
     /// Its connectors, worked out for type `type_name` and a component's `instance` values.
     pub fn connector_values(&self, type_name: &str, instance: &BTreeMap<String, Value>) -> Result<Vec<ConnectorValues>, String> {
+        self.connector_values_seeded(type_name, instance, &BTreeMap::new())
+    }
+
+    /// [`Family::connector_values`], with `seeds` taken as some of its parameters' values over its type's and the instance's
+    /// ([`Family::values_seeded`]): what the fitting contract's check and the solver set a fitting's sizes and angle by.
+    pub fn connector_values_seeded(
+        &self,
+        type_name: &str,
+        instance: &BTreeMap<String, Value>,
+        seeds: &BTreeMap<String, Val>,
+    ) -> Result<Vec<ConnectorValues>, String> {
         if self.connectors.is_empty() {
             return Ok(Vec::new());
         }
-        let values = self.values(type_name, instance)?;
+        let values = self.values_seeded(type_name, instance, DEFAULT_WALL, seeds)?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
         for (i, c) in self.connectors.iter().enumerate() {
@@ -3360,16 +4140,16 @@ impl Family {
                     Some(d.map(|x| x / len))
                 }
             };
-            let size = match &c.size {
-                None => None,
-                Some(e) => {
-                    let x = number(e, &values, &mut read).map_err(|e| said("size", e))?;
-                    if x <= 0.0 || x > MAX_CONNECTOR_SIZE {
-                        return Err(format!("{who}: its size is {x} mm; it takes more than 0 and up to {MAX_CONNECTOR_SIZE}"));
-                    }
-                    Some(x)
+            let mut sizes = [None; 3];
+            for (k, (what, e)) in [("size", &c.size), ("width", &c.width), ("depth", &c.depth)].into_iter().enumerate() {
+                let Some(e) = e else { continue };
+                let x = number(e, &values, &mut read).map_err(|e| said(what, e))?;
+                if x <= 0.0 || x > MAX_CONNECTOR_SIZE {
+                    return Err(format!("{who}: its {what} is {x} mm; it takes more than 0 and up to {MAX_CONNECTOR_SIZE}"));
                 }
-            };
+                sizes[k] = Some(x);
+            }
+            let [size, width, depth] = sizes;
             out.push(ConnectorValues {
                 id: c.id,
                 guid: c.guid,
@@ -3381,6 +4161,9 @@ impl Family {
                 at,
                 direction,
                 size,
+                shape: c.shape.unwrap_or_default(),
+                width,
+                depth,
                 poles: c.poles,
                 voltage,
                 load_va: by_phase.iter().sum(),
@@ -3390,6 +4173,28 @@ impl Family {
             });
         }
         Ok(out)
+    }
+
+    fn has_nested_cutters(&self) -> bool {
+        !self.nested_instances.is_empty()
+            && self.nested.iter().any(NestedFamily::can_cut_host)
+            && self.forms.iter().any(|form| !form.void && !form.cutting_only)
+    }
+
+    /// The flexed host's own solids followed by the visible pieces of its nested instances.
+    pub(crate) fn build_with_nested<'a>(
+        &'a self,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+        meter: &mut nested::Meter,
+    ) -> Result<Vec<Piece>, String> {
+        if self.has_nested_cutters() {
+            return self.build_cut_by_nested(values, read, cuts, meter);
+        }
+        let mut pieces = self.build(&MeshKernel, values, read, cuts)?;
+        pieces.extend(self.nested_pieces(values, meter)?);
+        Ok(pieces)
     }
 
     /// Its visible forms' solids, sized by `values`, less what its voids cut.
@@ -3417,8 +4222,7 @@ impl Family {
         meter: &mut nested::Meter,
     ) -> Result<Vec<Piece>, String> {
         let flexed = self.flexed(values).map_err(|e| e.to_string())?;
-        let mut pieces = flexed.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default())?;
-        pieces.extend(flexed.nested_pieces(values, meter)?);
+        let mut pieces = flexed.build_with_nested(values, &mut HashMap::new(), &mut csg::Meter::default(), meter)?;
         if let Some(definition) = &self.adaptive {
             pieces.extend(definition.evaluate(values, placement.unwrap_or(&definition.preview)).pieces());
         }
@@ -3431,11 +4235,19 @@ impl Family {
         Ok(self.marks_tagged(values)?.into_iter().map(|(m, ..)| m).collect())
     }
 
-    /// The subcategory key (`dooropening`) a symbol naming `name` is drawn in: the one of its category's subcategories that
-    /// is called so, in any case; none for a name its category has none of.
+    /// The subcategory key (`dooropening`, `lighting:lens`) a symbol naming `name` is drawn in: the one of its category's
+    /// subcategories that is called so, in any case, else the one of its own ([`Family::subcategories`]); none for a name
+    /// neither has.
     pub fn subcategory_key(&self, name: &str) -> Option<&'static str> {
         let parent = self.category.graphics_category();
-        crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())).map(|s| s.key)
+        if let Some(s) = crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())) {
+            return Some(s.key);
+        }
+        let wanted = name.trim().to_lowercase();
+        self.subcategories
+            .iter()
+            .any(|s| s.name.trim().to_lowercase() == wanted)
+            .then(|| crate::subcategory::intern(&crate::subcategory::key(parent, name)))
     }
 
     /// [`Family::marks`], each with the subcategory key it is drawn in (none, its category).
@@ -3489,8 +4301,14 @@ impl Family {
     ) -> Result<Vec<Tagged>, String> {
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        // An array's items but the first: its group's symbols drawn again where each stands.
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
         for i in 0..self.symbols.len() {
-            out.extend(self.symbol_read(i, values, detail, &mut read)?);
+            let Some((mark, sub, colour)) = self.symbol_read(i, values, detail, &mut read)? else { continue };
+            if let Some(motions) = self.symbols.get(i).and_then(|s| copies.get(&s.guid)) {
+                out.extend(motions.iter().map(|r| (mark.map(|p| r.map(p)), sub, colour)));
+            }
+            out.push((mark, sub, colour));
         }
         out.extend(self.nested_marks(values, detail, meter)?);
         Ok(out)
@@ -3508,8 +4326,127 @@ impl Family {
         Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
     }
 
-    /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
+    /// What a point picked on the family's plan snaps to among its symbols, each by its place in the list: a line by its
+    /// points, an arc as an arc (its ends, middle, centre and quadrants, not the chords it is drawn with), a dot as its
+    /// circle, a region by its rings, a text or a label by its point; an array's items with its first. Then its nested
+    /// instances' marks, which are no symbol's (`None`). A symbol its Visible leaves out lends nothing.
+    pub fn snap_shapes<'a>(&'a self, values: &BTreeMap<String, Val>) -> Result<Vec<(Option<usize>, SnapShape)>, String> {
+        use crate::curves::Curve;
+        let copies = if self.arrays.is_empty() { HashMap::new() } else { self.arrayed(values)? };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        let of_mark = |mark: &Mark| -> Vec<SnapShape> {
+            match mark {
+                Mark::Line { pts, .. } if pts.len() >= 2 => {
+                    vec![SnapShape::Curve(Curve::Poly { points: pts.clone(), arcs: Vec::new(), closed: false })]
+                }
+                Mark::Line { .. } => Vec::new(),
+                Mark::Dot { centre, radius } => vec![SnapShape::Curve(Curve::Circle { centre: *centre, radius: *radius })],
+                Mark::Label { at, .. } => vec![SnapShape::Anchor(*at)],
+                // A region by its sketch's lines, as a drafting region's: an arc as an arc, not the chords it is filled with.
+                Mark::Fill { shape, .. } => shape.lines.iter().map(|l| SnapShape::Curve(l.curve.clone())).collect(),
+            }
+        };
+        for i in 0..self.symbols.len() {
+            let sym = &self.symbols[i];
+            let said = |e: String| format!("symbol {}: {e}", i + 1);
+            let shapes = match self.symbol_read(i, values, None, &mut read)? {
+                // An arc by its centre and its two angles, which its chords would lose.
+                Some(_) if let Some(c) = &sym.arc => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    let (centre, r, from, to) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?, n(&c.from)?, n(&c.to)?);
+                    let at = |deg: f64| {
+                        let (s, c) = deg.to_radians().sin_cos();
+                        P2(centre.0 + r * c, centre.1 + r * s)
+                    };
+                    if (to - from).abs() >= 360.0 - 1e-9 {
+                        vec![SnapShape::Curve(Curve::Circle { centre, radius: r })]
+                    } else {
+                        vec![SnapShape::Curve(Curve::arc(at(from), at(to), to - from))]
+                    }
+                }
+                // An ellipse or a spline as itself: its axes' ends, its centre and its points.
+                Some(_) if let Some(c) = &sym.curve => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    vec![SnapShape::Curve(c.curve(&mut n)?)]
+                }
+                Some((mark, ..)) => {
+                    let mut shapes = of_mark(&mark);
+                    // An annotation family's text of a box given both ways: its sides and corners, as a rectangle's.
+                    if self.is_paper()
+                        && let Some(l) = &sym.text
+                        && let (Some(w), Some(h)) = (&l.wrap, &l.box_height)
+                    {
+                        let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                        let (w, h, at) = (n(w)?, n(h)?, P2(n(&l.at[0])?, n(&l.at[1])?));
+                        let angle = match &l.angle {
+                            Some(a) => n(a)?,
+                            None => 0.0,
+                        };
+                        if w > 0.0 && h > 0.0 {
+                            let points = annotation::text_box(at, l.align, l.valign, w, h, angle).to_vec();
+                            shapes.push(SnapShape::Curve(Curve::Poly { points, arcs: Vec::new(), closed: true }));
+                        }
+                    }
+                    shapes
+                }
+                // An annotation family's region, which `annotation::marks` draws: its rings as they stand.
+                None if self.is_paper()
+                    && let Some(f) = &sym.fill =>
+                {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    f.lines(&mut n)?.into_iter().map(|l| SnapShape::Curve(l.curve)).collect()
+                }
+                // A title block's revision table: its rules, by their ends and along them.
+                None if let Some(t) = &sym.revisions => {
+                    let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+                    if let Some(v) = &sym.visible
+                        && n(v)? == 0.0
+                    {
+                        continue;
+                    }
+                    let rule = |m: annotation::PaperMark| match m {
+                        annotation::PaperMark::Line { pts, .. } => of_mark(&Mark::Line { pts, style: None }),
+                        _ => Vec::new(),
+                    };
+                    t.marks(self, values, None, &mut n)?.into_iter().flat_map(rule).collect()
+                }
+                None => continue,
+            };
+            if let Some(motions) = copies.get(&sym.guid) {
+                for r in motions {
+                    out.extend(shapes.iter().map(|s| (Some(i), s.moved(|p| r.map(p)))));
+                }
+            }
+            out.extend(shapes.into_iter().map(|s| (Some(i), s)));
+        }
+        for (mark, ..) in self.nested_marks(values, None, &mut nested::Meter::default())? {
+            out.extend(of_mark(&mark).into_iter().map(|s| (None, s)));
+        }
+        Ok(out)
+    }
+
+    /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already. None for one an elevation draws.
     fn symbol_read<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        detail: Option<crate::graphics::Detail>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Option<Tagged>, String> {
+        let Some((mark, sub, color)) = self.symbol_drawn(i, values, detail, read)? else { return Ok(None) };
+        let Some(sym) = self.symbols.get(i) else { return Ok(None) };
+        let mark = self.in_plan(sym, mark).map_err(|e| format!("symbol {}: {e}", i + 1))?;
+        Ok(mark.map(|mark| (mark, sub, color)))
+    }
+
+    /// Symbol `i` in the axes of what it is drawn on, as [`Family::symbol_read`] reads it.
+    fn symbol_drawn<'a>(
         &'a self,
         i: usize,
         values: &BTreeMap<String, Val>,
@@ -3518,28 +4455,20 @@ impl Family {
     ) -> Result<Option<Tagged>, String> {
         let Some(sym) = self.symbols.get(i) else { return Ok(None) };
         let said = |e: String| format!("symbol {}: {e}", i + 1);
-        let ways = usize::from(!sym.line.is_empty())
-            + usize::from(sym.arc.is_some())
-            + usize::from(sym.text.is_some())
-            + usize::from(sym.dot.is_some())
-            + usize::from(sym.fill.is_some());
-        if ways != 1 || sym.line.len() > MAX_PROFILE {
-            return Err(said(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `fill`, one of them"
-            )));
+        sym.check_kind().map_err(said)?;
+        // A flip arrow is drawn where it is placed, the Family Editor, at every detail level, and in no project's plan.
+        if let Some(a) = &sym.flip {
+            let shown = match &sym.visible {
+                Some(v) => number(v, values, read).map_err(said)? != 0.0,
+                None => true,
+            };
+            let at = P2(number(&a.at[0], values, read).map_err(said)?, number(&a.at[1], values, read).map_err(said)?);
+            let mark = crate::flips::FlipArrow::glyph(a.way, at);
+            return Ok((shown && self.samples).then_some((mark, None, Some(crate::flips::INK))));
         }
-        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says.
-        if sym.fill.is_some() && self.is_paper() {
+        // An annotation family's fill is `annotation::marks`' to draw, as its filled region type says; and a title block's table.
+        if (sym.fill.is_some() || sym.revisions.is_some()) && self.is_paper() {
             return Ok(None);
-        }
-        if let Some(f) = &sym.fill
-            && (f.rings.is_empty() || f.rings.len() > MAX_LOOPS || f.rings.iter().any(|l| l.len() < 3 || l.len() > MAX_LOOP_POINTS))
-        {
-            return Err(said(format!(
-                "its fill takes 1 to {MAX_LOOPS} rings, each of 3 to {MAX_LOOP_POINTS} points, not {} rings of {} points",
-                f.rings.len(),
-                f.rings.iter().map(|l| l.len().to_string()).collect::<Vec<_>>().join(", ")
-            )));
         }
         if let Some(v) = &sym.visible
             && number(v, values, read).map_err(said)? == 0.0
@@ -3562,20 +4491,10 @@ impl Family {
             return Ok(Some((Mark::Dot { centre, radius: r }, sub, color)));
         }
         if let Some(f) = &sym.fill {
-            let mut rings = Vec::with_capacity(f.rings.len());
-            for l in &f.rings {
-                let mut ring = Vec::with_capacity(l.len());
-                for [a, b] in l {
-                    ring.push(P2(n(a)?, n(b)?));
-                }
-                rings.push(ring);
-            }
-            // Nested as a drafting filled region's sketch is: a ring that crosses another, or one that encloses nothing, is refused.
-            if let Err(problems) = fill_profile(&rings) {
-                let name = |k: usize| format!("its fill's edge {}", k + 1);
-                return Err(said(crate::sketch::say(&problems, &name)));
-            }
-            let mark = Mark::Fill { rings, pattern: f.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            // Closed as a drafting filled region's sketch is: lines that don't close, cross or overlap are refused.
+            let shape = f.shape(&mut n).map_err(said)?;
+            let (type_name, pattern, style) = (f.type_name.clone(), f.pattern.clone(), sym.style.clone());
+            let mark = Mark::Fill { shape, type_name, pattern, style, origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
             return Ok(Some((mark, sub, color)));
         }
         if let Some(l) = &sym.text {
@@ -3603,14 +4522,15 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
-        Ok(Some((Mark::Line(pts), sub, color)))
+        pts.extend(sym.curve_points(&mut n).map_err(|e| if e.starts_with("symbol ") { e } else { said(e) })?);
+        Ok(Some((Mark::Line { pts, style: sym.style.clone() }, sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what their cutters remove; `read`, its formulas as
     /// read already, and `cuts`, what the cutting may still cost.
     fn build<'a>(
         &'a self,
-        kernel: &impl FormKernel,
+        kernel: &MeshKernel,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
@@ -3621,12 +4541,27 @@ impl Family {
     /// The remaining solids and the positions of their forms, preserving indices when a cut consumes a form.
     fn build_indexed<'a>(
         &'a self,
-        kernel: &impl FormKernel,
+        kernel: &MeshKernel,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
     ) -> Result<Vec<(usize, Piece)>, String> {
-        let solids = self.build_solids(kernel, values, read, cuts)?;
+        if self.has_nested_cutters() {
+            return self.host_pieces(values, read, cuts);
+        }
+        self.build_indexed_with_cutters(kernel, values, read, cuts, &self.repeats(values)?, &[])
+    }
+
+    fn build_indexed_with_cutters<'a, K: FormKernel>(
+        &'a self,
+        kernel: &K,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+        repeats: &groups::Repeats,
+        nested: &[nested::HostCutter],
+    ) -> Result<Vec<(usize, Piece)>, String> {
+        let solids = self.build_solids(kernel, values, read, cuts, repeats, nested)?;
         Ok(solids.into_iter().filter_map(|(i, solid)| self.finished(i, solid.into(), values).map(|p| (i, p))).collect())
     }
 
@@ -3639,23 +4574,30 @@ impl Family {
         })
     }
 
-    /// [`Family::build_indexed`]'s solids as `kernel` makes them, cut, before they become pieces.
+    /// [`Family::build_indexed_with_cutters`]'s solids as `kernel` makes them, cut and placed, before they become pieces.
     fn build_solids<'a, K: FormKernel>(
         &'a self,
         kernel: &K,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
+        repeats: &groups::Repeats,
+        nested: &[nested::HostCutter],
     ) -> Result<Vec<(usize, K::Solid)>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
         let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
         let mut cutters = HashMap::new();
         let mut indices = HashMap::new();
+        let array = |i: usize| repeats.get(&self.forms[i].guid).map(|r| r.array);
         for (i, form) in self.forms.iter().enumerate() {
             let named = explicit.contains(&form.guid);
             if named {
                 indices.insert(form.guid, i);
             } else if form.cutting_only {
+                continue;
+            }
+            // An array of no items leaves its forms out: nothing of them stands, or cuts.
+            if repeats.get(&form.guid).is_some_and(|r| r.items.is_empty()) {
                 continue;
             }
             let built = kernel.form(self, form, values, read).map_err(|e| format!("form {}: {e}", i + 1))?;
@@ -3670,40 +4612,108 @@ impl Family {
                     solids.extend(built.into_iter().map(|solid| (i, solid)));
                 }
             } else if form.cuts().forms() {
-                voids.push((i, solids.len()));
+                voids.push(i);
                 cutters.insert(i, built.into_iter().map(|solid| kernel.cutter(form, solid)).collect());
             }
         }
-        // Apply implicit void cuts first in the original order, honoring any explicit exemptions.
-        for (i, before) in voids {
-            let Some(by) = cutters.get(&i) else { continue };
-            for (target, solid) in &mut solids[..before] {
-                if !self.forms[*target].uncut_by.contains(&self.forms[i].guid) {
-                    for cutter in by {
-                        kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
-                    }
-                }
-            }
-        }
-        // Explicit cutters use the original body, independent of any cuts applied to that body.
-        for (target, solid) in &mut solids {
-            let form = &self.forms[*target];
+        // What cuts each form: implicit voids first in the original order, honoring any explicit exemptions; then the explicit
+        // cutters, by their original body, independent of any cuts applied to it.
+        let cutting = |target: usize| -> Vec<usize> {
+            let form = &self.forms[target];
+            let mut by: Vec<usize> =
+                voids.iter().copied().filter(|i| *i > target && !form.uncut_by.contains(&self.forms[*i].guid)).collect();
             let mut used = BTreeSet::new();
             for guid in form.cut_by.iter().chain(&form.joined_by) {
                 let Some(i) = indices.get(guid).copied() else { continue };
-                if i == *target || (self.forms[i].void && i > *target) || !used.insert(i) {
-                    continue;
-                }
-                for cutter in cutters.get(&i).into_iter().flatten() {
-                    kernel.cut(solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                if i != target && !(self.forms[i].void && i > target) && used.insert(i) {
+                    by.push(i);
                 }
             }
+            by
+        };
+        // A form an array repeats is cut once by what is repeated with it, and moved to each item; what isn't repeated with it
+        // cuts it where each item stands, and a cutter another array repeats cuts at each of that one's.
+        let mut placed = Vec::new();
+        let mut moved = HashMap::new();
+        let mut tries = 0usize;
+        let mut profiles = drill::Profiles::new(self, values, read);
+        // Which of its form's solids each is: a form's stand together, in the order it makes them.
+        let mut last_target = None;
+        let mut nth = 0;
+        for (target, mut solid) in solids {
+            nth = if last_target.replace(target) == Some(target) { nth + 1 } else { 0 };
+            let (mut own, others): (Vec<usize>, Vec<usize>) = cutting(target).into_iter().partition(|i| array(*i) == array(target));
+            // The implicit voids repeated with it are holes in its profile where all of them can be, before it is moved: what
+            // else cuts it cuts the mesh that makes.
+            let implicit = |i: usize| self.forms[i].void && i > target;
+            let by = own.iter().filter(|i| implicit(**i));
+            let by = by.flat_map(|i| cutters.get(i).into_iter().flatten().map(move |cutter| (*i, cutter)));
+            let form_repeats = repeats.get(&self.forms[target].guid);
+            let drillable = own.iter().any(|i| implicit(*i))
+                && !nested_reaches_body(solid.as_ref(), (target, nth), form_repeats, nested, &mut profiles, cuts)?;
+            if drillable && kernel.drill(&mut solid, (target, nth), by, &mut profiles) {
+                own.retain(|i| !implicit(*i));
+            }
+            for i in own {
+                for cutter in cutters.get(&i).into_iter().flatten() {
+                    kernel.cut(&mut solid, cutter, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
+                }
+            }
+            let mut items = match form_repeats {
+                Some(r) => kernel.copies(vec![solid], &r.items).map_err(|e| format!("form {}: {e}", target + 1))?,
+                None => vec![solid],
+            };
+            for i in others {
+                let said = |e: String| format!("form {}: {e}", i + 1);
+                if let (Some(r), Some(by)) = (repeats.get(&self.forms[i].guid), cutters.get(&i))
+                    && !moved.contains_key(&i)
+                {
+                    moved.insert(i, kernel.moved_cutters(by, &r.items).map_err(said)?);
+                }
+                let by = moved.get(&i).or_else(|| cutters.get(&i)).map_or(&[][..], Vec::as_slice);
+                tries = tries.saturating_add(by.len().saturating_mul(items.len()));
+                if tries > groups::MAX_CUTS {
+                    return Err(said(format!("the family's arrays would cut forms more than {} times", groups::MAX_CUTS)));
+                }
+                for solid in &mut items {
+                    for cutter in by {
+                        kernel.cut(solid, cutter, cuts).map_err(said)?;
+                    }
+                }
+            }
+            if !nested.is_empty() {
+                let mut profile = nested::HostProfile::new(profiles.region((target, nth)));
+                for (i, item) in items.iter_mut().enumerate() {
+                    let place = form_repeats.map(|repeat| &repeat.items[i].place);
+                    if item.as_ref().tris.is_empty() {
+                        continue;
+                    }
+                    cuts.spend(item.as_ref().tris.len() * 3 + nested.len())?;
+                    let mut bounds = csg::bounds(&item.as_ref().tris);
+                    for (at, tool) in nested.iter().enumerate() {
+                        if csg::bounds_miss(bounds, tool.mesh.bounds) || !profile.reaches(tool, place, cuts)? {
+                            continue;
+                        }
+                        kernel
+                            .cut_mesh(item, &tool.mesh, cuts)
+                            .map_err(|e| self.instance_error(tool.instance, values, format!("form {}: {e}", tool.form + 1)))?;
+                        if item.as_ref().tris.is_empty() {
+                            break;
+                        }
+                        if at + 1 < nested.len() {
+                            cuts.spend(item.as_ref().tris.len() * 3)?;
+                            bounds = csg::bounds(&item.as_ref().tris);
+                        }
+                    }
+                }
+            }
+            placed.extend(items.into_iter().map(|solid| (target, solid)));
         }
-        Ok(solids)
+        Ok(placed)
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`
-    /// says it isn't there. `read`, its formulas as read already. A form whose code makes several solids is them together,
+    /// says it isn't there. `read`, its formulas as read already. A form that makes several solids (by its code, or a sketch of several outlines) is them together,
     /// as one piece of the first one's material.
     pub(crate) fn solid<'a>(
         &'a self,
@@ -3720,7 +4730,30 @@ impl Family {
         Ok(Some(first))
     }
 
-    /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or a form's code's several; none where its
+    /// [`Family::solid`] at each item of an array of the form ([`groups`]), `repeats` its arrays' for `values`; as it is drawn
+    /// where none repeats it.
+    fn solids<'a>(
+        &'a self,
+        i: usize,
+        values: &BTreeMap<String, Val>,
+        repeats: &groups::Repeats,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Vec<Piece>, String> {
+        let Some(piece) = self.solid(i, values, read)? else { return Ok(Vec::new()) };
+        match repeats.get(&self.forms[i].guid) {
+            Some(r) => MeshKernel.copies(vec![piece], &r.items),
+            None => Ok(vec![piece]),
+        }
+    }
+
+    /// Form `i`'s solid as its family draws it, sized by `values`: at each item of an array of it, else its own. What a
+    /// view picks it by; empty where it builds nothing.
+    pub fn form_pieces(&self, i: usize, values: &BTreeMap<String, Val>) -> Vec<Piece> {
+        let Ok(repeats) = self.repeats(values) else { return Vec::new() };
+        self.solids(i, values, &repeats, &mut HashMap::new()).unwrap_or_default()
+    }
+
+    /// Form `form`'s solids, sized by `values`, before any void cuts them: one, or an extrusion's for each region of its sketch, or a form's code's several; none where its
     /// `visible` says it isn't there.
     fn mesh_form<'a>(
         &'a self,
@@ -3734,6 +4767,17 @@ impl Family {
         {
             return Ok(Vec::new());
         }
+        self.shape(form, values, read)
+    }
+
+    /// [`Family::mesh_form`]'s solids whether its `visible` shows it or not: what a sweep's path follows ([`route`]).
+    fn shape<'a>(
+        &'a self,
+        form: &'a Form,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Vec<Piece>, String> {
+        let mut num = |e: &'a Expr| number(e, values, read);
         let material = match values.get(&form.material) {
             Some(Val::Text(m)) => m.clone(),
             _ => form.material.clone(),
@@ -3745,14 +4789,15 @@ impl Family {
             mesh(&form.mesh, material)?
         } else if form.kind() != forms::FormKind::Extrusion && form.kind() != forms::FormKind::Revolve {
             let frame = self.frame(&form.host).map_err(|e| format!("its host: {e}"))?;
-            let given = match form.sweep.as_ref().and_then(|s| s.family.as_ref()) {
-                Some(u) => Some(self.used_profile(u, values)?),
-                None => None,
-            };
-            let (made, plan) = forms::build(form, &frame, &mut num, given)?.unwrap_or_default();
+            let route = if form.routed() { Some(self.route(form, values, read)?) } else { None };
+            let given = |u: Option<&profile::ProfileUse>| u.map(|u| self.used_loops(u, values)).transpose();
+            let sweep = form.sweep.as_ref();
+            let given = [given(sweep.and_then(|s| s.family.as_ref()))?, given(sweep.and_then(|s| s.end_family.as_ref()))?];
+            let mut num = |e: &'a Expr| number(e, values, read);
+            let (made, plan) = forms::build(form, &frame, route.as_ref(), &mut num, given)?.unwrap_or_default();
             let kernel::Mesh { tris, faces, keys, .. } = made;
             let (bottom, top) = heights(&tris);
-            // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.
+            // Seen from above: what a sweep covers along its path; else the hull of what it builds.
             let (outline, holes) =
                 plan.unwrap_or_else(|| (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()));
             Piece {
@@ -3771,6 +4816,7 @@ impl Family {
                 paint: Vec::new(),
                 form: crate::ids::Guid::default(),
                 path: Vec::new(),
+                sub: None,
             }
         } else {
             let (regions, edges) = form.loops_tagged(&mut num)?;
@@ -3805,46 +4851,77 @@ impl Family {
                         paint: Vec::new(),
                         form: crate::ids::Guid::default(),
                         path: Vec::new(),
+                        sub: None,
                     }
                 }
-                None => {
-                    let kernel::Mesh { tris, caps, faces, keys } = sweep(&regions, &edges, from, to, &frame)?;
-                    let (bottom, top) = heights(&tris);
-                    // Seen from above: on a level plane, the profile where it lies (one loop); else the hull of what it sweeps.
-                    let outline = match regions.as_slice() {
-                        [one] if frame.z[0].abs() < 1e-12 && frame.z[1].abs() < 1e-12 => {
-                            let mut ring: Vec<P2> = one.outer.iter().map(|p| frame.point(*p, 0.0)).map(|q| P2(q[0], q[1])).collect();
-                            if crate::geom::area(&ring) < 0.0 {
-                                ring.reverse();
-                            }
-                            ring
-                        }
-                        _ => crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()),
-                    };
-                    Piece {
-                        tris,
-                        caps,
-                        outline,
-                        holes: Vec::new(),
-                        bottom,
-                        top,
-                        material,
-                        round: form.circle().is_some(),
-                        vis: None,
-                        nested: Vec::new(),
-                        faces,
-                        keys,
-                        paint: Vec::new(),
-                        form: crate::ids::Guid::default(),
-                        path: Vec::new(),
-                    }
-                }
+                None => return self.extruded(form, &regions, &edges, (from, to), &frame, &material),
             }
         };
-        let mut piece = Piece { vis: form.visibility, form: form.guid, ..piece };
+        let sub = form.subcategory.as_deref().filter(|_| !form.void).and_then(|n| self.subcategory_key(n));
+        let mut piece = Piece { vis: form.visibility, form: form.guid, sub, ..piece };
         // It names only the faces it has: a full turn's ends, say, out.
         faces::prune(&mut piece.faces, &mut piece.keys);
         Ok(vec![piece])
+    }
+
+    /// The solids an extrusion of `form`'s `regions` makes, from `from` to `to` along `frame`'s normal, `edges` the face each
+    /// ring edge sweeps ([`sweep`]): one for each region, so a view from above outlines each where it lies, with nothing
+    /// between them. A void's regions are one solid, which cuts as one.
+    fn extruded(
+        &self,
+        form: &Form,
+        regions: &[crate::geom::Region],
+        edges: &[Vec<FormFace>],
+        (from, to): (f64, f64),
+        frame: &Frame,
+        material: &str,
+    ) -> Result<Vec<Piece>, String> {
+        let level = frame.z[0].abs() < 1e-12 && frame.z[1].abs() < 1e-12;
+        let ring = |ring: &[P2]| -> Vec<P2> { ring.iter().map(|p| frame.point(*p, 0.0)).map(|q| P2(q[0], q[1])).collect() };
+        let solids: Vec<&[crate::geom::Region]> = if form.void { vec![regions] } else { regions.chunks(1).collect() };
+        let sub = form.subcategory.as_deref().filter(|_| !form.void).and_then(|n| self.subcategory_key(n));
+        let mut first = 0;
+        let mut out = Vec::with_capacity(solids.len());
+        for solid in solids {
+            let rings = rings(solid).count();
+            let own = edges.get(first..(first + rings).min(edges.len())).unwrap_or_default();
+            first += rings;
+            let kernel::Mesh { tris, caps, faces, keys } = sweep(solid, own, from, to, frame)?;
+            let (bottom, top) = heights(&tris);
+            // Seen from above: on a level plane, the profile where it lies, its holes in it; else the hull of what it sweeps.
+            let (outline, holes) = match solid {
+                [one] if level => {
+                    let (mut outline, mut holes) = (ring(&one.outer), one.holes.iter().map(|h| ring(h)).collect::<Vec<_>>());
+                    if crate::geom::area(&outline) < 0.0 {
+                        outline.reverse();
+                        holes.iter_mut().for_each(|h| h.reverse());
+                    }
+                    (outline, holes)
+                }
+                _ => (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()),
+            };
+            let mut piece = Piece {
+                tris,
+                caps,
+                outline,
+                holes,
+                bottom,
+                top,
+                material: material.to_string(),
+                round: form.circle().is_some(),
+                vis: form.visibility,
+                nested: Vec::new(),
+                faces,
+                keys,
+                paint: Vec::new(),
+                form: form.guid,
+                path: Vec::new(),
+                sub,
+            };
+            faces::prune(&mut piece.faces, &mut piece.keys);
+            out.push(piece);
+        }
+        Ok(out)
     }
 
     /// What form `i`'s code makes over `values` (a type's or a component's, worked out), and the material each of its shapes
@@ -3888,7 +4965,15 @@ impl Family {
             }
             bodies = vec![(all, material)];
         }
-        bodies.into_iter().map(|(tris, m)| Ok(Piece { vis: form.visibility, form: form.guid, ..mesh(&tris, m)? })).collect()
+        let sub = form.subcategory.as_deref().filter(|_| !form.void).and_then(|n| self.subcategory_key(n));
+        bodies
+            .into_iter()
+            .map(|(tris, m)| {
+                let piece = mesh(&tris, m)?;
+                let (outline, holes) = silhouette::outline(&tris);
+                Ok(Piece { vis: form.visibility, form: form.guid, sub, outline, holes, ..piece })
+            })
+            .collect()
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in
@@ -3899,17 +4984,17 @@ impl Family {
         let Ok(f) = self.flexed(values) else { return Vec::new() };
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let Ok(repeats) = f.repeats(values) else { return Vec::new() };
         for i in 0..f.forms.len() {
-            let Some(piece) = f.solid(i, values, &mut read).ok().flatten() else {
-                continue;
-            };
-            out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
+            for piece in f.solids(i, values, &repeats, &mut read).unwrap_or_default() {
+                out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
+            }
         }
         out
     }
 
     /// The voids a door's or a window's family cuts its wall with, sized by `values`, in its own axes: each void that reaches
-    /// across into the wall (its `Wall Thickness` about y = 0) and cuts the host ([`Cuts::host`]: unless it says `forms`),
+    /// across into the wall (its `Wall Thickness` about the family's insertion point in y) and cuts the host ([`Cuts::host`]: unless it says `forms`),
     /// whatever its place in the list, as Revit's do (F10d; before, only a void that cut none of the forms listed before it
     /// did). They are the opening's shape in the wall, in place of the rectangle of its `Width` and `Height`; none, of another
     /// category, or of a family with none, and the rectangle stands. A void that cuts the forms alone (a sash's light) cuts
@@ -3919,16 +5004,16 @@ impl Family {
             return Ok(Vec::new());
         }
         // Across the wall it stands in: one that doesn't reach the wall cuts nothing, and leaves the rectangle.
-        let wall = wall_of(values);
+        let (origin_y, wall) = (self.origin()[1], wall_of(values));
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
-            let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? else {
-                continue;
-            };
-            if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
-                out.push(piece.tris);
+            for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
+                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.reaches_wall(origin_y, wall)) {
+                    out.push(piece.tris);
+                }
             }
         }
         Ok(out)
@@ -3939,6 +5024,7 @@ impl Family {
     pub fn host_void_area(&self, values: &BTreeMap<String, Val>) -> Option<f64> {
         let f = self.flexed(values).ok()?;
         let mut read = HashMap::new();
+        let repeats = f.repeats(values).ok()?;
         let mut area = 0.0;
         let mut any = false;
         for i in 0..f.forms.len() {
@@ -3956,7 +5042,11 @@ impl Family {
                 return None;
             }
             let Some(piece) = f.solid(i, values, &mut read).ok()? else { continue };
-            let volume = piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
+            let items = groups::items_of(&repeats, form.guid).len();
+            if items == 0 {
+                continue;
+            }
+            let volume = items as f64 * piece.tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
             area += volume.abs() / length;
             any = true;
         }
@@ -3967,7 +5057,7 @@ impl Family {
     /// reaches into the wall and cuts none of the solid forms listed before it, by their boxes. The forms' places in its
     /// list, for [`Family::pin_cuts`].
     fn voids_before_cuts(&self, values: &BTreeMap<String, Val>) -> Result<Vec<usize>, String> {
-        let wall = wall_of(values);
+        let (origin_y, wall) = (self.origin()[1], wall_of(values));
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let (mut solids, mut out): (Vec<Shape>, Vec<usize>) = (Vec::new(), Vec::new());
@@ -3978,7 +5068,7 @@ impl Family {
             let Some(shape) = Shape::of(i, f.forms[i].void, &piece.tris) else { continue };
             if !shape.void {
                 solids.push(shape);
-            } else if !solids.iter().any(|solid| shape.over(solid)) && shape.max[1] > -wall / 2.0 && shape.min[1] < wall / 2.0 {
+            } else if !solids.iter().any(|solid| shape.over(solid)) && shape.reaches_wall(origin_y, wall) {
                 out.push(i);
             }
         }
@@ -4000,7 +5090,7 @@ impl Family {
         }
         let sets: Vec<BTreeMap<String, Val>> = self.types.keys().filter_map(|t| self.values(t, &BTreeMap::new()).ok()).collect();
         let wall_of_type = |values: &BTreeMap<String, Val>| {
-            let wall = wall_of(values);
+            let (origin_y, wall) = (self.origin()[1], wall_of(values));
             let f = self.flexed(values).ok()?;
             let mut read = HashMap::new();
             let reach: Vec<usize> = (0..f.forms.len())
@@ -4010,7 +5100,7 @@ impl Family {
                         .ok()
                         .flatten()
                         .and_then(|p| Shape::of(*i, true, &p.tris))
-                        .is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0)
+                        .is_some_and(|s| s.reaches_wall(origin_y, wall))
                 })
                 .collect();
             Some((reach, self.voids_before_cuts(values).ok()?))
@@ -4032,7 +5122,7 @@ impl Family {
     /// each void that cuts the host ([`Cuts::host`]: `both` or `host`), whatever its place in the list, as a door's cuts its
     /// wall ([`Family::host_voids`], F10d); never one that cuts the forms alone. Whether one reaches its host is for where it
     /// stands to say: one that doesn't cuts nothing. Revit's face-based families always cut their host with such voids,
-    /// whatever `cut_with_voids_when_loaded` says (that is the project's voids cutting it). Before, a `both` void listed after
+    /// whatever `cut_with_voids_when_loaded` says (that permission applies to explicit project cuts). Before, a `both` void listed after
     /// a solid it overlapped, by their boxes, cut the face no more: a face-hosted component came only with 19, so no file
     /// holds one placed by that rule, and none needs a step.
     pub fn face_voids(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Vec<[P3; 3]>>, String> {
@@ -4042,11 +5132,12 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
+        let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
-            if let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?
-                && Shape::of(i, true, &piece.tris).is_some()
-            {
-                out.push(piece.tris);
+            for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
+                if Shape::of(i, true, &piece.tris).is_some() {
+                    out.push(piece.tris);
+                }
             }
         }
         Ok(out)
@@ -4122,6 +5213,8 @@ fn said_text_in(
                 out.push_str(plain.trim_end_matches('0').trim_end_matches('.'));
             }
             Some(Val::Text(t)) => out.push_str(t),
+            Some(Val::Currency(n)) => out.push_str(&n.to_string()),
+            Some(Val::Empty) => {}
             Some(v @ Val::Choice { .. }) => out.push_str(&said_choice(v)),
             None if placeholder => out.push_str(&format!("{{{name}}}")),
             None => return Err(format!("its text reads `{{{name}}}`, which isn't one of the family's parameters")),
@@ -4158,17 +5251,22 @@ pub fn lettering(text: &str, at: P2, height: f64, align: Align) -> Vec<Vec<P2>> 
 }
 
 /// What `e` is worth for `values`: a number, or a formula worked out.
-pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
+pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
     number(e, values, &mut HashMap::new())
 }
 
-fn number<'a>(e: &'a Expr, values: &BTreeMap<String, Val>, read: &mut HashMap<&'a str, Result<Node, String>>) -> Result<f64, String> {
+pub(crate) fn number<'a>(
+    e: &'a Expr,
+    values: &BTreeMap<String, Val>,
+    read: &mut HashMap<&'a str, Result<Node, String>>,
+) -> Result<f64, String> {
     let x = match e {
         Expr::Number(x) => *x,
         Expr::Formula(f) => match read.entry(f.as_str()).or_insert_with(|| parse(f)) {
             Ok(node) => worked(f, node, &mut |n: &str| match values.get(n) {
                 Some(Val::Number(x)) => Ok(*x),
-                Some(Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
+                Some(Val::Currency(n)) => Ok(n.number()),
+                Some(Val::Empty | Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
                 Some(Val::Choice { .. }) => Err(format!("`{n}` is a family type, not a number")),
                 None => Err(format!("`{n}` isn't one of its parameters")),
             })?,
@@ -4411,6 +5509,7 @@ fn mesh(tris: &[[P3; 3]], material: String) -> Result<Piece, String> {
         paint: Vec::new(),
         form: crate::ids::Guid::default(),
         path: Vec::new(),
+        sub: None,
     })
 }
 
@@ -4635,7 +5734,11 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     ));
     families.extend(hosted_library(language));
     families.extend(crate::fixtures::library(language));
+    families.extend(crate::routing::starters::library(language));
     families.extend(crate::plants::generic::library(language));
+    families.push(crate::fascia::starters::family(language));
+    families.extend(crate::gutter::starters::library(language));
+    families.extend(crate::irrigation::starters::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }
 
@@ -4679,6 +5782,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
     let sizes = |names: &[(&str, f64, f64)]| -> Value {
         names.iter().map(|(n, wd, h)| (n.to_string(), json!({width: wd, height: h}))).collect::<serde_json::Map<String, Value>>().into()
     };
+    // Flip arrows, a door's and a window's usual ones.
+    let arrow = |way, door| json!({"flip": crate::flips::FlipArrow::usual(way, door, [0.0; 3])});
+    let facing_arrow = arrow(crate::flips::FlipWay::Facing, true);
     let mut out = Vec::new();
 
     // A single door, hinged on the jamb toward the wall's start and swinging to its exterior.
@@ -4696,7 +5802,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             "symbols": [
                 {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {run}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}, "subcategory": OPENING}
+                {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}, "subcategory": OPENING},
+                arrow(crate::flips::FlipWay::Hand, true),
+                facing_arrow
             ]
         }),
     ));
@@ -4720,7 +5828,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
                 {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {each}")]], "subcategory": OPENING},
                 {"arc": {"centre": [&left, &half_t], "radius": &each, "from": 0, "to": 90}, "subcategory": OPENING},
                 {"line": [[&right, &half_t], [&right, &format!("{wall} / 2 + {each}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&right, &half_t], "radius": &each, "from": 90, "to": 180}, "subcategory": OPENING}
+                {"arc": {"centre": [&right, &half_t], "radius": &each, "from": 90, "to": 180}, "subcategory": OPENING},
+                // The same left and right, so it turns over front to back alone, as the windows that are do.
+                facing_arrow
             ]
         }),
     ));
@@ -4745,7 +5855,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             "symbols": [
                 {"line": [[&left, &inner_y], [past_l, &inner_y]], "subcategory": OPENING},
-                {"line": [[past_r, &outer_y], [&right, &outer_y]], "subcategory": OPENING}
+                {"line": [[past_r, &outer_y], [&right, &outer_y]], "subcategory": OPENING},
+                arrow(crate::flips::FlipWay::Hand, true),
+                facing_arrow
             ]
         }),
     ));
@@ -4783,7 +5895,8 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "operation": "fixed",
             "parameters": [size(width, 1200.0), size(height, 1500.0), size(sill, 900.0), size(&frame, 50.0), size(&depth, 90.0), material(&frame_mat, &timber)],
             "types": types.clone(),
-            "forms": forms
+            "forms": forms,
+            "symbols": [facing_arrow]
         }),
     ));
 
@@ -4808,7 +5921,8 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "operation": "double-swing",
             "parameters": [size(width, 1200.0), size(height, 1500.0), size(sill, 900.0), size(&frame, 50.0), size(&depth, 90.0), material(&frame_mat, &timber)],
             "types": types.clone(),
-            "forms": forms
+            "forms": forms,
+            "symbols": [facing_arrow]
         }),
     ));
 
@@ -4842,7 +5956,9 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             "symbols": [
                 {"line": [[&inner_l, &in_y], ["20", &in_y]], "subcategory": OPENING},
-                {"line": [["-20", &out_y], [&inner_r, &out_y]], "subcategory": OPENING}
+                {"line": [["-20", &out_y], [&inner_r, &out_y]], "subcategory": OPENING},
+                arrow(crate::flips::FlipWay::Hand, false),
+                facing_arrow
             ]
         }),
     ));
@@ -4875,6 +5991,11 @@ mod tests {
             ("and(1, 0) + or(1, 0)", 1.0),
             ("sqrt(16) + abs(-2) + min(3, 5) + max(3, 5)", 14.0),
             ("round(2.5) + roundup(2.1) + rounddown(2.9)", 8.0),
+            // 48" over 16" is 3 and 84" over 6" is 14, whatever the millimetres' last bits say.
+            ("roundup(1219.2 / 406.4)", 3.0),
+            ("rounddown(2133.6 / 152.4)", 14.0),
+            ("roundup(3.000001)", 4.0),
+            ("rounddown(2.999999)", 2.0),
             ("sin(30) + cos(60)", 1.0),
             ("pi() * 0", 0.0),
             // The branch not taken isn't worked out.
@@ -4914,7 +6035,7 @@ mod tests {
         }))
         .unwrap();
         let values = f.values("T", &BTreeMap::new()).unwrap();
-        assert_eq!(f.symbol_mark(0, &values, None).unwrap(), Some(Mark::Line(vec![P2(0.0, 0.0), P2(600.0, 0.0)])));
+        assert_eq!(f.symbol_mark(0, &values, None).unwrap(), Some(Mark::Line { pts: vec![P2(0.0, 0.0), P2(600.0, 0.0)], style: None }));
         assert_eq!(f.symbol_mark(1, &values, None).unwrap(), None, "hidden by its Visible");
         assert!(matches!(f.symbol_mark(2, &values, Some(Detail::Coarse)).unwrap(), Some(Mark::Label { .. })));
         assert_eq!(f.symbol_mark(2, &values, Some(Detail::Fine)).unwrap(), None, "left out at Fine");
@@ -5311,5 +6432,22 @@ mod tests {
             .check(&|_| true)
             .unwrap_err();
         assert!(e.contains("balanced"), "{e}");
+    }
+
+    #[test]
+    fn bound_choice_trial_keys_keep_exact_currency_and_empty_images_distinct() {
+        use std::collections::HashSet;
+
+        let lower = Currency::parse("922337203685477.5806").unwrap();
+        let upper = Currency::parse("922337203685477.5807").unwrap();
+        assert_ne!(lower, upper);
+        assert_eq!(lower.number().to_bits(), upper.number().to_bits());
+        let prices = HashSet::from([lower, upper].map(|price| ChoiceTrialInput::from(Val::Currency(price))));
+        assert_eq!(prices.len(), 2, "exact prices need separate trial keys even when their numeric projections coincide");
+
+        let empty_image = ChoiceTrialInput::from(Val::Empty);
+        let zero = ChoiceTrialInput::from(Val::Number(0.0));
+        let empty_text = ChoiceTrialInput::from(Val::Text(String::new()));
+        assert_eq!(HashSet::from([empty_image, zero, empty_text]).len(), 3);
     }
 }

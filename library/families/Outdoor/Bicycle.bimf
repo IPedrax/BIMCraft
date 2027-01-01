@@ -1,0 +1,163 @@
+{
+ "category": "entourage",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\nfn wheel(r) { let q = []; for i in 0..=28 { let a = i * 360.0 / 28; q.push([r * cosd(a), 0, r * sind(a)]); } sweep(ngon(17, 8), q) }\n\n// ---- the family ----\nlet o = [];\nlet r = 335;\nlet a = p.Length / 2 - r;\nfor x in [-a, a] { o.push(wheel(r).move(x, 0, r + 17).material(\"Rubber\")); for i in 0..8 { o.push(rod([[x, 0, r + 17], [x + (r - 14) * cosd(i * 45 + 10), 0, r + 17 + (r - 14) * sind(i * 45 + 10)]], 1.5).material(\"Brushed Steel\")); } o.push(cyl(0, 0, 22, -45, 45).rotate_x(90).move(x, 0, r + 17).material(\"Brushed Steel\")); }\nlet z = r + 17;\nlet bb = [-60, 0, 290];\nlet seat = [-210, 0, 760];\nlet head = [a - 175, 0, 800];\no.push(mt([rod([bb, seat], 15), rod([seat, head], 14), rod([bb, [a - 150, 0, 730]], 17), rod([[a - 145, 0, 690], [a - 190, 0, 880]], 17)], p.Frame_Material));\nfor y in [-1, 1] { o.push(rod([[-a, y * 55, z], [-60, y * 30, 290]], 8).material(p.Frame_Material)); o.push(rod([[-a, y * 55, z], [-205, y * 20, 740]], 7).material(p.Frame_Material)); o.push(rod([[a, y * 55, z], [a - 130, y * 45, 690]], 10).material(p.Frame_Material)); }\no.push(rod([[-210, 0, 750], [-240, 0, 890]], 12).material(\"Brushed Steel\"));\no.push(stack([rr(-370, -60, -110, 60, 58, 890), rr(-385, -75, -100, 75, 70, 915), rr(-375, -65, -115, 65, 62, 940)]).material(p.Saddle_Material));\no.push(rod([[a - 190, 0, 880], [a - 210, 0, 980]], 12).material(\"Brushed Steel\"));\no.push(rod([[a - 330, -290, 960], [a - 210, -200, 985], [a - 190, 0, 985], [a - 210, 200, 985], [a - 330, 290, 960]], 11).material(\"Brushed Steel\"));\no.push(cyl(0, 0, 85, -5, 5).rotate_x(90).move(-60, -50, 290).material(\"Brushed Steel\"));\nfor y in [-1, 1] { o.push(rod([[-60, y * 65, 290], [-60 + y * 165, y * 75, 290]], 8).material(\"Brushed Steel\")); o.push(bx(-60 + y * 165 - 45, min(y * 80, y * 160), 280, -60 + y * 165 + 45, max(y * 80, y * 160), 302).material(\"Rubber\")); }\no\n",
+   "from": 0.0,
+   "guid": "37389edf-b2f0-4f2d-9dbc-c27308e1a9f7",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998500,
+   "to": 0.0
+  }
+ ],
+ "name": "Bicycle",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 1750
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Sage Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Saddle Material",
+   "value": "Tan Leather"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Black": {
+   "Frame Material": "Black Steel",
+   "Saddle Material": "Rubber"
+  },
+  "Red": {
+   "Frame Material": "Signal Red"
+  },
+  "Sage": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  },
+  "Tan Leather": {
+   "color": [
+    168,
+    112,
+    72
+   ]
+  }
+ }
+}

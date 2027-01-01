@@ -1,0 +1,182 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn rz(s, a) { if type_of(s) == \"array\" { s.map(|q| rz(q, a)) } else { s.rotate_z(a) } }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\nfn seat(m, f) {\n    let q = [cush(-250, -500, 420, 250, 0, 480, 25).material(m), cush(-240, -545, 460, 240, -480, 860, 28).material(m), cyl(0, -250, 25, 40, 420).material(f)];\n    for i in 0..4 { q.push(rod([[0, -250, 60], [260 * cosd(45 + 90 * i), -250 + 260 * sind(45 + 90 * i), 14]], 14).material(f)); }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet l = p.Length;\n// a boat-shaped top, its long sides bowed\nlet a = [];\nlet b = [];\nfor i in 0..=12 { let k = i / 6.0 - 1; a.push([l / 2 * k, -w / 2 + (w * 0.11) * k * k]); b.push([l / 2 * k, w / 2 - (w * 0.11) * k * k]); }\nb.reverse();\no.push(extrude(polygon(a + b), h - 32, h).material(p.Top_Material));\nlet feet = max(floor(l / 1700.0).to_int() + 1, 2);\nfor i in 0..feet { let x = -l / 2 + 600 + i * (l - 1200.0) / (feet - 1); o.push(rbox(x - 45, -w / 2 + 330, 0, x + 45, w / 2 - 330, h - 32, 40).material(p.Base_Material)); }\nif p.Chairs {\n    let n = floor((l - 500) / max(p.Chair_Spacing, 560.0)).to_int();\n    for i in 0..n { let x = (i - (n - 1) / 2.0) * max(p.Chair_Spacing, 560.0); let nip = w * 0.11 * (2 * x / l) * (2 * x / l);\n        o.push(mv(seat(p.Upholstery_Material, p.Base_Material), x, -w / 2 + 130 + nip, 0)); o.push(mv(rz(seat(p.Upholstery_Material, p.Base_Material), 180), x, w / 2 - 130 - nip, 0)); }\n    o.push(mv(rz(seat(p.Upholstery_Material, p.Base_Material), -90), -l / 2 + 130, 0, 0));\n    o.push(mv(rz(seat(p.Upholstery_Material, p.Base_Material), 90), l / 2 - 130, 0, 0));\n}\no\n",
+   "from": 0.0,
+   "guid": "82f93d46-ef96-4b05-a1b3-c413dc1c91f1",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998055,
+   "to": 0.0
+  }
+ ],
+ "name": "Boardroom Table",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 3200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 740
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Chair Spacing",
+   "value": 720
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Chairs",
+   "value": true
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Top Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Base Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Upholstery Material",
+   "value": "Charcoal Fabric"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Fourteen Seats 4600": {
+   "Length": 4600,
+   "Width": 1400
+  },
+  "Six Seats 2000": {
+   "Length": 2000
+  },
+  "Table Only 3200": {
+   "Chairs": false
+  },
+  "Ten Seats 3200": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Charcoal Fabric": {
+   "color": [
+    84,
+    86,
+    90
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

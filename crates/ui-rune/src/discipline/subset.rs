@@ -147,7 +147,7 @@ mod tests {
         let mut by: std::collections::BTreeMap<&str, Vec<Id>> = std::collections::BTreeMap::new();
         for id in m.elements.keys().copied() {
             if let Some(e) = m.elements.get(id) {
-                by.entry(e.category()).or_default().push(id);
+                by.entry(bimcraft_core::graphics::named_category(m, e)).or_default().push(id);
             }
         }
         let mut lists: Vec<Vec<Id>> = by.into_values().collect();

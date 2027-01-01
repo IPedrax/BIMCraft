@@ -77,7 +77,7 @@ pub fn project_group(m: &Model, ids: &[Id]) -> Option<Group> {
         }
         let held =
             ids.iter().map(|i| m.elements.get(*i).and_then(Element::params).and_then(|q| q.get(name)).cloned().unwrap_or(Value::Null));
-        let val = shared(held.collect());
+        let val = bimcraft_core::photos::told(m, shared(held.collect()));
         let Some(key) = interned(format!("params.{name}")) else { continue };
         let (kind, editor) = match p.kind {
             ParameterKind::YesNo => (Kind::Flag, Editor::Check(val.as_bool().unwrap_or(false))),
@@ -85,7 +85,9 @@ pub fn project_group(m: &Model, ids: &[Id]) -> Option<Group> {
             ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => {
                 (Kind::Number, Editor::Text { hint: "" })
             }
-            ParameterKind::Text => (Kind::Text, Editor::Text { hint: "" }),
+            ParameterKind::Text | ParameterKind::Key => (Kind::Text, Editor::Text { hint: "" }),
+            // Its picture's name; a picture is given in a schedule's cell.
+            ParameterKind::Image => (Kind::Text, Editor::Read),
             ParameterKind::Area => (Kind::Number, Editor::Read),
         };
         let editor = if p.read_only { Editor::Read } else { editor };
@@ -114,16 +116,22 @@ pub fn family_groups(m: &Model, ids: &[Id], all: &[Value]) -> Vec<Group> {
             Holds::Length => (Kind::Length, Editor::Text { hint: "" }),
             Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => (Kind::Number, Editor::Text { hint: "" }),
             Holds::Text | Holds::Url => (Kind::Text, Editor::Text { hint: "" }),
+            Holds::Currency => (Kind::Currency, Editor::Text { hint: "" }),
             Holds::YesNo => (Kind::Flag, Editor::Check(val.as_f64().is_some_and(|x| x != 0.0))),
             Holds::Material => {
                 (Kind::Text, Editor::Choice { current: materials.iter().position(|o| o.value == val), options: materials.clone() })
             }
-            Holds::FamilyType => (Kind::Text, Editor::Read),
+            Holds::FamilyType | Holds::MultilineText | Holds::Image => (Kind::Text, Editor::Read),
         };
         let editor = if p.formula.is_some() || p.reporting { Editor::Read } else { editor };
         let heading = match p.group() {
             Under::Group(g) => g.label(),
             Under::Own(_) => "Other",
+        };
+        let val = if p.kind == Holds::Image {
+            val.as_str().and_then(|key| m.images.get(key)).map(|picture| json!(picture.name())).unwrap_or(val)
+        } else {
+            val
         };
         let row = text_row(key, &p.name, kind, editor, &val, m.units);
         match groups.iter_mut().find(|g| g.key == heading) {
@@ -186,8 +194,7 @@ pub const PRESETS: [f64; 4] = [0.0, 1.0, 2.0, 5.0];
 pub fn flippable(m: &Model, ids: &[Id]) -> Vec<Id> {
     ids.iter()
         .copied()
-        .filter(|id| matches!(m.elements.get(*id), Some(Element::Door(_))))
-        .filter(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|f| f.any()))
+        .filter(|id| matches!(m.elements.get(*id), Some(Element::Door(o)) if m.single_swing_door(o.family.as_deref(), &o.type_name)))
         .collect()
 }
 

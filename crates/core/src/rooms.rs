@@ -20,6 +20,9 @@ use crate::model::{
 };
 use crate::walls::Index;
 
+pub mod finishes;
+pub mod unplaced;
+
 /// What a level's rooms are found among, at one measure.
 pub(crate) struct Plan {
     /// The loops its room-bounding lines make.
@@ -31,20 +34,28 @@ pub(crate) struct Plan {
 /// A level's rooms, in order of id.
 type Placed<'a> = Rc<Vec<(Id, &'a Room)>>;
 
+/// A level's room plan, by level, how rooms are measured, and the phase whose wall
+/// compositions bound them (none: the last phase).
+type Plans = RefCell<HashMap<(Guid, RoomArea, WallArea, Option<String>), Arc<Plan>>>;
+
 /// The boundaries of a model's rooms, each level's found once for the model.
 pub struct Rooms<'a> {
     m: &'a Model,
     index: OnceCell<Index>,
     /// The plans this look asked for, shared with the model's derived answers.
-    plans: RefCell<HashMap<(Guid, RoomArea, WallArea), Arc<Plan>>>,
+    plans: Plans,
     /// Each level's rooms, in order of id.
     placed: RefCell<HashMap<Guid, Placed<'a>>>,
     /// Each room's boundary at its walls' centre lines, found once: what [`Rooms::room_at`] asks of many points.
     regions: RefCell<HashMap<Id, Option<Rc<Region>>>>,
+    /// The walls in the height of rooms that aren't among those the rooms were found among, by the heights (`finishes.rs`).
+    others: RefCell<HashMap<[u64; 3], Rc<Vec<finishes::Other>>>>,
     /// The bars of the model by what they are marked among, found once and only when a bar is asked about.
     takeoff: OnceCell<crate::steel::Bars>,
     /// What a member's quantities look at of the others (the columns a beam meets), found once and only when a member is asked about.
     quantities: OnceCell<crate::quantities::Index>,
+    /// The areas of the model ([`crate::areas`]), found once and only when one is asked about.
+    areas: crate::areas::Areas<'a>,
 }
 
 impl<'a> Rooms<'a> {
@@ -55,9 +66,16 @@ impl<'a> Rooms<'a> {
             plans: RefCell::new(HashMap::new()),
             placed: RefCell::new(HashMap::new()),
             regions: RefCell::new(HashMap::new()),
+            others: RefCell::new(HashMap::new()),
             takeoff: OnceCell::new(),
             quantities: OnceCell::new(),
+            areas: crate::areas::Areas::new(m),
         }
+    }
+
+    /// The areas of the model ([`crate::areas::Areas`]).
+    pub fn areas(&self) -> &crate::areas::Areas<'a> {
+        &self.areas
     }
 
     /// The bars of the model by what they are marked among ([`crate::steel::Bars`]): found by one look at every element, the first time.
@@ -71,17 +89,23 @@ impl<'a> Rooms<'a> {
     }
 
     fn plan(&self, level: Guid, at: RoomArea) -> Arc<Plan> {
-        let key = (level, at, self.m.room_area_default);
+        self.plan_in_phase(level, at, None)
+    }
+
+    /// [`Rooms::plan`], the walls as the compositions in force in `phase` have them
+    /// (`None`: the last phase).
+    fn plan_in_phase(&self, level: Guid, at: RoomArea, phase: Option<&str>) -> Arc<Plan> {
+        let key = (level, at, self.m.room_area_default, phase.map(str::to_string));
         if let Some(plan) = self.plans.borrow().get(&key) {
             return Arc::clone(plan);
         }
-        let made = self.m.derived.room_plan(&self.m.elements, key, || self.find_plan(level, at));
+        let made = self.m.derived.room_plan(&self.m.elements, key.clone(), || self.find_plan(level, at, phase));
         self.plans.borrow_mut().insert(key, Arc::clone(&made));
         made
     }
 
-    /// The plan itself: the walls' joins and the loops their lines make, found for `level` at `at`.
-    fn find_plan(&self, level: Guid, at: RoomArea) -> Plan {
+    /// The plan itself: the walls' joins and the loops their lines make, found for `level` at `at` in `phase`.
+    fn find_plan(&self, level: Guid, at: RoomArea, phase: Option<&str>) -> Plan {
         // The walls' joins through the model's lookup when it is made (its tiles and heights), else an index of every wall.
         let m = self.m;
         let index = match m.derived.made(&m.elements) {
@@ -92,7 +116,7 @@ impl<'a> Rooms<'a> {
         // a wall, not a room, and its faces close the rooms around it.
         let walls: Vec<(Id, Vec<P2>)> = match at {
             RoomArea::Centre => Vec::new(),
-            RoomArea::Finish | RoomArea::Wall => m.room_rings_in(level, at, index),
+            RoomArea::Finish | RoomArea::Wall => m.room_rings_in_phase(level, at, index, phase),
         };
         let lines = match at {
             RoomArea::Finish => {
@@ -105,7 +129,7 @@ impl<'a> Rooms<'a> {
             }
             // A centre line for a wall measured there, a finish face for one measured at its finish; the columns' faces
             // and the separators are among them.
-            RoomArea::Centre | RoomArea::Wall => m.room_lines_in(level, at, index),
+            RoomArea::Centre | RoomArea::Wall => m.room_lines_in_phase(level, at, index, phase),
         };
         let walls = walls.into_iter().map(|(id, ring)| {
             let b = geom::ring_box(&ring, 1.0);
@@ -121,7 +145,12 @@ impl<'a> Rooms<'a> {
 
     /// What room `r` covers in plan ([`Model::room_outline`]), for asking of many rooms.
     pub fn outline(&self, r: &Room) -> (Vec<P2>, bool) {
-        match self.region(r) {
+        self.outline_in_phase(r, None)
+    }
+
+    /// [`Rooms::outline`] in `phase` (`None`: the last phase).
+    pub fn outline_in_phase(&self, r: &Room, phase: Option<&str>) -> (Vec<P2>, bool) {
+        match self.region_in_phase(r, phase) {
             Some(g) => (g.outer, true),
             None => (crate::model::unbounded_square(r.point), false),
         }
@@ -132,13 +161,25 @@ impl<'a> Rooms<'a> {
         self.bound(r, at).ok()
     }
 
+    /// Room `r`'s boundary where the project measures rooms, in `phase` (`None`: the
+    /// last phase): measured to the finished faces then.
+    pub fn region_in_phase(&self, r: &Room, phase: Option<&str>) -> Option<Region> {
+        self.bound_in_phase(r, self.m.room_area, phase).ok()
+    }
+
     /// Room `r`'s boundary measured at `at`, or why it has none ([`Model::room_bound`]): a frozen room's, the one it keeps;
     /// else the loop round its point, unless its point is in a wall or a room placed before it has the space.
     pub fn bound(&self, r: &Room, at: RoomArea) -> Result<Region, Unbound> {
+        self.bound_in_phase(r, at, None)
+    }
+
+    /// [`Rooms::bound`] in `phase` (`None`: the last phase). A frozen room keeps the
+    /// boundary it froze, in every phase.
+    pub fn bound_in_phase(&self, r: &Room, at: RoomArea, phase: Option<&str>) -> Result<Region, Unbound> {
         if let Some(k) = &r.kept {
             return k.at(at).cloned().ok_or(Unbound::NotEnclosed);
         }
-        let plan = self.plan(r.level, at);
+        let plan = self.plan_in_phase(r.level, at, phase);
         if plan.walls.iter().any(|(_, ring, b)| in_box(b, r.point) && geom::contains(ring, r.point)) {
             return Err(Unbound::NotEnclosed);
         }
@@ -221,7 +262,12 @@ impl<'a> Rooms<'a> {
     /// The loop of `level`'s room-bounding lines, measured at `at`, around `point`, less its islands, whether or not the point
     /// lies in a wall: what a plan's room label measures.
     pub fn loop_at(&self, level: Guid, at: RoomArea, point: P2) -> Option<Region> {
-        self.plan(level, at).faces.region_in(point, TOL)
+        self.loop_at_in_phase(level, at, point, None)
+    }
+
+    /// [`Rooms::loop_at`] in `phase` (`None`: the last phase).
+    pub fn loop_at_in_phase(&self, level: Guid, at: RoomArea, point: P2, phase: Option<&str>) -> Option<Region> {
+        self.plan_in_phase(level, at, phase).faces.region_in(point, TOL)
     }
 
     /// The room-bounding wall whose body room `r`'s point lies in, measured at `at` (only the finish faces close a wall's
@@ -289,6 +335,66 @@ fn dirty_levels(m: &Model, before: &Model) -> Option<BTreeSet<Guid>> {
         return None;
     }
     let Changed::Ids(ids) = m.elements.changed_since(&before.elements) else { return None };
+    touched(m, before, ids)
+}
+
+/// The levels on which some room's boundary, how high a wall in its height stands or what openings are in it may differ between `before`
+/// and `m`, whose settings are the same and whose elements `ids` differ; none, every level: what a kept schedule of rooms
+/// makes again. Stricter than [`dirty_levels`]: an element of a kind not known to be harmless reaches every level.
+pub(crate) fn reached(m: &Model, before: &Model, ids: &BTreeSet<Id>) -> Option<BTreeSet<Guid>> {
+    let mut on = BTreeSet::new();
+    for &id in ids {
+        for of in [before, m] {
+            match of.elements.get(id) {
+                None | Some(Element::Component(_) | Element::Wall(_) | Element::RoomSeparator(_)) => {}
+                Some(Element::Room(_) | Element::UnplacedRoom(_)) => {}
+                Some(Element::Door(o) | Element::Window(o)) => on.extend(of.elements.id(o.host)),
+                // One attached stands as high as what it is attached to lets it.
+                Some(Element::Column(c) | Element::StructuralColumn(c)) if c.attach_base.is_none() && c.attach_top.is_none() => {}
+                Some(Element::Floor(_) | Element::Ceiling(_)) => {
+                    let g = of.elements.guid(id)?;
+                    for other in of.lookup().referrers(&g) {
+                        match of.elements.get(other) {
+                            Some(e) if e.column().is_some() => return None,
+                            // One attached to it, as tall as it lets it be.
+                            Some(Element::Wall(_)) => {
+                                on.insert(other);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => return None,
+            }
+        }
+    }
+    on.extend(ids);
+    let mut dirty = touched(m, before, on.iter().copied())?;
+    // A wall over the ones a tall room was found among is its wall too.
+    for of in [before, m] {
+        let heights: Vec<(f64, f64)> = on.iter().filter_map(|id| of.wall(*id)).map(|w| crate::walls::heights(of, w)).collect();
+        if heights.is_empty() {
+            continue;
+        }
+        for (id, _) in of.levels() {
+            let level = of.guid(id);
+            let tall = |r: &Room| {
+                let (bottom, top) = of.room_span(r);
+                heights.iter().any(|(lo, hi)| *lo < top && bottom < *hi)
+            };
+            let look = of.lookup();
+            let mut rooms = look.referrers(&level).filter_map(|id| of.elements.get(id));
+            if !dirty.contains(&level) && rooms.any(|e| matches!(e, Element::Room(r) if of.same(r.level, level) && tall(r))) {
+                dirty.insert(level);
+            }
+        }
+    }
+    Some(dirty)
+}
+
+/// The levels whose rooms elements `ids`, which differ between `before` and `m`, bound, stand on or are the finishes of; none,
+/// every level.
+fn touched(m: &Model, before: &Model, ids: impl IntoIterator<Item = Id>) -> Option<BTreeSet<Guid>> {
     let levels: Vec<Guid> = m.levels().into_iter().map(|(id, _)| m.guid(id)).collect();
     let mut dirty = BTreeSet::new();
     for id in ids {
@@ -460,13 +566,17 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_lock: None,
             sketch: Vec::new(),
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         }),
         Part::Ceiling => Element::Ceiling(Ceiling {
             imported: None,
@@ -475,10 +585,16 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             boundary,
             openings,
             offset,
+            slopes: Vec::new(),
+            flat_at: None,
             sketch: Vec::new(),
             params,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            compositions: Vec::new(),
         }),
     }
 }
@@ -497,6 +613,11 @@ fn followed(m: &Model, old: &Element, r: &Room, ty: &str, offset: f64, region: O
         }
         Element::Ceiling(c) => {
             let mut new = Ceiling { type_name: ty.into(), level: r.level, offset, ..c.clone() };
+            // A snapshot was made for the type it was made under: the room changing the type
+            // clears it, or the room's own finish would no longer be the room's to say.
+            if new.type_name != c.type_name {
+                new.compositions.clear();
+            }
             if let Some((outer, holes)) = region.filter(|(outer, holes)| *outer != c.boundary || *holes != c.openings) {
                 (new.boundary, new.openings, new.sketch) = (outer.clone(), holes.clone(), Vec::new());
             }

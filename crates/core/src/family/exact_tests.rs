@@ -411,3 +411,100 @@ fn an_instance_on_a_face_that_leans_off_its_lines_plane_has_no_exact_solid_but_t
     assert_eq!(solids.iter().map(|(p, _)| p).collect::<Vec<_>>(), f.pieces_at(&values, None).unwrap().iter().collect::<Vec<_>>());
     assert_eq!(solids.iter().map(|(_, e)| e.is_some()).collect::<Vec<_>>(), [true, false, true]);
 }
+
+/// [`Family::solids_at`]'s pieces are the mesh build's, bit for bit.
+fn same_as_the_mesh(f: &Family, s: &[Solid]) {
+    let pieces = f.pieces_at(&f.values("A", &BTreeMap::new()).unwrap(), None).unwrap();
+    assert_eq!(s.iter().map(|(p, _)| p).collect::<Vec<_>>(), pieces.iter().collect::<Vec<_>>());
+}
+
+#[test]
+fn each_outline_of_a_sketch_is_a_solid_with_its_own_hole() {
+    let at = |x: f64| {
+        let c = [[x, 0.0], [x + 400.0, 0.0], [x + 400.0, 400.0], [x, 400.0]];
+        (0..4).map(|i| json!({"start": c[i], "end": c[(i + 1) % 4]})).collect::<Vec<_>>()
+    };
+    let two = [at(0.0), at(1000.0)].concat();
+    // A void of two circles, one through each outline.
+    let f = family(json!([
+        {"sketch":two,"from":0,"to":100},
+        {"sketch":[{"centre":[200,200],"radius":50},{"centre":[1200,200],"radius":80}],"from":-10,"to":110,"void":true}
+    ]));
+    let s = solids(&f);
+    same_as_the_mesh(&f, &s);
+    assert_eq!(s.len(), 2);
+    for ((piece, e), (x, r)) in s.iter().zip([(200.0, 50.0), (1200.0, 80.0)]) {
+        let [e] = e.as_deref().unwrap() else { panic!("one outline, one solid") };
+        assert_eq!((e.body.profile.holes.len(), e.minus.len()), (1, 0), "its own hole, and no cut left of the other's: {e:?}");
+        let hole = &e.body.profile.holes[0];
+        let (c, radius, ..) = hole[0].arc(hole[1].start).unwrap();
+        assert!(c.dist(P2(x, 200.0)) < 1e-9 && (radius - r).abs() < 1e-9, "{c:?} {radius}");
+        let (exact, mesh) = (e.volume().unwrap(), volume(&piece.tris));
+        assert!(mesh > exact && mesh - exact <= chord_gap(e) * 100.0 * (1.0 + 1e-9), "mesh {mesh}, exact {exact}");
+    }
+}
+
+#[test]
+fn an_arrays_items_and_what_a_nested_family_cuts_are_triangles() {
+    let id = |k: u32| format!("00000000-0000-4000-8000-0000000000{k:02}");
+    let slab = |k: u32| json!({"guid":id(k),"sketch":rectangle(400.0, 400.0),"from":0,"to":100});
+    // The slab repeated has none; the one beside it, in no array, keeps its own.
+    let f: Family = serde_json::from_value(json!({"types":{"A":{}}, "forms":[slab(1), slab(2)],
+        "groups":[{"guid":id(3),"name":"Slab","forms":[id(1)]}], "arrays":[{"group":id(3),"count":3,"to":[2000,0]}]}))
+    .unwrap();
+    let s = solids(&f);
+    same_as_the_mesh(&f, &s);
+    assert_eq!(s.iter().map(|(_, e)| e.is_some()).collect::<Vec<_>>(), [false, false, false, true]);
+
+    let nested = |cuts: bool| -> Family {
+        let void = json!({"sketch":[{"centre":[200,200],"radius":50}],"from":-10,"to":110,"void":true,"cuts":"host"});
+        serde_json::from_value(json!({"types":{"A":{}}, "forms":[slab(1)],
+            "nested":[{"name":"Cutter","cut_host":cuts,"family":{"types":{"A":{}},"forms":[void]}}],
+            "nested_instances":[{"family":"Cutter","type":"A"}]}))
+        .unwrap()
+    };
+    let (whole, cut) = (nested(false), nested(true));
+    let (w, c) = (solids(&whole), solids(&cut));
+    same_as_the_mesh(&whole, &w);
+    same_as_the_mesh(&cut, &c);
+    assert!(w[0].1.is_some(), "nothing cuts it");
+    assert!(volume(&c[0].0.tris) < volume(&w[0].0.tris) - 1.0, "the nested void cuts it");
+    assert!(c[0].1.is_none());
+}
+
+#[test]
+fn a_hosted_familys_void_solids_are_its_voids_and_an_arrays_are_triangles() {
+    let id = |k: u32| format!("00000000-0000-4000-8000-0000000000{k:02}");
+    let void = |k: u32, x: f64| json!({"guid":id(k),"sketch":[{"centre":[x,0],"radius":50}],"from":0,"to":100,"void":true,"cuts":"host"});
+    let f: Family = serde_json::from_value(json!({"category":"window","types":{"A":{}}, "forms":[void(1, 0.0), void(2, 500.0)],
+        "groups":[{"guid":id(3),"name":"Hole","forms":[id(1)]}], "arrays":[{"group":id(3),"count":3,"to":[2000,0]}]}))
+    .unwrap();
+    let values = f.values_in("A", &BTreeMap::new(), 200.0).unwrap();
+    let (voids, solids) = (f.host_voids(&values).unwrap(), f.host_void_solids(&values).unwrap());
+    assert_eq!(voids.len(), 4);
+    assert!(solids.iter().map(|(tris, _)| tris).eq(&voids), "the same voids, bit for bit, in the same order");
+    assert_eq!(solids.iter().map(|(_, e)| e.is_some()).collect::<Vec<_>>(), [false, false, false, true]);
+}
+
+#[test]
+fn each_item_of_an_array_of_a_nested_family_carries_its_solids_where_it_stands() {
+    let id = |k: u32| format!("00000000-0000-4000-8000-0000000000{k:02}");
+    for shared in [false, true] {
+        let mut lever = crate::ifc_recipe_tests::lever(false);
+        lever["shared"] = json!(shared);
+        let f: Family = serde_json::from_value(json!({"types":{"A":{}},
+            "forms":[{"profile":[[0,0],[100,0],[100,100],[0,100]],"to":50}],
+            "nested":[{"name":"Lever","family":lever}],
+            "nested_instances":[{"guid":id(1),"family":"Lever","type":"L","at":[200,200],"angle":45}],
+            "groups":[{"guid":id(2),"name":"Levers","instances":[id(1)]}], "arrays":[{"group":id(2),"count":3,"to":[2000,0]}]}))
+        .unwrap();
+        let s = solids(&f);
+        same_as_the_mesh(&f, &s);
+        assert_eq!(s.len(), 4, "shared {shared}");
+        for (piece, e) in &s {
+            let exact = bounds(e.as_ref().unwrap().iter().flat_map(|x| x.body.sampled()));
+            let mesh = bounds(piece.tris.iter().flatten().copied());
+            assert!((0..3).all(|k| (exact.0[k] - mesh.0[k]).abs() < 0.1 && (exact.1[k] - mesh.1[k]).abs() < 0.1), "{exact:?} {mesh:?}");
+        }
+    }
+}

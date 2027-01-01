@@ -1,0 +1,263 @@
+{
+  "name": "Test Title Block",
+  "category": "title_block",
+  "parameters": [
+    {
+      "name": "Sheet Width",
+      "kind": "length",
+      "value": 420
+    },
+    {
+      "name": "Sheet Height",
+      "kind": "length",
+      "value": 297
+    }
+  ],
+  "types": {
+    "A3": {},
+    "A1": {
+      "Sheet Width": 841,
+      "Sheet Height": 594
+    },
+    "A4 Portrait": {
+      "Sheet Width": 210,
+      "Sheet Height": 297
+    }
+  },
+  "symbols": [
+    {
+      "line": [
+        [
+          10,
+          10
+        ],
+        [
+          "Sheet Width - 10",
+          10
+        ],
+        [
+          "Sheet Width - 10",
+          "Sheet Height - 10"
+        ],
+        [
+          10,
+          "Sheet Height - 10"
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "style": "Wide Lines"
+    },
+    {
+      "line": [
+        [
+          "Sheet Width - 190",
+          10
+        ],
+        [
+          "Sheet Width - 190",
+          60
+        ],
+        [
+          "Sheet Width - 10",
+          60
+        ]
+      ],
+      "style": "Wide Lines"
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 186",
+          50
+        ],
+        "height": 3.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Project Name",
+            "sample": "PROJECT"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 186",
+          44
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Client Name",
+            "sample": "CLIENT"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 100",
+          44
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Project Number",
+            "sample": "0000"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 186",
+          36
+        ],
+        "height": 3.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Sheet Name",
+            "sample": "SHEET NAME"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 186",
+          28
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Scale",
+            "sample": "1 : 100"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 186",
+          22
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Created By",
+            "sample": "AB"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 186",
+          16
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Approved By",
+            "sample": "CD"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 100",
+          22
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Revision",
+            "sample": "A"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 100",
+          16
+        ],
+        "height": 2.5,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Date",
+            "sample": "2026-01-01"
+          }
+        ]
+      }
+    },
+    {
+      "text": {
+        "at": [
+          "Sheet Width - 60",
+          16
+        ],
+        "height": 7,
+        "value": "",
+        "align": "left",
+        "valign": "bottom",
+        "parts": [
+          {
+            "parameter": "Sheet Number",
+            "sample": "A101"
+          }
+        ]
+      }
+    }
+  ],
+  "options": {
+    "drawing_area": [
+      [
+        10,
+        60
+      ],
+      [
+        "Sheet Width - 10",
+        "Sheet Height - 10"
+      ]
+    ]
+  }
+}
