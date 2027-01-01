@@ -4,17 +4,19 @@
 //! the nearest wall below the record's own id, else the nearest above (rvt-rs RE-23, RE-85); a curtain wall is not a host,
 //! and a door or window whose only candidates are curtain walls is set in none. Its **hole** is the instance's box along its
 //! wall: the box's extent along the wall is its width, its height is the box's, and its sill is how far the bottom of the box
-//! is above the wall's base; it is centred where the box is. In a wall along an axis the box's extent along it is the width; in one
+//! is above the wall's base; it is centred where the box is. The box holds all the family draws, a trim or open shutters with the
+//! frame, so where the wall's own graphics read, the hole is the one they draw inside the box ([`crate::holes`]). In a wall along an axis the box's extent along it is the width; in one
 //! at an angle the width is solved from the box ([`turned`], plain geometry), except near 45° and where the box is no turned
 //! rectangle. A door or window in a curved wall, or one of those, is left out and listed. Its **type** is the
 //! one family symbol of its category its list names that has a name entry of the category, which names it. Which side a door
 //! swings to and its hand are drawn by the family and not read: every opening has its default flips.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Opening, OpeningType};
 
+use crate::holes::Hole;
 use crate::import::{Facts, Import, clip, kind, micron, mm};
 use crate::inventory::Gathered;
 use crate::records::Record;
@@ -281,6 +283,9 @@ const CURTAIN_HOST: &str = "its host is a curtain wall, which holds a door or a 
 pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
     let walls: BTreeSet<u32> = f.of_category(crate::walls::OST_WALLS).map(|r| r.id).collect();
     let mut pending: Vec<Pending> = Vec::new();
+    // What each host wall's graphics draw, read once; none where they do not read.
+    let mut solids: HashMap<u32, Option<Vec<[[f64; 3]; 3]>>> = HashMap::new();
+    let mut work = crate::holes::MOST_WORK;
     for (category, label) in [(OST_DOORS, "door"), (OST_WINDOWS, "window")] {
         let symbols = f.symbols.get(&category).cloned().unwrap_or_default();
         for r in f.of_category(category) {
@@ -346,6 +351,21 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     }
                 };
                 let wall = cx.model.wall(host_id).ok_or("its host wall is gone")?;
+                let base = cx.model.own_base(wall);
+                let (mut width, mut height, mut sill, mut measured) = (width, height, sill, false);
+                let most = Hole { span: (offset - width / 2.0, offset + width / 2.0), rise: (base + sill, base + sill + height) };
+                let drawn = solids
+                    .entry(host)
+                    .or_insert_with(|| f.current.get(&host).and_then(|w| crate::generic::wall_cut(g, w).ok()).map(|w| w.triangles));
+                if let Some(hole) = drawn.as_deref().and_then(|w| crate::holes::hole(w, wall.start, wall.end, most, &mut work))
+                    && [hole.span.0 - most.span.0, most.span.1 - hole.span.1, hole.rise.0 - most.rise.0, most.rise.1 - hole.rise.1]
+                        .iter()
+                        .any(|d| *d > 1.0)
+                {
+                    (width, offset) = (micron(hole.span.1 - hole.span.0), micron((hole.span.0 + hole.span.1) / 2.0));
+                    (height, sill) = (micron(hole.rise.1 - hole.rise.0), micron(hole.rise.0 - base));
+                    measured = true;
+                }
                 let (long, tall) = (wall.start.dist(wall.end), cx.model.top_z(wall) - cx.model.own_base(wall));
                 let sill = sill.max(0.0);
                 let overruns = (offset - width / 2.0) < -1.0 || (offset + width / 2.0) > long + 1.0 || sill + height > tall + 1.0;
@@ -359,6 +379,9 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 let height = height.min((tall - sill).max(0.0));
                 if width <= 0.0 || height <= 0.0 {
                     return Err(format!("its host wall {host} leaves no room for it"));
+                }
+                if measured {
+                    cx.note(label, r.id, "its hole is the one its wall's graphics draw, smaller than the box of all its family draws");
                 }
                 let name = symbol_name(r, &symbols, g, category, f.release).unwrap_or_else(|| format!("Imported {label}"));
                 Ok(Pending {

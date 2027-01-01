@@ -108,6 +108,79 @@ fn a_window_whose_graphics_draw_its_symbol_comes_in_with_that_shape_in_a_family_
     assert!(i.skipped.iter().any(|s| s.contains("1 window: comes in with its shape") && s.contains("201")), "{:?}", i.skipped);
 }
 
+/// Wall 100's graphics, the wall (20 ft long, 10 ft tall) cut from `x.0` to `x.1` and from `z.0` to `z.1`: the parts round the hole.
+fn cut_wall(p: &mut Project, x: (f64, f64), z: (f64, f64)) {
+    use crate::project_fixture::{boxes_tree, graphics_block, tree_bytes};
+    let part = |x: (f64, f64), z: (f64, f64)| [x.0, -0.375, z.0, x.1, 0.375, z.1];
+    let mut parts = vec![part((0.0, x.0), (0.0, 10.0)), part((x.1, 20.0), (0.0, 10.0)), part(x, (z.1, 10.0))];
+    if z.0 > 0.0 {
+        parts.push(part(x, (0.0, z.0)));
+    }
+    p.graphics.extend(graphics_block(100, &tree_bytes(&boxes_tree(100, &parts))));
+}
+
+#[test]
+fn a_window_whose_box_holds_its_open_shutters_cuts_the_hole_its_wall_draws() {
+    // The window's frame is 4 by 4 ft in a hole of that size, from 8 to 12 ft along the wall and 3 ft up. Its shutters stand open
+    // 2 ft on each side and its drip mould 0.5 ft over it, so its record box is 8 by 4.5 ft.
+    for release in [2023, 2024, 2026] {
+        let mut p = project(release);
+        cut_wall(&mut p, (8.0, 12.0), (3.0, 7.0));
+        p.recs.push(Rec::new(201, WINDOWS).at([6.0, -0.6, 3.0, 14.0, 0.4, 7.5], &[100, 601, 201]));
+        let i = import(&p);
+        assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+        let [(id, _, w)] = openings(&i)[..] else { panic!("Revit {release}: {:?}", i.skipped) };
+        let size = i.model.opening_dims(&i.model.elements[&id]).unwrap();
+        assert_eq!((size.width, size.height, w.offset, w.sill), (1219.2, 1219.2, 3048.0, 914.4), "Revit {release}");
+        assert!(
+            i.skipped.iter().any(|s| s.contains("its hole is the one its wall's graphics draw") && s.contains("201")),
+            "{:?}",
+            i.skipped
+        );
+    }
+}
+
+#[test]
+fn a_door_whose_box_holds_its_trim_cuts_the_hole_its_wall_draws_down_to_the_floor() {
+    // A 3 by 7 ft hole from 4 to 7 ft along the wall, from the floor, and a trim 0.25 ft wide on the jambs and the head.
+    let mut p = project(2024);
+    cut_wall(&mut p, (4.0, 7.0), (0.0, 7.0));
+    p.recs.push(Rec::new(200, DOORS).at([3.75, -0.5, 0.0, 7.25, 0.5, 7.25], &[100, 600, 200]));
+    let i = import(&p);
+    let [(id, true, d)] = openings(&i)[..] else { panic!("{:?}", i.skipped) };
+    let size = i.model.opening_dims(&i.model.elements[&id]).unwrap();
+    assert_eq!((size.width, size.height, d.offset, d.sill), (914.4, 2133.6, 1676.4, 0.0));
+}
+
+#[test]
+fn a_hole_is_read_in_a_wall_drawn_lower_than_its_record_box_as_one_attached_to_a_roof_is() {
+    // What the wall draws stops at 9 ft; its record box is the wall's own, 10 ft tall.
+    use crate::project_fixture::{boxes_tree, graphics_block, tree_bytes};
+    let mut p = project(2026);
+    let part = |x: (f64, f64), z: (f64, f64)| [x.0, -0.375, z.0, x.1, 0.375, z.1];
+    let parts =
+        [part((0.0, 8.0), (0.0, 9.0)), part((12.0, 20.0), (0.0, 9.0)), part((8.0, 12.0), (7.0, 9.0)), part((8.0, 12.0), (0.0, 3.0))];
+    p.graphics.extend(graphics_block(100, &tree_bytes(&boxes_tree(100, &parts))));
+    p.recs.push(Rec::new(201, WINDOWS).at([6.0, -0.6, 3.0, 14.0, 0.4, 7.5], &[100, 601, 201]));
+    let i = import(&p);
+    let [(id, _, _)] = openings(&i)[..] else { panic!("{:?}", i.skipped) };
+    let size = i.model.opening_dims(&i.model.elements[&id]).unwrap();
+    assert_eq!((size.width, size.height), (1219.2, 1219.2));
+}
+
+#[test]
+fn an_opening_whose_wall_draws_no_hole_where_its_box_stands_keeps_the_size_of_its_box() {
+    // The wall is cut from 15 to 18 ft; the window's box stands from 6 to 10 ft, where the wall is drawn solid.
+    let mut p = project(2024);
+    cut_wall(&mut p, (15.0, 18.0), (3.0, 7.0));
+    p.recs.push(Rec::new(201, WINDOWS).at([6.0, -0.4, 3.0, 10.0, 0.4, 7.0], &[100, 601, 201]));
+    let i = import(&p);
+    let [(id, _, w)] = openings(&i)[..] else { panic!("{:?}", i.skipped) };
+    let size = i.model.opening_dims(&i.model.elements[&id]).unwrap();
+    assert_eq!((size.width, size.height, w.offset, w.sill), (1219.2, 1219.2, 2438.4, 914.4));
+    assert!(!i.skipped.iter().any(|s| s.contains("its hole is the one")), "{:?}", i.skipped);
+}
+
 #[test]
 fn an_opening_is_measured_from_the_start_of_a_wall_whichever_way_it_runs() {
     // The wall turned round (its exterior on the right), then standing north: the offset is from where its line starts.

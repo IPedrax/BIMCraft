@@ -499,9 +499,21 @@ pub(crate) fn short(why: &str) -> &str {
     why.split(" at 0x").next().unwrap_or(why)
 }
 
+/// How the box of what an element draws is held to its record's.
+#[derive(Clone, Copy)]
+enum Held {
+    /// The two are one box.
+    Same,
+    /// The record's holds the element's solids and a location line its graphics run on past ([`between`]).
+    Between,
+    /// The record's holds the element's solids, which something else cuts back: a wall attached to a roof keeps the box it has up to its
+    /// own top.
+    Within,
+}
+
 /// What element `r` draws, where its own graphics read and, placed, give its record's box: one symbol placed (its type's shape,
 /// shared), or its own shape, the solids it draws where they stand and the symbols it places, each where its transform puts it.
-fn drawing<'a>(g: &'a Gathered, r: &Record, member: bool) -> Result<Drawn<'a>, String> {
+fn drawing<'a>(g: &'a Gathered, r: &Record, held: Held) -> Result<Drawn<'a>, String> {
     let d = match g.drawn.get(&r.id) {
         None => return Err(NO_GRAPHICS.to_string()),
         Some(Err(why)) => return Err(format!("its graphics are not read: {}", short(why))),
@@ -546,10 +558,13 @@ fn drawing<'a>(g: &'a Gathered, r: &Record, member: bool) -> Result<Drawn<'a>, S
     materials.resize(tris.len(), None);
     let shape = Solid { triangles, solids, faces, whole, materials, ..Solid::default() };
     let at = Transform { axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], origin: corner };
-    if !member {
-        fits(&shape, &at, &r.bbox)?;
-    } else if !between(&d.tight, &r.bbox, &d.whole) {
-        return Err("its record's box is not between the box round its solids and the box round all it draws".to_string());
+    match held {
+        Held::Same => fits(&shape, &at, &r.bbox)?,
+        Held::Between if !between(&d.tight, &r.bbox, &d.whole) => {
+            return Err("its record's box is not between the box round its solids and the box round all it draws".to_string());
+        }
+        Held::Within if !within(&d.tight, &r.bbox) => return Err("it draws solids past its record's box".to_string()),
+        Held::Between | Held::Within => {}
     }
     Ok(Drawn { own: true, symbol: r.id, at, shape: std::borrow::Cow::Owned(shape) })
 }
@@ -592,11 +607,11 @@ pub(crate) fn room(
 /// The placement of the one symbol an element draws, its type's shape shared, as its graphics give it (a flipped instance's
 /// axes mirrored); none for an element whose shape is its own.
 pub(crate) fn placed_by(g: &Gathered, r: &Record) -> Option<Transform> {
-    drawing(g, r, false).ok().filter(|d| !d.own).map(|d| d.at)
+    drawing(g, r, Held::Same).ok().filter(|d| !d.own).map(|d| d.at)
 }
 
 pub(crate) fn drawn_where_it_stands(g: &Gathered, r: &Record) -> Result<Solid, String> {
-    placed(drawing(g, r, false)?)
+    placed(drawing(g, r, Held::Same)?)
 }
 
 /// What structural framing member `r` draws where Revit draws it, as [`drawn_where_it_stands`] reads it, but for its record's box:
@@ -604,13 +619,25 @@ pub(crate) fn drawn_where_it_stands(g: &Gathered, r: &Record) -> Result<Solid, S
 /// line runs on past the line's ends. So the record's box is taken as the member's where it lies between the box round its solids
 /// and the box round all it draws ([`between`]).
 pub(crate) fn member_drawn(g: &Gathered, r: &Record) -> Result<Solid, String> {
-    placed(drawing(g, r, true)?)
+    placed(drawing(g, r, Held::Between)?)
 }
 
 /// Whether box `b` (feet) holds box `inner` and box `outer` holds it, each to the nearest millimetre.
 fn between(inner: &[f64; 6], b: &[f64; 6], outer: &[f64; 6]) -> bool {
     let tol = 1.0 / 304.8;
     (0..3).all(|k| outer[k] - tol <= b[k] && b[k] <= inner[k] + tol && inner[k + 3] - tol <= b[k + 3] && b[k + 3] <= outer[k + 3] + tol)
+}
+
+/// What wall `r` draws where Revit draws it, for the holes cut in it: as [`drawn_where_it_stands`] reads it, but a wall cut back by what
+/// it is attached to, whose record's box is the wall before the cut, is read too.
+pub(crate) fn wall_cut(g: &Gathered, r: &Record) -> Result<Solid, String> {
+    placed(drawing(g, r, Held::Within)?)
+}
+
+/// Whether box `b` (feet) lies in box `outer`, to the nearest millimetre.
+fn within(b: &[f64; 6], outer: &[f64; 6]) -> bool {
+    let tol = 1.0 / 304.8;
+    (0..3).all(|k| outer[k] - tol <= b[k] && b[k + 3] <= outer[k + 3] + tol)
 }
 
 /// A drawing's shape, placed where it stands.
@@ -770,7 +797,7 @@ fn boxes(
             continue;
         }
         // What it draws, where its own graphics say: a path whose graphics draw its body comes in with it, whatever its box.
-        let draws = drawing(g, r, false);
+        let draws = drawing(g, r, Held::Same);
         match taken {
             Shape::Envelope => {}
             Shape::Path if runs_along(&r.bbox) || draws.is_ok() => {}

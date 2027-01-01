@@ -20,6 +20,7 @@ mod framing;
 mod generic;
 mod graphics;
 pub mod gzip;
+mod holes;
 mod import;
 mod imported;
 pub mod info;
