@@ -4539,6 +4539,10 @@ impl BimApp {
                 self.pick_up(found.clone(), click_modifiers(ui));
                 self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
+                // The second of two clicks on it edits it.
+                if response.double_clicked() && !click_modifiers(ui).any() {
+                    self.open_double_clicked();
+                }
             }
             Some(Some(id)) if demolish => self.demolish(id),
             // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.

@@ -1948,6 +1948,18 @@ highlight what's selected and pick what they list.
 Every view has the right-click menu of `context.rs`: an item is an `Action`, offered by `context_items` and done by
 `act`.
 
+**A double click on an element edits it** (`double_click.rs`), as Revit's does and as the button its contextual tab has for it, in
+Modify. `BimApp::double_click_opens` says what for the one element the clicks picked: a group, Edit Group; a floor, a ceiling, a flat
+roof, a shaft, a filled region, a framing system, a soffit or a toposolid, Edit Boundary (one that follows a room says its outline is
+the room's); an extrusion roof or a straight, upright wall, Edit Profile (a wall in a plan asks for a view that looks at it first, Go
+To View); a railing, Edit Path; a hedge, Edit Line; a sketched ramp, Edit Sketch; a dormer cut, Edit Dormer Cut; a door, a window, a
+column or a component, its family in the Family Editor. A section or an elevation opens what it can edit (a group, a profile, a
+family) and says to open a plan or the 3D view for the rest. A stair has no sketch to open and does nothing, nor does a double click
+with Ctrl or Shift, on a part picked of an element (a sweep, a fascia, a mullion, a framing member, a railing's post), or on a tag.
+Marks that open a view, notes, keynotes and dimension texts take theirs first.
+Settings > Mouse and Trackpad > Double click turns it off, or for groups, sketches or families alone (`double_click::Edits`, kept in
+`settings.json` as `double_click`, all on when the file doesn't say): a double click then only selects.
+
 ## Units in values and signs
 
 **Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —

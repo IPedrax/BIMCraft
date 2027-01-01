@@ -188,6 +188,8 @@ pub struct Settings {
     pub orbit_modifier: crate::orbit::OrbitModifier,
     /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
     pub two_fingers: crate::scrolling::TwoFingers,
+    /// What a double click on an element edits (Settings > Mouse and Trackpad).
+    pub double_click: crate::double_click::Edits,
     /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
     pub show_units: bool,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
@@ -269,6 +271,7 @@ impl Settings {
             "show_animated_splash": self.show_animated_splash,
             "orbit_modifier": self.orbit_modifier.key(),
             "two_fingers": self.two_fingers.key(),
+            "double_click": self.double_click.to_json(),
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
@@ -370,6 +373,7 @@ impl Settings {
             show_animated_splash: v["show_animated_splash"].as_bool().unwrap_or(false),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
             two_fingers: v["two_fingers"].as_str().and_then(crate::scrolling::TwoFingers::from_key).unwrap_or(base.two_fingers),
+            double_click: crate::double_click::Edits::from_json(&v["double_click"], base.double_click),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
             shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
                 crate::shortcuts::Config::defaults(crate::shortcuts::Profile::Archicad)
@@ -695,6 +699,7 @@ impl BimApp {
         self.show_animated_splash = kept.show_animated_splash;
         self.orbit_modifier = kept.orbit_modifier;
         self.two_fingers = kept.two_fingers;
+        self.double_click = kept.double_click;
         self.show_units = kept.show_units;
         self.ac.other_dock = kept.other_dock.clone();
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
@@ -789,6 +794,7 @@ impl BimApp {
             show_animated_splash: self.show_animated_splash,
             orbit_modifier: self.orbit_modifier,
             two_fingers: self.two_fingers,
+            double_click: self.double_click,
             show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
@@ -1214,6 +1220,17 @@ impl BimApp {
                     .color(pal().muted),
             );
         }
+        heading(ui, msg!("Double click"));
+        let edits = &mut self.double_click;
+        ui.checkbox(&mut edits.on, t("A double click on an element edits it"))
+            .on_hover_text(t("In Modify, as the element's own edit button does. Off, a double click only selects it"));
+        ui.add_enabled_ui(edits.on, |ui| {
+            ui.indent("settings-double-click", |ui| {
+                ui.checkbox(&mut edits.groups, t("Groups"));
+                ui.checkbox(&mut edits.sketches, t("Sketches: floors, roofs, walls, railings and others"));
+                ui.checkbox(&mut edits.families, t("Families: doors, windows, components and others"));
+            });
+        });
     }
 
     fn graphics_page(&mut self, ui: &mut Ui) {

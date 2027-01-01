@@ -1273,6 +1273,10 @@ impl BimApp {
                 self.pick_up(found.clone(), click_modifiers(ui));
                 self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
+                // The second of two clicks on it edits it.
+                if response.double_clicked() && !click_modifiers(ui).any() {
+                    self.open_double_clicked();
+                }
             }
             (Some(q), Tool::Demolish) => {
                 if let Some(id) = pick(&self.cut, &d, q) {

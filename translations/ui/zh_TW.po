@@ -680,6 +680,10 @@ msgstr "門或窗位於其所在的牆中：不能基於工作平面。"
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr "按兩下圖元即可編輯"
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr ""
@@ -12182,6 +12186,10 @@ msgstr "雙扇推拉"
 msgid "Double Swing"
 msgstr "雙扇平開"
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr "按兩下"
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "雙擊選項卡名稱也有同樣效果；之後單擊選項卡會顯示其工具，直到選取其中一個"
@@ -14572,6 +14580,10 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "平行線組：繪圖圖案以圖紙上的毫米計，在任何比例下都相同；模型圖案以建築中的毫米計。"
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
+msgstr "族：門、窗、構件等"
 
 #: crates/core/src/schedule.rs:1149
 #: crates/core/src/table.rs:1297
@@ -18831,6 +18843,10 @@ msgstr ""
 msgid "In File"
 msgstr "檔案中"
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr "在「修改」中，與圖元本身的編輯按鈕作用相同。關閉後，按兩下僅選取圖元"
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr "專案中"
@@ -19873,6 +19889,10 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
+msgstr "草圖在平面或3D視圖中繪製：請開啟其中一個進行編輯"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
@@ -35422,6 +35442,10 @@ msgstr "草圖，{} 條線和弧"
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
+msgstr "草圖：樓板、屋頂、牆、欄杆扶手等"
 
 #: crates/ui-egui/src/reinforce.rs:88
 #: crates/ui-rune/src/messages.rs:338

@@ -680,6 +680,10 @@ msgstr "Een deur of een raam staat in zijn wand: het kan niet op een werkvlak ge
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr "Dubbelklikken op een element bewerkt het"
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr "Slepen tekent het kader dat opgehaald wordt"
@@ -12182,6 +12186,10 @@ msgstr "Dubbel schuivend"
 msgid "Double Swing"
 msgstr "Dubbel draaiend"
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr "Dubbelklikken"
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Dubbelklikken op de naam van een tabblad doet hetzelfde; een klik op een tabblad toont dan zijn gereedschappen tot er een gekozen is"
@@ -14572,6 +14580,10 @@ msgstr "Gecontroleerde families: {}   Aan te maken parameters: {}"
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Families van evenwijdige lijnen: tekenlijnen in mm op papier, op elke schaal gelijk; modellijnen in mm in het gebouw."
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
+msgstr "Families: deuren, ramen, onderdelen en andere"
 
 #: crates/core/src/schedule.rs:1149
 #: crates/core/src/table.rs:1297
@@ -18831,6 +18843,10 @@ msgstr ""
 msgid "In File"
 msgstr "In bestand"
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr "In Wijzigen, zoals de eigen bewerkknop van het element. Uitgeschakeld selecteert dubbelklikken het alleen"
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr "In project"
@@ -19873,6 +19889,10 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
+msgstr "De schets wordt in een plattegrond of in de 3D-weergave getekend: open een van beide om hem te bewerken"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
@@ -35422,6 +35442,10 @@ msgstr "Schets, {} lijnen en bogen"
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr "Schets: teken de twee zijden van de hellingbaan als randlijnen, daarna de beginlijn, de eindlijn en twee lijnen rond elk bordes als lijnen van het hellend vlak"
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
+msgstr "Schetsen: vloeren, daken, wanden, leuningen en andere"
 
 #: crates/ui-egui/src/reinforce.rs:88
 #: crates/ui-rune/src/messages.rs:338

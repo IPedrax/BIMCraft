@@ -679,6 +679,10 @@ msgstr "Drzwi lub okno znajdują się w ścianie: nie mogą być oparte na płas
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr "Dwukrotne kliknięcie elementu otwiera jego edycję"
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr "Przeciągnij, aby narysować prostokąt zaznaczenia"
@@ -12181,6 +12185,10 @@ msgstr "Podwójne przesuwne"
 msgid "Double Swing"
 msgstr "Podwójne rozwierane"
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr "Dwukrotne kliknięcie"
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Dwukrotne kliknięcie nazwy karty daje ten sam efekt; kliknięcie karty wyświetla jej narzędzia do momentu wybrania jednego z nich"
@@ -14571,6 +14579,10 @@ msgstr "Sprawdzone rodziny: {}   Parametry do utworzenia: {}"
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Rodziny linii równoległych: linie kreślarskie mają wymiary w mm na papierze, takie same w każdej skali; linie modelu mają wymiary w mm w budynku."
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
+msgstr "Rodziny: drzwi, okna, komponenty i inne"
 
 #: crates/core/src/schedule.rs:1149
 #: crates/core/src/table.rs:1297
@@ -18830,6 +18842,10 @@ msgstr ""
 msgid "In File"
 msgstr "W pliku"
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr "W trybie Modyfikuj, tak jak przycisk edycji samego elementu. Po wyłączeniu dwukrotne kliknięcie tylko go zaznacza"
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr "W projekcie"
@@ -19872,6 +19888,10 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
+msgstr "Szkic rysuje się na rzucie lub w widoku 3D: otwórz jeden z nich, aby go edytować"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
@@ -35421,6 +35441,10 @@ msgstr "Szkic, {} linii i łuków"
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr "Szkic: narysuj dwa boki rampy jako linie graniczne, a następnie linię początku, linię końca i po dwie linie wokół każdego spocznika jako linie biegu"
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
+msgstr "Szkice: podłogi, dachy, ściany, balustrady i inne"
 
 #: crates/ui-egui/src/reinforce.rs:88
 #: crates/ui-rune/src/messages.rs:338

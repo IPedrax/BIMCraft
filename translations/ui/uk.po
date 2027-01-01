@@ -680,6 +680,10 @@ msgstr "Двері чи вікно стоять у його стіні: воно
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr "Подвійне клацання елемента відкриває його для редагування"
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr "Перетягування малює поле для отримання"
@@ -12182,6 +12186,10 @@ msgstr "Подвійне розсувне"
 msgid "Double Swing"
 msgstr "Подвійне навісне"
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr "Подвійне клацання"
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Подвійне клацання назви вкладки робить те саме; клацання вкладки показує її інструменти, доки не буде вибрано один із них"
@@ -14572,6 +14580,10 @@ msgstr "Перевірено сімей: {} Параметри для створ
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Сімейства паралельних прямих: креслення мм на папері, однакових у будь-якому масштабі; модельні мм в будівлі."
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
+msgstr "Сімʼї: двері, вікна, компоненти та інші"
 
 #: crates/core/src/schedule.rs:1149
 #: crates/core/src/table.rs:1297
@@ -18831,6 +18843,10 @@ msgstr "У кожній панелі"
 msgid "In File"
 msgstr "У файлі"
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr "У режимі «Змінити», як власна кнопка редагування елемента. Якщо вимкнено, подвійне клацання лише вибирає його"
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr "У проєкті"
@@ -19873,6 +19889,10 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
+msgstr "Ескіз рисують на плані або у 3D-вигляді: відкрийте один із них, щоб редагувати ескіз"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
@@ -35422,6 +35442,10 @@ msgstr "Ескіз, {} лінії і дуги"
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr "Ескіз: намалювати дві сторони рампи як повʼязані лінії, потім її стартова лінія, її кінцева лінія і дві лінії навколо кожної посадки як лінії запуску"
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
+msgstr "Ескізи: підлоги, дахи, стіни, огорожі та інші"
 
 #: crates/ui-egui/src/reinforce.rs:88
 #: crates/ui-rune/src/messages.rs:338

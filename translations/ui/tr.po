@@ -680,6 +680,10 @@ msgstr "Kapı veya pencere duvarının içinde durur: çalışma düzlemi tabanl
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr "Bir elemana çift tıklamak onu düzenler"
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr "Sürükleme, getirilecek kutuyu çizer"
@@ -12182,6 +12186,10 @@ msgstr "Çift Sürgülü"
 msgid "Double Swing"
 msgstr "Çift Kanatlı"
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr "Çift tıklama"
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Bir sekmenin adına çift tıklamak da aynısını yapar; ardından bir sekmeye tıklamak, bir araç seçilene kadar araçlarını gösterir"
@@ -14572,6 +14580,10 @@ msgstr "İşaretli aileler: {}   Oluşturulacak parametreler: {}"
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Paralel çizgi aileleri: çizim desenleri kâğıtta mm'dir, her ölçekte aynıdır; model desenleri binada mm'dir."
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
+msgstr "Aileler: kapılar, pencereler, bileşenler ve diğerleri"
 
 #: crates/core/src/schedule.rs:1149
 #: crates/core/src/table.rs:1297
@@ -18831,6 +18843,10 @@ msgstr ""
 msgid "In File"
 msgstr "Dosyada"
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr "Değiştir'de, elemanın kendi düzenleme düğmesi gibi. Kapalıyken çift tıklama onu yalnızca seçer"
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr "Projede"
@@ -19873,6 +19889,10 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
+msgstr "Taslağı bir planda veya 3B görünümde çizilir: düzenlemek için birini açın"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
@@ -35422,6 +35442,10 @@ msgstr "Taslak, {} çizgi ve yay"
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr "Taslak: rampanın iki kenarını Sınır çizgileri olarak, sonra başlangıç çizgisini, bitiş çizgisini ve her sahanlığın çevresindeki iki çizgiyi Kol çizgileri olarak çizin"
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
+msgstr "Taslaklar: döşemeler, çatılar, duvarlar, korkuluklar ve diğerleri"
 
 #: crates/ui-egui/src/reinforce.rs:88
 #: crates/ui-rune/src/messages.rs:338

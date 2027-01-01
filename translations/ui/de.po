@@ -679,6 +679,10 @@ msgstr "Eine Tür oder ein Fenster steht in ihrer Wand: sie kann nicht arbeitseb
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr "Ein Doppelklick auf ein Element bearbeitet es"
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr ""
@@ -12181,6 +12185,10 @@ msgstr "Doppelt schiebend"
 msgid "Double Swing"
 msgstr "Doppelt aufschlagend"
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr "Doppelklick"
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Ein Doppelklick auf den Namen einer Registerkarte bewirkt dasselbe; ein Klick auf eine Registerkarte zeigt dann ihre Werkzeuge, bis eines gewählt wird"
@@ -14571,6 +14579,10 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Familien paralleler Linien: Zeichnungsmuster in mm auf dem Papier, bei jedem Maßstab gleich; Modellmuster in mm im Gebäude."
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
+msgstr "Familien: Türen, Fenster, Bauteile und andere"
 
 #: crates/core/src/schedule.rs:1149
 #: crates/core/src/table.rs:1297
@@ -17236,9 +17248,10 @@ msgstr "Gruppe:"
 msgid "Grouped by type, as the browser always has."
 msgstr ""
 
-#: crates/core/src/commands.rs:5900
+#: crates/core/src/commands.rs:5827
+#: crates/ui-egui/src/settings.rs:1213
 msgid "Groups"
-msgstr ""
+msgstr "Gruppen"
 
 #: crates/ui-egui/src/editor/revision_table.rs:245
 #: crates/ui-egui/src/editor/revision_table.rs:246
@@ -18830,6 +18843,10 @@ msgstr ""
 msgid "In File"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr "In „Bearbeiten“, wie die eigene Bearbeiten-Schaltfläche des Elements. Ausgeschaltet wählt ein Doppelklick es nur aus"
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr ""
@@ -19872,6 +19889,10 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
 msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
+msgstr "Die Skizze wird in einem Grundriss oder in der 3D-Ansicht gezeichnet: Öffnen Sie eine davon, um sie zu bearbeiten"
 
 #: crates/ui-rune/src/family/props/form.rs:193
 msgid "Its start is not a number"
@@ -35421,6 +35442,10 @@ msgstr "Skizze, {} Linien und Bögen"
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
+msgstr "Skizzen: Böden, Dächer, Wände, Geländer und andere"
 
 #: crates/ui-egui/src/reinforce.rs:88
 #: crates/ui-rune/src/messages.rs:338

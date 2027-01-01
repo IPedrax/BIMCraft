@@ -680,6 +680,10 @@ msgstr ""
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1209
+msgid "A double click on an element edits it"
+msgstr ""
+
 #: crates/ui-egui/src/site/map.rs:371
 msgid "A drag draws the box to fetch"
 msgstr ""
@@ -12182,6 +12186,10 @@ msgstr ""
 msgid "Double Swing"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1207
+msgid "Double click"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1028
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr ""
@@ -14571,6 +14579,10 @@ msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:565
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1215
+msgid "Families: doors, windows, components and others"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1149
@@ -18831,6 +18843,10 @@ msgstr ""
 msgid "In File"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:1210
+msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1409
 msgid "In Project"
 msgstr ""
@@ -19872,6 +19888,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:483
 msgid "Its share of the area's plants, %; blank, what the others leave, split evenly"
+msgstr ""
+
+#: crates/ui-egui/src/double_click.rs:126
+msgid "Its sketch is drawn in a plan or the 3D view: open one to edit it"
 msgstr ""
 
 #: crates/ui-rune/src/family/props/form.rs:193
@@ -35421,6 +35441,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10182
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1214
+msgid "Sketches: floors, roofs, walls, railings and others"
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:88
