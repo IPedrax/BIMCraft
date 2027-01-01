@@ -97,7 +97,7 @@ pub struct DictionaryRef {
 }
 
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
-pub const TYPELESS: [&str; 6] = ["stair", "ramp", "mass", "project", "material", "part"];
+pub const TYPELESS: [&str; 7] = ["stair", "ramp", "mass", "project", "material", "part", "structuralframing"];
 
 /// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
 pub fn typeless(category: &str, keynote: bool) -> bool {
@@ -316,7 +316,7 @@ pub fn kind_word(k: ParameterKind) -> &'static str {
 }
 
 /// Categories that are ours under another program's name, Revit's above all.
-const NAMED_CATEGORIES: [(&str, &str); 24] = [
+const NAMED_CATEGORIES: [(&str, &str); 23] = [
     ("projectinformation", "project"),
     ("materials", "material"),
     ("walls", "wall"),
@@ -330,7 +330,6 @@ const NAMED_CATEGORIES: [(&str, &str); 24] = [
     ("structuralcolumns", "structuralcolumn"),
     ("structuralfoundations", "footing"),
     ("structuralfoundation", "footing"),
-    ("structuralframing", "beam"),
     ("stairs", "stair"),
     ("ramps", "ramp"),
     ("railings", "railing"),
@@ -371,11 +370,62 @@ const BROAD_CATEGORIES: [&str; 24] = [
     "foodserviceequipment",
 ];
 
+/// The import spelling predates member parameters. Neither a space nor the Revit prefix may change its meaning.
+fn framing_binding(key: &str) -> Option<&'static str> {
+    match key {
+        "structuralframing" | "oststructuralframing" => Some("beam"),
+        "framing" => Some("structuralframing"),
+        _ => None,
+    }
+}
+
+pub(crate) const BEAM_NOTE: &str = "Structural Framing means `beam` here. Use `framing` for individual framing members.";
+
+/// The model category for a name supplied to a parameter command, with the same framing names as a file.
+pub(crate) fn binding_category(raw: &str) -> String {
+    let key = category(raw);
+    framing_binding(&key).map_or(key, str::to_string)
+}
+
+/// A name that can go back into a command or parameter file without changing what it binds to.
+pub fn binding_name(model_category: &str) -> &str {
+    match model_category {
+        "structuralframing" => "framing",
+        other => other,
+    }
+}
+
+/// All the choices for a parameter command, in the same order as the model categories.
+pub fn binding_categories() -> [&'static str; PARAMETER_CATEGORIES.len()] {
+    PARAMETER_CATEGORIES.map(binding_name)
+}
+
+fn binding_names(categories: &[String]) -> Vec<String> {
+    categories.iter().map(|c| binding_name(c).to_string()).collect()
+}
+
+/// A project's parameter as an agent can give it back, including the keys of its IFC property sets.
+pub(crate) fn described(p: &ProjectParameter) -> Value {
+    let mut answer = json!(p);
+    if p.categories.iter().any(|c| c == "structuralframing") {
+        answer["categories"] = json!(binding_names(&p.categories));
+        if let Some(sets) = answer.get_mut("sets").and_then(Value::as_object_mut)
+            && let Some(set) = sets.remove("structuralframing")
+        {
+            sets.insert("framing".into(), set);
+        }
+    }
+    answer
+}
+
 /// The category `raw` names by itself, and whether it stands for more than that category holds.
 pub fn match_category(raw: &str) -> Option<(&'static str, bool)> {
     let trimmed = raw.trim();
     let bare = trimmed.strip_prefix("OST_").unwrap_or(trimmed);
     let key: String = bare.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    if let Some(c) = framing_binding(&category(raw)) {
+        return Some((c, false));
+    }
     if let Some(c) = PARAMETER_CATEGORIES.iter().find(|c| **c == key) {
         return Some((c, false));
     }
@@ -510,10 +560,12 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
         one.scope = said.unwrap_or_default();
         // The categories, through the map, then by their names.
         let mut cats: BTreeSet<String> = BTreeSet::new();
+        let mut beam_note = false;
         for raw in &row.categories {
             match choices.map.get(raw) {
-                Some(Some(ours)) if PARAMETER_CATEGORIES.contains(&category(ours).as_str()) => {
-                    cats.insert(category(ours));
+                Some(Some(ours)) if PARAMETER_CATEGORIES.contains(&binding_category(ours).as_str()) => {
+                    cats.insert(binding_category(ours));
+                    beam_note |= framing_binding(&category(ours)) == Some("beam");
                 }
                 Some(_) => {}
                 None => match m.parameter_map.get(raw) {
@@ -524,6 +576,7 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                     None => match match_category(raw) {
                         Some((c, broad)) => {
                             cats.insert(c.to_string());
+                            beam_note |= c == "beam" && category(raw) != "beam";
                             if broad {
                                 one.broad.push(raw.clone());
                             }
@@ -534,7 +587,8 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             }
         }
         if row.categories.is_empty() {
-            cats.extend(choices.categories.iter().map(|c| category(c)).filter(|c| PARAMETER_CATEGORIES.contains(&c.as_str())));
+            beam_note = choices.categories.iter().any(|c| framing_binding(&category(c)) == Some("beam"));
+            cats.extend(choices.categories.iter().map(|c| binding_category(c)).filter(|c| PARAMETER_CATEGORIES.contains(&c.as_str())));
         }
         let clean = crate::import::parameter_name(&row.name).unwrap_or_default();
         if clean.is_empty() {
@@ -710,6 +764,10 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             one.status = "conflict";
             one.notes.push(note);
         }
+        // Add this explanation after comparing the definitions. A repeated import is still unchanged.
+        if beam_note {
+            one.notes.push(BEAM_NOTE.into());
+        }
         taken.insert(one.here.clone());
         out.push(one);
     }
@@ -735,7 +793,10 @@ fn holds_value(m: &Model, e: &Element, name: &str) -> bool {
 }
 
 /// The JSON a dry run or an import answers with.
-fn report(rows: &[Planned], read: &table::Read, dry_run: bool) -> Value {
+fn report(mut rows: Vec<Planned>, read: &table::Read, dry_run: bool) -> Value {
+    for row in &mut rows {
+        row.categories = binding_names(&row.categories);
+    }
     let count = |s: &str| rows.iter().filter(|r| r.status == s).count();
     let collect = |f: &dyn Fn(&Planned) -> &Vec<String>| -> Vec<String> {
         let all: BTreeSet<&String> = rows.iter().flat_map(|r| f(r).iter()).collect();
@@ -772,8 +833,8 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("map").filter(|v| !v.is_null()) {
         choices.map =
             serde_json::from_value(v.clone()).map_err(|_| bad(c, "`map` gives each of the file's categories one of ours, or null"))?;
-        if let Some(bad_one) = choices.map.values().flatten().find(|o| !PARAMETER_CATEGORIES.contains(&category(o).as_str())) {
-            return Err(bad(c, format!("`{bad_one}` isn't a category it can be for; there are {}", PARAMETER_CATEGORIES.join(", "))));
+        if let Some(bad_one) = choices.map.values().flatten().find(|o| !PARAMETER_CATEGORIES.contains(&binding_category(o).as_str())) {
+            return Err(bad(c, format!("`{bad_one}` isn't a category it can be for; there are {}", binding_categories().join(", "))));
         }
     }
     if let Some(v) = p.get("resolve").filter(|v| !v.is_null()) {
@@ -787,8 +848,8 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("categories").filter(|v| !v.is_null()) {
         choices.categories = serde_json::from_value(v.clone()).map_err(|_| bad(c, "`categories` is a list of categories"))?;
-        if let Some(k) = choices.categories.iter().find(|k| !PARAMETER_CATEGORIES.contains(&category(k).as_str())) {
-            return Err(bad(c, format!("`{k}` isn't a category it can be for; there are {}", PARAMETER_CATEGORIES.join(", "))));
+        if let Some(k) = choices.categories.iter().find(|k| !PARAMETER_CATEGORIES.contains(&binding_category(k).as_str())) {
+            return Err(bad(c, format!("`{k}` isn't a category it can be for; there are {}", binding_categories().join(", "))));
         }
     }
     if let Some(v) = p.get("names").filter(|v| !v.is_null()) {
@@ -797,7 +858,7 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     let dry_run = flag(c, p, "dry_run")?;
     let mut rows = plan(&s.model, &read.definitions, &choices);
     if dry_run {
-        return Ok(report(&rows, &read, true));
+        return Ok(report(rows, &read, true));
     }
     let conflicts: Vec<&Planned> = rows.iter().filter(|r| r.status == "conflict").collect();
     if !conflicts.is_empty() && !flag(c, p, "skip_conflicts")? {
@@ -810,10 +871,10 @@ pub(crate) fn import(s: &mut Session, p: &Value) -> R {
     if !choices.map.is_empty() {
         let m = s.model_mut();
         for (raw, ours) in &choices.map {
-            m.parameter_map.insert(raw.clone(), ours.as_ref().map(|o| category(o)));
+            m.parameter_map.insert(raw.clone(), ours.as_ref().map(|o| binding_category(o)));
         }
     }
-    Ok(report(&rows, &read, false))
+    Ok(report(rows, &read, false))
 }
 
 /// `rows` done to the session's model.
@@ -876,7 +937,7 @@ pub(crate) fn apply(s: &mut Session, rows: &[Planned], dictionary: Option<&table
             "modify" => {
                 let Some(old) = r.existing.clone() else { continue };
                 let d = &r.definition;
-                let mut edit = json!({"name": old, "kind": d.kind, "categories": r.categories, "scope": r.scope});
+                let mut edit = json!({"name": old, "kind": d.kind, "categories": binding_names(&r.categories), "scope": r.scope});
                 if r.here != old {
                     edit["rename"] = json!(r.here);
                 }
@@ -944,7 +1005,7 @@ pub fn definition(m: &Model, name: &str) -> Option<Definition> {
         read_only: Some(p.read_only),
         scope: Some(p.scope),
         vary_by_group: Some(p.vary_by_group),
-        categories: p.categories.clone(),
+        categories: binding_names(&p.categories),
     })
 }
 
@@ -1184,8 +1245,12 @@ pub(crate) fn batch(s: &mut Session, p: &Value) -> R {
         let at = |e: String| bad(c, format!("change {}: {e}", i + 1));
         match what {
             "set" => {
-                parameter(s, &body).map_err(at)?;
-                done.push(json!({"op": "set", "name": body.get("rename").or(body.get("name"))}));
+                let reply = parameter(s, &body).map_err(at)?;
+                let mut change = json!({"op": "set", "name": body.get("rename").or(body.get("name"))});
+                if let Some(notes) = reply.get("notes") {
+                    change["notes"] = notes.clone();
+                }
+                done.push(change);
             }
             "delete" => {
                 let name = body.get("name").and_then(Value::as_str).ok_or_else(|| at("`name` is required".into()))?.to_string();
@@ -1286,11 +1351,14 @@ pub(crate) fn list(s: &mut Session, p: &Value) -> R {
                 "id": m.library.id(&LibKind::Parameter, name),
                 "guid": m.library.guid(&LibKind::Parameter, name),
                 "shared": q.dictionary.is_some(),
-                "parameter": q,
+                "parameter": described(q),
                 "usage": usage(&m, name),
             })
         })
         .collect();
+    for category in m.parameter_map.values_mut().flatten() {
+        *category = binding_name(category).to_string();
+    }
     Ok(json!({"parameters": rows, "dictionaries": m.dictionaries, "map": m.parameter_map}))
 }
 

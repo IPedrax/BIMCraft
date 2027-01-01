@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bimcraft_core::family::Kind as Holds;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
-use bimcraft_core::parameters::{self, Definition, Dictionary, Usage, table};
+use bimcraft_core::parameters::{self, Definition, Dictionary, Usage, binding_categories, table};
 use bimcraft_i18n::msg;
 use egui::containers::menu::{MenuButton, MenuConfig};
 use egui::{
@@ -282,7 +282,7 @@ fn pick_memory() -> UiId {
 /// The window's names for `cats`; a file's own names for categories, which a dictionary may hold, as they are.
 fn category_names<'a>(cats: impl Iterator<Item = &'a String>) -> String {
     let names: Vec<String> =
-        cats.map(|c| if PARAMETER_CATEGORIES.contains(&c.as_str()) { lang::category(c, true) } else { c.clone() }).collect();
+        cats.map(|c| if c == "framing" || PARAMETER_CATEGORIES.contains(&c.as_str()) { binding_label(c) } else { c.clone() }).collect();
     names.join(", ")
 }
 
@@ -321,7 +321,7 @@ impl Row {
             deleted: false,
             name: name.to_string(),
             kind: p.kind,
-            categories: p.categories.iter().cloned().collect(),
+            categories: p.categories.iter().map(|c| parameters::binding_name(c).to_string()).collect(),
             group: p.group.as_ref().map(|u| u.label().to_string()).unwrap_or_default(),
             description: p.description.clone(),
             read_only: p.read_only,
@@ -1330,7 +1330,7 @@ impl BimApp {
                         ui.label(raw);
                         let now = review.map.get(raw).cloned();
                         let shown = match &now {
-                            Some(Some(c)) => lang::category(c, true),
+                            Some(Some(c)) => binding_label(c),
                             Some(None) => t("Leave Out").to_string(),
                             None => t("Choose...").to_string(),
                         };
@@ -1339,8 +1339,8 @@ impl BimApp {
                                 review.map.insert(raw.clone(), None);
                                 again = true;
                             }
-                            for c in PARAMETER_CATEGORIES {
-                                if ui.selectable_label(now == Some(Some(c.to_string())), lang::category(c, true)).clicked() {
+                            for c in binding_categories() {
+                                if ui.selectable_label(now == Some(Some(c.to_string())), binding_label(c)).clicked() {
                                     review.map.insert(raw.clone(), Some(c.to_string()));
                                     again = true;
                                 }
@@ -1359,9 +1359,9 @@ impl BimApp {
             // A file that names no categories, as a Revit shared parameter file.
             let mut none = |ui: &mut Ui, again: &mut bool| {
                 Grid::new("parameter-default-categories").num_columns(6).spacing([12.0, 2.0]).show(ui, |ui| {
-                    for (i, c) in PARAMETER_CATEGORIES.iter().enumerate() {
+                    for (i, c) in binding_categories().iter().enumerate() {
                         let mut on = review.categories.contains(*c);
-                        if ui.checkbox(&mut on, lang::category(c, true)).changed() {
+                        if ui.checkbox(&mut on, binding_label(c)).changed() {
                             if on {
                                 review.categories.insert((*c).to_string());
                             } else {
@@ -2050,12 +2050,12 @@ impl BimApp {
                 ui.add_enabled_ui(any, |ui| {
                     ui.menu_button(t("Categories of Checked"), |ui| {
                         ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
-                            for cat in PARAMETER_CATEGORIES {
+                            for cat in binding_categories() {
                                 let has = |r: &DictionaryRow| r.definition.categories.iter().any(|c| c == cat);
                                 let checked = || open.rows.iter().filter(|r| r.checked);
                                 let (all, some) = (checked().all(has), checked().any(has));
                                 let mut on = all;
-                                if ui.add(egui::Checkbox::new(&mut on, lang::category(cat, true)).indeterminate(some && !all)).changed() {
+                                if ui.add(egui::Checkbox::new(&mut on, binding_label(cat)).indeterminate(some && !all)).changed() {
                                     for r in open.rows.iter_mut().filter(|r| r.checked) {
                                         r.definition.categories.retain(|c| c != cat);
                                         if on {
@@ -2160,9 +2160,9 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
         let categories_label = tf("Categories of {}", &[&label]);
         let menu = check_menu(ui, "...", |ui| {
             ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
-                for cat in PARAMETER_CATEGORIES {
+                for cat in binding_categories() {
                     let mut on = q.categories.iter().any(|c| c == cat);
-                    if ui.checkbox(&mut on, lang::category(cat, true)).changed() {
+                    if ui.checkbox(&mut on, binding_label(cat)).changed() {
                         q.categories.retain(|c| c != cat);
                         if on {
                             q.categories.push(cat.to_string());
@@ -2263,8 +2263,8 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
         ui.spacing_mut().interact_size.y = 22.0;
         Grid::new("parameter-categories").num_columns(3).spacing([16.0, 2.0]).show(ui, |ui| {
             let mut column = 0;
-            for cat in PARAMETER_CATEGORIES {
-                let name = lang::category(cat, true);
+            for cat in binding_categories() {
+                let name = binding_label(cat);
                 let on_all = picked.iter().all(|i| d.rows.get(*i).is_some_and(|r| r.categories.contains(cat)));
                 let on_any = picked.iter().any(|i| d.rows.get(*i).is_some_and(|r| r.categories.contains(cat)));
                 if (!needle.is_empty() && !name.to_lowercase().contains(&needle)) || (d.hide_unselected && !on_any) {
@@ -2289,4 +2289,9 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
             }
         });
     });
+}
+
+/// The parameter category `framing` names members, whereas a `framing` type is the rule for a system.
+pub(crate) fn binding_label(c: &str) -> String {
+    lang::category(if c == "framing" { "framingmember" } else { c }, true)
 }

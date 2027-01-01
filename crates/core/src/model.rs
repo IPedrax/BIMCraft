@@ -9953,7 +9953,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 41] = [
+pub const PARAMETER_CATEGORIES: [&str; 42] = [
     "wall",
     "floor",
     "ceiling",
@@ -9978,6 +9978,7 @@ pub const PARAMETER_CATEGORIES: [&str; 41] = [
     "footing",
     "beam",
     "truss",
+    "structuralframing",
     "stripfooting",
     "pipe",
     "duct",
@@ -10018,8 +10019,7 @@ impl ProjectParameter {
         self.kind.holds(v)
     }
 
-    /// Whether what it says of IFC is what a file can hold: a set for each of its categories at most, named as no set
-    /// BIMCraft reads into fields of its own; a classification, a text parameter's in no set, with a system named.
+    /// Checks one non-reserved IFC set per category at most, or a named classification system for a text parameter in no set.
     fn check_ifc(&self) -> Result<(), String> {
         let named = |what: &str, v: &str| -> Result<(), String> {
             if v.trim().is_empty() || v.trim() != v {
@@ -20228,7 +20228,7 @@ impl Model {
                 ));
             }
             if p.categories.is_empty() {
-                return Err(format!("{who}: it needs a category: one of {}", PARAMETER_CATEGORIES.join(", ")));
+                return Err(format!("{who}: it needs a category: one of {}", crate::parameters::binding_categories().join(", ")));
             }
             if p.description.chars().count() > MAX_TEXT {
                 return Err(format!("{who}: a description holds up to {MAX_TEXT} characters"));
@@ -20248,7 +20248,10 @@ impl Model {
                 return Err(format!("{who}: there's no dictionary `{d}`; make it a project parameter with `dictionary` null"));
             }
             if let Some(c) = p.categories.iter().find(|c| !PARAMETER_CATEGORIES.contains(&c.as_str())) {
-                return Err(format!("{who}: `{c}` isn't a category it can be for; there are {}", PARAMETER_CATEGORIES.join(", ")));
+                return Err(format!(
+                    "{who}: `{c}` isn't a category it can be for; there are {}",
+                    crate::parameters::binding_categories().join(", ")
+                ));
             }
             if let Some(c) = p.categories.iter().find(|c| crate::schedule::own_field(c, n)) {
                 return Err(format!("{who}: {c}s have a `{n}` of their own; name it otherwise"));
@@ -20920,7 +20923,13 @@ impl Model {
             // One every project has says so before any type has a value too.
             let given = || crate::type_mark::unset_of(self, category).any(|g| g.name == k && g.scope == Scope::Type);
             let p = self.parameters.get(k).filter(|p| p.categories.iter().any(|c| c == category)).ok_or_else(|| {
-                if given() { the_types() } else { format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`") }
+                if given() {
+                    the_types()
+                } else if category == "structuralframing" {
+                    format!("{who}: add `{k}` with `parameter` as an instance parameter of `framing` for individual members")
+                } else {
+                    format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`")
+                }
             })?;
             if p.scope == Scope::Type {
                 return Err(the_types());

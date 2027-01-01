@@ -541,8 +541,15 @@ box from being counted as solid material. Give `host`, `system` and `prune` on t
 A member runs from `start` to `end` with one ply's `width` by `depth`, `plies` (as `plies_axis` specifies, side by side
 along `width_axis` or stacked along `depth_axis`), a `role`, an
 optional `host` and `system`, a `key`, a `material` and an optional `density`. Its length, volume and mass are derived; its
-width and depth directions are unit vectors square to its axis and to each other. Members with the same `key` are updated, ids
-and GUIDs kept; `prune` removes the ones a system's package no longer lists.
+width and depth directions are unit vectors square to its axis and to each other.
+
+Bind an instance parameter to `framing` to use it in a member's `params`, for example
+`parameter {"name":"Notes","kind":"text","categories":["framing"]}`. These members have no type of their own.
+Both the command and parameter files read `Structural Framing`, `structuralframing` and `OST_StructuralFraming` as
+`beam` for standalone beams. The reply explains the choice. Parameter exports use `framing` for members, while
+`elements` still lists them under `structuralframing`. Updates by `key` preserve the member's id and GUID. Omitting `params` keeps
+its values, as does regenerating a system for every key it keeps. An explicit `params` replaces the map. The `prune` option
+removes members the system's package no longer lists.
 
 A tag can name a member by its own id (file format 94). It follows the midpoint and reads Section by default. A label or
 a tag type of `structuralframing` can read any of the member's schedule fields, including Length. With `orientation: "model"`
