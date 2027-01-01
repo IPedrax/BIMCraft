@@ -2968,10 +2968,6 @@ msgstr "其他颜色"
 msgid "Another has the same value"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:2925
-msgid "Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."
-msgstr ""
-
 #: crates/ui-egui/src/project_templates.rs:237
 msgid "Another template, which New lists from then on."
 msgstr "另一个样板，之后“新建”会列出它。"
@@ -37524,12 +37520,12 @@ msgstr ""
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1607
-msgid "That roof edge has its line already."
+#: crates/ui-egui/src/lib.rs:2925
+msgid "That roof already runs into the selected roof, directly or through other roofs. Choose another roof."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:5960
-msgid "That roof runs into another one already. Click the main roof instead."
+#: crates/ui-egui/src/sketch.rs:1607
+msgid "That roof edge has its line already."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:1195
@@ -70480,4 +70476,10 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/schedgrid.rs:988
 #~ msgid "Which elements the schedule lists"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:2925
+#~ msgid "Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:5960
+#~ msgid "That roof runs into another one already. Click the main roof instead."
 #~ msgstr ""
