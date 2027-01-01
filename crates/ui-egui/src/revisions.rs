@@ -25,6 +25,8 @@ const LIST: f32 = 300.0;
 mod add_to_sheets;
 mod numbering;
 pub(crate) mod on_sheet;
+mod preview;
+mod review;
 mod systems;
 
 /// What a row's cell holds: the command's key, the column's name and how wide it is.
@@ -56,6 +58,7 @@ pub(crate) struct Dialog {
     /// A revision system being named or deleted, over the window.
     system: Option<systems::Asked>,
     error: Option<String>,
+    review: Option<Box<review::Review>>,
 }
 
 /// The project's arcs on paper, as a field that is blank says it.
@@ -156,11 +159,25 @@ fn today(m: &Model) -> String {
 impl BimApp {
     pub(crate) fn open_revisions(&mut self) {
         let m = &self.session.model;
-        self.revisions = Some(Dialog { current: m.open_revision(), ..Dialog::default() });
+        let current = self
+            .central
+            .as_ref()
+            .and_then(|p| p.active_revision)
+            .filter(|g| m.revision(*g).is_some_and(|(_, r)| m.is_current(r) && !r.issued))
+            .or_else(|| m.open_revision());
+        self.revisions = Some(Dialog { current, ..Dialog::default() });
     }
 
     pub(crate) fn revisions_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.revisions.take() else { return };
+        if let Some(mut review) = d.review.take() {
+            if review.show(self, ctx, &mut d) {
+                d.review = Some(review);
+            }
+            self.revisions = Some(d);
+            return;
+        }
+        let mut review_requested = false;
         let model = std::sync::Arc::clone(&self.session.model);
         let m = &*model;
         let mut run: Vec<(&'static str, Value)> = Vec::new();
@@ -169,6 +186,23 @@ impl BimApp {
             Modal::new(UiId::unique("revisions"), t("Revisions")).icon(crate::icons::Icon::RevisionCloud).width(1000.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     d.systems(ui, m, &mut run);
+                    if let Some(project) = &mut self.central {
+                        ui.horizontal_wrapped(|ui| {
+                            let was = project.active_revision;
+                            review::active_picker(ui, m, project);
+                            if let Some(g) = project.active_revision
+                                && was != Some(g)
+                            {
+                                d.pick(g);
+                            }
+                            ui.separator();
+                            ui.label(project.title());
+                            let open = ui.button(t(msg!("Review changes…")));
+                            if open.clicked() {
+                                review_requested = true;
+                            }
+                        });
+                    }
                     ui.separator();
                     d.list(ui, m, &mut run);
                     ui.add_space(6.0);
@@ -184,6 +218,10 @@ impl BimApp {
                 });
             });
         for (cmd, p) in run {
+            if self.central.is_some() && cmd == "revision" && p["issued"] == true {
+                review_requested = true;
+                continue;
+            }
             match self.exec(cmd, &p) {
                 Ok(v) => {
                     d.error = None;
@@ -202,6 +240,10 @@ impl BimApp {
             self.ask_delete_revisions(ctx, &mut d);
             self.add_to_sheets(ctx, &mut d);
             self.ask_revision_system(ctx, &mut d);
+            if review_requested && self.central.is_some() {
+                d.error = None;
+                d.review = review::Review::start(self, ctx, d.current).map(Box::new);
+            }
             self.revisions = Some(d);
         }
     }

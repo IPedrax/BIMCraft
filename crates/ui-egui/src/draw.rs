@@ -945,7 +945,12 @@ impl BimApp {
     /// Revision Cloud: the Detail Line tool drawing clouds, a rectangle until another shape is picked.
     pub(crate) fn revision_cloud_tool(&mut self) {
         self.set_tool(Tool::DetailLine(Vec::new()));
-        (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
+        let active = self
+            .central
+            .as_ref()
+            .and_then(|p| p.active_revision)
+            .filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued && self.session.model.is_current(r)));
+        (self.drawing.insulation, self.drawing.cloud) = (None, Some((String::new(), active)));
         self.drawing.detail = Shape::Rectangle;
         if let Some(view) = self.plan_key() {
             self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });

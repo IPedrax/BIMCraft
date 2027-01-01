@@ -174,6 +174,33 @@ row off the sheet. From then on `revisions::guard`, after every command, refuses
 row moved before it, its numbering changed) or its clouds' shape or revision, until Issued is cleared. Deleting its clouds is
 allowed. A copy of an issued cloud goes on the open revision.
 
+## Review and issue in Central
+
+A Central version records a shared step. A revision groups clouds and sheets for an issue. Many versions can contribute
+to one issue. Each time a row changes from open to issued, the Central journal records the model at that version, the
+author and the revision as it was numbered then. Reopening and reissuing a row keeps both issues in the history.
+The model used to start the folder is **Initial model · v0**. Rows already issued at import have no earlier Central history.
+
+1. In **Revisions**, choose the **Active revision** for new clouds in this window. Other writers keep their own choice.
+   This choice lasts for the session. On opening a working copy, the last open revision is the default.
+   Clicking a different row for review leaves the drawing choice alone.
+2. Select a row and choose **Review changes…**. The first comparison uses the preceding issue in this revision system,
+   or the initial model. An open row compares against the working copy, including unpublished edits. An issued row
+   opens its latest recorded issue. Use **Compare from** and **Compare to** to inspect two earlier issues read-only.
+3. Review added (green), modified (orange) and removed (red) model elements. The preview shows their 3D bounds
+   with dashed previous extents and arrows for movement. Select a row and use **Fit Change**, or switch to plan or
+   elevation. A change to a window can also change the cuts in its wall. The comparison skips annotations and sheets.
+4. For an open row, check the changes to mark and choose **Create selected clouds**. Each new element gets a linked
+   cloud. A modification gets a fixed region around both extents, a deletion around the earlier one. **Combine into
+   one region** makes a single fixed box if all selected changes have bounds. The batch is one local undo step.
+5. Check the clouds and affected sheets. **Save and review** publishes local work and reloads the comparison.
+   Review the saved version, tick the confirmation and choose **Approve and issue**. The **Issued** checkbox in
+   the register also opens this review. A newer model commit requires a refresh and another review. Borrowing and
+   releasing elements alone keep the review valid.
+
+The confirmation is the issuing writer's acknowledgement. Central does not enforce a separate reviewer role.
+Standalone projects keep their existing issue controls.
+
 ## The window
 
 At its top, the **Revision System** button switches between the project's systems; beside it New System…, Rename System…,

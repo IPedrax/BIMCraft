@@ -18,8 +18,10 @@ mod content;
 mod fake;
 pub(crate) mod files;
 mod heartbeat;
+mod history;
 mod local;
 pub use content::content_name;
+pub use history::IssueRecord;
 #[cfg(test)]
 mod lease_tests;
 mod leases;
@@ -213,6 +215,7 @@ pub struct Folder<S = LocalShare> {
     central: Central,
     /// Full-history deltas whose content must be read from the share before applying them.
     referenced_deltas: BTreeMap<u64, Arc<Delta>>,
+    issue_index: std::sync::Mutex<Option<history::IssueIndex>>,
     pending: Option<publication::Pending>,
     pending_release: Option<leases::PendingRelease>,
     pending_borrow: Option<(u64, String, Vec<u8>)>,
@@ -279,6 +282,7 @@ impl<S: Share> Folder<S> {
             writer: writer.into(),
             central,
             referenced_deltas: BTreeMap::new(),
+            issue_index: Default::default(),
             pending: None,
             pending_release: None,
             pending_borrow: None,
@@ -312,6 +316,7 @@ impl<S: Share> Folder<S> {
             writer: writer.into(),
             central,
             referenced_deltas: BTreeMap::new(),
+            issue_index: Default::default(),
             pending: None,
             pending_release: None,
             pending_borrow: None,
@@ -327,13 +332,18 @@ impl<S: Share> Folder<S> {
         Ok(folder)
     }
 
-    fn checkpoint(share: &S, version: u64) -> Result<Option<Restored>, String> {
+    fn checkpoint_record(share: &S, version: u64) -> Result<Option<Checkpoint>, String> {
         let Some(data) = share.read(&record(version), ENTRY_LIMIT)? else { return Ok(None) };
         let meta: Checkpoint = parse(&data, "central snapshot record")?;
         meta.head.check()?;
         if meta.head.version != version || meta.head.snapshot != version {
             return Err(format!("central snapshot {version} has the wrong version"));
         }
+        Ok(Some(meta))
+    }
+
+    fn checkpoint(share: &S, version: u64) -> Result<Option<Restored>, String> {
+        let Some(meta) = Self::checkpoint_record(share, version)? else { return Ok(None) };
         let Some(bytes) = share.read(&project(version), snapshot::LIMIT)? else { return Ok(None) };
         if hash(&bytes) != meta.sha256 {
             return Err(format!("central snapshot {version} failed its SHA-256 check"));
@@ -431,6 +441,13 @@ impl<S: Share> Folder<S> {
         content::apply(&self.share, model, delta).map_err(|why| format!("version {version}: {why}"))
     }
 
+    fn apply_change(&self, before: &Arc<Model>, change: &Changeset) -> Result<Arc<Model>, String> {
+        match &change.delta {
+            Some(delta) => Ok(Arc::new(self.apply_delta(before, change.version, delta)?)),
+            None => Ok(Arc::clone(before)),
+        }
+    }
+
     fn take_referenced_delta(change: &mut Changeset) -> Option<Arc<Delta>> {
         if change.delta.as_deref().is_some_and(content::has_references) { change.delta.take() } else { None }
     }
@@ -450,11 +467,7 @@ impl<S: Share> Folder<S> {
     }
 
     fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
-        let after = if let Some(delta) = &entry.change.delta {
-            Arc::new(self.apply_delta(&self.central.head, entry.change.version, delta)?)
-        } else {
-            self.central.head()
-        };
+        let after = self.apply_change(&self.central.head, &entry.change)?;
         self.validate_grants(&entry, &after)?;
         self.observe_publication(entry.change.version, bytes);
         self.observe_release(entry.change.version, bytes);

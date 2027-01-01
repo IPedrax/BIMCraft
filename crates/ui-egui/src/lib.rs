@@ -10638,6 +10638,10 @@ impl BimApp {
     fn options(&mut self, ui: &mut Ui) {
         let mut fields = |ui: &mut Ui| {
             ui.set_min_height(24.0);
+            if matches!(self.tool, Tool::RevisionRegion(_)) && self.central.is_some() {
+                self.revision_region_options(ui);
+                return;
+            }
             // Finish and Cancel first, so they stand in one place whatever is sketched.
             self.mode_chips(ui);
             let mode = self.dimension_refs_edit.is_some().then(|| t("Edit Dimension References").to_string());

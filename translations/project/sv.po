@@ -461,27 +461,27 @@ msgid "Curb Length"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:181
-#: crates/core/src/revisions.rs:472
+#: crates/core/src/revisions.rs:473
 msgid "Current Revision"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:182
-#: crates/core/src/revisions.rs:473
+#: crates/core/src/revisions.rs:474
 msgid "Current Revision Date"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:183
-#: crates/core/src/revisions.rs:474
+#: crates/core/src/revisions.rs:475
 msgid "Current Revision Description"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:185
-#: crates/core/src/revisions.rs:476
+#: crates/core/src/revisions.rs:477
 msgid "Current Revision Issued By"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:184
-#: crates/core/src/revisions.rs:475
+#: crates/core/src/revisions.rs:476
 msgid "Current Revision Issued To"
 msgstr ""
 
@@ -1187,7 +1187,7 @@ msgstr "Benbredd"
 msgid "Length"
 msgstr "Längd"
 
-#: crates/core/src/revisions.rs:53
+#: crates/core/src/revisions.rs:54
 msgid "Letters"
 msgstr ""
 
@@ -1473,7 +1473,7 @@ msgstr ""
 msgid "Number"
 msgstr "Nummer"
 
-#: crates/core/src/revisions.rs:51
+#: crates/core/src/revisions.rs:52
 msgid "Numbers"
 msgstr ""
 
@@ -1890,7 +1890,7 @@ msgstr ""
 msgid "Revision Schedule"
 msgstr ""
 
-#: crates/core/src/revisions.rs:339
+#: crates/core/src/revisions.rs:340
 msgid "Revision Tag"
 msgstr ""
 

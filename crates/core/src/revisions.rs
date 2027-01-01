@@ -24,6 +24,7 @@ use crate::language::Language;
 use crate::lines::DetailLine;
 use crate::model::{Element, Id, Key, MAX_TEXT, Model, Tag};
 
+pub mod compare;
 mod elements;
 pub use elements::ElementCloud;
 mod systems;

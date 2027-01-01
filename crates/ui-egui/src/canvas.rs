@@ -7101,7 +7101,17 @@ impl BimApp {
                         let z = m.elevation(level);
                         let top = m.level_above(level).map_or(z + 3000.0, |l| m.elevation(l));
                         let region = [[a.0.min(b.0), a.1.min(b.1), z], [a.0.max(b.0), a.1.max(b.1), top]];
-                        if let Some(made) = self.run("revision_cloud", json!({"region":region})) {
+                        let mut params = json!({"region":region});
+                        if let Some(project) = &self.central
+                            && let Some(g) = project.active_revision
+                        {
+                            if !m.revision(g).is_some_and(|(_, r)| !r.issued && m.is_current(r)) {
+                                self.open_revisions();
+                                return;
+                            }
+                            params["revision"] = json!(g);
+                        }
+                        if let Some(made) = self.run("revision_cloud", params) {
                             self.tool = Tool::Modify;
                             self.selection = made["id"].as_u64().into_iter().collect();
                         }
