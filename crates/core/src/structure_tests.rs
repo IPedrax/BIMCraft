@@ -370,6 +370,27 @@ fn a_beams_line_at_coarse_is_as_long_as_its_ends_are_extended_or_cut_back() {
 }
 
 #[test]
+fn a_plan_at_coarse_draws_a_curved_beam_as_one_line_along_its_arc() {
+    let mut s = Session::new();
+    run(&mut s, "detail", json!({"view": 100000, "detail": "coarse"}));
+    // One that bows in plan, and one that arches and climbs through the cut plane, which at Coarse shows no outline past its cut.
+    let bowed = made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "curve": {"bow": 90}}));
+    let arched =
+        json!({"points": [[0, 9000], [6000, 9000]], "offset": 500, "end_offset": 2500, "curve": {"bow": {"turn": 60, "upright": true}}});
+    let arched = made(&mut s, "beam", arched);
+    let d = render::draw(&s.model, 100000, view());
+    for (id, y, bows) in [(bowed, 0.0, true), (arched, 9000.0, false)] {
+        let [(pts, _, _, dashed, closed)] = &lines(&d, id)[..] else { panic!("{id}: {:?}", lines(&d, id)) };
+        assert!(!dashed && !closed, "{id}");
+        let (first, last) = (pts[0], pts[pts.len() - 1]);
+        assert!(first.dist(P2(0.0, y)) < 1.0 && last.dist(P2(6000.0, y)) < 1.0, "{id}: {first:?} to {last:?}");
+        let off = pts.iter().map(|p| (p.1 - y).abs()).fold(0.0, f64::max);
+        // A quarter circle over 6 m stands 1243 mm off its chord.
+        assert!(if bows { (off - 1242.6).abs() < 10.0 } else { off < 1.0 }, "{id}: {off} off the straight line");
+    }
+}
+
+#[test]
 fn a_ceiling_plan_at_coarse_draws_a_beam_as_one_line_too() {
     let mut s = Session::new();
     // Over the ceiling plan's own cut plane, 2300 up, and through it.
