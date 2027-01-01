@@ -96,7 +96,7 @@ pub(crate) fn local(m: &Model, c: &Component) -> Option<Low> {
 }
 
 /// The three tones of foliage of colour `c`: warmer in the light, `c` itself, and deeper in the shade.
-fn tones(c: Rgb) -> [Rgb; 3] {
+pub(crate) fn tones(c: Rgb) -> [Rgb; 3] {
     let up = |x: u8, k: f64| (f64::from(x) + (255.0 - f64::from(x)) * k).round() as u8;
     [Rgb(up(c.0, 0.19), up(c.1, 0.17), up(c.2, 0.08)), c, scaled(c, 0.70)]
 }

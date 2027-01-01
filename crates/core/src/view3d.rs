@@ -4062,12 +4062,12 @@ fn unwoven(
                     }));
                 }
             }
-            // A creeper's leaves, all one mesh: a triangle each, or the low-poly climber's leaves in its tones. Never outlined.
+            // A creeper's leaves, all one mesh: a triangle each, or the low-poly climber's leaves in its tones, as its type says. Never outlined.
             Element::Creeper(x) => {
                 if components.plants == Plants::None {
                     continue;
                 }
-                let low = components.plants == Plants::LowPoly;
+                let low = crate::site::creeper::low_poly(m, x);
                 let (tris, of) = crate::site::creeper::mesh(m, id, low);
                 let (tones, foliage) = crate::site::creeper::tones(m, x);
                 let color = foliage.and_then(|n| m.materials.get(n)).map_or(tones[1], |x| Rgb(x.color[0], x.color[1], x.color[2]));
@@ -5317,7 +5317,7 @@ fn triangles_of(m: &Model, e: &Element) -> u64 {
         e if e.run().is_some() => 100,
         Element::Rebar(_) => 100,
         // About 600 bytes a leaf, its shape held once.
-        Element::Creeper(x) => (x.count().min(crate::site::creeper::MAX_DRAWN) as u64 * 600).div_ceil(BYTES_PER_TRIANGLE),
+        Element::Creeper(x) => (x.count(m).min(crate::site::creeper::MAX_DRAWN) as u64 * 600).div_ceil(BYTES_PER_TRIANGLE),
         _ => 12,
     }
 }

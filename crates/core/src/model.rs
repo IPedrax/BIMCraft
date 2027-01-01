@@ -9233,6 +9233,9 @@ pub struct Types {
     /// Downspout types: round or rectangular, their size and their material.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub downspout: BTreeMap<String, crate::downspout::DownspoutType>,
+    /// Creeper types: their plant, their leaves and what those are made of. A project's first creeper brings the first.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub creeper: BTreeMap<String, crate::site::creeper::CreeperType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -13314,6 +13317,7 @@ impl Model {
             "fascia" => names(&self.types.fascia),
             "gutter" => names(&self.types.gutter),
             "downspout" => names(&self.types.downspout),
+            "creeper" => names(&self.types.creeper),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
@@ -13341,6 +13345,7 @@ impl Model {
             "toposolid" => "Generic - 300mm",
             "soffit" => crate::soffit::DEFAULT_TYPE,
             "downspout" => crate::downspout::DEFAULT_TYPE,
+            "creeper" => crate::site::creeper::DEFAULT_TYPE,
             "door" => "Single 900 x 2100",
             "column" => "Rectangular 400 x 400",
             "roof" => "Generic - 300mm",
@@ -18825,6 +18830,7 @@ impl Model {
         self.check_revisions()?;
         crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
+        crate::site::creeper::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -19644,6 +19650,7 @@ impl Model {
         crate::fascia::check_types(self)?;
         crate::gutter::check_types(self)?;
         crate::downspout::check_types(self)?;
+        crate::site::creeper::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;

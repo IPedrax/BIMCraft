@@ -1379,13 +1379,12 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     // A roof's gutters (Revit's Roofs > Gutters), a row each.
     ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
-    // Creepers (Site > Creepers), which the planting schedule lists too, with their plants' values.
+    // Creepers (Planting > Creepers), which the planting schedule lists too, with their plants' values.
     (
         "creeper",
-        6,
+        5,
         &[
             ID,
-            FAMILY,
             TYPE,
             LEVEL,
             AREA,

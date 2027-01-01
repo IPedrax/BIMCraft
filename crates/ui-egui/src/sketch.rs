@@ -1307,10 +1307,7 @@ impl BimApp {
                 Some(p) => ("planting_area", p),
                 None => return,
             },
-            Of::Creeper(level) => match self.creeper_params(level, lines) {
-                Some(p) => ("creeper", p),
-                None => return,
-            },
+            Of::Creeper(level) => ("creeper", self.creeper_params(level, lines)),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }

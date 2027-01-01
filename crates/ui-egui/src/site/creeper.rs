@@ -1,10 +1,12 @@
 //! Creepers in the window ([planting](../../../../docs/areas/planting.md#creepers)): Site > Landscape's Creeper, an outline
 //! sketched on the level of a plan or on the 3D view's work plane at any angle, covered with the leaves of a climbing plant
-//! as the Options Bar says. Placing a plant that climbs, one of the Plant Database's too, begins the same sketch.
+//! as its type says ([`CreeperRows`], its Type Properties). Placing a plant that climbs, one of the Plant Database's too, begins the same sketch.
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id};
-use bimcraft_core::site::creeper::{DENSITY, LEAF, climbs};
+use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::plants::database::{Query, search as search_plants};
+use bimcraft_core::site::creeper::{self, LeafStyle, climbs};
+use bimcraft_core::units::Units;
 use bimcraft_core::walls;
 use bimcraft_core::workplane::{self, Frame};
 use bimcraft_i18n::msg;
@@ -14,16 +16,125 @@ use serde_json::{Value, json};
 use crate::lang::{t, tf};
 use crate::sketch::Of;
 use crate::sketch3d::Surface;
+use crate::typeprops::Table;
 use crate::{BimApp, Icon, Sheet, Status};
 
-/// What a new creeper takes from the Options Bar, as typed.
-#[derive(Default)]
-pub(crate) struct CreeperOptions {
-    /// Its plant, (family, type); none, the project's first climber or common ivy.
-    pub(crate) plant: Option<(String, String)>,
-    /// Leaves a square metre.
-    pub(crate) density: String,
-    pub(crate) leaf: String,
+/// A creeper type's own in Type Properties: its plant, its leaves, how they are drawn and what they are made of.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CreeperRows {
+    /// Its plant as `type` takes it, a planting family's type or a plant of the library by name, and as it is shown.
+    plant: (Value, String),
+    density: String,
+    leaf_size: String,
+    /// The leaf size's text as it opened, and the length it was.
+    size_was: (String, f64),
+    seed: String,
+    leaves: LeafStyle,
+    /// "" for its plant's own foliage.
+    material: String,
+    /// What is typed to find a plant by.
+    search: String,
+}
+
+const STYLES: [(LeafStyle, &str); 2] = [(LeafStyle::Simple, msg!("Simple")), (LeafStyle::LowPoly, msg!("Low Poly"))];
+
+impl CreeperRows {
+    pub(crate) fn new(m: &Model, name: &str) -> Option<CreeperRows> {
+        let t = m.types.creeper.get(name).or_else(|| m.types.creeper.values().next())?;
+        let shown = crate::site::planting::plant_types(m)
+            .into_iter()
+            .find(|(f, ty, _)| (f, ty) == (&t.family, &t.type_name))
+            .map_or_else(|| format!("{}: {}", t.family, t.type_name), |(_, _, shown)| shown);
+        let size = m.field(t.leaf_size);
+        Some(CreeperRows {
+            plant: (json!({"family": t.family, "type": t.type_name}), shown),
+            density: format!("{}", t.density),
+            leaf_size: size.clone(),
+            size_was: (size, t.leaf_size),
+            seed: t.seed.to_string(),
+            leaves: t.leaves,
+            material: t.material.clone(),
+            search: String::new(),
+        })
+    }
+
+    /// Its rows in the table.
+    pub(crate) fn show(&mut self, tb: &mut Table, m: &Model, materials: &[String]) {
+        tb.group("Graphics");
+        let options: Vec<String> = STYLES.iter().map(|(_, n)| t(n).to_string()).collect();
+        let mut shown = STYLES.iter().find(|(s, _)| *s == self.leaves).map(|(_, n)| t(n).to_string()).unwrap_or_default();
+        tb.pick(t("Leaves"), &mut shown, &options);
+        self.leaves = STYLES.iter().find(|(_, n)| t(n) == shown).map_or(self.leaves, |(s, _)| *s);
+        tb.group("Materials and Finishes");
+        let plants = t(msg!("As its plant")).to_string();
+        let options: Vec<String> = std::iter::once(plants.clone()).chain(materials.iter().cloned()).collect();
+        let mut shown = if self.material.is_empty() { plants.clone() } else { self.material.clone() };
+        tb.pick(t(msg!("Leaf Material")), &mut shown, &options);
+        self.material = if shown == plants { String::new() } else { shown };
+        tb.group("Planting");
+        tb.row(t("Plant"), |ui, l| self.plant_picker(ui, l, m));
+        tb.text_changed(t("Leaves per m²"), &mut self.density, "", "");
+        tb.text_changed(t("Leaf Size"), &mut self.leaf_size, m.units.name(), "");
+        tb.text_changed(t("Seed"), &mut self.seed, "", "");
+    }
+
+    /// The climbers of the project, then those of the plant databases and the library, found by a word of their names.
+    fn plant_picker(&mut self, ui: &mut Ui, label: egui::Id, m: &Model) {
+        let (mut picked, now) = (None, self.plant.1.clone());
+        let search = &mut self.search;
+        let r = egui::ComboBox::from_id_salt("creeper-type-plant")
+            .selected_text(now.as_str())
+            .width(ui.available_width())
+            .height(320.0)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                ui.add(TextEdit::singleline(search).hint_text(t("Search")).desired_width(f32::INFINITY));
+                let word = search.trim().to_lowercase();
+                let mut linked = std::collections::BTreeSet::new();
+                for (f, ty, shown) in crate::site::planting::plant_types(m) {
+                    let Some(family) = m.families.get(&f).filter(|x| climbs(x, &ty)) else { continue };
+                    linked.extend(family.plants.get(&ty).and_then(|p| p.plant));
+                    if shown.to_lowercase().contains(&word) && ui.selectable_label(shown == now, &shown).clicked() {
+                        picked = Some((json!({"family": f, "type": ty}), shown));
+                    }
+                }
+                let q = Query { text: search.clone(), habit: Some("climber".into()), ..Query::default() };
+                for (e, _) in search_plants(m, &q).into_iter().filter(|(e, _)| !linked.contains(&e.guid)) {
+                    if ui.selectable_label(e.botanical == now, &e.botanical).clicked() {
+                        picked = Some((json!(e.guid), e.botanical.clone()));
+                    }
+                }
+                if picked.is_some() {
+                    ui.close();
+                }
+            });
+        r.response.labelled_by(label);
+        if let Some(plant) = picked {
+            self.plant = plant;
+        }
+    }
+
+    /// What the `type` command is given for them, or why what is typed is no number.
+    pub(crate) fn params(&self, p: &mut Value, units: Units) -> Result<(), String> {
+        let typed = self.density.trim().replace(',', ".");
+        let density = typed.parse::<f64>().ok().filter(|d| d.is_finite());
+        p["density"] = json!(density.ok_or_else(|| tf("{}: `{}` is not a number", &[t("Leaves per m²"), &typed]))?);
+        let (text, was) = &self.size_was;
+        let size = if *text == self.leaf_size { Some(*was) } else { units.parse(&self.leaf_size) };
+        p["leaf_size"] = json!(size.ok_or_else(|| tf("{}: `{}` is not a length", &[t("Leaf Size"), &self.leaf_size]))?);
+        let seed = self.seed.trim().parse::<u64>().ok();
+        p["seed"] = json!(seed.ok_or_else(|| tf("{}: `{}` is not a number", &[t("Seed"), &self.seed]))?);
+        p["plant"] = self.plant.0.clone();
+        p["leaves"] = json!(self.leaves);
+        p["material"] = if self.material.is_empty() { Value::Null } else { json!(self.material) };
+        Ok(())
+    }
+
+    /// Its plant and its leaves, as its rows would set them.
+    #[cfg(test)]
+    pub(crate) fn set(&mut self, leaves: LeafStyle, material: &str) {
+        (self.leaves, self.material) = (leaves, material.into());
+    }
 }
 
 /// The face a sketch on `frame` lies on: a level plane as any level's sketch, in plan coordinates; another in its own.
@@ -48,7 +159,7 @@ impl BimApp {
     /// Site > Landscape > Creeper.
     pub(crate) fn creeper_button(&mut self, ui: &mut Ui) {
         let tip = msg!(
-            "Creeper: draw an area and it is covered with the leaves of a climbing plant, as many a square metre as the Options Bar says. In the 3D view it is drawn on the work plane at any angle: a wall's face, a roof, a reference plane. It is one element, changed in Properties and by Edit Boundary"
+            "Creeper: draw an area and it is covered with the leaves of a climbing plant, as its type says: its plant, how many, how large and what of. In the 3D view it is drawn on the work plane at any angle: a wall's face, a roof, a reference plane. It is one element, changed in Properties and by Edit Boundary"
         );
         let on = self.sketching_creeper();
         if crate::stacked_button(ui, Icon::Creeper, "Creeper", on, tip).clicked() {
@@ -56,11 +167,9 @@ impl BimApp {
         }
     }
 
-    /// A new creeper of `plant` begun: on the level of the plan on screen, else on the 3D view's work plane.
+    /// A new creeper of `plant`'s type begun, or of the type in hand: on the level of the plan on screen, else on the 3D view's work plane.
     pub(crate) fn start_creeper(&mut self, plant: Option<(String, String)>) {
-        if plant.is_some() {
-            self.site.creeper.plant = plant;
-        }
+        self.pick_creeper_type(plant);
         if self.sketching_creeper() {
             return;
         }
@@ -156,46 +265,15 @@ impl BimApp {
         });
     }
 
-    /// The Options Bar while a new creeper is sketched: its plant, its leaves, and in the 3D view the surface it is on.
+    /// The Options Bar while a new creeper is sketched: another climbing plant, and in the 3D view the surface it is on. Its
+    /// type is the Type Selector's.
     pub(crate) fn creeper_options(&mut self, ui: &mut Ui) {
         if !self.sketching_creeper() {
             return;
         }
-        let m = &self.session.model;
-        let units = m.units;
-        let climber = |(f, ty): &(String, String)| m.families.get(f).is_some_and(|f| climbs(f, ty));
-        let types: Vec<(String, String, String)> =
-            self.plant_types().into_iter().filter(|(f, ty, _)| climber(&(f.clone(), ty.clone()))).collect();
-        let now = self.creeper_plant();
-        let shown = now.as_ref().map_or_else(
-            || t("Common ivy (Hedera helix)").to_string(),
-            |(f, ty)| types.iter().find(|(a, b, _)| (a, b) == (f, ty)).map_or_else(|| format!("{f}: {ty}"), |(_, _, s)| s.clone()),
-        );
-        let l = ui.label(t("Plant:"));
-        let (mut picked, mut database) = (None, false);
-        let r = egui::ComboBox::from_id_salt("creeper-plant").selected_text(shown).width(220.0).show_ui(ui, |ui| {
-            for (f, ty, s) in &types {
-                let on = now.as_ref().is_some_and(|(a, b)| (a, b) == (f, ty));
-                if ui.selectable_label(on, s).clicked() {
-                    picked = Some((f.clone(), ty.clone()));
-                }
-            }
-            database = ui.selectable_label(false, t("From Database…")).clicked();
-        });
-        r.response.labelled_by(l.id);
-        let o = &mut self.site.creeper;
-        if picked.is_some() {
-            o.plant = picked;
-        }
-        let l = ui.label(t("Density (leaves/m²):"));
-        ui.add(TextEdit::singleline(&mut o.density).desired_width(48.0).hint_text(format!("{DENSITY}")))
-            .labelled_by(l.id)
-            .on_hover_text(t("How many leaves cover a square metre"));
-        let l = ui.label(t("Leaf Size:"));
-        ui.add(TextEdit::singleline(&mut o.leaf).desired_width(56.0).hint_text(units.length(LEAF)))
-            .labelled_by(l.id)
-            .on_hover_text(t("How long a leaf is; each one is a little larger or smaller"));
-        if database {
+        let tip =
+            t("Pick a climbing plant in the Plant Database, then Place This Plant: the creeper is of its type, made if there is none");
+        if ui.button(t("From Database…")).on_hover_text(tip).clicked() {
             self.open_plant_database();
         }
         let Some((spatial, empty)) = self.sketch.as_ref().map(|sk| (sk.frame.is_some(), sk.lines.is_empty())) else { return };
@@ -208,43 +286,36 @@ impl BimApp {
         }
     }
 
-    /// The plant a new creeper is of: the one picked, else the project's first climber; none, common ivy.
-    fn creeper_plant(&self) -> Option<(String, String)> {
+    /// The creeper type a new creeper is of picked: `plant`'s, made if there is none; none said, the one in hand, or the
+    /// starter one in a project with no creeper type yet.
+    fn pick_creeper_type(&mut self, plant: Option<(String, String)>) {
         let m = &self.session.model;
-        let there = |(f, ty): &(String, String)| m.families.get(f).is_some_and(|f| f.types.contains_key(ty));
-        self.site.creeper.plant.clone().filter(there).or_else(|| bimcraft_core::site::creeper::first(m))
+        let (name, there, plant) = match plant {
+            Some(plant) => {
+                let (name, there) = creeper::name_for(m, &plant);
+                (name, there, json!({"family": plant.0, "type": plant.1}))
+            }
+            None if m.types.creeper.is_empty() => (creeper::DEFAULT_TYPE.to_string(), false, json!(creeper::DEFAULT_TYPE)),
+            None => return,
+        };
+        if there || self.run("type", json!({"category": "creeper", "name": name, "plant": plant})).is_some() {
+            self.types.insert("creeper", name);
+        }
     }
 
-    /// What Finish gives `creeper` for an outline sketched on `level`, or on the plane it was begun on. None, with the
-    /// status saying why.
-    pub(crate) fn creeper_params(&mut self, level: Id, lines: Value) -> Option<Value> {
-        let refuse = |s: &mut Self, text: String| {
-            s.status = Status { text, error: true, folders: Vec::new() };
-            None
-        };
+    /// What Finish gives `creeper` for an outline sketched on `level`, or on the plane it was begun on.
+    pub(crate) fn creeper_params(&self, level: Id, lines: Value) -> Value {
         let mut p = json!({"sketch": lines});
         match self.sketch.as_ref().and_then(|sk| sk.frame) {
             Some(f) => p["plane"] = json!({"surface": {"point": f.origin, "normal": f.normal}}),
             None => p["level"] = json!(level),
         }
-        if let Some((family, ty)) = self.creeper_plant() {
-            p["plant"] = json!({"family": family, "type": ty});
+        let m = &self.session.model;
+        let picked = self.types.get("creeper").filter(|n| m.types.creeper.contains_key(*n));
+        if let Some(name) = picked.map(String::as_str).or_else(|| m.default_type("creeper")) {
+            p["type"] = json!(name);
         }
-        let typed = self.site.creeper.density.trim().replace(',', ".");
-        if !typed.is_empty() {
-            match typed.parse::<f64>().ok().filter(|d| d.is_finite() && *d > 0.0) {
-                Some(d) => p["density"] = json!(d),
-                None => return refuse(self, tf("Density: `{}` is not a number of leaves a m²", &[&typed])),
-            }
-        }
-        let typed = self.site.creeper.leaf.trim().to_string();
-        if !typed.is_empty() {
-            match self.session.model.units.parse(&typed).filter(|x| x.is_finite() && *x > 0.0) {
-                Some(x) => p["leaf_size"] = json!(x),
-                None => return refuse(self, tf("{}: `{}` is not a length", &[t("Leaf Size"), &typed])),
-            }
-        }
-        Some(p)
+        p
     }
 
     /// Whether type `ty` of family `family` is a plant that climbs, which is drawn as a creeper and not placed at a point.

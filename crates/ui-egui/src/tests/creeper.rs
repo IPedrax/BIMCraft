@@ -1,8 +1,8 @@
 //! Site > Landscape > Creeper, driven as a user drives it: drawn on a wall's face in the 3D view, in a plan, begun by a
-//! climber of the Plant Database, its outline edited and its leaves changed in Properties.
+//! climber of the Plant Database, its outline edited, and its plant and its leaves changed in Type Properties.
 
 use super::*;
-use bimcraft_core::site::creeper::Creeper;
+use bimcraft_core::site::creeper::{Creeper, CreeperType, LeafStyle};
 
 const WALL: &str = r#"wall {"points": [[0, 0], [6000, 0]]}"#;
 
@@ -38,14 +38,14 @@ fn a_creeper_is_drawn_on_a_walls_face_in_3d_and_its_outline_edited_there() {
     press(&mut h, "Site");
     press(&mut h, "Creeper");
     assert!(h.query_by_label("Modify | Create Creeper Boundary").is_some(), "{}", h.state().status.text);
-    type_into(&mut h, "Density (leaves/m²):", "300");
     draw_square(&mut h);
     press(&mut h, "Finish Edit Mode");
     assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
     let id = ids(&h, "creeper")[0];
     assert_eq!(h.state().selection, vec![id]);
     let x = creeper(&h, id);
-    assert_eq!(x.density, 300.0);
+    // Of common ivy, the type the tool brings to a project with none.
+    assert_eq!(x.type_name, "Hedera helix");
     assert!(x.normal[1] < -0.999, "{:?}", x.normal);
     // Four square metres of the wall's own face, as drawn to a pixel.
     assert!((x.area() / 1e6 - 4.0).abs() < 0.2, "{}", x.area());
@@ -84,7 +84,8 @@ fn a_climber_of_the_plant_database_begins_a_creeper_and_no_component() {
     press(&mut h, "Finish Edit Mode");
     let x = creeper(&h, ids(&h, "creeper")[0]);
     assert_eq!((x.area(), x.normal), (6e6, [0.0, 0.0, 1.0]), "{}", h.state().status.text);
-    assert!(h.state().climber(&x.family, &x.type_name));
+    let t = x.kind(&h.state().session.model).unwrap();
+    assert!(h.state().climber(&t.family, &t.type_name));
     assert!(ids(&h, "planting").is_empty());
 }
 
@@ -105,30 +106,67 @@ fn pick_surface_puts_a_creeper_not_drawn_yet_on_the_face_clicked() {
     assert!(n[2].abs() < 1e-6, "an upright face: {n:?}");
 }
 
+fn type_of(h: &Harness<BimApp>, name: &str) -> CreeperType {
+    h.state().session.model.types.creeper[name].clone()
+}
+
 #[test]
-fn a_creepers_leaves_are_changed_in_properties_and_what_is_no_number_is_said() {
+fn a_creepers_plant_and_leaves_are_its_types_in_type_properties() {
     let boundary = json!([[0, 0, 0], [2000, 0, 0], [2000, 0, 2000], [0, 0, 2000]]);
     let mut h = app(&format!("creeper {}", json!({"boundary": boundary})));
     let id = ids(&h, "creeper")[0];
     h.state_mut().selection = vec![id];
     h.run();
+    assert!(h.query_by_label("Leaf Size").is_none(), "the type's, not the element's");
+    press(&mut h, "Edit Type");
+    for label in
+        ["Plant", "Leaves per m²", "Leaf Size", "Seed", "Leaf Material", "Type Mark", "Type Comments", "Description", "Manufacturer"]
+    {
+        assert!(h.query_all_by_label(label).next().is_some(), "{label}");
+    }
     type_into(&mut h, "Leaves per m²", "80");
-    key(&mut h, Key::Enter);
-    assert_eq!(creeper(&h, id).density, 80.0, "{}", h.state().status.text);
     type_into(&mut h, "Leaf Size", "150");
-    key(&mut h, Key::Enter);
-    assert_eq!(creeper(&h, id).leaf_size, 150.0, "{}", h.state().status.text);
-    // An outline with a density that is no number stops at Finish, its lines kept.
-    let mut h = app("");
+    type_into(&mut h, "Seed", "9");
+    h.state_mut().type_dialog.as_mut().unwrap().creeper.as_mut().unwrap().set(LeafStyle::LowPoly, "Foliage");
+    h.run();
+    press(&mut h, "Apply");
+    let t = type_of(&h, "Hedera helix");
+    assert_eq!((t.density, t.leaf_size, t.seed, t.leaves, t.material.as_str()), (80.0, 150.0, 9, LeafStyle::LowPoly, "Foliage"));
+    // What is no number is said, and nothing changes.
+    type_into(&mut h, "Leaves per m²", "many");
+    press(&mut h, "Apply");
+    assert!(h.state().type_dialog.as_ref().unwrap().error.as_ref().is_some_and(|e| e.contains("many")));
+    assert_eq!(type_of(&h, "Hedera helix"), t);
+}
+
+#[test]
+fn a_creeper_is_drawn_of_the_type_picked_in_the_type_selector() {
+    let mut h = app(r#"type {"category": "creeper", "name": "Thin Ivy", "plant": "Hedera helix", "density": 40}"#);
     press(&mut h, "Site");
     press(&mut h, "Creeper");
-    type_into(&mut h, "Density (leaves/m²):", "many");
+    assert!(matches!(h.state().subject(), crate::properties::Subject::New("creeper")));
+    h.state_mut().run("type", json!({"category": "creeper", "name": "Other", "plant": "Hedera helix"})).unwrap();
+    h.state_mut().types.insert("creeper", "Thin Ivy".into());
     press(&mut h, "Line");
     for p in [P2(0.0, 0.0), P2(3000.0, 0.0), P2(3000.0, 2000.0), P2(0.0, 0.0)] {
         click(&mut h, p);
     }
     press(&mut h, "Finish Edit Mode");
-    assert!(h.state().sketch.is_some() && h.state().status.text.contains("many"), "{}", h.state().status.text);
+    assert_eq!(creeper(&h, ids(&h, "creeper")[0]).type_name, "Thin Ivy", "{}", h.state().status.text);
+}
+
+#[test]
+fn no_stack_of_the_landscape_panel_is_more_than_four_high_and_creeper_stands_over_scatter() {
+    let mut h = app("");
+    press(&mut h, "Site");
+    let place = |label: &str| h.query_all_by_label(label).map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    let (creeper, scatter, walls) = (place("Creeper"), place("Scatter"), place("Step Walls"));
+    assert!((creeper.left() - scatter.left()).abs() < 2.0 && creeper.bottom() <= scatter.top() + 1.0, "{creeper:?} {scatter:?}");
+    assert!(scatter.bottom() <= walls.top() + 1.0);
+    let all = ["Terrain Analysis", "Place Plant", "Planting Area", "Hedge", "Season", "Plants", "Creeper", "Scatter", "Step Walls"];
+    for of in all.map(place) {
+        assert!(all.map(place).iter().filter(|r| (r.left() - of.left()).abs() < 2.0).count() <= 4);
+    }
 }
 
 /// The tool, its Options Bar and the creeper made in the three looks, for looking at: with `CREEPER_PICTURES` a folder.
@@ -150,5 +188,7 @@ fn creeper_in_the_window() {
         save(&mut h, &format!("sketch-{look}"));
         press(&mut h, "Finish Edit Mode");
         save(&mut h, &format!("made-{look}"));
+        press(&mut h, "Edit Type");
+        save(&mut h, &format!("type-{look}"));
     }
 }

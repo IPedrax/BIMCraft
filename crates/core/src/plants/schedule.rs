@@ -109,6 +109,11 @@ pub fn rows(m: &Model) -> Vec<(Id, &Element, Value)> {
                 let plant = row.get("plant").cloned().unwrap_or_default();
                 if let Some(o) = row.as_object_mut() {
                     o.insert(ROW_COUNT.into(), json!(1));
+                    // The plant's family and type, as every row here, not the creeper's own type.
+                    if let Some(t) = x.kind(m) {
+                        o.insert("family".into(), json!(t.family));
+                        o.insert("type".into(), json!(t.type_name));
+                    }
                 }
                 beside(&mut row, &plant);
                 water(&mut row, x.area() / 1e6);

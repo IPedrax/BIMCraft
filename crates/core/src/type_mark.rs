@@ -277,7 +277,7 @@ pub static ALL: [&Given; 20] = [
 ];
 
 /// The categories whose types have a mark.
-pub const CATEGORIES: [&str; 25] = [
+pub const CATEGORIES: [&str; 26] = [
     "wall",
     "floor",
     "ceiling",
@@ -303,11 +303,12 @@ pub const CATEGORIES: [&str; 25] = [
     "soffit",
     "downspout",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// The categories whose types hold what is said of them. A toposolid's type is no entry of the library, so nothing can be
 /// given to it yet; a hardscape's is a floor's.
-const TYPED: [&str; 24] = [
+const TYPED: [&str; 25] = [
     "wall",
     "floor",
     "ceiling",
@@ -332,10 +333,11 @@ const TYPED: [&str; 24] = [
     "soffit",
     "downspout",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// Those of them that may be of one maker's: not what is poured on site.
-const BOUGHT: [&str; 22] = [
+const BOUGHT: [&str; 23] = [
     "wall",
     "floor",
     "ceiling",
@@ -358,6 +360,7 @@ const BOUGHT: [&str; 22] = [
     "soffit",
     "downspout",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// The categories IFC's common sets have a `FireRating` for, of those with types.

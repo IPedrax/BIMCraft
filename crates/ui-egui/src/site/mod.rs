@@ -146,8 +146,6 @@ pub(crate) struct Site {
     pub(crate) hardscape: hardscape::HardscapeOptions,
     /// What a new plant or planting area takes from the Options Bar.
     pub(crate) planting: planting::PlantingOptions,
-    /// What a new creeper takes from it.
-    pub(crate) creeper: creeper::CreeperOptions,
     /// The Site Check box.
     pub(crate) limits: Option<limits::LimitsBox>,
     /// The Flat Contours box.

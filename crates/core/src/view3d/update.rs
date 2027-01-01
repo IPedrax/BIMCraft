@@ -660,7 +660,10 @@ fn copies_of(
     }
     // A creeper's leaves, one after another: each a copy of one of a few shapes, which its creepers of one material share.
     if let Element::Creeper(x) = e {
-        let low = drawn == Plants::LowPoly;
+        if drawn == Plants::None {
+            return Vec::new();
+        }
+        let low = crate::site::creeper::low_poly(m, x);
         let (tones, foliage) = crate::site::creeper::tones(m, x);
         let (foliage, Rgb(r, g, b)) = (foliage.unwrap_or_default(), tones[1]);
         // Each of its shapes looked for once, not for every leaf.

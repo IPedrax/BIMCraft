@@ -1759,17 +1759,17 @@ pub static ALL: &[Command] = &[
         "creeper",
         ui_msg!("Creeper"),
         &[],
-        "{boundary: [[x,y,z],…] | [[x,y],…] | sketch, openings?, plane?, plant?, density?, leaf_size?, seed?, level?, name?, params?} or \
+        "{boundary: [[x,y,z],…] | [[x,y],…] | sketch, openings?, plane?, type? | plant?, level?, name?, params?} or \
          {id, …} a creeper: an area on a plane at any angle (a wall's face, a roof's slope, a level) grown over with a climbing \
-         plant's leaves, one element of Site > Creepers. `boundary` with corners in space goes round one plane, counter-clockwise \
+         plant's leaves, one element of Planting > Creepers. `boundary` with corners in space goes round one plane, counter-clockwise \
          seen from the side its leaves grow on; corners [x, y] (and `sketch`, lines as a floor's) are in the plane's own \
          coordinates, across it (level) and up it from its origin: `plane` {level | points: 3 | surface: {point, normal} | \
          ref_plane | name, offset?}, as `work_plane` takes one; without it `level`'s, else the default 3D view's work plane. \
-         `openings` are outlines left bare. `plant` is a plant of the databases by GUID or botanical name (its type is made), a \
-         planting family or {family, type?}; left out, the project's first climber, or Hedera helix. `density` is leaves a square \
-         metre (200; 1 to 2000), `leaf_size` how long one is, mm (100; 10 to 1000); 100000 leaves at most. Its leaves are not \
-         elements: they are worked out from `seed` (1), each 25 to 50° off the plane, drawn as triangles, or as low-poly leaves \
-         where a 3D view's `plants` is low_poly. It stays where it is drawn when what is under it moves. `edit_boundary` redraws \
+         `openings` are outlines left bare. `type` is a creeper type, which holds its plant, how many and how large its leaves are, \
+         how they are drawn and their material (`type {category: creeper, name, plant?, density?, leaf_size?, seed?, leaves?, \
+         material?}`); or `plant`, a plant of the databases by GUID or botanical name, a planting family or {family, type?}, whose \
+         creeper type it then is, made if there is none; with neither, Hedera helix. 100000 leaves at most. Its leaves are not \
+         elements: they are worked out, each 25 to 50° off the plane. A 3D view whose `plants` is none leaves it out. It stays where it is drawn when what is under it moves. `edit_boundary` redraws \
          it in its plane. Returns it: {id, area_m2, count: its leaves, slope, plant, …}",
         crate::site::creeper::creeper,
     ),
@@ -4090,15 +4090,19 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout|creeper, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
-         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
+         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | plant?, density?, leaf_size?, seed?, leaves?, material?} creates the type, or \
          changes it everywhere it's used. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
          has, and so its paper: changing it swaps the title block on each. \
          A fascia type (Revit's) has `profile` (a profile family) and `profile_type` (its type), and `material?`; a gutter \
          type the same. \
+         A creeper type's `plant` is a plant of the databases by GUID or botanical name (its planting type is made), a planting \
+         family or {family, type?} (left out of a new one, Hedera helix); `density` is leaves a square metre (200; 1 to 2000), \
+         `leaf_size` how long one is, mm (100; 10 to 1000), `seed` what scatters them (1), `leaves` simple (a triangle each) or \
+         low_poly, and `material` what they are made of (null: the plant's own foliage). \
          A pipe, duct, cable tray or conduit type's `routing` ({segments: [{segment, min?, max?}], elbow?, junction?, cross?, \
          transition?, union?, cap?, tap?: [{family, type?, min?, max?}], preferred_junction?: tee|wye|tap, angles?}, or null) is its \
          routing preference: its runs then take a `size` of their own from those segments (Building Codes: pipe segments in \
@@ -35714,6 +35718,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     if p.get("category").and_then(Value::as_str).is_some_and(|c| category(c) == "planting") {
         return crate::plants::commands::plant_type(s, p);
     }
+    if p.get("category").and_then(Value::as_str).is_some_and(|c| category(c) == "creeper") {
+        return crate::site::creeper::edit_type(s, p);
+    }
     let cat = category(&string(c, p, "category")?.ok_or_else(|| bad(c, "`category` is required: wall, floor, ceiling, door or window"))?);
     let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
     if p.get("clear_section").is_some() && !matches!(cat.as_str(), "conduit" | "cabletray") {
@@ -36569,7 +36576,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion, fascia, gutter, downspout or framing"
+                     curtain panel, mullion, corner mullion, fascia, gutter, downspout, creeper or framing"
                 ),
             ));
         }

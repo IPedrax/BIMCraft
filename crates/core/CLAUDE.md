@@ -132,7 +132,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
   (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
   type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
-- `derived/creepers.rs`: each creeper's leaves, kept until the creeper changes ([planting](../../docs/areas/planting.md#creepers)).
+- `derived/creepers.rs`: each creeper's leaves, kept until the creeper or its type's leaves change ([planting](../../docs/areas/planting.md#creepers)).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `routing/ports.rs`: the ports of pipes, ducts, trays and conduits (runs' ends and components' connectors) by millimetre

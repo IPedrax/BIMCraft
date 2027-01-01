@@ -3294,11 +3294,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 }
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{kind},(#{item}))", w.body));
                 let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
-                let label = format!("{}:{}", x.family, x.type_name);
+                let Some(t) = x.kind(m) else { continue };
                 let ent = w.add(format!(
                     "IFCGEOGRAPHICELEMENT({},$,{},$,'Creeper',#{at},#{shape},'{id}',.USERDEFINED.)",
                     w.guid(ELEMENT, id),
-                    s(if x.name.is_empty() { &label } else { &x.name }),
+                    s(if x.name.is_empty() { &x.type_name } else { &x.name }),
                 ));
                 contained.entry(x.level).or_default().push(ent);
                 products.insert(id, ent);
@@ -3307,12 +3307,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.add(format!("IFCRELASSOCIATESMATERIAL({guid},$,$,$,(#{ent}),#{material})"));
                 }
                 let props = [
-                    w.typed_property("LeafCount", "IFCINTEGER", &x.count().to_string()),
-                    w.typed_property("LeavesPerSquareMetre", "IFCREAL", &real(x.density)),
+                    w.typed_property("LeafCount", "IFCINTEGER", &x.count(m).to_string()),
+                    w.typed_property("LeavesPerSquareMetre", "IFCREAL", &real(t.density)),
                     w.typed_property("AreaInSquareMetres", "IFCREAL", &real(x.area() / 1e6)),
                 ];
                 w.define(ent, CREEPER, &props, (AREA_PROPERTIES, AREA_DEFINES), id);
-                let params = m.families.get(&x.family).and_then(|f| crate::plants::params::parameters(m, f, &x.type_name));
+                let params = m.families.get(&t.family).and_then(|f| crate::plants::params::parameters(m, f, &t.type_name));
                 let props = w.plant_properties(&params.unwrap_or_default());
                 if !props.is_empty() {
                     w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);

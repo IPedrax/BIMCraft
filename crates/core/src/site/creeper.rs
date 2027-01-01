@@ -1,14 +1,15 @@
 //! Creepers ([planting](../../../../docs/areas/planting.md#creepers)): an area sketched on a plane at any angle (a wall's
 //! face, a roof's slope, a level, a 3D view's work plane), grown over with the little leaves of a climbing plant. It is one
-//! element: no file holds its leaves, where each grows is worked out from its area, its density and its seed, once
-//! until the creeper changes ([`Model::creeper_leaves`]).
+//! element: no file holds its leaves, where each grows is worked out from its area and its type's density and seed, once
+//! until either changes ([`Model::creeper_leaves`]). What it is of, how thick and how large its leaves are, how they are drawn and
+//! what they are made of are its type's ([`CreeperType`]).
 //!
 //! A view holds a leaf's shape once, however many leaves and creepers there are: each leaf is a copy of it, a place and three
 //! axes ([`copies`]), as components are copies of their families' shapes, on the graphics card too.
 //!
 //! A leaf's stalk is on the plane and its tip stands off it, so the leaf's own plane is [`TILT`] degrees to the creeper's,
 //! each turned its own way; on a wall the tips hang down rather than up. A 3D view draws a leaf as one triangle, or, where
-//! its plants are Low Poly, as a leaf of the low-poly climber's ([`crate::plants::lowpoly::leaf`]).
+//! its type's leaves are low-poly, as a leaf of the low-poly climber's ([`crate::plants::lowpoly::leaf`]).
 
 use std::collections::BTreeMap;
 
@@ -30,11 +31,11 @@ use crate::workplane::{Frame, Surface, WorkPlane};
 
 /// The least and the most a leaf's plane is tilted from the creeper's, degrees.
 pub const TILT: [f64; 2] = [25.0, 50.0];
-/// Leaves a square metre: what a new creeper has, the fewest and the most.
+/// Leaves a square metre: what a new type has, the fewest and the most.
 pub const DENSITY: f64 = 200.0;
 pub const MIN_DENSITY: f64 = 1.0;
 pub const MAX_DENSITY: f64 = 2_000.0;
-/// How long a leaf is, mm: a new creeper's, the shortest and the longest. Each leaf is up to a fifth more or less.
+/// How long a leaf is, mm: a new type's, the shortest and the longest. Each leaf is up to a fifth more or less.
 pub const LEAF: f64 = 100.0;
 pub const MIN_LEAF: f64 = 10.0;
 pub const MAX_LEAF: f64 = 1_000.0;
@@ -44,10 +45,58 @@ pub const MAX_LEAVES: usize = 100_000;
 pub const MAX_DRAWN: usize = 20_000;
 /// How far off its plane a corner given in space may be, mm.
 const OFF_PLANE: f64 = 10.0;
-/// The plant of a creeper made with none named in a project that has no climber: ivy.
-const IVY: &str = "Hedera helix";
+/// The type a project's first creeper brings, and the plant it is of: common ivy.
+pub const DEFAULT_TYPE: &str = "Hedera helix";
 
-/// A creeper: its plane, its outline there, its plant and how thick its leaves grow. Outlines are in the plane's own
+/// How a type's leaves are drawn in 3D views.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeafStyle {
+    /// A triangle each.
+    #[default]
+    Simple,
+    /// A leaf of the low-poly climber's each, two triangles in its tones.
+    LowPoly,
+}
+
+/// A creeper type: its plant, how thick and how large its leaves grow, how they are drawn and what they are made of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreeperType {
+    /// The planting family and the type of it that it is of.
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    /// Leaves a square metre.
+    pub density: f64,
+    /// How long a leaf is, mm.
+    pub leaf_size: f64,
+    /// What its leaves are scattered by.
+    #[serde(default)]
+    pub seed: u64,
+    #[serde(default)]
+    pub leaves: LeafStyle,
+    /// Its leaves' material; none, its plant's foliage.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+}
+
+impl CreeperType {
+    /// A new type of a plant.
+    fn of((family, type_name): (String, String)) -> CreeperType {
+        CreeperType { family, type_name, density: DENSITY, leaf_size: LEAF, seed: 1, leaves: LeafStyle::Simple, material: String::new() }
+    }
+
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        use crate::names::Slot;
+        let CreeperType { family, type_name, density: _, leaf_size: _, seed: _, leaves: _, material } = self;
+        crate::library::family_and_type(family, type_name, &mut |k, n| f(Slot::on("plant"), k, n));
+        crate::names::material(material, Slot::MATERIAL, f);
+    }
+}
+
+/// A creeper: its plane, its outline there and its type. Outlines are in the plane's own
 /// coordinates from `origin`, across it (level) and up it, as [`Frame::point`] takes them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,16 +111,9 @@ pub struct Creeper {
     pub boundary: Vec<P2>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub openings: Vec<Vec<P2>>,
-    /// The planting family and the type of it that it is of.
-    pub family: String,
+    /// Its [`CreeperType`].
     #[serde(rename = "type")]
     pub type_name: String,
-    /// Leaves a square metre.
-    pub density: f64,
-    /// How long a leaf is, mm.
-    pub leaf_size: f64,
-    #[serde(default)]
-    pub seed: u64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, Value>,
 }
@@ -91,9 +133,19 @@ impl Creeper {
         (geom::area(&self.boundary).abs() - self.openings.iter().map(|o| geom::area(o).abs()).sum::<f64>()).max(0.0)
     }
 
+    /// Its type.
+    pub fn kind<'a>(&self, m: &'a Model) -> Option<&'a CreeperType> {
+        m.types.creeper.get(&self.type_name)
+    }
+
     /// How many leaves it has.
-    pub fn count(&self) -> usize {
-        let n = (self.area() / 1e6 * self.density).round();
+    pub fn count(&self, m: &Model) -> usize {
+        self.kind(m).map_or(0, |t| self.count_at(t.density))
+    }
+
+    /// How many it has at `density` a square metre.
+    fn count_at(&self, density: f64) -> usize {
+        let n = (self.area() / 1e6 * density).round();
         if n.is_finite() { (n as usize).max(1) } else { 0 }
     }
 
@@ -152,12 +204,13 @@ pub struct Leaf {
     pub kind: usize,
 }
 
-/// The leaves drawn of `c`, at most [`MAX_DRAWN`]: spread evenly over its area (a low-discrepancy sequence in each triangle of it, as many as its share
+/// The leaves drawn of `c`, which is of type `t`, at most [`MAX_DRAWN`]: spread evenly over its area (a low-discrepancy sequence in each triangle of it, as many as its share
 /// of the area), each turned and tilted by the seed. The same each time.
-pub fn leaves(c: &Creeper) -> Vec<Leaf> {
+pub fn leaves(c: &Creeper, t: &CreeperType) -> Vec<Leaf> {
     // Of more than are drawn, fewer and larger ones, which cover as much.
-    let count = c.count().min(MAX_DRAWN);
-    let larger = (c.count() as f64 / count.max(1) as f64).sqrt();
+    let all = c.count_at(t.density);
+    let count = all.min(MAX_DRAWN);
+    let larger = (all as f64 / count.max(1) as f64).sqrt();
     let mut tris: Vec<([P2; 3], f64)> = Vec::new();
     let mut total = 0.0;
     for piece in crate::triangulation::pieces(&c.boundary, &c.openings) {
@@ -172,16 +225,16 @@ pub fn leaves(c: &Creeper) -> Vec<Leaf> {
     }
     // On a steep plane leaves hang; on a level one they lie every way.
     let steep = c.normal[2].abs() < 30f64.to_radians().cos();
-    let mut rng = Rng::new(c.seed);
-    let (mut t, mut nth) = (0, 0u32);
+    let mut rng = Rng::new(t.seed);
+    let (mut on, mut nth) = (0, 0u32);
     let shift = [rng.unit(), rng.unit()];
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let reach = (i as f64 + 0.5) / count as f64 * total;
-        while tris.get(t).is_some_and(|(_, end)| *end < reach) && t + 1 < tris.len() {
-            (t, nth) = (t + 1, 0);
+        while tris.get(on).is_some_and(|(_, end)| *end < reach) && on + 1 < tris.len() {
+            (on, nth) = (on + 1, 0);
         }
-        let Some(([a, b, d], _)) = tris.get(t) else { break };
+        let Some(([a, b, d], _)) = tris.get(on) else { break };
         nth += 1;
         // The R2 sequence, folded into the triangle.
         let (mut u, mut v) =
@@ -194,7 +247,7 @@ pub fn leaves(c: &Creeper) -> Vec<Leaf> {
             at: *a + (*b - *a) * u + (*d - *a) * v,
             turn,
             tilt: TILT[0] + (TILT[1] - TILT[0]) * rng.unit(),
-            length: c.leaf_size * larger * (0.8 + 0.4 * rng.unit()),
+            length: t.leaf_size * larger * (0.8 + 0.4 * rng.unit()),
             kind: (rng.draw() % lowpoly::LEAVES.len() as u64) as usize,
         });
     }
@@ -245,10 +298,44 @@ pub fn mesh(m: &Model, id: Id, low_poly: bool) -> (Vec<[P3; 3]>, Vec<u8>) {
     placed.iter().flat_map(|x| of(x).iter().map(|(t, tone)| (t.map(|p| x.place(p)), *tone))).unzip()
 }
 
-/// What [`mesh`]'s tones are of `c`, light, middle and dark; and its material's name, which its foliage is of.
+/// Whether a 3D view draws `c`'s leaves as the low-poly climber's.
+pub(crate) fn low_poly(m: &Model, c: &Creeper) -> bool {
+    c.kind(m).is_some_and(|t| t.leaves == LeafStyle::LowPoly)
+}
+
+/// What [`mesh`]'s tones are of `c`, light, middle and dark; and its material's name: its type's, or else its plant's foliage.
 pub(crate) fn tones<'a>(m: &'a Model, c: &Creeper) -> ([Rgb; 3], Option<&'a str>) {
-    let foliage = m.families.get(&c.family).and_then(|f| generic::foliage(f, &c.type_name));
+    let t = c.kind(m);
+    if let Some((t, x)) = t.and_then(|t| Some((t, m.materials.get(&t.material)?))) {
+        let [r, g, b] = x.color;
+        return (lowpoly::tones(Rgb(r, g, b)), Some(&t.material));
+    }
+    let foliage = t.and_then(|t| generic::foliage(m.families.get(&t.family)?, &t.type_name));
     (lowpoly::leaf_tones(m, foliage), foliage)
+}
+
+/// Why the project's creeper types can't be, if they can't.
+pub(crate) fn check_types(m: &Model) -> Result<(), String> {
+    for (name, t) in &m.types.creeper {
+        let who = format!("creeper type `{name}`");
+        if !(t.density.is_finite() && (MIN_DENSITY..=MAX_DENSITY).contains(&t.density)) {
+            return Err(format!("{who}: its `density` is {MIN_DENSITY} to {MAX_DENSITY} leaves a square metre, not {}", t.density));
+        }
+        if !(t.leaf_size.is_finite() && (MIN_LEAF..=MAX_LEAF).contains(&t.leaf_size)) {
+            return Err(format!("{who}: its `leaf_size` is {MIN_LEAF} to {MAX_LEAF} mm, not {}", t.leaf_size));
+        }
+        let f = m.families.get(&t.family).ok_or_else(|| format!("{who}: family `{}` doesn't exist", t.family))?;
+        if f.category != Category::Planting {
+            return Err(format!("{who}: family `{}` is no planting family", t.family));
+        }
+        if !f.types.contains_key(&t.type_name) {
+            return Err(format!("{who}: family `{}` has no type `{}`", t.family, t.type_name));
+        }
+        if !t.material.is_empty() && !m.materials.contains_key(&t.material) {
+            return Err(format!("{who}: material `{}` isn't in the library; add it with `material`", t.material));
+        }
+    }
+    Ok(())
 }
 
 /// What the model's rules ask of creeper `x` (`who`, as an error names it).
@@ -260,40 +347,34 @@ pub fn check(m: &Model, who: &str, x: &Creeper) -> Result<(), String> {
     if long.is_nan() || (long - 1.0).abs() >= 1e-6 {
         return Err(format!("{who}: its `normal`, the way it faces, is a unit vector, not {:?}", x.normal));
     }
-    if !(x.density.is_finite() && (MIN_DENSITY..=MAX_DENSITY).contains(&x.density)) {
-        return Err(format!("{who}: its `density` is {MIN_DENSITY} to {MAX_DENSITY} leaves a square metre, not {}", x.density));
-    }
-    if !(x.leaf_size.is_finite() && (MIN_LEAF..=MAX_LEAF).contains(&x.leaf_size)) {
-        return Err(format!("{who}: its `leaf_size` is {MIN_LEAF} to {MAX_LEAF} mm, not {}", x.leaf_size));
-    }
     if x.openings.iter().map(Vec::len).sum::<usize>() > MAX_POINTS {
         return Err(format!("{who}: its openings have more than {MAX_POINTS} points between them"));
     }
-    let f = m.families.get(&x.family).ok_or_else(|| format!("{who}: family `{}` doesn't exist", x.family))?;
-    if f.category != Category::Planting {
-        return Err(format!("{who}: family `{}` is no planting family", x.family));
+    if x.kind(m).is_none() {
+        let names: Vec<&str> = m.types.creeper.keys().map(String::as_str).collect();
+        return Err(format!("{who}: there's no creeper type `{}` (there are: {})", x.type_name, names.join(", ")));
     }
-    if !f.types.contains_key(&x.type_name) {
-        return Err(format!("{who}: family `{}` has no type `{}`", x.family, x.type_name));
-    }
-    if x.count() > MAX_LEAVES {
+    if x.count(m) > MAX_LEAVES {
         let most = (MAX_LEAVES as f64 / (x.area() / 1e6)).floor();
         return Err(format!(
-            "{who} would have {} leaves, and a creeper has {MAX_LEAVES} at most: over its {} m² give `density` {most} or less, or draw it \
-             in parts",
-            x.count(),
+            "{who} would have {} leaves, and a creeper has {MAX_LEAVES} at most: over its {} m² give its type a `density` of {most} or \
+             less, or draw it in parts",
+            x.count(m),
             crate::commands::m2(x.area())
         ));
     }
     Ok(())
 }
 
-/// What a command tells of creeper `x`: its area, how many leaves it has, how steep it is and its plant.
+/// What a command tells of creeper `x`: its area, how many leaves it has, how steep it is, and its type's leaves and plant.
 pub fn told(m: &Model, x: &Creeper, extra: &mut serde_json::Map<String, Value>) {
     extra.insert("area_m2".into(), json!(crate::commands::m2(x.area())));
-    extra.insert("count".into(), json!(x.count()));
+    extra.insert("count".into(), json!(x.count(m)));
     extra.insert("slope".into(), json!(hundredth(x.frame(m).slope())));
-    if let Some(plant) = m.families.get(&x.family).and_then(|f| crate::plants::params::told(m, f, &x.type_name)) {
+    let Some(t) = x.kind(m) else { return };
+    extra.insert("density".into(), json!(t.density));
+    extra.insert("leaf_size".into(), json!(t.leaf_size));
+    if let Some(plant) = m.families.get(&t.family).and_then(|f| crate::plants::params::told(m, f, &t.type_name)) {
         extra.insert("plant".into(), plant);
     }
 }
@@ -303,25 +384,14 @@ pub fn climbs(f: &crate::family::Family, ty: &str) -> bool {
     generic::draws(f) && generic::model_said(f, ty).is_some_and(|(_, g)| g.name == generic::model_of("climber").name)
 }
 
-/// The first type of the project that climbs, family and type.
-pub fn first(m: &Model) -> Option<(String, String)> {
-    m.families
-        .iter()
-        .filter(|(_, f)| f.category == Category::Planting)
-        .find_map(|(name, f)| Some((name.clone(), f.types.keys().find(|ty| climbs(f, ty))?.clone())))
-}
-
 /// `plant`: a family's name, {family, type?}, or a plant of the databases by its GUID or botanical name, whose type is made
-/// if the project has none; left out, the project's first climber, or ivy.
+/// if the project has none; left out, common ivy.
 fn plant(s: &mut Session, c: &str, given: Option<&Value>) -> Result<(String, String), String> {
     let m = &s.model;
     let name = match given.filter(|v| !v.is_null()) {
         Some(Value::String(n)) if !m.families.contains_key(n) => n.clone(),
         Some(v) => return crate::site::hedge::plant(c, m, v),
-        None => match first(m) {
-            Some(found) => return Ok(found),
-            None => IVY.to_string(),
-        },
+        None => DEFAULT_TYPE.to_string(),
     };
     let made = crate::plants::commands::plant(s, &json!({"plant": name}))
         .map_err(|e| bad(c, format!("`plant` is a family's name, {{family, type}} or a plant of the databases: {e}")))?;
@@ -329,6 +399,83 @@ fn plant(s: &mut Session, c: &str, given: Option<&Value>) -> Result<(String, Str
         (Some(f), Some(t)) => Ok((f.to_string(), t.to_string())),
         _ => Err(bad(c, format!("plant `{name}` has no type"))),
     }
+}
+
+/// The creeper type of `plant`, a planting family's type, and true; where there is none, a name for it nothing has, and false.
+pub fn name_for(m: &Model, plant: &(String, String)) -> (String, bool) {
+    if let Some((name, _)) = m.types.creeper.iter().find(|(_, t)| (&t.family, &t.type_name) == (&plant.0, &plant.1)) {
+        return (name.clone(), true);
+    }
+    let mut name = plant.1.clone();
+    let mut n = 2;
+    while m.types.creeper.contains_key(&name) {
+        name = format!("{} ({n})", plant.1);
+        n += 1;
+    }
+    (name, false)
+}
+
+/// The creeper type of `plant`, made if there is none.
+fn type_of(m: &mut Model, plant: (String, String)) -> String {
+    let (name, there) = name_for(m, &plant);
+    if !there {
+        m.types.creeper.insert(name.clone(), CreeperType::of(plant));
+    }
+    name
+}
+
+/// The type `p` says a creeper is of, by `type` or by `plant`; none where it says neither. A plant's is made if there is none.
+fn type_said(s: &mut Session, c: &str, p: &Value) -> Result<Option<String>, String> {
+    match (string(c, p, "type")?, absent(p.get("plant"))) {
+        (Some(_), false) => Err(bad(c, "give `type`, a creeper type, or `plant`, whose type it then is, not both")),
+        (Some(name), true) => {
+            // A project with no creeper type yet has the one its first brings.
+            if s.model.types.creeper.is_empty() && name == DEFAULT_TYPE {
+                let of = plant(s, c, None)?;
+                return Ok(Some(type_of(s.model_mut(), of)));
+            }
+            Ok(Some(name))
+        }
+        (None, false) => {
+            let of = plant(s, c, p.get("plant"))?;
+            Ok(Some(type_of(s.model_mut(), of)))
+        }
+        (None, true) => Ok(None),
+    }
+}
+
+/// `type {category: creeper, name, plant?, density?, leaf_size?, seed?, leaves?, material?}`: a creeper type made, or changed
+/// wherever it is used.
+pub(crate) fn edit_type(s: &mut Session, p: &Value) -> Result<Value, String> {
+    let c = "type";
+    only(c, p, &["category", "name", "plant", "density", "leaf_size", "seed", "leaves", "material"])?;
+    let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
+    let was = s.model.types.creeper.get(&name).cloned();
+    let mut t = match (was, absent(p.get("plant"))) {
+        (Some(t), true) => t,
+        (Some(t), false) => {
+            let (family, type_name) = plant(s, c, p.get("plant"))?;
+            CreeperType { family, type_name, ..t }
+        }
+        (None, _) => CreeperType::of(plant(s, c, p.get("plant"))?),
+    };
+    t.density = num(c, p, "density")?.unwrap_or(t.density);
+    t.leaf_size = num(c, p, "leaf_size")?.unwrap_or(t.leaf_size);
+    if let Some(v) = p.get("seed").filter(|v| !v.is_null()) {
+        t.seed = v.as_u64().filter(|n| *n <= (1u64 << 53)).ok_or_else(|| bad(c, format!("`seed` is a whole number from 0, not {v}")))?;
+    }
+    t.leaves = match string(c, p, "leaves")?.as_deref() {
+        None => t.leaves,
+        Some("simple") => LeafStyle::Simple,
+        Some("low_poly") => LeafStyle::LowPoly,
+        Some(other) => return Err(bad(c, format!("`leaves` is simple or low_poly, not `{other}`"))),
+    };
+    if let Some(v) = p.get("material") {
+        // Null or nothing, its plant's foliage.
+        t.material = if v.is_null() { String::new() } else { string(c, p, "material")?.unwrap_or_default() };
+    }
+    s.model_mut().types.creeper.insert(name.clone(), t.clone());
+    Ok(json!({"category": "creeper", "name": name, "type": t}))
 }
 
 /// The plane through corners given in space, facing the side they go round counter-clockwise from.
@@ -418,7 +565,10 @@ fn level_under(m: &Model, z: f64) -> Option<Id> {
 /// The `creeper` command.
 pub fn creeper(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "creeper";
-    only(c, p, &["id", "name", "boundary", "sketch", "openings", "plane", "level", "plant", "density", "leaf_size", "seed", "params"])?;
+    if let Some(key) = ["density", "leaf_size", "seed", "leaves", "material"].iter().find(|k| !absent(p.get(**k))) {
+        return Err(bad(c, format!("`{key}` is its type's: `type {{category: creeper, name, {key}}}` changes it, `type` picks one")));
+    }
+    only(c, p, &["id", "name", "boundary", "sketch", "openings", "plane", "level", "type", "plant", "params"])?;
     let existing = match p.get("id").filter(|v| !v.is_null()) {
         Some(v) => {
             let id = element_id(c, &s.model, v)?;
@@ -467,8 +617,8 @@ pub fn creeper(s: &mut Session, p: &Value) -> Result<Value, String> {
     };
     let (id, mut x) = match existing {
         Some((id, mut x)) => {
-            if !absent(p.get("plant")) {
-                (x.family, x.type_name) = plant(s, c, p.get("plant"))?;
+            if let Some(name) = type_said(s, c, p)? {
+                x.type_name = name;
             }
             (Some(id), x)
         }
@@ -479,7 +629,16 @@ pub fn creeper(s: &mut Session, p: &Value) -> Result<Value, String> {
                     "give `boundary`, corners [x, y] in the plane or [x, y, z] in the model, or `sketch`, lines in the plane",
                 ));
             }
-            let (family, type_name) = plant(s, c, p.get("plant"))?;
+            let type_name = match type_said(s, c, p)? {
+                Some(name) => name,
+                None => match s.model.default_type("creeper") {
+                    Some(name) => name.to_string(),
+                    None => {
+                        let of = plant(s, c, None)?;
+                        type_of(s.model_mut(), of)
+                    }
+                },
+            };
             let x = Creeper {
                 name: String::new(),
                 level: Guid::default(),
@@ -487,11 +646,7 @@ pub fn creeper(s: &mut Session, p: &Value) -> Result<Value, String> {
                 normal: frame.normal,
                 boundary: Vec::new(),
                 openings: Vec::new(),
-                family,
                 type_name,
-                density: DENSITY,
-                leaf_size: LEAF,
-                seed: 1,
                 params: BTreeMap::new(),
             };
             (None, x)
@@ -514,11 +669,6 @@ pub fn creeper(s: &mut Session, p: &Value) -> Result<Value, String> {
     x.origin = [frame.origin[0], frame.origin[1], frame.origin[2] - m.elevation(on)];
     if let Some(name) = string(c, p, "name")? {
         x.name = name;
-    }
-    x.density = num(c, p, "density")?.unwrap_or(x.density);
-    x.leaf_size = num(c, p, "leaf_size")?.unwrap_or(x.leaf_size);
-    if let Some(v) = p.get("seed").filter(|v| !v.is_null()) {
-        x.seed = v.as_u64().filter(|n| *n <= (1u64 << 53)).ok_or_else(|| bad(c, format!("`seed` is a whole number from 0, not {v}")))?;
     }
     if let Some(v) = p.get("params").filter(|v| !v.is_null()) {
         let given = v.as_object().ok_or_else(|| bad(c, "`params` is {name: value, …}"))?;

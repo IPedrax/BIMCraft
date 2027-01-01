@@ -83,7 +83,7 @@ pub fn of(m: &Model, month: u8) -> BTreeMap<(Id, u8), Rgb> {
                 }
             }
             Element::Creeper(x) => {
-                if let Some(rgb) = kinds.get(&(x.family.as_str(), x.type_name.as_str())) {
+                if let Some(rgb) = x.kind(m).and_then(|t| kinds.get(&(t.family.as_str(), t.type_name.as_str()))) {
                     out.insert((id, CANOPY), *rgb);
                 }
             }

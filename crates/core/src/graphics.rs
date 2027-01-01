@@ -243,10 +243,10 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
     Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
     Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
+    // Creepers, a kind of element of their own ([`crate::site::creeper`]).
+    Sub { key: "creeper", parent: "planting", name: ui_msg!("Creepers"), off: false },
     Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
     Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
-    // Creepers, a kind of element of their own ([`crate::site::creeper`]).
-    Sub { key: "creeper", parent: "site", name: ui_msg!("Creepers"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },

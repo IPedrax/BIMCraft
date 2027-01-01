@@ -3,7 +3,7 @@
 //! Options Bar) and Planting Area (a boundary sketched and planted with the plant being placed). Each runs a command.
 
 use bimcraft_core::family::Category;
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::plants::generic;
 use bimcraft_i18n::msg;
 use egui::{RichText, TextEdit, Ui};
@@ -63,23 +63,27 @@ pub(crate) const MONTHS: [&str; 12] = [
     msg!("December"),
 ];
 
+/// The project's planting types: family, type, and the two as a list shows them, with the plant's name where that is another.
+pub(crate) fn plant_types(m: &Model) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for (name, f) in m.families.iter().filter(|(_, f)| f.category == Category::Planting) {
+        for ty in f.types.keys() {
+            let botanical = f.plants.get(ty).and_then(|p| p.plant).and_then(|g| m.plant(g)).map(|(e, _)| e.botanical.clone());
+            let shown = match botanical {
+                Some(b) if b != *ty => format!("{name}: {ty} ({b})"),
+                _ => format!("{name}: {ty}"),
+            };
+            out.push((name.clone(), ty.clone(), shown));
+        }
+    }
+    out
+}
+
 impl BimApp {
     /// The project's plant types, each as (family, type, what the list shows): its type, and its plant's botanical name
     /// where that is not the type's own name.
     pub(crate) fn plant_types(&self) -> Vec<(String, String, String)> {
-        let m = &self.session.model;
-        let mut out = Vec::new();
-        for (name, f) in m.families.iter().filter(|(_, f)| f.category == Category::Planting) {
-            for ty in f.types.keys() {
-                let botanical = f.plants.get(ty).and_then(|p| p.plant).and_then(|g| m.plant(g)).map(|(e, _)| e.botanical.clone());
-                let shown = match botanical {
-                    Some(b) if b != *ty => format!("{name}: {ty} ({b})"),
-                    _ => format!("{name}: {ty}"),
-                };
-                out.push((name.clone(), ty.clone(), shown));
-            }
-        }
-        out
+        plant_types(&self.session.model)
     }
 
     /// Whether what the Component tool is placing is a plant that grows: one with an age to give.
