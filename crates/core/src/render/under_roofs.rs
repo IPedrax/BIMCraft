@@ -2,6 +2,8 @@
 //! storeys below, so it finds their walls, columns, beams, floors, components and lower roofs: their lines are drawn where they
 //! rise through a roof or stand clear of it, and left out where a roof is over them.
 
+use rayon::prelude::*;
+
 use super::covers::Covers;
 use super::*;
 use crate::derived::RoofPrism;
@@ -11,6 +13,8 @@ use crate::derived::RoofPrism;
 const OVER: f64 = 5.0;
 /// How near a piece's edge, mm, a point is still on it: the pieces meet along their edges, which leaves no gap between them.
 const EDGE: f64 = 0.5;
+/// How near, mm, where a line goes under a roof is found.
+const NEAR: f64 = 1e-3;
 /// The shortest piece of a line worth drawing, pixels.
 const SPECK: f32 = 0.05;
 
@@ -21,9 +25,75 @@ pub(super) struct Top {
     /// The roof it runs into, whose top it ends at: that one doesn't hide it, and it hides that one's eave, which goes on under it.
     joins: Option<Id>,
     pub(super) bounds: (P2, P2),
+    /// The highest its top is anywhere, mm.
+    pub(super) high: f64,
     /// Its pieces, which the model keeps from draw to draw, and the box round each.
     pub(super) pieces: std::sync::Arc<Vec<RoofPrism>>,
     pub(super) boxes: Vec<(P2, P2)>,
+    /// The edges of each piece of many, by bands, once asked.
+    bands: Vec<std::sync::OnceLock<Bands>>,
+}
+
+/// The most edges a piece has that are gone through each time.
+const FEW: usize = 24;
+
+/// A ring's edges by the bands across the plan they come within [`EDGE`] of: a point or a line is asked only of those in its own.
+struct Bands {
+    from: f64,
+    tall: f64,
+    edges: Vec<Vec<(P2, P2)>>,
+}
+
+impl Bands {
+    fn of(ring: &[P2], (lo, hi): (P2, P2)) -> Bands {
+        let from = lo.1 - EDGE;
+        let made = |n: usize| Bands { from, tall: ((hi.1 + EDGE - from) / n as f64).max(EDGE), edges: vec![Vec::new(); n] };
+        let mut bands = made((ring.len() / 3).clamp(1, 512));
+        // A comb's edges each run through every band: fewer of those, so as not to hold each edge many times over.
+        let spans = |bands: &Bands| -> usize { geom::ring_edges(ring).map(|e| bands.of_edge(e).count()).sum() };
+        while bands.edges.len() > 1 && spans(&bands) > ring.len().saturating_mul(8) {
+            bands = made(bands.edges.len() / 2);
+        }
+        for (a, b) in geom::ring_edges(ring) {
+            let within = bands.of_edge((a, b));
+            bands.edges.get_mut(within).into_iter().flatten().for_each(|band| band.push((a, b)));
+        }
+        bands
+    }
+
+    /// The bands edge `(a, b)` comes near.
+    fn of_edge(&self, (a, b): (P2, P2)) -> std::ops::RangeInclusive<usize> {
+        self.within(a.1.min(b.1) - EDGE, a.1.max(b.1) + EDGE)
+    }
+
+    /// The bands from height `y0` of the plan to `y1`.
+    fn within(&self, y0: f64, y1: f64) -> std::ops::RangeInclusive<usize> {
+        let last = self.edges.len().saturating_sub(1);
+        let band = |y: f64| (((y - self.from) / self.tall).max(0.0) as usize).min(last);
+        band(y0)..=band(y1)
+    }
+}
+
+/// A primitive that may be under something: which it is, whose, and how high where it says.
+struct Job {
+    i: usize,
+    id: Id,
+    by_roofs: bool,
+    by_covers: bool,
+    tall: Option<f64>,
+    prim: Prim,
+}
+
+/// Each of `counts` of `of`'s values, in order, as many times over as it says.
+fn spread<T: Clone>(of: &mut Vec<T>, counts: &[(usize, usize)]) {
+    let Some(&(first, _)) = counts.first().filter(|(first, _)| *first < of.len()) else { return };
+    let mut counts = counts.iter().peekable();
+    for (i, x) in (first..).zip(of.split_off(first)) {
+        match counts.next_if(|(at, _)| *at == i) {
+            Some((_, n)) => of.extend(std::iter::repeat_n(x, *n)),
+            None => of.push(x),
+        }
+    }
 }
 
 impl Top {
@@ -37,20 +107,55 @@ impl Top {
         let nowhere = (P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY));
         let boxes: Vec<_> = pieces.iter().map(|(ring, ..)| bounds(ring).unwrap_or(nowhere)).collect();
         let all: Vec<P2> = boxes.iter().flat_map(|b| [b.0, b.1]).collect();
-        Some(Top { id, joins: None, bounds: bounds(&all)?, pieces, boxes })
+        // On a piece's edge it is asked a little past it too.
+        let highest = |(ring, _, top): &RoofPrism| {
+            ring.iter().map(|q| top.at(*q)).fold(f64::NEG_INFINITY, f64::max) + top.g.0.hypot(top.g.1) * EDGE * 2.0
+        };
+        let high = pieces.iter().map(highest).fold(f64::NEG_INFINITY, f64::max);
+        let bands = pieces.iter().map(|_| std::sync::OnceLock::new()).collect();
+        Some(Top { id, joins: None, bounds: bounds(&all)?, high, pieces, boxes, bands })
     }
 
     /// How high its top is over `q`: the highest of the pieces there, where they meet; none beside it or in a hole.
     fn at(&self, q: P2) -> Option<f64> {
-        let over = self.pieces.iter().zip(&self.boxes).filter(|((ring, ..), b)| on(ring, **b, q));
-        over.map(|((_, _, top), _)| top.at(q)).reduce(f64::max)
+        let pieces = self.pieces.iter().zip(&self.boxes).enumerate();
+        let over = pieces.filter(|(i, ((ring, ..), b))| {
+            if ring.len() <= FEW || !by_edge(**b, q) {
+                return on(ring, **b, q);
+            }
+            let Some(bands) = self.bands(*i) else { return on(ring, **b, q) };
+            let near = || bands.edges.get(bands.within(q.1, q.1)).into_iter().flatten().flatten().copied();
+            geom::contains_edges(near(), q) || near().any(|(a, b)| geom::dist_to_segment(q, a, b) <= EDGE)
+        });
+        over.map(|(_, ((_, _, top), _))| top.at(q)).reduce(f64::max)
+    }
+
+    fn bands(&self, piece: usize) -> Option<&Bands> {
+        let ((ring, ..), own) = self.pieces.get(piece).zip(self.boxes.get(piece))?;
+        Some(self.bands.get(piece)?.get_or_init(|| Bands::of(ring, *own)))
+    }
+
+    /// Hands `to` the edges of piece `i` that may cross box `along`, one perhaps more than once.
+    fn edges_by(&self, i: usize, along: (P2, P2), to: &mut dyn FnMut((P2, P2))) {
+        let Some((ring, ..)) = self.pieces.get(i) else { return };
+        match (ring.len() > FEW).then(|| self.bands(i)).flatten() {
+            Some(bands) => {
+                let near = bands.edges.get(bands.within(along.0.1, along.1.1)).into_iter().flatten().flatten().copied();
+                near.filter(|(a, b)| a.0.max(b.0) >= along.0.0 && a.0.min(b.0) <= along.1.0).for_each(to);
+            }
+            None => geom::ring_edges(ring).for_each(to),
+        }
     }
 }
 
 /// Whether `q` is on the piece `ring`, whose box is `(lo, hi)`, or its edge.
-fn on(ring: &[P2], (lo, hi): (P2, P2), q: P2) -> bool {
-    let near = lo.0 - EDGE <= q.0 && q.0 <= hi.0 + EDGE && lo.1 - EDGE <= q.1 && q.1 <= hi.1 + EDGE;
-    near && (geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= EDGE))
+fn on(ring: &[P2], own: (P2, P2), q: P2) -> bool {
+    by_edge(own, q) && (geom::contains(ring, q) || geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= EDGE))
+}
+
+/// Whether `q` is in the box from `lo` to `hi`, or by its edge.
+fn by_edge((lo, hi): (P2, P2), q: P2) -> bool {
+    lo.0 - EDGE <= q.0 && q.0 <= hi.0 + EDGE && lo.1 - EDGE <= q.1 && q.1 <= hi.1 + EDGE
 }
 
 /// Whether two boxes meet.
@@ -86,64 +191,89 @@ impl<'a> Roofs<'a> {
         if self.tops.is_empty() && covers.is_empty() {
             return touched;
         }
-        heights.resize(d.prims.len(), None);
-        d.mark();
-        let round = d.caps.is_empty();
-        let (subs, caps) = (d.take_subs(), d.take_caps());
-        let view = d.view;
-        // Each owner's roofs it may be under, and how high it is: worked out once.
-        let mut under: std::collections::HashMap<Id, Option<Height<'a>>> = std::collections::HashMap::new();
-        let mut covered: std::collections::HashMap<Id, bool> = std::collections::HashMap::new();
         let n = d.prims.len();
-        let (prims, owners, parts) = (std::mem::take(&mut d.prims), std::mem::take(&mut d.owners), std::mem::take(&mut d.parts));
-        let (pens, stages, drawers) = (std::mem::take(&mut d.pens), std::mem::take(&mut d.stages), std::mem::take(&mut d.drawers));
-        d.prims.reserve(n);
-        let each = prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(caps).zip(stages).zip(drawers).zip(heights);
-        for ((((((((prim, owner), part), pen), sub), cap), stage), drawer), tall) in each {
-            let by_roofs = owner.filter(|_| hideable(stage) && !self.tops.is_empty());
-            // What says its own height is hidden by it; the rest by its owner's.
-            let by_covers = owner
-                .filter(|_| !covers.is_empty() && super::covers::hideable(stage, tall))
-                .filter(|id| *covered.entry(*id).or_insert_with(|| covers.hides(*id)));
-            let own = by_roofs.or(by_covers.filter(|_| tall.is_none())).and_then(|id| {
-                let h = under.entry(id).or_insert_with(|| Height::of(self.m, id));
-                h.as_ref().map(|h| (id, h))
-            });
-            let whole = pick::bounds(&prim);
-            let (mut seen, mut took) = match own.filter(|_| by_roofs.is_some()) {
-                Some((id, h)) => {
-                    let over = if matches!(h, Height::Roof(_)) { OVER } else { -OVER };
-                    seen(prim, h, &view, &|pts| self.near(id, h, pts), over)
-                }
-                None => (vec![prim], false),
-            };
-            if let Some(id) = by_covers {
+        heights.resize(n, None);
+        d.mark();
+        let view = d.view;
+        // What may be under something, taken out of the drawing to be looked at; most of a plan mostly isn't.
+        let (owners, stages) = (&d.owners, &d.stages);
+        let mut jobs: Vec<Job> = Vec::new();
+        for (i, (prim, tall)) in d.prims.iter_mut().zip(heights).enumerate() {
+            let (Some(Some(id)), Some(stage)) = (owners.get(i).copied(), stages.get(i).copied()) else { continue };
+            let (by_roofs, by_covers) = (!self.tops.is_empty() && hideable(stage), covers.may_hide(i));
+            if by_roofs || by_covers {
+                let prim = std::mem::replace(prim, Prim::Fill { rings: Vec::new(), color: Rgb(0, 0, 0) });
+                jobs.push(Job { i, id, by_roofs, by_covers, tall, prim });
+            }
+        }
+        // How high each of their owners is, worked out once: what says its own height is hidden by it, the rest by its owner's.
+        let asked: std::collections::BTreeSet<Id> = jobs.iter().filter(|j| j.by_roofs || j.tall.is_none()).map(|j| j.id).collect();
+        let asked: Vec<Id> = asked.into_iter().collect();
+        let high: std::collections::HashMap<Id, Height<'a>> =
+            asked.into_par_iter().with_min_len(64).filter_map(|id| Some((id, Height::of(self.m, id)?))).collect();
+        let pens = &d.pens;
+        let looked: Vec<(usize, Vec<Prim>, Option<[f32; 4]>)> = jobs
+            .into_par_iter()
+            .with_min_len(64)
+            .map(|Job { i, id, by_roofs, by_covers, tall, prim }| {
+                let own = high.get(&id);
+                let whole = pick::bounds(&prim);
+                let (mut left, mut took) = match own.filter(|_| by_roofs) {
+                    Some(h) => {
+                        let over = if matches!(h, Height::Roof(_)) { OVER } else { -OVER };
+                        seen(prim, h, &view, &|pts| self.near(id, h, pts), over)
+                    }
+                    None => (vec![prim], false),
+                };
                 let said = tall.map(Height::Flat);
-                if let Some(h) = said.as_ref().or(own.map(|(_, h)| h)) {
-                    let parts = std::mem::take(&mut seen);
-                    for prim in parts {
-                        let (left, some) = covers.seen(prim, id, h, pen.is_some(), &view);
-                        seen.extend(left);
+                if by_covers && let Some(h) = said.as_ref().or(own) {
+                    let dot = pens.get(i).is_some_and(Option::is_some);
+                    for prim in std::mem::take(&mut left) {
+                        let (seen, some) = covers.seen(prim, id, h, dot, &view);
+                        left.extend(seen);
                         took |= some;
                     }
                 }
+                (i, left, took.then_some(whole))
+            })
+            .collect();
+        // One left of one goes back where it was; where more or none are, what is after it moves.
+        let mut moved: Vec<(usize, Vec<Prim>)> = Vec::new();
+        for (i, mut left, took) in looked {
+            if let (Some(whole), Some(Some(id))) = (took, d.drawers.get(i)) {
+                again::grow_box(&mut touched, *id, whole, &view);
             }
-            if let Some(id) = drawer.filter(|_| took) {
-                again::grow_box(&mut touched, id, whole, &view);
-            }
-            for prim in seen {
-                d.prims.push(prim);
-                d.owners.push(owner);
-                d.parts.push(part);
-                d.pens.push(pen);
-                d.subs.push(sub);
-                if !round {
-                    d.caps.push(cap);
-                }
-                d.stages.push(stage);
-                d.drawers.push(drawer);
+            match (left.len(), d.prims.get_mut(i)) {
+                (1, Some(at)) => left.pop().into_iter().for_each(|p| *at = p),
+                _ => moved.push((i, left)),
             }
         }
+        let counts: Vec<(usize, usize)> = moved.iter().map(|(i, left)| (*i, left.len())).collect();
+        let Some(&(first, _)) = counts.first() else { return touched };
+        d.subs.resize(n, None);
+        if !d.caps.is_empty() {
+            d.caps.resize(n, crate::lines::LineCap::Round);
+        }
+        let Drawing { prims, owners, parts, pens, subs, caps, stages, drawers, .. } = d;
+        let counts = counts.as_slice();
+        rayon::scope(|s| {
+            s.spawn(move |_| spread(owners, counts));
+            s.spawn(move |_| spread(parts, counts));
+            s.spawn(move |_| spread(pens, counts));
+            s.spawn(move |_| {
+                spread(subs, counts);
+                spread(caps, counts);
+                spread(stages, counts);
+                spread(drawers, counts);
+            });
+            let mut moved = moved.into_iter().peekable();
+            for (i, prim) in (first..).zip(prims.split_off(first)) {
+                match moved.next_if(|(at, _)| *at == i) {
+                    Some((_, left)) => prims.extend(left),
+                    None => prims.push(prim),
+                }
+            }
+        });
         touched
     }
 
@@ -263,6 +393,15 @@ impl<'a> Height<'a> {
         }
     }
 
+    /// The least it reaches anywhere, where that is known without asking of a point.
+    pub(super) fn least(&self) -> f64 {
+        match self {
+            Height::Flat(z) => *z,
+            Height::Floor(plane) if plane.g == P2(0.0, 0.0) => plane.z,
+            _ => f64::NEG_INFINITY,
+        }
+    }
+
     pub(super) fn at(&self, q: P2) -> f64 {
         match self {
             Height::Flat(z) => *z,
@@ -287,8 +426,8 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2, over: f64) -> Vec<[f64; 2]> {
         }
         // Where it passes from one piece to the next, or off the roof.
         let mut cuts = vec![0.0, 1.0];
-        for ((ring, ..), _) in roof.pieces.iter().zip(&roof.boxes).filter(|(_, b)| meets(**b, along)) {
-            for (p, q) in geom::ring_edges(ring) {
+        for (i, _) in roof.boxes.iter().enumerate().filter(|(_, b)| meets(**b, along)) {
+            roof.edges_by(i, along, &mut |(p, q)| {
                 let e = q - p;
                 let across = d.cross(e);
                 if across != 0.0 {
@@ -297,9 +436,10 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2, over: f64) -> Vec<[f64; 2]> {
                         cuts.push(t);
                     }
                 }
-            }
+            });
         }
         cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
         let under = |t: f64| roof.at(at(t)).is_some_and(|z| z >= h.at(at(t)) + over);
         for (&t0, &t1) in cuts.iter().zip(cuts.iter().skip(1)) {
             if (t1 - t0) * d.length() < EDGE / 10.0 {
@@ -319,8 +459,21 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2, over: f64) -> Vec<[f64; 2]> {
                     (false, false) => {}
                     _ => {
                         let (mut lo, mut hi) = (s, e);
-                        for _ in 0..40 {
+                        // Mostly it changes at a piece's own edge, which reaches [`EDGE`] past it: looked for there first.
+                        let by = 2.0 * EDGE / d.length();
+                        if by < (e - s) / 2.0 {
+                            if was && !under(s + by) {
+                                hi = s + by;
+                            } else if is && !under(e - by) {
+                                lo = e - by;
+                            }
+                        }
+                        // Far finer than a pixel, and no finer: each step asks the whole roof again.
+                        while (hi - lo) * d.length() > NEAR {
                             let mid = (lo + hi) / 2.0;
+                            if mid <= lo || mid >= hi {
+                                break;
+                            }
                             if under(mid) == was { lo = mid } else { hi = mid }
                         }
                         found.push(if was { [from, lo] } else { [hi, to] });
@@ -343,4 +496,36 @@ fn hidden(near: &[&Top], h: &Height, a: P2, b: P2, over: f64) -> Vec<[f64; 2]> {
 /// Whether `hidden`'s stretches are the whole line.
 fn covers(hidden: &[[f64; 2]]) -> bool {
     matches!(hidden, [[t0, t1]] if *t0 <= 1e-6 && *t1 >= 1.0 - 1e-6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A ring of many sides is asked of its edges by bands, and says what going through all of them says.
+    #[test]
+    fn a_ring_of_many_sides_covers_by_its_bands_what_it_covers_by_all_its_edges() {
+        let star: Vec<P2> = (0..200)
+            .map(|i| (f64::from(i) * std::f64::consts::TAU / 200.0, if i % 2 == 0 { 1000.0 } else { 700.0 }))
+            .map(|(a, r)| P2(r * a.cos(), r * a.sin()))
+            .collect();
+        let comb: Vec<P2> = (0..100).flat_map(|i| [P2(f64::from(i) * 20.0, 0.0), P2(f64::from(i) * 20.0 + 10.0, 1000.0)]).collect();
+        for ring in [star, comb] {
+            let plane = walls::Plane::flat(900.0);
+            let top = Top::new(1, std::sync::Arc::new(vec![(ring.clone(), plane, plane)])).unwrap();
+            let own = bounds(&ring).unwrap();
+            let held: usize = top.bands(0).unwrap().edges.iter().map(Vec::len).sum();
+            assert!(held <= ring.len() * 8, "{held} of {}", ring.len());
+            let mut hit = 0;
+            for (i, j) in (-55..=105).flat_map(|i| (-55..=55).map(move |j| (i, j))) {
+                let q = P2(f64::from(i) * 20.0 + 0.3, f64::from(j) * 20.0 - 0.2);
+                assert_eq!(top.at(q).is_some(), on(&ring, own, q), "{q:?}");
+                hit += usize::from(top.at(q).is_some());
+            }
+            assert!(hit > 1000, "{hit}");
+            for q in &ring {
+                assert!(top.at(*q).is_some(), "its corner {q:?}");
+            }
+        }
+    }
 }

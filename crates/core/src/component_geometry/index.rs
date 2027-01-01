@@ -16,7 +16,7 @@ pub(crate) struct Candidate {
     pub(crate) forms: bool,
     pub(crate) model_lines: bool,
     pub(crate) placement: Placement,
-    pub(super) bounds: Bounds,
+    pub(crate) bounds: Bounds,
 }
 
 pub(crate) type Candidates = BTreeMap<Id, Candidate>;

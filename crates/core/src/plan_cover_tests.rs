@@ -231,3 +231,34 @@ fn what_is_hidden_follows_edits() {
         kept = k;
     }
 }
+
+/// What a thing covers is worked out only where something lies under it: a plan with nothing under anything works out none, and
+/// one drawn again after an edit only those by it.
+#[test]
+fn only_what_has_something_under_it_is_asked_what_it_covers() {
+    let mut s = Session::new();
+    boxes(&mut s, "Top", &[[0.0, 0.0, 1000.0, 600.0, 700.0, 750.0]], json!({}));
+    boxes(&mut s, "Stool", &[[0.0, 0.0, 300.0, 300.0, 0.0, 400.0]], json!({}));
+    for i in 0..4 {
+        put(&mut s, "Top", f64::from(i) * 1500.0, 0.0);
+    }
+    let stool = put(&mut s, "Stool", 0.0, 1000.0);
+    let level = level(&s);
+    render::covers_made();
+    let (_, kept) = render::draw_near_kept(&s.model, level, view(), false, None);
+    assert_eq!(render::covers_made(), [0], "nothing is under anything");
+    run(&mut s, "move", json!({"ids": [stool], "by": [100, -900]}));
+    let (_, kept) = render::draw_near_kept(&Arc::clone(&s.model), level, view(), false, Some(kept));
+    assert_eq!(render::covers_made().first(), Some(&1), "the top it is under now");
+    // Boards under all of them.
+    run(&mut s, "material", json!({"name": "Boards", "color": [200, 170, 120], "surface": "horizontal"}));
+    run(
+        &mut s,
+        "type",
+        json!({"category": "floor", "name": "Boards", "layers": [{"function": "structure", "material": "Boards", "thickness": 100}]}),
+    );
+    run(&mut s, "floor", json!({"boundary": rect(0.0, 0.0, 6000.0, 4000.0), "type": "Boards"}));
+    drop(kept);
+    render::draw(&s.model, level, view());
+    assert_eq!(render::covers_made().first(), Some(&5), "the floor is under each of them");
+}

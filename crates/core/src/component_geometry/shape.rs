@@ -7,16 +7,31 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
-pub(super) struct Built {
+pub(crate) struct Built {
     pub(super) pieces: Vec<Piece>,
     pub(super) bounds: Bounds,
     pub(super) heights: (f64, f64),
     pub(super) fineness: Fineness,
     pub(super) needs: crate::family::fineness::Needs,
     bytes: usize,
+    /// What each of `pieces` covers seen from above, once a plan has asked: less than the triangles it is made of, so not
+    /// counted in `bytes`.
+    covers: OnceLock<Vec<Rings>>,
 }
 
+/// Rings without holes, in the family's axes.
+pub(crate) type Rings = Vec<Vec<crate::geom::P2>>;
+
 impl Built {
+    pub(crate) fn pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+
+    /// What each of its pieces covers seen from above, as `of` says, worked out once and kept with it from draw to draw.
+    pub(crate) fn covers(&self, of: impl Fn(&Piece) -> Rings) -> &[Rings] {
+        self.covers.get_or_init(|| self.pieces.iter().map(of).collect())
+    }
+
     fn new(model: &Model, component: &Component) -> Self {
         #[cfg(test)]
         super::DEFAULT_BUILDS.with(|n| n.set(n.get() + 1));
@@ -41,7 +56,7 @@ impl Built {
         };
         let heights = pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
         let bytes = piece_bytes(&pieces);
-        Self { pieces, bounds, heights, fineness, needs, bytes }
+        Self { pieces, bounds, heights, fineness, needs, bytes, covers: OnceLock::new() }
     }
 }
 

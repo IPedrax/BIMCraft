@@ -297,7 +297,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:9287
+#: crates/core/src/render.rs:9313
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
@@ -497,8 +497,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:11622
-#: crates/core/src/render.rs:12219
+#: crates/core/src/render.rs:11653
+#: crates/core/src/render.rs:12250
 msgid "DN"
 msgstr "AŞAĞI"
 
@@ -1383,7 +1383,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8774
+#: crates/core/src/render.rs:8800
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -1746,8 +1746,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8774
-#: crates/core/src/render.rs:9142
+#: crates/core/src/render.rs:8800
+#: crates/core/src/render.rs:9168
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -2503,8 +2503,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11622
-#: crates/core/src/render.rs:12219
+#: crates/core/src/render.rs:11653
+#: crates/core/src/render.rs:12250
 msgid "UP"
 msgstr "YUKARI"
 

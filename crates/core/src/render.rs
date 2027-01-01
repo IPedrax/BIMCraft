@@ -44,6 +44,8 @@ use crate::{font, massing, sheet, stairs, table};
 
 mod again;
 mod covers;
+#[cfg(test)]
+pub(crate) use covers::made as covers_made;
 mod crop;
 mod dimensions;
 mod family_elevation;
@@ -2468,12 +2470,33 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
     )
 }
 
+type CellHash = std::hash::BuildHasherDefault<CellHasher>;
+
+/// Hashes a grid's cells, which are small whole numbers no one chooses to clash: many times quicker than the standard one.
+#[derive(Default)]
+struct CellHasher(u64);
+
+impl std::hash::Hasher for CellHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u64(u64::from(*b)));
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(26) ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+    fn write_i64(&mut self, n: i64) {
+        self.write_u64(n.cast_unsigned());
+    }
+}
+
 /// Boxes `(lo, hi)` by cells of a grid, to find those within `past` of one another without asking each of every other.
 pub(crate) struct BoxGrid<'a> {
     boxes: Cow<'a, [(P2, P2)]>,
     past: f64,
     side: f64,
-    cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
+    cells: std::collections::HashMap<(i64, i64), Vec<usize>, CellHash>,
     /// The boxes too big (or not finite) for cells: near anything.
     big: Vec<usize>,
 }
@@ -2497,7 +2520,7 @@ impl<'a> BoxGrid<'a> {
             boxes.iter().map(|(lo, hi)| (hi.0 - lo.0).max(hi.1 - lo.1)).filter(|s| s.is_finite() && *s >= 0.0).collect();
         sides.sort_by(f64::total_cmp);
         let side = sides.get(sides.len() / 2).copied().unwrap_or(1.0).max(1.0) + 2.0 * past;
-        let mut grid = BoxGrid { boxes: Cow::Borrowed(&[]), past, side, cells: std::collections::HashMap::new(), big: Vec::new() };
+        let mut grid = BoxGrid { boxes: Cow::Borrowed(&[]), past, side, cells: std::collections::HashMap::default(), big: Vec::new() };
         for (i, b) in boxes.iter().enumerate() {
             match grid.cells_of(b) {
                 Some([x0, y0, x1, y1]) => {
@@ -2535,27 +2558,30 @@ impl<'a> BoxGrid<'a> {
 
     /// The boxes within `past` of box `b`, in order.
     pub(crate) fn near_box(&self, b: &(P2, P2)) -> Vec<usize> {
-        let mut found: Vec<usize> = match self.cells_of(b) {
-            Some([x0, y0, x1, y1]) => {
-                let mut v: Vec<usize> = self.big.clone();
-                for x in x0..=x1 {
-                    for y in y0..=y1 {
-                        v.extend(self.cells.get(&(x, y)).into_iter().flatten().copied());
-                    }
-                }
-                v
-            }
-            None => (0..self.boxes.len()).collect(),
-        };
+        let mut found = Vec::new();
+        self.each_near(b, |j| found.push(j));
         found.sort_unstable();
         found.dedup();
-        let ((a, b), past) = (*b, self.past);
         found
-            .into_iter()
-            .filter(|&j| {
-                self.boxes.get(j).is_some_and(|(c, d)| a.0 <= d.0 + past && c.0 <= b.0 + past && a.1 <= d.1 + past && c.1 <= b.1 + past)
-            })
-            .collect()
+    }
+
+    /// Each of the boxes within `past` of box `b`, in no order, and one in many cells more than once.
+    fn each_near(&self, b: &(P2, P2), mut of: impl FnMut(usize)) {
+        let ((a, b), past) = (*b, self.past);
+        let near = |j: usize| {
+            self.boxes.get(j).is_some_and(|(c, d)| a.0 <= d.0 + past && c.0 <= b.0 + past && a.1 <= d.1 + past && c.1 <= b.1 + past)
+        };
+        match self.cells_of(&(a, b)) {
+            Some([x0, y0, x1, y1]) => {
+                self.big.iter().copied().filter(|j| near(*j)).for_each(&mut of);
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        self.cells.get(&(x, y)).into_iter().flatten().copied().filter(|j| near(*j)).for_each(&mut of);
+                    }
+                }
+            }
+            None => (0..self.boxes.len()).filter(|j| near(*j)).for_each(of),
+        }
     }
 }
 
@@ -9036,7 +9062,7 @@ fn plan_raw_with_shapes(
             underlay: &underlay,
             stairs: stair_subs.ways,
         };
-        let covers = covers::Covers::new(&see, &elements, components, shapes, covers::reach(&mut d));
+        let covers = covers::Covers::new(&see, &elements, components, shapes, &mut d);
         hidden = under_roofs::Roofs::new(m, &elements, |id| shown(id) && roof_from_above(&range, m.roof_heights(id))).hide(&mut d, &covers);
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
@@ -9550,7 +9576,12 @@ fn fill_mark(
 /// Whether a plan at `detail` cutting at height `cut` draws `p`, as its form's Visibility Settings say (F8): where it has
 /// none, always.
 fn plan_draws(p: &crate::family::Piece, detail: Detail, cut: f64) -> bool {
-    p.vis.is_none_or(|v| v.in_plan(detail, p.bottom < cut && cut < p.top))
+    plan_draws_up(p, 0.0, detail, cut)
+}
+
+/// [`plan_draws`] of `p` as it stands `up` mm higher.
+fn plan_draws_up(p: &crate::family::Piece, up: f64, detail: Detail, cut: f64) -> bool {
+    p.vis.is_none_or(|v| v.in_plan(detail, up + p.bottom < cut && cut < up + p.top))
 }
 
 /// A component seen from above: each of its forms' outlines, but where a higher form covers it (a

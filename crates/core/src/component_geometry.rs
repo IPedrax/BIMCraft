@@ -911,6 +911,12 @@ impl<'a> PlanShapes<'a> {
         self.0.built_for(&candidate.key, c, &candidate.placement)
     }
 
+    /// The shape component `c` is drawn with, in its family's axes, and what is kept with it; less what the project cuts of it.
+    pub(crate) fn shape(&mut self, candidate: &index::Candidate, c: &Component) -> std::sync::Arc<shape::Built> {
+        let fineness = self.0.fine.map_or(Fineness::DEFAULT, |fine| self.0.fineness_of(fine, &candidate.key, c, &candidate.placement));
+        std::sync::Arc::clone(self.0.built_at(&candidate.key, c, fineness))
+    }
+
     pub(crate) fn local(&mut self, candidate: &index::Candidate, c: &Component) -> (Fineness, &[Piece]) {
         let built = self.built(candidate, c);
         (built.fineness, &built.pieces)

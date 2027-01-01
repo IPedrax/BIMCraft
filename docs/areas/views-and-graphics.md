@@ -1349,9 +1349,12 @@ the edges of lower components, walls and floors, and model lines stop at whateve
   fixtures (a sink set in a counter with no hole for it), and, but by roofs, beams, columns, footings, pipes and ducts, and the stairs
   that go up from here. A floor hides floors, walls, roofs and components only, so
   the ground shows across it; a table hides the ground's pattern as it does a floor's.
-A thing that is wholly covered can't be picked in that plan. `Covers` finds what may cover a line by place (`BoxGrid`) and works a
-thing's outline out once, only when something lies under it; a kept drawing's `Raw::hidden` holds the boxes of what was hidden whole,
-so an edit that uncovers it draws it again.
+A thing that is wholly covered can't be picked in that plan. `Covers` asks first, of boxes alone (`BoxGrid`), what has something
+lower under it, and works out what covers only of that: a plan with nothing under anything costs the asking. What a family's
+shape covers is kept with the shape (`shape::Built::covers`), from draw to draw; an outline of many sides is asked by bands
+(`under_roofs::Bands`), and the lines are looked at on every core. `cargo run --release -p bimcraft-core --example plan_covers`
+times it ([performance](../performance.md)). A kept drawing's `Raw::hidden` holds the boxes of what was hidden whole, so an edit
+that uncovers it draws it again.
 
 ## Selecting overlapping project elements
 

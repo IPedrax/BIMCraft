@@ -10403,8 +10403,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:11622
-#: crates/core/src/render.rs:12219
+#: crates/core/src/render.rs:11653
+#: crates/core/src/render.rs:12250
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -23462,7 +23462,7 @@ msgid "N/S"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8774
+#: crates/core/src/render.rs:8800
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -29623,8 +29623,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8774
-#: crates/core/src/render.rs:9142
+#: crates/core/src/render.rs:8800
+#: crates/core/src/render.rs:9168
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -41516,8 +41516,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11622
-#: crates/core/src/render.rs:12219
+#: crates/core/src/render.rs:11653
+#: crates/core/src/render.rs:12250
 msgid "UP"
 msgstr "NAHORU"
 

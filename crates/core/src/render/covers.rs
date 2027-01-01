@@ -10,18 +10,25 @@
 //! sink in a counter with no hole for it), and structure and services, which a plan is drawn to show through what covers them. A
 //! floor hides neither the ground, nor a stair with no opening over it, nor the plan's underlay, which is there to be seen under it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
+
+use rayon::prelude::*;
 
 use super::under_roofs::{self, Height, Top, meets};
 use super::*;
-use crate::component_geometry::Key as ShapeKey;
+use crate::bounds::Bounds;
 use crate::component_geometry::index::Candidate;
+use crate::component_geometry::shape::Built as Shape;
 use crate::derived::RoofPrism;
 use crate::walls::Plane;
 
 /// How far over what it hides something has to be, mm: two tops at one height hide nothing of each other.
 const LIFT: f64 = 0.5;
+/// The fewest primitives or elements worth handing another core: a room's plan, or what an edit draws again, is done sooner on one.
+const SHARE: usize = 1024;
+/// How far off two heights worked out apart may be, mm.
+const SLACK: f64 = 0.01;
 /// The least of its outline a solid's faces fill for the outline to say what it covers: an imported mesh's is the hull round it.
 const FILLED: f64 = 0.98;
 /// The most triangles of a solid whose own outline doesn't say what it covers that are traced for it; past them it hides nothing.
@@ -49,8 +56,11 @@ pub(super) struct Seen<'a> {
 pub(super) struct Covers<'a> {
     m: &'a Model,
     underlay: &'a BTreeSet<Id>,
-    tops: Vec<Top>,
+    /// By box of `grid`: what covers, where something lies under it.
+    tops: Vec<Option<Top>>,
     grid: BoxGrid<'static>,
+    /// By primitive of the drawing: whether any of them may be over it.
+    under: Vec<bool>,
 }
 
 /// Whether what pass `stage` drew, `tall` where it says how high it is, may lie under something.
@@ -63,41 +73,144 @@ pub(super) fn hideable(stage: u16, tall: Option<f64>) -> bool {
     }
 }
 
-/// The box in plan, mm, of all in `d` that may lie under something; none of nothing.
-pub(super) fn reach(d: &mut Drawing) -> Option<(P2, P2)> {
+/// What of a drawing may lie under something: its box in plan, mm, and how high it is, where that is known.
+#[derive(Clone, Copy)]
+struct Low {
+    id: Id,
+    bounds: (P2, P2),
+    z: f64,
+}
+
+/// What of `d` may lie under something, by primitive.
+fn lows(d: &mut Drawing) -> Vec<Option<Low>> {
     d.mark();
-    let heights = d.heights.iter().copied().chain(std::iter::repeat(None));
-    let mut all: Option<[f32; 4]> = None;
-    for ((prim, stage), tall) in d.prims.iter().zip(&d.stages).zip(heights) {
-        let b = pick::bounds(prim);
-        if hideable(*stage, tall) && b.iter().all(|v| v.is_finite()) {
-            all = Some(all.map_or(b, |a| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]));
+    let (view, heights) = (d.view, &d.heights);
+    let each = d.prims.par_iter().zip(&d.stages).zip(&d.owners).enumerate().with_min_len(SHARE);
+    each.map(|(i, ((prim, stage), owner))| {
+        let tall = heights.get(i).copied().flatten();
+        let id = owner.filter(|_| hideable(*stage, tall))?;
+        let [x0, y0, x1, y1] = pick::bounds(prim);
+        if x0 > x1 {
+            return None;
+        }
+        let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+        let finite = corners.iter().all(|q| q.0.is_finite() && q.1.is_finite());
+        let bounds = if finite { bounds(&corners.map(|q| view.mm(q)))? } else { EVERYWHERE };
+        Some(Low { id, bounds, z: tall.unwrap_or(f64::NEG_INFINITY) })
+    })
+    .collect()
+}
+
+/// A box all others meet.
+const EVERYWHERE: (P2, P2) = (P2(f64::NEG_INFINITY, f64::NEG_INFINITY), P2(f64::INFINITY, f64::INFINITY));
+
+/// What may hide something: what covers, or a component whose solids are made only once something lies under its box.
+enum May<'e> {
+    Top(Top),
+    Component { id: Id, e: &'e Element, c: &'e crate::model::Component, candidate: &'e Candidate, bounds: (P2, P2), high: f64 },
+}
+
+impl May<'_> {
+    /// Whose it is, its box in plan and the highest it reaches.
+    fn reach(&self) -> (Id, (P2, P2), f64) {
+        match self {
+            May::Top(t) => (t.id, t.bounds, t.high),
+            May::Component { id, bounds, high, .. } => (*id, *bounds, *high),
         }
     }
-    let [x0, y0, x1, y1] = all?;
-    bounds(&[(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|q| d.view.mm(q)))
 }
 
 impl<'a> Covers<'a> {
-    /// Those of `elements` the plan `see` shows over any of `reach`.
+    /// Those of `elements` the plan `see` shows over anything `d` has drawn. A plan with nothing under anything makes none: it is
+    /// asked of the boxes of what it shows first, and what covers is made only of what has something lower in its box.
     pub(super) fn new(
         see: &Seen<'a>,
         elements: &[(Id, &Element)],
         components: &crate::component_geometry::index::Candidates,
         shapes: &mut PlanShapes<'_>,
-        reach: Option<(P2, P2)>,
+        d: &mut Drawing,
     ) -> Covers<'a> {
-        let tops = reach.map_or_else(Vec::new, |reach| see.tops(elements, components, shapes, reach));
-        let grid = BoxGrid::owning(tops.iter().map(|t| t.bounds).collect());
-        Covers { m: see.m, underlay: see.underlay, tops, grid }
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let mut covers =
+            Covers { m: see.m, underlay: see.underlay, tops: Vec::new(), grid: BoxGrid::owning(Vec::new()), under: Vec::new() };
+        let mut lows = lows(d);
+        // What nothing hides, by whose it is: asked once of each.
+        let mut hides: std::collections::HashMap<Id, bool> = std::collections::HashMap::new();
+        let mut last = None;
+        let mut reach: Option<(P2, P2)> = None;
+        for low in &mut lows {
+            let Some(Low { id, bounds: b, .. }) = *low else { continue };
+            let hid = match last {
+                Some((of, hid)) if of == id => hid,
+                _ => *hides.entry(id).or_insert_with(|| covers.hides(id)),
+            };
+            last = Some((id, hid));
+            if hid {
+                let wider = |a: (P2, P2)| (P2(a.0.0.min(b.0.0), a.0.1.min(b.0.1)), P2(a.1.0.max(b.1.0), a.1.1.max(b.1.1)));
+                reach = Some(reach.map_or(b, wider));
+            } else {
+                *low = None;
+            }
+        }
+        let Some(reach) = reach else { return covers };
+        let may = see.may(elements, components, reach);
+        let reaches: Vec<(Id, (P2, P2), f64)> = may.iter().map(May::reach).collect();
+        let grid = BoxGrid::owning(reaches.iter().map(|r| r.1).collect());
+        let over: Vec<AtomicBool> = may.iter().map(|_| AtomicBool::new(false)).collect();
+        covers.under = lows
+            .par_iter()
+            .with_min_len(SHARE)
+            .map(|low| {
+                let Some(low) = low else { return false };
+                let mut any = false;
+                grid.each_near(&low.bounds, |j| {
+                    if let (Some((id, _, high)), Some(over)) = (reaches.get(j), over.get(j))
+                        && *id != low.id
+                        && *high >= low.z + LIFT - SLACK
+                    {
+                        over.store(true, Ordering::Relaxed);
+                        any = true;
+                    }
+                });
+                any
+            })
+            .collect();
+        let asked: Vec<Option<Made>> = may
+            .into_iter()
+            .zip(over)
+            .map(|(may, over)| {
+                over.into_inner().then(|| match may {
+                    May::Top(t) => Made::Top(t),
+                    May::Component { id, e, c, candidate, .. } => see.component(id, e, c, candidate, shapes),
+                })
+            })
+            .collect();
+        covers.tops = asked
+            .into_par_iter()
+            .with_min_len(SHARE / 8)
+            .map(|made| match made? {
+                Made::Top(t) => Some(t),
+                Made::Pieces(id, pieces) => Top::new(id, Arc::new(pieces)),
+                Made::Shape { id, e, c, candidate, shape } => Top::new(id, Arc::new(see.shape(e, c, candidate, &shape))),
+            })
+            .collect();
+        covers.grid = grid;
+        #[cfg(test)]
+        MADE.with(|n| n.borrow_mut().push(covers.tops.iter().flatten().count()));
+        covers
+    }
+
+    /// Whether something may be over primitive `i` of the drawing these were made of.
+    pub(super) fn may_hide(&self, i: usize) -> bool {
+        self.under.get(i).copied().unwrap_or(false)
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.tops.is_empty()
+        self.tops.iter().all(Option::is_none)
     }
 
     /// Whether element `id` is hidden by what is over it.
-    pub(super) fn hides(&self, id: Id) -> bool {
+    fn hides(&self, id: Id) -> bool {
         use crate::family::Category;
         match self.m.elements.get(id) {
             Some(Element::Component(c)) => {
@@ -129,8 +242,16 @@ impl<'a> Covers<'a> {
         let floors = self.under_floors(id);
         let near = |pts: &[P2]| -> Vec<&Top> {
             let Some(b) = bounds(pts) else { return Vec::new() };
-            let found = self.grid.near_box(&b).into_iter().filter_map(|i| self.tops.get(i));
-            found.filter(|t| t.id != id && (floors || !matches!(self.m.elements.get(t.id), Some(Element::Floor(_))))).collect()
+            let found = self.grid.near_box(&b).into_iter().filter_map(|i| self.tops.get(i)?.as_ref());
+            let low = h.least() + LIFT - SLACK;
+            found
+                .filter(|t| {
+                    t.id != id
+                        && t.high >= low
+                        && meets(t.bounds, b)
+                        && (floors || !matches!(self.m.elements.get(t.id), Some(Element::Floor(_))))
+                })
+                .collect()
         };
         match prim {
             Prim::Fill { rings, color } if !dot => {
@@ -161,6 +282,17 @@ impl<'a> Covers<'a> {
             prim => under_roofs::seen(prim, h, view, &near, LIFT),
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static MADE: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// How many things each plan drawn on this thread since the last asking had to work out what they cover of.
+#[cfg(test)]
+pub(crate) fn made() -> Vec<usize> {
+    MADE.with(std::cell::RefCell::take)
 }
 
 /// The pieces of `near` over `h`, in or near box `b`: each by the middle of its corners, as a fill's edges are cut only where a
@@ -218,55 +350,71 @@ fn clear(rgba: &mut [u8], (w, h): (usize, usize), at: (f32, f32), ring: &[(f32, 
     took
 }
 
-/// What each shape's solids cover, a list of rings for each of its pieces, in its family's axes.
-type Outlines = BTreeMap<Arc<ShapeKey>, Arc<Vec<Vec<Vec<P2>>>>>;
+/// What of a plan covers, or the shape of a component whose solids are to be put where it stands.
+enum Made<'e> {
+    Top(Top),
+    Pieces(Id, Vec<RoofPrism>),
+    Shape { id: Id, e: &'e Element, c: &'e crate::model::Component, candidate: &'e Candidate, shape: Arc<Shape> },
+}
 
 impl Seen<'_> {
-    fn tops(
+    /// What of `elements` may hide what is drawn in box `reach`.
+    fn may<'e>(
         &self,
-        elements: &[(Id, &Element)],
-        components: &crate::component_geometry::index::Candidates,
-        shapes: &mut PlanShapes<'_>,
+        elements: &[(Id, &'e Element)],
+        components: &'e crate::component_geometry::index::Candidates,
         reach: (P2, P2),
-    ) -> Vec<Top> {
+    ) -> Vec<May<'e>> {
         let (m, range) = (self.m, self.range);
         let phase = crate::graphics::phase_at(m, self.graphics);
         let stands = |e: &Element| {
             use crate::phasing::Status;
             !matches!(crate::phasing::status(m, e, phase), Some(Status::Demolished | Status::Temporary))
         };
+        // A component's box, and the highest it reaches, where its solids stand in the view's range.
+        let box_of = |c: &Candidate| match c.bounds {
+            _ if !c.forms => None,
+            Bounds::Empty => None,
+            Bounds::Unknown => Some((EVERYWHERE, f64::INFINITY)),
+            Bounds::Box([lo, hi]) => {
+                let seen = lo[2] < range.cut + SLACK && hi[2] > range.depth - SLACK;
+                seen.then_some(((P2(lo[0], lo[1]), P2(hi[0], hi[1])), hi[2]))
+            }
+        };
+        // Asked first: after an edit, all but a few elements are nowhere near.
         let near = |id: Id, e: &Element| {
-            matches!(e, Element::Component(_))
-                || plan_box(m, id, e).is_none_or(|b| meets((P2(b[0], b[1]), P2(b[2], b[3])), (reach.0, reach.1)))
+            if matches!(e, Element::Component(_)) {
+                return components.get(&id).is_some_and(|c| box_of(c).is_some_and(|(b, _)| meets(b, reach)));
+            }
+            plan_box(m, id, e).is_none_or(|b| meets((P2(b[0], b[1]), P2(b[2], b[3])), reach))
         };
-        let shown: Vec<(Id, &Element)> = elements
-            .iter()
+        let shown: Vec<(Id, &'e Element)> = elements
+            .par_iter()
+            .with_min_len(SHARE)
             .copied()
-            .filter(|(id, e)| self.look.shows(*id) && self.look.transparency(*id) == 0 && near(*id, e) && stands(e))
+            .filter(|(id, e)| near(*id, e) && self.look.shows(*id) && self.look.transparency(*id) == 0 && stands(e))
             .collect();
-        let mut out = Vec::new();
-        let mut put = |id: Id, pieces: Vec<RoofPrism>| {
-            out.extend(Top::new(id, Arc::new(pieces)).filter(|t| meets(t.bounds, reach)));
-        };
-        let mut made = Outlines::new();
-        for &(id, e) in &shown {
-            match e {
+        let put = |id: Id, pieces: Vec<RoofPrism>| Top::new(id, Arc::new(pieces)).filter(|t| meets(t.bounds, reach)).map(May::Top);
+        let mut out: Vec<May<'e>> = shown
+            .par_iter()
+            .with_min_len(SHARE / 8)
+            .filter_map(|&(id, e)| match e {
                 Element::Component(c) => {
-                    if let Some(candidate) = components.get(&id) {
-                        put(id, self.component(e, c, candidate, shapes, &mut made));
-                    }
+                    let candidate = components.get(&id)?;
+                    let (bounds, high) = box_of(candidate)?;
+                    Some(May::Component { id, e, c, candidate, bounds, high })
                 }
                 Element::Floor(f) => put(id, self.floor(id, f)),
                 Element::Stair(st) => put(id, self.stair(st)),
                 Element::Ramp(r) if r.level == self.level => put(id, self.flights(&stairs::ramp(m, r), 0.0)),
-                _ => {}
-            }
-        }
+                _ => None,
+            })
+            .collect();
         let low: Vec<(Id, &Element)> = shown.into_iter().filter(|(_, e)| self.low(e)).collect();
         for (id, ring, top) in seen_below(m, &low, self.level, range, self.look, self.index, true) {
             // One that slopes hides what is under its lower end.
             let fall = m.elements.get(id).and_then(|e| m.run_geom(e)).map_or(0.0, |g| (g.a[2] - g.b[2]).abs());
-            put(id, vec![prism(ring, Plane::flat(top - fall))]);
+            out.extend(put(id, vec![prism(ring, Plane::flat(top - fall))]));
         }
         out
     }
@@ -342,54 +490,73 @@ impl Seen<'_> {
         runs.chain(pads).filter(|(r, _)| r.len() >= 3).map(|(r, top)| prism(r, top)).collect()
     }
 
-    /// The solids of component `c`, element `e`, that stand under the cut plane and are drawn, or, where the plan draws only symbols of it, all
-    /// that do. `made`: what each shape's solids cover, in its family's axes, worked out once.
-    fn component(
+    /// What of component `c`, element `e`, covers, or its shape, where nothing of the project cuts it and it stands upright.
+    fn component<'e>(
         &self,
-        e: &Element,
-        c: &crate::model::Component,
-        candidate: &Candidate,
+        id: Id,
+        e: &'e Element,
+        c: &'e crate::model::Component,
+        candidate: &'e Candidate,
         shapes: &mut PlanShapes<'_>,
-        made: &mut Outlines,
-    ) -> Vec<RoofPrism> {
+    ) -> Made<'e> {
         let (m, range) = (self.m, self.range);
-        let Some(f) = m.families.get(&c.family) else { return Vec::new() };
+        let none = || Made::Pieces(id, Vec::new());
+        let Some(f) = m.families.get(&c.family) else { return none() };
         let seen_through =
             f.category == crate::family::Category::Planting || crate::plants::generic::draws(f) || crate::irrigation::follow::fits(m, c);
         let single = f.routing.as_ref().is_some_and(|r| !crate::routing::display::double(r.carrier, self.detail));
         if seen_through || single || !candidate.forms {
-            return Vec::new();
+            return none();
         }
-        let by_project = !c.void_cuts.is_empty();
+        let (by_project, column) = (!c.void_cuts.is_empty(), m.is_column(c));
         let whole = by_project || !candidate.placement.upright;
-        let ((bottom, top), mut pieces) = shapes.pieces(candidate, c, None, whole);
+        if !whole && !column {
+            return Made::Shape { id, e, c, candidate, shape: shapes.shape(candidate, c) };
+        }
+        let ((bottom, top), pieces) = shapes.pieces(candidate, c, None, whole);
         if !(bottom < range.cut && top > range.depth) {
+            return none();
+        }
+        if column {
+            let cut = shapes.column_cut(c, range.cut);
+            let pieces = under_column_cut(&pieces, &cut, range.cut, by_project, |p| self.draws(p, 0.0) && self.stands(p, 0.0));
+            return Made::Pieces(id, pieces.iter().flat_map(|p| flat(less_holes(vec![p.outline.clone()], &p.holes), p.top)).collect());
+        }
+        let symbols = self.by_symbols(e, c, &pieces, 0.0);
+        let kept = pieces.iter().filter(|p| self.stands(p, 0.0) && (symbols || self.draws(p, 0.0)));
+        Made::Pieces(id, kept.flat_map(|p| flat(covered(p, by_project), p.top)).collect())
+    }
+
+    /// The solids of component `c`, element `e`, upright and of `shape`, that stand under the cut plane and are drawn, or, where the
+    /// plan draws only symbols of it, all that do.
+    fn shape(&self, e: &Element, c: &crate::model::Component, candidate: &Candidate, shape: &Shape) -> Vec<RoofPrism> {
+        let (pieces, up) = (shape.pieces(), candidate.placement.origin[2]);
+        let under = pieces.iter().any(|p| up + p.bottom < self.range.cut) && pieces.iter().any(|p| up + p.top > self.range.depth);
+        if !under {
             return Vec::new();
         }
-        let stands =
-            |p: &crate::family::Piece| p.bottom < range.cut && self.opaque(&p.material) && !p.sub.is_some_and(|k| self.graphics.hides(k));
-        let drawn = |p: &crate::family::Piece| plan_draws(p, self.detail, range.cut);
-        if m.is_column(c) {
-            let cut = shapes.column_cut(c, range.cut);
-            pieces = under_column_cut(&pieces, &cut, range.cut, by_project, |p| drawn(p) && stands(p));
-            return pieces.iter().flat_map(|p| flat(less_holes(vec![p.outline.clone()], &p.holes), p.top)).collect();
-        }
-        // Drawn by its symbols alone, it is there all the same.
-        let symbols = !pieces.iter().any(|p| drawn(p) && !p.sub.is_some_and(|k| self.graphics.hides(k)))
-            && m.level_of(e) == Some(self.level)
-            && !m.component_marks_in(c, self.detail).is_empty();
-        let kept = |p: &crate::family::Piece| stands(p) && (symbols || drawn(p));
-        if whole {
-            return pieces.iter().filter(|p| kept(p)).flat_map(|p| flat(covered(p, by_project), p.top)).collect();
-        }
-        let rings = Arc::clone(
-            made.entry(Arc::clone(&candidate.key))
-                .or_insert_with(|| Arc::new(shapes.local(candidate, c).1.iter().map(|p| covered(p, false)).collect())),
-        );
+        let symbols = self.by_symbols(e, c, pieces, up);
         let place =
             |r: &Vec<P2>| -> Vec<P2> { r.iter().map(|q| candidate.placement.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect() };
-        let own = pieces.iter().zip(rings.iter()).filter(|(p, _)| kept(p));
-        own.flat_map(|(p, rings)| flat(rings.iter().map(place).collect(), p.top)).collect()
+        let own = pieces.iter().zip(shape.covers(|p| covered(p, false)));
+        let kept = own.filter(|(p, _)| self.stands(p, up) && (symbols || self.draws(p, up)));
+        kept.flat_map(|(p, rings)| flat(rings.iter().map(place).collect(), up + p.top)).collect()
+    }
+
+    /// Whether `p`, `up` mm higher than it says, stands under the cut plane and is opaque, and the view doesn't hide it.
+    fn stands(&self, p: &crate::family::Piece, up: f64) -> bool {
+        up + p.bottom < self.range.cut && self.opaque(&p.material) && !p.sub.is_some_and(|k| self.graphics.hides(k))
+    }
+
+    fn draws(&self, p: &crate::family::Piece, up: f64) -> bool {
+        plan_draws_up(p, up, self.detail, self.range.cut)
+    }
+
+    /// Whether the plan draws component `c` by its symbols alone: it is there all the same.
+    fn by_symbols(&self, e: &Element, c: &crate::model::Component, pieces: &[crate::family::Piece], up: f64) -> bool {
+        !pieces.iter().any(|p| self.draws(p, up) && !p.sub.is_some_and(|k| self.graphics.hides(k)))
+            && self.m.level_of(e) == Some(self.level)
+            && !self.m.component_marks_in(c, self.detail).is_empty()
     }
 }
 
