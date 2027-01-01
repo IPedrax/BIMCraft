@@ -3140,6 +3140,26 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
 
     // Walls: the line the faces run along, and how thick they are across it.
     let mut raw: Vec<RawWall> = Vec::new();
+    // IFC gives the layers as they stand at export, not the history that put them there.
+    // Keep an offset only on a retained authored axis, and only if the body confirms it.
+    let mut wall_offsets = Vec::new();
+    let mut keep_offset = |id: u64, location: Option<Location>, layers: &[Layer], thickness: f64, exterior: f64| {
+        let Some(location) = location.filter(|_| !layers.is_empty()) else { return };
+        let Some(usage) = l.material.get(&id).and_then(|u| r.get(*u)) else { return };
+        if usage.name != "IFCMATERIALLAYERSETUSAGE" || enumeration(usage.args.get(1)) != Some("AXIS2") {
+            return;
+        }
+        let Some(offset) = r.len(usage.args.get(3)) else { return };
+        let face = match enumeration(usage.args.get(2)) {
+            Some("NEGATIVE") => offset,
+            Some("POSITIVE") => -offset,
+            _ => return,
+        };
+        if (face - exterior).abs() <= 1.0 && (face - walls::depth(thickness, layers, location)).abs() > 0.01 {
+            wall_offsets.push((id, face));
+        }
+    };
+
     let products = named(WALLS);
     stage(ui_msg!("Reading walls"), products.len());
     r.ahead(&products);
@@ -3188,6 +3208,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
             );
             let location = located(id).filter(|_| !turned);
+            let radius = p.dist(c);
+            keep_offset(id, location, &layers, t, if arc > 0.0 { radius - r0 } else { r1 - radius });
             let on = |x: P2| micron(if location.is_some() { x } else { c + (x - c).unit() * ((r0 + r1) / 2.0) });
             let arc = (arc * 1e6).round() / 1e6;
             raw.push(RawWall {
@@ -3249,6 +3271,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
             WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
         );
+        keep_offset(id, location, &layers, t, c1);
+
         raw.push(RawWall {
             ifc: id,
             location,
@@ -6161,6 +6185,21 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             note("design option sets", read_json(p).and_then(|s| adopt(&mut m, |m| &mut m.option_sets, s)));
         }
     }
+    // The phases now have their imported names. Anchor the core in the first one so
+    // this single exported build-up stands in every phase without moving the drawn axis.
+    if let Some(phase) = m.phases.first() {
+        for (ifc, face) in wall_offsets {
+            let Some(&(id, ..)) = walls.get(&ifc) else { continue };
+            let Some(Element::Wall(w)) = m.elements.get_mut(id) else { continue };
+            let Some(ty) = m.types.wall.get(&w.type_name) else { continue };
+            let mut composition = crate::model::WallComposition::new(phase.clone(), ty.layers.clone());
+            composition.core_offset = Some(face - walls::depth(ty.thickness, &ty.layers, Location::CoreCentre));
+            if let Err(why) = w.set_composition(&m.phases, ty, composition) {
+                skipped.push(format!("wall #{ifc}'s layer offset: {why}"));
+            }
+        }
+    }
+
     let (mut unknown, mut touched) = (0, Vec::new());
     for (on, props) in &phased {
         // An implied `Phase Created` is the first phase's name, said for another tool: the element holds none.
