@@ -8,14 +8,64 @@
   "Building Standards Act Enforcement Order, articles 28 to 32 (toilets, septic tanks) and 129-2-4 (water supply, drainage and other piping)",
   "Order on the Standards for the Structure and Material of Water Supply Fixtures (MLIT Ordinance No. 14 of 2003), articles 1, 3 and 5 (pressure, water hammer and backflow)"
  ],
- "note": "Fixture counts are a reference section: nothing checks them yet. The Enforcement Order sets toilet structure (articles 29 and 30), the septic tank (article 31: two or more chambers, 0.75 m3 and 100 days, or 0.6 m3 and 80 days where the sewage temperature is kept), sewage treatment performance (article 32: BOD removal and effluent limits by plant size, and E. coli 800 CFU/mL or less) and piping requirements (article 129-2-4: corrosion protection, no piping through elevator shafts, safety devices on pressure tanks and hot water, noncombustible ducts, fire compartment penetration rules and noncombustible gas piping in common dwellings of 3 or more storeys). The Water Supply Fixtures Ordinance sets the test pressure 1.75 MPa for one minute (article 1), the water hammer limit 1.5 MPa (article 3) and the backflow prevention distances (article 5). Fixture counts and pipe sizing come from Japanese practice and standards, not from these texts.",
+ "note": "Fixture counts and Water Supply and Sewage are reference sections: nothing checks them yet. The Enforcement Order sets toilet structure (articles 29 and 30), the septic tank (article 31: two or more chambers, 0.75 m3 and 100 days, or 0.6 m3 and 80 days where the sewage temperature is kept), sewage treatment performance (article 32: BOD limits by area and plant size, E. coli 800 CFU/mL or less) and piping requirements (article 129-2-4: corrosion protection, no piping through elevator shafts, safety devices on pressure tanks and hot water, noncombustible ducts, fire compartment penetration rules and noncombustible gas piping in common dwellings of 3 or more storeys). The Water Supply Fixtures Ordinance sets the test pressure 1.75 MPa for one minute (article 1), the water hammer limit 1.5 MPa (article 3) and the backflow prevention distances (article 5). Fixture counts and pipe sizing come from Japanese practice and standards, not from these texts.",
  "sections": {
   "fixture_counts": {
    "note": "Not specified in the Act or the Enforcement Order; Japanese practice and standards give fixture counts (assumption)"
+  },
+  "water_sewage": {
+   "septic_tank": {
+    "chambers_min": 2,
+    "volume_m3_min": 0.75,
+    "storage_days_min": 100,
+    "volume_warm_m3_min": 0.6,
+    "storage_days_warm_min": 80,
+    "storage_depth_cm_min": 80,
+    "urinal_pipe_below_surface_cm": 40,
+    "note": "article 31: the smaller volume and shorter storage apply where the sewage temperature is kept from falling as the MLIT prescribes"
+   },
+   "sewage_treatment": {
+    "e_coli_cfu_per_ml_max": 800,
+    "bod_note": "article 32: BOD removal and effluent limits depend on the area and the plant size; the table is not encoded here"
+   },
+   "piping": {
+    "corrosion_protection": true,
+    "no_pipes_in_elevator_shaft": true,
+    "safety_devices_on_pressure_tanks_and_hot_water": true,
+    "noncombustible_ducts": "applies to ventilation, heating or cooling ducts in a building with 3 or more storeys above ground, habitable rooms in a basement or over 3000 m2",
+    "fire_compartment_penetration": {
+     "noncombustible_each_side_mm": 1000,
+     "fire_resistance_min": {
+      "general": 20,
+      "fire_wall_or_floor": 60,
+      "boundary_wall_or_partition": 45
+     },
+     "note": "article 129-2-4, item 7: or a pipe of an outer diameter below the MLIT limit, or a certified penetration"
+    },
+    "gas_piping_common_dwelling_storeys_min": 3
+   },
+   "water_fixtures": {
+    "test_pressure_mpa": 1.75,
+    "test_duration_min": 1,
+    "water_hammer_pressure_rise_max_mpa": 1.5,
+    "water_hammer_flow_m_per_s": 2.0,
+    "water_hammer_pressure_mpa": 0.15,
+    "backflow_air_gap_above_overflow_mm": 150,
+    "backflow_negative_pressure_kpa": -54,
+    "frost_test_c": -20,
+    "frost_test_tolerance_c": 2,
+    "frost_test_hours": 1
+   },
+   "note": "Building Standards Act Enforcement Order articles 29 to 32 and 129-2-4; Water Supply Fixtures Ordinance articles 1, 3 and 5; reference section, not checked"
   }
  },
  "sources": {
-  "fixture_counts": "Assumption: no fixture counts in the Building Standards Act or the Enforcement Order"
+  "fixture_counts": "Assumption: no fixture counts in the Building Standards Act or the Enforcement Order",
+  "water_sewage": "Building Standards Act Enforcement Order, articles 29 to 32 and 129-2-4; Order on the Standards for the Structure and Material of Water Supply Fixtures, articles 1, 3 and 5; reference section, not checked",
+  "water_sewage.septic_tank": "Building Standards Act Enforcement Order, article 31: two or more chambers, 0.75 m3 and 100 days (0.6 m3 and 80 days with temperature protection), depth 80 cm or more, urinal pipe 40 cm below the surface",
+  "water_sewage.sewage_treatment": "Building Standards Act Enforcement Order, article 32: treatment performance table and E. coli 800 CFU/mL or less",
+  "water_sewage.piping": "Building Standards Act Enforcement Order, article 129-2-4",
+  "water_sewage.water_fixtures": "Order on the Standards for the Structure and Material of Water Supply Fixtures, articles 1, 3 and 5"
  },
  "documents": {
   "order": {
