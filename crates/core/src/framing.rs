@@ -30,6 +30,7 @@ use crate::walls::{self, Axis, Plane, Prism};
 pub mod beams;
 pub mod edit;
 pub mod floor;
+mod posts;
 pub mod roof;
 pub mod tags;
 
@@ -1011,6 +1012,7 @@ fn edited(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fram
         && let Some((_, layer)) = structure(m, w)
     {
         edit::apply(f, &w.framing_edits, layer);
+        posts::check(m, id, f, omitted);
     }
     Ok(f)
 }

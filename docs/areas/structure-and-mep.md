@@ -421,6 +421,12 @@ past the wall's framed end, stand on a corner's or another opening's members, wh
 rough opening starts in the top plates (a clerestory over the wall's top) isn't framed, and the warning says which and why. A
 header cut to fit is said at the height it is cut to (a flat one's plies times its depth).
 
+An existing structural column can take the place of an unedited grid stud (`framing/posts.rs`). When a plain rectangular post
+contains the whole stud and shares the wall's phases and design option, the derived members and cut list leave that stud out.
+Moving or removing the post brings the stud back. The warning names the wall, member key and post. A partial intersection, a
+marked or resized stud, an end or backing stud, or a post with a profile or attachment instead leaves a warning to review the
+stud in place. A shared face alone is clear. This checks native post solids and does not generate posts or trim the plates.
+
 A framed wall's members are solids of the wall in the framing's material (`view3d.rs`), so a pick takes the wall and a section
 cuts them as it cuts any solid; each stays a piece of its own, never run together with the member beside it of the same material:
 in 3D its faces are its own (`PlaneTable::assign`, as a curtain wall's parts), a section outlines each member it cuts over the
