@@ -9060,7 +9060,7 @@ msgstr ""
 msgid "Continue on Sheet"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:550
+#: crates/ui-egui/src/paper.rs:564
 msgid "Continue on Sheet places them."
 msgstr ""
 
@@ -9068,12 +9068,12 @@ msgstr ""
 msgid "Continued from sheet {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:822
+#: crates/ui-egui/src/paper.rs:836
 #: crates/ui-egui/src/properties.rs:7795
 msgid "Continued on sheet {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:818
+#: crates/ui-egui/src/paper.rs:832
 msgid "Continued on sheet {}, past the paper's edge: move it, or give it fewer or shorter blocks in Properties"
 msgstr ""
 
@@ -28364,11 +28364,11 @@ msgstr ""
 msgid "Placed {} dimensions. They follow the stair."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:878
+#: crates/ui-egui/src/paper.rs:892
 msgid "Placed {} on {}"
 msgstr "{}, {} üzerine yerleştirildi"
 
-#: crates/ui-egui/src/paper.rs:877
+#: crates/ui-egui/src/paper.rs:891
 msgid "Placed {} on {}: {}"
 msgstr "{}, {} üzerine yerleştirildi: {}"
 
@@ -34046,7 +34046,7 @@ msgstr ""
 msgid "Sheet Width"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:820
+#: crates/ui-egui/src/paper.rs:834
 msgid "Sheet {} is full, and rows are left over: {}. Continue it from there."
 msgstr ""
 
@@ -40575,7 +40575,7 @@ msgstr "Bu boyutta önizlenemeyecek kadar sık."
 msgid "Too high"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:403
+#: crates/ui-egui/src/paper.rs:422
 msgid "Too many edges to show as lines on the sheet, so shown as a picture: {}"
 msgstr ""
 
@@ -46381,7 +46381,7 @@ msgstr "{} başlangıcı belirler: olduğu yerde kalır."
 msgid "{} dimensions lost a line they measured to."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:842
+#: crates/ui-egui/src/paper.rs:856
 msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
 msgstr ""
 

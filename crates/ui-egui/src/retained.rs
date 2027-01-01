@@ -1219,15 +1219,19 @@ mod tests {
         app.card.canvas = Some(Arc::new(Pipeline::new(&card.0, &card.1, wgpu::TextureFormat::Bgra8Unorm)));
         app.open_sheet(crate::Sheet::Paper(sheet));
         let ctx = Context::default();
-        let draws = |o: egui::FullOutput| o.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Callback(_))).count();
+        let draws = |app: &mut crate::BimApp, i| {
+            let mut output = step(app, &ctx, i);
+            output.textures_delta.clear();
+            output.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Callback(_))).count()
+        };
         for i in 0..4 {
-            step(&mut app, &ctx, i);
+            draws(&mut app, i);
         }
-        assert_eq!(draws(step(&mut app, &ctx, 4)), 1);
+        assert_eq!(draws(&mut app, 4), 1);
         assert!(app.enter_view(viewport));
-        assert_eq!(draws(step(&mut app, &ctx, 5)), 2, "faded sheet, then the active plan");
+        assert_eq!(draws(&mut app, 5), 2, "faded sheet, then the active plan");
         app.canvas.set_view(sheet, 200.0, 150.0, 30.0);
-        assert_eq!(draws(step(&mut app, &ctx, 6)), 1, "the plan covers the whole canvas");
+        assert_eq!(draws(&mut app, 6), 1, "the plan covers the whole canvas");
     }
 
     /// What makes a sheet slow is making its triangles: a frame panned, zoomed or lit makes none, shows the sheet where it is, and
