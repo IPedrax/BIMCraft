@@ -213,6 +213,11 @@ committed ones remain; the panel shows the error. The Cancel button sets the rea
 the next host call. A long command that doesn't check `Session::progress` isn't interrupted at once: the host learns
 about the overrun when it returns and then rolls the batch back (files already written remain — the core's rule).
 
+Between clean calls of the same plugin version the host reuses the guest's wasmi `Store` (replacing all of its
+call state — budget, fuel, permissions, selection, progress, trace and byte counts — before each call), so a guest
+can cache decoded bytecode in its own memory across `@next` batches instead of paying the decode cost again. Any
+trap, out-of-fuel, timeout, memory or reply failure drops the store, and a new plugin version gets a new `Store`.
+
 A trap, running out of fuel, exceeding memory, bad JSON or an answer in the wrong shape is a call error and a log
 line, not an application crash. The module runs without system functions: the guest has no files, network, clock or
 random numbers, because the host doesn't export them.

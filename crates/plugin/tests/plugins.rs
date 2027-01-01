@@ -1150,3 +1150,34 @@ fn host_info_reports_the_exact_data_dir_only_for_abi_six_with_files() {
     let reply = old.invoke_call(&mut s, "test", "run", request).unwrap();
     assert!(reply["data_dir"].is_null(), "{reply}");
 }
+
+#[test]
+fn a_clean_call_keeps_the_guest_store_for_the_next_batch() {
+    let rt = Runtime::new(&wat("store_reuse.wat")).unwrap();
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    assert_eq!(rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap(), json!({"calls": 1}));
+    assert_eq!(rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap(), json!({"calls": 2}));
+
+    // The caller's HostState is replaced whole each call, so a new budget is seen immediately.
+    let info = Runtime::new(&wat("info.wat")).unwrap();
+    let first = info.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
+    assert_eq!(first["limits"]["fuel"], json!(Limits::DEFAULT.fuel));
+    let smaller = Limits { fuel: 100_000_000, commands: 10, profile: "test" };
+    let second = info.invoke_call(&mut s, "test", "run", call(&params, &log, smaller)).unwrap();
+    assert_eq!(second["limits"]["fuel"], json!(100_000_000u64));
+    assert_eq!(second["limits"]["profile"], json!("test"));
+}
+
+#[test]
+fn a_trap_drops_the_guest_store_so_the_next_call_is_clean() {
+    let rt = Runtime::new(&wat("store_trap.wat")).unwrap();
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = json!({});
+    assert_eq!(rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap(), json!({"calls": 1}));
+    assert!(rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).is_err());
+    // If the store had been reused, the global would be 3 and the trap would not fire.
+    assert_eq!(rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap(), json!({"calls": 1}));
+}

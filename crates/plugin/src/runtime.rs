@@ -191,6 +191,10 @@ pub struct Runtime {
     module: Module,
     /// The ABI this module was compiled for: only ABI 5 has storage and a failure journal.
     abi: u32,
+    /// A store kept between clean calls of this exact compiled module, so a guest can hold decoded bytecode in
+    /// its own static memory across `@next` batches. Dropped on any trap, out-of-fuel or timeout; a new module
+    /// (a new plugin version) has a new Runtime and therefore a new store.
+    store: std::sync::Mutex<Option<Store<HostState>>>,
 }
 
 /// What one plugin call brings: its permissions, its parameters, the log, the user's limit profile and, when the user
@@ -522,7 +526,7 @@ impl Runtime {
                 return Err(format!("`bimcraft.{}` is imported as something other than a function", import.name()));
             }
         }
-        Ok(Runtime { engine, module, abi })
+        Ok(Runtime { engine, module, abi, store: std::sync::Mutex::new(None) })
     }
 
     /// Runs one function of the plugin on `session`, in the transaction its caller opened. The result is the
@@ -596,8 +600,19 @@ impl Runtime {
             host: Arc::clone(host),
             batch_limit: MAX_BATCH,
         };
-        let mut store = Store::new(&self.engine, state);
-        store.limiter(|s: &mut HostState| &mut s.limits);
+        // Reuse the guest's store between clean calls: its HostState is replaced whole, so no call data, trace,
+        // fuel, file byte count or progress leaks from the previous call, while the guest's own memory persists.
+        let mut store = match self.store.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            Some(mut reused) => {
+                *reused.data_mut() = state;
+                reused
+            }
+            None => {
+                let mut fresh = Store::new(&self.engine, state);
+                fresh.limiter(|s: &mut HostState| &mut s.limits);
+                fresh
+            }
+        };
         if let Err(e) = store.set_fuel(budget.fuel) {
             return Err(format!("plugin `{plugin}`, describe: couldn't set the fuel: {e}"));
         }
@@ -727,6 +742,14 @@ impl Runtime {
             (trace.clone(), *calls, *progress_done, std::sync::Arc::clone(log))
         };
         guard.give_back();
+        drop(guard);
+        // Only a clean call keeps the store: a trap, out-of-fuel or timeout may have left the guest's memory
+        // inconsistent, so it is dropped and the next call starts from a fresh store.
+        if outcome.is_ok()
+            && let Ok(mut slot) = self.store.lock()
+        {
+            *slot = Some(store);
+        }
         let cancelled = failure_progress.as_ref().is_some_and(|progress| progress.cancelled());
         outcome.map_err(|failed| {
             // The log keeps what the sandbox's error can't: the steps the plugin took and what each cost, which
