@@ -1278,7 +1278,9 @@ own data folder (`<plugins>/.data/<id>/`), never the debug scripts' read-only fo
 | `bimcraft.file_exists` | `{"path": "out.ded"}` | `{"ok": true, "exists": true}` |
 
 Paths are relative to the plugin's data folder: absolute paths, `..`, symlinks and escapes are refused with
-`permission_denied`. One file is at most 8 MiB and one call moves at most 32 MiB (`file_too_large`); the host never
+`permission_denied`. `host_info().data_dir` gives the exact absolute path of that folder (native separators, no trailing
+separator) whenever ABI 6 and `files` are active; otherwise the key is `null`. A script can print the real location of
+the file it wrote instead of guessing the plugins folder. One file is at most 8 MiB and one call moves at most 32 MiB (`file_too_large`); the host never
 creates subfolders for a plugin (`parent_missing`), and existing files may be overwritten when the plugin names them
 explicitly. A dry run never writes files. `host_info().file_io` is `true` when the host speaks ABI 6 and the user
 granted `files`, so a plugin can check it before calling. ABI 1–5 modules cannot import these functions.

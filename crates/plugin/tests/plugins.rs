@@ -1120,3 +1120,33 @@ fn a_sandbox_stop_appends_the_plugins_error_hint() {
     assert!(plain.contains("all fuel consumed: used"), "{plain}");
     assert!(!plain.contains("hint:"), "{plain}");
 }
+
+#[test]
+fn host_info_reports_the_exact_data_dir_only_for_abi_six_with_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Log::new());
+    let store = Arc::new(Store::new(dir.path().to_path_buf(), "test".into(), Arc::clone(&log)));
+    let params = json!({});
+    let mut s = Session::new();
+
+    let rt = Runtime::new_for(6, &wat("info.wat")).unwrap();
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.files = true;
+    request.data = Some(Arc::clone(&store));
+    let reply = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(reply["file_io"], json!(true));
+    let expected = std::path::absolute(dir.path()).unwrap().to_string_lossy().into_owned();
+    assert_eq!(reply["data_dir"], json!(expected), "{reply}");
+
+    let mut ungranted = call(&params, &log, Limits::DEFAULT);
+    ungranted.data = Some(Arc::clone(&store));
+    let reply = rt.invoke_call(&mut s, "test", "run", ungranted).unwrap();
+    assert!(reply["data_dir"].is_null(), "{reply}");
+
+    let old = Runtime::new_for(5, &wat("info.wat")).unwrap();
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.files = true;
+    request.data = Some(store);
+    let reply = old.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert!(reply["data_dir"].is_null(), "{reply}");
+}

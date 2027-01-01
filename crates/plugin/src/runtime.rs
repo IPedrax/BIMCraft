@@ -1103,6 +1103,10 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "plugin_failures": true,
             // ABI 6 file reads and writes in the plugin's own data folder, when the user granted `files`.
             "file_io": state.abi >= 6 && state.files,
+            // The exact absolute path of that data folder, so a script can print the real location of the files it wrote.
+            "data_dir": (state.abi >= 6 && state.files)
+                .then(|| state.data.as_ref().and_then(|d| std::path::absolute(d.dir()).ok().map(|p| p.to_string_lossy().into_owned())))
+                .flatten(),
             // The fuel this call has used and has left, in raw instructions, so a script can report its own spend.
             "fuel_used": state.budget.fuel.saturating_sub(caller.get_fuel().unwrap_or(0)),
             "fuel_left": caller.get_fuel().unwrap_or(0),
