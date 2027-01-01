@@ -29,6 +29,12 @@ use crate::update::{NOT_ALLOWED, UpdateCall};
 /// Fuel of one call: wasmi counts an instruction as about one. It is the only mechanism that stops a guest's code; a host
 /// command runs as long as it needs and spends no fuel.
 pub const DEFAULT_FUEL: u64 = 500_000_000;
+/// The smallest fuel budget a plugin may ask for in its Settings, in millions of instructions.
+pub const MIN_FUEL_M: u64 = 500;
+/// The default fuel budget in millions of instructions.
+pub const DEFAULT_FUEL_M: u64 = DEFAULT_FUEL / 1_000_000;
+/// The largest fuel budget a plugin may ask for in its Settings, in millions of instructions: 2 billion fuel.
+pub const MAX_FUEL_M: u64 = 2000;
 /// The most memory a guest may have, bytes.
 pub const MEMORY: usize = 64 << 20;
 /// The most elements a guest's tables may hold, in all: a host keeps room for a call's own tables, and no plugin
@@ -60,7 +66,7 @@ pub const MAX_BATCH: Duration = Duration::from_secs(30 * 60);
 pub struct Limits {
     pub fuel: u64,
     pub commands: usize,
-    /// The budget's name in an error: `default`.
+    /// The budget's name in an error: `default`, `settings` or `describe`.
     pub profile: &'static str,
 }
 
@@ -69,6 +75,15 @@ impl Limits {
     pub const DEFAULT: Limits = Limits { fuel: DEFAULT_FUEL, commands: DEFAULT_COMMANDS, profile: "default" };
     /// The budget of `describe`: a plugin only describes itself, so it runs no model commands.
     pub const DESCRIBE: Limits = Limits { fuel: 50_000_000, commands: 0, profile: "describe" };
+    /// The budget from a plugin's Settings `fuel_budget`, in millions of fuel, clamped to `MIN_FUEL_M..=MAX_FUEL_M`.
+    /// Without it, or with a bad value, every plugin gets [`Limits::DEFAULT`]. The command count and the batch guard
+    /// never change; only this plugin's calls use its own budget.
+    pub fn from_plugin_settings(settings: &Value) -> Limits {
+        let Some(m) = settings.get("fuel_budget").and_then(Value::as_u64).filter(|m| *m > 0) else {
+            return Limits::DEFAULT;
+        };
+        Limits { fuel: m.clamp(MIN_FUEL_M, MAX_FUEL_M).saturating_mul(1_000_000), commands: DEFAULT_COMMANDS, profile: "settings" }
+    }
 }
 /// The most steps of a call the trace keeps: the last ones are the ones an error is about.
 const MAX_TRACE: usize = 8;
@@ -257,6 +272,8 @@ struct HostState {
     abi: u32,
     /// The bytes all ABI 6 file calls have moved in this call: at most [`MAX_FILE_CALL_BYTES`].
     file_bytes: usize,
+    /// The last valid `@progress <done>/<total>` a script reported, for the fuel estimate when it stops.
+    progress_done: Option<(u64, u64)>,
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
@@ -351,7 +368,7 @@ fn record_call_failure(
     plugin: &str,
     function: &str,
     kind: &'static str,
-    message: &'static str,
+    message: &str,
 ) {
     if abi < 5 {
         return;
@@ -384,18 +401,77 @@ fn remember(state: &mut HostState, text: String, fuel: u64) {
     state.trace.push(Step { text, fuel });
 }
 
-/// The steps of a failed call as one log line: how much of the call's fuel went, and what each of the last
-/// steps left.
-fn trail(trace: &[Step], calls: usize, left: u64, budget: Limits) -> String {
+/// The fuel estimate to finish from the last `@progress <done>/<total>`: approximate, because steps can differ
+/// widely in cost. None when no usable progress was reported.
+fn fuel_estimate(used: u64, progress: Option<(u64, u64)>) -> Option<u64> {
+    let (done, total) = progress?;
+    if done == 0 || total < done {
+        return None;
+    }
+    let estimate = (used as u128).saturating_mul(total as u128).div_ceil(done as u128);
+    Some(u64::try_from(estimate).unwrap_or(u64::MAX))
+}
+
+/// The fuel exhaustion message: how much was spent of the budget, how many commands ran, the profile, the last
+/// step and its cost, and a rough estimate from `@progress` when the script reported one.
+fn fuel_report(trace: &[Step], calls: usize, left: u64, budget: Limits, progress: Option<(u64, u64)>) -> String {
+    let used = budget.fuel.saturating_sub(left);
+    let pct = (used as f64 / budget.fuel.max(1) as f64 * 100.0).round() as u64;
+    let mut text = format!(
+        "all fuel consumed: used {:.1} of {:.1} M fuel ({}%) in {calls} command(s), {} profile",
+        used as f64 / 1e6,
+        budget.fuel as f64 / 1e6,
+        pct,
+        budget.profile
+    );
+    if let Some(last) = trace.last() {
+        text.push_str(&format!(
+            "; last step cost {:.1} M fuel; it stopped at `{}`",
+            last.fuel.saturating_sub(left) as f64 / 1e6,
+            last.text
+        ));
+    }
+    if let Some((done, total)) = progress
+        && let Some(estimate) = fuel_estimate(used, progress)
+    {
+        text.push_str(&format!(
+            "; estimated fuel to finish ≈ {:.1} M (approximate, based on reported progress {done}/{total})",
+            estimate as f64 / 1e6
+        ));
+    } else {
+        text.push_str("; no progress reported, so no estimate is available");
+    }
+    text
+}
+
+/// The steps of a failed call as one log line: how much of the call's fuel went, what each of the last steps left,
+/// the cost of the last step and the fuel estimate when `@progress` was reported.
+fn trail(trace: &[Step], calls: usize, left: u64, budget: Limits, progress: Option<(u64, u64)>) -> String {
+    let used = budget.fuel.saturating_sub(left);
     let mut text = format!(
         "the call ran {calls} command(s) and used {:.1} of {:.1} M fuel; the last steps, and the fuel left when each ran:",
-        budget.fuel.saturating_sub(left) as f64 / 1e6,
+        used as f64 / 1e6,
         budget.fuel as f64 / 1e6
     );
     for step in trace {
         text.push_str(&format!(" `{}` {:.1} M,", step.text, step.fuel as f64 / 1e6));
     }
-    text.pop();
+    if let Some((done, total)) = progress.filter(|(d, t)| *d > 0 && *t >= *d)
+        && let Some(estimate) = fuel_estimate(used, Some((done, total)))
+    {
+        text.push_str(&format!(
+            " estimated fuel to finish ≈ {:.1} M (approximate, based on reported progress {done}/{total})",
+            estimate as f64 / 1e6
+        ));
+    } else if let Some(last) = trace.last() {
+        text.push_str(&format!(
+            " last step `{}` cost {:.1} M fuel; no progress reported, so no estimate is available",
+            last.text,
+            last.fuel.saturating_sub(left) as f64 / 1e6
+        ));
+    } else {
+        text.pop();
+    }
     text
 }
 
@@ -512,6 +588,7 @@ impl Runtime {
             http: 0,
             abi: self.abi,
             file_bytes: 0,
+            progress_done: None,
             trace: Vec::new(),
             host: Arc::clone(host),
             batch_limit: MAX_BATCH,
@@ -533,7 +610,7 @@ impl Runtime {
         };
         outcome.map_err(|failed| {
             if failed.stopped && !trace.is_empty() {
-                log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
+                log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget, None));
             }
             let mut why = format!("plugin `{plugin}`, describe: {}", failed.why);
             if failed.why.contains("all fuel consumed") {
@@ -596,6 +673,7 @@ impl Runtime {
             http: 0,
             abi: self.abi,
             file_bytes: 0,
+            progress_done: None,
             trace: Vec::new(),
             host,
             batch_limit,
@@ -626,9 +704,9 @@ impl Runtime {
             other => other,
         };
         let left = guard.store.get_fuel().unwrap_or(0);
-        let (trace, calls, call_log) = {
-            let HostState { trace, calls, log, .. } = guard.store.data();
-            (trace.clone(), *calls, std::sync::Arc::clone(log))
+        let (trace, calls, progress_done, call_log) = {
+            let HostState { trace, calls, progress_done, log, .. } = guard.store.data();
+            (trace.clone(), *calls, *progress_done, std::sync::Arc::clone(log))
         };
         guard.give_back();
         let cancelled = failure_progress.as_ref().is_some_and(|progress| progress.cancelled());
@@ -636,25 +714,26 @@ impl Runtime {
             // The log keeps what the sandbox's error can't: the steps the plugin took and what each cost, which
             // is where a call that runs out of fuel or traps actually went. A plugin's own error said its why.
             if failed.stopped && !trace.is_empty() {
-                call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
+                call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget, progress_done));
             }
             // The host's failure journal records what the guest couldn't report: a sandbox stop, never the plugin's own
             // `bimcraftError` and never the user's cancellation. The call's error is unchanged either way.
             if failed.stopped && !cancelled {
                 let (kind, message) = failure_kind(&failed.why);
-                record_call_failure(self.abi, failure_data.as_ref(), &failure_host, &failure_log, plugin, function, kind, message);
+                let detail = if kind == "fuel" { fuel_report(&trace, calls, left, budget, progress_done) } else { message.to_string() };
+                record_call_failure(self.abi, failure_data.as_ref(), &failure_host, &failure_log, plugin, function, kind, &detail);
             }
-            let mut why = format!("plugin `{plugin}`, function `{function}`: {}", failed.why);
-            // wasmi's own message names no profile; the person who chose one needs to see which budget ran out.
             if failed.why.contains("all fuel consumed") {
-                why.push_str(&format!(" ({} profile: {} M fuel)", budget.profile, budget.fuel / 1_000_000));
+                format!("plugin `{plugin}`, function `{function}`: {}", fuel_report(&trace, calls, left, budget, progress_done))
+            } else {
+                let mut why = format!("plugin `{plugin}`, function `{function}`: {}", failed.why);
+                if failed.stopped
+                    && let Some(last) = trace.last()
+                {
+                    why.push_str(&format!("; it stopped at `{}`", last.text));
+                }
+                why
             }
-            if failed.stopped
-                && let Some(last) = trace.last()
-            {
-                why.push_str(&format!("; it stopped at `{}`", last.text));
-            }
-            why
         })
     }
 
@@ -912,6 +991,7 @@ fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -
         if let Some(progress) = &caller.data().progress {
             progress.reported(done, total, stage);
         }
+        caller.data_mut().progress_done = Some((done, total));
         return Ok(());
     }
     if let Some(batch) = batch_line(&text) {
@@ -999,6 +1079,9 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "plugin_failures": true,
             // ABI 6 file reads and writes in the plugin's own data folder, when the user granted `files`.
             "file_io": state.abi >= 6 && state.files,
+            // The fuel this call has used and has left, in raw instructions, so a script can report its own spend.
+            "fuel_used": state.budget.fuel.saturating_sub(caller.get_fuel().unwrap_or(0)),
+            "fuel_left": caller.get_fuel().unwrap_or(0),
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,
@@ -1916,5 +1999,35 @@ mod tests {
         let errors: Value = serde_json::from_str(storage[crate::storage::ERRORS_KEY].as_str().unwrap()).unwrap();
         assert_eq!(errors["items"][0]["kind"], json!("timeout"), "{errors}");
         assert_eq!(errors["items"][0]["message"], json!("batch exceeded 30 min"), "{errors}");
+    }
+    #[test]
+    fn a_saved_fuel_budget_sets_only_the_fuel_and_the_settings_profile() {
+        assert_eq!(Limits::from_plugin_settings(&json!({})), Limits::DEFAULT);
+        assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": null})), Limits::DEFAULT);
+        for bad in [json!("1500"), json!(-1), json!(1.5), json!(0)] {
+            assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": bad})), Limits::DEFAULT, "{bad}");
+        }
+        assert_eq!(
+            Limits::from_plugin_settings(&json!({"fuel_budget": 1500})),
+            Limits { fuel: 1_500_000_000, commands: DEFAULT_COMMANDS, profile: "settings" }
+        );
+        assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": 1})).fuel, MIN_FUEL_M * 1_000_000);
+        assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": 999_999})).fuel, MAX_FUEL_M * 1_000_000);
+    }
+    #[test]
+    fn fuel_exhaustion_reports_spend_last_step_and_progress_estimate() {
+        let budget = Limits { fuel: 500_000_000, commands: DEFAULT_COMMANDS, profile: "settings" };
+        let trace = vec![
+            Step { text: "execute wall".to_string(), fuel: 400_000_000 },
+            Step { text: "execute roof".to_string(), fuel: 120_000_000 },
+        ];
+        let report = fuel_report(&trace, 7, 0, budget, Some((5, 10)));
+        assert!(report.contains("used 500.0 of 500.0 M fuel (100%) in 7 command(s), settings profile"), "{report}");
+        assert!(report.contains("last step cost 120.0 M fuel; it stopped at `execute roof`"), "{report}");
+        assert!(report.contains("estimated fuel to finish ≈ 1000.0 M (approximate, based on reported progress 5/10)"), "{report}");
+        let no_progress = fuel_report(&trace, 7, 0, budget, None);
+        assert!(no_progress.contains("no progress reported, so no estimate is available"), "{no_progress}");
+        assert_eq!(fuel_estimate(500_000_000, Some((0, 10))), None);
+        assert_eq!(fuel_estimate(500_000_000, Some((10, 5))), None);
     }
 }

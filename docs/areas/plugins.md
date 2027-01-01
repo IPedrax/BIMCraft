@@ -190,9 +190,20 @@ transaction rolls back everything that changed.
 Every plugin has the same budget: **500 million wasmi fuel and 5000 commands per call**. There is no profile
 switch, and the `limits` setting is no longer written to `state.json`; an old file with it is read and the value is
 ignored. `host_info().limits` returns
-`{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800}`. Fuel is the only mechanism that
+`{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800}`; it also gives `fuel_used` and
+`fuel_left` in raw instructions, so a script can report its own spend before it runs out. Fuel is the only mechanism that
 really stops guest code; a host command spends no fuel and may take as long as it needs (import, export, save), so
 there is no wall-clock limit on ordinary work.
+
+A plugin's Settings window may declare a `fuel_budget` field (a whole number of millions of fuel, from 500 to 2000).
+Saved in `state.json` for that plugin alone, it takes effect on its next call without restarting or re-registering
+commands: `host_info().limits` then reports `fuel` = `fuel_budget * 1000000` and `profile: "settings"`, while
+`commands` stays 5000 and the batch guard stays 30 minutes. `describe` always uses its own 50 M / 0 commands budget.
+A value above 2000 is clamped to it with a warning in the log; text, negative, zero or fractional values are refused
+by Settings with an English error that stays in the window. When a call runs out of fuel, the error, the log trail
+and the ABI 5 failure journal report the fuel used and its share of the budget, the number of commands, the profile,
+the last step and its cost, and — when the script reported `@progress <done>/<total>` — an approximate fuel estimate
+to finish (`ceil(used * total / done)` M, approximate, based on reported progress).
 
 Separately there is a **batch emergency guard of 30 minutes**. It does not limit normal work, but a hung batch
 doesn't hold the worker and the model forever. The check runs before every host function, after every command and

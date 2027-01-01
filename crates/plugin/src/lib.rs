@@ -714,6 +714,27 @@ impl Plugins {
     /// Keeps the values of a plugin's Settings window in `state.json`. The window checks them first: a path exists, is a
     /// folder and can be read. Nothing goes into the project.
     pub fn set_plugin_settings(&mut self, id: &str, values: BTreeMap<String, Value>) -> Result<(), String> {
+        if let Some(budget) = values.get("fuel_budget") {
+            match budget.as_u64() {
+                Some(m) if m > 0 => {
+                    if m > runtime::MAX_FUEL_M {
+                        self.log.note(
+                            id,
+                            Level::Warning,
+                            format!("`fuel_budget` {m} is above the ceiling of {} million fuel; clamped to it", runtime::MAX_FUEL_M),
+                        );
+                    }
+                }
+                Some(_) => return Err("`fuel_budget` must be a positive whole number of millions of fuel".to_string()),
+                None => {
+                    return Err(format!(
+                        "`fuel_budget` must be a whole number of millions of fuel ({} to {}), not {budget}",
+                        runtime::MIN_FUEL_M,
+                        runtime::MAX_FUEL_M
+                    ));
+                }
+            }
+        }
         {
             let mut state = lock(&self.state);
             if values.len() > MAX_SETTINGS {
@@ -849,7 +870,6 @@ impl Plugins {
                 // The manifest asks for the permission; only the user's grant lets the call through.
                 let files = plugin.manifest.asks_for_files() && self.permission_granted(&plugin.manifest.id, "files");
                 let update = self.update_call(plugin);
-                let limits = runtime::Limits::DEFAULT;
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
                 // Each command's closure owns its copies: one plugin's functions share the data folder and the network.
                 let (net, data, instance, host) = (net.clone(), data.clone(), Arc::clone(&instance), Arc::clone(&host));
@@ -858,13 +878,16 @@ impl Plugins {
                 let run = move |session: &mut Session, params: &Value| {
                     let progress = session.progress.clone();
                     let selection = session.selection.clone();
+                    let settings = plugins.plugin_settings(&plugin_id);
+                    // Read the saved budget on every call: changing Settings takes effect without re-registering.
+                    let limits = runtime::Limits::from_plugin_settings(&settings);
                     let call = runtime::Call {
                         files,
                         update: update.clone(),
                         params,
                         log: &log,
                         limits,
-                        settings: plugins.plugin_settings(&plugin_id),
+                        settings,
                         scripts: plugins.scripts_access_of(&plugin_id),
                         progress,
                         net: net.clone(),

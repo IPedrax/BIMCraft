@@ -1080,3 +1080,18 @@ fn file_access_refuses_escapes_caps_and_missing_parents() {
     assert_eq!(too_big["error"]["code"], json!("file_too_large"), "{too_big}");
     assert!(!dir.path().join("big.ded").exists());
 }
+
+#[test]
+fn fuel_budget_settings_reject_bad_values_and_keep_high_ones_clamped() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plugins = Plugins::load_from(Some(dir.path()));
+    for bad in [json!("abc"), json!(-1), json!(1.5), json!(0)] {
+        let values: std::collections::BTreeMap<String, Value> = serde_json::from_value(json!({"fuel_budget": bad})).unwrap();
+        let e = plugins.set_plugin_settings("sample", values).unwrap_err();
+        assert!(e.contains("`fuel_budget`"), "{bad}: {e}");
+    }
+    let values: std::collections::BTreeMap<String, Value> = serde_json::from_value(json!({"fuel_budget": 999_999})).unwrap();
+    plugins.set_plugin_settings("sample", values).unwrap();
+    assert_eq!(plugins.plugin_settings("sample")["fuel_budget"], json!(999_999));
+    assert_eq!(bimcraft_plugin::runtime::Limits::from_plugin_settings(&plugins.plugin_settings("sample")).fuel, 2_000_000_000);
+}
