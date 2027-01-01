@@ -17155,6 +17155,18 @@ msgstr "Hauteur de linteau"
 msgid "Head Height {}"
 msgstr ""
 
+#: crates/ui-egui/src/gridheads.rs:94
+msgid "Head at End"
+msgstr "Tête à la fin"
+
+#: crates/ui-egui/src/gridheads.rs:94
+msgid "Head at Start"
+msgstr "Tête au début"
+
+#: crates/ui-egui/src/gridheads.rs:61
+msgid "Head at the end of {}"
+msgstr "Tête à la fin de {}"
+
 #: crates/ui-egui/src/levelheads.rs:156
 msgid "Head at the left of {}"
 msgstr ""
@@ -17162,6 +17174,10 @@ msgstr ""
 #: crates/ui-egui/src/levelheads.rs:157
 msgid "Head at the right of {}"
 msgstr ""
+
+#: crates/ui-egui/src/gridheads.rs:61
+msgid "Head at the start of {}"
+msgstr "Tête au début de {}"
 
 #: crates/core/src/family.rs:5574
 msgid "Headboard Height"
@@ -34427,6 +34443,10 @@ msgstr ""
 #: crates/ui-egui/src/tagcheck.rs:123
 msgid "Shows its own label, others here have a tag: {}"
 msgstr ""
+
+#: crates/ui-egui/src/gridheads.rs:68
+msgid "Shows or hides the grid's head at this end, in this view only."
+msgstr "Affiche ou masque la tête de la ligne de quadrillage à cette extrémité, dans cette vue seulement."
 
 #: crates/ui-egui/src/levelheads.rs:176
 msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."

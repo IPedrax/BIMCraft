@@ -1536,6 +1536,13 @@ text_size + half the laid-out name)`), and its name is laid out by `text::layout
 A view's Visibility/Graphics is applied after the type, so it still overrides the dash, the colour and the weight, and
 hides the category; the type is only the default.
 
+The type says what a head is, and the view at which ends of the line it stands: `Override::heads` (`start`, `end`, `both` or
+`none`; without it, both), for one grid (`graphics` with `elements`) or for the category (a filter picks no grids), so a view
+template can hold it too. `start` and `end` are the grid's own in a plan, its foot and its top in a section or an elevation.
+The grid, its extent and what is dimensioned to it stay as they are. In the desktop (`gridheads.rs`) a grid selected with
+Modify in a plan has a tick box past each end, for this view only, and Properties has one for each end in plans, sections and
+elevations. Ticked back to what the view's category says, the grid's own override goes (`graphics::grid_heads_patch`).
+
 A project starts with six types (`grids::types`), one reading of each standard rather than an exhaustive one — lengths in
 the standards are fixed in line-weight groups, and bubble sizes may be an office standard of their own:
 

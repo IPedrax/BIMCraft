@@ -5862,7 +5862,7 @@ fn section_base_cancellable(
             Some(Element::ScopeBox(b)) => (b.bottom, b.top),
             _ => (lo - GRID_PAST, hi + GRID_PAST),
         };
-        grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
+        grid(&mut d, m, g, (P2(along, bottom), P2(along, top)), look.grid_heads(grid_id), Some(m.guid(id)));
     }
     // Scope boxes its line crosses, where it is in their band: each as far along as its line runs inside, between its heights.
     for box_id in m.rare(crate::scope_box::CATEGORY) {
@@ -8717,7 +8717,7 @@ fn plan_raw_with_shapes(
             // Cropped, a grid stops at the crop's edge, with its bubbles there.
             Element::Grid(g) => {
                 if let Some((a, b)) = crop.map_or(Some((g.start, g.end)), |c| c.clip(g.start, g.end)) {
-                    grid(&mut d, m, g, a, b, Some(key));
+                    grid(&mut d, m, g, (a, b), look.grid_heads(id), Some(key));
                 }
             }
             // A scope box where the plan cuts between its heights, unless the view hides it (or shows it whatever it cuts).
@@ -15162,15 +15162,58 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     d.grow(from, c);
 }
 
-/// A grid line drawn in its type's pattern, pen and colour, with a bubble holding its name beyond each end.
-fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2, view: Option<Guid>) {
-    // A file that names a type it no longer has (a broken file, which `check` wouldn't pass) draws in the project's default.
-    let t = m
-        .grid_types
+/// The type grid `g` draws in. A file that names a type it no longer has (a broken file, which `check` wouldn't pass) draws
+/// in the project's default.
+fn grid_type(m: &Model, g: &Grid) -> crate::grids::GridType {
+    m.grid_types
         .get(&g.type_name)
         .or_else(|| crate::grids::default_type(&m.grid_types, m.language).and_then(|n| m.grid_types.get(n)))
         .cloned()
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// The radius of the bubble round a grid's name laid out as `layout`, mm of paper: big enough for the name, and never smaller
+/// than a quarter of a millimetre across, as a ring round nothing reads as a dot on the end of the line.
+fn grid_bubble(t: &crate::grids::GridType, layout: &crate::text::Layout) -> f64 {
+    (0.6 * t.text_size + layout.width.max(layout.height) / 2.0).max(2.2)
+}
+
+/// What a plan draws at an end of a grid's line, for a front end's control there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridMark {
+    /// Whether the view shows its head there.
+    pub on: bool,
+    /// Where the line ends, px, and the way out of it, a pixel long.
+    pub at: (f32, f32),
+    pub out: (f32, f32),
+    /// How far its head reaches past the end, px; 0 without one.
+    pub past: f32,
+}
+
+/// The start and the end of grid `id`'s line as plan `key` draws it through `view`. None for what isn't a grid, one the plan
+/// doesn't show, and one whose type draws no head.
+pub fn grid_marks(m: &Model, key: impl Key, id: Id, view: &View) -> Option<[GridMark; 2]> {
+    let Some(Element::Grid(g)) = m.elements.get(id) else { return None };
+    let (look, t) = (Look::of(m, key), grid_type(m, g));
+    if t.symbol == crate::grids::GridSymbol::None || !look.shows(id) {
+        return None;
+    }
+    let (start, end) = Crop::of(m, key).map_or(Some((g.start, g.end)), |c| c.clip(g.start, g.end))?;
+    let (a, b) = (view.px(start), view.px(end));
+    let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
+    let out = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+    // An annotation family's head is as long as it is: its control stands where the end of a bubble would be.
+    let head = 2.0 * grid_bubble(&t, &crate::text::layout(&t.text_type(), &g.name, &[]));
+    let past = head as f32 * sheet::DENSITY as f32 * annotation(m, key, *view);
+    let mark = |on: bool, at, out| GridMark { on, at, out, past: if on { past } else { 0.0 } };
+    let [first, last] = look.grid_heads(id);
+    Some([mark(first, a, (-out.0, -out.1)), mark(last, b, out)])
+}
+
+/// A grid line drawn in its type's pattern, pen and colour, with a bubble holding its name beyond its start and its end, each
+/// where `heads` says the view shows it.
+fn grid(d: &mut Drawing, m: &Model, g: &Grid, (start, end): (P2, P2), heads: [bool; 2], view: Option<Guid>) {
+    let t = grid_type(m, g);
     let color = Rgb(t.color[0], t.color[1], t.color[2]);
     // Pixels to a mm of paper: the pattern's and the bubble's lengths are paper mm, as a detail line's are.
     let px_per_mm = sheet::DENSITY as f32 * d.paper;
@@ -15180,22 +15223,22 @@ fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2, view: Option<G
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let dir = ((b.0 - a.0) / len, (b.1 - a.1) / len);
     let layout = crate::text::layout(&t.text_type(), &g.name, &[]);
-    // Big enough for the name, and never smaller than a quarter of a millimetre of paper across: a ring round nothing reads
-    // as a dot on the end of the line.
-    let r = (0.6 * t.text_size + layout.width.max(layout.height) / 2.0).max(2.2) as f32 * px_per_mm;
-    let mut family = [false, false];
+    let r = grid_bubble(&t, &layout) as f32 * px_per_mm;
+    // Whether an end is done: its family drawn, or none asked for.
+    let mut done = heads.map(|on| !on);
     if t.symbol == crate::grids::GridSymbol::AnnotationFamily {
         let scale = view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id)));
         let owner = BTreeMap::from([("name", g.name.clone()), ("type", g.type_name.clone()), ("scale", scale)]);
         let angle = (end - start).1.atan2((end - start).0).to_degrees();
-        family[0] = heading_family(d, m, &t.heading, &owner, &g.name, start, angle, view, false);
-        family[1] = heading_family(d, m, &t.heading, &owner, &g.name, end, angle, view, false);
+        for (done, at) in done.iter_mut().zip([start, end]) {
+            *done = *done || heading_family(d, m, &t.heading, &owner, &g.name, at, angle, view, false);
+        }
     }
     if t.symbol == crate::grids::GridSymbol::None {
         return;
     }
-    for (i, ((x, y), k)) in [(a, -1.0f32), (b, 1.0f32)].into_iter().enumerate() {
-        if family[i] {
+    for (((x, y), k), done) in [(a, -1.0f32), (b, 1.0f32)].into_iter().zip(done) {
+        if done {
             continue;
         }
         let c = (x + dir.0 * r * k, y + dir.1 * r * k);

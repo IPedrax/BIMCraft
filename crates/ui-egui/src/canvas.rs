@@ -5465,6 +5465,7 @@ impl BimApp {
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
         self.flip_arrow_overlay(ui, &model, &view, rect, &d);
+        self.grid_head_boxes(ui, &model, &view, rect, key);
         // A right click on Tab's chain takes it before the menu opens, as a click does; on a camera's mark it picks that
         // camera for its menu.
         if response.secondary_clicked() {

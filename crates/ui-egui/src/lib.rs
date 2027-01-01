@@ -95,6 +95,7 @@ mod family_files;
 mod generate_layout;
 mod graphics;
 mod graphicsched;
+mod gridheads;
 mod gridtypes;
 mod groups;
 mod guardcheck;

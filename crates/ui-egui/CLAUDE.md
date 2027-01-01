@@ -136,6 +136,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
   `leveltypes.rs`: Spot Elevation and Level Type Properties, which Edit Type opens for a spot elevation or a level.
   `tagtypes.rs`: Tag Type Properties, which Edit Type opens for a tag. `tagleader.rs`: the grips of a selected tag's leader. `tagcheck.rs`: Check Tags. `guardcheck.rs`: Check Guards. `find_replace.rs`, `spelling.rs`: the project's Find/Replace and Spelling, windows that stay open beside the drawing. `keynote_tool.rs`: the Keynote tool and the dialog that asks for a number. `keynote_list.rs`: the keynotes typed in the Classification Manager.
   `levelheads.rs`: the tick boxes, jog button and jog points at a selected level's ends in a section or an elevation.
+  `gridheads.rs`: the tick boxes at a selected grid's ends in a plan, and its heads' rows in Properties.
   `sectiontypes.rs`: Section and Elevation Type Properties, which Edit Type opens for a section or an elevation.
   `section_reference.rs`: reference sections: the Section tool's option for one, and a section's Reference group in Properties.
   `headingui.rs`: the Heading group they share with Spot Elevation and Level Type Properties: annotation family, type, offsets, Parameter Links, label.

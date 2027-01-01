@@ -478,7 +478,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Grid"),
         &["GR"],
         "{start: [x,y], end: [x,y], name?, type?} a grid line of the project's grid type `type` (its default type \
-         without one); names follow the last grid: 1, 2… or A, B…",
+         without one); names follow the last grid: 1, 2… or A, B…. Its type's head (the bubble) stands at both ends; \
+         `graphics` with `heads` draws it at one of them, or at neither, in one view",
         grid,
     )
     .menu("Architecture > Grid"),
@@ -6789,7 +6790,7 @@ pub static ALL: &[Command] = &[
          roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
          blocking in 3D and sections: hidden, its structure layer is drawn whole) and `roofframingline` (their outlines, \
          in a plan of the roof's level: shown unless the view hides them). An \
-         override is {hidden?, projection?: style, cut?: style, halftone?, transparency?, scan?}, a style {color?, weight? (a pen, \
+         override is {hidden?, projection?: style, cut?: style, halftone?, transparency?, scan?, heads?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
          4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?, no_fill?}, a colour [r, g, b] or \"#rrggbb\". \
          Foreground and background override independent pattern layers: {pattern: a fill pattern's name | null, color?: [r,g,b]}; \
@@ -6805,7 +6806,10 @@ pub static ALL: &[Command] = &[
          `elevation` their height from blue through green to red between `low` and `high` (mm in the model; the scan's own foot \
          and head where not given), `intensity` through the same colours by each point's rank among the scan's intensities, \
          weakest blue and strongest red (a scan whose file had none keeps its colours); a projection `fill` still colours them \
-         all one colour over it. Halftone and transparency only add: a \
+         all one colour over it. `heads` is a grid's: start | end | both | none, the ends of its line this view draws its head \
+         (its type's bubble or annotation family) at, `start` and `end` as the grid was drawn in a plan, its foot and its top in a \
+         section or an elevation; for one grid in `elements`, for all of them in `categories: {grid: …}` (a filter picks no \
+         grids). Without it both ends have one. Halftone and transparency only add: a \
          filter or an element can lighten what its category doesn't, not take its category's away. Overrides merge into the last (null takes a field or the override away); an element's own \
          beats the filters applied (the first prevailing), which beat the category's. `filters` replaces the list applied; \
          `template` follows a view template; `reset` takes away all of the view's own settings. `phase` is the phase the view \
