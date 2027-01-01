@@ -2945,9 +2945,12 @@ pub struct SplitLine {
 pub type Polyhedron = (Vec<[f64; 3]>, Vec<Vec<Vec<usize>>>);
 
 /// How much a closed solid holds, mm³: by the divergence theorem, each face's loops fanned into triangles, each with the
-/// origin a tetrahedron, signed by the way it turns.
+/// first vertex a tetrahedron, signed by the way it turns.
 pub fn volume((corners, faces): &Polyhedron) -> f64 {
-    let at = |i: &usize| corners.get(*i).copied().unwrap_or_default();
+    // A closed shell gives the same sum about any point. Keep the common apex near
+    // the faces so a small solid far from the origin retains its volume and winding.
+    let origin = corners.first().copied().unwrap_or_default();
+    let at = |i: &usize| corners.get(*i).map(|&p| crate::view3d::sub(p, origin)).unwrap_or_default();
     let det = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| {
         a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
     };
@@ -24114,6 +24117,28 @@ fn parallel_wall_end(from: P2, end: P2, walls: &[WallSegment]) -> Option<P2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distant_takeoff_preserves_the_signed_volume_of_a_closed_shell() {
+        let a = 800_000_000.0;
+        let corners = vec![[a, a, a], [a + 2.0, a, a], [a, a + 3.0, a], [a, a, a + 4.0]];
+        let faces = vec![vec![vec![0, 2, 1]], vec![vec![0, 1, 3]], vec![vec![0, 3, 2]], vec![vec![1, 2, 3]]];
+        let mut solid = (corners, faces);
+        assert_eq!(volume(&solid), 4.0);
+        for ring in solid.1.iter_mut().flatten() {
+            ring.reverse();
+        }
+        assert_eq!(volume(&solid), -4.0);
+
+        // A second, inward shell removes its volume from the larger one.
+        let mut hollow = solid.clone();
+        let outer = [[-1., -1., -1.], [19., -1., -1.], [-1., 19., -1.], [-1., -1., 19.]];
+        hollow.0.extend(outer.map(|p| p.map(|x| a + x)));
+        for face in &solid.1 {
+            hollow.1.push(face.iter().map(|ring| ring.iter().rev().map(|i| *i + 4).collect()).collect());
+        }
+        assert_eq!(volume(&hollow), (20.0_f64.powi(3) - 24.0) / 6.0);
+    }
 
     #[test]
     fn a_parallel_separator_does_not_treat_internal_arc_chord_ends_as_wall_caps() {
