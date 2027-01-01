@@ -3779,7 +3779,7 @@ pub static ALL: &[Command] = &[
          starts a line, the text type that line alone is lettered in, `text_type` a text \
          type of the project's (null, the drawing's own lettering), `shape` none|box|hexagon|circle and `background` solid|clear. \
          `family` draws its tags with an annotation family instead of those four (null, with those): each of the family's parameters \
-         named as a field a schedule of `of` has reads what is tagged, and `params` gives others a value; its origin is where the \
+         named as a field a schedule of `of` has reads what is tagged. `params` sets instance parameters only. Its origin is where the \
          middle of the words would stand. `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \

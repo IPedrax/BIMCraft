@@ -11859,9 +11859,21 @@ impl Model {
 
     /// A model just read brought up to this version, with what can't stand in it left out.
     fn after_read((mut m, mut left_out): (Model, Vec<String>), budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
+        use crate::lenient::escaped;
         let (was, was_before_29) = (m.format, m.before(29));
         m.migrate();
         m.names_from_file();
+        // Older builds let a tag type store a family type parameter as an instance override. It never set
+        // the value. Leave out just that entry and tell the caller which one, so the rest of the file opens.
+        for (name, tag) in &mut m.tag_types {
+            let Some(hf) = tag.family.as_mut().filter(|hf| !hf.params.is_empty()) else { continue };
+            let Some(family) = m.families.get(&hf.family) else { continue };
+            for p in family.parameters.iter().filter(|p| !p.instance) {
+                if hf.params.remove(&p.name).is_some() {
+                    left_out.push(format!("/tag_types/{}/family/params/{}", escaped(name), escaped(&p.name)));
+                }
+            }
+        }
         // A file may hold a material's value of a parameter it doesn't have, which is left out: once its picks are named, for what they pick
         // to be there.
         crate::materials::tidy(&mut m);
