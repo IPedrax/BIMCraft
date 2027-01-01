@@ -69,6 +69,10 @@ to check host against links and separate link placements against each other. A l
 are left out. Exclusions accept link names, stored paths or link GUIDs. The report lists which links took part, links that
 could not be brought in, and elements with open or otherwise unusable geometry.
 
+After Join Geometry, the two faces along a seam can have different subdivisions. For the closure check, opposite
+traversals cancel over their common length. A gap or inconsistent winding still causes the geometry to be skipped.
+The check uses the original triangles to measure the overlap.
+
 The check sweeps the elements' bounds, then intersects their closed tessellated solids with the core's solid cutter. Contact
 without overlap is ignored. If a cut extends beyond either solid or reports an impossible volume, the check retries with the
 faces near their common bounds. This keeps a tight bend elsewhere in a swept rail from creating a clash at the end of a stair.

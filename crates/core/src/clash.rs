@@ -140,21 +140,69 @@ fn component(federation: &Federation, id: Id) -> Option<Component> {
     Some(Component { id, guid, category: model.filed_category(e).to_string(), link, path })
 }
 
-/// Check a mesh's oriented edges at the cutting precision. An arbitrary imported open surface
-/// has no volume. Primitive boxes and prisms are closed by construction.
-fn closed(tris: &[[P3; 3]], origin: P3) -> bool {
-    let mut edges = BTreeMap::new();
+/// A corner on the cutter's grid and the net number of times each segment is traversed.
+type Corner = [i64; 3];
+type Edges = BTreeMap<(Corner, Corner), i32>;
+
+fn count_edge(edges: &mut Edges, a: Corner, b: Corner, count: i32) {
+    if count == 0 {
+        return;
+    }
+    let (key, delta) = if a < b { ((a, b), count) } else { ((b, a), -count) };
+    let balance = edges.entry(key).or_default();
+    *balance += delta;
+    if *balance == 0 {
+        edges.remove(&key);
+    }
+}
+
+/// Do the two segments overlap from their common end? The shorter end must lie on the longer
+/// segment. Rounding each corner to the grid can shift the end and the line by half a cell each
+/// in each coordinate, so allow at most one cell's diagonal, in grid units.
+fn same_ray(a: Corner, b: Corner, c: Corner) -> bool {
+    let direction = |p: Corner| sub(p.map(|v| v as f64), a.map(|v| v as f64));
+    let (u, v) = (direction(b), direction(c));
+    let n = cross(u, v);
+    dot(u, v) > 0.0 && dot(n, n) <= 3.0 * dot(u, u).max(dot(v, v))
+}
+
+/// Check the oriented boundary without changing the mesh used for intersection. A solid cut can
+/// leave one long edge facing several shorter ones on the adjacent face. Only those edges left
+/// after exact cancellation need to be split. Boxes and prisms are closed by construction.
+fn closed(tris: &[[P3; 3]], origin: P3, meter: &mut csg::Meter) -> Result<bool, &'static str> {
+    let mut edges = Edges::new();
+    let mut any = false;
     for t in tris {
         let [a, b, c] = t.map(|p| sub(p, origin).map(|n| (n / EPS).round() as i64));
         if a == b || b == c || c == a {
             continue;
         }
+        any = true;
         for (a, b) in [(a, b), (b, c), (c, a)] {
-            let (key, sign) = if a < b { ((a, b), 1) } else { ((b, a), -1) };
-            *edges.entry(key).or_insert(0) += sign;
+            count_edge(&mut edges, a, b, 1);
         }
     }
-    !edges.is_empty() && edges.values().all(|&balance| balance == 0)
+    // At the least remaining corner every incident edge starts there in the map. Cancel the
+    // common length of two opposite traversals and put back only the excess. Each step removes
+    // at least one segment. Count comparisons too, in case many edges meet at the same corner.
+    while let Some(((a, b), n)) = edges.pop_first() {
+        let mut mate = None;
+        for (&(start, c), &m) in &edges {
+            if start != a {
+                break;
+            }
+            meter.spend(1).map_err(|_| "too many split edges to verify the mesh")?;
+            if n.signum() != m.signum() && same_ray(a, b, c) {
+                mate = Some((c, n.signum() * n.abs().min(m.abs())));
+                break;
+            }
+        }
+        let Some((c, paired)) = mate else { return Ok(false) };
+        count_edge(&mut edges, a, b, n - paired);
+        count_edge(&mut edges, a, c, paired);
+        count_edge(&mut edges, c, b, paired);
+    }
+    Ok(any)
 }
 
 /// The volume closed mesh `tris` holds, mm³, reckoned from `origin`: a point near it keeps the sum exact far from zero.
@@ -167,7 +215,7 @@ pub(crate) fn volume(tris: &[[P3; 3]], origin: P3) -> f64 {
         .sum()
 }
 
-fn part(solid: &Solid) -> Result<Part, &'static str> {
+fn part(solid: &Solid, seams: &mut csg::Meter) -> Result<Part, &'static str> {
     let is_mesh = matches!(solid, Solid::Mesh { .. });
     let tris = match solid {
         Solid::Mesh { tris, .. } => {
@@ -185,7 +233,7 @@ fn part(solid: &Solid) -> Result<Part, &'static str> {
     let Some(bounds) = Box3::of(&tris) else {
         return Err("no closed solid");
     };
-    if is_mesh && !closed(&tris, bounds.lo) {
+    if is_mesh && !closed(&tris, bounds.lo, seams)? {
         return Err("open or inconsistently wound mesh");
     }
     let mut tris = tris;
@@ -241,11 +289,12 @@ pub(crate) fn check(model: &Arc<Model>, q: Query) -> Result<Report, String> {
         m.elements.iter().filter_map(|(&id, e)| [&a, &b].iter().any(|of| of.contains(m.filed_category(e))).then_some(id)).collect();
     let mut shapes: BTreeMap<Id, Shape> = BTreeMap::new();
     let mut skipped = BTreeMap::new();
+    let mut seams = csg::Meter::default();
     let solids = solids_among_cancellable(m, Some(&among), &|| false).unwrap_or_default();
     for solid in &solids {
         let id = solid.owner();
         let Some(component) = component(&federation, id) else { continue };
-        let part = match part(solid) {
+        let part = match part(solid, &mut seams) {
             Ok(part) => part,
             Err(reason) => {
                 skipped.entry(id).or_insert(Skipped { component, reason });
@@ -421,4 +470,55 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value, String> {
     let bytes = archive(version, &topics, &crate::ifc::utc(now));
     crate::export::write_file(std::path::Path::new(&path), &bytes).map_err(|e| bad(c, e))?;
     Ok(json!({"path": path, "topics": topics.len(), "report": report}))
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::*;
+
+    /// Two faces of the same tetrahedron divide AB at different stations. No triangle
+    /// on the first face shares a whole AB edge with a triangle on the second.
+    fn split(along: P3) -> Vec<[P3; 3]> {
+        let a = [12345.67891, -151.11, 43094.22];
+        let b = add(a, along);
+        let c = add(a, [75.0, 210.0, 10.0]);
+        let d = add(a, [-39.0, 12.0, 240.0]);
+        let at = |k| add(a, mul(along, k));
+        let (p, q, r) = (at(0.21), at(0.375), at(0.88));
+        vec![[a, p, c], [p, r, c], [r, b, c], [a, d, q], [q, d, b], [a, c, d], [b, d, c]]
+    }
+
+    fn seals(tris: &[[P3; 3]]) -> bool {
+        closed(tris, [0.0; 3], &mut csg::Meter::default()).unwrap()
+    }
+
+    #[test]
+    fn oppositely_traversed_subdivisions_close_even_on_an_oblique_edge() {
+        for v in [[1000.0, 0.0, 0.0], [0.0, 0.0, -250.0], [-312.31414, 803.6003, 220.19001]] {
+            let mut t = split(v);
+            assert!(seals(&t));
+            t.reverse();
+            for face in &mut t {
+                face.swap(0, 2);
+            }
+            assert!(seals(&t));
+            assert!(closed(&t, [0.0; 3], &mut csg::Meter::poor(0)).is_err());
+        }
+    }
+
+    #[test]
+    fn open_faces_reversed_winding_and_a_real_gap_still_fail() {
+        let t = split([1000.0, 0.0, 0.0]);
+        assert!(!seals(&[]));
+        assert!(!seals(&[[[0.0; 3]; 3]]));
+        assert!(!seals(&t[1..]));
+        let mut reversed = t.clone();
+        reversed[1].swap(0, 1);
+        assert!(!seals(&reversed));
+        let mut gap = t;
+        // The two edges still meet each other, but no longer lie on AB.
+        gap[0][1][1] += 0.01;
+        gap[1][0][1] += 0.01;
+        assert!(!seals(&gap));
+    }
 }
