@@ -388,15 +388,9 @@ fn convex_sides(hole: &[P2]) -> Vec<(P2, P2)> {
 /// `ring` less the convex ring `hole`, as convex pieces if `ring` is, side by side (each clipped to outside one of the hole's edges
 /// and inside those before it): none when the hole covers it, itself when the hole misses it.
 pub fn subtract_convex(ring: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
-    partition_convex(ring, hole).0
-}
-
-/// Cut a ring by a convex mask in either winding. Returns the disjoint outside pieces and the
-/// common part, sharing the same cut points. A mask that only touches the ring leaves it whole.
-pub fn partition_convex(ring: &[P2], hole: &[P2]) -> (Vec<Vec<P2>>, Option<Vec<P2>>) {
     let sides = convex_sides(hole);
     if sides.is_empty() {
-        return (vec![ring.to_vec()], None);
+        return vec![ring.to_vec()];
     }
     let mut pieces = Vec::new();
     // What lies inside the sides before this one, narrowing as the sides go.
@@ -414,9 +408,9 @@ pub fn partition_convex(ring: &[P2], hole: &[P2]) -> (Vec<Vec<P2>>, Option<Vec<P
     }
     // A hole that misses the ring cut nothing out of it: the first side took it all as outside, or the pieces are the ring in two.
     if inside.len() < 3 || area(&inside).abs() <= 0.0 {
-        return (vec![ring.to_vec()], None);
+        return vec![ring.to_vec()];
     }
-    (pieces, Some(inside))
+    pieces
 }
 
 /// The parts of the polyline `line` outside the convex ring `hole`, each a polyline: a line the hole cuts is two, one it
@@ -1200,20 +1194,9 @@ mod tests {
     }
 
     #[test]
-    fn a_convex_partition_returns_both_sides_of_the_same_cut() {
-        let square = |a, b| vec![P2(a, a), P2(b, a), P2(b, b), P2(a, b)];
-        let ring = square(0., 4.);
-        for (mut mask, common) in [(square(2., 6.), 4.), (square(-1., 5.), 16.), (square(4., 7.), 0.), (square(6., 8.), 0.)] {
-            for _ in 0..2 {
-                let (outside, inside) = partition_convex(&ring, &mask);
-                assert_eq!(outside, subtract_convex(&ring, &mask));
-                assert_eq!(inside.is_some(), common > 0.);
-                assert_eq!(inside.as_deref().map(area).unwrap_or_default(), common);
-                assert_eq!(outside.iter().map(|r| area(r)).sum::<f64>() + common, area(&ring));
-                mask.reverse();
-            }
-        }
-        assert_eq!(partition_convex(&ring, &[]), (vec![ring.clone()], None));
+    fn subtracting_an_empty_hole_leaves_the_ring_whole() {
+        let ring = vec![P2(0., 0.), P2(4., 0.), P2(4., 4.), P2(0., 4.)];
+        assert_eq!(subtract_convex(&ring, &[]), vec![ring]);
     }
 
     #[test]
