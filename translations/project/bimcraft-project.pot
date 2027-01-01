@@ -2849,11 +2849,11 @@ msgstr ""
 msgid "spatial"
 msgstr ""
 
-#: crates/core/src/model.rs:17374
+#: crates/core/src/model.rs:17377
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:17376
+#: crates/core/src/model.rs:17379
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

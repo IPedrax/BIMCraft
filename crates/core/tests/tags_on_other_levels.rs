@@ -51,6 +51,8 @@ mod tests {
         let upper = id(&run(&mut s, "tag", json!({"ids": [column], "level": "Level 2", "offset": [800, 800]})));
         assert!(draws(&s, two, upper), "in the plan it was asked for");
         assert!(!draws(&s, one, upper), "and in no other");
+        let listed = run(&mut s, "elements", json!({"category": "tag"}));
+        assert_eq!(listed["elements"][0]["level"], json!(s.model.guid(two)), "report the level of the tag, not the column");
         // In its own level's plan as ever, asked for or not: a tag of no view.
         for p in [json!({"ids": [column], "level": "Level 1"}), json!({"ids": [column]})] {
             let lower = id(&run(&mut s, "tag", p));
@@ -66,6 +68,9 @@ mod tests {
         let up = id(&run(&mut s, "duplicate_view", json!({"view": two, "name": "Columns"})));
         let t = id(&run(&mut s, "tag", json!({"ids": [column], "level": up, "offset": [800, 800]})));
         assert_eq!(tag(&s, t).view, s.model.elements.guid(up));
+        let listed = run(&mut s, "elements", json!({"category": "tag"}));
+        assert_eq!(listed["elements"][0]["level"], json!(s.model.guid(two)));
+        assert_eq!(listed["elements"][0]["view"], json!(s.model.guid(up)));
         assert!(draws(&s, up, t) && !draws(&s, two, t));
         // One in the level's own plan goes with it into a duplicate with detailing.
         let own = id(&run(&mut s, "tag", json!({"ids": [column], "level": two})));
