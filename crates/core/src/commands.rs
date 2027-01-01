@@ -3740,7 +3740,8 @@ pub static ALL: &[Command] = &[
          `above` and `below` are words of this tag's own around what it says (`TYP.`, `(E)`), a space between; `above` and `below` are lines \
          of their own; \"\" takes one off, and a tag with nothing to say doesn't show them. \
          `view` names a section, an elevation or a detail of one instead of a plan: the \
-         tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it), \
+         tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it; of a wall, a \
+         column, a run or a slab it has only a part of, the middle of that part), \
          `offset` along the view's line and up, mm (none: where its type puts it, one of no type on a door or window, else up and right); it goes with its element, \
          and only what the view sees (along its line, between its clips, in its crop) is tagged; without ids, every door and \
          window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those). \

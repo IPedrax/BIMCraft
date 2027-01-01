@@ -964,7 +964,10 @@ Orientation, Properties has it under Graphics, and Space switches Horizontal and
 A tag may be in a section, an elevation or a detail of one (issue 894): `Tag.view` names it (`Model::vertical_view`), and its `offset`
 is in that view's drawing plane (along the line from its start, and up), as its notes and spots are. It points at `Model::tag_point`,
 its host's middle in the model (a door's or window's half way up its opening, a wall's half way up it, a column's, a run's, a component's
-box's), which `Model::tag_anchor` puts in the view; `move` and a host's move work on that, so the tag goes with its host. It is drawn in
+box's), which `Model::tag_anchor` puts in the view; `move` and a host's move work on that, so the tag goes with its host. Of a wall, a
+column, a footing, a run, a floor, a ceiling or a roof whose middle is outside the view, it points at the middle of what the view has of
+it (`Model::tag_point_in`, `tag_sight.rs`): a long wall is tagged where a shallow section cuts it. Its outline in plan is cut by the
+line's ends and the clips, its height there by the crop; a door, a window or a component is there by its middle alone. It is drawn in
 `render::section_finish` alone, and only while the view sees its host (`Model::tag_seen_in`: along the line, between the clips, in the
 crop, and shown by the view's graphics); a callout of the section is its own view and has its own tags, as Revit's views do. `tag {view}`
 tags what the view sees, refusing what it doesn't, and Tag All there takes the doors and windows (or `category`) it sees with no tag in

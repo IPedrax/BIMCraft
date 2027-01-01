@@ -1433,7 +1433,8 @@ impl Cut {
 
 /// How far `head`, a point of view `id`, is from where a tag of `host` points in it, mm: a tag's head goes where the click is.
 fn tag_head(m: &Model, id: Id, host: Id, head: P2) -> Option<P2> {
-    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(m.tag_point(host)?);
+    let at = m.tag_point_in(id, host).or_else(|| m.tag_point(host))?;
+    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(at);
     Some(P2((head.0 - anchor.0).round(), (head.1 - anchor.1).round()))
 }
 
