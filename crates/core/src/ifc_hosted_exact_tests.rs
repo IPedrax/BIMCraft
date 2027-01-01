@@ -334,6 +334,12 @@ fn a_curtain_walls_cut_parts_and_the_door_in_its_cell_are_swept_solids() {
     assert_eq!(count(&f, "IFCTRIANGULATEDFACESET"), 0, "{:?}", bodies(&f));
     assert_eq!(count(&f, "IFCDOOR"), 1);
     assert!(near(exact_box(&s, door), mesh_box(&s, door), 1e-6));
+    // The door's materials are its family's, as a door's in an opening are.
+    let entity = f.lines().find(|l| l.contains("=IFCDOOR(")).and_then(|l| l.split('=').next()).unwrap();
+    let made_of = f.lines().find(|l| l.contains("=IFCRELASSOCIATESMATERIAL(") && l.contains(&format!(",({entity}),"))).unwrap();
+    let set = made_of.rsplit(',').next().unwrap().trim_end_matches(");");
+    let materials = f.lines().find(|l| l.starts_with(&format!("{set}="))).unwrap();
+    assert!(materials.contains("IFCMATERIAL"), "{materials}");
     // As before under the switch: the cut parts and the door as face sets.
     let flat = faceted(|| ifc4(&s));
     assert!(count(&flat, "IFCTRIANGULATEDFACESET") > cut.len());
