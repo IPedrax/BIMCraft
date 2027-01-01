@@ -716,6 +716,114 @@ fn a_mirrored_column_keeps_its_dimensions_on_the_same_faces_and_ends() {
     assert_eq!(all(&mut s, &dims), kept);
 }
 
+/// Types for the footings below: a pad 1200 along its angle by 800 across it, and a strip 600 wide.
+fn footing_types(s: &mut Session) {
+    run(s, "type", json!({"category": "footing", "name": "Pad", "width": 1200, "depth": 800}));
+    run(s, "type", json!({"category": "stripfooting", "name": "Strip", "width": 600, "depth": 300}));
+}
+
+/// A dimension between the lines `a` and `b` of elements, through `at`.
+fn between(s: &mut Session, a: (Id, &str), b: (Id, &str), at: [f64; 2]) -> Id {
+    id_of(&run(s, "dimension", json!({"refs": [{"id": a.0, "face": a.1}, {"id": b.0, "face": b.1}], "at": at})))
+}
+
+#[test]
+fn a_dimension_measures_an_isolated_footings_faces_and_follows_it() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    let pad = id_of(&run(&mut s, "footing", json!({"at": [0, 0], "type": "Pad"})));
+    let other = id_of(&run(&mut s, "footing", json!({"at": [5000, 0], "type": "Pad"})));
+    let deep = between(&mut s, (pad, "left"), (pad, "right"), [-1000.0, 0.0]);
+    let wide = between(&mut s, (pad, "start"), (pad, "end"), [0.0, -1000.0]);
+    let apart = between(&mut s, (pad, "across"), (other, "across"), [2500.0, -1000.0]);
+    let all = |s: &mut Session| [deep, wide, apart].map(|d| values(s, d));
+    assert_eq!(all(&mut s), [json!([800.0]), json!([1200.0]), json!([5000.0])]);
+    // Its type made bigger, and a footing moved.
+    run(&mut s, "type", json!({"category": "footing", "name": "Pad", "width": 1500, "depth": 1000}));
+    run(&mut s, "move", json!({"ids": [other], "by": [250, 0]}));
+    assert_eq!(all(&mut s), [json!([1000.0]), json!([1500.0]), json!([5250.0])]);
+    // A point on a face finds it, and a corner as an endpoint.
+    let near = run(&mut s, "dimension", json!({"refs": [[760, 100], [4490, 100]], "at": [2500, -1500]}));
+    assert_eq!(near["values"], json!([3750.0]));
+    let ends = json!({"refs": [{"endpoint": [-745, 495]}, {"endpoint": [745, 505]}], "at": [0, 1500]});
+    assert_eq!(run(&mut s, "dimension", ends)["values"], json!([1500.0]));
+    // A round one has its centre lines and its edge.
+    run(&mut s, "type", json!({"category": "footing", "name": "Round", "width": 900, "round": true}));
+    let round = id_of(&run(&mut s, "footing", json!({"at": [0, 5000], "type": "Round"})));
+    let e = err(&mut s, "dimension", json!({"refs": [{"id": round, "face": "left"}, {"id": round, "face": "right"}], "at": [-1000, 5000]}));
+    assert!(e.contains("round footing"), "{e}");
+}
+
+#[test]
+fn a_dimension_measures_a_strip_footings_faces_and_follows_it() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    // An L: east, then north.
+    let ids = run(&mut s, "strip_footing", json!({"points": [[0, 0], [6000, 0], [6000, 4000]], "type": "Strip"}))["ids"].clone();
+    let (south, east) = (ids[0].as_u64().unwrap(), ids[1].as_u64().unwrap());
+    let wide = between(&mut s, (south, "left"), (south, "right"), [-1000.0, 0.0]);
+    let long = between(&mut s, (south, "start"), (east, "right"), [3000.0, -1000.0]);
+    assert_eq!([wide, long].map(|d| values(&mut s, d)), [json!([600.0]), json!([6300.0])]);
+    // Its outer face runs to the corner the plan draws, where the two are mitred.
+    let corner = crate::model::Reference {
+        point: Some(crate::model::End::End),
+        ..crate::model::Reference::line(s.model.guid(south), crate::model::Face::Right)
+    };
+    let at = s.model.reference_point(&corner).unwrap();
+    assert!(at.dist(crate::geom::P2(6300.0, -300.0)) < 1e-6, "{at:?}");
+    run(&mut s, "type", json!({"category": "stripfooting", "name": "Strip", "width": 750}));
+    assert_eq!([wide, long].map(|d| values(&mut s, d)), [json!([750.0]), json!([6375.0])]);
+    // Points on its faces find them.
+    let near = run(&mut s, "dimension", json!({"refs": [[3000, 380], [3000, -370]], "at": [-1500, 0]}));
+    assert_eq!(near["values"], json!([750.0]));
+    // Mirrored, it keeps them on the faces they were on.
+    run(&mut s, "mirror", json!({"ids": [south, east], "axis": [[0, 0], [1000, 0]]}));
+    assert_eq!([wide, long].map(|d| values(&mut s, d)), [json!([750.0]), json!([6375.0])]);
+    let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(wide) else { panic!("no dimension") };
+    let faces: Vec<_> = d.refs.iter().map(|r| r.face).collect();
+    assert_eq!(faces, [crate::model::Face::Right, crate::model::Face::Left]);
+    let e = err(&mut s, "dimension", json!({"refs": [{"id": south, "face": "across"}, {"id": south}], "at": [0, 0]}));
+    assert!(e.contains("strip"), "{e}");
+}
+
+#[test]
+fn a_point_on_a_wall_over_its_footing_is_still_on_the_wall() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    // The footing is there first: its centre line lies with the wall's.
+    let strip = made(&run(&mut s, "strip_footing", json!({"points": [[0, 0], [6000, 0]], "type": "Strip"})));
+    let wall = made(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]})));
+    let far = made(&run(&mut s, "wall", json!({"points": [[0, 4000], [6000, 4000]]})));
+    let d = run(&mut s, "dimension", json!({"refs": [[3000, 0], [3000, 4000]], "at": [-1000, 2000]}));
+    let of = |s: &Session, d: &Value| {
+        let refs = crate::commands::element_json(&s.model, id_of(d))["refs"].clone();
+        [0, 1].map(|i| refs[i]["id"].clone())
+    };
+    let [wall, far, strip] = [wall, far, strip].map(|id| json!(s.model.guid(id)));
+    assert_eq!(of(&s, &d), [wall, far.clone()]);
+    // Its own edge, which the wall's faces don't reach, is the footing's.
+    let d = run(&mut s, "dimension", json!({"refs": [[3000, 305], [3000, 4000]], "at": [-1500, 2000]}));
+    assert_eq!((d["values"].clone(), of(&s, &d)), (json!([3700.0]), [strip, far]));
+    // Under the plan's view depth it isn't there to find.
+    run(&mut s, "strip_footing", json!({"points": [[0, 9000], [6000, 9000]], "type": "Strip", "offset": -1500}));
+    let e = err(&mut s, "dimension", json!({"refs": [[3000, 9300], [3000, 8700]], "at": [-1000, 9000]}));
+    assert!(e.contains("no wall face"), "{e}");
+}
+
+#[test]
+fn a_project_with_a_dimension_of_a_footing_opens_as_it_was() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    let strip = made(&run(&mut s, "strip_footing", json!({"points": [[0, 0], [6000, 0]], "type": "Strip"})));
+    let d = between(&mut s, (strip, "left"), (strip, "right"), [-1000.0, 0.0]);
+    // A build that reads up to 75 refuses the file as one from a newer BIMCraft.
+    let file: Value = serde_json::from_str(&s.model.to_json().unwrap_or_default()).unwrap_or_default();
+    assert!(file["format"].as_u64().is_some_and(|f| f >= 76), "{}", file["format"]);
+    let (m, left_out) = Model::read(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(crate::commands::element_json(&m, d)["values"], json!([600.0]));
+}
+
 #[test]
 fn a_project_with_a_dimension_across_a_column_is_saved_in_format_18_and_opens_as_it_was() {
     let mut s = Session::new();

@@ -3207,9 +3207,10 @@ pub static ALL: &[Command] = &[
          reference named (`ref`, its index in `refs` from 0) `gap` mm of the model off what it measures, where its type \
          starts them off the element; null goes back to its type's gap. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
-         a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
+         a column's, structural column's or isolated footing's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
-         south), or its start or end cap (west or east); a round column has only its two centre lines (radial: its edge); \
+         south), or its start or end cap (west or east); a round one has only its two centre lines (radial: its edge); \
+         a strip footing's centre line (the default), its left or right face (of the way it runs), or its start or end; \
          a grid's line; a straight detail line, or its start or end (radial: a circle or an arc of one); a component's \
          reference planes that stand upright and are a reference, where it stands: its centre line along it (the default, \
          its family's Center (Front/Back)), `across` (Center (Left/Right)), or any other plane of its family by its GUID, \
@@ -23160,7 +23161,7 @@ fn room(s: &mut Session, p: &Value) -> R {
 /// The elements whose reference lines may come within `reach` mm of `p` in a plan of `level`, by id: the walls near it
 /// that span the plan's cut height (a wall's faces and caps stay within twice the thickest wall's thickness of its location
 /// line: a cap runs on no farther than the thickest wall meeting it, [`walls::cap`]), the doors and windows in them, the
-/// grids, and the columns (and structural columns) near it that the plan cuts, from whatever level they stand on.
+/// grids, and the columns (and structural columns) near it that the plan cuts and the footings it shows, from whatever level they stand on.
 fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     let look = m.lookup();
     let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
@@ -23185,6 +23186,29 @@ fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
         }
         _ => false,
     }));
+    // A footing's as a column's do; a strip footing's within its width of its line, and its corners as a wall's: no farther past its ends
+    // than the widest of what it meets there.
+    let strips = m.types.runs.get("stripfooting").into_iter().flat_map(|t| t.values()).map(|t| t.width);
+    let widest = strips.filter(|w| w.is_finite()).fold(thickest, f64::max);
+    for (group, _) in look.groups() {
+        let footing = match group {
+            crate::derived::Group::Column { category } => *category == "footing",
+            crate::derived::Group::Run { category, .. } => *category == "stripfooting",
+        };
+        if !footing {
+            continue;
+        }
+        out.extend(look.group_between(group, f64::NAN, f64::NAN).into_iter().filter(|&id| match m.elements.get(id) {
+            Some(e @ Element::Footing(c)) => {
+                let size = m.column_type(e).map_or(0.0, |t| t.width.max(t.depth));
+                c.at.dist(p) <= reach + size && m.footing_seen_by(e, level)
+            }
+            Some(e @ Element::StripFooting(r)) => {
+                geom::dist_to_segment(p, r.start, r.end) <= reach + 2.0 * widest + 1.0 && m.footing_seen_by(e, level)
+            }
+            _ => false,
+        }));
+    }
     // A component's reference planes stay within [`COMPONENT_REACH`] of where it stands, the most a family's planes are
     // drawn out: those on the level.
     // (Those the lookup keeps on the level in the plan tiles near, not every component of the project.)
@@ -23194,12 +23218,23 @@ fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     out
 }
 
+/// Whether Mirror turns `e` by its reflection, so that its left and its right trade places ([`Reference::mirrored_column`]).
+fn reflected(e: &Element) -> bool {
+    matches!(e, Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) | Element::StripFooting(_))
+}
+
+/// How far reference `r`, `d` mm from a point, counts as: a footing's a hair farther, so that where its line lies with that of the wall
+/// or the column it carries, the point is on what stands there.
+fn counted(m: &Model, r: &Reference, d: f64) -> f64 {
+    if matches!(m.elements.get(r.id), Some(Element::Footing(_) | Element::StripFooting(_))) { d + 1.0 } else { d }
+}
+
 /// How far a component's reference planes may reach from its insertion point in plan, mm, for finding the one near a point.
 const COMPONENT_REACH: f64 = 5000.0;
 
 /// Of the lines a plan of `level` shows that `keep` takes (walls' faces, centre lines and ends,
-/// doors' and windows' centres and jambs, grids, the centre lines and faces of the columns it cuts), the nearest `p`,
-/// within 100 mm.
+/// doors' and windows' centres and jambs, grids, the centre lines and faces of the columns it cuts and of the footings it
+/// shows), the nearest `p`, within 100 mm.
 pub(crate) fn reference_near(m: &Model, level: impl Key, p: P2, keep: impl Fn(Line) -> bool) -> Option<Reference> {
     let level = m.guid(level);
     nearest_reference(m, level, p, keep, near_point(m, level, p, 100.0).into_iter())
@@ -23218,6 +23253,7 @@ fn nearest_reference(m: &Model, level: Guid, p: P2, keep: impl Fn(Line) -> bool,
         Some(Element::Wall(w)) => cut(Some(w)),
         Some(Element::Door(o) | Element::Window(o)) => cut(m.wall(o.host)),
         Some(e @ (Element::Column(_) | Element::StructuralColumn(_))) => m.column_cut_by(e, level),
+        Some(e @ (Element::Footing(_) | Element::StripFooting(_))) => m.footing_seen_by(e, level),
         Some(Element::Grid(_)) => true,
         Some(Element::Stair(st)) => st.level == level || st.top_level == Some(level),
         Some(Element::Component(c)) => c.level == level,
@@ -23225,13 +23261,13 @@ fn nearest_reference(m: &Model, level: Guid, p: P2, keep: impl Fn(Line) -> bool,
     })
     .filter_map(|id| m.reference_at(id, p, &keep))
     .filter(|(_, d)| *d <= 100.0)
-    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .min_by(|a, b| counted(m, &a.0, a.1).total_cmp(&counted(m, &b.0, b.1)))
     .map(|(r, _)| r)
 }
 
 /// Of the ends of the lines a plan of `level` (`view`, when not the level's own) shows (walls' centre lines and faces,
-/// doors' and windows' jambs, grids, the corners and centre lines of the columns it cuts, its detail lines), the nearest
-/// `p`, within 100 mm.
+/// doors' and windows' jambs, grids, the corners and centre lines of the columns it cuts and of the footings it shows, its detail
+/// lines), the nearest `p`, within 100 mm.
 pub(crate) fn endpoint_near(m: &Model, level: Guid, view: Option<Guid>, p: P2) -> Option<Reference> {
     let plan = view.unwrap_or(level);
     let mut ids = near_point(m, level, p, 100.0);
@@ -23253,13 +23289,14 @@ fn nearest_end(m: &Model, level: Guid, view: Option<Guid>, p: P2, ids: impl Iter
         Some(Element::Wall(w)) => cut(Some(w)),
         Some(Element::Door(o) | Element::Window(o)) => cut(m.wall(o.host)),
         Some(e @ (Element::Column(_) | Element::StructuralColumn(_))) => m.column_cut_by(e, level),
+        Some(e @ (Element::Footing(_) | Element::StripFooting(_))) => m.footing_seen_by(e, level),
         Some(Element::Grid(_)) => true,
         Some(Element::DetailLine(l)) => m.same(l.view, plan),
         _ => false,
     })
     .filter_map(|id| m.endpoint_at(id, p))
     .filter(|(_, d)| *d <= 100.0)
-    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .min_by(|a, b| counted(m, &a.0, a.1).total_cmp(&counted(m, &b.0, b.1)))
     .map(|(r, _)| r)
 }
 
@@ -23527,7 +23564,7 @@ fn dimension_refs(
             let q = point(e).ok_or_else(|| bad(c, format!("`endpoint` is a point [x, y], not {e}")))?;
             refs.push(
                 endpoint_near(&seen, level, view, q)
-                    .ok_or_else(|| near(q, "end of a wall, a wall face, a door, a window, a column, a grid or a detail line"))?,
+                    .ok_or_else(|| near(q, "end of a wall, a wall face, a door, a window, a column, a footing, a grid or a detail line"))?,
             );
             continue;
         }
@@ -23540,8 +23577,9 @@ fn dimension_refs(
                 // After the first: one parallel to it, or for an angle, one across it.
                 let first = refs.first().and_then(|r| seen.reference_line(r).ok());
                 let keep = |l: Line| first.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1) == (kind == DimKind::Aligned));
-                reference_near(&seen, level, q, keep)
-                    .ok_or_else(|| near(q, "wall face, wall centre line, wall end, door, window, column, grid line or component's plane"))?
+                reference_near(&seen, level, q, keep).ok_or_else(|| {
+                    near(q, "wall face, wall centre line, wall end, door, window, column, footing, grid line or component's plane")
+                })?
             }
             None => serde_json::from_value::<Reference>(v.clone())
                 .map_err(|e| bad(c, format!("{v} is not a reference {{id, face?}} or a point [x, y]: {e}")))?,
@@ -39319,7 +39357,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                         return None;
                     }
                     let mirrored = match m.elements.get(r.id) {
-                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                        Some(e) if reflected(e) => r.mirrored_column(),
                         Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
                         _ => r.mirrored(false),
                     };
@@ -39613,7 +39651,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
                 d.map_refs(|r| {
                     if let Some(&to) = hosts.get(&r.id) {
                         let opening = matches!(m.elements.get(r.id), Some(Element::Door(_) | Element::Window(_)));
-                        let column = matches!(m.elements.get(r.id), Some(Element::Column(_) | Element::StructuralColumn(_)));
+                        let column = m.elements.get(r.id).is_some_and(reflected);
                         r.id = to;
                         if mo.mirror {
                             *r = if column { r.mirrored_column() } else { r.mirrored(opening) };

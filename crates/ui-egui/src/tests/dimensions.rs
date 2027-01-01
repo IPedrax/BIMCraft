@@ -463,6 +463,30 @@ fn aligned_dimensions_pick_structural_column_faces_and_centre_lines() {
     assert_eq!((dims.len(), field(&h, dims[2], "values")), (3, json!([2000.0])));
 }
 
+#[test]
+fn aligned_dimensions_pick_a_footings_faces() {
+    // A pad 2000 deep and a strip 600 wide, seen under the plan's cut.
+    let script = format!(
+        "{BOX}\ntype {{\"category\": \"footing\", \"name\": \"Big\", \"width\": 3000, \"depth\": 2000}}\n\
+         type {{\"category\": \"stripfooting\", \"name\": \"Strip\", \"width\": 600, \"depth\": 300}}\n\
+         footing {{\"at\": [3000, 3000], \"type\": \"Big\"}}\n\
+         strip_footing {{\"points\": [[6000, 1000], [6000, 5000]], \"type\": \"Strip\"}}"
+    );
+    let mut h = app(&script);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    click(&mut h, P2(2000.0, 4000.0));
+    click(&mut h, P2(2000.0, 2000.0));
+    click(&mut h, P2(800.0, 3000.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!((dims.len(), field(&h, dims[0], "values")), (1, json!([2000.0])));
+    click(&mut h, P2(5700.0, 2500.0));
+    click(&mut h, P2(6300.0, 2500.0));
+    click(&mut h, P2(7200.0, 2000.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!((dims.len(), field(&h, dims[1], "values")), (2, json!([600.0])));
+}
+
 /// Three walls running north at `x`, and a dimension across their centre lines below them.
 const THREE_WALLS: &str = r#"wall {"points": [[0, 0], [0, 4000]]}
 wall {"points": [[2000, 0], [2000, 4000]]}
