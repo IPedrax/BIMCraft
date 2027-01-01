@@ -13995,7 +13995,10 @@ impl Model {
             // The one it was placed on, else the one it stands on.
             Element::Door(_) | Element::Window(_) => self.opening_level(e),
             Element::Tag(t) if t.note.is_some() => self.plan_level(t.host).map(|l| self.guid(l)),
-            Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
+            // A plan tag belongs to the level of the plan it is drawn in, even when its host starts below it.
+            Element::Tag(t) => t.view.and_then(|v| self.plan_level(v)).map(|l| self.guid(l)).or_else(|| {
+                self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h))
+            }),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
             // Notes, annotation symbols and spot elevations in a level's plan.
