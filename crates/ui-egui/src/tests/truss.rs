@@ -20,9 +20,16 @@ fn with_tool(script: &str) -> Harness<'static, BimApp> {
     h
 }
 
+/// [`with_tool`], laying one truss at a time.
+fn with_one(script: &str) -> Harness<'static, BimApp> {
+    let mut h = with_tool(script);
+    lay_out(&mut h, "One Truss");
+    h
+}
+
 #[test]
 fn two_clicks_on_the_walls_place_a_truss_that_takes_its_shape_from_the_roof() {
-    let mut h = with_tool(HOUSE);
+    let mut h = with_one(HOUSE);
     let wall = h.state().session.model.wall(ids(&h, "wall")[0]).unwrap().clone();
     let half = h.state().session.model.types.wall[&wall.type_name].thickness / 2.0;
     click(&mut h, P2(4000.0, 0.0));
@@ -117,6 +124,77 @@ fn a_trusses_properties_and_type_properties_change_it() {
     assert_eq!(super::family_views::editor(&h).title(), "Fink Truss", "{}", h.state().status.text);
 }
 
+/// Chooses `lay` in the Options Bar of the Truss tool.
+fn lay_out(h: &mut Harness<BimApp>, lay: &str) {
+    h.get_by_role_and_label(Role::ComboBox, "Lay Out:").click();
+    h.run();
+    press(h, lay);
+}
+
+#[test]
+fn along_the_walls_two_clicks_lay_a_row_shown_before_the_second() {
+    let mut h = with_tool(HOUSE);
+    assert_eq!(h.state().truss_lay, crate::truss_ui::Lay::Walls, "a whole roof of them is what it starts with");
+    assert_eq!(h.get_by_label("Spacing:").value().as_deref(), Some("600"), "the usual spacing is in the box");
+    type_into(&mut h, "Spacing:", "50");
+    click(&mut h, P2(4000.0, 0.0));
+    click(&mut h, P2(4000.0, 6000.0));
+    assert!(h.state().status.error && h.state().status.text.contains("Spacing"), "{}", h.state().status.text);
+    type_into(&mut h, "Spacing:", "500");
+    let m = Arc::clone(&h.state().session.model);
+    let level = h.state().plan_level().unwrap();
+    let Some(Element::Truss(shown)) = h.state().truss_sketch(&m, level, P2(4000.0, 0.0), P2(4000.0, 6000.0)) else { panic!("a preview") };
+    click(&mut h, P2(4000.0, 6000.0));
+    let made = ids(&h, "truss");
+    assert_eq!(made.len(), 1, "one element: {}", h.state().status.text);
+    let t = truss(&h, made[0]);
+    assert_eq!((t.start, t.end, t.run, t.spacing), (shown.start, shown.end, shown.run, Some(500.0)));
+    assert!(h.state().status.text.contains("trusses laid"), "{}", h.state().status.text);
+    // Its Properties say how many, how far apart and how far; the spacing is typed.
+    key(&mut h, Key::Escape);
+    h.state_mut().selection = made.clone();
+    h.run();
+    for shown in ["Truss Row (1)", "Number of Trusses", "Run Length"] {
+        assert!(h.query_all_by_label(shown).next().is_some(), "Properties shows its {shown}");
+    }
+    type_into(&mut h, "Spacing", "1000");
+    key(&mut h, Key::Enter);
+    assert_eq!(truss(&h, made[0]).spacing, Some(1000.0), "{}", h.state().status.text);
+}
+
+#[test]
+fn at_a_spacing_a_third_click_says_how_far_and_the_menu_splits_one_off() {
+    let mut h = with_tool(HOUSE);
+    lay_out(&mut h, "At a Spacing");
+    click(&mut h, P2(6000.0, 0.0));
+    click(&mut h, P2(6000.0, 6000.0));
+    assert!(matches!(h.state().tool, Tool::TrussRun(_)), "{:?}", h.state().tool);
+    assert!(ids(&h, "truss").is_empty());
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Truss(None), "Esc starts it over");
+    click(&mut h, P2(6000.0, 0.0));
+    click(&mut h, P2(6000.0, 6000.0));
+    click(&mut h, P2(3000.0, 3000.0));
+    let made = ids(&h, "truss");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    let t = truss(&h, made[0]);
+    assert!((t.run.unwrap() - 3000.0).abs() < 60.0 && t.spacing == Some(600.0), "{t:?}");
+    assert_eq!(h.state().tool, Tool::Truss(None), "the tool stays");
+    key(&mut h, Key::Escape);
+    // Right-clicked on its second truss, that one is split off and selected.
+    h.state_mut().selection = made.clone();
+    h.run();
+    let at = h.state().screen(P2(5400.0, 1500.0));
+    right_click_at(&mut h, at);
+    h.run();
+    press(&mut h, "Split Off This Truss");
+    let all = ids(&h, "truss");
+    assert_eq!(all.len(), 3, "{}", h.state().status.text);
+    let one = h.state().selection.clone();
+    assert_eq!(one.len(), 1);
+    assert!(truss(&h, one[0]).run.is_none() && (truss(&h, one[0]).start.0 - 5400.0).abs() < 1.0, "{:?}", truss(&h, one[0]));
+}
+
 /// Screenshots of the tool, for a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui truss_shots -- --ignored`.
 #[test]
 #[ignore]
@@ -160,5 +238,52 @@ section {"start": [6500, -1500], "end": [6500, 10000], "name": "Across"}"#;
         h.state_mut().open_sheet(Sheet::View3D);
         h.state_mut().run("graphics", json!({"view": "{3D}", "hide": ["roof"]}));
         shot(&mut h, "7-3d");
+    }
+}
+
+/// Screenshots of a row of them, as [`truss_shots`].
+#[test]
+#[ignore]
+fn truss_run_shots() {
+    use crate::style::Profile::{BimCraft, Rev};
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = |gables: &str| {
+        format!(
+            r#"units {{"length": "ft-in"}}
+wall {{"points": [[0,0],[12192,0],[12192,8534.4],[0,8534.4]], "closed": true, "height": 2743.2, "level": "Level 1"}}
+roof {{"boundary": [[-609.6,-609.6],[12801.6,-609.6],[12801.6,9144],[-609.6,9144]], "gables": {gables}, "slope": 33.69, "level": "Level 1", "offset": 2540}}"#
+        )
+    };
+    for (name, profile, dark) in [("rev-light", Rev, false), ("rev-dark", Rev, true), ("bim-light", BimCraft, false)] {
+        for (roof, gables) in [("gable", "[1, 3]"), ("hip", "[]")] {
+            let mut h = super::software::drawn(&script(gables), profile, dark, false);
+            let shot = |h: &mut Harness<BimApp>, what: &str| {
+                h.run();
+                h.render().unwrap().save(format!("{folder}/{roof}-{what}--{name}.png")).unwrap();
+            };
+            h.state_mut().set_tool(Tool::Truss(None));
+            h.state_mut().truss_lay = crate::truss_ui::Lay::Walls;
+            click(&mut h, P2(6096.0, 0.0));
+            let at = h.state().screen(P2(6096.0, 8534.4));
+            h.hover_at(at);
+            shot(&mut h, "1-preview");
+            click(&mut h, P2(6096.0, 8534.4));
+            key(&mut h, Key::Escape);
+            let id = ids(&h, "truss")[0];
+            h.state_mut().run("modify", json!({"id": id, "mark": "T1"}));
+            let level = h.state().plan_level().unwrap();
+            h.state_mut().run("tag", json!({"ids": [id], "level": level, "span": true}));
+            shot(&mut h, "2-callout");
+            h.state_mut().selection = vec![id];
+            h.run();
+            let at = h.state().screen(P2(9144.0, 2000.0));
+            right_click_at(&mut h, at);
+            shot(&mut h, "3-menu");
+            key(&mut h, Key::Escape);
+            h.state_mut().selection = Vec::new();
+            h.state_mut().open_sheet(Sheet::View3D);
+            h.state_mut().run("graphics", json!({"view": "{3D}", "hide": ["roof"]}));
+            shot(&mut h, "4-3d");
+        }
     }
 }

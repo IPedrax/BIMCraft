@@ -278,6 +278,7 @@ pub static ALL: &[Capability] = &[
             "unframe",
             "timber_framing",
             "truss",
+            "truss_split",
             "column_schedule",
             "load_points",
         ],

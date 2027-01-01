@@ -881,7 +881,7 @@ the high end: 22 lines of 38 x 235 rafters, each in the three pieces above, none
 rafters on the walls' top plates.
 
 Not yet, for roofs: hip and valley rafters (warned, with a beam along the line as the way round); birdsmouths and seat cuts (a
-rafter is a box with plumb ends, resting on the top plate's edge); collar ties, ceiling joists and rafter ties; trusses laid across a roof at a spacing (one at a time: [Trusses](#trusses));
+rafter is a box with plumb ends, resting on the top plate's edge); collar ties, ceiling joists and rafter ties; (trusses are elements of their own: [Trusses](#trusses));
 lookouts and outriggers under a rake's overhang, and ladder blocking over a partition along the rafters; blocking over bearing
 walls and at the eaves; eave boards and edge rafters along a sloped slope's skewed edges (warned); a ridge beam that bears
 the rafters (the ridge board bears nothing); roofs by extrusion and shaped roofs (refused); a curved wall as a support; a
@@ -972,7 +972,23 @@ writes an `IfcElementAssembly` `TRUSS` with an `IfcMember` for each piece.
 In the window, **Structure > Framing > Truss** takes two clicks in a plan, wall to wall, and shows the truss itself before the
 second (`truss_ui.rs`). The Options Bar has its plies, the Type Selector its type, and Edit Type the truss family, with Edit Family beside it, and the sections.
 
-Not yet: trusses laid across a roof at a spacing, and their callout; scissor, attic and gable-end trusses; a truss carried by
+**A run of them** (`truss_run_tests.rs`) is one truss with a `run`, how far its last truss is from its line (to the left of start to
+end, less than 0 to the right), and a `spacing`: one every spacing from the line, and one at the end of the run in any case, as they
+are set (`Truss::stations`); a last one that would run into that stands against it, so none are farther apart than the spacing. `run: "walls"` finds that length once, as it is placed (`truss::place::along`): along the walls its ends are on,
+with those in line with them, to the outside faces of the walls at the corners, the trusses at the two ends flush with them; with no wall, the roof from edge to
+edge. Each is worked out under its own stretch of the roof (`truss::Laid`), so under a hip they differ as they are built; those alike share one
+shape, and an edit makes again only the shapes whose outline it changed. One there is no room for is left out, and a note says which, by number from the line.
+A run copied or mirrored keeps its roof, so off that roof all of it is left out until it is attached to another. What a truss maker counts
+is a shape, so a schedule has a row for each with its Count, `elements` each of the run's `kinds` with its own `cut_list`, and
+IFC an assembly for each truss, whose GlobalId is made of the element's and the truss's number, so a longer run renames none.
+
+`tag` with `span` calls a run out (`truss/callout.rs`): `(14) T1 TRUSSES @ 24" O.C.`, how many there are, their mark and spacing;
+with no mark `(14) ROOF TRUSSES @ 24" O.C.`. One truss is tagged by its mark, as any element. `truss_split` parts a run at one of its trusses, which is then by itself with a run
+each side (a girder, a gable end), or `at: "changes"` into a run for each stretch of one shape, so a hip's can each have a mark; a callout stays
+with the part it crosses most of. In the window the Options Bar's Lay Out has Along the Walls (what it starts with), At a Spacing (a third click says how far) and One Truss;
+the right-click menu of a run has Split Off This Truss and Split Where the Shape Changes, and Annotate's Framing Callout takes a run.
+
+Not yet: one truss of a run made different without splitting it; jacks and hip girders at a hip's end; scissor, attic and gable-end trusses; a truss carried by
 another; a family that sets the outline of a truss under no roof; bearing at the top chord; steel.
 
 ### Timber wall framing

@@ -33,9 +33,23 @@ pub(super) fn on(line: &[P2], s: f64) -> f64 {
 
 impl Outline {
     fn new(span: f64, bearing: f64, top: Vec<P2>, depth: f64) -> Outline {
-        let mut o = Outline { span, bearing, top, depth, under: Vec::new() };
+        // On a grid far finer than any cut, so that a roof worked out again gives the outline it gave, whatever its sums' rounding.
+        let grid = |x: f64| (x * 1e6).round() / 1e6;
+        let top = top.into_iter().map(|q| P2(grid(q.0), grid(q.1))).collect();
+        let mut o = Outline { span: grid(span), bearing, top, depth, under: Vec::new() };
         o.under = o.mitred();
         o
+    }
+
+    /// Whether a truss under `other` would be cut as one under this: no corner of theirs a hundredth of a millimetre apart, as the two
+    /// ends of a hip roof are for a sum's rounding.
+    pub(super) fn like(&self, other: &Outline) -> bool {
+        let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+        self.top.len() == other.top.len()
+            && near(self.span, other.span)
+            && self.bearing == other.bearing
+            && self.depth == other.depth
+            && self.top.iter().zip(&other.top).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1))
     }
 
     /// The top chord's underside: each stretch's its plumb depth down, two of them meeting where they cross. Where a stretch is

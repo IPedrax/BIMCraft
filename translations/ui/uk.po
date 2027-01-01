@@ -2596,6 +2596,10 @@ msgstr "Уздовж поясів"
 msgid "Along the Line"
 msgstr ""
 
+#: crates/ui-egui/src/truss_ui.rs:229
+msgid "Along the Walls"
+msgstr "Уздовж стін"
+
 #: crates/ui-egui/src/properties.rs:5747
 msgid "Along the reference line; height above the roof base."
 msgstr "По опорній лінії; висота над основою даху."
@@ -3762,6 +3766,10 @@ msgstr "Параметр асоційованого сімейства: {}"
 #: crates/ui-rune/src/props/table.rs:467
 msgid "Associated Level"
 msgstr "Асоційований рівень"
+
+#: crates/ui-egui/src/truss_ui.rs:228
+msgid "At a Spacing"
+msgstr "З кроком"
 
 #: crates/ui-egui/src/framing_system_type.rs:39
 #: crates/ui-egui/src/membershape.rs:18
@@ -7125,6 +7133,10 @@ msgstr "Клацніть форму: у вигляді або її рядок у
 msgid "Click a found text first"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11947
+msgid "Click a framed floor, roof or wall, or a run of trusses, where the callout starts. Esc cancels."
+msgstr "Клацніть перекриття, дах або стіну з каркасом чи ряд ферм там, де починається виноска. Esc скасовує."
+
 #: crates/ui-egui/src/lib.rs:11976
 msgid "Click a framed floor, roof or wall where the callout starts. Esc cancels."
 msgstr ""
@@ -8236,6 +8248,10 @@ msgstr ""
 #: crates/ui-egui/src/array.rs:857
 msgid "Click where the last item goes. Esc cancels."
 msgstr ""
+
+#: crates/ui-egui/src/structure.rs:58
+msgid "Click where the last truss goes: they stand at the spacing between. Esc starts it over."
+msgstr "Клацніть, де стоятиме остання ферма: решта стане між ними з кроком. Esc починає спочатку."
 
 #: crates/ui-egui/src/lib.rs:11969
 msgid "Click where the legend's top left goes."
@@ -14126,6 +14142,10 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:308
 msgid "Every tread has this many balusters, evenly along the flight. On landings and level runs they are spread evenly, no more than the space between apart."
 msgstr ""
+
+#: crates/ui-egui/src/context.rs:347
+msgid "Every truss in this row has the same shape"
+msgstr "Усі ферми в цьому ряду однакової форми"
 
 #: crates/ui-egui/src/plants.rs:928
 msgid "Every type that is this plant follows"
@@ -20585,6 +20605,10 @@ msgstr "Широта"
 msgid "Latitude, longitude"
 msgstr "Широта, довгота"
 
+#: crates/ui-egui/src/truss_ui.rs:43
+msgid "Lay Out:"
+msgstr "Розкладка:"
+
 #: crates/ui-egui/src/site/surface.rs:88
 msgid "Lay the selected floor on the toposolid under it, its points and split lines the ground's"
 msgstr ""
@@ -25675,6 +25699,10 @@ msgstr "Пронумеруйте кожну проступь у плані зн�
 msgid "Number of Poles"
 msgstr "Кількість поляків"
 
+#: crates/ui-egui/src/properties.rs:456
+msgid "Number of Trusses"
+msgstr "Кількість ферм"
+
 #: crates/ui-egui/src/railingtype.rs:297
 msgid "Number per tread"
 msgstr ""
@@ -26214,6 +26242,10 @@ msgstr ""
 msgid "One Tag for Joined Windows"
 msgstr ""
 
+#: crates/ui-egui/src/truss_ui.rs:227
+msgid "One Truss"
+msgstr "Одна ферма"
+
 #: crates/ui-egui/src/railingtype.rs:298
 msgid "One in each bay"
 msgstr ""
@@ -26253,6 +26285,10 @@ msgstr ""
 #: crates/ui-egui/src/schedstyle.rs:115
 msgid "One to a line. [Project: Client Name] is the project's value"
 msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:51
+msgid "One truss; a row of them to a third click; or a row along all of the walls it stands on"
+msgstr "Одна ферма; ряд ферм до третього клацання; або ряд уздовж усіх стін, на яких вона стоїть"
 
 #: crates/ui-egui/src/spelling.rs:136
 msgid "One word is not in the dictionary. Click it to see it."
@@ -30290,6 +30326,10 @@ msgstr "НАДЛИШКОВИЙ"
 msgid "RIGHT"
 msgstr "ПРАВИЛЬНО"
 
+#: crates/core/src/truss/callout.rs:32
+msgid "ROOF TRUSSES"
+msgstr "ФЕРМИ ДАХУ"
+
 #: crates/core/src/family.rs:366
 #: crates/core/src/shortcuts.rs:142
 msgid "Rack"
@@ -33085,6 +33125,10 @@ msgstr "Біг"
 #: crates/ui-egui/src/coordination.rs:219
 msgid "Run Clash Check"
 msgstr "Виконати перевірку на наявність перетинів"
+
+#: crates/ui-egui/src/properties.rs:459
+msgid "Run Length"
+msgstr "Довжина ряду"
 
 #: crates/ui-egui/src/shortcuts.rs:590
 msgid "Run PyAddin Script"
@@ -36114,6 +36158,10 @@ msgstr ""
 msgid "Spacing:"
 msgstr "Санаторій:"
 
+#: crates/ui-egui/src/truss_ui.rs:36
+msgid "Spacing: {} or more, not `{}`"
+msgstr "Крок: {} або більше, а не `{}`"
+
 #: crates/core/src/family/truss.rs:24
 #: crates/core/src/schedule.rs:1420
 #: crates/ui-egui/src/properties.rs:510
@@ -36244,6 +36292,10 @@ msgstr "Split Element: натисніть рядок ескізу, де він �
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr "Split Element: натисніть рядок ескізу, де розбити його"
 
+#: crates/ui-egui/src/context.rs:207
+msgid "Split Off This Truss"
+msgstr "Відокремити цю ферму"
+
 #: crates/ui-egui/src/properties.rs:8086
 msgid "Split Schedule"
 msgstr ""
@@ -36253,6 +36305,14 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:211
 msgid "Split Toposolid"
 msgstr ""
+
+#: crates/core/src/commands.rs:6483
+msgid "Split Trusses"
+msgstr "Розділити ряд ферм"
+
+#: crates/ui-egui/src/context.rs:208
+msgid "Split Where the Shape Changes"
+msgstr "Розділити, де змінюється форма"
 
 #: crates/ui-egui/src/draw.rs:1349
 #: crates/ui-egui/src/editor/modify.rs:1980
@@ -37669,6 +37729,15 @@ msgstr ""
 #: crates/ui-egui/src/view_house.rs:52
 msgid "TOP"
 msgstr "Вступ"
+
+#: crates/core/src/truss/callout.rs:29
+msgid "TRUSS"
+msgstr "ФЕРМА"
+
+#: crates/core/src/truss/callout.rs:33
+#: crates/core/src/truss/callout.rs:34
+msgid "TRUSSES"
+msgstr "ФЕРМИ"
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:48
 msgid "Tab"
@@ -42077,6 +42146,10 @@ msgstr "Висота ферми"
 #: crates/ui-egui/src/properties.rs:508
 msgid "Truss Notes"
 msgstr "Примітки до ферми"
+
+#: crates/ui-egui/src/properties.rs:3739
+msgid "Truss Row"
+msgstr "Ряд ферм"
 
 #: crates/ui-egui/src/truss_ui.rs:84
 msgid "Truss {}: {}"
@@ -48350,6 +48423,14 @@ msgstr ""
 #: crates/ui-rune/src/family/props/form.rs:82
 msgid "{} triangles, from a file"
 msgstr "{} трикутники, з файлу"
+
+#: crates/ui-egui/src/truss_ui.rs:166
+msgid "{} trusses laid. Right-click one to split it off, or call them out with Annotate > Framing Callout."
+msgstr "Розкладено ферм: {}. Клацніть одну правою кнопкою, щоб відокремити її, або підпишіть ряд: Анотації > Framing Callout."
+
+#: crates/ui-egui/src/truss_ui.rs:106
+msgid "{} trusses, {}"
+msgstr "Ферм: {}, {}"
 
 #: crates/ui-egui/src/editor/drag_move.rs:125
 #: crates/ui-rune/src/family/tools/edit.rs:158

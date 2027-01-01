@@ -138,6 +138,9 @@ const FRAMING_MATERIALS: u64 = 103;
 /// A truss's pieces, and what they are made of.
 const TRUSS_PIECE: u64 = 140;
 const TRUSS_MATERIALS: u64 = 141;
+/// Each truss of a run past the first, which is the element's own, and its pieces in it.
+const TRUSS_PLACE: u64 = 142;
+const TRUSS_PARTS: u64 = 143;
 /// A railing's parts, each a product of its own; the railing made of them; and each one's material.
 const RAILING_PART: u64 = 104;
 const RAILING_PARTS: u64 = 105;
@@ -1718,21 +1721,27 @@ impl Step {
         self.shell(&b, &t)
     }
 
-    /// Truss `id`'s pieces, one of each for each of its plies, in the truss's placement `at` (its start, along its line, at
+    /// What the GlobalIds of truss `id`'s number `n`, of its run, are made from: of the first the truss's own GUID, of another that and
+    /// its number, so they stay when the run grows.
+    fn truss_key(&self, id: Id, n: u32) -> u64 {
+        let own = self.own.get(&id).map_or(id, |g| fold(*g));
+        if n <= 1 { own } else { mix(own ^ u64::from(n).wrapping_mul(0x9E37_79B9_7F4A_7C15)) }
+    }
+
+    /// A truss's pieces, one of each for each of its plies, in the truss's placement `at` (its start, along its line, at
     /// `base`): each an `IfcMember`, a chord a CHORD, an end post a POST and a web a MEMBER, its outline as it is cut swept
     /// across it. Each has its role for its name, its size for its object type and its key for its tag, and its GlobalId from
-    /// the truss's GUID, its ply and its key, so it stays while the piece does.
+    /// the truss's `host` key ([`Self::truss_key`]), its ply and its key, so it stays while the piece does.
     fn truss_pieces(
         &mut self,
         m: &Model,
-        id: Id,
+        host: u64,
         (ty, t, shape): (&crate::truss::TrussType, &crate::truss::Truss, &crate::truss::Shape),
         at: u64,
         base: f64,
     ) -> Vec<u64> {
         use crate::framing::Role;
         let hashed = |t: &str| t.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
-        let host = self.own.get(&id).map_or(id, |g| fold(*g));
         let mut out = Vec::new();
         let mut made: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
         for (ply, middle) in crate::truss::plies(t, crate::truss::ply_width(ty)).enumerate() {
@@ -2907,26 +2916,39 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let values = [("Length", "LENGTH", shape.length()), ("GrossCrossSectionArea", "AREA", shape.area() / 1e6)];
                 w.quantities(ent, "Qto_PipeSegmentBaseQuantities", &values, id);
             }
-            // A truss: an assembly of its pieces, each a member swept across it from its outline.
+            // A truss, and each of a run of them: an assembly of its pieces, each a member swept across it from its outline.
             Element::Truss(t) => {
                 let Some(ty) = m.types.truss.get(&t.type_name) else { continue };
                 let (Some(&(_, storey)), Some(worked)) = (storeys.get(&t.level), crate::truss::worked(m, id)) else { continue };
-                let Ok(shape) = worked.as_ref() else { continue };
+                let Ok(laid) = worked.as_ref() else { continue };
                 let base = m.elevation(t.level);
-                let at = w.place(Some(storey), (t.start.0, t.start.1, 0.0), Some(t.along()));
-                let ent = w.add(format!(
-                    "IFCELEMENTASSEMBLY({},$,{},$,{},#{at},$,{},.FACTORY.,.TRUSS.)",
-                    w.guid(ELEMENT, id),
-                    s(&t.type_name),
-                    s(&t.type_name),
-                    s(&id.to_string())
-                ));
-                contained.entry(t.level).or_default().push(ent);
-                products.insert(id, ent);
-                w.typed("IFCELEMENTASSEMBLYTYPE", ".TRUSS.", &t.type_name, ent);
-                framed.push((id, w.truss_pieces(m, id, (ty, t, shape), at, base)));
-                let values = [("Length", "LENGTH", t.span()), ("Height", "LENGTH", shape.outline.height())];
-                w.quantities(ent, "BaseQuantities", &values, id);
+                for (i, crate::truss::Placed { number, truss: t, shape }) in laid.places.iter().enumerate() {
+                    let at = w.place(Some(storey), (t.start.0, t.start.1, 0.0), Some(t.along()));
+                    let key = w.truss_key(id, *number);
+                    let (own, tag) = if *number == 1 {
+                        (w.guid(ELEMENT, id), id.to_string())
+                    } else {
+                        (w.guid(TRUSS_PLACE, key), format!("{id}-{number}"))
+                    };
+                    let ent = w.add(format!(
+                        "IFCELEMENTASSEMBLY({own},$,{},$,{},#{at},$,{},.FACTORY.,.TRUSS.)",
+                        s(&t.type_name),
+                        s(&t.type_name),
+                        s(&tag)
+                    ));
+                    contained.entry(t.level).or_default().push(ent);
+                    w.typed("IFCELEMENTASSEMBLYTYPE", ".TRUSS.", &t.type_name, ent);
+                    let pieces = w.truss_pieces(m, key, (ty, t, shape), at, base);
+                    let values = [("Length", "LENGTH", t.span()), ("Height", "LENGTH", shape.outline.height())];
+                    if i == 0 {
+                        products.insert(id, ent);
+                        framed.push((id, pieces));
+                        w.quantities(ent, "BaseQuantities", &values, id);
+                    } else {
+                        w.add(format!("IFCRELAGGREGATES({},$,$,$,#{ent},({}))", w.guid(TRUSS_PARTS, key), refs(&pieces)));
+                        w.quantities(ent, "BaseQuantities", &values, key);
+                    }
+                }
             }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };

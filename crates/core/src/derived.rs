@@ -1839,22 +1839,26 @@ impl Derived {
         made
     }
 
-    /// What is `read` of truss `id` as it is kept, if what it was made from still `holds`; else made again.
+    /// What is `read` of truss `id` as it is kept, if what it was made from still `holds`; else made again, given what it was.
     pub(crate) fn truss<T>(
         &self,
         id: crate::model::Id,
         holds: impl Fn(&crate::truss::Kept) -> bool,
         read: impl Fn(&crate::truss::Kept) -> T,
-        make: impl FnOnce() -> crate::truss::Kept,
+        make: impl FnOnce(Option<&crate::truss::Kept>) -> crate::truss::Kept,
     ) -> T {
         /// The most trusses kept: past them, those of projects closed since go with the rest.
         const MOST: usize = 50_000;
-        if let Ok(kept) = self.trusses.lock()
-            && let Some(k) = kept.get(&id).filter(|k| holds(k))
-        {
-            return read(k);
-        }
-        let made = make();
+        let old = match self.trusses.lock() {
+            Ok(mut kept) => {
+                if let Some(k) = kept.get(&id).filter(|k| holds(k)) {
+                    return read(k);
+                }
+                kept.remove(&id)
+            }
+            Err(_) => None,
+        };
+        let made = make(old.as_ref());
         let out = read(&made);
         if let Ok(mut kept) = self.trusses.lock() {
             if kept.len() >= MOST {

@@ -1827,6 +1827,10 @@ msgstr ""
 msgid "REDUNDANT"
 msgstr ""
 
+#: crates/core/src/truss/callout.rs:32
+msgid "ROOF TRUSSES"
+msgstr ""
+
 #: crates/core/src/family.rs:366
 msgid "Rack"
 msgstr ""
@@ -2470,6 +2474,15 @@ msgstr ""
 
 #: crates/core/src/fixtures.rs:385
 msgid "Switch"
+msgstr ""
+
+#: crates/core/src/truss/callout.rs:29
+msgid "TRUSS"
+msgstr ""
+
+#: crates/core/src/truss/callout.rs:33
+#: crates/core/src/truss/callout.rs:34
+msgid "TRUSSES"
 msgstr ""
 
 #: crates/core/src/family.rs:5578

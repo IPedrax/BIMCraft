@@ -827,7 +827,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 94: tags and tag types for materialized framing members. A build through 93 rejects their host or category.
 /// A file of 93 has none and needs no step.
-pub const FORMAT: u32 = 94;
+///
+/// 95: a truss may be a run of them at a spacing (`Truss::run`, `spacing`; [`crate::truss::Laid`]), which a build that reads up to 94
+/// would show as one. A file of 94 holds none and needs no step.
+pub const FORMAT: u32 = 95;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5021,7 +5024,7 @@ impl Tag {
     /// risers, a ramp's slope, else the type.
     pub fn usual(cat: &str) -> &'static str {
         match cat {
-            "door" | "window" | "rebar" => msg!("Mark"),
+            "door" | "window" | "rebar" | "truss" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
             "room" | "area" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
             "keynote" => keynotes::NUMBER,
@@ -17333,12 +17336,13 @@ impl Model {
         }
     }
 
-    /// The line a railing, bar or framing member runs along in plan. Empty for anything else.
+    /// The line a railing, bar, framing member or truss runs along in plan. Empty for anything else.
     pub(crate) fn plan_line(&self, e: &Element) -> Vec<P2> {
         match e {
             Element::Railing(rl) => crate::stairs::railing(self, rl).into_iter().map(|(p, _)| p).collect(),
             Element::Rebar(rb) => rb.path.iter().map(|p| P2(p[0], p[1])).collect(),
             Element::FramingMember(mb) => [mb.start, mb.end].into_iter().map(|p| P2(p[0], p[1])).collect(),
+            Element::Truss(t) => vec![t.start, t.end],
             _ => Vec::new(),
         }
     }
@@ -17549,7 +17553,11 @@ impl Model {
     /// [`Model::tag_text_with`], and what each of its lines is lettered in.
     pub(crate) fn tag_words(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> crate::tag_types::Words {
         if t.member.is_some() || t.span.is_some() {
-            let framing = self.elements.id(t.host).and_then(|id| crate::framing::tags::framing(self, id));
+            let id = self.elements.id(t.host);
+            if let Some(said) = id.zip(t.span).and_then(|(id, span)| crate::truss::callout::text(self, id, span)) {
+                return t.with_own(said.into(), false);
+            }
+            let framing = id.and_then(|id| crate::framing::tags::framing(self, id));
             let text = framing.and_then(|f| match (&t.member, t.span) {
                 (_, Some(span)) => Some(crate::framing::tags::callout_text(self, &f, span)),
                 // Its mark, with `label: Mark`, while its member is there and has one.
@@ -23288,9 +23296,10 @@ impl Model {
                     }
                 }
                 if t.member.is_some() || t.span.is_some() {
-                    if !matches!(host, Element::Wall(_) | Element::Floor(_) | Element::Roof(_)) {
+                    let truss = t.span.is_some() && matches!(host, Element::Truss(_));
+                    if !truss && !matches!(host, Element::Wall(_) | Element::Floor(_) | Element::Roof(_)) {
                         return Err(format!(
-                            "{who}: a framing tag or callout names a framed wall, floor or roof, not {} {}",
+                            "{who}: a framing tag or callout names a framed wall, floor or roof, or a callout a run of trusses, not {} {}",
                             host.category(),
                             t.host
                         ));

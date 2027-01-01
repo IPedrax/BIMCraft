@@ -37,7 +37,12 @@ fn truss(m: &Model, id: Id) -> &Truss {
 }
 
 fn worked(s: &Session, id: Id) -> Shape {
-    crate::truss::worked(&s.model, id).unwrap().as_ref().clone().unwrap_or_else(|e| panic!("truss {id}: {e}"))
+    of(&s.model, id)
+}
+
+fn of(m: &Model, id: Id) -> Shape {
+    let laid = crate::truss::worked(m, id).unwrap().as_ref().clone().unwrap_or_else(|e| panic!("truss {id}: {e}"));
+    laid.places[0].shape.as_ref().clone()
 }
 
 fn why_not(s: &Session, id: Id) -> String {
@@ -162,7 +167,7 @@ fn a_truss_follows_its_roof_and_every_edit_leaves_it_worked_out_again() {
     sound(&x);
     near(x.outline.height(), 3500.0);
     s.execute("undo", &json!({})).unwrap();
-    assert_eq!(worked(&s, id), before.as_ref().clone().unwrap());
+    assert_eq!(worked(&s, id), before.as_ref().as_ref().unwrap().places[0].shape.as_ref().clone());
     // Its type's chords deeper.
     let t = run(&mut s, "type", json!({"category": "truss", "name": "Fink 2x4", "top_chord": {"depth": 140}}));
     assert_eq!((t["type"]["top_chord"]["depth"].as_f64(), t["type"]["top_chord"].get("size")), (Some(140.0), None), "no longer a 2x4: {t}");
@@ -429,7 +434,7 @@ fn a_family_of_ones_own_draws_a_trusss_webs_and_its_edits_reach_its_trusses_alon
     assert!(e.contains("Warren 2x4"), "{e}");
     let back = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert_eq!((back.0.families["Zigzag"].webs.len(), back.1), (3, vec![]));
-    alike(&crate::truss::worked(&back.0, own).unwrap().as_ref().clone().unwrap(), &worked(&s, own));
+    alike(&of(&back.0, own), &worked(&s, own));
 }
 
 #[test]
@@ -506,7 +511,7 @@ fn a_file_from_before_truss_families_has_its_layouts_as_families() {
     assert_eq!(m.families.values().filter(|f| f.is_truss()).count(), 4);
     m.check().unwrap();
     for id in ids {
-        let (was, now) = (worked(&s, id), crate::truss::worked(&m, id).unwrap().as_ref().clone().unwrap());
+        let (was, now) = (worked(&s, id), of(&m, id));
         let rings = |x: &Shape| x.pieces.iter().map(|p| p.ring.clone()).collect::<Vec<_>>();
         assert_eq!(rings(&was), rings(&now));
     }
@@ -608,7 +613,7 @@ fn plies_stand_side_by_side_about_the_line_as_closed_solids() {
         tris.iter().map(v).sum::<f64>() / 6.0
     };
     let whole: f64 = solids.iter().map(|(_, tris)| volume(tris)).sum();
-    let drawn = crate::truss::volume(ty, &t, &x);
+    let drawn = crate::truss::volume(ty, &t, &[crate::truss::Alike { shape: &x, numbers: vec![1] }]);
     assert!((whole / drawn - 1.0).abs() < 1e-6, "closed, facing out: {whole} of {drawn} mm³");
     let xs: Vec<f64> = solids.iter().flat_map(|(_, tris)| tris.iter().flatten().map(|p| p[0])).collect();
     let (lo, hi) = xs.iter().fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(*v), b.max(*v)));

@@ -3765,7 +3765,8 @@ pub static ALL: &[Command] = &[
          field's members are (Revit's structural framing tag), and `span` ([[x, y], [x, y]], or true for one across the middle \
          of the field; on a roof, of `slope`) is a framing callout: a line across the joists or rafters with a half arrow at each \
          end, reading the section of the members it crosses and the type's spacing (`2x10 RAFTERS @ 16\" O.C.`), as Revit's \
-         beam system span tag. Both are worked out whenever drawn; a member the framing no longer has leaves its tag pointing \
+         beam system span tag. On a run of trusses (`truss {run}`) `span` calls the run out: how many, their mark and their spacing \
+         (`(14) T1 TRUSSES @ 24\" O.C.`). Both are worked out whenever drawn; a member the framing no longer has leaves its tag pointing \
          at nothing until it is back. A member's tag takes `label: \"Mark\"` (the mark `framing_member` gave it), `attach` \
          (start, middle or end of the member, Revit's Tag Location) and `orientation`, `model` being along the member; a callout \
          lies along its line and takes no `orientation`. \
@@ -6552,7 +6553,7 @@ pub static ALL: &[Command] = &[
         "truss",
         msg!("Truss"),
         &[],
-        "{start: [x,y], end: [x,y], type?, level?, offset?, attach_top?, height?, overhang_start?, overhang_end?, plies?, mark?, on_walls?} a wood truss \
+        "{start: [x,y], end: [x,y], type?, level?, offset?, attach_top?, height?, overhang_start?, overhang_end?, plies?, run?, spacing?, mark?, on_walls?} a wood truss \
          on a line in plan from bearing to bearing, its overhangs apart. Its pieces are worked out, never stored: its top chords keep \
          under the roof over it, and it changes when the roof does. `attach_top` is that roof; left out, the lowest one that covers \
          the line; null for none, and then it is a gable `height` mm from its bearing to its peak (a quarter of its span when left \
@@ -6560,18 +6561,35 @@ pub static ALL: &[Command] = &[
          `offset` mm over `level` (the roof's when left out), at the bottom of its bottom chord; `offset` left out is the top of the \
          walls its ends are on, else the roof's base. `overhang_start` and `overhang_end` are how far its top chords run past its \
          ends, mm; null, to the roof's edge, as when left out, but that with `on_walls` an end inside the roof, another wall \
-         between it and the edge, has none. `plies` (1 to 12) stand side by side about the line, as a girder's. A truss type (`type {category: truss, name, \
+         between it and the edge, has none. `plies` (1 to 12) stand side by side about the line, as a girder's. With `run` it is a row of them, laid across the roof: the \
+         first on the line, one every `spacing` mm (24 inches in a project in feet, else 600), and the last `run` mm to the left of the line from \
+         start to end (less than 0, to the right). `run: \"walls\"` lays them all along the walls under its ends, from outside face to \
+         outside face, or with no walls under its roof from edge to edge: the line is then moved to the first. Each keeps under the \
+         roof where it stands, so they differ under a hip; one with no room is left out, and `notes` says which. `tag {ids: [the truss], \
+         span: true}` calls the run out, and `truss_split` parts it. A truss type (`type {category: truss, name, \
          family?, family_type?, panel?, top_chord?, bottom_chord?, web?}`) names the truss family that draws its webs (a new project has \
          `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss`; `family {category: truss, webs}` makes another), the longest a \
          panel is that a repeated web is laid in, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
          It is for drawing and layout, not for engineering: no loads, plates or design values. A truss its roof has no room for is \
          never refused: `notes` say what is wrong, and a later command whose roof leaves it so replies with `trusses`: [{id, note}]. \
-         `elements` gives its span, height, heels, slopes, `cut_list`, and as `tail_start` and `tail_end` the overhangs it has; `modify` changes any of these, and with \
+         `elements` gives its span, height, heels, slopes, `cut_list` (a run's all together, what most of them are, how many `trusses`, and where they differ each of its `kinds` with the `numbers` of its own), and as `tail_start` and `tail_end` the overhangs it has; `modify` changes any of these, and with \
          `attach_top: null` it stays as high as it was. Returns {id, start, end, level, offset, attach_top, span, height, notes}",
         truss,
     )
     .menu("Structure > Truss")
-    .keywords(&["truss", "trusses", "fink", "howe", "pratt", "girder", "roof", "framing", "chord", "web"]),
+    .keywords(&["truss", "trusses", "fink", "howe", "pratt", "girder", "roof", "framing", "chord", "web", "run", "spacing"]),
+    edit(
+        "truss_split",
+        ui_msg!("Split Trusses"),
+        &[],
+        "{id, at} parts a run of trusses (`truss {run}`): `at`, the number of one of them from 1 at its line, leaves that one by itself, \
+         a girder's or a gable end's to change, and a run on each side of it; `at: \"changes\"` parts it wherever the trusses' shape \
+         does, as under a hip, leaving out those there is no room for, so each kind can have its own mark. Each part keeps its type, its mark and its place, \
+         and a callout goes with the part it crosses most of. Returns {id, ids, numbers}: the parts in order, and the first and last number of each",
+        truss_split,
+    )
+    .menu("Structure > Truss")
+    .keywords(&["truss", "trusses", "split", "run", "girder", "gable", "roof", "framing"]),
     edit(
         "framing_system",
         ui_msg!("Framing System"),
@@ -9919,28 +9937,31 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("note".into(), json!(why));
             }
         },
-        // As it is worked out now, and why it can't be, where it can't.
+        // As it is worked out now, and why it can't be, where it can't: of a run, what most of its trusses are, and each kind apart.
         Element::Truss(t) => {
             extra.insert("length".into(), json!(hundredth(t.span())));
             extra.insert("plies".into(), json!(t.plies));
             extra.insert("bearing".into(), json!(hundredth(crate::truss::bearing(m, t))));
             let ty = m.types.truss.get(&t.type_name);
             if let (Some(ty), Some(worked)) = (ty, crate::truss::worked(m, id))
-                && let Ok(shape) = worked.as_ref()
+                && let Ok(laid) = worked.as_ref()
+                && let Some(shape) = laid.usual()
             {
-                let o = &shape.outline;
-                let ([h0, h1], [o0, o1]) = (o.heels(), o.overhangs());
-                for (key, x) in [("overall_height", o.height()), ("heel_start", h0), ("heel_end", h1), ("tail_start", o0), ("tail_end", o1)]
-                {
-                    extra.insert(key.into(), json!(hundredth(x)));
-                }
+                truss_shape(&mut extra, shape);
                 extra.insert("family".into(), json!(ty.family));
-                extra.insert("slopes".into(), json!(o.slopes().into_iter().map(hundredth).collect::<Vec<_>>()));
-                put_measure(&mut extra, "volume_m3", crate::truss::volume(ty, t, shape), M3);
-                if let Some(kg) = crate::truss::mass(m, ty, t, shape) {
-                    extra.insert("weight_kg".into(), json!(hundredth(kg)));
+                extra.insert("trusses".into(), json!(laid.places.len()));
+                let all = laid.alike();
+                truss_wood(&mut extra, m, ty, t, &all);
+                if all.len() > 1 {
+                    let kinds = all.iter().map(|x| {
+                        let mut one = Map::new();
+                        one.insert("numbers".into(), json!(x.numbers));
+                        truss_kind(&mut one, m, ty, t, x);
+                        one.remove(EXACT);
+                        Value::Object(one)
+                    });
+                    extra.insert("kinds".into(), kinds.collect());
                 }
-                extra.insert("cut_list".into(), json!(crate::truss::cut_list(ty, t, shape)));
             }
             let notes = crate::truss::notes(m, id);
             if !notes.is_empty() {
@@ -24879,14 +24900,28 @@ fn framing_tag(
         return Err(bad(c, "`member` tags one member and `span` calls out a field: give one"));
     }
     let hosts = ids_param(c, m, p)?;
-    let [host] = hosts.as_slice() else { return Err(bad(c, "a framing tag or callout names one framed wall, floor or roof")) };
+    let [host] = hosts.as_slice() else {
+        return Err(bad(c, "a framing tag or callout names one framed wall, floor or roof, or a run of trusses"));
+    };
     let host = *host;
-    let Some(f) = crate::framing::tags::framing(m, host) else {
-        return Err(bad(c, format!("{} isn't framed: frame it first (`frame`), then tag its members", m.shown(host))));
+    let run = matches!(m.elements.get(host), Some(Element::Truss(_)));
+    if run && !crate::truss::callout::is_run(m, host) {
+        return Err(bad(c, format!("{} is one truss, not a run of them (`run`): tag it by its mark, with no `span`", m.shown(host))));
+    }
+    if run && let Some(k) = ["member", "slope"].into_iter().find(|k| !absent(p.get(*k))) {
+        return Err(bad(c, format!("a run of trusses is called out whole, with `span`: it takes no `{k}`")));
+    }
+    let framed = crate::framing::tags::framing(m, host);
+    let f = match &framed {
+        Some(f) => Some(f),
+        None if run => None,
+        None => return Err(bad(c, format!("{} isn't framed: frame it first (`frame`), then tag its members", m.shown(host)))),
     };
     let slope = match num(c, p, "slope")? {
         None => None,
-        Some(n) if n.fract() == 0.0 && (0.0..=1.0e6).contains(&n) && crate::framing::tags::has_slope(&f, n as usize) => Some(n as usize),
+        Some(n) if n.fract() == 0.0 && (0.0..=1.0e6).contains(&n) && f.is_some_and(|f| crate::framing::tags::has_slope(f, n as usize)) => {
+            Some(n as usize)
+        }
         Some(n) => {
             return Err(bad(
                 c,
@@ -24896,14 +24931,14 @@ fn framing_tag(
     };
     let member = string(c, p, "member")?;
     if let Some(key) = &member
-        && crate::framing::tags::member(&f, key).is_none()
+        && f.is_none_or(|f| crate::framing::tags::member(f, key).is_none())
     {
         return Err(bad(c, format!("{} has no member `{key}`; `framing` lists its members' keys", m.shown(host))));
     }
     let span = match p.get("span") {
         v if absent(v) => None,
         Some(Value::Bool(true)) => Some(
-            crate::framing::tags::default_span(&f, slope)
+            f.map_or_else(|| crate::truss::callout::span(m, host), |f| crate::framing::tags::default_span(f, slope))
                 .ok_or_else(|| bad(c, format!("{} has no field of members to call out", m.shown(host))))?,
         ),
         Some(Value::Array(_)) => match points(c, p, "span")?.as_slice() {
@@ -38078,6 +38113,9 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             }
             _ => None,
         };
+        if matches!(e, Element::Truss(_)) && fields.get("run").is_some_and(Value::is_string) {
+            return Err(bad(c, "a truss's `run` is changed to a length, or null for one truss: \"walls\" is for `truss`, as it is placed"));
+        }
         let mut v = serde_json::to_value(off_roof.as_ref().unwrap_or(e)).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         // Either spelling replaces the note's entire set of leaders. A list can be cleared with [].
@@ -38092,6 +38130,10 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 n.set_leader_kind(LeaderKind::Straight);
                 obj.insert("leaders".into(), serde_json::to_value(n.leaders).map_err(|e| bad(c, e))?);
             }
+        }
+        // One truss has no spacing.
+        if matches!(e, Element::Truss(_)) && fields.get("run").is_some_and(Value::is_null) {
+            obj.remove("spacing");
         }
         // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
         if let Element::PropertyLine(pl) = e
@@ -39311,7 +39353,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Door(_) | Element::Window(_) => {}
         // It slides along its gutter (`downspout::keep`).
         Element::Downspout(d) => d.at = f(d.at),
-        Element::Truss(t) => (t.start, t.end) = (f(t.start), f(t.end)),
+        // Its run goes to the left of its line: a mirror image's to the right of it.
+        Element::Truss(t) => {
+            (t.start, t.end) = (f(t.start), f(t.end));
+            if mo.mirror {
+                t.run = t.run.map(|x| -x);
+            }
+        }
         Element::Dimension(d) => d.at = f(d.at),
         // In plan, its points and edges; their heights stay.
         Element::Dimension3D(d) => {
@@ -42077,7 +42125,22 @@ fn truss(s: &mut Session, p: &Value) -> R {
     only(
         c,
         p,
-        &["start", "end", "type", "level", "offset", "attach_top", "height", "overhang_start", "overhang_end", "plies", "mark", "on_walls"],
+        &[
+            "start",
+            "end",
+            "type",
+            "level",
+            "offset",
+            "attach_top",
+            "height",
+            "overhang_start",
+            "overhang_end",
+            "plies",
+            "run",
+            "spacing",
+            "mark",
+            "on_walls",
+        ],
     )?;
     // A project from before trusses has no type of them: it gets the one a new project has.
     if s.model.types.truss.is_empty() {
@@ -42101,7 +42164,9 @@ fn truss(s: &mut Session, p: &Value) -> R {
     };
     let found = place::between(m, level, start, end);
     let mut t = Truss::plain(level, start, end);
-    if flag(c, p, "on_walls")? {
+    // Along its walls, so on them.
+    let along = p.get("run").and_then(Value::as_str) == Some("walls");
+    if flag(c, p, "on_walls")? || along {
         (t.start, t.end) = (found.start, found.end);
         [t.overhang_start, t.overhang_end] = found.overhangs;
     }
@@ -42120,17 +42185,190 @@ fn truss(s: &mut Session, p: &Value) -> R {
         }
         t.plies = n as u32;
     }
+    if !absent(p.get("run")) || !absent(p.get("spacing")) {
+        if absent(p.get("run")) {
+            return Err(bad(
+                c,
+                "`spacing` is how far apart the trusses of a `run` stand: give the run too, mm, or \"walls\" for all along its walls",
+            ));
+        }
+        t.spacing = Some(num(c, p, "spacing")?.unwrap_or_else(|| truss::usual_spacing(m.units)));
+        if along {
+            let wide = m.types.truss.get(&t.type_name).map_or(0.0, truss::ply_width) * f64::from(t.plies);
+            let here = place::Place { start: t.start, end: t.end, ..found.clone() };
+            let (first, run) = place::along(m, &here, wide).ok_or_else(|| {
+                bad(c, "no wall under its ends, square to it, and no roof over it, to lay trusses along: give `run` in mm")
+            })?;
+            (t.start, t.end, t.run) = (first.start, first.end, Some(run));
+        } else {
+            t.run = num(c, p, "run").map_err(|_| bad(c, "`run` is how far its last truss is from its first, mm, or \"walls\""))?;
+        }
+    }
     t.mark = string(c, p, "mark")?.unwrap_or_default();
     truss::check(m, &t, "it").map_err(|e| bad(c, e.trim_start_matches("it: ")))?;
     let m = s.model_mut();
     let id = m.insert(Element::Truss(t.clone()));
     let worked = truss::worked(m, id);
-    let height = worked.as_deref().and_then(|w| w.as_ref().ok()).map(|x| hundredth(x.outline.height()));
-    Ok(json!({
+    let laid = worked.as_deref().and_then(|w| w.as_ref().ok());
+    let height = laid.and_then(truss::Laid::usual).map(|x| hundredth(x.outline.height()));
+    let mut out = json!({
         "id": id, "start": [t.start.0, t.start.1], "end": [t.end.0, t.end.1], "level": m.elements.id(t.level), "offset": t.offset,
         "attach_top": t.attach_top.and_then(|g| m.elements.id(g)), "span": hundredth(t.span()), "height": height,
         "notes": truss::notes(m, id),
-    }))
+    });
+    if t.run.is_some()
+        && let Some(o) = out.as_object_mut()
+    {
+        o.insert("run".into(), json!(t.run));
+        o.insert("spacing".into(), json!(t.spacing));
+        o.insert("trusses".into(), json!(laid.map_or(0, |l| l.places.len())));
+    }
+    Ok(out)
+}
+
+/// What is told of one truss's shape: its height, its heels, its tails and its slopes.
+fn truss_shape(out: &mut Map<String, Value>, shape: &crate::truss::Shape) {
+    let o = &shape.outline;
+    let ([h0, h1], [o0, o1]) = (o.heels(), o.overhangs());
+    for (key, x) in [("overall_height", o.height()), ("heel_start", h0), ("heel_end", h1), ("tail_start", o0), ("tail_end", o1)] {
+        out.insert(key.into(), json!(hundredth(x)));
+    }
+    out.insert("slopes".into(), json!(o.slopes().into_iter().map(hundredth).collect::<Vec<_>>()));
+}
+
+/// What is told of those of truss `t`'s run that are alike: their shape, and what all of them take.
+pub(crate) fn truss_kind(
+    out: &mut Map<String, Value>,
+    m: &Model,
+    ty: &crate::truss::TrussType,
+    t: &crate::truss::Truss,
+    x: &crate::truss::Alike,
+) {
+    truss_shape(out, x.shape);
+    truss_wood(out, m, ty, t, std::slice::from_ref(x));
+}
+
+/// The wood of those of truss `t`'s run of `shapes`, all together: how much, how heavy, and what it is cut into.
+fn truss_wood(
+    out: &mut Map<String, Value>,
+    m: &Model,
+    ty: &crate::truss::TrussType,
+    t: &crate::truss::Truss,
+    shapes: &[crate::truss::Alike],
+) {
+    put_measure(out, "volume_m3", crate::truss::volume(ty, t, shapes), M3);
+    if let Some(kg) = crate::truss::mass(m, ty, t, shapes) {
+        out.insert("weight_kg".into(), json!(hundredth(kg)));
+    }
+    out.insert("cut_list".into(), json!(crate::truss::cut_list(ty, t, shapes)));
+}
+
+/// Truss Split: a run parted, one of it by itself with a run either side, or wherever its trusses' shape changes.
+fn truss_split(s: &mut Session, p: &Value) -> R {
+    use crate::truss::{self, Truss};
+    let c = "truss_split";
+    only(c, p, &["id", "at"])?;
+    let id = element_id(c, &s.model, p.get("id").unwrap_or(&Value::Null))?;
+    let Some(Element::Truss(t)) = s.model.elements.get(id).cloned() else { return Err(bad(c, format!("{id} isn't a truss"))) };
+    let m = &s.model;
+    if t.run.is_none() {
+        return Err(bad(c, format!("truss {id} is one by itself: only a run of them (`run`) is parted")));
+    }
+    let worked = truss::worked(m, id);
+    let laid = match worked.as_deref() {
+        Some(Ok(laid)) => laid,
+        Some(Err(why)) => return Err(bad(c, why)),
+        None => return Err(bad(c, format!("truss {id} has no type"))),
+    };
+    let wide = m.types.truss.get(&t.type_name).map_or(0.0, truss::ply_width) * f64::from(t.plies);
+    let stations = t.stations(wide);
+    // The first and the last of each part, counted from 0.
+    let parts: Vec<(usize, usize)> = match p.get("at") {
+        Some(Value::String(x)) if x == "changes" => {
+            // One left out has no shape, so it parts those either side of it and is in neither.
+            let of = |i: usize| laid.places.iter().find(|p| p.number as usize == i + 1).map(|p| std::sync::Arc::as_ptr(&p.shape));
+            let mut parts: Vec<(usize, usize)> = Vec::new();
+            for i in (0..stations.len()).filter(|i| of(*i).is_some()) {
+                match parts.last_mut() {
+                    Some((_, b)) if *b + 1 == i && of(*b) == of(i) => *b = i,
+                    _ => parts.push((i, i)),
+                }
+            }
+            if parts.len() < 2 && parts.first().is_none_or(|(a, b)| b - a + 1 == stations.len()) {
+                return Err(bad(
+                    c,
+                    format!("the {} trusses of {id} are all alike: give the number of the one to part (`at`)", stations.len()),
+                ));
+            }
+            parts
+        }
+        Some(v) => {
+            let n = v.as_f64().filter(|n| n.fract() == 0.0 && *n >= 1.0 && *n <= stations.len() as f64);
+            let i = n.ok_or_else(|| {
+                bad(c, format!("`at` is the number of one of its trusses, 1 to {}, or \"changes\", not {v}", stations.len()))
+            })? as usize
+                - 1;
+            [(0, i.checked_sub(1)), (i, Some(i)), (i + 1, Some(stations.len() - 1))]
+                .into_iter()
+                .filter_map(|(a, b)| b.filter(|b| *b >= a).map(|b| (a, b)))
+                .collect()
+        }
+        None => {
+            return Err(bad(
+                c,
+                "`at` is the number of the truss to part, from 1 at its line, or \"changes\" for wherever their shape does",
+            ));
+        }
+    };
+    // Two closer than a run may be, as the last two of one often are, are each by themselves.
+    let far = |a: usize, b: usize| stations.get(b).zip(stations.get(a)).map_or(0.0, |(b, a)| (b - a).abs());
+    let parts: Vec<(usize, usize)> = parts
+        .into_iter()
+        .flat_map(|(a, b)| if far(a, b) < truss::CLOSEST { (a..=b).map(|i| (i, i)).collect() } else { vec![(a, b)] })
+        .collect();
+    let made: Vec<Truss> = parts
+        .iter()
+        .filter_map(|&(a, b)| {
+            let (first, last) = (*stations.get(a)?, *stations.get(b)?);
+            let mut part = Truss { params: t.params.clone(), ..t.one(first) };
+            if b > a {
+                (part.run, part.spacing) = (Some(last - first), t.spacing);
+            }
+            Some(part)
+        })
+        .collect();
+    let guid = m.guid(id);
+    // Each callout of the run goes with the part it is drawn across the most of.
+    let callouts: Vec<(Id, P2, P2)> = m
+        .elements
+        .iter()
+        .filter_map(|(k, e)| match e {
+            Element::Tag(Tag { host, span: Some([a, b]), .. }) if *host == guid => Some((*k, *a, *b)),
+            _ => None,
+        })
+        .collect();
+    let crossed = |x: &Truss, a: P2, b: P2| {
+        x.stations(wide).into_iter().filter(|q| crate::geom::crossing(x.at(0.0, *q), x.at(x.span(), *q), a, b).is_some()).count()
+    };
+    let m = s.model_mut();
+    let mut ids = Vec::with_capacity(made.len());
+    for (i, part) in made.iter().enumerate() {
+        if i == 0 {
+            m.elements.insert(id, Element::Truss(part.clone()));
+            ids.push(id);
+        } else {
+            ids.push(m.insert(Element::Truss(part.clone())));
+        }
+    }
+    for (tag, a, b) in callouts {
+        let most = made.iter().zip(&ids).rev().max_by_key(|(x, _)| crossed(x, a, b)).map(|(_, id)| *id);
+        let Some(to) = most.map(|id| m.guid(id)) else { continue };
+        if let Some(Element::Tag(t)) = m.elements.get_mut(tag) {
+            t.host = to;
+        }
+    }
+    let numbers: Vec<Value> = parts.iter().map(|(a, b)| json!([a + 1, b + 1])).collect();
+    Ok(json!({"id": id, "ids": ids, "numbers": numbers}))
 }
 
 /// A truss type's section `key` from `type`'s params, over the one it has.

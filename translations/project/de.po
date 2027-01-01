@@ -1826,6 +1826,10 @@ msgstr ""
 msgid "REDUNDANT"
 msgstr "REDUNDANT"
 
+#: crates/core/src/truss/callout.rs:32
+msgid "ROOF TRUSSES"
+msgstr ""
+
 #: crates/core/src/family.rs:366
 msgid "Rack"
 msgstr "Regal"
@@ -2471,6 +2475,15 @@ msgstr ""
 msgid "Switch"
 msgstr "Schalter"
 
+#: crates/core/src/truss/callout.rs:29
+msgid "TRUSS"
+msgstr ""
+
+#: crates/core/src/truss/callout.rs:33
+#: crates/core/src/truss/callout.rs:34
+msgid "TRUSSES"
+msgstr ""
+
 #: crates/core/src/family.rs:5578
 msgid "Table"
 msgstr "Tisch"
@@ -3025,4 +3038,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/core/src/type_mark.rs:175
 #~ msgid "Finish"
+#~ msgstr ""
+#: crates/core/src/commands.rs:6483
+#~ msgid "Split Trusses"
 #~ msgstr ""

@@ -648,6 +648,8 @@ pub mod triad;
 pub mod triangulation;
 pub mod truss;
 #[cfg(test)]
+mod truss_run_tests;
+#[cfg(test)]
 mod truss_tests;
 #[cfg(test)]
 mod type_catalog_tests;

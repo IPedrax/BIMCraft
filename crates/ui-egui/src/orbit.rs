@@ -4772,6 +4772,9 @@ impl BimApp {
                 bimcraft_core::railings::point_on_ray(&model, rl, sight[0], sight[1])
             });
         }
+        if response.secondary_clicked() {
+            self.truss_here = None;
+        }
         self.context_menu(&response);
         if let Some((id, [lo, hi])) = moved {
             self.run("modify", json!({"id": id, "extent": [[lo.0, lo.1], [hi.0, hi.1]]}));

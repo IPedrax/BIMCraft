@@ -1827,6 +1827,10 @@ msgstr ""
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
+#: crates/core/src/truss/callout.rs:32
+msgid "ROOF TRUSSES"
+msgstr "ФЕРМЫ КРЫШИ"
+
 #: crates/core/src/family.rs:366
 msgid "Rack"
 msgstr "Стойка"
@@ -2472,6 +2476,15 @@ msgstr ""
 msgid "Switch"
 msgstr "Выключатель"
 
+#: crates/core/src/truss/callout.rs:29
+msgid "TRUSS"
+msgstr "ФЕРМА"
+
+#: crates/core/src/truss/callout.rs:33
+#: crates/core/src/truss/callout.rs:34
+msgid "TRUSSES"
+msgstr "ФЕРМЫ"
+
 #: crates/core/src/family.rs:5578
 msgid "Table"
 msgstr "Стол"
@@ -3114,4 +3127,7 @@ msgstr ""
 #~ msgstr "Заголовок"
 #: crates/core/src/type_mark.rs:175
 #~ msgid "Finish"
+#~ msgstr ""
+#: crates/core/src/commands.rs:6483
+#~ msgid "Split Trusses"
 #~ msgstr ""

@@ -1920,10 +1920,9 @@ fn the_windows_state_stays_small_enough_to_move_about_a_stack() {
 }
 
 #[test]
-fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    // One window at a time: an array would hold both whole on the test's stack.
-    for (name, open) in [("Rev", app as fn(&str) -> Harness<'static, BimApp>), ("BIMCraft", bimcraft)] {
-        let mut h = open(SAMPLE);
+fn file_export_lists_export_publisher_and_print_set_in_both_profiles() {
+    // One window after the other: each kept by value takes a good part of the test's stack, of which Windows is short.
+    fn lists(name: &str, mut h: Harness<BimApp>) {
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
@@ -1937,6 +1936,12 @@ fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_expo
             assert!(h.query_by_label(gone).is_none(), "{name}: File > Export no longer lists {gone}");
         }
     }
+    lists("Rev", app(SAMPLE));
+    lists("BIMCraft", bimcraft(SAMPLE));
+}
+
+#[test]
+fn an_export_leaves_the_project_unsaved() {
     let mut h = app(SAMPLE);
     let dir = std::env::temp_dir().join(format!("bimcraft-ui-gltf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

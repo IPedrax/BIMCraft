@@ -1827,6 +1827,10 @@ msgstr "КРОКВИ"
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
+#: crates/core/src/truss/callout.rs:32
+msgid "ROOF TRUSSES"
+msgstr "ФЕРМИ ДАХУ"
+
 #: crates/core/src/family.rs:366
 msgid "Rack"
 msgstr "Стійка"
@@ -2472,6 +2476,15 @@ msgstr "Шарнірний стояк"
 msgid "Switch"
 msgstr "Вимикач"
 
+#: crates/core/src/truss/callout.rs:29
+msgid "TRUSS"
+msgstr "ФЕРМА"
+
+#: crates/core/src/truss/callout.rs:33
+#: crates/core/src/truss/callout.rs:34
+msgid "TRUSSES"
+msgstr "ФЕРМИ"
+
 #: crates/core/src/family.rs:5578
 msgid "Table"
 msgstr "Таблиця"
@@ -3114,4 +3127,7 @@ msgstr "Проступів: {count} по {each} = {total}"
 #~ msgstr "Заголовок"
 #: crates/core/src/type_mark.rs:175
 #~ msgid "Finish"
+#~ msgstr ""
+#: crates/core/src/commands.rs:6483
+#~ msgid "Split Trusses"
 #~ msgstr ""

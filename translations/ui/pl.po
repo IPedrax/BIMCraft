@@ -2595,6 +2595,10 @@ msgstr ""
 msgid "Along the Line"
 msgstr ""
 
+#: crates/ui-egui/src/truss_ui.rs:229
+msgid "Along the Walls"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5747
 msgid "Along the reference line; height above the roof base."
 msgstr "Wzdłuż linii odniesienia; wysokość ponad podstawą dachu."
@@ -3761,6 +3765,10 @@ msgstr "Powiąż parametr rodziny: {}"
 #: crates/ui-rune/src/props/table.rs:467
 msgid "Associated Level"
 msgstr "Powiązany poziom"
+
+#: crates/ui-egui/src/truss_ui.rs:228
+msgid "At a Spacing"
+msgstr ""
 
 #: crates/ui-egui/src/framing_system_type.rs:39
 #: crates/ui-egui/src/membershape.rs:18
@@ -7124,6 +7132,10 @@ msgstr ""
 msgid "Click a found text first"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11947
+msgid "Click a framed floor, roof or wall, or a run of trusses, where the callout starts. Esc cancels."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11976
 msgid "Click a framed floor, roof or wall where the callout starts. Esc cancels."
 msgstr ""
@@ -8234,6 +8246,10 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:857
 msgid "Click where the last item goes. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:58
+msgid "Click where the last truss goes: they stand at the spacing between. Esc starts it over."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11969
@@ -14124,6 +14140,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:308
 msgid "Every tread has this many balusters, evenly along the flight. On landings and level runs they are spread evenly, no more than the space between apart."
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:347
+msgid "Every truss in this row has the same shape"
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:928
@@ -20584,6 +20604,10 @@ msgstr "Szerokość geograficzna"
 msgid "Latitude, longitude"
 msgstr "Szerokość i długość geograficzna"
 
+#: crates/ui-egui/src/truss_ui.rs:43
+msgid "Lay Out:"
+msgstr ""
+
 #: crates/ui-egui/src/site/surface.rs:88
 msgid "Lay the selected floor on the toposolid under it, its points and split lines the ground's"
 msgstr ""
@@ -25674,6 +25698,10 @@ msgstr "Numeruj stopnie na rzucie, od dołu do góry."
 msgid "Number of Poles"
 msgstr "Liczba biegunów"
 
+#: crates/ui-egui/src/properties.rs:456
+msgid "Number of Trusses"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:297
 msgid "Number per tread"
 msgstr ""
@@ -26213,6 +26241,10 @@ msgstr ""
 msgid "One Tag for Joined Windows"
 msgstr ""
 
+#: crates/ui-egui/src/truss_ui.rs:227
+msgid "One Truss"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:298
 msgid "One in each bay"
 msgstr ""
@@ -26251,6 +26283,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedstyle.rs:115
 msgid "One to a line. [Project: Client Name] is the project's value"
+msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:51
+msgid "One truss; a row of them to a third click; or a row along all of the walls it stands on"
 msgstr ""
 
 #: crates/ui-egui/src/spelling.rs:136
@@ -30289,6 +30325,10 @@ msgstr "NADMIAROWE"
 msgid "RIGHT"
 msgstr "PRAWO"
 
+#: crates/core/src/truss/callout.rs:32
+msgid "ROOF TRUSSES"
+msgstr ""
+
 #: crates/core/src/family.rs:366
 #: crates/core/src/shortcuts.rs:142
 msgid "Rack"
@@ -33084,6 +33124,10 @@ msgstr "Uruchom"
 #: crates/ui-egui/src/coordination.rs:219
 msgid "Run Clash Check"
 msgstr "Uruchom sprawdzanie kolizji"
+
+#: crates/ui-egui/src/properties.rs:459
+msgid "Run Length"
+msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:590
 msgid "Run PyAddin Script"
@@ -36113,6 +36157,10 @@ msgstr ""
 msgid "Spacing:"
 msgstr "Odstęp:"
 
+#: crates/ui-egui/src/truss_ui.rs:36
+msgid "Spacing: {} or more, not `{}`"
+msgstr ""
+
 #: crates/core/src/family/truss.rs:24
 #: crates/core/src/schedule.rs:1420
 #: crates/ui-egui/src/properties.rs:510
@@ -36243,6 +36291,10 @@ msgstr "Podziel element: kliknij linię szkicu, aby podzielić ją na dwie czę�
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr "Podziel element: kliknij linię szkicu w miejscu podziału"
 
+#: crates/ui-egui/src/context.rs:207
+msgid "Split Off This Truss"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8086
 msgid "Split Schedule"
 msgstr ""
@@ -36251,6 +36303,14 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10453
 #: crates/ui-egui/src/sketch.rs:211
 msgid "Split Toposolid"
+msgstr ""
+
+#: crates/core/src/commands.rs:6483
+msgid "Split Trusses"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:208
+msgid "Split Where the Shape Changes"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:1349
@@ -37668,6 +37728,15 @@ msgstr ""
 #: crates/ui-egui/src/view_house.rs:52
 msgid "TOP"
 msgstr "GÓRA"
+
+#: crates/core/src/truss/callout.rs:29
+msgid "TRUSS"
+msgstr ""
+
+#: crates/core/src/truss/callout.rs:33
+#: crates/core/src/truss/callout.rs:34
+msgid "TRUSSES"
+msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:48
 msgid "Tab"
@@ -42075,6 +42144,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:1429
 #: crates/ui-egui/src/properties.rs:508
 msgid "Truss Notes"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3739
+msgid "Truss Row"
 msgstr ""
 
 #: crates/ui-egui/src/truss_ui.rs:84
@@ -48349,6 +48422,14 @@ msgstr ""
 #: crates/ui-rune/src/family/props/form.rs:82
 msgid "{} triangles, from a file"
 msgstr "{} trójkątów z pliku"
+
+#: crates/ui-egui/src/truss_ui.rs:166
+msgid "{} trusses laid. Right-click one to split it off, or call them out with Annotate > Framing Callout."
+msgstr ""
+
+#: crates/ui-egui/src/truss_ui.rs:106
+msgid "{} trusses, {}"
+msgstr ""
 
 #: crates/ui-egui/src/editor/drag_move.rs:125
 #: crates/ui-rune/src/family/tools/edit.rs:158
