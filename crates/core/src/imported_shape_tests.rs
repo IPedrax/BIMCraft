@@ -82,6 +82,33 @@ fn each_kind_with_an_imported_shape_is_drawn_in_it_and_in_its_own_geometry_once_
 }
 
 #[test]
+fn a_level_drawn_another_way_in_plan_keeps_the_imported_shapes_on_it_and_a_level_moved_does_not() {
+    let wall = || {
+        let mut s = Session::new();
+        let id = made(&run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000})));
+        give(&mut s, id, ([0.0, -100.0, 0.0], [5000.0, 100.0, 3000.0]), "");
+        assert!(crate::imported::live(&s.model, id).is_some());
+        let (level, name) = s.model.levels().first().map(|(i, l)| (*i, l.name.clone())).unwrap();
+        (s, id, level, name)
+    };
+    // What its plan hides, its crop region and its view range.
+    for view in ["graphics", "crop", "view_range"] {
+        let (mut s, id, level, name) = wall();
+        let before = s.model.elements.get(level).cloned();
+        match view {
+            "graphics" => run(&mut s, "graphics", json!({"view": name, "hide": ["furniture"]})),
+            "crop" => run(&mut s, "modify", json!({"id": level, "crop": [[-1000, -1000], [6000, 1000]]})),
+            _ => run(&mut s, "modify", json!({"id": level, "view_range": {"cut": 1500}})),
+        };
+        assert_ne!(s.model.elements.get(level).cloned(), before, "{view} changes the level");
+        assert!(crate::imported::live(&s.model, id).is_some(), "{view}");
+    }
+    let (mut s, id, level, _) = wall();
+    run(&mut s, "modify", json!({"id": level, "elevation": 300}));
+    assert!(crate::imported::live(&s.model, id).is_none());
+}
+
+#[test]
 fn a_door_set_in_a_wall_with_an_imported_shape_changes_the_wall_it_is_and_a_tag_on_it_does_not() {
     let mut s = Session::new();
     let id = made(&run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000})));
