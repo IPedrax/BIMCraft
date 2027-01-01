@@ -374,6 +374,10 @@ The rules, in the wall's own frame (`s` along its location line from its start, 
   rough opening. An opening whose kings would run past the framed
   length or into an end or corner stud, overlap an opening framed before it along the wall, or leave no room for its header
   under the top plates or its sill over the bottom ones, is left unframed, and still no stud stands in its rough opening.
+- A rectangular step in an edited wall profile splits only the plates at the edge that changes. A stud stands against
+  the taller side of each step where it fits. The grid keeps its origin, and blocking and uprights respect the clear
+  height over their full width. Profiles with sloping sketch edges, holes, multiple spans at one station, too little
+  height for the plates and a stud, or a lap past the profile's end report that the untrimmed cut list needs review.
 - Plates follow the wall's base and top (`walls::profile`) along both faces of the structure layer, the higher base and the
   lower top of the two, so under a roof sloping across the wall (an eave wall) nothing rises out of the wall at its low face: a
   top attached to a roof sloping along it makes sloped top plates, a piece for each slope, each as thick square to its slope as

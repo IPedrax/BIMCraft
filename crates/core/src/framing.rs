@@ -779,6 +779,38 @@ pub(crate) fn check(m: &Model, w: &Wall) -> Result<(), String> {
     Ok(())
 }
 
+/// A rectilinear edited profile with a single vertical span at each station. A change on one edge
+/// must not splice plates on the other. Keep openings within the outline distinct from steps.
+fn steps(m: &Model, w: &Wall, clearance: f64) -> Option<(Profile, Profile)> {
+    let [ring] = w.profile.as_slice() else { return None };
+    if geom::ring_edges(ring).any(|(a, b)| (a.0 - b.0).abs() > EPS && (a.1 - b.1).abs() > EPS) {
+        return None;
+    }
+    let stations = walls::profile::stations(w);
+    if stations.first()?.abs() > EPS || (stations.last()? - w.start.dist(w.end)).abs() > EPS {
+        return None;
+    }
+    let add = |profile: &mut Profile, a: f64, b: f64, h: f64| {
+        let z = m.own_base(w) + h;
+        match profile.0.last_mut() {
+            Some(last) if (last[3] - z).abs() < EPS => last[1] = b,
+            _ => profile.0.push([a, b, z, z]),
+        }
+    };
+    let (mut base, mut top) = (Profile(Vec::new()), Profile(Vec::new()));
+    for pair in stations.windows(2) {
+        let &[a, b] = pair else { continue };
+        let spans = walls::profile::heights_at(w, (a + b) / 2.0);
+        let &[(lo, hi)] = spans.as_slice() else { return None };
+        if hi - lo < clearance - EPS {
+            return None;
+        }
+        add(&mut base, a, b, lo);
+        add(&mut top, a, b, hi);
+    }
+    Some((base, top))
+}
+
 /// A wall's base or top along its structure layer: straight pieces `[from, to, z at from, z at to]`.
 struct Profile(Vec<[f64; 4]>);
 
@@ -790,9 +822,17 @@ impl Profile {
         (p[2] + k * (s - p[0]), k)
     }
 
-    /// Where its pieces meet between `s0` and `s1`, and those two.
-    fn stations(&self, s0: f64, s1: f64) -> impl Iterator<Item = f64> + '_ {
-        [s0, s1].into_iter().chain(self.0.iter().map(|p| p[0]).filter(move |s| *s > s0 && *s < s1))
+    /// Sample slopes at both ends and their breaks. For steps sample inside every tread the member
+    /// actually spans, so a stud exactly beside a riser sees only the height on its own side.
+    fn stations(&self, s0: f64, s1: f64, stepped: bool) -> impl Iterator<Item = f64> + '_ {
+        [s0, s1].into_iter().filter(move |_| !stepped).chain(self.0.iter().filter_map(move |p| {
+            if stepped {
+                let (l, r) = (s0.max(p[0]), s1.min(p[1]));
+                (r - l > EPS).then_some((l + r) / 2.0)
+            } else {
+                (p[0] > s0 && p[0] < s1).then_some(p[0])
+            }
+        }))
     }
 }
 
@@ -1060,8 +1100,23 @@ fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fr
         let [p, q] = across.map(|off| walls::profile(m, w, top, off, s0, s1));
         envelope(&p, &q, top)
     };
-    let base = Profile(faces(false, a, b));
-    let top = Profile(faces(true, a.min(start.lap), b.max(finish.lap)));
+    let (left, right) = (a.min(start.lap), b.max(finish.lap));
+    let clearance = f64::from(t.bottom_plates + t.top_plates + 1) * th;
+    let profile = if w.profile.is_empty() {
+        None
+    } else if left >= -EPS
+        && right <= axis.length() + EPS
+        && let Some(bounds) = steps(m, w, clearance)
+    {
+        Some(bounds)
+    } else {
+        out.warnings.push(format!(
+            "wall {id}: cannot frame this edited profile as steps. The framing ignores the profile. Review the cut list before use."
+        ));
+        None
+    };
+    let stepped = profile.is_some();
+    let (base, top) = profile.unwrap_or_else(|| (Profile(faces(false, a, b)), Profile(faces(true, left, right))));
     // A plate's plumb height on a slope, so that it is `th` thick square to it.
     let plumb = |k: f64| th * k.hypot(1.0);
     // Where the studs stand on the bottom plates and stop under the top ones.
@@ -1073,10 +1128,10 @@ fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fr
         let (z, k) = top.at(s);
         z - f64::from(t.top_plates) * plumb(k)
     };
-    let highest_floor = |s0: f64, s1: f64| base.stations(s0, s1).map(floor).fold(f64::NEG_INFINITY, f64::max);
-    let lowest_ceiling = |s0: f64, s1: f64| top.stations(s0, s1).map(ceiling).fold(f64::INFINITY, f64::min);
-    let lowest_floor = |s0: f64, s1: f64| base.stations(s0, s1).map(floor).fold(f64::INFINITY, f64::min);
-    let highest_ceiling = |s0: f64, s1: f64| top.stations(s0, s1).map(ceiling).fold(f64::NEG_INFINITY, f64::max);
+    let highest_floor = |s0: f64, s1: f64| base.stations(s0, s1, stepped).map(floor).fold(f64::NEG_INFINITY, f64::max);
+    let lowest_ceiling = |s0: f64, s1: f64| top.stations(s0, s1, stepped).map(ceiling).fold(f64::INFINITY, f64::min);
+    let lowest_floor = |s0: f64, s1: f64| base.stations(s0, s1, stepped).map(floor).fold(f64::INFINITY, f64::min);
+    let highest_ceiling = |s0: f64, s1: f64| top.stations(s0, s1, stepped).map(ceiling).fold(f64::NEG_INFINITY, f64::max);
     // The shortest a cripple is (`CRIPPLE`).
     let short = CRIPPLE * th;
     let own_base = m.own_base(w);
@@ -1177,7 +1232,8 @@ fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fr
                 }
                 let bottom = [under(p0), under(p1)];
                 // A wall too low for its plates keeps those that clear the bottom ones.
-                if bottom[0] < floor(p0) - EPS || bottom[1] < floor(p1) - EPS {
+                // Steps already have the full plate clearance on each span, including at a vertical break.
+                if !stepped && (bottom[0] < floor(p0) - EPS || bottom[1] < floor(p1) - EPS) {
                     continue;
                 }
                 let key = after.map_or_else(|| format!("top_plate/{ply}/{i}"), |g| format!("top_plate/{ply}/{i}/{g}"));
@@ -1189,7 +1245,12 @@ fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fr
     // An upright member `c` along, from `lo` up to `hi` at each of its sides; none shorter than it is thick.
     let upright = |members: &mut Vec<Member>, key: String, role: Role, c: f64, lo: &dyn Fn(f64) -> f64, hi: &dyn Fn(f64) -> f64| {
         let s = [c - th / 2.0, c + th / 2.0];
-        let (bottom, top) = (s.map(lo), s.map(hi));
+        let (bottom, top) = if stepped {
+            // A rectangular upright straddling a step must fit the narrower clear height across its whole width.
+            ([lo(c).max(highest_floor(s[0], s[1])); 2], [hi(c).min(lowest_ceiling(s[0], s[1])); 2])
+        } else {
+            (s.map(lo), s.map(hi))
+        };
         if top[0] - bottom[0] >= th && top[1] - bottom[1] >= th {
             members.push(Member::new(key, role, section, 1, s, across, [bottom, top]));
         }
@@ -1199,7 +1260,11 @@ fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fr
     let mut taken: Vec<f64> = Vec::new();
     let clear = |taken: &[f64], c: f64| taken.iter().all(|v| (c - v).abs() >= th - EPS);
     let stud = |members: &mut Vec<Member>, full: &mut Vec<(f64, String)>, taken: &mut Vec<f64>, key: String, c: f64| {
+        let count = members.len();
         upright(members, key.clone(), Role::Stud, c, &floor, &ceiling);
+        if stepped && members.len() == count {
+            return;
+        }
         full.push((c, key));
         taken.push(c);
     };
@@ -1347,6 +1412,32 @@ fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Fr
     }
     // Where the grid can't stand a stud: an opening not framed, in its rough opening.
     let in_rough = |c: f64| roughs.iter().any(|r| c + th / 2.0 > r.left + EPS && c - th / 2.0 < r.right - EPS);
+
+    // Support a change in plate height with a stud on the taller side of the step. Keep the regular
+    // grid's origin, and reserve this spot before placing grid studs.
+    if stepped {
+        for (edge, profile, lower) in [("base", &base, true), ("top", &top, false)] {
+            for (i, pair) in profile.0.windows(2).enumerate() {
+                let [l, r] = pair else { continue };
+                let at = l[1];
+                if at <= a + EPS || at >= b - EPS {
+                    continue;
+                }
+                let on_left = if lower { l[3] < r[2] } else { l[3] > r[2] };
+                let c = at + if on_left { -th / 2.0 } else { th / 2.0 };
+                let (s0, s1) = (c - th / 2.0, c + th / 2.0);
+                let inside = s0 >= a - EPS && s1 <= b + EPS && lowest_ceiling(s0, s1) - highest_floor(s0, s1) >= th;
+                if taken.iter().any(|s| (*s - c).abs() <= EPS) {
+                    continue;
+                }
+                if inside && !in_rough(c) && clear(&taken, c) {
+                    stud(members, &mut full, &mut taken, format!("step/{edge}/{i}"), c);
+                } else {
+                    warnings.push(format!("wall {id}: no room for a stud at the {edge} step {at:.1} mm along the wall"));
+                }
+            }
+        }
+    }
 
     // Backing each side of a wall that butts into this one's side; the grid stands no stud between the two.
     let mut backed: Vec<[f64; 2]> = Vec::new();
