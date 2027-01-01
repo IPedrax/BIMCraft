@@ -966,6 +966,36 @@
   "accessibility.elevator_lobby_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(ニ): width and depth 150 cm",
   "accessibility.elevator_car_width_min_public_2000m2": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(チ)(1): 140 cm"
  },
+ "documents": {
+  "act": {
+   "title": "Building Standards Act (e-Gov)",
+   "edition": "rev. 325AC0000000201_20261124_508AC0000000023",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325AC0000000201",
+   "accessed": "2027-01-01"
+  },
+  "order": {
+   "title": "Building Standards Act Enforcement Order (e-Gov)",
+   "edition": "rev. 325CO0000000338_20261124_508CO0000000355",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2027-01-01"
+  },
+  "barrier_free_order": {
+   "title": "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order",
+   "edition": "rev. 418CO0000000379_20250601_506CO0000000221",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/418CO0000000379",
+   "accessed": "2027-01-01"
+  },
+  "energy_ministerial": {
+   "title": "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (METI and MLIT Ordinance No. 1 of 2016)",
+   "edition": "rev. 428M60000C00001_20260401_506M60000C00002",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/428M60000C00001",
+   "accessed": "2027-01-01"
+  }
+ },
  "kinds": {
   "stairs.riser": "forgiving",
   "stairs.going": "forgiving",
