@@ -870,10 +870,10 @@ Properties offers:
    a column, of the beam category for a beam), drawn as it was modelled. It has no segments and no finish here; the
    type's width and depth are the family's box.
 
-`segments.rs` holds them. A type of the first two kinds may be a **stack**: `segments: [{width, depth, round | profile | shape…,
+`segments.rs` holds them. A type of the first two kinds may be a **stack**: `segments: [{name?, width, depth, round | profile | shape…,
 material?, finish?, length?}, …]`, at most `MAX_SEGMENTS`, a column's from its base up and a beam's from its start on. The first
-one is the type's own section (`ColumnType`'s and `RunType`'s own fields, so everything that knew one section reads the first);
-the rest are in `segments`. `length` 0 or left out shares equally what the segments with a length leave, and the last always takes
+one is the type's own section (`ColumnType`'s and `RunType`'s own fields, so everything that knew one section reads the first; its
+name is `segment_name`, the type's own being the library's); the rest are in `segments`. One with no name goes by its number. `length` 0 or left out shares equally what the segments with a length leave, and the last always takes
 the rest, so a stack fits any height. A stacked element is **one element**: one id, one mark, one row of a schedule, one IFC product.
 
 A column holds each segment's top itself, `segment_tops: [null | {level, offset?} | {height}, …]` on `column`,
@@ -936,6 +936,12 @@ length; what a shaped member meets takes nothing off it. A slanted column bounds
 A shaped column can't be attached to a roof or a floor. IFC has the faces of its solids, and `BIMCraft_Member`'s `Shape` says how it
 stands, from which it is read back.
 
+**In a plan** the cut alone would say little of a column that leans. What of a shaped member or a stacked column is under the cut
+plane, down to the view depth, is drawn in projection, under the cut's own outline; what of a column is over it, up to the view
+range's top, in the line pattern its type's `above_cut` names (Type Properties' Above Cut Plane): the project's Hidden unless it says
+another, `Solid`, or `none` to leave it out. A reflected ceiling plan looks up, and sees what is over its cut in projection, up to a
+ceiling the column goes through. `Model::member_between` gives both, a height to a height of the member's solids as they cover the plan.
+
 In the desktop: Properties' group Slant and End Cuts, or Slope, Curve and End Cuts (`ui-egui/src/membershape.rs`). Tests:
 `member_axis.rs`, `member_shape_tests.rs`, `ui-egui/src/tests/membershape.rs`.
 
@@ -954,8 +960,8 @@ source in its first lines:
 | `jp` | `JP` | Japan (JIS) | H |
 | `cn` | `CN` | China (GB) | HW, HM, HN |
 
-Which lists a project is offered is a rule of its **structural building code**: section `steel`, rule `lists` (as the table names them; none:
-all of them). `Model::steel_lists` reads it, the `steel_library` command lists them, and any name of any list still works in `type`.
+Which lists a project is offered is a rule of its **structural building code**: section `steel`, rule `lists` (as the table names them; empty:
+all of them), beside the sections the project names itself (`sections`; [both rules](building-codes.md#the-steel-sizes-a-code-offers)). `Model::steel_lists` reads it, the `steel_library` command lists them, and any name of any list still works in `type`.
 Dimensions and masses are the standards' facts; the tables' own words and drawings aren't copied. Tapered flanges (IPN, UPN, S, C,
 MC) carry their `slope`, and rounded hollow sections their corner `radius`.
 

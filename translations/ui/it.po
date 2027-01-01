@@ -575,6 +575,10 @@ msgstr ""
 msgid "A column of GUIDs, so the file can be imported again"
 msgstr ""
 
+#: crates/ui-egui/src/codes/steel.rs:140
+msgid "A column's or a beam's type picks its series and its size from these, in Type Properties."
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:198
 msgid "A comma before the decimals"
 msgstr ""
@@ -1406,6 +1410,10 @@ msgstr "COME INDICATO"
 msgid "Above"
 msgstr "Sopra"
 
+#: crates/ui-egui/src/membertype.rs:381
+msgid "Above Cut Plane"
+msgstr ""
+
 #: crates/ui-egui/src/spots.rs:312
 msgid "Above Leader"
 msgstr "Sopra la linea di richiamo"
@@ -1718,6 +1726,10 @@ msgstr ""
 #: crates/ui-egui/src/lineweights.rs:82
 msgid "Add Scale:"
 msgstr "Aggiungi scala:"
+
+#: crates/ui-egui/src/codes/steel.rs:150
+msgid "Add Section"
+msgstr ""
 
 #: crates/ui-egui/src/codes/catalog.rs:120
 #: crates/ui-egui/src/linestyles/creator.rs:238
@@ -2400,6 +2412,11 @@ msgstr ""
 
 #: crates/ui-egui/src/family_browser.rs:239
 msgid "All Families ({})"
+msgstr ""
+
+#: crates/ui-egui/src/codes/steel.rs:86
+#: crates/ui-egui/src/codes/steel.rs:128
+msgid "All Regions"
 msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3338
@@ -6375,6 +6392,10 @@ msgstr "Le modifiche a un tipo valgono per tutti i retini di quel tipo."
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "I gruppi si modificano in Modifica gruppo. Questa modifica renderebbe un gruppo diverso dagli altri del suo tipo."
 
+#: crates/ui-egui/src/codes/steel.rs:27
+msgid "Channel"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:1191
 #: crates/ui-egui/src/stairtype.rs:565
 msgid "Channel Flange Thickness"
@@ -6750,6 +6771,10 @@ msgstr "Dimensionamento dei circuiti"
 
 #: crates/ui-egui/src/membertype.rs:272
 msgid "Circular"
+msgstr ""
+
+#: crates/ui-egui/src/codes/steel.rs:31
+msgid "Circular Tube"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10120
@@ -11843,6 +11868,10 @@ msgstr "Ancora {}"
 msgid "Document"
 msgstr "Documento"
 
+#: crates/ui-egui/src/codes/steel.rs:230
+msgid "Doesn't fit"
+msgstr ""
+
 #: crates/ui-egui/src/site/irrigation.rs:457
 msgid "Doesn't fit: {}"
 msgstr ""
@@ -12156,6 +12185,10 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas/dimension_number.rs:173
 msgid "Drag to move this number. It snaps to its dimension line, its middle, its own place and other moved numbers"
+msgstr ""
+
+#: crates/ui-egui/src/membertype.rs:478
+msgid "Drag to move this segment"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2704
@@ -18128,6 +18161,10 @@ msgstr ""
 msgid "Hydrants and Hose Reels"
 msgstr "Idranti e naspi"
 
+#: crates/ui-egui/src/codes/steel.rs:26
+msgid "I or H Section"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:1293
 msgid "I will fix it myself"
 msgstr "Lo sistemo io"
@@ -18847,6 +18884,10 @@ msgstr ""
 msgid "Insert Section"
 msgstr ""
 
+#: crates/ui-egui/src/membertype.rs:523
+msgid "Insert Segment Here"
+msgstr ""
+
 #: crates/core/src/routing/starters.rs:714
 msgid "Insert Tee"
 msgstr ""
@@ -19560,6 +19601,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:347
 msgid "Its plants stand on the selected toposolid."
+msgstr ""
+
+#: crates/ui-egui/src/codes/steel.rs:279
+msgid "Its plates don't fit in its width and depth"
 msgstr ""
 
 #: crates/ui-egui/src/site/toposurface.rs:182
@@ -24840,6 +24885,10 @@ msgstr ""
 msgid "Not Loaded"
 msgstr ""
 
+#: crates/ui-egui/src/membertype.rs:370
+msgid "Not Shown"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:2202
 msgid "Not a binding: \"{}\""
 msgstr ""
@@ -27913,6 +27962,14 @@ msgstr ""
 msgid "Pick your layout"
 msgstr ""
 
+#: crates/ui-egui/src/membertype.rs:635
+msgid "Pick {} in the Drawing"
+msgstr ""
+
+#: crates/ui-egui/src/membertype.rs:725
+msgid "Picked in Manage > Building Codes, Structural, Steel Sections, where sections of your own are added too"
+msgstr ""
+
 #: crates/ui-egui/src/site/excavate.rs:114
 msgid "Picked: {}"
 msgstr ""
@@ -29484,6 +29541,11 @@ msgstr "Fasi del progetto"
 msgid "Project Plants"
 msgstr ""
 
+#: crates/ui-egui/src/codes/steel.rs:149
+#: crates/ui-egui/src/membertype.rs:731
+msgid "Project Sections"
+msgstr ""
+
 #: crates/core/src/project_info.rs:58
 msgid "Project Status"
 msgstr "Stato progetto"
@@ -30325,6 +30387,10 @@ msgstr ""
 #: crates/ui-egui/src/browser.rs:2310
 msgid "Rectangular Mullion"
 msgstr "Montante rettangolare"
+
+#: crates/ui-egui/src/codes/steel.rs:30
+msgid "Rectangular Tube"
+msgstr ""
 
 #: crates/ui-egui/src/membertype.rs:26
 msgid "Rectangular or Circular"
@@ -33317,6 +33383,10 @@ msgstr ""
 msgid "Section type name"
 msgstr ""
 
+#: crates/ui-egui/src/codes/steel.rs:151
+msgid "Section {}"
+msgstr ""
+
 #: crates/ui-egui/src/section_reference.rs:52
 #: crates/ui-egui/src/section_reference.rs:123
 msgid "Section:"
@@ -33341,6 +33411,10 @@ msgstr "Sezioni"
 #: crates/ui-rune/src/views.rs:806
 msgid "Sections (Building Section)"
 msgstr "Sezioni (sezione dell'edificio)"
+
+#: crates/ui-egui/src/codes/steel.rs:169
+msgid "Sections of your own, by name: a plate girder, a maker's rail. None yet."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:539
 #: crates/ui-egui/src/site/landscape.rs:600
@@ -33790,6 +33864,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedgrid/ribbon.rs:336
 msgid "Selected Only: show only the rows of what is selected in the model"
+msgstr ""
+
+#: crates/ui-egui/src/membertype.rs:325
+msgid "Selected Segment"
 msgstr ""
 
 #: crates/ui-rune/src/discipline/codecheck.rs:448
@@ -37006,6 +37084,10 @@ msgstr ""
 msgid "Systems"
 msgstr "Sistemi"
 
+#: crates/ui-egui/src/codes/steel.rs:29
+msgid "T Section"
+msgstr ""
+
 #: crates/ui-egui/src/view_house.rs:52
 msgid "TOP"
 msgstr "SOPRA"
@@ -37251,6 +37333,14 @@ msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:485
 msgid "Take this plant out of the mix"
+msgstr ""
+
+#: crates/ui-egui/src/codes/steel.rs:233
+msgid "Take this section away"
+msgstr ""
+
+#: crates/ui-egui/src/membertype.rs:503
+msgid "Take this segment away"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:337
@@ -39151,6 +39241,10 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:279
 msgid "The region was drawn in another view than the one exported."
 msgstr "L'area è stata disegnata in una vista diversa da quella esportata."
+
+#: crates/core/src/codes.rs:552
+msgid "The region whose standard steel sections columns and beams are picked from, and sections of the project's own."
+msgstr ""
 
 #: crates/core/src/ready_made.rs:239
 msgid "The reinforcing bars by host and mark, with their lengths and weights"
@@ -70732,4 +70826,40 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/schedgrid.rs:988
 #~ msgid "Which elements the schedule lists"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:329
+#~ msgid "Move Toward End"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:329
+#~ msgid "Move Toward Start"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:345
+#~ msgid "Remove Segment"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:487
+#~ msgid "Section List"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:408
+#~ msgid "Segment {}: {}"
+#~ msgstr ""
+#: crates/core/src/codes.rs:552
+#~ msgid "Which lists of standard steel sections columns and beams are picked from."
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:329
+#~ msgid "Move Toward End"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:329
+#~ msgid "Move Toward Start"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:345
+#~ msgid "Remove Segment"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:487
+#~ msgid "Section List"
+#~ msgstr ""
+#: crates/ui-egui/src/membertype.rs:408
+#~ msgid "Segment {}: {}"
+#~ msgstr ""
+#: crates/core/src/codes.rs:552
+#~ msgid "Which lists of standard steel sections columns and beams are picked from."
 #~ msgstr ""

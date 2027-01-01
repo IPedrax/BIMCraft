@@ -251,11 +251,17 @@ Settings open this window on those sections.
 
 ## The steel sizes a code offers
 
-A structural code's section `steel` has one rule, `lists`: the regions of the [steel library](structure-and-mep.md#the-steel-library)'s
+A structural code's section `steel` has two rules. `lists` is the region: the regions of the [steel library](structure-and-mep.md#the-steel-library)'s
 lists its projects use (`EN`, `UK`, `US`, `CA`, `AU/NZ`, `JP`, `CN`), which is what Type Properties offers for a standard steel section.
-A code that names none offers them all. Eurocode offers `EN`, and `uk-na`, `aisc-360`, `csa-s16`, `as-4100`, `jp-steel` and `gb-50017`
+An empty list offers every region; the generic code and Eurocode offer `EN`, and `uk-na`, `aisc-360`, `csa-s16`, `as-4100`, `jp-steel` and `gb-50017`
 each their region's; those six hold only this section, no other rule of their standard. The sizes themselves are tables beside the
 codes, `data/codes/steel/*.csv`, each naming its standard and source.
+
+`sections` are sections the project (or an amendment) names itself: `[{name, shape: i|u|l|t|rhs|chs, width, depth?, web?, flange?,
+thickness?, radius?, slope?}]`, at most `MAX_OWN`, none by a standard size's name. They are taken by name wherever a standard one
+is (`Model::steel_section`), and a type made of one follows it when it changes (`Model::follow_steel`), unless the type's own
+sizes were changed since. One taken out leaves its types as they are. In the window the section has a page of its own
+(`ui-egui/src/codes/steel.rs`): the region's picker and the project's sections as rows.
 
 ## Adding a section
 

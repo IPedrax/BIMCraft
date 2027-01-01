@@ -549,7 +549,7 @@ pub fn sections() -> &'static [SectionDef] {
                 Structural,
                 "steel",
                 ui_msg!("Steel Sections"),
-                ui_msg!("Which lists of standard steel sections columns and beams are picked from."),
+                ui_msg!("The region whose standard steel sections columns and beams are picked from, and sections of the project's own."),
                 &["steel_library"],
                 check_as::<crate::steel_library::SteelRules>,
             ),
