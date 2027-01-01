@@ -281,9 +281,15 @@ no window, for a machine nobody sits at: a server, or a Mac nobody is logged in 
 (`apps/bimcraft/src/headless.rs`). It hosts as the window does with its default settings: every address, port 41730, seen on
 the LAN, guests may edit, no knocks. It prints the code, then a line for each thing that happens (who joins, leaves and comes
 back, who edited how many elements, failures) and a status line a minute (who is in, the elements, the leases, who has the
-project). With `--save` the shared project is written to FILE once it has changed and 30 s have passed since the last save; the
-program is stopped by its signal, so the file is at most that old. The host makes no edits of its own and has no assistant. Its
-test joins a guest on this machine's address, edits, and reads the saved file back.
+project). With `--save` the shared project is written to FILE once it has changed and 30 s have passed since the last save, and a
+save that failed is tried again 30 s later. SIGTERM (`kill`, a service manager's stop) or Ctrl+C saves what the last save doesn't
+have, then tells the guests the session is over, then exits, with an error if it couldn't save. The save comes first because a
+guest whose line hangs can hold the goodbye up for 15 s, and Docker kills after 10; once it is done, a second signal ends the
+program there and then. A program killed outright, or whose machine loses power, leaves the file
+as the last save that went through wrote it: up to 30 s old, or older if saves were failing. So does a release build on Windows
+however it is stopped: it has no console for Ctrl+C to reach, and Windows has no SIGTERM. The host makes no edits of its own and
+has no assistant. Its tests join a guest on this machine's address, edit, and read the saved file back, stop the host by each
+signal, and have its saves fail.
 
 ## Not built yet
 

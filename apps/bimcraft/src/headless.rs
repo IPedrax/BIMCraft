@@ -6,8 +6,9 @@
 
 use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bimcraft_core::engine::Session;
@@ -28,6 +29,8 @@ pub(crate) struct Options {
     /// Where the shared project is saved, once it has changed and `save_every` has passed since the last save.
     pub(crate) save: Option<PathBuf>,
     pub(crate) save_every: Duration,
+    /// Set as the host stops, once nothing is left to save.
+    pub(crate) saved: Arc<AtomicBool>,
     /// How often a status line is written: who is in, how many elements, what is leased.
     pub(crate) status_every: Duration,
     pub(crate) timing: Timing,
@@ -42,14 +45,30 @@ impl Options {
             discovery: Some(DISCOVERY_PORT),
             save,
             save_every: Duration::from_secs(30),
+            saved: Arc::default(),
             status_every: Duration::from_secs(60),
             timing: Timing::default(),
         }
     }
 }
 
-/// Hosts `session`'s project until `keep_going` says stop (the program: never; it is stopped by its signal, and the last save
-/// is at most `save_every` old), saying what happens to `out`. `started` is told the port and the code once guests can come in.
+/// A flag that SIGTERM (`kill`, a service manager's stop) and Ctrl+C set, so the host saves and ends the session before it exits.
+/// Once it has `saved`, one more ends the program there and then, whatever guest it still waits for; until then one more changes
+/// nothing, or a second Ctrl+C would lose what the guests made. SIGHUP is left as it is: a host started with `nohup` goes on
+/// when its terminal closes.
+pub(crate) fn stop_on_signal(saved: &Arc<AtomicBool>) -> std::io::Result<Arc<AtomicBool>> {
+    use signal_hook::consts::{SIGINT, SIGTERM};
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [SIGINT, SIGTERM] {
+        signal_hook::flag::register_conditional_shutdown(signal, 0, Arc::clone(saved))?;
+        signal_hook::flag::register(signal, Arc::clone(&stop))?;
+    }
+    Ok(stop)
+}
+
+/// Hosts `session`'s project until `keep_going` says stop (the program: until its signal, [`stop_on_signal`]), saying what
+/// happens to `out`, then saves what the last save doesn't have. `started` is told the port and the code once guests can come in.
+/// An error when it couldn't listen, or couldn't save at the end.
 pub(crate) fn serve(
     session: &mut Session,
     o: &Options,
@@ -103,12 +122,11 @@ pub(crate) fn serve(
             && !Arc::ptr_eq(&saved, &session.model)
             && last_save.elapsed() >= o.save_every
         {
-            let at = Instant::now();
-            match session.execute("save", &json!({"path": path})) {
-                Ok(_) => say(&format!("saved {} in {:.1}s", path.display(), at.elapsed().as_secs_f64())),
-                Err(e) => say(&format!("couldn't save {}: {e}", path.display())),
+            // One that failed is tried again after `save_every`, edited since or not.
+            if save(session, path, &mut say).is_ok() {
+                saved = Arc::clone(&session.model);
             }
-            (saved, last_save) = (Arc::clone(&session.model), Instant::now());
+            last_save = Instant::now();
         }
         if last_status.elapsed() >= o.status_every {
             let people: Vec<String> = hosting.people().into_iter().map(|(n, name)| format!("{name} (#{n})")).collect();
@@ -124,14 +142,30 @@ pub(crate) fn serve(
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+    say("stopping");
+    // Saved before the guests are told: one whose line hangs holds that up, and what stops the program (a service manager, Docker)
+    // kills it when it takes long. A guest who has the project for a change of their own no longer keeps it from the save.
+    session.project_held = None;
+    let last = match &o.save {
+        Some(path) if !Arc::ptr_eq(&saved, &session.model) => save(session, path, &mut say),
+        _ => Ok(()),
+    };
+    o.saved.store(last.is_ok(), Ordering::SeqCst);
     hosting.end(session, "the host stopped");
-    if let Some(path) = &o.save
-        && !Arc::ptr_eq(&saved, &session.model)
-    {
-        let _ = session.execute("save", &json!({"path": path}));
-    }
+    last?;
     say("stopped");
     Ok(())
+}
+
+/// Saves the shared project to `path` and says how it went.
+fn save(session: &mut Session, path: &Path, say: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let at = Instant::now();
+    let done = session.execute("save", &json!({"path": path})).map_err(|e| format!("couldn't save {}: {e}", path.display()));
+    match &done {
+        Ok(_) => say(&format!("saved {} in {:.1}s", path.display(), at.elapsed().as_secs_f64())),
+        Err(why) => say(why),
+    }
+    done.map(|_| ())
 }
 
 /// A line for what happened: who, and what, without the ids of a big edit.
@@ -160,7 +194,7 @@ fn describe(hosting: &Hosting, h: &Happened) -> String {
 mod tests {
     use super::*;
     use bimcraft_cowork::live::Joined;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
 
     fn quick() -> Timing {
         Timing {
@@ -223,6 +257,153 @@ mod tests {
         assert!(said.contains("status: 1 in [Bo"), "{said}");
         assert!(said.contains("saved "), "{said}");
         assert!(said.contains("stopped"), "{said}");
+    }
+
+    /// What the host has written so far.
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Log {
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+        }
+
+        fn wait_for(&self, what: &str) {
+            let until = Instant::now() + Duration::from_secs(10);
+            while !self.text().contains(what) {
+                assert!(Instant::now() < until, "no \"{what}\" in: {}", self.text());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
+    /// How a host that [`host_a_wall`] ran went.
+    struct Hosted {
+        served: Result<(), String>,
+        said: String,
+        /// Whether the file was there when the guest heard the session was over.
+        saved_first: bool,
+        /// Whether the file has the guest's wall.
+        has_wall: bool,
+    }
+
+    /// Hosts the sample house on this machine's address, saving to `save` every `save_every`, until `stop`; a guest puts a wall in
+    /// it, and `then`, given what the host writes, has it stopped.
+    fn host_a_wall(save: &Path, save_every: Duration, stop: Arc<AtomicBool>, saved: Arc<AtomicBool>, then: impl FnOnce(&Log)) -> Hosted {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let log = Log::default();
+        let (mut out, file) = (log.clone(), save.to_path_buf());
+        let host = std::thread::spawn(move || {
+            let mut session = Session::new();
+            session.script(bimcraft_core::sample::SAMPLE).unwrap();
+            let mut o = Options::new("Server".into(), Some(file));
+            (o.addr, o.discovery, o.save_every, o.saved, o.timing) =
+                (SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), None, save_every, saved, quick());
+            serve(&mut session, &o, &mut out, &|| !stop.load(Ordering::Relaxed), &mut |port, code| tx.send((port, code.clone())).unwrap())
+        });
+        let (port, code) = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        let (mut bo, model) =
+            Joined::join_with(SocketAddr::from((Ipv4Addr::LOCALHOST, port)), &code, "Bo", quick(), Arc::new(|| {})).unwrap();
+        let mut copy = Session::new();
+        copy.adopt_shared(Arc::new(model));
+        bo.exec(&mut copy, "wall", &json!({"points": [[0, 40000], [6000, 40000]]})).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while !bo.settled() {
+            assert!(Instant::now() < until, "the host never answered");
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let id = copy.model.elements.iter().map(|(id, _)| *id).max().unwrap();
+        then(&log);
+        let until = Instant::now() + Duration::from_secs(10);
+        while !bo.pump(&mut copy).iter().any(|h| matches!(h, Happened::Over(_))) {
+            assert!(Instant::now() < until, "the guest never heard the session was over");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let saved_first = save.exists();
+        let served = host.join().unwrap();
+        let mut opened = Session::new();
+        let has_wall = opened.execute("open", &json!({"path": save})).is_ok() && opened.model.elements.contains_key(id);
+        Hosted { served, said: log.text(), saved_first, has_wall }
+    }
+
+    /// In a process of its own for each signal: a signal once listened for no longer stops the process that runs the tests.
+    #[test]
+    fn a_signal_stops_the_host_once_it_has_saved_and_one_more_ends_it_there_and_then() {
+        use signal_hook::consts::{SIGINT, SIGTERM};
+        use signal_hook::low_level::raise;
+        const SIGNAL: &str = "BIMCRAFT_TEST_STOP_SIGNAL";
+        const SAVED: &str = "saved, and one more signal";
+        let Ok(signal) = std::env::var(SIGNAL) else {
+            for signal in [SIGINT, SIGTERM] {
+                let test = "headless::tests::a_signal_stops_the_host_once_it_has_saved_and_one_more_ends_it_there_and_then";
+                let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", test, "--nocapture"])
+                    .env(SIGNAL, signal.to_string())
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&ran.stdout);
+                let ended = said.contains(SAVED) && !said.contains("test result");
+                assert!(ran.status.success() && ended, "signal {signal}: {said}{}", String::from_utf8_lossy(&ran.stderr));
+            }
+            return;
+        };
+        let signal = signal.parse().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("shared.bimc");
+        let saved = Arc::new(AtomicBool::new(false));
+        let stop = stop_on_signal(&saved).unwrap();
+        // No save comes round before the signal does: the wall reaches the file only as the host stops.
+        let hosted = host_a_wall(&file, Duration::from_secs(3600), stop, saved, |_| {
+            assert!(!file.exists());
+            // Twice, as an impatient Ctrl+C: the second doesn't cost the guests the save.
+            raise(signal).unwrap();
+            raise(signal).unwrap();
+        });
+        hosted.served.unwrap();
+        assert!(hosted.has_wall && hosted.saved_first, "{}", hosted.said);
+        assert!(hosted.said.trim_end().ends_with("stopped"), "{}", hosted.said);
+        drop(dir);
+        println!("{SAVED}");
+        raise(signal).unwrap();
+        panic!("a signal after the save didn't end the program");
+    }
+
+    #[test]
+    fn a_save_that_failed_is_tried_again_and_an_error_says_it_still_fails_as_the_host_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        // The folder isn't there yet, so every save fails.
+        let folder = dir.path().join("later");
+        let file = folder.join("shared.bimc");
+        let host = |then: &dyn Fn(&Log)| {
+            let stop = Arc::new(AtomicBool::new(false));
+            host_a_wall(&file, Duration::ZERO, Arc::clone(&stop), Arc::default(), |log| {
+                log.wait_for("couldn't save ");
+                then(log);
+                stop.store(true, Ordering::Relaxed);
+            })
+        };
+        let hosted = host(&|_| {});
+        assert!(hosted.served.unwrap_err().contains("couldn't save"), "{}", hosted.said);
+
+        // Nobody edits after the folder is there, and the host is still running as the save goes through.
+        let hosted = host(&|log| {
+            std::fs::create_dir(&folder).unwrap();
+            log.wait_for("saved ");
+        });
+        hosted.served.unwrap();
+        assert!(hosted.has_wall, "{}", hosted.said);
+        assert_eq!(hosted.said.matches("saved ").count(), 1, "{}", hosted.said);
     }
 }
 
