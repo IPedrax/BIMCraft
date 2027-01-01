@@ -9,7 +9,7 @@
   "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order articles 10 to 20 (accessibility: accessible routes, corridors, stairs, ramps, toilets, seating, hotel rooms, site paths and parking)",
   "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, articles 1, 3, 10 and 12 and appended tables 1 to 3 (envelope UA values, annual heat load and primary energy by climate region and use)"
  ],
- "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112, 119 to 126, 126-2, 126-3 and 128-3), the Building Standards Act (articles 42 to 56-2 and 64, including appended tables 1 to 4), the barrier-free enforcement order (articles 10 to 20) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (articles 1, 3, 10 and 12 and appended tables 1 to 3) on e-Gov, by Daii1414. The reference sections (egress, accessibility, fire, envelope, stairs_table and zoning_districts) are included.",
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112, 119 to 126, 126-2, 126-3 and 128-3), the Building Standards Act (articles 42 to 56-2 and 64, including appended tables 1 to 4), the barrier-free enforcement order (articles 10 to 20) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (articles 1, 3, 10 and 12 and appended tables 1 to 3) on e-Gov, by Daii1414. A kitchen is not in the daylight table of article 19(3), so its light_min is 0. The reference sections (egress, accessibility, fire, envelope, stairs_table and zoning_districts) are included.",
  "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25); width over 3 m needs a middle one unless riser is 150 mm or less and going 300 mm or more; article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard is guard_min. Ramps: slope at most 1 in 8 (article 26); articles 23 to 25 apply except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress, accessibility, fire, envelope, stairs_table and zoning_districts are reference sections, not checked. Egress takes corridor widths from article 119, travel distances from article 120, the two direct stairs from article 121 and store exit widths from articles 124 and 125. Accessibility is from the barrier-free order, article 19. Fire takes the fire-resistance hours by element and storey from article 107, fire prevention from article 108 and compartments from article 112. Envelope takes UA values by climate (article 1; article 10 for the guiding standard), non-residential scale factors (appended table 1), annual heat loads by use and region (appended table 2) and guiding factors (appended table 3). Stairs table takes rows (1) to (4), outdoor widths, dwelling proviso, winder measure and landing from articles 23 and 24. Zoning districts covers coverage (article 53), floor area ratio and front-road width factor (article 52), setback (article 54), height limits (article 55), slant planes (article 56 and appended table 3) and shadow limits (article 56-2 and appended table 4).",
  "sections": {
   "stairs": {
@@ -115,7 +115,7 @@
      "area_min": 0,
      "side_min": 0,
      "height_min": 2100,
-     "light_min": 0.142857
+     "light_min": 0
     },
     {
      "kind": "corridor",
@@ -998,7 +998,7 @@
   "doors.leaf_width_max": "Not in the code: the Enforcement Order sets no leaf width",
   "doors.frame_allowance": "The project's: what a door type's width loses to its frame and stops",
   "doors.exempt": "The project's to say: openings not checked",
-  "rooms": "Building Standards Act Enforcement Order, article 21 (ceiling 2.1 m), article 19, paragraph 3 (light 1/7 for a dwelling's habitable room); the Order sets no minimum room area or width",
+  "rooms": "Building Standards Act Enforcement Order, article 21 (ceiling 2.1 m), article 19, paragraph 3 (light 1/7 for a dwelling's habitable room); a kitchen is not listed in paragraph 3, so its light_min is 0; the Order sets no minimum room area or width",
   "rooms.area_measure": "The project's: how a room's area is measured",
   "rooms.unit_boundary": "The project's: a wall shared by two separate units",
   "egress": "Building Standards Act Enforcement Order, articles 119 to 125: corridor widths (article 119), travel distance to a direct stair (article 120), when two direct stairs are due (article 121), store stair and exit widths (articles 124 and 125); reference section, not checked",
