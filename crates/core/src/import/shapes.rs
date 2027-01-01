@@ -34,6 +34,16 @@ use crate::walls;
 pub(super) const MAX_FACES: usize = MAX_TRIANGLES;
 /// Why an item past them is left out.
 pub(super) const TOO_MANY: &str = "it would take more than 100000 faces";
+pub(super) const TOO_DEEP: &str = "its shapes are nested more than 16 deep";
+pub(super) const TOO_MANY_CUTS: &str = "it is cut more times than BIMCraft reads";
+/// Said of a body that came in with some of its cuts not made.
+pub(super) const UNCUT: &str = "it came in without all its cuts, which are too many or too detailed to make";
+/// Cuts one solid may have, each made in what the one before left.
+pub(super) const MAX_CHAIN: usize = 256;
+/// What every cut of an item may cost together, in cuts' own budgets ([`crate::csg::Meter`]).
+const CUTS_WORTH: u64 = 10;
+/// Unions, differences and intersections one item's body may be made by in all, in every branch of it.
+pub(super) const MAX_BOOLEANS: usize = 4096;
 const BSPLINE: &str = "a B-rep with B-spline surfaces, which BIMCraft doesn't tessellate";
 const SURFACE: &str = "a B-rep with a face on a surface BIMCraft doesn't tessellate";
 const EDGE: &str = "a B-rep with an edge along a curve BIMCraft doesn't read";
@@ -544,6 +554,13 @@ impl Reader<'_> {
         }
     }
 
+    /// Starts on another item: nothing given up yet, and the whole of its budget for cuts.
+    pub(super) fn start_item(&self) {
+        self.why.set(None);
+        self.booleans.set(0);
+        *self.cutting.borrow_mut() = crate::csg::Meter::of(CUTS_WORTH);
+    }
+
     /// The profile of swept area solid `e`, in convex pieces where it has holes.
     fn pieces(&self, e: &Entity, depth: usize) -> Vec<Vec<P2>> {
         let Some(outer) = self.profile(reference(e.args.first()), depth + 1).filter(|r| r.len() >= 3) else { return Vec::new() };
@@ -924,9 +941,10 @@ impl Reader<'_> {
     }
 }
 
-/// `body` less `tool`, each the faces of a closed solid: the triangles left, each a face. None where either isn't closed or
-/// the cut is past what [`crate::csg`] takes, which leaves `body` whole as before.
-pub(super) fn cut(body: &[Vec<P3>], tool: &[Vec<P3>]) -> Option<Vec<Vec<P3>>> {
+/// `body` less `tool`, each the faces of a closed solid: the triangles left, each a face. None where either isn't closed,
+/// which leaves `body` whole; an error, which does too, where the cut is past what [`crate::csg`] takes, or what `item`, the
+/// budget of every cut of its item, has left.
+pub(super) fn cut(body: &[Vec<P3>], tool: &[Vec<P3>], item: &mut crate::csg::Meter) -> Result<Option<Vec<Vec<P3>>>, String> {
     let closed = |faces: &[Vec<P3>]| -> Option<Vec<[P3; 3]>> {
         let mut tris: Vec<[P3; 3]> = faces.iter().flat_map(|f| super::triangles(f)).collect();
         // Turned out, whichever way the file wound its faces.
@@ -935,14 +953,28 @@ pub(super) fn cut(body: &[Vec<P3>], tool: &[Vec<P3>]) -> Option<Vec<Vec<P3>>> {
         }
         Some(tris)
     };
-    let (body, tool) = (closed(body)?, closed(tool)?);
-    let left = crate::csg::subtract(&body, &tool, &mut crate::csg::Meter::default()).ok()?;
-    Some(left.into_iter().map(|t| t.to_vec()).collect())
+    let (Some(body), Some(tool)) = (closed(body), closed(tool)) else { return Ok(None) };
+    let left = crate::csg::Meter::default().together(item, |budget| crate::csg::subtract(&body, &tool, budget))?;
+    Ok(Some(left.into_iter().map(|t| t.to_vec()).collect()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_past_its_items_budget_is_told_from_one_that_isnt_of_closed_solids() {
+        let block = |x: f64, w: f64| {
+            let mut out = Vec::new();
+            super::super::prism(&mut out, vec![[x, x, x], [x + w, x, x], [x + w, x + w, x], [x, x + w, x]], [0.0, 0.0, w]);
+            out
+        };
+        let (body, tool) = (block(0.0, 100.0), block(50.0, 100.0));
+        let mut item = crate::csg::Meter::of(1);
+        assert!(cut(&body, &tool, &mut item).unwrap().is_some_and(|left| left.len() > body.len()));
+        assert_eq!(cut(&body, &tool[1..], &mut item), Ok(None));
+        assert!(cut(&body, &tool, &mut crate::csg::Meter::poor(3)).is_err());
+    }
 
     #[test]
     fn the_note_of_too_many_faces_names_the_cap() {
