@@ -73,7 +73,8 @@
   "steel": {
    "lists": [
     "EN"
-   ]
+   ],
+   "sections": []
   },
   "concrete": {
    "standard": "EN 1992-1-1",

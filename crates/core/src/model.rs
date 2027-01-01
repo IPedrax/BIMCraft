@@ -8938,6 +8938,9 @@ pub struct ColumnType {
     /// How long its first segment is, mm, which its own section is: 0, what the others leave.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub length: f64,
+    /// What its first segment (a segment's own: itself) is called, `Base`; empty, it goes by its number.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub segment_name: String,
     /// Its other segments, in order after the first: a column's from its base up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub segments: Vec<ColumnType>,
@@ -8946,7 +8949,7 @@ pub struct ColumnType {
 impl ColumnType {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let ColumnType { width: _, depth: _, round: _, profile: _, material, finish, family, length: _, segments } = self;
+        let ColumnType { width: _, depth: _, round: _, profile: _, material, finish, family, length: _, segment_name: _, segments } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
         crate::segments::names(finish, family, f);
         for s in segments {
@@ -8998,6 +9001,9 @@ pub struct RunType {
     /// How long its first segment is, mm, which its own section is: 0, what the others leave.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub length: f64,
+    /// What its first segment (a segment's own: itself) is called, `Base`; empty, it goes by its number.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub segment_name: String,
     /// Its other segments, in order after the first: a beam's from its start on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub segments: Vec<RunType>,
@@ -9021,6 +9027,7 @@ impl RunType {
             finish,
             family,
             length: _,
+            segment_name: _,
             segments,
         } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
