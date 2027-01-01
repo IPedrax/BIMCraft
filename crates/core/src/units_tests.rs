@@ -379,7 +379,10 @@ fn a_length_typed_with_the_project_s_decimal_comma_is_read_and_a_point_still_is(
     for (typed, mm) in [("4,20", 4200.0), ("4.20", 4200.0), ("1.234,5", 1_234_500.0), ("4,2 m", 4200.0), ("-0,45", -450.0)] {
         assert_eq!(s.model.typed_length(typed), Some(mm), "{typed}");
     }
-    assert_eq!(s.model.typed_length("4,2,0"), None);
+    // Typed the other way round, or with two commas: not a length, never 1.2345.
+    for typed in ["1,234.5", "1,234.5 m", "1,234,567.8", "1.234,5.6", "4,2,0", "1,234,567"] {
+        assert_eq!(s.model.typed_length(typed), None, "{typed}");
+    }
 }
 
 #[test]

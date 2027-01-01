@@ -901,9 +901,16 @@ impl DecimalStyle {
     }
 
     /// `text`, a number typed as this style writes it, with a `.` for its decimal point, as [`Units::parse`] reads it: where a
-    /// comma is the decimal point, `1.234,50` is `1234.50`. A number with no comma stays as it is, so `4.20` is still read.
+    /// comma is the decimal point, `1.234,50` is `1234.50`. A number with no comma stays as it is, so `4.20` is still read; so does
+    /// one with two commas or a point after its comma (`1,234.5`, typed the other way round), which `parse` then refuses: read
+    /// as 1.2345 it would be a wrong length nobody was told of.
     pub fn typed(self, text: &str) -> std::borrow::Cow<'_, str> {
-        if self.decimal() == ',' && text.contains(',') { text.replace('.', "").replace(',', ".").into() } else { text.into() }
+        match text.split_once(',') {
+            Some((whole, part)) if self.decimal() == ',' && !part.contains([',', '.']) => {
+                format!("{}.{part}", whole.replace('.', "")).into()
+            }
+            _ => text.into(),
+        }
     }
 }
 
