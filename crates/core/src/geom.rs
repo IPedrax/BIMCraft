@@ -1299,6 +1299,23 @@ mod tests {
     }
 
     #[test]
+    fn drawing_queries_treat_an_edge_and_a_strict_crossing_differently() {
+        let tri = [(0., 0., 10.), (4., 0., 14.), (0., 4., 18.)];
+        assert_eq!(depth_at(tri, (1., 1.)), Some(13.));
+        assert_eq!(depth_at(tri, (2., 2.)), Some(16.));
+        assert_eq!(depth_at([tri[2], tri[1], tri[0]], (2., 2.)), Some(16.));
+        assert_eq!(depth_at(tri, (3., 3.)), None);
+        assert_eq!(depth_at([tri[0]; 3], (0., 0.)), None);
+        let across = |x| crossing(P2(0., 0.), P2(4., 0.), P2(x, -1.), P2(x, 1.));
+        assert_eq!(across(1.), Some(0.25));
+        assert_eq!(across(0.), None);
+        assert_eq!(across(4.), None);
+        // A T junction touches the interior of the first segment at an end of the second.
+        assert_eq!(crossing(P2(0., 0.), P2(4., 0.), P2(1., 0.), P2(1., 1.)), None);
+        assert_eq!(crossing(P2(0., 0.), P2(4., 0.), P2(1., 0.), P2(3., 0.)), None);
+    }
+
+    #[test]
     fn a_line_through_a_convex_hole_keeps_the_parts_outside_it() {
         let hole = [P2(1.0, 1.0), P2(3.0, 1.0), P2(3.0, 3.0), P2(1.0, 3.0)];
         let line = [P2(-2.0, 2.0), P2(6.0, 2.0)];
