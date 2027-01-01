@@ -381,7 +381,9 @@ pub mod material_use;
 #[cfg(test)]
 mod material_use_tests;
 pub mod materials;
+pub mod member_axis;
 pub mod member_finish;
+pub mod member_shape;
 pub mod memory;
 pub mod mesh_in;
 #[cfg(test)]
@@ -568,6 +570,7 @@ mod section_dimension_tests;
 mod section_fineness_tests;
 #[cfg(test)]
 mod section_reference_tests;
+pub mod segments;
 pub mod selection;
 pub mod shape_change;
 #[cfg(test)]
@@ -730,6 +733,7 @@ mod plan_view_tests;
 #[cfg(test)]
 mod purge_tests;
 pub mod steel;
+pub mod steel_library;
 #[cfg(test)]
 mod steel_tests;
 #[cfg(test)]
@@ -764,6 +768,8 @@ mod tests;
 mod text_tests;
 
 #[cfg(test)]
+mod member_shape_tests;
+#[cfg(test)]
 mod profile_tests;
 pub mod profiles;
 pub mod project_geometry;
@@ -771,6 +777,10 @@ pub mod project_geometry;
 mod project_relation_tests;
 #[cfg(test)]
 mod project_void_tests;
+#[cfg(test)]
+mod segment_tests;
+#[cfg(test)]
+mod split_segments_tests;
 #[cfg(test)]
 mod wall_quantity_tests;
 

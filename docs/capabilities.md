@@ -183,7 +183,7 @@ How do I draw wiring, set up boards and circuits, and check their protection and
 
 How do I choose the building codes a project follows, read their rules and check the model?
 
-- Commands: `building_code`, `building_code_import`, `building_code_export`, `code_rules`, `code_check`, `site_climate`
+- Commands: `building_code`, `building_code_import`, `building_code_export`, `code_rules`, `code_check`, `site_climate`, `steel_library`
 - Docs: `docs/areas/building-codes.md`
 
 ## families
@@ -288,7 +288,7 @@ How do I group elements and repeat the group?
 
 How do I move, copy, array, mirror, trim, split or delete elements?
 
-- Commands: `modify`, `move`, `copy`, `copy_to_clipboard`, `cut_to_clipboard`, `paste`, `rotate`, `mirror`, `scale_elements`, `align`, `array`, `edit_array`, `offset`, `corner`, `trim_extend`, `split`, `fillet`, `vertex`, `match_properties`, `pin`, `unpin`, `delete`, `undo`, `redo`
+- Commands: `modify`, `move`, `copy`, `copy_to_clipboard`, `cut_to_clipboard`, `paste`, `rotate`, `mirror`, `scale_elements`, `align`, `array`, `edit_array`, `offset`, `corner`, `trim_extend`, `split`, `split_segments`, `fillet`, `vertex`, `match_properties`, `pin`, `unpin`, `delete`, `undo`, `redo`
 - Docs: `docs/areas/arrays.md`, `docs/areas/copy-paste.md`
 
 ## finding

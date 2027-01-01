@@ -7973,7 +7973,9 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 83 is framing systems of beams, and a framing system's level.
     // 84 is trusses, an element of their own, and their types.
     // 85 is truss families, which draw a truss type's webs.
-    assert_eq!(FORMAT, 85);
+    // 86 is segments, finishes and families of columns' and beams' types.
+    // 87 is columns that lean, beams that bow and the cuts of their ends.
+    assert_eq!(FORMAT, 87);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

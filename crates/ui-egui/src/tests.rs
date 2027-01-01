@@ -9108,6 +9108,8 @@ mod live_edit3d;
 mod look;
 mod manage_links;
 mod materials;
+mod membershape;
+mod membertype;
 mod mep;
 mod minimap;
 mod notes;

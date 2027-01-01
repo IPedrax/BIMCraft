@@ -353,7 +353,15 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "building-codes",
         question: "How do I choose the building codes a project follows, read their rules and check the model?",
-        commands: &["building_code", "building_code_import", "building_code_export", "code_rules", "code_check", "site_climate"],
+        commands: &[
+            "building_code",
+            "building_code_import",
+            "building_code_export",
+            "code_rules",
+            "code_check",
+            "site_climate",
+            "steel_library",
+        ],
         docs: &["docs/areas/building-codes.md"],
     },
     Capability {
@@ -630,6 +638,7 @@ pub static ALL: &[Capability] = &[
             "corner",
             "trim_extend",
             "split",
+            "split_segments",
             "fillet",
             "vertex",
             "match_properties",

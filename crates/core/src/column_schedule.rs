@@ -310,7 +310,7 @@ fn places(m: &Model, cs: &ColumnSchedule, (low, high): (f64, f64)) -> Vec<(P2, V
         if !(base.is_finite() && top.is_finite() && top - base > 1.0) {
             continue;
         }
-        let width = m.column_type(e).map_or(0.0, |t| t.width);
+        let width = m.column_size(e).map_or(0.0, |(w, ..)| w);
         let piece = Piece { type_name: col.type_name.clone(), base, top, width, ids: vec![id] };
         let (cx, cy) = (cell(col.at.0), cell(col.at.1));
         let near = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (cx.saturating_add(i), cy.saturating_add(j))));

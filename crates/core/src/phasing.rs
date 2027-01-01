@@ -4172,7 +4172,7 @@ mod tests {
         assert_eq!((x1, y1), (170.0, 180.0));
         // The two sides meet at the corner with no overlap and no gap: together they are
         // exactly the finished rectangle less the core, by the height.
-        let volume: f64 = s.model.member_bands(col, Some("New Construction")).iter().map(|b| b.volume(&s.model, &e)).sum();
+        let volume: f64 = s.model.member_bands(col, Some("New Construction")).iter().map(|b| b.volume()).sum();
         assert!((volume - (320.0 * 330.0 - 300.0 * 300.0) * 3000.0).abs() < 1.0, "{volume}");
         // The face an editor lights while a side is being set: the finished face itself,
         // run to the finished corners, facing out, over the column's height.
@@ -4266,7 +4266,7 @@ mod tests {
         };
         // The four sides meet at the four corners with no overlap and no gap:
         // together they are exactly the finished section less the core, by the length.
-        let volume: f64 = s.model.member_bands(beam, Some("New Construction")).iter().map(|b| b.volume(&s.model, &e)).sum();
+        let volume: f64 = s.model.member_bands(beam, Some("New Construction")).iter().map(|b| b.volume()).sum();
         assert!((volume - ((width + 30.0) * (depth + 30.0) - width * depth) * 4000.0).abs() < 1.0, "{volume}");
         // Each face is its own item, the top's among them; the core's concrete stands.
         let q = run(&mut s, "quantities", json!({"ids": [beam]}));

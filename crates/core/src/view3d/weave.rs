@@ -83,7 +83,7 @@ pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> C
         Element::Floor(f) => m.floor_layers_at(f, phase),
         Element::Roof(r) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
         Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
-        Element::StructuralColumn(_) | Element::Beam(_) => Cow::Owned(m.member_layers_flat(e, phase)),
+        Element::Column(_) | Element::StructuralColumn(_) | Element::Beam(_) => Cow::Owned(m.member_layers_flat(e, phase)),
         _ => Cow::Borrowed(&[]),
     }
 }
@@ -191,6 +191,12 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
     let ring = |r: &[P2]| geom::ring_box(r, 1.0);
     let thick = |layers: &[Layer], or: Option<f64>| or.unwrap_or(0.0).max(layers.iter().map(|l| l.thickness).sum()) + 1.0;
     let b = match e {
+        _ if m.is_shaped(e) => {
+            let finish = m.member_sides(e).iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+            m.member_corners(e, finish + 1.0).into_iter().fold([[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]], |[lo, hi], p| {
+                [std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k]))]
+            })
+        }
         // Its ends may run on into the walls they join, as far as those are thick.
         Element::Wall(w) if w.slant == 0.0 => {
             let widest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
@@ -214,7 +220,7 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
             let plain = c.attach_top.is_none() && c.attach_base.is_none();
             // Round its finish at its thickest, in whichever phase that is.
             let grow = crate::model::MemberSide::COLUMN.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
-            tall(grown(ring(&m.column_outline(e)), grow), plain.then(|| m.column_span(e)))
+            tall(grown(ring(&m.column_max_finished_outline(e)), grow), plain.then(|| m.column_span(e)))
         }
         _ => match (m.run_geom(e), e.run()) {
             (Some(g), Some(r)) => {

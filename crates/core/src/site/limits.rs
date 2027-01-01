@@ -410,6 +410,7 @@ fn outline(m: &Model, id: Id, index: &crate::walls::Index) -> Option<Vec<P2>> {
         Element::Wall(_) => crate::walls::outline_in(m, id, Some(index)),
         Element::Floor(f) => f.boundary.clone(),
         Element::Mass(ms) => ms.footprint(),
+        _ if m.is_shaped(e) && e.column().is_some() => m.member_footprint(e, 0.0),
         _ if e.column().is_some() => m.column_outline(e),
         _ => return None,
     };

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use crate::family::Family;
 use crate::ids::Id;
 use crate::library::{Kind, family_and_type, graphics_refs, option_ref, rekey_names, rules_refs, schedule_style_refs};
-use crate::model::{ColumnType, Element, Model, OpeningType, SheetType, TitleBlockType, Types};
+use crate::model::{Element, Model, OpeningType, SheetType, TitleBlockType, Types};
 use crate::phasing::Status;
 
 /// `name` while it isn't taken; else the next like it that isn't. A name counts on only from one or two digits after a space,
@@ -222,8 +222,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("soffit"), soffit, |x, f| x.names_mut(f));
     for (category, types) in [("column", column), ("structuralcolumn", structural_column), ("footing", footing)] {
         w.each(of(category), types, |x, f| {
-            let ColumnType { width: _, depth: _, round: _, profile: _, material: made_of } = x;
-            material(made_of, Slot::MATERIAL, f);
+            x.names_mut(f);
         });
     }
     for (category, types) in runs {

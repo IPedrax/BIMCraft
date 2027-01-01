@@ -2150,3 +2150,33 @@ the window's own. The symbol is drawn on a layer over the view, a few lines a fr
 
 Not covered yet: the Family Editor's views, which hold their tools apart from `Tool`; and the pictures have not been
 tried on Wayland, where the scale a cursor's picture is shown at is the compositor's.
+
+## A column's or a beam's type
+
+Type Properties for a column's or a beam's type (`membertype.rs`, held by `TypeDialog::member`) starts with **Kind**:
+Rectangular or Circular, Standard Steel Section, or Custom Family ([the kinds](structure-and-mep.md#columns-and-beams-types-three-kinds-and-segments)).
+Its **segments** are edited as a wall's layers are, with the same grips (`row_grips.rs`, which both tables use): a row each with a
+grip that drags it to another place, a name, what its section is, a length and a cross; between two rows a plus puts a new one
+there, and Add Segment puts one after the one picked. A column's rows stand as the column does, its top segment first; a beam's run
+from its start. The last segment (a column's top one, a beam's at its end) takes what the others leave.
+
+A column's dialog is wider (`membertype::BESIDE`), for the column drawn standing beside the parameters, as slender as it is but
+never a thread. A beam's drawing lies over its rows, beside the section of the segment picked. A segment and its row light together,
+and a click on either picks it. Of several segments, the one picked has the rows under the table, its own Kind first (Selected
+Segment); of one, the type's Kind is the first row of all. Custom Family takes the place of them all.
+
+A steel segment is picked by **Series** and **Size** from the region the structural building code offers, shown over them, or from
+Project Sections, the project's own. One of another region keeps its series in the list. A section in no list is shown as Custom
+and kept; a width or a depth typed over a listed size makes it one.
+
+**Building Codes > Structural > Steel Sections** (`codes/steel.rs`) picks the region and holds the project's own sections: a row
+each with a name and a shape, the one picked drawn under them beside its sizes. Types made of one follow it when it changes there.
+
+A stacked element's Properties have the group **Segments** (`BimApp::member_segments`): each one's length and, for a column, what
+its top is held to: By Type, Unconnected with a height, or a level with an offset.
+
+Under it is how the element itself stands (`membershape.rs`, `BimApp::member_shape`; nothing for a family's). A column's group
+**Slant and End Cuts** has Angle from Vertical, Slant Direction once it leans, Base Cut and Top Cut; a beam's **Slope, Curve and End
+Cuts** has Slope Angle (which sets the end's level offset), Beam Line (Straight, Curved in Plan, Arched) with its Arc Angle, Start Cut
+and End Cut. A cut is Level or Vertical, Perpendicular to Centerline, or At an Angle, whose two angles then have rows. What each does:
+[structure and MEP](structure-and-mep.md#slanted-columns-curved-and-sloped-beams-and-end-cuts).

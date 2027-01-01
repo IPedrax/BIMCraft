@@ -728,6 +728,8 @@ fn beam_of(laid: &Laid, start: P2, end: P2, params: BTreeMap<String, Value>) -> 
         imported: None,
         curb: None,
         compositions: Vec::new(),
+        segment: None,
+        curve: Default::default(),
     }
 }
 

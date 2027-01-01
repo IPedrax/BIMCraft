@@ -12,6 +12,7 @@ use crate::geom::{self, P2};
 use crate::model::{
     Element, Function, Id, Layer, LayerStatus, MemberComposition, MemberSide, Model, SideComposition, TOL, classify_layers, heading,
 };
+use crate::runs::Geom;
 use crate::walls::{self, Plane};
 
 /// One layer of one side as it stands in a phase, with the pieces of it that stand clear of
@@ -28,17 +29,28 @@ pub struct Band {
 }
 
 /// A piece of a band: a column's, a ring in plan between two planes; a beam's, its section
-/// polygon (across, up from the centre line, mm) carried along the beam from `from` to `to`
-/// mm in plan from its start.
+/// polygon (across, up from the centre line, mm) carried along `line`, the beam's (a segment's
+/// own, of a type of several), from `from` to `to` mm in plan from its start.
 #[derive(Clone, Debug)]
 pub enum Piece {
-    Column { ring: Vec<P2>, bottom: Plane, top: Plane },
-    Beam { section: Vec<P2>, from: f64, to: f64 },
+    Column {
+        ring: Vec<P2>,
+        bottom: Plane,
+        top: Plane,
+    },
+    Beam {
+        line: Geom,
+        section: Vec<P2>,
+        from: f64,
+        to: f64,
+    },
+    /// Of a member that leans, bows or is cut its own way: its section carried along its line.
+    Shaped(crate::member_axis::Loft),
 }
 
 impl Band {
     /// Its volume, mm³, of the pieces that stand.
-    pub fn volume(&self, m: &Model, e: &Element) -> f64 {
+    pub fn volume(&self) -> f64 {
         let mut out = 0.0;
         for piece in &self.pieces {
             out += match piece {
@@ -46,10 +58,11 @@ impl Band {
                     let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len().max(1) as f64);
                     geom::area(ring).abs() * (top.at(c) - bottom.at(c)).max(0.0)
                 }
-                Piece::Beam { section, from, to } => {
-                    let slope = m.run_geom(e).map_or(1.0, |g| if g.plan_length() > TOL { g.length() / g.plan_length() } else { 1.0 });
+                Piece::Beam { line, section, from, to } => {
+                    let slope = if line.plan_length() > TOL { line.length() / line.plan_length() } else { 1.0 };
                     geom::area(section).abs() * (to - from).max(0.0) * slope
                 }
+                Piece::Shaped(solid) => solid.volume(),
             };
         }
         out
@@ -79,10 +92,10 @@ struct Obstacle {
 }
 
 impl Model {
-    /// The sides element `e` may be clad on, empty for anything but a structural column or a beam.
+    /// The sides element `e` may be clad on, empty for anything but a column or a beam.
     pub fn member_sides(&self, e: &Element) -> &'static [MemberSide] {
         match e {
-            Element::StructuralColumn(_) => &MemberSide::COLUMN,
+            Element::Column(_) | Element::StructuralColumn(_) => &MemberSide::COLUMN,
             Element::Beam(_) => &MemberSide::BEAM,
             _ => &[],
         }
@@ -135,6 +148,18 @@ impl Model {
         self.member_finish_refusal(e)
     }
 
+    /// Whether a finish can go round `e`, its type's ([`crate::segments::MemberFinish`]) or its own: a column or a beam of a
+    /// plain section, rectangular or round.
+    fn takes_finish(&self, e: &Element) -> bool {
+        match e {
+            Element::Column(_) | Element::StructuralColumn(_) => {
+                self.column_type(e).is_some_and(|t| t.profile.is_none() && t.family.is_none())
+            }
+            Element::Beam(r) => r.start.dist(r.end) > TOL && self.run_type(e).is_some_and(|t| t.profile.is_none() && t.family.is_none()),
+            _ => false,
+        }
+    }
+
     /// `e`'s finish snapshots, empty for anything that carries none.
     pub fn member_compositions<'a>(&self, e: &'a Element) -> &'a [MemberComposition] {
         match e {
@@ -150,10 +175,16 @@ impl Model {
         phase.or_else(|| self.phases.last().map(String::as_str))
     }
 
-    /// `side`'s layers on `e` as they stand in `phase` (none: the last phase).
+    /// `side`'s layers on `e` as they stand in `phase` (none: the last phase): its snapshot's in force there, else its type's
+    /// finish, the same on every side but a beam's top, which carries the slab and stays bare.
     pub fn member_layers_at<'a>(&'a self, e: &'a Element, phase: Option<&str>, side: MemberSide) -> Cow<'a, [Layer]> {
-        let Some(phase) = self.member_phase(phase) else { return Cow::Borrowed(&[]) };
-        MemberComposition::layers_at(self.member_compositions(e), &self.phases, phase, side)
+        let own = self.member_compositions(e);
+        if let Some(phase) = self.member_phase(phase)
+            && MemberComposition::snapshot_at(own, &self.phases, phase).is_some()
+        {
+            return MemberComposition::layers_at(own, &self.phases, phase, side);
+        }
+        self.type_finish(e).filter(|_| side != MemberSide::Top && self.takes_finish(e)).map_or(Cow::Borrowed(&[]), |l| Cow::Owned(vec![l]))
     }
 
     /// What each of `side`'s layers on `e` is in `phase` (none: the last phase), in the
@@ -190,12 +221,15 @@ impl Model {
     }
 
     /// Every layer `e` carries in `phase`, in side order: how the material priorities and the
-    /// 3D skins name them, the core itself being none of them.
+    /// 3D skins name them, the core itself being none of them. Of a type of several segments, one segment's after another's.
     pub fn member_layers_flat(&self, e: &Element, phase: Option<&str>) -> Vec<Layer> {
-        if self.member_finish_refusal(e).is_some() {
-            return Vec::new();
-        }
-        self.member_sides(e).iter().flat_map(|side| self.member_layers_at(e, phase, *side).into_owned()).collect()
+        let of = |e: &Element| -> Vec<Layer> {
+            if !self.takes_finish(e) {
+                return Vec::new();
+            }
+            self.member_sides(e).iter().flat_map(|side| self.member_layers_at(e, phase, *side).into_owned()).collect()
+        };
+        self.member_parts(e).iter().flat_map(|part| of(part)).collect()
     }
 
     /// How thick `side`'s whole stack on `e` is in `phase`, mm.
@@ -205,17 +239,33 @@ impl Model {
 
     /// Whether `e` carries any finish at all in `phase`.
     pub fn member_clad(&self, e: &Element, phase: Option<&str>) -> bool {
-        self.member_finish_refusal(e).is_none() && self.member_sides(e).iter().any(|side| self.member_side_thickness(e, phase, *side) > TOL)
+        let clad =
+            |e: &Element| self.takes_finish(e) && self.member_sides(e).iter().any(|side| self.member_side_thickness(e, phase, *side) > TOL);
+        // A bare member's are never made: most are.
+        (self.is_built_up(e) || !self.member_compositions(e).is_empty()) && self.member_parts(e).iter().any(|part| clad(part))
+    }
+
+    /// How far `e`'s finish reaches past its core in `phase` on its thickest side, mm: 0 for a bare one.
+    pub fn member_reach(&self, e: &Element, phase: Option<&str>) -> f64 {
+        let parts = self.member_parts(e);
+        let of = |p: &Element| self.member_sides(p).iter().map(|side| self.member_side_thickness(p, phase, *side)).fold(0.0, f64::max);
+        parts.iter().filter(|p| self.takes_finish(p)).map(|p| of(p)).fold(0.0, f64::max)
     }
 
     /// How thick `side`'s stack on `e` is at its thickest in any snapshot, mm: what a box round
     /// the member in no phase in particular must reach.
     pub fn member_max_side_thickness(&self, e: &Element, side: MemberSide) -> f64 {
+        let of_type = match self.segment_count(e) {
+            // A type's finish leaves a beam's top bare.
+            _ if side == MemberSide::Top => 0.0,
+            0 | 1 => self.type_finish(e).map_or(0.0, |l| l.thickness),
+            _ => self.member_parts(e).iter().filter_map(|p| self.type_finish(p)).map(|l| l.thickness).fold(0.0, f64::max),
+        };
         self.member_compositions(e)
             .iter()
             .flat_map(|c| c.sides.iter().filter(|s| s.side == side))
             .map(|s| s.layers.iter().map(|l| l.thickness.max(0.0)).sum())
-            .fold(0.0, f64::max)
+            .fold(of_type, f64::max)
     }
 
     /// The obstacles round member `id` that stand in `phase`: walls, columns, beams and floors
@@ -226,7 +276,7 @@ impl Model {
     fn member_obstacles(&self, id: Id, phase: Option<&str>) -> Vec<Obstacle> {
         let Some(e) = self.elements.get(id) else { return Vec::new() };
         let target = match e {
-            Element::StructuralColumn(_) => geom::ring_box(&self.column_finished_outline(e, phase), 5.0),
+            Element::Column(_) | Element::StructuralColumn(_) => geom::ring_box(&self.column_finished_outline(e, phase), 5.0),
             Element::Beam(_) => geom::ring_box(&self.beam_finished_footprint(e, phase), 5.0),
             _ => return Vec::new(),
         };
@@ -258,32 +308,36 @@ impl Model {
             if !near(rough) {
                 continue;
             }
-            let (ring, z) = match e {
-                Element::Wall(w) => (walls::outline(self, other), (self.base_z(w), self.top_z(w))),
-                Element::Column(_) | Element::Footing(_) => (self.column_outline(e), self.column_span(e)),
-                Element::StructuralColumn(_) => (self.column_finished_outline(e, phase), self.column_span(e)),
-                Element::Beam(_) => match self.run_geom(e) {
-                    Some(g) => {
-                        let (lo, hi) = g.z_span();
-                        (
-                            self.beam_finished_footprint(e, phase),
-                            (
-                                lo - self.member_side_thickness(e, phase, MemberSide::Bottom),
-                                hi + self.member_side_thickness(e, phase, MemberSide::Top),
-                            ),
-                        )
-                    }
-                    None => continue,
-                },
-                Element::Floor(f) => {
-                    let top = self.floor_top_at(f, phase);
-                    let c = f.boundary.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / f.boundary.len().max(1) as f64);
-                    (f.boundary.clone(), (top.at(c) - self.floor_depth_at(f, phase), top.at(c)))
+            // Each segment of a stacked column or beam is in the way where it stands.
+            for part in self.member_parts(e) {
+                let e: &Element = &part;
+                // shortcut: a finish isn't stopped by a member that leans or bows, nor its own by anything.
+                if self.is_shaped(e) {
+                    continue;
                 }
-                _ => continue,
-            };
-            if ring.len() >= 3 && z.1 > z.0 && near(geom::ring_box(&ring, 1.0)) {
-                out.push(Obstacle { ring, z });
+                let (ring, z) = match e {
+                    Element::Wall(w) => (walls::outline(self, other), (self.base_z(w), self.top_z(w))),
+                    Element::Footing(_) => (self.column_outline(e), self.column_span(e)),
+                    Element::Column(_) | Element::StructuralColumn(_) => (self.column_finished_outline(e, phase), self.column_span(e)),
+                    Element::Beam(_) => match self.run_geom(e) {
+                        Some(g) => {
+                            let (lo, hi) = g.z_span();
+                            let below = self.member_side_thickness(e, phase, MemberSide::Bottom);
+                            let above = self.member_side_thickness(e, phase, MemberSide::Top);
+                            (self.beam_finished_footprint(e, phase), (lo - below, hi + above))
+                        }
+                        None => continue,
+                    },
+                    Element::Floor(f) => {
+                        let top = self.floor_top_at(f, phase);
+                        let c = f.boundary.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / f.boundary.len().max(1) as f64);
+                        (f.boundary.clone(), (top.at(c) - self.floor_depth_at(f, phase), top.at(c)))
+                    }
+                    _ => continue,
+                };
+                if ring.len() >= 3 && z.1 > z.0 && near(geom::ring_box(&ring, 1.0)) {
+                    out.push(Obstacle { ring, z });
+                }
             }
         }
         out
@@ -309,9 +363,12 @@ impl Model {
     }
 
     fn side_held(&self, e: &Element, side: MemberSide, obstacles: &[Obstacle]) -> bool {
+        if self.is_shaped(e) {
+            return false;
+        }
         // The face as a segment in plan, its outward normal, and the heights it spans.
         let (a, b, out, z) = match e {
-            Element::StructuralColumn(c) => {
+            Element::Column(c) | Element::StructuralColumn(c) => {
                 let Some(t) = self.column_type(e) else { return false };
                 let (u, v) = (heading(c.angle), heading(c.angle).perp());
                 let (w, d) = (t.width / 2.0, t.depth / 2.0);
@@ -359,36 +416,37 @@ impl Model {
         })
     }
 
-    /// A structural column's finished outline in plan in `phase`: its core grown by each side's
-    /// stack. The bare outline where it carries no finish, and for anything else.
+    /// A column's finished outline in plan in `phase`: its core grown by each side's stack, round every segment
+    /// of a stacked one. The bare outline where it carries no finish, and for anything else.
     pub fn column_finished_outline(&self, e: &Element, phase: Option<&str>) -> Vec<P2> {
-        let (Element::StructuralColumn(c), Some(t)) = (e, self.column_type(e)) else {
+        self.column_grown(e, &|e, side| self.member_side_thickness(e, phase, side))
+    }
+
+    fn column_grown(&self, e: &Element, thick: &dyn Fn(&Element, MemberSide) -> f64) -> Vec<P2> {
+        let (Element::Column(c) | Element::StructuralColumn(c), Some(t)) = (e, self.column_type(e)) else {
             return self.column_outline(e);
         };
-        if self.member_finish_refusal(e).is_some() || !self.member_clad(e, phase) {
+        if c.segment.is_none() && !t.segments.is_empty() {
+            return geom::hull(self.member_parts(e).iter().flat_map(|p| self.column_grown(p, thick)).collect());
+        }
+        let thick = |side| thick(e, side);
+        if !self.takes_finish(e) || MemberSide::COLUMN.iter().all(|side| thick(*side) <= TOL) {
             return self.column_outline(e);
         }
-        let thick = |side| self.member_side_thickness(e, phase, side);
+        if t.round {
+            let r = t.width / 2.0 + MemberSide::COLUMN.iter().map(|side| thick(*side)).fold(0.0, f64::max);
+            return (0..ROUND).map(|i| c.at + heading(f64::from(i) * 360.0 / f64::from(ROUND)) * r).collect();
+        }
         let (u, v) = (heading(c.angle), heading(c.angle).perp());
         let (x0, x1) = (-t.width / 2.0 - thick(MemberSide::Left), t.width / 2.0 + thick(MemberSide::Right));
         let (y0, y1) = (-t.depth / 2.0 - thick(MemberSide::Front), t.depth / 2.0 + thick(MemberSide::Back));
         [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].into_iter().map(|(a, b)| c.at + u * a + v * b).collect()
     }
 
-    /// A structural column's outline grown by each side's thickest stack in any snapshot:
-    /// what a box round it in no phase in particular must reach.
+    /// A column's outline grown by each side's thickest stack in any snapshot: what a box round it in no phase in
+    /// particular must reach.
     pub fn column_max_finished_outline(&self, e: &Element) -> Vec<P2> {
-        let (Element::StructuralColumn(c), Some(t)) = (e, self.column_type(e)) else {
-            return self.column_outline(e);
-        };
-        if self.member_finish_refusal(e).is_some() {
-            return self.column_outline(e);
-        }
-        let thick = |side| self.member_max_side_thickness(e, side);
-        let (u, v) = (heading(c.angle), heading(c.angle).perp());
-        let (x0, x1) = (-t.width / 2.0 - thick(MemberSide::Left), t.width / 2.0 + thick(MemberSide::Right));
-        let (y0, y1) = (-t.depth / 2.0 - thick(MemberSide::Front), t.depth / 2.0 + thick(MemberSide::Back));
-        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].into_iter().map(|(a, b)| c.at + u * a + v * b).collect()
+        self.column_grown(e, &|e, side| self.member_max_side_thickness(e, side))
     }
 
     /// A beam's finished footprint in plan in `phase`: its core strip grown by each side's
@@ -398,8 +456,15 @@ impl Model {
         let (Element::Beam(r), Some(g)) = (e, self.run_geom(e)) else {
             return self.run_geom(e).map_or_else(Vec::new, |g| g.footprint());
         };
-        if self.member_finish_refusal(e).is_some() || !self.member_clad(e, phase) {
+        if self.is_shaped(e) {
+            return self.member_footprint(e, self.member_reach(e, phase));
+        }
+        if !self.member_clad(e, phase) {
             return g.footprint();
+        }
+        // A stacked one's reaches to its widest segment's finished faces.
+        if r.segment.is_none() && self.segment_count(e) > 1 {
+            return geom::hull(self.member_parts(e).iter().flat_map(|p| self.beam_finished_footprint(p, phase)).collect());
         }
         let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
         let way = (b - a).unit();
@@ -481,19 +546,33 @@ impl Model {
     /// Empty where it carries no finish, which is every member without a snapshot.
     pub fn member_bands(&self, id: Id, phase: Option<&str>) -> Vec<Band> {
         let Some(e) = self.elements.get(id) else { return Vec::new() };
-        if self.member_finish_refusal_at(id, e).is_some() || !self.member_clad(e, phase) {
+        // While another program's shape is what is drawn, a finish of this one's would stand beside it, not on it.
+        if !self.member_clad(e, phase) || e.imported().is_some() && crate::imported::live(self, id).is_some() {
             return Vec::new();
         }
         let obstacles = self.member_obstacles(id, phase);
-        match e {
-            Element::StructuralColumn(_) => self.column_bands(id, e, phase, &obstacles),
-            Element::Beam(_) => self.beam_bands(id, e, phase, &obstacles),
-            _ => Vec::new(),
+        let mut out: Vec<Band> = Vec::new();
+        let mut before = 0;
+        for part in self.member_parts(e) {
+            let e: &Element = &part;
+            if !self.takes_finish(e) {
+                continue;
+            }
+            let mut own = match e {
+                Element::Column(_) | Element::StructuralColumn(_) => self.column_bands(e, phase, &obstacles),
+                Element::Beam(_) => self.beam_bands(e, phase, &obstacles),
+                _ => Vec::new(),
+            };
+            // Its layers' places run on from the segment's before it, as `member_layers_flat` has them.
+            own.iter_mut().for_each(|b| b.flat += before);
+            before += self.member_sides(e).iter().map(|side| self.member_layers_at(e, phase, *side).len()).sum::<usize>();
+            out.append(&mut own);
         }
+        out
     }
 
-    fn column_bands(&self, _id: Id, e: &Element, phase: Option<&str>, obstacles: &[Obstacle]) -> Vec<Band> {
-        let Element::StructuralColumn(c) = e else { return Vec::new() };
+    fn column_bands(&self, e: &Element, phase: Option<&str>, obstacles: &[Obstacle]) -> Vec<Band> {
+        let (Element::Column(c) | Element::StructuralColumn(c)) = e else { return Vec::new() };
         let Some(t) = self.column_type(e) else { return Vec::new() };
         let (u, v) = (heading(c.angle), heading(c.angle).perp());
         let (w, d) = (t.width / 2.0, t.depth / 2.0);
@@ -540,6 +619,21 @@ impl Model {
                 let mut ring: Vec<P2> = rect.into_iter().map(|(x, y)| P2(x, y)).collect();
                 for (corner, dir, sign) in clips {
                     ring = clip_half(&ring, corner, dir, sign);
+                }
+                // Round a circle, each side has the quarter that faces its way.
+                if t.round {
+                    let middle = match side {
+                        MemberSide::Right => 0.0,
+                        MemberSide::Back => 90.0,
+                        MemberSide::Left => 180.0,
+                        _ => 270.0,
+                    };
+                    ring = sector((w + a, w + b), middle - 45.0, middle + 45.0);
+                }
+                if self.is_shaped(e) {
+                    let pieces = self.member_loft(e, &ring).into_iter().map(Piece::Shaped).collect();
+                    out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
+                    continue;
                 }
                 let ring: Vec<P2> = ring.into_iter().map(|q| c.at + u * q.0 + v * q.1).collect();
                 if ring.len() < 3 {
@@ -596,7 +690,7 @@ impl Model {
         out
     }
 
-    fn beam_bands(&self, _id: Id, e: &Element, phase: Option<&str>, obstacles: &[Obstacle]) -> Vec<Band> {
+    fn beam_bands(&self, e: &Element, phase: Option<&str>, obstacles: &[Obstacle]) -> Vec<Band> {
         let (Element::Beam(r), Some(g)) = (e, self.run_geom(e)) else { return Vec::new() };
         let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
         let way = (b - a).unit();
@@ -647,7 +741,21 @@ impl Model {
                 for (corner, dir, sign) in clips {
                     section = clip_half(&section, corner, dir, sign);
                 }
+                // Round a circle the finish goes all the way about: a side has from its top down to the quarter under it.
+                if g.round {
+                    let (from, to) = match side {
+                        MemberSide::Left => (-45.0, 90.0),
+                        MemberSide::Right => (90.0, 225.0),
+                        _ => (225.0, 315.0),
+                    };
+                    section = sector((w + lo, w + hi), from, to);
+                }
                 if section.len() < 3 {
+                    continue;
+                }
+                if self.is_shaped(e) {
+                    let pieces = self.member_loft(e, &section).into_iter().map(Piece::Shaped).collect();
+                    out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
                     continue;
                 }
                 // Along the beam it stops at an obstacle: the stretches whose footprint the
@@ -689,12 +797,24 @@ impl Model {
                         })
                         .collect();
                 }
-                let pieces = stretches.into_iter().map(|(from, to)| Piece::Beam { section: section.clone(), from, to }).collect();
+                let pieces = stretches.into_iter().map(|(from, to)| Piece::Beam { line: g, section: section.clone(), from, to }).collect();
                 out.push(Band { side, layer: layer.clone(), status: statuses[index], flat: this, pieces });
             }
         }
         out
     }
+}
+
+/// How many corners a round column's finished outline has, as its bare one has.
+const ROUND: u32 = 24;
+
+/// The part of a ring between radii `(a, b)` from `from` to `to` degrees, counter-clockwise, in corners a round section has
+/// ones at, but where it starts and ends between two.
+fn sector((a, b): (f64, f64), from: f64, to: f64) -> Vec<P2> {
+    let step = 360.0 / f64::from(ROUND);
+    let n = ((to - from) / step).round().max(1.0) as u32;
+    let at = |i: u32| heading(from + (to - from) * f64::from(i) / f64::from(n));
+    (0..=n).map(|i| at(i) * b).chain((0..=n).rev().map(|i| at(i) * a)).collect()
 }
 
 /// `ring` cut to the side of the line through `corner` along `dir` that `sign` names: the
@@ -738,9 +858,16 @@ pub struct MemberCompositionDraft {
     /// What the phase being shown was seeded with, before any edit made there: leaving
     /// it unchanged holds nothing, leaving it changed holds the edit.
     shown: Option<MemberComposition>,
+    /// The finish the member's type gives it, which stands on its sides wherever no snapshot is in force.
+    of_type: Option<Layer>,
 }
 
 impl MemberCompositionDraft {
+    /// A sitting on element `e`, its type's finish standing under the snapshots.
+    pub fn over(model: &Model, e: &Element) -> Self {
+        Self { of_type: model.type_finish(e).filter(|_| model.takes_finish(e)), ..Self::default() }
+    }
+
     /// The snapshots in force in this sitting: the model's, with the phases edited so
     /// far standing in for theirs. `without` leaves that phase's edit out, as seeding
     /// it does.
@@ -761,13 +888,18 @@ impl MemberCompositionDraft {
     /// gone from it and a finish marked new there seeded with the mark off.
     fn seed(&self, compositions: &[MemberComposition], phases: &[String], sides: &[MemberSide], phase: &str) -> MemberComposition {
         let effective = self.effective(compositions, Some(phase));
+        // With no snapshot in force the type's finish stands, as `member_layers_at` has it.
+        let of_type = self.of_type.as_ref().filter(|_| MemberComposition::snapshot_at(&effective, phases, phase).is_none());
         MemberComposition {
             phase: phase.into(),
             sides: sides
                 .iter()
                 .map(|side| SideComposition {
                     side: *side,
-                    layers: MemberComposition::layers_at(&effective, phases, phase, *side).into_owned(),
+                    layers: match of_type {
+                        Some(layer) if *side != MemberSide::Top => vec![layer.clone()],
+                        _ => MemberComposition::layers_at(&effective, phases, phase, *side).into_owned(),
+                    },
                 })
                 .filter(|side| !side.layers.is_empty())
                 .collect(),

@@ -201,7 +201,11 @@ pub(crate) fn on_element(m: &Model, id: Id, p: P2) -> Option<f64> {
             p.dist(anchor) <= REACH || line.windows(2).any(|w| geom::dist_to_segment(p, w[0], w[1]) <= REACH)
         }
         e => match (e.run(), crate::bounds::BoundsCache::new(0).get(m, id)) {
-            (Some(r), _) => geom::dist_to_segment(p, r.start, r.end) <= m.run_type(e).map_or(0.0, |t| t.width / 2.0) + REACH,
+            (Some(r), _) if r.curve.bow.is_some() => {
+                let reach = m.run_geom(e).map_or(0.0, |g| g.width / 2.0) + REACH;
+                m.member_line(e).windows(2).any(|w| geom::dist_to_segment(p, w[0], w[1]) <= reach)
+            }
+            (Some(r), _) => geom::dist_to_segment(p, r.start, r.end) <= m.run_geom(e).map_or(0.0, |g| g.width / 2.0) + REACH,
             (None, crate::bounds::Bounds::Box([lo, hi])) => (0..2).all(|k| {
                 let x = if k == 0 { p.0 } else { p.1 };
                 lo[k] - REACH <= x && x <= hi[k] + REACH

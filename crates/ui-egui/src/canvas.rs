@@ -8690,7 +8690,7 @@ impl BimApp {
                         let mut e = e.clone();
                         let r = e.run_mut()?;
                         (r.start, r.end) = moved_ends;
-                        m.run_geom(&e).map(|g| g.footprint())
+                        Some(m.run_footprint(&e))
                     })
                     .unwrap_or_default(),
             };

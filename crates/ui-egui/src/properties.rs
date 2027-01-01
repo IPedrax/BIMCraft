@@ -2404,6 +2404,8 @@ pub(crate) struct TypeDialog {
     ramp: Option<crate::stairtype::RampDraft>,
     /// A curtain wall type's pattern and how thick that makes it: it has no fields or layers to type.
     curtain: Option<(bimcraft_core::curtain::CurtainLayout, f64)>,
+    /// A column's or a beam's type: its kind, its segments and their sections, or its family.
+    pub(crate) member: Option<crate::membertype::MemberRows>,
     /// A railing type as it is: its parts are made in Edit Railing, so it has no fields; a duplicate copies them.
     railing: Option<bimcraft_core::model::RailingType>,
     /// Its connection, straight sections and plan display, as typed.
@@ -3080,7 +3082,9 @@ impl TypeDialog {
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
         let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
-        let fields = if curtain.is_some() || railing.is_some() { Vec::new() } else { fields };
+        let member = crate::membertype::MemberRows::new(m, category, &name);
+        let shape = shape.filter(|_| member.is_none());
+        let fields = if curtain.is_some() || railing.is_some() || member.is_some() { Vec::new() } else { fields };
         let name_of = name.clone();
         let project = type_values(m, category, m.library.guid(&LibKind::Type(category.to_string()), &name), show_units);
         let stair = (category == "stair").then(|| crate::stairtype::StairDraft::new(m, &name_of));
@@ -3128,6 +3132,7 @@ impl TypeDialog {
             project,
             stair,
             ramp,
+            member,
             curtain,
             railing_rows: railing.as_ref().map(|t| crate::railingtype::RailingRows::new(m, t)),
             railing,
@@ -3327,6 +3332,9 @@ impl TypeDialog {
             let c = profile.as_ref().ok_or_else(|| t("Pick the type's Profile").to_string())?;
             p["profile"] = json!(c.family);
             p["profile_type"] = json!(c.type_name);
+        }
+        if let Some(member) = &self.member {
+            member.params(&mut p, units)?;
         }
         if let Some(routed) = &self.routed {
             routed.params(&mut p, units)?;
@@ -4014,6 +4022,8 @@ impl BimApp {
                     self.stair_turns(ui, &model, id);
                     self.stair_flights(ui, &model, id);
                     self.ramp_flights(ui, &model, id);
+                    self.member_segments(ui, &model, id);
+                    self.member_shape(ui, &model, id);
                     self.ties(ui, &model, id);
                 }
                 self.component_parameters(ui, &model, &ids);
@@ -4961,7 +4971,7 @@ impl BimApp {
         // Configuring the member's finishes across its phases and sides happens in this
         // one sitting, from whichever view it stands in, in whatever order the designer
         // visits them; Apply writes the phases edited.
-        let mut draft = bimcraft_core::member_finish::MemberCompositionDraft::default();
+        let mut draft = bimcraft_core::member_finish::MemberCompositionDraft::over(model, e);
         let layers = draft.enter(model.member_compositions(e), &model.phases, model.member_sides(e), &phase, side);
         self.member_composition_dialog = Some(MemberCompositionDialog { id, phase, side, layers, all: false, draft });
     }
@@ -8369,6 +8379,8 @@ impl BimApp {
         let column = if layered && strong.is_some() { typeprops::PRIORITY } else { 0.0 };
         // A type of layers has them drawn to scale beside their table, and is wider by that.
         let column = column + if layered { typeprops::SECTION } else { 0.0 };
+        // A column stands beside its type's parameters.
+        let column = column + if d.member.as_ref().is_some_and(|m| m.upright()) { crate::membertype::BESIDE } else { 0.0 };
         let title = match d.category {
             "framingsystem" => t("Framing System Type"),
             "framing" if d.back.is_some() => t("Framing Rule"),
@@ -8441,7 +8453,12 @@ impl BimApp {
                     }
                 };
                 ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
+                let stands = d.member.as_ref().is_some_and(|m| m.drawn_beside());
+                let left = ui.cursor().min;
+                if stands {
+                    ui.add_space(crate::membertype::BESIDE);
+                }
+                let laid = ui.vertical(|ui| {
                 ui.set_width((ui.available_width() - side).max(200.0));
                 if let Some(f) = &mut d.framing {
                     f.tabs(ui);
@@ -8454,6 +8471,13 @@ impl BimApp {
                     // A stair type lays out its own table: the model, then the graphics.
                     if let Some(stair) = &mut d.stair {
                         stair.show(tb, &model, &mut d.fields);
+                        return;
+                    }
+                    // A column's or a beam's: its kind first, then its segments drawn and typed.
+                    if let Some(member) = &mut d.member {
+                        member.show(tb, &model, strong.is_some());
+                        let f = Format::of(&model, d.show_units);
+                        type_value_rows(tb, &mut d.project, &model, &f);
                         return;
                     }
                     // A pipe's, a duct's, a tray's or a conduit's type: its segments and fittings, Revit's Routing Preferences.
@@ -8687,6 +8711,10 @@ impl BimApp {
                     type_value_rows(tb, &mut d.project, &model, &f);
                 });
                 });
+                if stands && let Some(member) = &mut d.member {
+                    let rect = Rect::from_min_max(left, pos2(left.x + crate::membertype::BESIDE - 12.0, laid.response.rect.bottom()));
+                    member.beside(ui, &model, rect);
+                }
                 if let Some(f) = &mut d.framing {
                     f.seek = false;
                     let now = f.current(model.units);
@@ -8752,7 +8780,9 @@ impl BimApp {
                     let from = type_json(&types, d.category, &d.name);
                     // A structural duplicate carries its section, including a catalogue designation
                     // only while the dimensions still match. The command validates resized plates.
-                    if let Some(profile) = from["profile"].as_object() {
+                    if d.member.is_none()
+                        && let Some(profile) = from["profile"].as_object()
+                    {
                         let same_size = ["width", "depth"].iter().all(|key| p[*key] == from[*key]);
                         if same_size && let Some(name) = profile.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()) {
                             p["profile"] = json!(name);
@@ -8764,7 +8794,7 @@ impl BimApp {
                             }
                         }
                     }
-                    if d.shape.is_none() && d.framing.is_none() {
+                    if d.shape.is_none() && d.framing.is_none() && d.member.is_none() {
                         for key in ["round", "material"] {
                             if !from[key].is_null() {
                                 p[key] = from[key].clone();
@@ -9008,7 +9038,7 @@ fn layer_editor(
         let height = ui.spacing().interact_size.y;
         let gap = 6.0;
         let pad = 7.0;
-        let grip = 14.0;
+        let grip = crate::row_grips::GRIP;
         let measure = |s: &str| typeprops::text_width(ui, s);
         let check = |s: &str| measure(s) + ui.spacing().icon_width + ui.spacing().icon_spacing + gap;
         let mut tools = height + gap;
@@ -9042,20 +9072,10 @@ fn layer_editor(
             })
             .inner;
         // Which side the first layer faces, and under the last the other: a warm strip and a cool one.
-        let dark = ui.visuals().dark_mode;
-        let strip = |ui: &mut Ui, text: &str, colour: egui::Color32| {
-            Frame::new().fill(pal().bar).corner_radius(2.0).inner_margin(Margin::symmetric(6, 1)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(text).small().strong().color(colour));
-            });
-        };
-        let warm = if dark { egui::Color32::from_rgb(0xe0, 0xb2, 0x5a) } else { egui::Color32::from_rgb(0x85, 0x55, 0x00) };
-        let cool = if dark { egui::Color32::from_rgb(0x7f, 0xb7, 0xa4) } else { egui::Color32::from_rgb(0x1c, 0x6a, 0x54) };
-        strip(ui, t(near_side), warm);
+        let (warm, cool) = crate::row_grips::side_colours(ui);
+        crate::row_grips::side(ui, t(near_side), warm);
         let last = layers.len().saturating_sub(1);
-        let mut rows: Vec<Rect> = Vec::with_capacity(layers.len());
-        let mut dragged: Option<(usize, bool)> = None;
-        let mut grips: Vec<(Rect, bool)> = Vec::with_capacity(layers.len());
+        let mut rows = crate::row_grips::Rows::default();
         for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
             let mut controls = |ui: &mut Ui, structure: bool, holds: &mut bool| {
                 if variable
@@ -9079,7 +9099,7 @@ fn layer_editor(
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if layer_delete(ui, last > 0) {
+                    if row_delete(ui, last > 0, t("Take this layer away")) {
                         gone = Some(k);
                     }
                 });
@@ -9087,18 +9107,12 @@ fn layer_editor(
             // A ground follows the entire layer, including its actions when they need a second line.
             let top = ui.cursor().top();
             let ground = ui.painter().add(Shape::Noop);
+            let mut handle = None;
             ui.horizontal(|ui| {
                 ui.spacing_mut().button_padding.x = pad;
                 // Its handle, a strip down its left edge with six dots: dragged, the layer goes where it is let go. A core
                 // layer's is the accent's, the mark of the core.
-                let (handle, r) = ui.allocate_exact_size(vec2(grip, height), Sense::drag());
-                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Drag to Reorder")));
-                let r = r.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(t("Drag to move this layer"));
-                if r.dragged() || r.drag_stopped() {
-                    dragged = Some((k, r.drag_stopped()));
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                }
-                grips.push((Rect::from_center_size(handle.center(), vec2(12.0, height + 2.0)), r.hovered() || r.dragged()));
+                handle = Some(rows.grip(ui, height, t("Drag to move this layer")));
                 ui.allocate_ui(vec2(function, height), |ui| {
                     let shown = t(function_name(*f));
                     let c =
@@ -9168,71 +9182,17 @@ fn layer_editor(
                 (false, true) => Some(pal().accent.gamma_multiply(0.14)),
                 (false, false) => None,
             };
-            let mut shapes = Vec::new();
-            if let Some(fill) = fill {
-                shapes.push(Shape::from(egui::epaint::RectShape::filled(band, 2.0, fill)));
+            if let Some(handle) = handle {
+                ui.painter().set(ground, handle.ground(band, fill, in_core));
             }
-            if let Some((strip, hot)) = grips.last().copied() {
-                let (fill, dots) = match (in_core, hot) {
-                    (true, _) => (pal().accent, pal().on_context),
-                    (false, true) => (pal().accent.gamma_multiply(0.3), pal().text),
-                    (false, false) => (pal().bar, pal().text),
-                };
-                shapes.push(Shape::from(egui::epaint::RectShape::filled(strip, 3.5, fill)));
-                for (dx, dy) in [(-2.4, -5.0), (2.4, -5.0), (-2.4, 0.0), (2.4, 0.0), (-2.4, 5.0), (2.4, 5.0)] {
-                    shapes.push(Shape::circle_filled(strip.center() + vec2(dx, dy), 1.4, dots));
-                }
-            }
-            ui.painter().set(ground, Shape::Vec(shapes));
-            rows.push(band);
+            rows.row(band);
         }
-        strip(ui, t(far_side), cool);
-        // The places a layer can go in: before each one and after the last. A line shows where, under the pointer.
-        let between = |i: usize| -> Option<f32> {
-            match (i.checked_sub(1).and_then(|j| rows.get(j)), rows.get(i)) {
-                (Some(a), Some(b)) => Some((a.bottom() + b.top()) / 2.0),
-                (None, Some(b)) => Some(b.top()),
-                (Some(a), None) => Some(a.bottom()),
-                (None, None) => None,
-            }
-        };
-        let line = |ui: &Ui, y: f32| {
-            ui.painter().line_segment([pos2(table.left(), y), pos2(table.right(), y)], Stroke::new(2.0, pal().accent));
-        };
-        if let Some((k, dropped)) = dragged {
-            // Dragged: the line is where it would go, and it goes there when let go.
-            if let Some(at) = ui.input(|i| i.pointer.latest_pos()) {
-                let to = rows.iter().filter(|r| r.center().y < at.y).count();
-                if to != k && to != k + 1 {
-                    if let Some(y) = between(to) {
-                        line(ui, y);
-                    }
-                    if dropped {
-                        moved = Some((k, to));
-                    }
-                }
-            }
-        } else {
-            for i in 0..=rows.len() {
-                let Some(y) = between(i) else { continue };
-                let place = Rect::from_min_max(pos2(table.left(), y - 3.0), pos2(table.right(), y + 3.0));
-                // The line lights wherever the pointer is between the two, and only its plus takes the click: the boxes and
-                // buttons of the rows stand closer together than a place across them could be missed.
-                let plus = pos2(table.left() + 6.0, y);
-                let disc = Rect::from_center_size(plus, egui::Vec2::splat(16.0));
-                let r = ui.interact(disc, ui.scope_id().with(("layer-insert", i)), Sense::click());
-                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Insert Layer Here")));
-                if r.hovered() || ui.rect_contains_pointer(place) {
-                    line(ui, y);
-                    ui.painter().circle_filled(plus, 6.0, pal().accent);
-                    let ink = Stroke::new(1.5, pal().on_context);
-                    ui.painter().line_segment([plus - vec2(3.0, 0.0), plus + vec2(3.0, 0.0)], ink);
-                    ui.painter().line_segment([plus - vec2(0.0, 3.0), plus + vec2(0.0, 3.0)], ink);
-                }
-                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    insert_at = Some(i);
-                }
-            }
+        crate::row_grips::side(ui, t(far_side), cool);
+        // The places a layer can go in, and a dragged one's.
+        match rows.places(ui, table, t("Insert Layer Here")) {
+            Some(crate::row_grips::Asked::Move(k, to)) => moved = Some((k, to)),
+            Some(crate::row_grips::Asked::Insert(i)) => insert_at = Some(i),
+            None => {}
         }
     });
     // The layers drawn to scale, as tall as the table.
@@ -9259,11 +9219,8 @@ fn layer_editor(
     if let Some(k) = gone.filter(|k| *k < layers.len()) {
         layers.remove(k);
     }
-    if let Some((k, to)) = moved
-        && k < layers.len()
-    {
-        let row = layers.remove(k);
-        layers.insert((if to > k { to - 1 } else { to }).min(layers.len()), row);
+    if let Some((k, to)) = moved {
+        crate::row_grips::put(layers, k, to);
     }
     // One variable layer at most, and one framed: the one just ticked.
     if let Some(k) = varied {
@@ -9286,8 +9243,8 @@ fn layer_editor(
     }
 }
 
-/// The square button that takes a layer away, a cross drawn in code.
-fn layer_delete(ui: &mut Ui, enabled: bool) -> bool {
+/// The square button that takes a row away, a cross drawn in code.
+pub(crate) fn row_delete(ui: &mut Ui, enabled: bool, tip: &str) -> bool {
     let side = ui.spacing().interact_size.y;
     ui.spacing_mut().button_padding.x = 0.0;
     let r = ui.add_enabled(enabled, Button::new("").min_size(vec2(side, side)));
@@ -9296,7 +9253,6 @@ fn layer_delete(ui: &mut Ui, enabled: bool) -> bool {
     let c = r.rect.center();
     ui.painter().line_segment([c + vec2(-3.5, -3.5), c + vec2(3.5, 3.5)], stroke);
     ui.painter().line_segment([c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5)], stroke);
-    let tip = t("Take this layer away");
     r.on_hover_text(tip).on_disabled_hover_text(tip).clicked()
 }
 

@@ -298,6 +298,10 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "ductfittingsymbol", parent: "ductfitting", name: ui_msg!("Single-Line Symbols"), off: false },
     Sub { key: "cabletrayfittingsymbol", parent: "cabletrayfitting", name: ui_msg!("Single-Line Symbols"), off: false },
     Sub { key: "conduitfittingsymbol", parent: "conduitfitting", name: ui_msg!("Single-Line Symbols"), off: false },
+    // The finish round a column's or a beam's core ([`crate::member_finish`]), its type's and its own.
+    Sub { key: "columnfinish", parent: "column", name: ui_msg!("Column Finish"), off: false },
+    Sub { key: "structuralcolumnfinish", parent: "structuralcolumn", name: ui_msg!("Column Finish"), off: false },
+    Sub { key: "beamfinish", parent: "beam", name: ui_msg!("Beam Finish"), off: false },
     Sub { key: "curtainpanel", parent: "wall", name: ui_msg!("Curtain Panels"), off: false },
     Sub { key: "mullion", parent: "wall", name: ui_msg!("Mullions"), off: false },
 ];
@@ -310,6 +314,16 @@ pub const WALL_LAYERS: [(crate::model::Function, &str); 5] = [
     (crate::model::Function::Membrane, "wallmembrane"),
     (crate::model::Function::Finish, "wallfinish"),
 ];
+
+/// The subcategory the finish round an element of `category` is drawn in; none for one that has none.
+pub fn member_finish_key(category: &str) -> Option<&'static str> {
+    match category {
+        "column" => Some("columnfinish"),
+        "structuralcolumn" => Some("structuralcolumnfinish"),
+        "beam" => Some("beamfinish"),
+        _ => None,
+    }
+}
 
 /// A stair's subcategories, in the order a part of a stair's solid or its plan names one by (`StairPart as usize`).
 pub const STAIR_SUBS: [&str; 9] =

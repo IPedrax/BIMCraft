@@ -561,10 +561,10 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
         // A clad member's finishes, in the last phase: each band its own item by face, measured
         // by the pieces that stand clear of obstacles. A bare member counts nothing here and
         // says nothing: its concrete is the quantities', not a layer takeoff's.
-        if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
+        if matches!(e, Element::Column(_) | Element::StructuralColumn(_) | Element::Beam(_)) {
             let cat = e.category();
             let type_name = match e {
-                Element::StructuralColumn(c) => c.type_name.as_str(),
+                Element::Column(c) | Element::StructuralColumn(c) => c.type_name.as_str(),
                 Element::Beam(r) => r.type_name.as_str(),
                 _ => "",
             };
@@ -581,7 +581,7 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                     ));
                     continue;
                 }
-                let mut volume = band.volume(m, e);
+                let mut volume = band.volume();
                 if let Some(change) = changes.get(&Some(band.flat)) {
                     volume = (volume + change).max(0.0);
                 }

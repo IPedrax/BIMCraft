@@ -45,6 +45,8 @@ pub(crate) struct Key {
     adaptive: Option<u64>,
     /// How thick the insulation round it is: a run's type's, a fitting's runs'.
     insulation: u64,
+    /// What a column's or a beam's type is besides one section, and where it holds its segments, hashed.
+    built_up: Option<u64>,
 }
 
 /// How thick the insulation round element `e` is, mm: 0, none.
@@ -66,9 +68,14 @@ fn hashed(x: &impl serde::Serialize) -> u64 {
 
 impl Key {
     pub(crate) fn of(m: &Model, id: Id) -> Self {
-        let mut key = Self { own: m.elements.revision(id), levels: [None; 2], shape: Shape::Other, adaptive: None, insulation: 0 };
+        let mut key =
+            Self { own: m.elements.revision(id), levels: [None; 2], shape: Shape::Other, adaptive: None, insulation: 0, built_up: None };
         let Some(e) = m.elements.get(id) else { return key };
         key.insulation = insulation(m, e).to_bits();
+        if m.is_built_up(e) {
+            let tops = e.column().map(|c| c.segment_tops.iter().flatten().map(|t| t.level.map(|l| m.elevation(l))).collect::<Vec<_>>());
+            key.built_up = Some(hashed(&(m.column_type(e), m.run_type(e), tops)));
+        }
         if let Some(c) = e.column() {
             key.levels = [m.elements.revision(c.level), c.top_level.and_then(|id| m.elements.revision(id))];
             key.shape = m.column_type(e).map_or(Shape::Missing, |t| Shape::Column {
@@ -208,6 +215,20 @@ impl BoundsCache {
 
 pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
     let Some(e) = m.elements.get(id) else { return Bounds::Empty };
+    // A family's is its own, which the key doesn't hold.
+    if m.is_member_family(e) {
+        return Bounds::Unknown;
+    }
+    if m.is_shaped(e) {
+        let finish = m.member_sides(e).iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+        let corners = m.member_corners(e, finish);
+        return if corners.is_empty() { Bounds::Unknown } else { padded(corners.into_iter()) };
+    }
+    if m.segment_count(e) > 1 && e.run().is_some() {
+        let parts = m.member_parts(e);
+        let boxes = parts.iter().map(|p| beam_box(m, p)).collect::<Option<Vec<_>>>();
+        return boxes.map_or(Bounds::Unknown, |b| padded(b.into_iter().flatten()));
+    }
     if let Some(c) = e.column() {
         let Some(t) = m.column_type(e) else { return Bounds::Unknown };
         if t.width <= 0.0 || (!t.round && t.depth <= 0.0) {
@@ -275,6 +296,16 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
     Bounds::Unknown
 }
 
+/// The corners of a box round part `e` of a beam, its finish with it.
+fn beam_box(m: &Model, e: &crate::model::Element) -> Option<Vec<P3>> {
+    let (r, g) = (e.run()?, m.run_geom(e)?);
+    let g = g.extended(r.start_extension.max(0.0), r.end_extension.max(0.0));
+    let finish = crate::model::MemberSide::BEAM.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+    let g = crate::runs::Geom { width: g.width + 2.0 * finish, depth: g.depth + 2.0 * finish, ..g };
+    let (ring, bottom, top) = g.prism();
+    Some(ring.into_iter().flat_map(|p| [[p.0, p.1, bottom.at(p)], [p.0, p.1, top.at(p)]]).collect())
+}
+
 pub(crate) fn place_component(m: &Model, c: &crate::model::Component, bounds: [P3; 2]) -> Bounds {
     place_box(&m.component_placement(c), bounds, c.mirrored)
 }
@@ -328,7 +359,10 @@ mod tests {
         let level = m.guid(100000);
         let id = 200000;
         for round in [false, true] {
-            m.types.column.insert("Probe".into(), ColumnType { width: 600.0, depth: 250.0, round, profile: None, material: String::new() });
+            m.types.column.insert(
+                "Probe".into(),
+                ColumnType { width: 600.0, depth: 250.0, round, profile: None, material: String::new(), ..Default::default() },
+            );
             for angle in [0.0, 17.0, 90.0, -225.0] {
                 for at in [P2(0.0, 0.0), P2(1e9, -1e9)] {
                     m.elements.insert(
@@ -348,6 +382,9 @@ mod tests {
                             params: Default::default(),
                             room_bounding: true,
                             compositions: Vec::new(),
+                            segment_tops: Vec::new(),
+                            segment: None,
+                            slant: Default::default(),
                         }),
                     );
                     encloses_solids(&m, id);
@@ -367,6 +404,7 @@ mod tests {
                     insulation: None,
                     lift: 0.0,
                     drip: None,
+                    ..Default::default()
                 },
             );
             for end in [P2(1000.0, 0.0), P2(-1000.0, 370.0), P2(0.0, 0.0), P2(0.5, 0.0), P2(1.01, 0.0)] {
@@ -395,6 +433,8 @@ mod tests {
                                 system: String::new(),
                                 params: Default::default(),
                                 compositions: Vec::new(),
+                                segment: None,
+                                curve: Default::default(),
                             }),
                         );
                         encloses_solids(&m, id);

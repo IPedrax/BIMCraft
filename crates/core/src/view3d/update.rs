@@ -756,7 +756,7 @@ fn copy_of(
         }
         _ => {
             let (t, g) = (m.run_type(e)?, m.run_geom(e)?);
-            if !g.round || t.profile.is_some() {
+            if !g.round || t.profile.is_some() || m.is_built_up(e) {
                 return None;
             }
             let key = ShapeKey::Tube(t.material.clone(), 0, m.materials.get(&t.material).map(|x| x.color).unwrap_or_default());

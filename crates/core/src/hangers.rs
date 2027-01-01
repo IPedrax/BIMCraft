@@ -297,8 +297,14 @@ impl Model {
         let runs = s.runs.runs_near(at, top - TOUCH, f64::INFINITY);
         let beams = runs.into_iter().filter_map(|id| {
             let e = self.elements.get(id).filter(|e| matches!(e, Element::Beam(_)))?;
-            let g = self.run_geom(e).filter(|g| !g.vertical())?;
-            geom::contains(&g.footprint(), at).then(|| (id, axis_at(&g, at) - g.half()))
+            // Of a beam of several segments, the one over the place.
+            self.member_parts(e).iter().find_map(|part| {
+                if self.is_shaped(part) {
+                    return self.member_underside(part, at).map(|z| (id, z));
+                }
+                let g = self.run_geom(part).filter(|g| !g.vertical())?;
+                geom::contains(&g.footprint(), at).then(|| (id, axis_at(&g, at) - g.half()))
+            })
         });
         slabs.chain(beams).filter(|(_, z)| *z >= top - TOUCH).min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
     }

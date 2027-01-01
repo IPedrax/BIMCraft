@@ -574,3 +574,50 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("schedule", json!({"category": "hanger", "fields": ["Host", "Rod Length", "Supported"], "grand_total": true})),
     ]
 }
+
+/// Under a beam of two sizes, each hanger's rod ends at the underside of the segment over it.
+#[test]
+fn a_hanger_under_a_stacked_beam_reaches_the_segment_over_it() {
+    let mut s = Session::new();
+    let segments = json!([
+        {"width": 300, "depth": 600, "length": 4000, "material": "Concrete"},
+        {"width": 300, "depth": 300, "material": "Concrete"},
+    ]);
+    run(&mut s, "type", json!({"category": "beam", "name": "Two", "segments": segments}));
+    let beam = id(&run(&mut s, "beam", json!({"points": [[0, 0], [8000, 0]], "type": "Two", "offset": 4000})));
+    let w = rect(&mut s, 200.0, 200.0);
+    let d = duct(&mut s, json!([[0, 0], [8000, 0]]), json!({"type": w, "justify": "top"}));
+    let ids = list(&run(&mut s, "hanger", json!({"ids": [d], "spacing": 3000})));
+    let (first, last) = (ids[0], ids[ids.len() - 1]);
+    assert_eq!([s.model.hanger_support(first), s.model.hanger_support(last)], [Some(beam); 2]);
+    let (deep, shallow) = (s.model.hanger_rod(first).unwrap(), s.model.hanger_rod(last).unwrap());
+    assert!((shallow - deep - 300.0).abs() < 0.01, "{deep} and {shallow}");
+}
+
+/// Under a beam that bows, a hanger is held where the beam is, not on the straight line between its ends; under one that
+/// arches, its rod is as much longer as the arch is higher there.
+#[test]
+fn a_hanger_under_a_curved_beam_reaches_it_where_it_runs() {
+    let mut s = Session::new();
+    run(&mut s, "type", json!({"category": "beam", "name": "B", "width": 300, "depth": 300, "material": "Concrete"}));
+    let beam = |curve: Value, y: f64| json!({"points": [[0, y], [8000, y]], "type": "B", "offset": 4000, "curve": curve});
+    let w = rect(&mut s, 200.0, 200.0);
+    let hung = |s: &mut Session, y: f64| {
+        let d = duct(s, json!([[3900, y], [4100, y]]), json!({"type": w, "justify": "top"}));
+        list(&run(s, "hanger", json!({"ids": [d], "spacing": 3000})))[0]
+    };
+    // A half circle in plan: its middle is 4 m to one side of the line between its ends.
+    let bowed = id(&run(&mut s, "beam", beam(json!({"bow": 180}), 0.0)));
+    let (at_line, left, right) = (hung(&mut s, 0.0), hung(&mut s, 4000.0), hung(&mut s, -4000.0));
+    assert_eq!(s.model.hanger_support(at_line), None);
+    let sides = [s.model.hanger_support(left), s.model.hanger_support(right)];
+    assert!(sides == [Some(bowed), None] || sides == [None, Some(bowed)], "{sides:?}");
+    let rod = s.model.hanger_rod(if sides[0].is_some() { left } else { right }).unwrap();
+
+    // An arch of 90 degrees over 8 m rises 1657 mm at its middle.
+    let arched = id(&run(&mut s, "beam", beam(json!({"bow": {"turn": 90, "upright": true}}), 20000.0)));
+    let under = hung(&mut s, 20000.0);
+    assert_eq!(s.model.hanger_support(under), Some(arched));
+    let rise = 4000.0 * (45.0_f64.to_radians() / 2.0).tan();
+    assert!((s.model.hanger_rod(under).unwrap() - rod - rise).abs() < 10.0, "{:?} {rod} {rise}", s.model.hanger_rod(under));
+}

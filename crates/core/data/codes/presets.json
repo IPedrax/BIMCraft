@@ -82,6 +82,9 @@
    "name": "USA (IBC)",
    "note": "The International Building Code and the ICC family. Each state adopts an edition, often with amendments of its own.",
    "choices": {
+    "structural": {
+     "code": "aisc-360"
+    },
     "architectural": {
      "code": "ibc"
     },
@@ -106,8 +109,50 @@
    "name": "Japan",
    "note": "The Building Standards Law's enforcement order.",
    "choices": {
+    "structural": {
+     "code": "jp-steel"
+    },
     "architectural": {
      "code": "jis"
+    }
+   }
+  },
+  {
+   "name": "United Kingdom",
+   "note": "The Eurocodes, with British steel sections; no British code is shipped for the other disciplines yet.",
+   "choices": {
+    "structural": {
+     "code": "eurocode",
+     "amendments": [
+      "uk-na"
+     ]
+    }
+   }
+  },
+  {
+   "name": "Canada",
+   "note": "Canadian steel sections (CSA S16); no Canadian code is shipped for the other disciplines yet.",
+   "choices": {
+    "structural": {
+     "code": "csa-s16"
+    }
+   }
+  },
+  {
+   "name": "Australia and New Zealand",
+   "note": "Australian and New Zealand steel sections (AS 4100, NZS 3404); no code is shipped for the other disciplines yet.",
+   "choices": {
+    "structural": {
+     "code": "as-4100"
+    }
+   }
+  },
+  {
+   "name": "China (GB)",
+   "note": "Chinese steel sections (GB 50017); no Chinese code is shipped for the other disciplines yet.",
+   "choices": {
+    "structural": {
+     "code": "gb-50017"
     }
    }
   },

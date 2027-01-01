@@ -29,6 +29,7 @@ pub use crate::lines::DetailLine;
 use crate::lines::{self, LinePattern, LineStyle};
 use crate::phasing::{self, OptionSet, PhaseFilter, Status};
 pub use crate::profiles::Profile;
+use crate::segments::SegmentTop;
 use crate::shared::Shared;
 use crate::texture::{Kind, MAX_IMAGES, Picture, Texture};
 use crate::units::Units;
@@ -796,7 +797,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 85: a truss type names a truss family that draws its webs (`TrussType::family`, `family_type`; [`crate::family::truss`]) in place
 /// of one of four layouts. A type of a file of 84 takes the ready-made family of its layout once names are read
 /// ([`crate::truss::starters::of_layouts`]).
-pub const FORMAT: u32 = 85;
+///
+/// 86: a column's or a beam's type may have segments, a finish and a family, and a column hold its segments' tops
+/// ([`crate::segments`]); a steel section's flanges may taper (`Profile::slope`). A build that reads up to 85 would leave them
+/// out and draw one plain section. A file of 85 holds none and needs no step.
+///
+/// 87: a column may lean and a beam bow, and either have its ends cut (`Column::slant`, `Run::curve`); a build that reads up to
+/// 86 would leave them out, stand the column upright and lay the beam straight. A file of 86 holds none and needs no step.
+pub const FORMAT: u32 = 87;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5039,6 +5047,16 @@ pub struct Column {
     /// column and a footing carry none. Empty, it is bare in every phase exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<MemberComposition>,
+    /// Where it holds the tops of its type's segments, the lowest first: none (or a list too short), by the segment's own length.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segment_tops: Vec<Option<crate::segments::SegmentTop>>,
+    /// The segment of its type it stands for, counted from 0, where it is one of a column's parts
+    /// ([`Model::member_parts`]): never of an element of the model, and never in a file.
+    #[serde(skip)]
+    pub segment: Option<u16>,
+    /// How far it leans and how its ends are cut ([`crate::member_shape`]): upright and level unless it says.
+    #[serde(default, skip_serializing_if = "crate::member_shape::Slant::is_plain")]
+    pub slant: crate::member_shape::Slant,
 }
 
 /// Which line of a run's section its heights are: the top of it, its middle, or its bottom.
@@ -5142,6 +5160,12 @@ pub struct Run {
     /// Empty, it is bare in every phase exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<MemberComposition>,
+    /// The segment of its type it stands for, as a column's ([`Column::segment`]): a beam's part's only.
+    #[serde(skip)]
+    pub segment: Option<u16>,
+    /// The arc it bows in and how its ends are cut ([`crate::member_shape`]): straight, its ends upright, unless it says. A beam's only.
+    #[serde(default, skip_serializing_if = "crate::member_shape::Curve::is_plain")]
+    pub curve: crate::member_shape::Curve,
 }
 
 /// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
@@ -6632,6 +6656,9 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? c.top_level { f(g) }
                 if let Some(g) = & $($m)? c.attach_top { f(g) }
                 if let Some(g) = & $($m)? c.attach_base { f(g) }
+                for top in & $($m)? c.segment_tops {
+                    if let Some(SegmentTop { level: Some(g), .. }) = top { f(g) }
+                }
             }
             Element::Door(o) | Element::Window(o) => {
                 f(& $($m)? o.host);
@@ -9389,6 +9416,52 @@ pub struct ColumnType {
     /// What it is made of, one of the library's materials; empty, it says nothing.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
+    /// The finish round it, a plain section's only ([`crate::segments`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<crate::segments::MemberFinish>,
+    /// The family it is drawn as, in place of a section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<crate::segments::MemberFamily>,
+    /// How long its first segment is, mm, which its own section is: 0, what the others leave.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub length: f64,
+    /// What its first segment (a segment's own: itself) is called, `Base`; empty, it goes by its number.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub segment_name: String,
+    /// Its other segments, in order after the first: a column's from its base up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<ColumnType>,
+    /// The line pattern a plan draws what of its columns is over the cut plane in: none, the project's `Hidden`; `Solid`, a
+    /// solid line; [`crate::member_shape::NOT_SHOWN`], nothing is drawn of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub above_cut: Option<String>,
+}
+
+impl ColumnType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let ColumnType {
+            width: _,
+            depth: _,
+            round: _,
+            profile: _,
+            material,
+            finish,
+            family,
+            length: _,
+            segment_name: _,
+            segments,
+            above_cut,
+        } = self;
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+        crate::segments::names(finish, family, f);
+        for s in segments {
+            s.names_mut(f);
+        }
+        if let Some(p) = above_cut.as_mut().filter(|p| *p != crate::member_shape::NOT_SHOWN && *p != lines::SOLID) {
+            f(crate::names::Slot::PLAIN, &crate::library::Kind::LinePattern, p);
+        }
+    }
 }
 
 /// A run's type: a section `width` across by `depth` deep, or round, `width` across; made of `material` (one of the
@@ -9425,6 +9498,21 @@ pub struct RunType {
     /// A drip line type's emitters: what a metre of it gives (`irrigation::Drip`). An irrigation pipe type's only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drip: Option<crate::irrigation::Drip>,
+    /// The finish round it, a plain section's only ([`crate::segments`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<crate::segments::MemberFinish>,
+    /// The family it is drawn as, in place of a section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<crate::segments::MemberFamily>,
+    /// How long its first segment is, mm, which its own section is: 0, what the others leave.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub length: f64,
+    /// What its first segment (a segment's own: itself) is called, `Base`; empty, it goes by its number.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub segment_name: String,
+    /// Its other segments, in order after the first: a beam's from its start on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<RunType>,
 }
 
 impl RunType {
@@ -9442,8 +9530,17 @@ impl RunType {
             system: _,
             insulation,
             drip: _,
+            finish,
+            family,
+            length: _,
+            segment_name: _,
+            segments,
         } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
+        crate::segments::names(finish, family, f);
+        for s in segments {
+            s.names_mut(f);
+        }
         if let Some(r) = routing {
             r.names_mut(f);
         }
@@ -11386,21 +11483,27 @@ impl Model {
         }
         m.types.column.insert(
             "Rectangular 400 x 400".into(),
-            ColumnType { width: 400.0, depth: 400.0, round: false, profile: None, material: String::new() },
+            ColumnType { width: 400.0, depth: 400.0, round: false, profile: None, material: String::new(), ..Default::default() },
         );
-        m.types
-            .column
-            .insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, profile: None, material: String::new() });
+        m.types.column.insert(
+            "Round 300".into(),
+            ColumnType { width: 300.0, depth: 300.0, round: true, profile: None, material: String::new(), ..Default::default() },
+        );
         // The structure's: concrete columns, footings, beams and strip footings.
         for (n, w, d, round) in [
             ("Concrete 300 x 300", 300.0, 300.0, false),
             ("Concrete 200 x 500", 200.0, 500.0, false),
             ("Concrete Round 400", 400.0, 400.0, true),
         ] {
-            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, profile: None, material: String::new() });
+            m.types
+                .structural_column
+                .insert(n.into(), ColumnType { width: w, depth: d, round, profile: None, material: String::new(), ..Default::default() });
         }
         for (n, w) in [("Footing 1200 x 1200", 1200.0), ("Footing 1500 x 1500", 1500.0)] {
-            m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None, material: String::new() });
+            m.types.footing.insert(
+                n.into(),
+                ColumnType { width: w, depth: w, round: false, profile: None, material: String::new(), ..Default::default() },
+            );
         }
         let run = |width, depth, round, material: &str| RunType {
             routing: None,
@@ -11414,6 +11517,7 @@ impl Model {
             system: String::new(),
             insulation: None,
             drip: None,
+            ..Default::default()
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -11479,6 +11583,7 @@ impl Model {
                 flange,
                 thickness: 0.0,
                 radius,
+                slope: 0.0,
                 turned: false,
             }),
             ..run(width, depth, false, "Concrete")
@@ -12491,6 +12596,7 @@ impl Model {
         // 58 to 59 (dimension types' narrow numbers) has no step. 59 to 60: a file from before revision systems has all its revisions in the one a project starts with.
         self.revisions_in_one_system();
         // 60 to 61 (the parameters every project has from the start) has no step: one of their names is the project's own.
+        // Nor has 86 (columns' and beams' segments, finishes and families, and tapered flanges): an older file holds none of them.
         // 83 to 85 (trusses, and their families) has none here either: an older file holds none, and `after_read` names the families.
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
@@ -13560,7 +13666,14 @@ impl Model {
         ids.into_iter()
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
-            .map(|e| self.column_finished_outline(e, None))
+            .flat_map(|e| {
+                // One that leans bounds where it is at that height.
+                if self.is_shaped(e) {
+                    self.member_cut_at(e, z, self.member_reach(e, None))
+                } else {
+                    vec![self.column_finished_outline(e, None)]
+                }
+            })
             .filter(|o| o.len() >= 3)
             .collect()
     }
@@ -16732,12 +16845,21 @@ impl Model {
             Element::Footing(c) => (c, &self.types.footing),
             _ => return None,
         };
-        types.get(&col.type_name)
+        let t = types.get(&col.type_name)?;
+        match col.segment {
+            Some(i) if i > 0 => t.segments.get(usize::from(i) - 1),
+            _ => Some(t),
+        }
     }
 
     /// The type of a beam or another run.
     pub fn run_type(&self, e: &Element) -> Option<&RunType> {
-        self.types.runs.get(e.category())?.get(&e.run()?.type_name)
+        let r = e.run()?;
+        let t = self.types.runs.get(e.category())?.get(&r.type_name)?;
+        match r.segment {
+            Some(i) if i > 0 => t.segments.get(usize::from(i) - 1),
+            _ => Some(t),
+        }
     }
 
     /// A run worked out: its ends and its section. None for another element, a type it doesn't have, or a curb with a line of
@@ -16749,9 +16871,16 @@ impl Model {
     }
 
     /// A column's outline in plan (a structural column's, a footing's): its rectangle turned to its angle, or a round one's
-    /// 24-sided polygon, or a steel section's outer edge. Nothing for another element, or an unknown type.
+    /// 24-sided polygon, or a steel section's outer edge; of several segments, the outline round them all, and of a family's
+    /// type, round the family. Nothing for another element, or an unknown type.
     pub fn column_outline(&self, e: &Element) -> Vec<P2> {
         let (Some(col), Some(t)) = (e.column(), self.column_type(e)) else { return Vec::new() };
+        if t.family.is_some() {
+            return self.member_family_outline(e);
+        }
+        if let Some(whole) = self.stacked_outline(e) {
+            return whole;
+        }
         if let Some(p) = &t.profile {
             return p.rings(t.width, t.depth).into_iter().next().map(|r| self.column_placed(col, &r)).unwrap_or_default();
         }
@@ -16765,6 +16894,9 @@ impl Model {
     /// A steel column's hole in plan (a tube's, a pipe's): none for another.
     pub fn column_holes(&self, e: &Element) -> Vec<Vec<P2>> {
         let (Some(col), Some(t)) = (e.column(), self.column_type(e)) else { return Vec::new() };
+        if col.segment.is_none() && !t.segments.is_empty() {
+            return Vec::new();
+        }
         let Some(p) = &t.profile else { return Vec::new() };
         p.rings(t.width, t.depth).iter().skip(1).map(|r| self.column_placed(col, r)).collect()
     }
@@ -16774,7 +16906,9 @@ impl Model {
     pub fn column_pieces(&self, e: &Element) -> Vec<Vec<P2>> {
         let (Some(col), Some(t)) = (e.column(), self.column_type(e)) else { return Vec::new() };
         match &t.profile {
-            Some(p) if p.hollow() => p.pieces(t.width, t.depth).iter().map(|q| self.column_placed(col, &q.ring())).collect(),
+            Some(p) if p.hollow() && (col.segment.is_some() || t.segments.is_empty()) => {
+                p.pieces(t.width, t.depth).iter().map(|q| self.column_placed(col, &q.ring())).collect()
+            }
             _ => vec![self.column_outline(e)],
         }
     }
@@ -17114,7 +17248,7 @@ impl Model {
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
             Element::Hedge(h) => h.line.first().zip(h.line.get(1)).map(|(a, b)| (*a + *b) * 0.5),
             e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().map(|(p, _)| p),
-            run_arm!(r) => middle(r.start, r.end),
+            run_arm!(r) => Some(self.run_middle(r)),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
             Element::Floor(Floor { boundary, .. }) | Element::Ceiling(Ceiling { boundary, .. }) | Element::Roof(Roof { boundary, .. }) => {
@@ -17385,12 +17519,12 @@ impl Model {
     /// The line of column `e` that `face` names: its centre line along its angle, the line across
     /// it, its left and right faces, or its start and end caps.
     fn column_reference_line(&self, e: &Element, face: Face, id: Guid) -> Result<Line, String> {
-        let (Some(c), Some(t)) = (e.column(), self.column_type(e)) else {
+        let (Some(c), Some((width, depth, round))) = (e.column(), self.column_size(e)) else {
             return Err(format!("{} {} has no type to measure", e.category(), id));
         };
-        let (u, w, d) = (heading(c.angle), t.width / 2.0, t.depth / 2.0);
+        let (u, w, d) = (heading(c.angle), width / 2.0, depth / 2.0);
         let v = u.perp();
-        if t.round {
+        if round {
             return match face {
                 Face::Centre => Ok((c.at - u * w, c.at + u * w)),
                 Face::Across => Ok((c.at - v * d, c.at + v * d)),
@@ -17845,8 +17979,8 @@ impl Model {
             return Err(format!("{what} of the project's own, not of a linked model"));
         }
         match self.elements.get(r.id) {
-            Some(e) if e.column().is_some() => match (e.column(), self.column_type(e)) {
-                (Some(c), Some(t)) if t.round => Ok((c.at, t.width / 2.0)),
+            Some(e) if e.column().is_some() => match (e.column(), self.column_size(e)) {
+                (Some(c), Some((width, _, true))) => Ok((c.at, width / 2.0)),
                 _ => Err(format!("{} {} isn't round; {what}", e.category(), r.id)),
             },
             Some(Element::Wall(w)) => {
@@ -19473,6 +19607,17 @@ impl Model {
                 t.line_pattern = None;
             }
         }
+        let types = &mut *self.types;
+        for (n, t) in types.column.iter_mut().chain(types.structural_column.iter_mut()) {
+            if let Some(p) = &t.above_cut
+                && p != crate::member_shape::NOT_SHOWN
+                && p != lines::SOLID
+                && !self.line_patterns.contains_key(p)
+            {
+                warnings.push(format!("column type `{n}`: line pattern `{p}` above the cut plane was replaced with the default"));
+                t.above_cut = None;
+            }
+        }
         for (n, st) in &mut self.object_styles {
             if let Some(p) = &st.pattern
                 && !self.line_patterns.contains_key(p)
@@ -20100,11 +20245,13 @@ impl Model {
                 size(&format!("{cat} type `{n}` width"), t.width)?;
                 size(&format!("{cat} type `{n}` depth"), t.depth)?;
                 if let Some(p) = &t.profile {
-                    if cat != "structural column" || p.shape.curb() {
-                        return Err(format!("{cat} type `{n}`: a steel section is a structural column's or a beam's, not a {cat}'s"));
+                    if cat == "footing" || p.shape.curb() {
+                        return Err(format!("{cat} type `{n}`: a steel section is a column's or a beam's, not a {cat}'s"));
                     }
                     p.check(&format!("{cat} type `{n}`"), t.width, t.depth, t.round)?;
                 }
+                crate::segments::check(self, &format!("{cat} type `{n}`"), t, cat != "footing", &crate::segments::COLUMN_FAMILIES)?;
+                crate::member_shape::check_above_cut(self, &format!("{cat} type `{n}`"), t, cat != "footing")?;
                 text(&format!("{cat} type `{n}`"), "material", &t.material)?;
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{cat} type `{n}`: material `{}` isn't in the library; add it with `material`", t.material));
@@ -20130,10 +20277,11 @@ impl Model {
                         ("curb", false) => {
                             return Err(format!("{who}: a curb's shape is splayed, half battered or bullnose, not a steel section"));
                         }
-                        _ => return Err(format!("{who}: a steel section is a structural column's or a beam's, not a {cat}'s")),
+                        _ => return Err(format!("{who}: a steel section is a column's or a beam's, not a {cat}'s")),
                     }
                     p.check(&who, t.width, t.depth, t.round)?;
                 }
+                crate::segments::check(self, &who, t, cat == "beam", &crate::segments::BEAM_FAMILIES)?;
                 if t.lift != 0.0 && (cat != "curb" || !t.lift.is_finite() || t.lift.abs() > 10_000.0) {
                     return Err(format!("{who}: `lift`, the Vertical Offset, is a curb type's, a height within 10 m"));
                 }
@@ -22334,6 +22482,7 @@ impl Model {
                 })?;
             }
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
+                crate::segments::check_tops(self, &who, e, col)?;
                 let types = match e {
                     Element::StructuralColumn(_) => &self.types.structural_column,
                     Element::Footing(_) => &self.types.footing,
@@ -22365,6 +22514,7 @@ impl Model {
                         "{who}: its top ({top:.0} mm) must be above its base ({bottom:.0} mm); raise its top constraint, or attach it to something over its base"
                     ));
                 }
+                crate::member_shape::check_column(self, &who, e, col)?;
             }
             run_arm!(r) => {
                 let (category, none) = (e.category(), BTreeMap::new());
@@ -22409,7 +22559,9 @@ impl Model {
                 } else {
                     crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, rt))?;
                 }
-                if r.start_extension != 0.0 || r.end_extension != 0.0 {
+                crate::member_shape::check_run(self, &who, e, r)?;
+                // One that bows or is cut its own way has no joined cap to fall behind: its shape's own check holds it.
+                if (r.start_extension != 0.0 || r.end_extension != 0.0) && r.curve.is_plain() {
                     let g = crate::runs::Geom::of(self, r, rt);
                     let idx = run_index.get_or_insert_with(|| crate::walls::Index::new(self));
                     crate::runs::check_extensions(&who, self, id, &g, r.start_extension, r.end_extension, Some(idx))?;

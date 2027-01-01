@@ -16,6 +16,7 @@ pub mod classes;
 mod coverings;
 mod family_metadata;
 mod hvac;
+pub(crate) mod members;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
 
@@ -1586,6 +1587,7 @@ impl Step {
         let at = self.add(format!("IFCAXIS2PLACEMENT2D(#{c},{x})"));
         let name = if name.is_empty() { "$".to_string() } else { s(name) };
         let radius = if p.radius > 0.0 { real(p.radius) } else { "$".into() };
+        let slope = if p.slope > 0.0 { real(p.slope.atan()) } else { "$".into() };
         let (w, d) = (real(width), real(depth));
         // A curb's section has no parameterized profile in IFC4: its outline.
         if p.shape.curb() {
@@ -1595,14 +1597,18 @@ impl Step {
         }
         self.add(match p.shape {
             Shape::I => {
-                format!("IFCISHAPEPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{},{radius},$,$)", real(p.web), real(p.flange))
+                format!("IFCISHAPEPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{},{radius},$,{slope})", real(p.web), real(p.flange))
             }
             Shape::U => {
-                format!("IFCUSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{},{radius},$,$)", real(p.web), real(p.flange))
+                format!("IFCUSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{},{radius},$,{slope})", real(p.web), real(p.flange))
             }
             Shape::L => format!("IFCLSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{radius},$,$)", real(p.thickness)),
             Shape::T => {
                 format!("IFCTSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{},{radius},$,$,$,$)", real(p.web), real(p.flange))
+            }
+            Shape::Rhs if p.radius > 0.0 => {
+                let inner = real((p.radius - p.thickness).max(0.0));
+                format!("IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{inner},{radius})", real(p.thickness))
             }
             Shape::Rhs => format!("IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},$,$)", real(p.thickness)),
             Shape::Chs => format!("IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{},{})", real(width / 2.0), real(p.thickness)),
@@ -3007,6 +3013,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             // structural says it carries load.
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
                 let (Some(&(_, storey)), Some(t)) = (storeys.get(&col.level), m.column_type(e)) else { continue };
+                if let Some(ent) = w.built_up(m, id, e, storey, net_of(id, e)) {
+                    w.member_set(m, id, e, ent);
+                    contained.entry(col.level).or_default().push(ent);
+                    products.insert(id, ent);
+                    continue;
+                }
                 let (bottom, top) = m.column_span(e);
                 // Its body starts where the column does: on what it is attached to, else at its level and offset.
                 let at = w.place(Some(storey), (col.at.0, col.at.1, bottom - m.elevation(col.level)), Some(heading(col.angle)));
@@ -3024,6 +3036,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 ));
                 contained.entry(col.level).or_default().push(ent);
                 products.insert(id, ent);
+                w.member_set(m, id, e, ent);
                 match e {
                     Element::StructuralColumn(_) => w.load_bearing(ent, "Pset_ColumnCommon", id),
                     Element::Footing(_) => w.load_bearing(ent, "Pset_FootingCommon", id),
@@ -3147,6 +3160,19 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 else {
                     continue;
                 };
+                if matches!(e, Element::Beam(_))
+                    && let Some(ent) = w.built_up(m, id, e, storey, net_of(id, e))
+                {
+                    w.member_set(m, id, e, ent);
+                    contained.entry(r.level).or_default().push(ent);
+                    products.insert(id, ent);
+                    if !r.system.is_empty() {
+                        systems.entry(r.system.as_str()).or_default().push(ent);
+                    }
+                    let props = [w.text_property("Justification", None, r.justify.word()), w.text_property("Category", None, e.category())];
+                    w.define(ent, RUN, &props, (RUN_PROPERTIES, RUN_DEFINES), id);
+                    continue;
+                }
                 // A routed run's body runs between its fittings' connectors (`routing::fitting`), as it is drawn.
                 let mut g = crate::routing::fitting::drawn(m, id, &g).0;
                 // One that follows the ground is a disk swept along each stretch of it.
@@ -3191,6 +3217,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 match e {
                     Element::Beam(_) => {
+                        w.member_set(m, id, e, ent);
                         w.load_bearing(ent, "Pset_BeamCommon", id);
                         // Placed by the line its heights are on, the top, the middle or the bottom of its section.
                         let cardinal = cardinal_point(r.justify, g.vertical());

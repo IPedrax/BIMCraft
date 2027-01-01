@@ -1397,7 +1397,7 @@ impl Model {
             }
             Element::DetailLine(l) => Reach::of(anchor, along, l.curve.points()),
             Element::Beam(_) if self.member_clad(e, None) => Reach::of(anchor, along, self.beam_finished_footprint(e, None)),
-            _ => self.run_geom(e).and_then(|g| Reach::of(anchor, along, g.footprint())),
+            _ => e.run().and_then(|_| Reach::of(anchor, along, self.run_footprint(e))),
         };
         Some(reach.filter(|r| [r.lo.0, r.lo.1, r.hi.0, r.hi.1].iter().all(|v| v.is_finite())).unwrap_or(point))
     }

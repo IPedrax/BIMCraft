@@ -1055,6 +1055,20 @@ fn rehost(
     Ok(o)
 }
 
+/// Column `c`'s segments whose tops are held to a level that is `lost`, as tall as they stood in `from`.
+fn loose_segments(c: &mut crate::model::Column, from: &Model, lost: &dyn Fn(&Option<Guid>) -> bool) {
+    if !c.segment_tops.iter().flatten().any(|t| lost(&t.level)) {
+        return;
+    }
+    let joints = from.column_joints(&Element::StructuralColumn(c.clone()));
+    for (i, top) in c.segment_tops.iter_mut().enumerate() {
+        if top.as_ref().is_some_and(|t| lost(&t.level)) {
+            let tall = joints.get(i).zip(joints.get(i + 1)).map(|(a, b)| b - a).filter(|h| *h > 0.0);
+            *top = tall.map(|h| crate::segments::SegmentTop { height: Some(h), ..Default::default() });
+        }
+    }
+}
+
 /// Model element `e` of `from`, on the levels here `levels` says: a top it can't keep stands unconnected, as tall as it was;
 /// a base it can't keep goes to the level nearest its height.
 fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Option<Guid>>) -> Result<(), String> {
@@ -1072,7 +1086,10 @@ fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Op
             let top = c.top_level.map_or(0.0, |t| from.elevation(t)) + c.top_offset;
             c.height = (top - from.elevation(c.level) - c.base_offset).max(1.0);
             (c.top_level, c.top_offset) = (None, 0.0);
+            loose_segments(c, from, &lost);
         }
+        // A segment's top on a level this project hasn't stays as high over its base.
+        Element::Column(c) | Element::StructuralColumn(c) => loose_segments(c, from, &lost),
         // Its `Height` is as tall as it stood already.
         Element::Component(c) if lost(&c.top_level) => (c.top_level, c.top_offset) = (None, 0.0),
         Element::Shaft(crate::model::Shaft { level, top_level, height, base_offset, .. })
