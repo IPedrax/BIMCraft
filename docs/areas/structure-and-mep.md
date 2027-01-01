@@ -901,7 +901,8 @@ In the desktop: `ui-egui/src/membertype.rs` ([the desktop](desktop.md#a-columns-
 
 **Split by Segments** (`split_segments`, the button under a stacked member's segments in Properties;
 `commands/split_segments.rs`) takes one apart: each of its parts becomes an element where it stands, of a type of that one section. A
-type the project has that is the same is used, else one is made, named by its steel section or `<type> - <segment>`. The lowest (a
+type the project has that is the same is used, else one is made, named `<type> - <name>` after a segment with a
+name, else by its steel section or `<type> - <number>`. The lowest (a
 beam's first) stays the element it was, id and GUID, so what points at it holds; what held a segment's top to a level holds the
 new element's top, and the next one's base; bars go with the segment they are in. One undo puts it back. Tests:
 `split_segments_tests.rs`.

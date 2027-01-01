@@ -107,6 +107,22 @@ fn a_stacked_column_becomes_a_column_a_segment_in_place() {
 }
 
 #[test]
+fn a_piece_is_called_by_its_segments_name_and_keeps_the_line_over_a_plans_cut() {
+    let mut s = project();
+    let stack = json!({"category": "structural_column", "name": "Named", "above_cut": "Long Dash", "segments": [
+        {"name": "Base", "width": 600, "length": 1000}, {"name": "Shaft", "profile": "HEB 300"}, {"width": 500}]});
+    run(&mut s, "type", stack);
+    let id = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "Named", "height": 4000}));
+    let parts = ids(&run(&mut s, "split_segments", json!({"id": id})));
+    let types: Vec<_> = parts.iter().map(|i| s.model.elements.get(*i).unwrap().column().unwrap().type_name.clone()).collect();
+    assert_eq!(types, ["Named - Base", "Named - Shaft", "Named - 3"]);
+    for name in &types {
+        let t = &s.model.types.structural_column[name];
+        assert_eq!((t.segment_name.as_str(), t.above_cut.as_deref()), ("", Some("Long Dash")), "{name}");
+    }
+}
+
+#[test]
 fn a_beam_and_shaped_members_split_where_they_are() {
     for (command, p) in [
         ("beam", json!({"points": [[0, 0], [6000, 1000]], "type": "Stack", "offset": 3000})),
