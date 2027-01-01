@@ -760,8 +760,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
 ///
-/// 76: a wall can be structural. Earlier readers would discard the flag on save.
-pub const FORMAT: u32 = 76;
+/// 77: a wall can be structural. Earlier readers would discard the flag on save.
+pub const FORMAT: u32 = 77;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -12304,8 +12304,8 @@ impl Model {
             }
         }
         // To 59: a nested entry without `cut_host` defaults to false. No geometry needs converting.
-        // Before 76, IFC wall loads lived only in a mapped Yes/No project parameter.
-        if self.before(76) && self.wall_load_parameter() {
+        // Before 77, IFC wall loads lived only in a mapped Yes/No project parameter.
+        if self.before(77) && self.wall_load_parameter() {
             for (_, e) in self.elements.iter_mut() {
                 if let Element::Wall(w) = e {
                     w.structural = w.params.get("LoadBearing").and_then(serde_json::Value::as_bool).unwrap_or(false);

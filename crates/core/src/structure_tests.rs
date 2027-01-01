@@ -553,10 +553,12 @@ fn structural_walls_round_trip_through_ifc_and_respect_legacy_load_bearing() {
     assert_eq!(ifc(&mut s).matches("'LoadBearing',$,IFCBOOLEAN(").count(), 1);
 
     let mut old = serde_json::to_value(&*s.model).unwrap();
-    old["format"] = json!(75);
     old["elements"][wall.to_string()].as_object_mut().unwrap().remove("structural");
-    let migrated = crate::model::Model::from_json(&old.to_string()).unwrap();
-    assert!(migrated.wall(wall).unwrap().structural);
+    for format in [75, 76] {
+        old["format"] = json!(format);
+        let migrated = crate::model::Model::from_json(&old.to_string()).unwrap();
+        assert!(migrated.wall(wall).unwrap().structural, "format {format}");
+    }
 }
 
 #[test]

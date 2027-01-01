@@ -8117,10 +8117,10 @@ impl BimApp {
     fn ribbon_peek(&mut self, ctx: &Context) {
         let tool = self.tool.clone();
         let frame = Frame::popup(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
-        let shown = Area::new(UiId::unique("ribbon-peek"))
-            .order(Order::Foreground)
-            .fixed_pos(self.ribbon_bottom)
-            .show(ctx, |ui| frame.show(ui, |ui| self.ribbon_panels(ui)).response.rect);
+        let shown = Area::new(UiId::unique("ribbon-peek")).order(Order::Foreground).fixed_pos(self.ribbon_bottom).show(ctx, |ui| {
+            ui.set_width((ctx.content_rect().right() - self.ribbon_bottom.x).max(0.0));
+            frame.show(ui, |ui| self.ribbon_panels(ui)).response.rect
+        });
         let rect = shown.inner;
         let from_more_menu = ctx.data_mut(|d| d.remove_temp::<bool>(UiId::unique("ribbon-more-menu"))).unwrap_or(false);
         let (released, at) = ctx.input(|i| (i.pointer.primary_released(), i.pointer.interact_pos()));
