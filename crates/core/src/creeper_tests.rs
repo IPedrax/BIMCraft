@@ -8,7 +8,7 @@ use crate::engine::Session;
 use crate::geom::P2;
 use crate::graphics::Look;
 use crate::model::{Element, Id, Model};
-use crate::site::creeper::{Creeper, LeafStyle, MAX_DRAWN, TILT, leaves, mesh};
+use crate::site::creeper::{Creeper, DEFAULT_TYPE, LeafStyle, MAX_DRAWN, TILT, leaves, mesh};
 use crate::view3d::{P3, Scene, cross, dot, gpu, sub, unit, update};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -446,4 +446,31 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("modify", json!({"id": id, "normal": [0, 0, 0], "origin": [1e300, 0, 0]})),
         ("mirror", json!({"ids": [id], "axis": [[0, 0], [1, 1]]})),
     ]
+}
+
+/// Two projects that loaded different climbers have a family `Plant` each, with its own plant alone: a creeper brought from one
+/// to the other brings its plant into that family, with its foliage and its link to the plant database.
+#[test]
+fn insert_from_file_brings_a_creepers_plant_into_the_family_here() {
+    let square = json!([[0, 0], [4000, 0], [4000, 4000], [0, 4000]]);
+    let mut there = Session::new();
+    there.execute("creeper", &json!({"boundary": square})).unwrap();
+    let mut here = Session::new();
+    here.execute("plant", &json!({"plant": "Quercus robur"})).unwrap();
+    let t = there.model.types.creeper[DEFAULT_TYPE].clone();
+    let before = here.model.families.get(&t.family).expect("the same family here").types.clone();
+    assert!(!before.contains_key(&t.type_name));
+    let path = std::env::temp_dir().join(format!("bimcraft-creeper-insert-{}.bimc", std::process::id()));
+    there.execute("save", &json!({"path": path.to_string_lossy()})).unwrap();
+    let brought = here.execute("insert", &json!({"path": path.to_string_lossy()}));
+    let _ = std::fs::remove_file(&path);
+    brought.unwrap();
+    let (a, b) = (&there.model.families[&t.family], &here.model.families[&t.family]);
+    assert_eq!(b.types[&t.type_name], a.types[&t.type_name]);
+    assert_eq!(b.plants.get(&t.type_name), a.plants.get(&t.type_name));
+    assert!(before.iter().all(|(n, v)| b.types.get(n) == Some(v)), "the plants here stay as they were");
+    for v in b.types[&t.type_name].values().filter_map(|v| v.as_str()).filter(|v| there.model.materials.contains_key(*v)) {
+        assert_eq!(here.model.materials.get(v), there.model.materials.get(v), "{v}");
+    }
+    assert_eq!(here.model.types.creeper[DEFAULT_TYPE], t);
 }

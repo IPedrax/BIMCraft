@@ -375,6 +375,8 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
             to.library.insert(id, Entry { kind: e.kind.clone(), name: e.name.clone(), guid: e.guid })?;
         }
     }
+    // A creeper type's plant, where this project's family of that name hasn't it.
+    let creeper = Kind::Type("creeper".into());
     // What came in names what it's made of (materials, pictures, patterns, profiles) as this project does.
     let here = |kind: &Kind, name: &mut String| {
         if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
@@ -382,7 +384,13 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
         }
     };
     for (kind, name) in copied {
+        // By the names it has there, before it takes this project's.
+        let plant = to.types.creeper.get(&name).filter(|_| kind == creeper);
+        let plant = plant.map(|t| (t.family.clone(), t.type_name.clone()));
         to.entry_names_mut(&kind, &name, &mut |k, n| here(k, n));
+        if let Some(plant) = plant {
+            crate::site::creeper::bring_plant(to, from, &name, &plant, &here)?;
+        }
     }
     Ok(renames)
 }

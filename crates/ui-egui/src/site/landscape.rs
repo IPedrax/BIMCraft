@@ -149,7 +149,7 @@ impl BimApp {
             let tip = msg!(
                 "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
             );
-            // Each stacked three high, so the tab keeps every panel in sight: Terrain Analysis with the planting tools, then
+            // Each stacked three or four high, so the tab keeps every panel in sight: Terrain Analysis with the planting tools, then
             // the rest.
             crate::stacked(ui, |ui| {
                 self.terrain_analysis_button(ui, tip, true);

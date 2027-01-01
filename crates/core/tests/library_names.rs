@@ -95,6 +95,7 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
         ("soffit type", false, |s| {
             a_type(s, "soffit", json!({"layers": [{"function": "structure", "material": "Oak", "thickness": 12}]}));
         }),
+        ("creeper type", false, |s| a_type(s, "creeper", json!({"material": "Oak"}))),
         ("wall sweep", false, |s| {
             band(s);
             let w = wall(s);
@@ -379,6 +380,7 @@ fn categories() -> Vec<(&'static str, &'static str, Value, Place)> {
             let w = wall(s);
             run(s, "framing_system", json!({"kind": "wall", "host": w, "type": t}))
         }),
+        ("creeper", "creeper", json!({"leaves": "low_poly"}), |s, t| run(s, "creeper", json!({"boundary": square(0.0), "type": t}))),
         ("sheet", "sheet", json!({}), |s, t| run(s, "sheet", json!({"number": "A101", "name": "Plans", "type": t}))),
     ]
 }

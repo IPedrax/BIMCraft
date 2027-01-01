@@ -22,6 +22,7 @@ use crate::engine::Session;
 use crate::family::Category;
 use crate::geom::{self, P2};
 use crate::ids::Guid;
+use crate::library::{Entry, Kind};
 use crate::model::{Element, Id, MAX_COORD, MAX_POINTS, Model, TOL};
 use crate::plants::{generic, lowpoly};
 use crate::render::Rgb;
@@ -334,6 +335,60 @@ pub(crate) fn check_types(m: &Model) -> Result<(), String> {
         if !t.material.is_empty() && !m.materials.contains_key(&t.material) {
             return Err(format!("{who}: material `{}` isn't in the library; add it with `material`", t.material));
         }
+    }
+    Ok(())
+}
+
+/// Creeper type `name` came into `to` from `from`, where its plant is `plant`, a family and its type. Where `to` has a family
+/// of that name without that type, as two projects that loaded different plants have, the type comes into it with the
+/// materials it names; `here` turns a name of `from` into this project's.
+pub(crate) fn bring_plant(
+    to: &mut Model,
+    from: &Model,
+    name: &str,
+    plant: &(String, String),
+    here: &dyn Fn(&Kind, &mut String),
+) -> Result<(), String> {
+    let Some((family, ty)) = to.types.creeper.get(name).map(|t| (t.family.clone(), t.type_name.clone())) else { return Ok(()) };
+    let Some(theirs) = from.families.get(&plant.0).filter(|f| f.types.contains_key(&plant.1)) else { return Ok(()) };
+    let Some(ours) = to.families.get(&family).filter(|f| f.category == Category::Planting && !f.types.contains_key(&ty)) else {
+        return Ok(());
+    };
+    // That one type alone, with the values this project's family has a parameter for.
+    let mut one = theirs.clone();
+    one.types.retain(|n, _| *n == plant.1);
+    for values in one.types.values_mut() {
+        values.retain(|k, _| ours.parameters.iter().any(|q| q.name == *k));
+    }
+    let mut named = Vec::new();
+    one.material_refs_mut(&mut |n| {
+        let was = n.clone();
+        here(&Kind::Material, n);
+        named.push((was, n.clone()));
+    });
+    let values = one.types.remove(&plant.1).unwrap_or_default();
+    for (was, now) in named {
+        let used = values.values().any(|v| v.as_str() == Some(now.as_str()));
+        if used
+            && !to.materials.contains_key(&now)
+            && let Some(x) = from.materials.get(&was)
+        {
+            to.materials.insert(now, x.clone());
+        }
+    }
+    // Its link to a plant database, where this project holds that plant.
+    let link = theirs.plants.get(&plant.1).filter(|t| t.plant.is_none_or(|g| to.plant(g).is_some())).cloned();
+    if let Some(ours) = to.families.get_mut(&family) {
+        ours.types.insert(ty.clone(), values);
+        if let Some(link) = link {
+            ours.plants.insert(ty.clone(), link);
+        }
+    }
+    // By its GUID there, so that it's the same type in both projects.
+    let guid = from.library.guid(&Kind::FamilyType, &format!("{}: {}", plant.0, plant.1));
+    if let Some(guid) = guid.filter(|g| to.library.by_guid(*g).is_none()) {
+        let id = to.fresh_library_id();
+        to.library.insert(id, Entry { kind: Kind::FamilyType, name: format!("{family}: {ty}"), guid })?;
     }
     Ok(())
 }
