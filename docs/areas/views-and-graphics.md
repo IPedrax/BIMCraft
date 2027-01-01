@@ -1654,7 +1654,9 @@ arrow, dot, none) and its size, line and tick pens, colour, dimension line exten
 dimension line with its length), witness line gap (a witness line may have its own instead: `Dimension::gaps`, model millimetres
 from what it measures, the command's `gaps`, file format 47) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
 `DimensionType::lettering`), size, bold, italic, underline, width factor, offset, opaque or transparent background, Read Convention, units and
-rounding (`DimensionType::length`), and the radius and diameter symbols and the equality text. A project starts with `Diagonal - 2.5mm Arial`,
+rounding (`DimensionType::length`: places after the point, or in inches and feet and inches the binary fraction of an inch, as a project's
+`decimals`: 3 is an eighth; spot coordinate types round alike, all through `dims::rounded`), and the radius and diameter symbols and the
+equality text. A project starts with `Diagonal - 2.5mm Arial`,
 which aligned, linear, angular and arc length dimensions start in, and `Arrow - 2.5mm Arial`, which radial and diameter ones do
 (`dims::default_type`); a file of format 9 gives its dimensions their kind's (`Model::typed_dimensions`). A dimension's own text, Revit's
 instance values, is a prefix, a suffix, text above and below, Replace With Text and Equality Display, and a segment may have its own over it
@@ -2088,7 +2090,8 @@ project because the printed drawing depends on them.
 A label's units and places are its type's: `SpotElevationType` and `LevelType` (`crate::elevation_types`, the
 `spot_elevation_type` and `level_type` commands). `units` is the type's own or the project's, and `decimals` is the type's own or
 the project's precision. A type may therefore read metres to three places while the plans are in millimetres, and a spot
-elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
+elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`, and in feet and
+inches to an eighth it reads to an eighth (a type in inches in a metric project reads sixteenths). The sign stays a
 project setting; a type has no field for it.
 
 The type also draws the marker: a spot elevation's filled triangle, none, a rectangle or an annotation family (`symbol`,
