@@ -196,6 +196,11 @@ pub(crate) fn on_element(m: &Model, id: Id, p: P2) -> Option<f64> {
         Element::Roof(r) => geom::contains(&r.boundary, p),
         Element::Toposolid(t) => geom::contains(&t.boundary, p),
         Element::Mass(ms) => geom::contains(&ms.boundary, p),
+        Element::FramingMember(mb) => {
+            // The projected solid, including upright, sloping and multi-ply members.
+            let hull = mb.footprint();
+            geom::contains(&hull, p) || hull.iter().zip(hull.iter().cycle().skip(1)).any(|(&a, &b)| geom::dist_to_segment(p, a, b) <= REACH)
+        }
         Element::Railing(_) | Element::Rebar(_) => {
             let line = m.plan_line(e);
             p.dist(anchor) <= REACH || line.windows(2).any(|w| geom::dist_to_segment(p, w[0], w[1]) <= REACH)

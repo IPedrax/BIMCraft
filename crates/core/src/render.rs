@@ -2022,6 +2022,12 @@ fn find_tags_of_level(m: &Model, lookup: &crate::derived::Lookup, level: Guid) -
         }
     }
     hosts.extend(more);
+    // A materialized member has no level reference. Resolve its level only when it has a plan tag,
+    // so a framing system with thousands of untagged members needs no height lookups.
+    hosts.extend(lookup.rare("structuralframing").filter(|id| {
+        lookup.referrers(&m.guid(*id)).any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.view.is_none()))
+            && m.elements.get(*id).and_then(|e| m.level_of(e)) == Some(level)
+    }));
     hosts
         .into_iter()
         .flat_map(|h| lookup.referrers(&m.guid(h)).collect::<Vec<_>>())
@@ -8862,7 +8868,7 @@ fn plan_raw_with_shapes(
                     d.fill(std::slice::from_ref(&cut), PAPER);
                     d.line(&cut, BY_CATEGORY, INK, true);
                 } else {
-                    let hull = geom::hull(mb.corners().iter().map(|p| P2(p[0], p[1])).collect());
+                    let hull = mb.footprint();
                     if hull.len() >= 3 {
                         // Whatever a plan shows of a member is a solid line: the dashed line is a framing system's contour, not
                         // its members.

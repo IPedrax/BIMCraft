@@ -759,7 +759,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+/// 76: tags and tag types for materialized framing members. A build through 75 rejects their host or category.
+/// A file of 75 has none and needs no step.
+pub const FORMAT: u32 = 76;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4613,6 +4616,7 @@ impl Tag {
             // What has no type says what it is called, or how it climbs.
             "room" | "area" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
             "keynote" => keynotes::NUMBER,
+            "structuralframing" => msg!("Section"),
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             crate::revisions::CLOUD => msg!("Revision"),
@@ -6655,6 +6659,11 @@ impl FramingMember {
             }
         }
         out
+    }
+
+    /// The outline of the whole member projected onto a plan, including every ply.
+    pub(crate) fn footprint(&self) -> Vec<P2> {
+        geom::hull(self.corners().iter().map(|p| P2(p[0], p[1])).collect())
     }
 
     /// A plane at height `z` cut through its box, in plan: a few points, counter-clockwise, or none where the plane misses
@@ -16450,11 +16459,12 @@ impl Model {
         }
     }
 
-    /// The line railing or bar `e` runs along in plan; empty for anything else.
+    /// The line a railing, bar or framing member runs along in plan. Empty for anything else.
     pub(crate) fn plan_line(&self, e: &Element) -> Vec<P2> {
         match e {
             Element::Railing(rl) => crate::stairs::railing(self, rl).into_iter().map(|(p, _)| p).collect(),
             Element::Rebar(rb) => rb.path.iter().map(|p| P2(p[0], p[1])).collect(),
+            Element::FramingMember(mb) => [mb.start, mb.end].into_iter().map(|p| P2(p[0], p[1])).collect(),
             _ => Vec::new(),
         }
     }
@@ -16507,6 +16517,7 @@ impl Model {
                 let (lo, hi) = self.column_span(e);
                 [c.at.0, c.at.1, mid(lo, hi)]
             }
+            Element::FramingMember(mb) => std::array::from_fn(|i| mid(mb.start[i], mb.end[i])),
             run_arm!(_) => {
                 let g = self.run_geom(e)?;
                 std::array::from_fn(|i| mid(g.a[i], g.b[i]))

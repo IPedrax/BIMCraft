@@ -3320,6 +3320,19 @@ fn aligned_dimensions_pick_parallel_references_then_place_the_line() {
 }
 
 #[test]
+fn tag_by_category_reads_the_section_of_the_joist_clicked() {
+    let mut h =
+        app(r#"framing_members {"members":[{"key":"A","role":"joist","width":90,"depth":300,"start":[0,200,500],"end":[4000,200,500]}]}"#);
+    press(&mut h, "Annotate");
+    press(&mut h, "Tag by Category");
+    // A joist below the cut plane is drawn by its outline.
+    click(&mut h, P2(2000.0, 245.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1);
+    assert_eq!(field(&h, tags[0], "text"), "90 x 300");
+}
+
+#[test]
 fn tag_by_category_tags_the_door_clicked_and_tag_all_the_rest() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nwindow {{\"at\": [8000, 3000]}}"));
     press(&mut h, "Annotate");
