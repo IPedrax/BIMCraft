@@ -9059,11 +9059,13 @@ impl Scene {
         // a section's picture draws as ever. Hidden Line draws its edges whatever the view says.
         let display = if clip.is_some() { DisplayOptions::default() } else { look.display() };
         let shadows = display.ambient_shadows.then(|| ambient(&depth, (w, h), cam, cancelled));
-        let outlined = (lined && display.silhouette > 0).then(|| {
+        let width = if lined { display.silhouette.min(MAX_SILHOUETTE) } else { 0 };
+        let silhouettes = |depth: &[f32], hit: &[u32]| {
             let plane = |k: usize| hit.get(k).and_then(|t| self.planes.get(*t as usize)).map(|p| *p as usize);
-            let lined = |k: usize, n: usize| flat || line_between((k, n), (w, h), &depth, &plane, cam);
-            outlines(&depth, &plane, &lined, (w, h), cam, display.silhouette.min(MAX_SILHOUETTE), cancelled)
-        });
+            let lined = |k: usize, n: usize| flat || line_between((k, n), (w, h), depth, &plane, cam);
+            outlines(depth, &plane, &lined, (w, h), cam, width, cancelled)
+        };
+        let outlined = (width > 0).then(|| silhouettes(&depth, &hit));
         if cancelled() {
             return Image::empty();
         }
@@ -9102,6 +9104,10 @@ impl Scene {
         if through_surfaces {
             let clear = |t: &Tri| shown(t) && see_through(t);
             self.raster((cam, clip, cut), (w, h), clear, Some(&depth), &corner_light, (&mut near, &mut seen, &mut seen_lit));
+        }
+        let clear_outline = (through_surfaces && width > 0).then(|| silhouettes(&near, &seen));
+        if cancelled() {
+            return Image::empty();
         }
         // The points of the scans seen through, where nearer than what is opaque and than the surface seen through there: the
         // nearest of those holds the pixel, its scan's slot in `seen` and its colour in `veil`.
@@ -9200,6 +9206,34 @@ impl Scene {
             let scan = self.scans.get((*seen.get(k)? as usize).checked_sub(first)?)?;
             Some((*veil.get(k)?, scan.owner, scan.alpha(plain, look)))
         };
+        // The nearest translucent surface has its own edges and silhouettes. A stroke reaches outside the
+        // surface too: borrow its ink and opacity from a visible neighbour, never its hit for picking.
+        let clear_ink = |k: usize| {
+            let point = |k: usize| seen.get(k).is_some_and(|&t| t != u32::MAX && t as usize >= first);
+            if !through_surfaces || point(k) {
+                return None;
+            }
+            let plane = |k: usize| through(k).and_then(|t| self.planes.get(t)).map(|p| *p as usize);
+            let lined = |k, n| line_between((k, n), (w, h), &near, &plane, cam);
+            let outline = clear_outline.as_ref().is_some_and(|o| o.get(k) == Some(&true));
+            if !(outline || edges && edge_at(k, (w, h), &plane, &point, &lined)) {
+                return None;
+            }
+            if let Some(t) = through(k) {
+                return Some(t);
+            }
+            // The same neighbours as edge_at, or the square used by outlines. Do not paint over
+            // anything opaque in front of the stroke.
+            let sample = |n| through(n).filter(|_| near[n] > depth[k] && !plane(n).is_some_and(is_soft));
+            let (x, y) = (k % w, k / w);
+            if width == 0 {
+                let right = (x + 1 < w).then_some(k + 1);
+                return right.and_then(sample).or_else(|| sample(k + w));
+            }
+            let (a, b) = (width as usize / 2, width.div_ceil(2) as usize);
+            (y.saturating_sub(a)..=(y + b).min(h - 1))
+                .find_map(|row| (x.saturating_sub(a)..=(x + b).min(w - 1)).find_map(|col| sample(row * w + col)))
+        };
         let pixel = |k: usize, tints: &BTreeMap<Id, Rgb>| {
             // A surface's edge is where it meets another surface or nothing; a point is not one.
             let outline = outlined.as_ref().is_some_and(|o| o.get(k) == Some(&true));
@@ -9226,14 +9260,21 @@ impl Scene {
             };
             // Over it, the nearest surface seen through, as much of it as the view lets show (and a
             // tinted one always a little, or selecting it would show nothing).
-            let c = match through(k)
-                .and_then(|t| Some((shaded(t, k, &seen_lit, &near)?, self.tris.get(t)?.owner, self.tris.get(t)?.alpha(look))))
+            let ink = clear_ink(k);
+            let c = match ink
+                .or_else(|| through(k))
+                .and_then(|t| {
+                    let tri = self.tris.get(t)?;
+                    let paint = if ink.is_some() { tri.edge(look, false) } else { shaded(t, k, &seen_lit, &near)? };
+                    Some((paint, tri.owner, tri.alpha(look)))
+                })
                 .or_else(|| veiled_at(k))
             {
                 Some((s, owner, alpha)) => {
                     let tint = tints.get(&owner);
                     let weight = 1.0 - f64::from(alpha) / 100.0;
-                    blend(c, tint.map_or(s, |c| mix(s, *c)), if tint.is_some() { weight.max(0.35) } else { weight })
+                    let s = tint.map_or(s, |c| if ink.is_some() { *c } else { mix(s, *c) });
+                    blend(c, s, if tint.is_some() { weight.max(0.35) } else { weight })
                 }
                 None => c,
             };
