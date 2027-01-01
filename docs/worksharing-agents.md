@@ -220,8 +220,12 @@ authority's log limit. Recovery reads at most 1,024 entries, with a 64 MiB histo
 the client must pull a fresh base. The directory retains all entries. Read limits are 16 KiB for HEAD and heartbeats, 16 MiB for a snapshot companion or log
 entry and 1 GiB each for packed and expanded project data.
 
-A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it,
-and calls `persist_noclobber` for the final name. Only this exclusive publication commits the version. If the
+A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it
+and hard-links it to the final name. The temporary name then goes away. A link fails if the name is taken, and the
+server itself decides which of two writers got it. Renaming without replacing is not enough: Samba can tell writers
+on two machines that both succeeded. Only this exclusive publication commits the version. The folder therefore needs a
+filesystem with hard links. Creating or joining one on FAT or exFAT stops with an error, and so does a Mac that mounts
+the folder over SMB. If the
 server reports that the name exists or loses the reply, the writer reads the winner and checks its writer ID,
 nonce and exact bytes. A different winner triggers catch-up and a fresh conflict check on the new head. If the
 outcome stays unknown, `SubmitError::Unknown` identifies the version and nonce. On the same folder handle, retry
@@ -355,6 +359,8 @@ Joining runs the same test. Two handles in one process on one mount race 24 time
 Every round requires one winner and both readers must see the complete winning bytes within two seconds.
 A failure refuses the join. The client's cache or local locks may settle a race before the server sees it. A pass
 cannot establish cross-host exclusion or cache coherence. Test independently from each participating host.
+The probe passed on Samba from Linux while entries were still published by renaming, yet two clients on separate
+mounts could both win a version.
 
 The JSON report lists up to 1,024 staged files and leftover `tmp/probe/race-*` directories, relative to `tmp/`.
 The probe preserves them. Writer IDs are random per process. A joining writer can clear its own staged files,
@@ -371,7 +377,22 @@ mounts the share and drops its mount privileges before starting the CLI.
 | Linux 6.8, local ext4 | Passed all 24 rounds |
 | Linux 6.8 CIFS, SMB 3.1.1 with Samba 4.19.5 | Passed all 24 rounds |
 | Linux 6.8 NFSv4.1, NFS-Ganesha 6.5 with a VFS export | Passed all 24 rounds |
-| macOS SMB, Windows SMB and NAS | Untested |
+| Linux 6.12 CIFS, SMB 3.1.1 with Samba 4.22.11 | Passed all 24 rounds |
+| Windows 11, SMB with Samba 4.22.11 | Passed all 24 rounds |
+| Windows 11, its own share through `\\localhost` | Passed all 24 rounds |
+| macOS 27.0.1, SMB with Samba 4.22.11 | Failed, see below |
+| A separate Windows server and NAS | Untested |
+
+The Linux 6.8 results predate publishing by hard link and have not been repeated.
+
+macOS 27.0.1 on the same Samba 4.22.11 share passed none of 20 probes, and none before publishing by hard link either.
+Syncing the staged file already fails with `ENOTSUP`. Hard links and renames that may not replace fail the same way, with
+or without Samba's `fruit` module. Of the ways to claim a name only exclusive creation worked there, and it shows
+readers an unfinished entry.
+
+On Samba 4.22.11 two clients also pushed different edits at the same moment, over and over. Two Linux clients on
+separate SMB sessions did so 75 times and a Windows and a Linux client 199 times. Each version went to one writer
+and the hash chains were intact. The Windows and Linux copies were compared after every round and matched.
 
 The NFS result used a hard mount and a filesystem-backed export on a private Docker volume. With the
 in-memory MEM export the server process exited during the probe on both 4.3 and 6.5. That configuration

@@ -13,6 +13,8 @@ const PROBE_ROUNDS: u64 = 24;
 const PROBE_VISIBILITY: Duration = Duration::from_secs(2);
 const PROBE_INTERVAL: Duration = Duration::from_millis(20);
 const MAX_REPORTED_STAGING: usize = 1024;
+/// Milliseconds to wait before each new attempt at replacing a file someone is reading.
+const REPLACE_PAUSES: [u64; 5] = [10, 20, 40, 80, 160];
 const INITIAL_LAYOUT: [&str; 5] = ["log", "tmp", "live", "files", "links"];
 
 /// A central folder reached through standard filesystem operations.
@@ -66,9 +68,8 @@ impl super::Folder<LocalShare> {
         if has_tmp {
             // A pre-existing tmp may have different permissions or be on another filesystem.
             let probe = staging.path().join("probe");
-            stage_file(folder.writer(), &root.join("tmp"), b"central initialization probe")?
-                .persist_noclobber(&probe)
-                .map_err(|e| file_error(&probe, e.error))?;
+            let staged = stage_file(folder.writer(), &root.join("tmp"), b"central initialization probe")?;
+            fs::hard_link(&staged, &probe).map_err(|e| link_error(&probe, e))?;
         }
 
         // Every creator publishes a nonempty directory. A losing rename cannot replace it.
@@ -198,22 +199,50 @@ impl Share for LocalShare {
 
     fn publish_entry(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, PublishError> {
         let (staged, target) = self.stage(writer, name, bytes).map_err(PublishError::Before)?;
-        match staged.persist_noclobber(&target) {
-            Ok(_) => {
+        // The server itself settles who gets a linked name. Samba answers a rename that may not replace in two steps, so
+        // writers on two machines can both be told they won. The staged name goes when it drops.
+        match fs::hard_link(&staged, &target) {
+            Ok(()) => {
                 sync_parent(&target).map_err(PublishError::Uncertain)?;
                 Ok(true)
             }
             // Even AlreadyExists can be ambiguous if the server lost the reply. The caller checks the entry's nonce.
-            Err(e) if e.error.kind() == ErrorKind::AlreadyExists => Ok(false),
-            Err(e) => Err(PublishError::Uncertain(file_error(&target, e.error))),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+            Err(e) => Err(PublishError::Uncertain(link_error(&target, e))),
         }
     }
 
     fn replace(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
-        let (staged, target) = self.stage(writer, name, bytes)?;
-        staged.persist(&target).map_err(|e| file_error(&target, e.error))?;
-        sync_parent(&target)
+        let (mut staged, target) = self.stage(writer, name, bytes)?;
+        let mut pauses = REPLACE_PAUSES.iter();
+        loop {
+            match staged.persist(&target) {
+                Ok(_) => return sync_parent(&target),
+                // Windows refuses to replace a file while anyone reads it. Readers of these small files let go at once.
+                Err(e) if held_open(&e.error) => {
+                    let Some(pause) = pauses.next() else { return Err(file_error(&target, e.error)) };
+                    staged = e.path;
+                    thread::sleep(Duration::from_millis(*pause));
+                }
+                Err(e) => return Err(file_error(&target, e.error)),
+            }
+        }
     }
+}
+
+/// Whether Windows may have refused only because another process has one of the files open.
+fn held_open(error: &io::Error) -> bool {
+    const SHARING_VIOLATION: i32 = 32;
+    cfg!(windows) && (error.kind() == ErrorKind::PermissionDenied || error.raw_os_error() == Some(SHARING_VIOLATION))
+}
+
+fn link_error(target: &Path, error: io::Error) -> String {
+    // A filesystem without hard links answers EPERM on Unix and "incorrect function" or "not supported" on Windows.
+    // Samba turns that into a plain refusal of access, so the message has to name both causes.
+    let refused = matches!(error.kind(), ErrorKind::PermissionDenied | ErrorKind::Unsupported)
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(1 | 50)));
+    let message = file_error(target, error);
+    if refused { format!("{message}. A central folder needs write access and a filesystem with hard links") } else { message }
 }
 
 fn sync_parent(_target: &Path) -> Result<(), String> {
@@ -225,7 +254,7 @@ fn sync_parent(_target: &Path) -> Result<(), String> {
 }
 
 impl LocalShare {
-    fn stage(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(tempfile::NamedTempFile, PathBuf), String> {
+    fn stage(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<(tempfile::TempPath, PathBuf), String> {
         validate_writer(writer)?;
         let name = relative(name)?;
         let root = root_directory(&self.root)?;
@@ -236,18 +265,23 @@ impl LocalShare {
     }
 }
 
-fn stage_file(writer: &str, staging: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
-    let mut builder = tempfile::Builder::new();
-    // Tempfile defaults to owner-only. Let the shared group read the published files,
-    // subject to the directory's default ACL or the process umask.
+/// Write and close a staged file. An open handle would keep other programs out of the entry once it has its final name.
+fn stage_file(writer: &str, staging: &Path, bytes: &[u8]) -> Result<tempfile::TempPath, String> {
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    // Let the shared group read the published files, subject to the directory's default ACL or the process umask.
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        builder.permissions(fs::Permissions::from_mode(0o660));
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o660);
     }
-    let mut staged = builder.prefix(&format!("{writer}-")).tempfile_in(staging).map_err(|e| file_error(staging, e))?;
+    // Opened here because tempfile marks its own files temporary on Windows, which a link would pass on to the entry.
+    let mut staged = tempfile::Builder::new()
+        .prefix(&format!("{writer}-"))
+        .make_in(staging, |path| options.open(path))
+        .map_err(|e| file_error(staging, e))?;
     staged.write_all(bytes).and_then(|()| staged.as_file().sync_all()).map_err(|e| file_error(staged.path(), e))?;
-    Ok(staged)
+    Ok(staged.into_temp_path())
 }
 
 /// Test a mounted folder using two handles that race to publish unique entries. Return up to 1024 paths relative to `tmp/`
@@ -624,5 +658,83 @@ mod tests {
         assert!(share.publish("writer-a", "log/new", b"entry").is_err());
         assert!(!outside.path().join("new").exists());
         assert_eq!(fs::read(outside.path().join("entry")).unwrap(), b"outside");
+    }
+
+    #[test]
+    fn a_published_entry_is_an_ordinary_file_and_leaves_nothing_staged() {
+        let temp = tempfile::tempdir().unwrap();
+        let share = LocalShare::new(temp.path());
+        share.join("writer-a").unwrap();
+        assert!(share.publish("writer-a", "log/entry", b"first").unwrap());
+        // Someone reading the entry must not turn a lost race into an error.
+        let reader = File::open(temp.path().join("log/entry")).unwrap();
+        assert!(!share.publish("writer-a", "log/entry", b"second").unwrap());
+        drop(reader);
+        assert_eq!(share.read("log/entry", 10).unwrap().unwrap(), b"first");
+        let staged: Vec<_> = fs::read_dir(temp.path().join("tmp")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(staged, ["probe"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const TEMPORARY: u32 = 0x100;
+            assert_eq!(fs::metadata(temp.path().join("log/entry")).unwrap().file_attributes() & TEMPORARY, 0);
+        }
+    }
+
+    #[test]
+    fn a_heartbeat_is_replaced_once_its_reader_lets_go() {
+        let temp = tempfile::tempdir().unwrap();
+        let share = LocalShare::new(temp.path());
+        share.join("writer-a").unwrap();
+        share.replace("writer-a", "live/writer-a.json", b"one").unwrap();
+        let reader = File::open(temp.path().join("live/writer-a.json")).unwrap();
+        let start = Barrier::new(2);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                thread::sleep(Duration::from_millis(50));
+                drop(reader);
+            });
+            start.wait();
+            share.replace("writer-a", "live/writer-a.json", b"two").unwrap();
+        });
+        assert_eq!(share.read("live/writer-a.json", 10).unwrap().unwrap(), b"two");
+    }
+
+    #[test]
+    fn a_staged_file_is_closed_before_it_is_published() {
+        let temp = tempfile::tempdir().unwrap();
+        let staged = stage_file("writer-a", temp.path(), b"entry").unwrap();
+        let mut options = File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // Refuses to share the file with a writer, as backup and antivirus programs do.
+            options.share_mode(1);
+        }
+        let mut bytes = Vec::new();
+        options.open(&staged).unwrap().read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"entry");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_sharing_violation_is_worth_another_try() {
+        assert!(held_open(&io::Error::from_raw_os_error(32)));
+        assert!(held_open(&io::Error::from_raw_os_error(5)));
+        assert!(!held_open(&io::Error::from_raw_os_error(3)));
+    }
+
+    #[test]
+    fn a_refused_link_says_what_the_folder_needs() {
+        let target = Path::new("log/entry");
+        let mut refusals = vec![io::Error::from(ErrorKind::PermissionDenied), ErrorKind::Unsupported.into()];
+        // EPERM on Unix, "incorrect function" on Windows.
+        refusals.push(io::Error::from_raw_os_error(1));
+        for refusal in refusals {
+            assert!(link_error(target, refusal).ends_with("a filesystem with hard links"));
+        }
+        assert!(!link_error(target, ErrorKind::NotFound.into()).contains("hard links"));
     }
 }
