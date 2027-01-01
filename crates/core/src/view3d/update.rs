@@ -308,6 +308,16 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     // A pipe that follows ground the edit touched moved with it, though nothing of its own changed.
     pending.extend(crate::irrigation::follow::followers(after, &changed));
     // What came out otherwise in the round before, whose pointers either way are made in this one.
+    // A change confined to inserts still changes the wall's cut and possibly its framing.
+    // The positions of the other inserts depend on their host, not on its other openings.
+    let only_inserts = !changed.is_empty()
+        && changed.iter().all(|&id| {
+            matches!(
+                (before.elements.get(id), after.elements.get(id)),
+                (Some(Element::Window(a) | Element::Door(a)), Some(Element::Window(b) | Element::Door(b)))
+                    if a.host == b.host && after.wall(b.host).is_some()
+            )
+        });
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
         if pending.is_empty() && moved.is_empty() {
@@ -327,6 +337,9 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
                 }
                 wanted.extend(e.refs().iter().filter_map(|g| after.elements.id(*g)));
             }
+        }
+        if only_inserts {
+            wanted.retain(|&id| changed.contains(&id) || !matches!(after.elements.get(id), Some(Element::Window(_) | Element::Door(_))));
         }
         let fresh: Vec<(Id, &Element)> =
             wanted.iter().filter(|id| !made.contains_key(id)).filter_map(|id| Some((*id, after.elements.get(*id)?))).collect();
@@ -1267,6 +1280,42 @@ mod tests {
                 scene = held(&mut s, scene, &cmd, &p);
             }
         }
+    }
+
+    #[test]
+    fn editing_one_window_reuses_its_neighbours_but_moving_the_wall_moves_them_all() {
+        let mut s = Session::new();
+        for (name, width) in [("Narrow", 900), ("Wide", 1400)] {
+            s.execute("type", &json!({"category":"window","name":name,"width":width,"height":1500})).unwrap();
+        }
+        let wall = s.execute("wall", &json!({"points":[[0,0],[32000,0]],"height":3500})).unwrap()["ids"][0].as_u64().unwrap();
+        for i in 0..15 {
+            s.execute("window", &json!({"wall":wall,"type":"Narrow","offset":1400 + 2000 * i,"sill":800})).unwrap();
+        }
+        // Keep even the move of the wall below the whole-scene threshold.
+        for i in 0..64 {
+            s.execute("column", &json!({"at":[i * 1000,18000]})).unwrap();
+        }
+        let windows = of(&s, "window");
+        let id = windows[0];
+        let mut scene = Scene::new(&s.model);
+        let mut rebuilt = Vec::new();
+        for (cmd, edit) in [
+            ("modify", json!({"id":id,"offset":1200})),
+            ("modify", json!({"id":id,"type":"Wide"})),
+            ("undo", json!({})),
+            ("redo", json!({})),
+            ("move", json!({"ids":[wall],"by":[0,600]})),
+        ] {
+            let before = Arc::clone(&s.model);
+            s.execute(cmd, &edit).unwrap();
+            let super::super::Patched::Some(patch) = scene.patch(&before, &s.model, &|| false) else { panic!("whole scene for {edit}") };
+            assert!(patch.gone.contains(&id) && patch.gone.contains(&wall), "{edit}");
+            rebuilt.push(windows.iter().filter(|w| patch.gone.contains(w)).count());
+            scene = scene.update(&before, &s.model);
+            same(&scene, &Scene::new(&s.model), cmd);
+        }
+        assert_eq!(rebuilt, [1, 1, 1, 1, 15]);
     }
 
     #[test]
