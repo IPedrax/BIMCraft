@@ -164,6 +164,7 @@ mod ribbon;
 mod roof_edges;
 mod route_draw;
 mod routing;
+mod row_grips;
 mod scale;
 mod schedfields;
 mod schedgrid;

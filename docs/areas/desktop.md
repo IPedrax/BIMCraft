@@ -2155,12 +2155,22 @@ tried on Wayland, where the scale a cursor's picture is shown at is the composit
 
 Type Properties for a column's or a beam's type (`membertype.rs`, held by `TypeDialog::member`) starts with **Kind**:
 Rectangular or Circular, Standard Steel Section, or Custom Family ([the kinds](structure-and-mep.md#columns-and-beams-types-three-kinds-and-segments)).
-Under it the segments are drawn to scale, a column's upright and a beam's lying, beside the section of the one picked with its
-finish round it. A click on a segment picks it; Add Segment, Move Up, Move Down (a beam's: Toward End, Toward Start) and Remove
-Segment work on that one, and the rows under the drawing are its own: shape, width, depth, length, material and finish, or a steel
-section's list, series and size, from the lists the structural building code offers. Changing the kind changes the segment picked;
-Custom Family takes the place of them all. A section that is in no list is shown as Custom and kept; a width or a depth typed over
-a listed size makes it one.
+Its **segments** are edited as a wall's layers are, with the same grips (`row_grips.rs`, which both tables use): a row each with a
+grip that drags it to another place, a name, what its section is, a length and a cross; between two rows a plus puts a new one
+there, and Add Segment puts one after the one picked. A column's rows stand as the column does, its top segment first; a beam's run
+from its start. The last segment (a column's top one, a beam's at its end) takes what the others leave.
+
+A column's dialog is wider (`membertype::BESIDE`), for the column drawn standing beside the parameters, as slender as it is but
+never a thread. A beam's drawing lies over its rows, beside the section of the segment picked. A segment and its row light together,
+and a click on either picks it. Of several segments, the one picked has the rows under the table, its own Kind first (Selected
+Segment); of one, the type's Kind is the first row of all. Custom Family takes the place of them all.
+
+A steel segment is picked by **Series** and **Size** from the region the structural building code offers, shown over them, or from
+Project Sections, the project's own. One of another region keeps its series in the list. A section in no list is shown as Custom
+and kept; a width or a depth typed over a listed size makes it one.
+
+**Building Codes > Structural > Steel Sections** (`codes/steel.rs`) picks the region and holds the project's own sections: a row
+each with a name and a shape, the one picked drawn under them beside its sizes. Types made of one follow it when it changes there.
 
 A stacked element's Properties have the group **Segments** (`BimApp::member_segments`): each one's length and, for a column, what
 its top is held to: By Type, Unconnected with a height, or a level with an offset.

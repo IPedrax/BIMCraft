@@ -268,6 +268,11 @@ pub(crate) fn column_type(m: &Model, text: &str) -> Option<ColumnType> {
     };
     clean(&mut t);
     t.segments.iter_mut().for_each(clean);
+    // A line pattern this project doesn't have: the usual one.
+    if crate::member_shape::check_above_cut(m, "", &t, true).is_err() {
+        t.above_cut = None;
+        t.segments.iter_mut().for_each(|s| s.above_cut = None);
+    }
     sound(m, &t, &crate::segments::COLUMN_FAMILIES).then_some(t)
 }
 

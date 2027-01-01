@@ -100,16 +100,26 @@ fn own_type(s: &mut Session, part: &Element) -> Result<String, String> {
             let mut t = $t.cloned().ok_or_else(none)?;
             t.segments = Vec::new();
             t.length = 0.0;
+            // Its name is the piece's type's now, and no segment's.
+            let called = std::mem::take(&mut t.segment_name);
             let types = $types;
             if let Some((name, _)) = types.iter().find(|(_, x)| **x == t) {
                 return Ok(name.clone());
             }
-            let name = free_name(&t, &of, n, types);
+            let name = free_name(&t, &of, &called, n, types);
             types.insert(name.clone(), t);
             Ok(name)
         }};
     }
-    let t = s.model.column_type(part).cloned();
+    let mut t = s.model.column_type(part).cloned();
+    // The line over a plan's cut is the whole type's: each piece keeps it.
+    let whole = match part {
+        Element::Column(_) => s.model.types.column.get(&of),
+        _ => s.model.types.structural_column.get(&of),
+    };
+    if let (Some(t), Some(whole)) = (&mut t, whole) {
+        t.above_cut.clone_from(&whole.above_cut);
+    }
     if part.column().is_some() {
         let architectural = matches!(part, Element::Column(_));
         let m = s.model_mut();
@@ -119,10 +129,11 @@ fn own_type(s: &mut Session, part: &Element) -> Result<String, String> {
     own!(t.as_ref(), s.model_mut().types.runs.entry("beam".into()).or_default())
 }
 
-/// What a segment's type is called: a steel one by its section, any other by its stack's type and its place in it.
-fn free_name<T: MemberType>(t: &T, of: &str, n: usize, types: &BTreeMap<String, T>) -> String {
+/// What a segment's type is called: by its stack's type and its own name, where it has one; else a steel one by its section, any
+/// other by its place in the stack.
+fn free_name<T: MemberType>(t: &T, of: &str, called: &str, n: usize, types: &BTreeMap<String, T>) -> String {
     let steel = t.section().profile.map(|p| p.name.clone()).filter(|p| !p.is_empty());
-    let base = steel.unwrap_or_else(|| format!("{of} - {n}"));
+    let base = if called.is_empty() { steel.unwrap_or_else(|| format!("{of} - {n}")) } else { format!("{of} - {called}") };
     if !types.contains_key(&base) {
         return base;
     }

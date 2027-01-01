@@ -13,13 +13,34 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::geom::{self, P2};
+use crate::lines::{HIDDEN_PATTERN, SOLID};
 use crate::member_axis::{Bow, Cut, Hold, Loft, MAX_ARCH, MAX_LEAN, MAX_TURN, P3, Path};
-use crate::model::{Column, Element, Justify, Model, Run, TOL, heading};
+use crate::model::{Column, ColumnType, Element, Justify, Model, Run, TOL, heading};
 use crate::profiles::Profile;
 use crate::segments::is_zero;
 
 /// Corners a round section has, as its plan outline does.
 const ROUND: u32 = 24;
+
+/// What a column type's `above_cut` is where a plan shows nothing of its columns over the cut plane.
+pub const NOT_SHOWN: &str = "none";
+
+/// Whether column type `t` (of `who`) names a line pattern there is for what is over the cut plane; only a type that `takes`
+/// one may, and no segment of it by itself.
+pub(crate) fn check_above_cut(m: &Model, who: &str, t: &ColumnType, takes: bool) -> Result<(), String> {
+    if t.segments.iter().any(|s| s.above_cut.is_some()) {
+        return Err(format!("{who}: `above_cut` is the whole type's, not a segment's"));
+    }
+    let Some(p) = &t.above_cut else { return Ok(()) };
+    if !takes {
+        return Err(format!("{who}: only a column's type has an `above_cut`"));
+    }
+    if p == NOT_SHOWN || p == SOLID || m.line_patterns.contains_key(p) {
+        return Ok(());
+    }
+    let there: Vec<&str> = m.line_patterns.keys().map(String::as_str).collect();
+    Err(format!("{who}: there's no line pattern `{p}` for `above_cut` (there are: {NOT_SHOWN}, {SOLID}, {})", there.join(", ")))
+}
 
 /// How a column leans, and how its ends are cut (none: level).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -302,6 +323,20 @@ impl Model {
             Element::Beam(r) => !r.curve.is_plain(),
             _ => false,
         }
+    }
+
+    /// The line pattern a plan draws what of column `e` is over its cut plane in, by name ([`SOLID`] for a solid line): its
+    /// type's, or the project's `Hidden`. None, it isn't drawn, or `e` is no column.
+    pub fn above_cut(&self, e: &Element) -> Option<String> {
+        let t = self.column_type(e)?;
+        let named = t.above_cut.clone().unwrap_or_else(|| self.language.word(HIDDEN_PATTERN).to_string());
+        Some(named).filter(|n| n != NOT_SHOWN)
+    }
+
+    /// Whether a plan may see `e` past the outline its cut plane cuts of it: one that is shaped, and a column of several segments,
+    /// whose sections differ.
+    pub fn reaches_past_its_cut(&self, e: &Element) -> bool {
+        !self.is_member_family(e) && (self.is_shaped(e) || (e.column().is_some() && self.segment_count(e) > 1))
     }
 
     /// Where column `e`'s line is in plan at height `z`: where it stands, unless it leans.
@@ -629,6 +664,60 @@ impl Model {
             out.extend(pieces.iter().flat_map(|l| slices(l, z)));
         }
         out
+    }
+
+    /// What of member `e` (shaped, or a stacked column) between heights `lo` and `hi` covers in plan, each part with `by` mm of
+    /// finish round it: the outline of all of it together, or more than one where its parts stand apart. A plan draws by it what of one that
+    /// its cut plane passes through is seen under the plane, and what is over it.
+    pub fn member_between(&self, e: &Element, by: impl Fn(&Element) -> f64, lo: f64, hi: f64) -> Vec<Vec<P2>> {
+        let mut out: Vec<Vec<P2>> = Vec::new();
+        for part in self.member_parts(e) {
+            let by = by(&part);
+            let Some((w, d, round, profile)) = self.section_of(&part) else { continue };
+            let solids = if profile.is_some() {
+                self.member_solids(&part)
+            } else {
+                let outline = if round { circle(w / 2.0 + by) } else { rect(w + 2.0 * by, d + 2.0 * by) };
+                self.member_loft(&part, &outline).into_iter().collect()
+            };
+            for stretch in solids.iter().flat_map(|l| l.rings.windows(2)) {
+                let [a, b] = stretch else { continue };
+                let mut pts: Vec<P2> = Vec::new();
+                let mut edge = |p: P3, q: P3| {
+                    if (lo..=hi).contains(&p[2]) {
+                        pts.push(P2(p[0], p[1]));
+                    }
+                    for z in [lo, hi] {
+                        if (p[2] < z) != (q[2] < z) {
+                            let k = (z - p[2]) / (q[2] - p[2]);
+                            pts.push(P2(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k));
+                        }
+                    }
+                };
+                let n = a.len().min(b.len());
+                for i in 0..n {
+                    let j = (i + 1) % n;
+                    edge(a[i], b[i]);
+                    edge(b[i], a[i]);
+                    edge(a[i], a[j]);
+                    edge(b[i], b[j]);
+                }
+                if pts.len() < 3 {
+                    continue;
+                }
+                let ring = geom::hull(pts);
+                if ring.len() >= 3 && geom::area(&ring).abs() > TOL {
+                    out.push(ring);
+                }
+            }
+        }
+        if out.len() < 2 {
+            return out;
+        }
+        match crate::overlay::union(&out) {
+            Ok(whole) => whole.into_iter().map(|r| r.outer).collect(),
+            Err(_) => vec![geom::hull(out.into_iter().flatten().collect())],
+        }
     }
 
     /// The holes in what [`Model::member_cut_at`] gives of a shaped column: a tube's.

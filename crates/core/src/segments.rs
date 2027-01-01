@@ -103,6 +103,8 @@ pub struct SectionOf<'a> {
     pub material: &'a str,
     pub finish: Option<&'a MemberFinish>,
     pub length: f64,
+    /// What the segment is called; empty, it goes by its number.
+    pub name: &'a str,
 }
 
 /// What a column's and a beam's type have in common.
@@ -143,6 +145,7 @@ macro_rules! member_type {
                     material: &self.material,
                     finish: self.finish.as_ref(),
                     length: self.length,
+                    name: &self.segment_name,
                 }
             }
             fn family(&self) -> Option<&MemberFamily> {
@@ -160,6 +163,14 @@ member_type!(RunType);
 /// Why `t`, `who`, can't be a type of a column or a beam, over what its sections' own checks say.
 pub(crate) fn check<T: MemberType>(m: &Model, who: &str, t: &T, takes: bool, families: &[Category]) -> Result<(), String> {
     let first = t.section();
+    for s in t.all().map(MemberType::section) {
+        if s.name.chars().count() > crate::model::MAX_TEXT {
+            return Err(format!("{who}: a segment's name is longer than {} characters", crate::model::MAX_TEXT));
+        }
+    }
+    if !takes && !first.name.is_empty() {
+        return Err(format!("{who}: only a column's and a beam's type has segments to name"));
+    }
     if t.plain() && first.length == 0.0 {
         return Ok(());
     }
@@ -288,7 +299,7 @@ pub(crate) fn first_of(c: &str, p: &Value, cat: &str) -> Result<Option<Value>, S
     }
     let mut out = p.clone();
     let Some(own) = out.as_object_mut() else { return Ok(None) };
-    if let Some(k) = SECTION.iter().find(|k| own.get(**k).is_some_and(|v| !v.is_null())) {
+    if let Some(k) = SECTION.iter().filter(|k| **k != "name").find(|k| own.get(**k).is_some_and(|v| !v.is_null())) {
         return Err(format!("{c}: with `segments`, each segment has its own `{k}`: give it there"));
     }
     if own.get("family").is_some_and(|v| !v.is_null()) {
@@ -296,14 +307,15 @@ pub(crate) fn first_of(c: &str, p: &Value, cat: &str) -> Result<Option<Value>, S
     }
     own.insert("family".into(), Value::Null);
     // What the first segment doesn't say it hasn't got, whatever the type had.
-    for k in ["round", "finish", "material", "length"] {
+    for k in ["round", "finish", "material", "length", "segment_name"] {
         own.insert(k.into(), Value::Null);
     }
     for (i, row) in rows.iter().enumerate() {
         crate::commands::only(c, row, &SECTION).map_err(|e| format!("{e} (segment {})", i + 1))?;
     }
     for (k, v) in rows.first().and_then(Value::as_object).into_iter().flatten().filter(|(_, v)| !v.is_null()) {
-        own.insert(k.clone(), v.clone());
+        // `name` is the type's: the segment's own is beside it.
+        own.insert(if k == "name" { "segment_name".into() } else { k.clone() }, v.clone());
     }
     for (k, v) in [("round", json!(false)), ("length", json!(0.0))] {
         if own.get(k).is_some_and(Value::is_null) {
@@ -314,8 +326,22 @@ pub(crate) fn first_of(c: &str, p: &Value, cat: &str) -> Result<Option<Value>, S
 }
 
 /// What a segment, as `type` takes it, may say.
-const SECTION: [&str; 13] =
-    ["width", "depth", "round", "profile", "shape", "web", "flange", "thickness", "radius", "turned", "material", "finish", "length"];
+const SECTION: [&str; 14] = [
+    "width",
+    "depth",
+    "round",
+    "profile",
+    "shape",
+    "web",
+    "flange",
+    "thickness",
+    "radius",
+    "turned",
+    "material",
+    "finish",
+    "length",
+    "name",
+];
 
 /// What `type`'s params make a column's or a beam's type, over what `name` is already, besides its own section.
 #[derive(Default)]
@@ -323,6 +349,8 @@ pub(crate) struct MadeOf {
     pub finish: Option<MemberFinish>,
     pub family: Option<MemberFamily>,
     pub length: f64,
+    /// What its first segment is called.
+    pub name: String,
     pub columns: Vec<ColumnType>,
     pub runs: Vec<RunType>,
     /// The box round its family, across and deep: the size the type is listed with.
@@ -345,6 +373,15 @@ fn length_of(c: &str, p: &Value, old: f64) -> Result<f64, String> {
     Ok(crate::commands::num(c, p, "length")?.unwrap_or(old))
 }
 
+/// A segment's name as `key` of `p` gives it: null takes it away.
+fn name_of(c: &str, p: &Value, key: &str, old: String) -> Result<String, String> {
+    match p.get(key) {
+        None => Ok(old),
+        Some(Value::Null) => Ok(String::new()),
+        Some(_) => Ok(crate::commands::string(c, p, key)?.unwrap_or_default().trim().to_string()),
+    }
+}
+
 pub(crate) fn made_of(c: &str, m: &Model, p: &Value, cat: &str, name: &str) -> Result<MadeOf, String> {
     let column = match cat {
         "column" => m.types.column.get(name),
@@ -358,12 +395,18 @@ pub(crate) fn made_of(c: &str, m: &Model, p: &Value, cat: &str, name: &str) -> R
             finish: t.finish.clone(),
             family: t.family.clone(),
             length: t.length,
+            name: t.segment_name.clone(),
             columns: t.segments.clone(),
             ..MadeOf::default()
         },
-        (_, Some(t)) => {
-            MadeOf { finish: t.finish.clone(), family: t.family.clone(), length: t.length, runs: t.segments.clone(), ..MadeOf::default() }
-        }
+        (_, Some(t)) => MadeOf {
+            finish: t.finish.clone(),
+            family: t.family.clone(),
+            length: t.length,
+            name: t.segment_name.clone(),
+            runs: t.segments.clone(),
+            ..MadeOf::default()
+        },
         _ => MadeOf::default(),
     };
     let said = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
@@ -389,9 +432,10 @@ pub(crate) fn made_of(c: &str, m: &Model, p: &Value, cat: &str, name: &str) -> R
     out.finish =
         finish_of(c, p, out.finish.filter(|_| !said("profile") && (!said("shape") || p["shape"] == "rectangle" || p["shape"] == "round")))?;
     out.length = length_of(c, p, out.length)?;
+    out.name = name_of(c, p, "segment_name", out.name)?;
     match p.get("segments") {
         Some(Value::Null) => {
-            (out.columns, out.runs, out.length) = (Vec::new(), Vec::new(), 0.0);
+            (out.columns, out.runs, out.length, out.name) = (Vec::new(), Vec::new(), 0.0, String::new());
         }
         Some(Value::Array(rows)) => {
             let rest: Vec<ColumnType> = rows
@@ -414,7 +458,8 @@ pub(crate) fn made_of(c: &str, m: &Model, p: &Value, cat: &str, name: &str) -> R
 /// A segment from what `type` gives of it.
 fn segment_of(c: &str, m: &Model, p: &Value) -> Result<ColumnType, String> {
     use crate::commands::{num, string};
-    let section = crate::commands::steel(c, p, "column", None)?;
+    let named = p.get("profile").and_then(Value::as_str).and_then(|n| m.steel_section(n));
+    let section = crate::commands::steel(c, named, p, "column", None)?;
     let steel = matches!(section, crate::commands::Steel::Catalogue(..));
     let (width, depth) = section.size(num(c, p, "width")?, num(c, p, "depth")?);
     let width = width.ok_or_else(|| format!("{c}: a segment needs its `width`, or a `profile`"))?;
@@ -436,15 +481,16 @@ fn segment_of(c: &str, m: &Model, p: &Value) -> Result<ColumnType, String> {
         material,
         finish: finish_of(c, p, None)?,
         length: length_of(c, p, 0.0)?,
+        segment_name: name_of(c, p, "name", String::new())?,
         ..ColumnType::default()
     })
 }
 
 /// A column's segment as a beam's.
 pub(crate) fn run_segment(t: ColumnType) -> RunType {
-    let ColumnType { width, depth, round, profile, material, finish, family, length, segments } = t;
+    let ColumnType { width, depth, round, profile, material, finish, family, length, segment_name, segments, above_cut: _ } = t;
     let segments = segments.into_iter().map(run_segment).collect();
-    RunType { width, depth, round, profile, material, finish, family, length, segments, ..RunType::default() }
+    RunType { width, depth, round, profile, material, finish, family, length, segment_name, segments, ..RunType::default() }
 }
 
 /// The box round family `f` as it was modelled: a column's across and deep, a beam's across its run and its height.
@@ -551,6 +597,14 @@ impl Model {
             Element::Beam(_) => self.run_type(e).map_or(1, |t| 1 + t.segments.len()),
             _ => 1,
         }
+    }
+
+    /// What the segments of element `e`'s type are called, in order; empty for one that goes by its number.
+    pub fn segment_names(&self, e: &Element) -> Vec<String> {
+        fn of<T: MemberType>(t: &T) -> Vec<String> {
+            t.all().map(|s| s.section().name.to_string()).collect()
+        }
+        self.column_type(e).map(of).or_else(|| self.run_type(e).map(of)).unwrap_or_default()
     }
 
     /// The box a column's sections fill between them, across and deep, and whether it is round: every one of its segments is.
@@ -827,6 +881,9 @@ impl Model {
             .map(|(i, a, b, s)| {
                 let mut row = json!({"segment": i + 1, "from": round(a), "to": round(b), "length": round(b - a),
                     "width": s.width, "depth": s.depth});
+                if !s.name.is_empty() {
+                    row["name"] = json!(s.name);
+                }
                 if let Some(p) = s.profile {
                     row["profile"] = json!(p.name);
                 }

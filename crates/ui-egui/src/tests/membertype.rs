@@ -1,8 +1,9 @@
-//! A column's and a beam's types in Type Properties: the kind first, the segments drawn and picked, the steel lists the
-//! building code offers, a finish; and a stacked column's segments held to levels in Properties.
+//! A column's and a beam's types in Type Properties: the kind first, the segments in rows with grips and names and drawn, the
+//! steel sections the building code offers, a finish; and a stacked column's segments held to levels in Properties.
 
 use super::*;
 use bimcraft_core::segments::Build;
+use egui::Rect;
 
 const COLUMN: &str = r#"type {"category": "structural_column", "name": "Plain", "width": 400, "depth": 300}
 structural_column {"at": [2000, 2000], "type": "Plain", "height": 6000}"#;
@@ -52,6 +53,127 @@ fn a_column_type_opens_on_its_kind_and_adds_segments_picked_in_the_drawing() {
     let e = m.elements.get(id).expect("the column");
     let at = m.column_joints(e);
     assert_eq!(at[1] - at[0], 3500.0);
+}
+
+/// The rows of the segment table, as they are listed: what each says, and where it is.
+fn rows(h: &Harness<BimApp>) -> Vec<(String, Rect)> {
+    let mut out: Vec<(String, Rect)> = h
+        .get_all_by_role(Role::RadioButton)
+        .filter_map(|n| n.accesskit_node().label().map(|l| (l, n.rect())))
+        .filter(|(l, _)| l.contains(": "))
+        .collect();
+    out.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+    out
+}
+
+const STACK: &str = r#"type {"category": "structural_column", "name": "Stack", "segments": [{"name": "Base", "width": 600, "depth": 600, "length": 1000}, {"name": "Shaft", "width": 400, "depth": 400, "length": 3000}, {"name": "Head", "width": 500, "depth": 500}]}
+structural_column {"at": [2000, 2000], "type": "Stack", "height": 6000}"#;
+
+#[test]
+fn a_columns_segments_are_rows_top_first_named_and_dragged_by_a_grip() {
+    let (mut h, _) = opened(STACK, "structuralcolumn");
+    let said: Vec<String> = rows(&h).into_iter().map(|r| r.0).collect();
+    assert_eq!(said, ["Head: 500 × 500", "Shaft: 400 × 400", "Base: 600 × 600"], "as they stand");
+    // The drawing stands beside the rows, far taller than it is wide, its base segment at its foot.
+    let drawn = |h: &Harness<BimApp>, l: &str| h.get_by_role_and_label(Role::Button, l).rect();
+    let (base, head) = (drawn(&h, "Pick Base in the Drawing"), drawn(&h, "Pick Head in the Drawing"));
+    assert!(head.top() < base.top() && base.right() < rows(&h)[0].1.left(), "{base:?} {head:?}");
+    assert!(base.bottom() - head.top() > 1.5 * base.width(), "{base:?} {head:?}");
+    // The shaft is dragged by its grip under the base.
+    let grips: Vec<Rect> = h.get_all_by_role_and_label(Role::Button, "Drag to Reorder").map(|n| n.rect()).collect();
+    assert_eq!(grips.len(), 3);
+    let (from, to) = (grips[1].center(), rows(&h)[2].1.center_bottom() + egui::vec2(-200.0, 2.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let said: Vec<String> = rows(&h).into_iter().map(|r| r.0).collect();
+    assert_eq!(said, ["Head: 500 × 500", "Base: 600 × 600", "Shaft: 400 × 400"]);
+    // The one dragged is picked: its own rows say so, and change it.
+    type_into(&mut h, "Width", "450");
+    ok(&mut h);
+    let t = h.state().session.model.types.structural_column["Stack"].clone();
+    assert_eq!((t.segment_name.as_str(), t.width, t.length), ("Shaft", 450.0, 3000.0));
+    assert_eq!((t.segments[0].segment_name.as_str(), t.segments[0].length), ("Base", 1000.0));
+    assert_eq!(t.segments[1].segment_name, "Head");
+}
+
+#[test]
+fn a_segment_goes_in_between_two_is_named_and_taken_away() {
+    let (mut h, _) = opened(STACK, "structuralcolumn");
+    // The place between the base and the shaft: the third from the top.
+    let places: Vec<Rect> = h.get_all_by_role_and_label(Role::Button, "Insert Segment Here").map(|n| n.rect()).collect();
+    assert_eq!(places.len(), 4);
+    click_at(&mut h, places[2].center());
+    let said: Vec<String> = rows(&h).into_iter().map(|r| r.0).collect();
+    assert_eq!(said, ["Head: 500 × 500", "Shaft: 400 × 400", "Segment 2: 600 × 600", "Base: 600 × 600"]);
+    let names = |h: &Harness<BimApp>| h.get_all_by_role_and_label(Role::TextInput, "Name").map(|n| n.rect()).collect::<Vec<_>>();
+    let at = names(&h)[2].center();
+    click_at(&mut h, at);
+    h.event(egui::Event::Text("Plinth".into()));
+    h.run();
+    assert_eq!(rows(&h)[2].0, "Plinth: 600 × 600");
+    // The shaft's cross.
+    let crosses: Vec<Rect> = h
+        .get_all_by_role_and_label(Role::Button, "Delete")
+        .map(|n| n.rect())
+        .filter(|r| rows(&h).iter().any(|(_, b)| b.contains(r.center())))
+        .collect();
+    click_at(&mut h, crosses[1].center());
+    ok(&mut h);
+    let t = h.state().session.model.types.structural_column["Stack"].clone();
+    let names: Vec<&str> = std::iter::once(&t).chain(&t.segments).map(|s| s.segment_name.as_str()).collect();
+    assert_eq!(names, ["Base", "Plinth", "Head"]);
+}
+
+#[test]
+fn steel_is_picked_by_series_from_the_codes_region_and_from_the_projects_own_sections() {
+    let code = r#"building_code {"discipline": "structural", "rules": {"steel": {"lists": ["JP"], "sections": [{"name": "PG 900", "shape": "i", "width": 300, "depth": 900, "web": 12, "flange": 25}]}}}"#;
+    let (mut h, _) = opened(&format!("{code}\n{COLUMN}"), "structuralcolumn");
+    pick(&mut h, "Kind", "Standard Steel Section");
+    assert!(h.query_by_label("Japan").is_some(), "the region the code picks");
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Section List").is_none());
+    pick(&mut h, "Series", "Project Sections");
+    ok(&mut h);
+    let t = h.state().session.model.types.structural_column["Plain"].clone();
+    assert_eq!((t.width, t.depth, t.profile.unwrap().name.as_str()), (300.0, 900.0, "PG 900"));
+}
+
+#[test]
+fn building_codes_picks_the_region_and_makes_sections_of_the_projects_own() {
+    let mut h = app_wide_tall(BOX);
+    let m = h.state().session.model.clone();
+    h.state_mut().codes_dialog = Some(crate::codes::CodesDialog::at_section(&m, bimcraft_core::codes::Discipline::Structural, "steel"));
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Region").click();
+    h.run();
+    press(&mut h, "United Kingdom: UB, UC, PFC");
+    press(&mut h, "Add Section");
+    type_into(&mut h, "Name", "Girder");
+    // A second one, and back to the first by its row: its own sizes are under it.
+    press(&mut h, "Duplicate");
+    h.get_by_role_and_label(Role::RadioButton, "Girder 2: 300 × 150");
+    h.get_by_role_and_label(Role::RadioButton, "Girder: 300 × 150").click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Web Thickness").is_some());
+    press(&mut h, "OK");
+    let m = &h.state().session.model;
+    assert_eq!(m.steel_lists().iter().map(|l| l.key).collect::<Vec<_>>(), ["UK"], "{}", h.state().status.text);
+    let own = m.own_steel();
+    assert_eq!((own.len(), own[0].name.as_str(), own[1].name.as_str(), own[0].depth), (2, "Girder", "Girder 2", 300.0));
+}
+
+#[test]
+fn a_column_type_says_in_what_line_a_plan_shows_it_over_the_cut() {
+    let (mut h, _) = opened(COLUMN, "structuralcolumn");
+    let said = |h: &Harness<BimApp>| h.state().session.model.types.structural_column["Plain"].above_cut.clone();
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Above Cut Plane").accesskit_node().value().as_deref(), Some("Hidden"));
+    pick(&mut h, "Above Cut Plane", "Not Shown");
+    press(&mut h, "Apply");
+    assert_eq!(said(&h).as_deref(), Some("none"));
+    pick(&mut h, "Above Cut Plane", "Long Dash");
+    press(&mut h, "Apply");
+    assert_eq!(said(&h).as_deref(), Some("Long Dash"));
+    pick(&mut h, "Above Cut Plane", "Hidden");
+    ok(&mut h);
+    assert_eq!(said(&h), None);
 }
 
 #[test]
@@ -170,8 +292,9 @@ fn member_type_shots() {
     let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let script = r#"material {"name": "Gypsum", "color": [230, 226, 218]}
-type {"category": "structural_column", "name": "Stack", "segments": [{"width": 500, "depth": 400, "material": "Concrete", "finish": {"thickness": 25, "material": "Gypsum"}, "length": 3000}, {"width": 350, "round": true, "material": "Concrete"}, {"profile": "HEB 300"}]}
+type {"category": "structural_column", "name": "Stack", "segments": [{"name": "Base", "width": 500, "depth": 400, "material": "Concrete", "finish": {"thickness": 25, "material": "Gypsum"}, "length": 3000}, {"name": "Shaft", "width": 350, "round": true, "material": "Concrete"}, {"profile": "HEB 300"}]}
 type {"category": "beam", "name": "Two", "segments": [{"width": 300, "depth": 600, "length": 2000, "material": "Concrete", "finish": {"thickness": 20}}, {"profile": "IPN 300"}]}
+building_code {"discipline": "structural", "rules": {"steel": {"lists": ["EN"], "sections": [{"name": "PG 900", "shape": "i", "width": 300, "depth": 900, "web": 12, "flange": 25}]}}}
 structural_column {"at": [2000, 2000], "type": "Stack", "height": 7000}
 beam {"points": [[0, 5000], [6000, 5000]], "type": "Two"}"#;
     for (name, profile, dark, light_canvas) in
@@ -190,9 +313,21 @@ beam {"points": [[0, 5000], [6000, 5000]], "type": "Two"}"#;
             h.run();
             save(&mut h, "type");
             if category == "beam" {
+                h.get_by_role_and_label(Role::RadioButton, "Segment 2: IPN 300").scroll_to_me();
+                h.run();
                 h.get_by_role_and_label(Role::RadioButton, "Segment 2: IPN 300").click();
                 h.run();
                 save(&mut h, "steel");
+            } else {
+                let code = bimcraft_core::codes::Discipline::Structural;
+                let m = h.state().session.model.clone();
+                // Building Codes' search icon is in no font the tests have.
+                h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+                h.state_mut().type_dialog = None;
+                h.state_mut().codes_dialog = Some(crate::codes::CodesDialog::at_section(&m, code, "steel"));
+                h.run();
+                h.run();
+                save(&mut h, "codes");
             }
         }
     }

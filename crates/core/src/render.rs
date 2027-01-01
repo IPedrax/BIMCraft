@@ -3076,6 +3076,12 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
     };
     let mut extent: Vec<P2> = cut_outlines(m, &elements, r.cut, &look, index, None).into_iter().flat_map(|(_, o)| o).collect();
     extent.extend(seen_below(m, &elements, level, &r, &look, index, true).into_iter().flat_map(|(_, o, _)| o));
+    // What of a leaning or stacked column the plan shows past its cut.
+    for (_, e) in elements.iter().filter(|(id, e)| look.shows(*id) && e.column().is_some() && m.reaches_past_its_cut(e)) {
+        if m.member_heights(e).is_some_and(|(lo, hi)| lo <= r.cut && r.cut < hi) {
+            extent.extend(m.member_between(e, |_| 0.0, r.depth, r.top).into_iter().flatten());
+        }
+    }
     // Industrial doors include equipment above and off the opening: Zoom to Fit must retain those dashed outlines too.
     for (_, e) in elements.iter().filter(|(id, _)| look.shows(*id)) {
         if let Element::Door(o) = e
@@ -8376,6 +8382,59 @@ fn plan_raw_with_shapes(
             }
         }
     }
+    // A column or a beam the cut plane passes through that leans, climbs or changes its section reaches past its cut: what of it
+    // is under the plane is seen from above, down to the view depth, in projection; what of a column is over it, up to the view
+    // range's top, in the line its type says. A reflected ceiling plan looks the other way: it sees what is over its cut.
+    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        if !m.reaches_past_its_cut(e) {
+            continue;
+        }
+        let Some((lo, hi)) = m.member_heights(e).filter(|(lo, hi)| *lo <= range.cut && range.cut < *hi) else { continue };
+        let finished = shows_finish(&look, e);
+        let by = |part: &Element| if finished { m.member_reach(part, look.phase()) } else { 0.0 };
+        d.drawing(Some(id));
+        d.owner = Some(id);
+        // Nothing twice: the cut's own outline is drawn in the cut's pen.
+        let cut: Vec<Vec<P2>> = m.member_between(e, by, range.cut, range.cut).iter().flat_map(|r| walls::convex_pieces(r)).collect();
+        let cut: Vec<&[P2]> = cut.iter().map(Vec::as_slice).collect();
+        let past = |from: f64, to: f64| -> Vec<Vec<P2>> {
+            if to - from <= TOL {
+                return Vec::new();
+            }
+            let closed = m.member_between(e, by, from, to).into_iter().map(|r| r.iter().chain(r.first()).copied().collect::<Vec<P2>>());
+            closed.flat_map(|r| lines_outside_columns(&r, &cut)).collect()
+        };
+        if up {
+            // Up to the ceiling it goes through, which hides the rest of it.
+            let at = m.column_at(e, range.cut);
+            let under = elements.iter().filter(|(id, _)| e.column().is_some() && shown(*id)).filter_map(|(_, o)| match o {
+                Element::Ceiling(c) if geom::contains(&c.boundary, at) && ceiling_seen(m, c, &range, look.phase()) => {
+                    m.ceiling_under_at(c, at, look.phase()).map(|p| p.at(at))
+                }
+                _ => None,
+            });
+            let top = under.fold(hi.min(range.top), f64::min);
+            for line in past(range.cut, top) {
+                d.line(&line, BY_CATEGORY, INK, false);
+            }
+            continue;
+        }
+        for line in past(lo.max(range.depth), range.cut) {
+            d.line(&line, BY_CATEGORY, INK, false);
+        }
+        let Some(over) = m.above_cut(e) else { continue };
+        for line in past(range.cut, hi.min(range.top)) {
+            let pts: Vec<(f32, f32)> = line.iter().map(|p| d.view.px(*p)).collect();
+            if over == crate::lines::SOLID || m.line_patterns.contains_key(&over) {
+                let pattern = Some(over.clone()).filter(|n| n != crate::lines::SOLID);
+                let style = crate::lines::LineStyle { pen: BY_CATEGORY, color: [INK.0, INK.1, INK.2], pattern, cap: d.cap };
+                d.styled(m, &style, pts, false);
+            } else {
+                let dash = d.dash(&DASHED);
+                d.stroke(pts, BY_CATEGORY, INK, dash, false);
+            }
+        }
+    }
     // A run's centre line, faint and dashed, where it is seen but not cut: Revit's mark of a beam, and where to pick it.
     d.stage(stage::RUN_LINE);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
@@ -9443,7 +9502,7 @@ fn plan_raw_with_shapes(
 
 /// The range plan `key` of `level` shows, or `up`, its ceiling plan: which looks up from its own cut, whatever box its floor plan
 /// follows.
-fn plan_range_of(m: &Model, key: Guid, level: Guid, up: bool) -> PlanRange {
+pub(crate) fn plan_range_of(m: &Model, key: Guid, level: Guid, up: bool) -> PlanRange {
     let mut range = if up { m.plan_range(key) } else { m.shown_range(key) };
     if up {
         range.cut = m.elevation(level) + CEILING_CUT;

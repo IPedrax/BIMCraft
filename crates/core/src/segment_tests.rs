@@ -220,7 +220,15 @@ fn the_steel_lists_offered_are_the_building_codes() {
         let r = run(s, "steel_library", json!({}));
         r["lists"].as_array().unwrap().iter().map(|l| l["list"].as_str().unwrap().to_string()).collect()
     };
-    assert_eq!(lists(&mut s).len(), 7, "no code: every list");
+    assert_eq!(lists(&mut s), ["EN"], "no code: Europe's, until a region is picked");
+    let region = |s: &mut Session, lists: Value| {
+        run(s, "building_code", json!({"discipline": "structural", "rules": {"steel": {"lists": lists}}}));
+    };
+    region(&mut s, json!(["JP"]));
+    assert_eq!(lists(&mut s), ["JP"]);
+    region(&mut s, json!([]));
+    assert_eq!(lists(&mut s).len(), 7, "none named: every list");
+    let mut s = Session::new();
     for (code, list) in
         [("eurocode", "EN"), ("aisc-360", "US"), ("csa-s16", "CA"), ("as-4100", "AU/NZ"), ("jp-steel", "JP"), ("gb-50017", "CN")]
     {
@@ -371,4 +379,87 @@ fn setting_one_side_of_a_member_keeps_its_types_finish_on_the_others() {
     // Taken off again, the type's is what stands.
     draft.clear(last);
     assert_eq!(draft.enter(&[], &phases, sides, last, MemberSide::Left)[0].thickness, 20.0);
+}
+
+#[test]
+fn a_segment_has_a_name_which_a_type_keeps_shows_and_loses() {
+    let mut s = levels();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "structuralcolumn", "name": "Named", "segments": [
+            {"name": " Base ", "width": 600, "depth": 600, "length": 1000}, {"width": 400, "depth": 400}, {"name": "Head", "profile": "HEB 300"}
+        ]}),
+    );
+    let t = s.model.types.structural_column["Named"].clone();
+    assert_eq!((t.segment_name.as_str(), t.segments[0].segment_name.as_str(), t.segments[1].segment_name.as_str()), ("Base", "", "Head"));
+    let id = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "Named", "height": 6000}));
+    let rows = element_json(&s.model, id)["segments"].clone();
+    assert_eq!((&rows[0]["name"], &rows[1]["name"], &rows[2]["name"]), (&json!("Base"), &Value::Null, &json!("Head")));
+    // The type's own name is its own, and what isn't said of its first segment stays.
+    run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Named", "material": "Concrete"}));
+    assert_eq!(s.model.types.structural_column["Named"].segment_name, "Base");
+    // A beam's, saved and read back.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "beam", "name": "Named", "segments": [{"name": "Haunch", "width": 300, "depth": 700, "length": 900}, {"width": 300, "depth": 500}]}),
+    );
+    let read = crate::model::Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(read.types.runs["beam"]["Named"].segment_name, "Haunch");
+    assert_eq!(read.types.structural_column["Named"], s.model.types.structural_column["Named"]);
+    run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Named", "segments": null}));
+    assert_eq!(s.model.types.structural_column["Named"].segment_name, "");
+    let long = "x".repeat(crate::model::MAX_TEXT + 1);
+    let e = fails(&mut s, "type", json!({"category": "beam", "name": "Long", "segments": [{"name": long, "width": 300}]}));
+    assert!(e.contains("name` must be text of at most"), "{e}");
+}
+
+#[test]
+fn a_project_names_steel_sections_of_its_own_in_its_structural_code() {
+    let mut s = levels();
+    let rules = |rows: Value| json!({"discipline": "structural", "rules": {"steel": {"sections": rows}}});
+    let girder = json!({"name": "PG 900", "shape": "i", "width": 300, "depth": 900, "web": 12, "flange": 25});
+    let tube = json!({"name": "Mast", "shape": "chs", "width": 219.1, "thickness": 8});
+    run(&mut s, "building_code", rules(json!([girder, tube])));
+    let own = run(&mut s, "steel_library", json!({}))["own"].clone();
+    assert_eq!((&own[0]["name"], &own[1]["name"]), (&json!("PG 900"), &json!("Mast")));
+    assert_eq!(run(&mut s, "steel_library", json!({"series": "Project"}))["sizes"].as_array().unwrap().len(), 2);
+    // A type takes them by name as it does a standard one, in any case and spacing; so does a segment, and a beam placed of it.
+    run(&mut s, "type", json!({"category": "structuralcolumn", "name": "G", "profile": "pg900"}));
+    let t = s.model.types.structural_column["G"].clone();
+    assert_eq!((t.width, t.depth, t.profile.unwrap().name.as_str()), (300.0, 900.0, "PG 900"));
+    run(
+        &mut s,
+        "type",
+        json!({"category": "beam", "name": "Two", "segments": [{"profile": "PG 900", "length": 1000}, {"profile": "Mast"}]}),
+    );
+    assert!(s.model.types.runs["beam"]["Two"].segments[0].round);
+    run(&mut s, "beam", json!({"points": [[0, 0], [5000, 0]], "type": "Mast"}));
+    assert_eq!(s.model.types.runs["beam"]["Mast"].width, 219.1);
+    for (rows, why) in [
+        (json!([{"name": " ", "shape": "i", "width": 300, "depth": 900, "web": 12, "flange": 25}]), "needs a name"),
+        (json!([{"name": "HEA 200", "shape": "i", "width": 300, "depth": 900, "web": 12, "flange": 25}]), "standard size"),
+        (json!([girder, {"name": "pg 900", "shape": "l", "width": 90, "depth": 90, "thickness": 8}]), "two are named"),
+        (json!([{"name": "Thin", "shape": "i", "width": 300, "depth": 900, "flange": 25}]), "`web`"),
+        (json!([{"name": "Curb", "shape": "splayed", "width": 300, "depth": 900, "web": 5, "flange": 5}]), "curb"),
+        (json!([{"name": "Wide", "shape": "l", "width": 1e300, "depth": 90, "thickness": 8}]), "width"),
+    ] {
+        let e = fails(&mut s, "building_code", rules(rows));
+        assert!(e.contains(why), "{e}");
+    }
+    // Changed there, the types made of it follow, a segment too; one whose plates were typed over since is its own.
+    run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Mine", "profile": "PG 900"}));
+    run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Mine", "web": 14}));
+    let wider = json!({"name": "PG 900", "shape": "i", "width": 350, "depth": 900, "web": 12, "flange": 30});
+    run(&mut s, "building_code", rules(json!([wider])));
+    let t = s.model.types.structural_column["G"].clone();
+    assert_eq!((t.width, t.profile.unwrap().flange), (350.0, 30.0));
+    assert_eq!(s.model.types.runs["beam"]["Two"].width, 350.0);
+    assert_eq!(s.model.types.structural_column["Mine"].width, 300.0);
+    assert_eq!(s.model.types.runs["beam"]["Mast"].width, 219.1, "one taken out stays");
+    // Taken out of the code, the types made of them stay as they are.
+    run(&mut s, "building_code", rules(json!([])));
+    assert_eq!(s.model.types.structural_column["G"].profile.as_ref().unwrap().name, "PG 900");
+    assert!(fails(&mut s, "type", json!({"category": "beam", "name": "N", "profile": "PG 900"})).contains("steel_library"));
 }

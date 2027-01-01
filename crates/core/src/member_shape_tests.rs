@@ -204,6 +204,109 @@ fn a_plan_cuts_a_slanted_column_where_it_is_at_that_height() {
     near(middle.0, z, 1e-6);
 }
 
+/// The lines a plan draws of `id` that are no cut: how far they reach along x in the model, solid and dashed.
+fn past_the_cut(s: &Session, id: u64, up: bool) -> [Option<(f64, f64)>; 2] {
+    let level = s.model.levels()[0].0;
+    let d = if up { render::ceiling_plan(&s.model, level, 1600, 1600) } else { render::plan(&s.model, level, 1600, 1600) };
+    let (zero, one) = (d.view.px(P2(0.0, 0.0)).0, d.view.px(P2(1000.0, 0.0)).0);
+    let mut out = [None, None];
+    for (i, prim) in d.prims.iter().enumerate() {
+        let render::Prim::Line { pts, dash, .. } = prim else { continue };
+        if d.owners[i] != Some(id as Id) || d.parts[i] != render::Part::Projection {
+            continue;
+        }
+        let slot: &mut Option<(f64, f64)> = &mut out[usize::from(dash.is_some())];
+        for p in pts {
+            let x = f64::from((p.0 - zero) / (one - zero)) * 1000.0;
+            *slot = Some(slot.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_plan_shows_what_of_a_slanted_column_is_under_its_cut_and_dashed_what_is_over_it() {
+    let mut s = project();
+    let id = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "C", "height": 3000, "slant": {"angle": 45}}));
+    let level = s.model.levels()[0].0;
+    let range = render::plan_range_of(&s.model, s.model.guid(level), s.model.guid(level), false);
+    let [under, over] = past_the_cut(&s, id, false);
+    let (under, over) = (under.unwrap(), over.unwrap());
+    near(under.0, -150.0, 2.0);
+    assert!(under.1 <= range.cut + 150.0 + 2.0, "{under:?}");
+    near(over.1, range.top.min(3000.0) + 150.0, 2.0);
+    assert!(over.0 >= range.cut - 150.0 - 2.0, "{over:?}");
+    // It is picked by what is under the cut too.
+    let view = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 1600, height: 1600 };
+    assert_eq!(render::draw(&s.model, level, view).pick(view.px(P2(-150.0, 0.0)), 2.0), Some(id as Id));
+
+    // The type says in which line, or that it isn't shown.
+    let type_says = |s: &mut Session, v: Value| run(s, "type", json!({"category": "structural_column", "name": "C", "above_cut": v}));
+    type_says(&mut s, json!("none"));
+    let [solid, dashed] = past_the_cut(&s, id, false);
+    assert_eq!((solid, dashed), (Some(under), None));
+    type_says(&mut s, json!("Solid"));
+    let [solid, dashed] = past_the_cut(&s, id, false);
+    assert_eq!((solid.map(|x| (x.0.round(), x.1.round())), dashed), (Some((under.0.round(), over.1.round())), None));
+    type_says(&mut s, json!("Long Dash"));
+    assert_eq!(past_the_cut(&s, id, false)[1], Some(over));
+    // A pattern it names is renamed with it, and not deleted under it.
+    run(&mut s, "line_pattern", json!({"name": "Long Dash", "rename": "Overhead"}));
+    assert_eq!(s.model.types.structural_column["C"].above_cut.as_deref(), Some("Overhead"));
+    assert!(fails(&mut s, "line_pattern", json!({"name": "Overhead", "delete": true})).contains("above_cut"));
+    let e = fails(&mut s, "type", json!({"category": "structural_column", "name": "C", "above_cut": "Nothing"}));
+    assert!(e.contains("no line pattern `Nothing`"), "{e}");
+    fails(&mut s, "type", json!({"category": "footing", "name": "F", "width": 900, "above_cut": "Solid"}));
+    // Changing something else keeps it; null puts the usual one back.
+    run(&mut s, "type", json!({"category": "structural_column", "name": "C", "width": 310}));
+    assert_eq!(s.model.types.structural_column["C"].above_cut.as_deref(), Some("Overhead"));
+    type_says(&mut s, Value::Null);
+    assert_eq!(s.model.types.structural_column["C"].above_cut, None);
+}
+
+#[test]
+fn a_ceiling_plan_shows_what_of_a_slanted_column_is_over_its_cut() {
+    let mut s = project();
+    let id = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "C", "height": 3000, "slant": {"angle": 45}}));
+    let [seen, dashed] = past_the_cut(&s, id, true);
+    let seen = seen.unwrap();
+    let level = s.model.guid(s.model.levels()[0].0);
+    let range = render::plan_range_of(&s.model, level, level, true);
+    near(seen.1, range.top.min(3000.0) + 150.0, 2.0);
+    assert!(seen.0 >= range.cut - 150.0 - 2.0 && dashed.is_none(), "{seen:?} {dashed:?}");
+    // A ceiling it goes through hides what is over it.
+    let under = f64::midpoint(range.cut, 3000.0);
+    run(&mut s, "ceiling", json!({"boundary": [[-5000, -5000], [6000, -5000], [6000, 5000], [-5000, 5000]], "height": under}));
+    near(past_the_cut(&s, id, true)[0].unwrap().1, under + 150.0, 2.0);
+}
+
+#[test]
+fn a_plan_shows_the_wider_segments_of_a_stack_over_and_under_its_cut() {
+    let mut s = project();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "structural_column", "name": "Hammer", "segments": [
+            {"width": 800, "depth": 800, "length": 500}, {"width": 300, "depth": 300, "length": 1200}, {"width": 600, "depth": 600}]}),
+    );
+    let id = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "Hammer", "height": 3000}));
+    let [under, over] = past_the_cut(&s, id, false);
+    near(under.unwrap().1, 400.0, 2.0);
+    near(over.unwrap().1, 300.0, 2.0);
+    // An upright column of one section is its cut alone, as it always was.
+    let plain = made(&mut s, "structural_column", json!({"at": [3000, 0], "type": "C", "height": 3000}));
+    assert_eq!(past_the_cut(&s, plain, false), [None, None]);
+}
+
+#[test]
+fn a_plan_shows_a_steep_beam_it_cuts_from_its_start_to_the_cut() {
+    let mut s = project();
+    let id = made(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "B", "offset": 600, "end_offset": 3000}));
+    let [under, _] = past_the_cut(&s, id, false);
+    let under = under.unwrap();
+    assert!(under.0 < 100.0 && under.1 > 500.0 && under.1 < 3000.0, "{under:?}");
+}
+
 #[test]
 fn a_mirror_turns_a_lean_and_a_bow_over() {
     let mut s = project();
@@ -368,5 +471,39 @@ fn a_new_finish_on_a_shaped_member_is_marked_in_plan() {
         let before = washed(&s);
         run(&mut s, "member_composition", json!({"id": id, "phase": last, "side": "left", "layers": marked}));
         assert!(washed(&s) > before, "{id}");
+    }
+}
+
+#[test]
+#[ignore = "draws pictures to look at, where BIMCRAFT_SHOTS says"]
+fn plan_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let mut s = project();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "structural_column", "name": "Hammer", "segments": [
+            {"width": 800, "depth": 800, "length": 500}, {"width": 300, "depth": 300, "length": 1200}, {"width": 600, "depth": 600}]}),
+    );
+    run(&mut s, "type", json!({"category": "structural_column", "name": "Steel", "profile": "HEB 300", "above_cut": "Dash Dot"}));
+    run(&mut s, "type", json!({"category": "structural_column", "name": "Round", "width": 400, "round": true}));
+    for (k, p) in [
+        json!({"type": "C", "slant": {"angle": 30}}),
+        json!({"type": "Steel", "slant": {"angle": 30, "toward": 20}}),
+        json!({"type": "Round", "slant": {"angle": 40, "toward": -15}}),
+        json!({"type": "Hammer"}),
+        json!({"type": "Stack", "slant": {"angle": 30}}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut p = p;
+        (p["at"], p["height"]) = (json!([0, 1500 * k]), json!(3000));
+        made(&mut s, "structural_column", p);
+    }
+    made(&mut s, "beam", json!({"points": [[-3500, 0], [-3500, 6000]], "type": "B", "offset": 300, "end_offset": 3000}));
+    let level = s.model.levels()[0].0;
+    for (what, d) in [("plan", render::plan(&s.model, level, 1400, 1400)), ("ceiling", render::ceiling_plan(&s.model, level, 1400, 1400))] {
+        std::fs::write(std::path::Path::new(&folder).join(format!("slant-{what}.png")), render::png(&d).unwrap()).unwrap();
     }
 }
