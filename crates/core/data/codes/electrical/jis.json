@@ -8,7 +8,7 @@
   "Building Standards Act Enforcement Order, articles 19 (daylight), 126-4 and 126-5 (emergency lighting)",
   "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997), articles 2, 14, 15, 22, 58, 63, 64 and 65 (voltage classes, insulation resistance, protection)"
  ],
- "note": "Lighting is a reference section: daylight ratios come from Enforcement Order article 19(3): 1/5 for a school, kindergarten or nursery room, 1/7 for a dwelling's habitable room, a hospital room or a dormitory room, and 1/10 for other school classrooms and other listed rooms. Emergency lighting comes from articles 126-4 and 126-5: at least 1 lux at the floor, direct lighting, a reserve power source and automatic lighting on power failure. Wiring and Grounding is a reference section: voltage classes (article 2), insulation resistance (article 58), leakage current (article 22), overcurrent protection (articles 14, 63 and 65), earth-fault protection (articles 15 and 64), grounding (articles 10 to 12) and high-voltage clearances (article 9) come from the Electrical Installation Technical Standards Ordinance. Working space is not set in the Act or in that Ordinance: the note is an assumption.",
+ "note": "Lighting is a reference section: daylight ratios come from Enforcement Order article 19(3): 1/5 for a school, kindergarten or nursery room, 1/7 for a dwelling's habitable room, a hospital room or a dormitory room, and 1/10 for other school classrooms and other listed rooms. Emergency lighting comes from articles 126-4 and 126-5: at least 1 lux at the floor, direct lighting, a reserve power source and automatic lighting on power failure. Wiring and Grounding is a reference section: voltage classes (article 2), insulation resistance (article 58), leakage current (article 22), overcurrent protection (articles 14, 63 and 65), earth-fault protection (articles 15 and 64), grounding (articles 10 to 12) and high-voltage clearances (article 9) come from the Electrical Installation Technical Standards Ordinance. Working space is not set in the Act or in that Ordinance, so it is left out.",
  "sections": {
   "lighting": {
    "natural_light_min_fraction": 0.142857,
@@ -31,9 +31,6 @@
    "daylight_article": 19,
    "emergency_lighting_article": "126-4 and 126-5",
    "note": "daylight 1/7 is a dwelling's habitable room (Order article 19(3)); the 1/7 field is the dwelling value; the table lists the other rooms"
-  },
-  "working_space": {
-   "note": "Not set in the Building Standards Act or the Electrical Installation Technical Standards Ordinance; see the ordinance's interpretation and JIS practice (assumption)"
   },
   "wiring": {
    "voltage_classes": {
@@ -76,7 +73,6 @@
   "lighting.natural_light_fractions_by_room": "Building Standards Act Enforcement Order, article 19(3), table items (1) to (8)",
   "lighting.emergency_illuminance_min_lx": "Building Standards Act Enforcement Order, article 126-5, item 1: 1 lux or more at the floor",
   "lighting.emergency_lighting": "Building Standards Act Enforcement Order, articles 126-4 and 126-5",
-  "working_space": "Assumption: no value in the Building Standards Act or the Electrical Installation Technical Standards Ordinance",
   "wiring": "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997), articles 2, 9 to 12, 14, 15, 22, 58, 63, 64 and 65; reference section, not checked",
   "wiring.voltage_classes": "Electrical Installation Technical Standards Ordinance, article 2",
   "wiring.insulation_resistance_min_mohm": "Electrical Installation Technical Standards Ordinance, article 58, table",
@@ -102,9 +98,6 @@
    "url": "https://laws.e-gov.go.jp/law/409M50000400052",
    "accessed": "2027-01-01"
   }
- },
- "kinds": {
-  "working_space": "assumption"
  },
  "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 126-4 and 126-5) and the Electrical Installation Technical Standards Ordinance (articles 2, 9, 10, 11, 12, 14, 15, 22, 58, 63, 64 and 65) on e-Gov, by Daii1414. Wiring numbers not in those texts are not encoded."
 }

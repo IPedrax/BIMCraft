@@ -291,7 +291,7 @@ Consumption Performance ordinance, the Building Sanitation Act and the Electrica
 Ordinance, read on e-Gov by Daii1414. The architectural code has typed sections checked by the code (stairs, ramps,
 handrails, guards, doors, rooms) and reference sections (egress, accessibility, fire, envelope, stairs_table,
 zoning_districts) from articles 52 to 56-2 and the schedule tables. The other four disciplines are reference sections
-only: no JIS industrial standard is encoded, and fixture counts, duct speeds and working spaces stay assumptions.
+only: no JIS industrial standard is encoded; working space and fixture counts are left out, because these texts give no values for them.
 The Japan preset chooses all five JIS codes.
 
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:

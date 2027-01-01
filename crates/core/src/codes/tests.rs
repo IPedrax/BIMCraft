@@ -97,6 +97,16 @@ fn the_japanese_codes_keep_their_verified_numbers() {
 }
 
 #[test]
+fn choosing_the_japanese_code_brings_its_values() {
+    let mut s = Session::new();
+    let r = run(&mut s, "building_code", json!({"set": "jis"}));
+    assert_eq!(r["code"], "jis");
+    assert_eq!(r["stairs"]["riser_max"], 220.0);
+    assert_eq!(r["stairs"]["riser"], 180.0);
+    assert_eq!(r["stairs"]["going"], 260.0);
+}
+
+#[test]
 fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     let mut s = Session::new();
     let r = run(&mut s, "building_code", json!({}));
