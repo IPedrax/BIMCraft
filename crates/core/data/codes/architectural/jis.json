@@ -228,13 +228,22 @@
    "threshold_max": 0,
    "route_width_min": 1200,
    "door_width_min": 800,
-   "ramp_slope_max": 12.5,
+   "ramp_slope_max": 8.333333333333334,
    "ramp_width_replacing_stairs_min": 1200,
    "ramp_width_alongside_stairs_min": 900,
    "ramp_landing_every_height": 750,
    "ramp_landing_min": 1500,
    "turning_space_every": 50000,
-   "passing_space": 0
+   "passing_space": 0,
+   "ramp_slope_max_low_rise": 12.5,
+   "ramp_low_rise_max_mm": 160,
+   "elevator_car_door_min": 800,
+   "elevator_car_depth_min": 1350,
+   "elevator_lobby_min": [
+    1500,
+    1500
+   ],
+   "elevator_car_width_min_public_2000m2": 1400
   },
   "fire": {
    "fire_resistance_wall_min": 1.0,
@@ -517,7 +526,7 @@
     "going_min": 150
    },
    "winder_going_measure": "at 300mm from the narrow end",
-   "handrail_deduction": "handrails up to 500mm high may be deducted, 100mm max width each",
+   "handrail_deduction": "handrails and stair-safety equipment 50 cm or less high are left out of the width, each up to 10 cm",
    "flight_rise_max_mm": {
     "rows_1_and_2": 3000,
     "others": 4000
@@ -890,7 +899,7 @@
   "rooms.area_measure": "The project's: how a room's area is measured",
   "rooms.unit_boundary": "The project's: a wall shared by two separate units",
   "egress": "Building Standards Act Enforcement Order, articles 119 to 125: corridor widths (article 119), travel distance to a direct stair (article 120), when two direct stairs are due (article 121), store stair and exit widths (articles 124 and 125); reference section, not checked",
-  "accessibility": "Barrier-free Act, Enforcement Order article 19, paragraph 2 (door 80 cm, corridor 120 cm, ramp slope 1 in 12, ramp width 120 cm replacing a stair or 90 cm beside one, a 150 cm landing every 75 cm of height, a turning space every 50 m); reference section, not checked",
+  "accessibility": "Barrier-free Act, Enforcement Order article 19, paragraph 2 (door 80 cm, corridor 120 cm, ramp slope 1 in 12, ramp width 120 cm replacing a stair or 90 cm beside one, a 150 cm landing every 75 cm of height, a turning space every 50 m, elevator car 80 cm door, 135 cm deep and 140 cm wide in a public building of 2000 m2 or more, a 150 cm lobby); reference section, not checked",
   "egress.corridor_width_min": "Building Standards Act Enforcement Order, article 119, table, 'other corridors' column: 1.2 m (for the corridors in the table); the Order sets no general minimum for other corridors",
   "egress.corridor_width_min_large": "Building Standards Act Enforcement Order, article 119, table, corridors with rooms on both sides: 1.6 m (for the corridors in the table)",
   "egress.corridor_width_min_school_both": "Building Standards Act Enforcement Order, article 119, schools for pupils, rooms on both sides: 2.3 m",
@@ -898,7 +907,7 @@
   "accessibility.turning_diameter": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a wheelchair turning space",
   "accessibility.route_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, corridor 120 cm",
   "accessibility.door_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 2, door 80 cm",
-  "accessibility.ramp_slope_max": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, slope 1 in 12 (1 in 8 where the rise is 16 cm or less)",
+  "accessibility.ramp_slope_max": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4(ロ): 1 in 12 at most",
   "accessibility.ramp_width_replacing_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp replacing a stair 120 cm",
   "accessibility.ramp_width_alongside_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp beside a stair 90 cm",
   "accessibility.ramp_landing_every_height": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a 150 cm landing every 75 cm of height",
@@ -949,7 +958,13 @@
   "envelope.non_residential_scale_coefficients": "Ministerial Ordinance, article 3 and appended table 1: coefficient by use for a non-residential floor area of 300 m2 or more; 1.0 below 300 m2",
   "envelope.non_residential_scale_threshold_m2": "Ministerial Ordinance, appended table 1, item (1): 300 m2",
   "envelope.non_residential_annual_heat_load_max_mj_per_m2_year": "Ministerial Ordinance, article 10 and appended table 2: annual heat load of the perimeter space by use and climate region 1 to 8, MJ/m2/year",
-  "envelope.non_residential_guiding_scale_coefficients": "Ministerial Ordinance, article 12 and appended table 3: guiding-standard coefficient by use"
+  "envelope.non_residential_guiding_scale_coefficients": "Ministerial Ordinance, article 12 and appended table 3: guiding-standard coefficient by use",
+  "accessibility.ramp_slope_max_low_rise": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4(ロ) proviso: 1 in 8 at most where the rise is 16 cm or less",
+  "accessibility.ramp_low_rise_max_mm": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4(ロ) proviso: 16 cm",
+  "accessibility.elevator_car_door_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(ロ): 80 cm",
+  "accessibility.elevator_car_depth_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(ハ): 135 cm",
+  "accessibility.elevator_lobby_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(ニ): width and depth 150 cm",
+  "accessibility.elevator_car_width_min_public_2000m2": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(チ)(1): 140 cm"
  },
  "kinds": {
   "stairs.riser": "forgiving",
