@@ -509,7 +509,9 @@ A framed wall counts its members' triangles in the 3D view's memory budget (`vie
 
 The framing `frame` and `framing` work out stays derived and is never stored, as the sections above say. Beside it there is an
 explicit layer for a plugin or a person who needs the members as elements of their own: `framing_members` makes an
-`Element::FramingMember` (category `structuralframing`, shown as Framing) for each spec, a rectangular member from `start` to
+`Element::FramingMember` (category `structuralframing`, shown as Framing) for each spec. Each ply is solid rectangular stock.
+The command rejects beam types and profile fields such as `shape`, `web` and `flange` before changing any member in the batch.
+This keeps a profiled joist's bounding box from being counted as solid material. A member runs from `start` to
 `end` with one ply's `width` by `depth`, `plies` (side by side along `width_axis` or stacked along `depth_axis`), a `role`, an
 optional `host` and `system`, a `key`, a `material` and an optional `density`. Its length, volume and mass are derived; its
 width and depth directions are unit vectors square to its axis and to each other. Members with the same `key` are updated, ids

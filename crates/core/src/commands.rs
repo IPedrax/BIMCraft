@@ -6468,9 +6468,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Framing Members"),
         &[],
         "{system?, host?, members: [{key, role, start, end, width, depth, plies?, plies_axis?, width_axis, depth_axis, material?, \
-         density?, params?}, …], prune?: true} framing members made or changed by their keys, all in one undo step, up to 5000. Each \
-         spec's `key` is unique within its system (or, with no system, within its manual group of the same host), and a member found \
-         by key keeps its id and GUID while its geometry, section, role and material change; one not found is made. `system` names a \
+         density?, params?}, …], prune?: true} Make or update up to 5000 members in one undo step. Each ply is solid rectangular \
+         stock given by `width` and `depth`. Beam types and profile fields are refused. A member found by its unique `key` within \
+         its system (or manual group of the same host) keeps its id and GUID. A new key makes a member. `system` names a \
          framing system, and the members join it; `host` names a wall, floor or roof (a system's own unless given); with neither, the \
          members are free. `prune` (only with `system`) removes the system's members whose keys aren't in the list. Returns `system`, \
          and the `created`, `updated` and `removed` counts, with `members` as {key, id, guid}",
@@ -27433,16 +27433,16 @@ fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option
     let Some((axis, _length)) = unit3([end[0] - start[0], end[1] - start[1], end[2] - start[2]]) else {
         return Err(bad(c, format!("`{key}`: its start and end are in one place")));
     };
-    let width = spec
-        .get("width")
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .ok_or_else(|| bad(c, format!("`{key}`: `width` is a length above zero, in mm")))?;
-    let depth = spec
-        .get("depth")
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .ok_or_else(|| bad(c, format!("`{key}`: `depth` is a length above zero, in mm")))?;
+    // Ignoring a beam section would give the volume of its bounding box.
+    let fields = ["shape", "type", "profile", "web", "flange", "thickness", "radius", "turned", "round"];
+    if let Some(k) = fields.into_iter().find(|k| !absent(spec.get(*k))) {
+        return Err(bad(c, format!("`{key}`: `{k}` isn't supported. Each ply is solid rectangular stock given by `width` and `depth`.")));
+    }
+    let size = |k: &str| {
+        let x = spec.get(k).and_then(Value::as_f64).filter(|x| x.is_finite() && *x > 0.0);
+        x.ok_or_else(|| bad(c, format!("`{key}`: `{k}` is a length above zero, in mm")))
+    };
+    let (width, depth) = (size("width")?, size("depth")?);
     let plies = match spec.get("plies") {
         v if absent(v) => 1,
         Some(v) => v
