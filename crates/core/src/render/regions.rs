@@ -373,6 +373,10 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         .enumerate()
         .filter_map(|(i, p)| {
             let Prim::Fill { rings, .. } = p else { return None };
+            // What is under a fill seen through shows, so it covers nothing.
+            if d.alpha(i) < 255 {
+                return None;
+            }
             let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| d.view.mm(*p)).collect()).collect();
             let (lo, hi) = bounds(&rings.iter().flatten().copied().collect::<Vec<_>>())?;
             let boxes = rings.iter().map(|r| bounds(r)).collect();
@@ -437,7 +441,7 @@ fn keeps_ink(m: &Model, prim: &Prim, owner: Option<Id>, part: Part) -> bool {
     let model = owner.and_then(|id| m.elements.get(id)).is_some_and(|e| crate::graphics::is_model(e.category()));
     match prim {
         Prim::Line { .. } => model && part != Part::Text,
-        Prim::Fill { .. } => model && part == Part::Pattern,
+        Prim::Fill { .. } => model && part.is_pattern(),
         _ => false,
     }
 }

@@ -430,6 +430,77 @@ use crate::geom::P2;
 use crate::render::{self, Rgb};
 use crate::snap::{Kind, Reach, Snaps, snap};
 
+/// The pixel of a drawing's PNG at `p` mm.
+fn pixel(d: &render::Drawing, p: crate::geom::P2) -> Rgb {
+    let pm = tiny_skia::Pixmap::decode_png(&render::png(d).unwrap()).unwrap();
+    let (x, y) = d.view.px(p);
+    let c = pm.pixel(x as u32, y as u32).unwrap().demultiply();
+    Rgb(c.red(), c.green(), c.blue())
+}
+
+fn close(a: Rgb, b: Rgb) -> bool {
+    [(a.0, b.0), (a.1, b.1), (a.2, b.2)].iter().all(|(x, y)| x.abs_diff(*y) <= 2)
+}
+
+#[test]
+fn a_floor_the_view_makes_transparent_shows_the_drawing_under_its_solid_fill() {
+    let mut s = Session::new();
+    // A blue band 200 mm high through the middle of the floor and past both of its sides.
+    let (x0, x1, y0, y1) = ("-500", "1500", "400", "600");
+    let band = pairs(&[(0, "SOLID"), (8, "REF"), (10, x0), (20, y0), (11, x1), (21, y0), (12, x0), (22, y1), (13, x1), (23, y1)]);
+    let path = file("under", "band.dxf", &dxf("4", &[("REF", "5", false)], &band));
+    let cad = run(&mut s, "import_cad", json!({"path": path, "view": "Level 1", "position": "origin", "units": "mm"}))["id"].as_u64();
+    let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}))["id"].as_u64();
+    let level = s.model.levels()[0].0;
+    let yellow = json!({"foreground": {"pattern": "Solid fill", "color": [255, 255, 204]}});
+    let view = render::View { angle: 0.0, scale: 0.4, cx: 500.0, cy: 500.0, width: 1000, height: 800 };
+    let (on_band, off_band, past) = (P2(500.0, 500.0), P2(500.0, 800.0), P2(-250.0, 500.0));
+    let mut with = |transparency: u8| {
+        run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"floor": {"projection": yellow, "transparency": transparency}}}));
+        render::draw(&s.model, level, view)
+    };
+    let (blue, fill) = (Rgb(0, 0, 255), Rgb(255, 255, 204));
+    let opaque = with(0);
+    assert_eq!((pixel(&opaque, on_band), pixel(&opaque, off_band), pixel(&opaque, past)), (fill, fill, blue));
+    assert!(!render::svg(&opaque).contains("fill-opacity"));
+    let clear = with(60);
+    assert!(close(pixel(&clear, on_band), Rgb(102, 102, 235)), "two fifths yellow over blue: {:?}", pixel(&clear, on_band));
+    assert!(close(pixel(&clear, off_band), Rgb(255, 255, 235)), "and over the paper: {:?}", pixel(&clear, off_band));
+    assert_eq!(pixel(&clear, past), blue);
+    assert_eq!(pixel(&with(100), on_band), blue, "seen through whole");
+    // The same in the files it is written to, and a click takes the floor still.
+    assert!(render::svg(&clear).contains("fill=\"#ffffcc\" fill-opacity=\"0.400\""));
+    let paper = P2(f64::from(view.width), f64::from(view.height));
+    assert!(crate::pdf::contents(&clear, paper).0.contains("/ca 0.4"), "the PDF's fill is as opaque");
+    assert!(!crate::pdf::contents(&opaque, paper).0.contains("/ca 0"));
+    let owners: Vec<_> = clear.owners.iter().filter(|o| **o == cad || **o == floor).collect();
+    assert!(owners.first() == Some(&&cad) && owners.last() == Some(&&floor), "the drawing is under the floor as before");
+    // PDF/A-1 has nothing see-through: the fill is there in the colour it has on the paper.
+    let settings = crate::pdf::Settings { archive: crate::pdf::Archive::A1b, created: Some(1_700_000_000), ..Default::default() };
+    crate::pdf::document(&[crate::pdf::Page::new(&clear, paper)], &settings).unwrap();
+}
+
+#[test]
+fn a_plan_sees_through_a_materials_surface_and_never_through_what_it_cuts() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Slab", "surface": "solid", "surface_color": [200, 40, 40]}));
+    let layers = json!([{"function": "structure", "material": "Slab", "thickness": 200}]);
+    run(&mut s, "type", json!({"category": "floor", "name": "Red", "layers": layers}));
+    run(&mut s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "type": "Red"}));
+    run(&mut s, "wall", json!({"points": [[0, 2000], [4000, 2000]]}));
+    let level = s.model.levels()[0].0;
+    let black = json!({"foreground": {"pattern": "Solid fill", "color": [0, 0, 0]}});
+    run(
+        &mut s,
+        "graphics",
+        json!({"view": "Level 1", "categories": {"floor": {"transparency": 50}, "wall": {"cut": black, "transparency": 50}}}),
+    );
+    let view = render::View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 2000.0, width: 600, height: 600 };
+    let d = render::draw(&s.model, level, view);
+    assert!(close(pixel(&d, P2(2000.0, 3500.0)), Rgb(228, 148, 148)), "{:?}", pixel(&d, P2(2000.0, 3500.0)));
+    assert_eq!(pixel(&d, P2(2000.0, 2000.0)), Rgb(0, 0, 0), "the wall is cut");
+}
+
 /// How many pixels of a drawing's PNG are `colour`'s.
 fn drawn(d: &render::Drawing, colour: impl Fn(Rgb) -> bool) -> usize {
     let pm = tiny_skia::Pixmap::decode_png(&render::png(d).unwrap()).unwrap();

@@ -113,13 +113,16 @@ const TAG_RADIUS: f32 = 4.0;
 /// What a primitive draws of its element, for the view's overrides: lines and fills in projection
 /// (what lies below the cut plane, beyond a section's line, annotation) or where the view cuts
 /// it; lettering, which takes a line colour and no weight; and hatching, which takes neither.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Part {
     #[default]
     Projection,
     Cut,
     Text,
     Pattern,
+    /// A surface pattern's solid fill a plan sees through, by its percent: the view's transparency for its element. Else as a
+    /// [`Part::Pattern`].
+    SeenThrough(u8),
     /// A ceiling's tiles: lines of the model like its outline, picked, snapped to and overridden as those are, and laid as a
     /// pattern is ([`Part::laid`]).
     Tiles,
@@ -137,13 +140,35 @@ impl Part {
         self != Part::Text
     }
 
+    /// Whether this is a surface's or a cut's hatching, a fill seen through included.
+    pub fn is_pattern(self) -> bool {
+        matches!(self, Part::Pattern | Part::SeenThrough(_))
+    }
+
+    /// How opaque its fills are, 0 to 255.
+    pub fn alpha(self) -> u8 {
+        match self {
+            Part::SeenThrough(percent) => opacity(percent),
+            _ => 255,
+        }
+    }
+
     /// Whether this part's lines are laid: Align, Move and Rotate on one move them all.
     pub fn laid(self) -> bool {
         matches!(self, Part::Pattern | Part::Tiles)
     }
 }
 
+/// How opaque what is seen through by `percent` is, 0 to 255.
+fn opacity(percent: u8) -> u8 {
+    (u16::from(100 - percent.min(100)) * 255 / 100) as u8
+}
+
 impl Drawing {
+    /// How opaque primitive `i` is filled, 0 to 255 ([`Part::alpha`]).
+    pub(crate) fn alpha(&self, i: usize) -> u8 {
+        self.parts.get(i).map_or(255, |p| p.alpha())
+    }
     /// Whether primitive `i`'s corners are mitred ([`Part::mitred`]).
     pub(crate) fn mitred(&self, i: usize) -> bool {
         self.parts.get(i).is_none_or(|p| p.mitred())
@@ -741,6 +766,8 @@ pub struct Drawing {
     /// How much of what the view cuts it draws.
     detail: Detail,
     pattern_styles: std::collections::BTreeMap<Id, [crate::graphics::Style; 2]>,
+    /// How far, percent, a plan sees through the surface patterns of each element its view makes transparent ([`see_through`]).
+    transparencies: std::collections::BTreeMap<Id, u8>,
     /// What a pick takes before anything under it: Site's points, which stand on walls' corners and the like.
     pub(crate) on_top: Vec<Id>,
     /// The pixels its image fills cover so far, held to [`MAX_IMAGE_FILL`].
@@ -882,6 +909,7 @@ impl Drawing {
             paper: 1.0,
             detail: Detail::Fine,
             pattern_styles: std::collections::BTreeMap::new(),
+            transparencies: std::collections::BTreeMap::new(),
             on_top: Vec::new(),
             pictured: 0,
             limited: false,
@@ -1122,7 +1150,7 @@ impl Drawing {
             v.extend(order.iter().filter_map(|&i| tail.get_mut(i.checked_sub(from)?).and_then(Option::take)));
         }
         let solid = |i: &usize| {
-            self.parts.get(*i) == Some(&Part::Pattern)
+            self.parts.get(*i).is_some_and(|p| p.is_pattern())
                 && matches!(self.pens.get(*i), Some(None))
                 && matches!(self.prims.get(*i), Some(Prim::Fill { .. }))
         };
@@ -4838,6 +4866,7 @@ impl SectionOverlay {
             paper: b.paper,
             detail: b.detail,
             pattern_styles: b.pattern_styles.clone(),
+            transparencies: b.transparencies.clone(),
             on_top: b.on_top.clone(),
             pictured: b.pictured,
             limited: b.limited,
@@ -7531,6 +7560,7 @@ fn plan_raw_with_shapes(
     let look = Look::of(m, key);
     let shown = |id: Id| look.shows(id);
     d.pattern_styles = look.pattern_styles();
+    d.transparencies = look.transparencies();
     let range = plan_range_of(m, key, level, up);
     let found;
     let components = if let Some(redraw) = &redraw {
@@ -10254,8 +10284,10 @@ fn average(rgba: &[u8]) -> Option<Rgb> {
 /// What material `x` shows on a surface over `piece`: its background, then its foreground over it, each in its colour, else in
 /// `ink`, placed as `placed` says.
 fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink: Rgb, placed: (P2, f64)) {
+    let from = d.prims.len();
     if let Some(s) = x.surface_image.as_ref().and_then(|t| Sampler::new(t, x.color, &m.images)) {
         image_fill(d, &s, piece, placed);
+        see_through(d, from);
         return;
     }
     let tint = |c: Option<[u8; 3]>| c.map_or(ink, |[r, g, b]| Rgb(r, g, b));
@@ -10270,6 +10302,25 @@ fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink:
     match x.surface_pattern.as_ref().and_then(|n| m.fill_patterns.get(n)) {
         Some(p) => fill_pattern(d, p, one(&piece), one(&piece), tint(x.surface_color), placed),
         None => surface(d, &piece, x.surface, tint(x.surface_color), placed),
+    }
+    see_through(d, from);
+}
+
+/// The solid fills and the pictures of the surface drawn since `from` made as transparent as the view makes its element, so
+/// what the plan draws under it (a CAD drawing, a scan, the ground) shows through. A pattern's lines stay as they are.
+fn see_through(d: &mut Drawing, from: usize) {
+    let Some(percent) = d.owner.and_then(|id| d.transparencies.get(&id)).copied() else { return };
+    for (prim, part) in d.prims.iter_mut().zip(d.parts.iter_mut()).skip(from) {
+        match prim {
+            Prim::Fill { .. } if *part == Part::Pattern => *part = Part::SeenThrough(percent),
+            Prim::Image { rgba, .. } => {
+                let alpha = u16::from(opacity(percent));
+                for [.., a] in rgba.as_chunks_mut::<4>().0 {
+                    *a = (u16::from(*a) * alpha / 255) as u8;
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -12990,10 +13041,15 @@ fn pattern_style(d: &Drawing, cut: bool) -> Option<crate::graphics::Style> {
 /// The overridden layers, clipped to the same pieces as the original surface. Whether its foreground replaces the material's.
 fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, placed: (P2, f64)) -> bool {
     let Some(s) = pattern_style(d, cut) else { return false };
+    let from = d.prims.len();
     for layer in [&s.background, &s.foreground].into_iter().flatten() {
         let Some(p) = layer.pattern.as_ref().and_then(|n| m.fill_patterns.get(n)) else { continue };
         let [r, g, b] = layer.color;
         fill_pattern(d, p, pieces, pieces, Rgb(r, g, b), placed);
+    }
+    // Transparency is a surface's: what the view cuts stays opaque.
+    if !cut {
+        see_through(d, from);
     }
     s.foreground.is_some()
 }
@@ -15496,7 +15552,11 @@ pub fn svg(d: &Drawing) -> String {
             Prim::Text { .. } => continue,
             Prim::Fill { rings, color } => {
                 let data: Vec<String> = rings.iter().map(|r| path_data(r, true)).collect();
-                write!(s, r#"<path d="{}" fill="{}"/>"#, data.join(" "), hex(*color))
+                let opacity = match d.alpha(i) {
+                    255 => String::new(),
+                    a => format!(r#" fill-opacity="{:.3}""#, f64::from(a) / 255.0),
+                };
+                write!(s, r#"<path d="{}" fill="{}"{opacity}/>"#, data.join(" "), hex(*color))
             }
             Prim::Line { pts, width, color, dash, closed } => {
                 let dash = dash.as_ref().map_or_else(String::new, |d| format!(r#" stroke-dasharray="{}""#, spaced(d)));
@@ -15523,7 +15583,7 @@ pub fn svg(d: &Drawing) -> String {
                 res
             }
             Prim::Image { at, width, height, rgba, angle, full, .. } => {
-                match picture(*width, *height, &Prim::pixels(*width, *height, rgba, full)).and_then(|pm| pm.encode_png().ok()) {
+                match image_pixels(*width, *height, &Prim::pixels(*width, *height, rgba, full)).and_then(|pm| pm.encode_png().ok()) {
                     Some(png) => {
                         let turn = if angle.is_finite() && *angle != 0.0 {
                             format!(
@@ -15739,6 +15799,19 @@ fn picture(width: u32, height: u32, rgba: &[u8]) -> Option<Pixmap> {
     Pixmap::from_vec(rgba.to_vec(), IntSize::from_wh(width, height)?)
 }
 
+/// [`picture`] of an image's own pixels, straight RGBA ([`Prim::pixels`]): a pixmap's are premultiplied.
+fn image_pixels(width: u32, height: u32, rgba: &[u8]) -> Option<Pixmap> {
+    let mut pm = picture(width, height, rgba)?;
+    for [r, g, b, a] in pm.data_mut().as_chunks_mut::<4>().0 {
+        if *a < 255 {
+            for c in [r, g, b] {
+                *c = (u16::from(*c) * u16::from(*a) / 255) as u8;
+            }
+        }
+    }
+    Some(pm)
+}
+
 /// The display list drawn over what `pm` holds.
 fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Mask>) {
     for (i, p) in d.paint_prims() {
@@ -15746,7 +15819,7 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
         match p {
             Prim::Text { .. } => continue,
             Prim::Fill { rings, color } => {
-                paint.set_color_rgba8(color.0, color.1, color.2, 255);
+                paint.set_color_rgba8(color.0, color.1, color.2, d.alpha(i));
                 let rings: Vec<&[(f32, f32)]> = rings.iter().map(Vec::as_slice).collect();
                 if let Some(path) = path(&rings, true) {
                     pm.fill_path(&path, &paint, FillRule::Winding, t, clip);
@@ -15785,7 +15858,7 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
                 }
             }
             Prim::Image { at, width, height, rgba, angle, full, .. } => {
-                if let Some(img) = picture(*width, *height, &Prim::pixels(*width, *height, rgba, full)) {
+                if let Some(img) = image_pixels(*width, *height, &Prim::pixels(*width, *height, rgba, full)) {
                     let turned = angle.is_finite() && *angle != 0.0;
                     // At its own size it lands on whole pixels, as it always has; scaled or turned, it is smoothed.
                     let (x, y, quality) = if t.is_identity() && !turned {

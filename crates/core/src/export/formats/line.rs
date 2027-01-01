@@ -434,13 +434,17 @@ fn path(w: &mut Writer, owner: &str, layer: &str, lt: Option<&str>, color: Rgb, 
 }
 
 /// A solid hatch of rings as written; false, written not at all, when none of them closes an area.
-fn hatch(w: &mut Writer, owner: &str, layer: &str, color: Rgb, rings: Vec<Vec<(f64, f64)>>) -> bool {
+fn hatch(w: &mut Writer, owner: &str, layer: &str, color: Rgb, alpha: u8, rings: Vec<Vec<(f64, f64)>>) -> bool {
     // A ring that closes no area as it is written, likewise.
     let rings: Vec<Vec<(f64, f64)>> = rings.into_iter().filter(|r| r.len() >= 3 && area2(r) != 0.0).collect();
     if rings.is_empty() {
         return false;
     }
     w.entity("HATCH", owner, layer, None, color, None);
+    // How opaque it is, by value: the entity's transparency.
+    if alpha < 255 {
+        w.pair(440, 0x0200_0000 | u32::from(alpha));
+    }
     w.pair(100, "AcDbHatch");
     for (code, v) in [(10, 0), (20, 0), (30, 0), (210, 0), (220, 0), (230, 1)] {
         w.pair(code, v);
@@ -581,7 +585,7 @@ fn imported(
                 path(w, owner, &layer, lt, c.color, weight(*pen), &pts, *closed);
             }
             CadShape::Fill { rings } => {
-                hatch(w, owner, &layer, c.color, rings.iter().map(|r| r.iter().map(at).filter(finite).collect()).collect());
+                hatch(w, owner, &layer, c.color, 255, rings.iter().map(|r| r.iter().map(at).filter(finite).collect()).collect());
             }
             CadShape::Text { at: p, height, angle, text: words, align } => {
                 let q = at(p);
@@ -669,7 +673,7 @@ fn entities(
             }
             Prim::Fill { rings, color } if *color != Rgb(255, 255, 255) => {
                 let rings = rings.iter().map(|r| r.iter().map(|q| place(*q)).filter(finite).map(written).collect()).collect();
-                hatch(w, owner, &layer, *color, rings);
+                hatch(w, owner, &layer, *color, d.alpha(i), rings);
             }
             Prim::Fill { rings, .. } if MASKS.contains(&layer.as_str()) => {
                 let rings: Vec<Vec<(f64, f64)>> =
@@ -788,6 +792,25 @@ mod tests {
         assert!(f.layer("door").is_some());
         assert!(f.entities.iter().any(|e| e.weight.is_some_and(|w| w > 0.0)));
         assert!(f.entities.iter().all(|e| matches!(e.color, Color::True(..))));
+    }
+
+    #[test]
+    fn a_fill_the_view_sees_through_is_as_transparent_in_the_file() {
+        let mut s = project();
+        s.script(r#"floor {"boundary": [[0, -4000], [3000, -4000], [3000, -1000], [0, -1000]]}"#).unwrap();
+        for (percent, written) in [(0, false), (60, true)] {
+            s.execute(
+                "graphics",
+                &serde_json::json!({"view": "Level 1", "categories": {"floor": {"transparency": percent, "projection":
+                    {"foreground": {"pattern": "Solid fill", "color": [255, 255, 204]}}}}}),
+            )
+            .unwrap();
+            let text = written_text(&s, "Level 1");
+            assert!(text.contains("8\nfloor\n"), "the floor is there");
+            // 40 percent opaque: 102 of 255, by value.
+            assert_eq!(text.contains("440\n33554534\n"), written, "{percent}");
+            read_text(&text).unwrap();
+        }
     }
 
     #[test]
