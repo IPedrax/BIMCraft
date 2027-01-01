@@ -20032,6 +20032,18 @@ msgstr "Joindre en polyligne"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Joindre en polyligne (PJ): les lignes sélectionnées, bout à bout, forment une seule polyligne"
 
+#: crates/ui-egui/src/editor/document.rs:1549
+msgid "Join into Polyline: make those that meet end to end polylines, each one symbol, where they look the same joined"
+msgstr "Joindre en polyligne : réunir les lignes qui se touchent bout à bout en polylignes, chacune un seul symbole, là où leur aspect reste le même"
+
+#: crates/ui-egui/src/editor/document.rs:4288
+msgid "Join into Polyline: no two of these lines meet end to end and look the same joined"
+msgstr "Joindre en polyligne : aucune de ces lignes n'en touche une autre bout à bout en gardant le même aspect une fois jointe"
+
+#: crates/ui-egui/src/editor/document.rs:4291
+msgid "Join into Polyline: {} symbols fewer, {} of {} now"
+msgstr "Joindre en polyligne : {} symboles de moins, {} sur {} maintenant"
+
 #: crates/ui-egui/src/notes.rs:1020
 msgid "Join with Previous Note"
 msgstr ""
@@ -40971,6 +40983,10 @@ msgstr ""
 msgid "This level has one already: OK opens it."
 msgstr ""
 
+#: crates/ui-egui/src/editor/linework.rs:248
+msgid "This makes {} symbols, and a family's plans draw up to {}: draw fewer, or cancel and use Join into Polyline on those that meet."
+msgstr "Cela fait {} symboles, et les plans d'une famille en dessinent {} au plus : dessinez-en moins, ou annulez et utilisez Joindre en polyligne sur celles qui se touchent."
+
 #: crates/ui-egui/src/orbit.rs:121
 msgid "This model's 3D view needs about {}, more than the {} free: every element is shown, and the machine may be slow while it makes room."
 msgstr ""
@@ -47185,6 +47201,10 @@ msgstr "{} (principale)"
 #: crates/ui-egui/src/properties.rs:10495
 msgid "{} (schedule)"
 msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2169
+msgid "{} ({} of {})"
+msgstr "{} ({} sur {})"
 
 #: crates/ui-egui/src/tagdrawn.rs:51
 msgid "{} ({} without a tag)"

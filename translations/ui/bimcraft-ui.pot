@@ -20031,6 +20031,18 @@ msgstr ""
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr ""
 
+#: crates/ui-egui/src/editor/document.rs:1549
+msgid "Join into Polyline: make those that meet end to end polylines, each one symbol, where they look the same joined"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:4288
+msgid "Join into Polyline: no two of these lines meet end to end and look the same joined"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:4291
+msgid "Join into Polyline: {} symbols fewer, {} of {} now"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:1020
 msgid "Join with Previous Note"
 msgstr ""
@@ -40970,6 +40982,10 @@ msgstr ""
 msgid "This level has one already: OK opens it."
 msgstr ""
 
+#: crates/ui-egui/src/editor/linework.rs:248
+msgid "This makes {} symbols, and a family's plans draw up to {}: draw fewer, or cancel and use Join into Polyline on those that meet."
+msgstr ""
+
 #: crates/ui-egui/src/orbit.rs:121
 msgid "This model's 3D view needs about {}, more than the {} free: every element is shown, and the machine may be slow while it makes room."
 msgstr ""
@@ -47183,6 +47199,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:10495
 msgid "{} (schedule)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2169
+msgid "{} ({} of {})"
 msgstr ""
 
 #: crates/ui-egui/src/tagdrawn.rs:51
