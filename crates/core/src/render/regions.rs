@@ -811,7 +811,7 @@ impl<'a> Area<'a> {
             let (outline, holes) = self.rings.split_first().map_or((&[][..], &[][..]), |(o, h)| (o.as_slice(), h));
             #[cfg(test)]
             spend(self.rings.iter().map(Vec::len).sum());
-            let cut = holes.iter().fold(walls::convex_pieces(outline), |ps, hole| walls::minus(&ps, hole));
+            let cut = walls::minus_each(walls::convex_pieces(outline), holes);
             cut.into_iter().filter_map(|p| Some((bounds(&p)?, p))).map(|(b, p)| (p, b)).collect()
         })
     }
