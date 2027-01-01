@@ -86,7 +86,11 @@ impl Replica {
         if count == 0 || count > self.lines.len() {
             return Err(format!("the number of pending lines to undo must be from 1 to {}", self.lines.len()));
         }
-        let kept = self.lines.len() - count;
+        let mut kept = self.lines.len() - count;
+        // The implicit row belongs to the cloud on the next line, so undo removes both together.
+        if kept > 0 && self.lines[kept - 1].implicit_revision {
+            kept -= 1;
+        }
         let text: String = self.lines[..kept].iter().map(|line| format!("@{} = {} {}\n", line.name, line.command, line.params)).collect();
         let made_in = self.pending_in.clone().unwrap_or_else(|| self.session.made_in());
         let mut scratch = Session::new();

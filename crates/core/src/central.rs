@@ -17,6 +17,7 @@ mod borrowing;
 pub use borrowing::{BorrowingReplica, Synced};
 pub mod folder;
 mod replica;
+mod revision;
 use folder::{Kind, Ownership};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -297,9 +298,10 @@ impl Central {
         if base < self.floor {
             return Err(Rejected::Stale { base, floor: self.floor });
         }
-        admit(&batch, root)?;
+        let review = admit(&batch, root)?;
         let later = &self.log[(base - self.floor) as usize..];
         let since = || later.iter().filter(|c| c.kind == Kind::Commit).map(|c| (c.version, c.author.clone())).collect::<Vec<_>>();
+        review.check(later).map_err(|error| Rejected::Invalid { error, since: since() })?;
         let mut scratch = Session::new();
         scratch.adopt((*self.head).clone());
         scratch.author = Some(author.to_string());
@@ -604,10 +606,16 @@ fn overlap(a: &BTreeSet<String>, b: &BTreeSet<String>) -> BTreeSet<String> {
 
 /// Whether a shared batch may hold each of its commands ([`Rejected::Refused`] when not). A script's line that doesn't read is
 /// left for the run to report. The session's own fence ([`Session::no_files`]) stays on as the backstop.
-fn admit(batch: &Batch, root: Option<&std::path::Path>) -> Result<(), Rejected> {
+fn admit(batch: &Batch, root: Option<&std::path::Path>) -> Result<revision::ReviewGuard, Rejected> {
+    let mut review = revision::ReviewGuard::default();
     let folder = root.is_some();
     match batch {
-        Batch::Commands(list) => list.iter().try_for_each(|(id, p)| admit_one(id, p, false, folder)),
+        Batch::Commands(list) => {
+            for (id, p) in list {
+                admit_one(id, p, false, folder)?;
+                review.observe(None, id, p);
+            }
+        }
         Batch::Script(text) => {
             for line in text.lines() {
                 let Ok(Some(l)) = script_line(line) else { continue };
@@ -620,10 +628,11 @@ fn admit(batch: &Batch, root: Option<&std::path::Path>) -> Result<(), Rejected> 
                     }
                 };
                 admit_one(l.command, &params, true, folder)?;
+                review.observe(l.name, l.command, &params);
             }
-            Ok(())
         }
     }
+    Ok(review)
 }
 
 /// A string a script reads as a reference to an earlier line's reply.
@@ -663,6 +672,7 @@ struct Line {
     name: String,
     command: String,
     params: Value,
+    implicit_revision: bool,
 }
 
 /// An agent's own copy of the head, where it works ahead of the authority. What changed the copy is kept as pending lines,
@@ -764,8 +774,8 @@ impl Replica {
         if self.changed(&before, &made_in) {
             self.pending_in.get_or_insert(made_in);
             let name = format!("r{}", self.lines.len());
-            self.lines.push(Line { name, command: id.to_string(), params: sent });
-            self.replies.push(reply.clone());
+            let line = Line { name, command: id.to_string(), params: sent, implicit_revision: false };
+            self.record_clouds(&before, vec![line], std::slice::from_ref(&reply));
             self.remap();
         }
         Ok(reply)
@@ -810,7 +820,7 @@ impl Replica {
         for (i, (name, command, params)) in parsed.into_iter().enumerate() {
             let name = name.map_or_else(|| format!("r{}", self.lines.len() + i), |n| format!("s{k}_{n}"));
             let params = self.rewrite(&params, folder::files::names_by_stem(&command), &rename)?;
-            lines.push(Line { name, command, params });
+            lines.push(Line { name, command, params, implicit_revision: false });
         }
         let (before, made_in) = (Arc::clone(&self.session.model), self.session.made_in());
         let replies = match borrow {
@@ -820,8 +830,7 @@ impl Replica {
         if self.changed(&before, &made_in) {
             self.pending_in.get_or_insert(made_in);
             self.scripts += 1;
-            self.lines.extend(lines);
-            self.replies.extend(replies.iter().cloned());
+            self.record_clouds(&before, lines, &replies);
             self.remap();
         }
         Ok(replies)
@@ -861,6 +870,11 @@ impl Replica {
             refresh(self)?;
             return Ok(came);
         }
+        let mut review = revision::ReviewGuard::default();
+        for line in &self.lines {
+            review.observe(Some(&line.name), &line.command, &line.params);
+        }
+        review.check(came)?;
         let (model, base, version, made_in) =
             (Arc::clone(&self.session.model), Arc::clone(&self.base), self.version, self.session.made_in());
         refresh(self)?;
@@ -937,6 +951,7 @@ impl Replica {
     fn remap(&mut self) {
         self.made.clear();
         self.made_guids.clear();
+        self.map_revision_guids();
         let m = &self.session.model;
         let (ids, _) = m.diff(&self.base);
         for id in ids.into_iter().filter(|id| !self.base.elements.contains_key(*id)) {

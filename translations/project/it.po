@@ -473,27 +473,27 @@ msgid "Curb Length"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:188
-#: crates/core/src/revisions.rs:472
+#: crates/core/src/revisions.rs:473
 msgid "Current Revision"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:189
-#: crates/core/src/revisions.rs:473
+#: crates/core/src/revisions.rs:474
 msgid "Current Revision Date"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:190
-#: crates/core/src/revisions.rs:474
+#: crates/core/src/revisions.rs:475
 msgid "Current Revision Description"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:192
-#: crates/core/src/revisions.rs:476
+#: crates/core/src/revisions.rs:477
 msgid "Current Revision Issued By"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:191
-#: crates/core/src/revisions.rs:475
+#: crates/core/src/revisions.rs:476
 msgid "Current Revision Issued To"
 msgstr ""
 
@@ -1236,7 +1236,7 @@ msgstr "Larghezza gamba"
 msgid "Length"
 msgstr "Lunghezza"
 
-#: crates/core/src/revisions.rs:53
+#: crates/core/src/revisions.rs:54
 msgid "Letters"
 msgstr ""
 
@@ -1532,7 +1532,7 @@ msgstr "Nota"
 msgid "Number"
 msgstr "Numero"
 
-#: crates/core/src/revisions.rs:51
+#: crates/core/src/revisions.rs:52
 msgid "Numbers"
 msgstr ""
 
@@ -1976,7 +1976,7 @@ msgstr ""
 msgid "Revision Schedule"
 msgstr ""
 
-#: crates/core/src/revisions.rs:339
+#: crates/core/src/revisions.rs:340
 msgid "Revision Tag"
 msgstr ""
 

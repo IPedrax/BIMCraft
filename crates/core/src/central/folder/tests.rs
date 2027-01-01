@@ -54,6 +54,93 @@ fn central_folder_reopens_the_snapshot_and_replays_later_changes() {
 }
 
 #[test]
+fn central_folder_borrow_and_release_do_not_invalidate_a_review() {
+    let (_dir, mut writer, wall) = example();
+    let revision = writer.submit("Ana", 0, Batch::Script(r#"revision {"description":"Permit set"}"#.into())).unwrap().unwrap();
+    let guid = writer.central().head().guid(wall);
+    let g = writer.central().head().open_revision().unwrap();
+    writer.lease("Bo", &[guid]).unwrap();
+    writer.release("Bo", &[guid]).unwrap();
+    assert_eq!(writer.version(), revision.version + 2);
+    let issue = Batch::Commands(vec![("revision".into(), json!({"id": g, "issued": true}))]);
+    let issued = writer.submit("Ana", revision.version, issue).unwrap().unwrap();
+    assert_eq!(writer.issue_history(issued.version).unwrap()[0].revision, g);
+}
+
+#[test]
+fn central_folder_keeps_each_issue_and_its_model_after_checkpoint_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut session = Session::new();
+    let wall = session.model.next_id;
+    session.execute("wall", &json!({"points":[[0,0],[3000,0]]})).unwrap();
+    session.execute("revision", &json!({"description": "Imported issue", "issued": true})).unwrap();
+    session.execute("revision", &json!({"description": "First issue"})).unwrap();
+    let revision = session.model.revisions[1].clone();
+    let mut writer = Folder::create_at(root, (*session.model).clone()).unwrap();
+
+    let mut linked = Session::new();
+    linked.execute("wall", &json!({"points":[[0,0],[2400,0]]})).unwrap();
+    let link = "links/frame.bimc";
+    fs::write(root.join(link), snapshot::encode(&linked.model).unwrap()).unwrap();
+    writer.submit("coordinator", 0, Batch::Commands(vec![("link".into(), json!({"path": link}))])).unwrap().unwrap();
+    fs::remove_file(root.join(link)).unwrap();
+    assert!(writer.issue_history(1).unwrap().is_empty());
+
+    let edit_revision = |params| Batch::Commands(vec![("revision".into(), params)]);
+    writer.submit("first reviewer", 1, edit_revision(json!({"id": revision.id, "issued": true}))).unwrap().unwrap();
+    let first_model = writer.central().head();
+    let first = IssueRecord {
+        version: 2,
+        revision: revision.guid,
+        author: "first reviewer".into(),
+        description: "First issue".into(),
+        system: revision.system,
+        number: "2".into(),
+    };
+    assert_eq!(writer.issue_history(2).unwrap().as_slice(), std::slice::from_ref(&first));
+
+    writer
+        .submit("editor", 2, edit_revision(json!({"id": revision.id, "issued": false, "description": "Second issue", "number": "R2"})))
+        .unwrap()
+        .unwrap();
+    let draft = writer.central().head();
+    writer.submit("second reviewer", 3, edit_revision(json!({"id": revision.id, "issued": true}))).unwrap().unwrap();
+    let second_model = writer.central().head();
+    let second = IssueRecord {
+        version: 4,
+        author: "second reviewer".into(),
+        description: "Second issue".into(),
+        number: "R2".into(),
+        ..first.clone()
+    };
+    assert_eq!(writer.issue_history(3).unwrap().as_slice(), std::slice::from_ref(&first));
+    assert_eq!(writer.issue_history(4).unwrap(), [first.clone(), second.clone()]);
+
+    writer.central.limits.retain = 1;
+    for version in 5..=EVERY + 1 {
+        writer.submit("editor", version - 1, step(wall)).unwrap().unwrap();
+    }
+    assert!(writer.central().model_at(2).is_none());
+    assert_eq!(writer.model_at_version(2).unwrap(), first_model);
+    let reopened = Folder::open_at(root).unwrap();
+    assert_eq!(reopened.central().floor(), EVERY);
+    assert_eq!(reopened.issue_history(EVERY + 1).unwrap(), [first, second]);
+    assert_eq!(reopened.model_at_version(0).unwrap(), session.model);
+    assert_eq!(reopened.model_at_version(2).unwrap(), first_model);
+    assert_eq!(reopened.model_at_version(3).unwrap(), draft);
+    assert_eq!(reopened.model_at_version(4).unwrap(), second_model);
+    assert_eq!(reopened.model_at_version(2).unwrap().loaded[link], linked.model);
+    assert!(reopened.model_at_version(EVERY + 2).is_err());
+    assert!(reopened.issue_history(EVERY + 2).is_err());
+
+    tamper(root, &log(2), |e| e["change"]["author"] = json!("edited"));
+    let reopened = Folder::open_at(root).unwrap();
+    assert!(reopened.issue_history(2).unwrap_err().contains("broken hash chain"));
+    assert!(reopened.model_at_version(2).err().unwrap().contains("broken hash chain"));
+}
+
+#[test]
 fn central_folder_checks_each_build_gate_before_preparing_a_writer() {
     let (dir, mut client, id) = example();
     let root = dir.path();
