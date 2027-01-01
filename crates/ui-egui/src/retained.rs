@@ -216,6 +216,8 @@ struct Draw {
     /// How far they are scaled and then moved from where they were made, points.
     k: f32,
     moved: egui::Vec2,
+    /// A sheet fades behind a view being edited without changing its stored colours.
+    opacity: f32,
 }
 
 impl egui_wgpu::CallbackTrait for Draw {
@@ -237,6 +239,7 @@ impl egui_wgpu::CallbackTrait for Draw {
         locals[16..20].copy_from_slice(&self.moved.x.to_ne_bytes());
         locals[20..24].copy_from_slice(&self.moved.y.to_ne_bytes());
         locals[24..28].copy_from_slice(&screen.pixels_per_point.to_ne_bytes());
+        locals[28..32].copy_from_slice(&self.opacity.to_ne_bytes());
         queue.write_buffer(&self.mesh.locals, 0, &locals);
         Vec::new()
     }
@@ -455,7 +458,7 @@ impl Retained {
         hovered: Option<Id>,
         thin: bool,
     ) -> Shown {
-        if p.opacity() != 1.0 || under(d) != Some(0) || !(at.k.is_finite() && at.k > 0.0) {
+        if under(d) != Some(0) || !(at.k.is_finite() && at.k > 0.0) {
             return Shown::Not;
         }
         let mut look = Look::sheet(ctx, p, at, thin);
@@ -557,7 +560,7 @@ impl Retained {
     fn draw(&self, pipeline: &Arc<Pipeline>, p: &Painter, k: f32, moved: egui::Vec2) -> bool {
         match self.kept.as_ref() {
             Some((_, Kept::Mesh(mesh, _))) => {
-                let draw = Draw { pipeline: Arc::clone(pipeline), mesh: Arc::clone(mesh), k, moved };
+                let draw = Draw { pipeline: Arc::clone(pipeline), mesh: Arc::clone(mesh), k, moved, opacity: p.opacity() };
                 p.add(egui_wgpu::Callback::new_paint_callback(p.clip_rect(), draw));
                 true
             }
@@ -1167,6 +1170,68 @@ mod tests {
             }
         }
         crate::style::set_canvas(false, None);
+    }
+
+    #[test]
+    fn a_sheet_fades_and_returns_to_full_opacity_without_new_triangles() {
+        let Some(card) = card() else { return };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
+        let (d, _) = sheet_drawing();
+        let at = Place { origin: pos2(40.0, 30.0), k: 0.4, paper: true, dark: false, hide: None };
+        let clip = Rect::from_min_max(pos2(0.0, 0.0), pos2(900.0, 640.0));
+        let mut retained = Retained::default();
+        let mut show = |opacity| {
+            frame(&card, format, 1.0, clip, |p, ctx| {
+                let mut p = p.clone();
+                p.multiply_opacity(opacity);
+                assert_eq!(retained.paint_sheet(ctx, &pipeline, &p, at, &d, &[], None, false), Shown::Exact);
+            })
+        };
+        let plain = show(1.0);
+        let faded = show(0.35);
+        assert_eq!(unlike(&plain, &show(1.0)), 0, "leaving restores the sheet");
+        assert_eq!(retained.built, 1, "entering and leaving reuse the same triangles");
+        assert!(unlike(&plain, &faded) > 0, "the background fades");
+        let expected = frame(&card, format, 1.0, clip, |p, _| {
+            let mut p = p.clone();
+            p.multiply_opacity(0.35);
+            canvas::paint(&p, at, &d, &[], None, false, &[]);
+        });
+        // The painter rounds the colour before antialiasing, the shader after.
+        // Several soft edges may meet at one pixel.
+        let off = apart(&faded, &expected);
+        assert!(off.len() < (SIDE[0] * SIDE[1] / 100) as usize && off.iter().all(|(.., by)| *by <= 8));
+    }
+
+    #[test]
+    fn editing_on_paper_keeps_both_the_sheet_and_the_plan_until_the_plan_covers_the_canvas() {
+        let Some(card) = card() else { return };
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               sheet {"number": "A1", "name": "Plans", "title_block": "none"}
+               place {"sheet": "A1", "view": "Level 1", "scale": 100, "at": [200,150]}"#,
+        )
+        .unwrap();
+        let (sheet, viewport) = placed(&s, "A1");
+        let mut app = crate::BimApp::new(s);
+        app.card.canvas = Some(Arc::new(Pipeline::new(&card.0, &card.1, wgpu::TextureFormat::Bgra8Unorm)));
+        app.open_sheet(crate::Sheet::Paper(sheet));
+        let ctx = Context::default();
+        let draws = |app: &mut crate::BimApp, i| {
+            let mut output = step(app, &ctx, i);
+            output.textures_delta.clear();
+            output.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Callback(_))).count()
+        };
+        for i in 0..4 {
+            draws(&mut app, i);
+        }
+        assert_eq!(draws(&mut app, 4), 1);
+        assert!(app.enter_view(viewport));
+        assert_eq!(draws(&mut app, 5), 2, "faded sheet, then the active plan");
+        app.canvas.set_view(sheet, 200.0, 150.0, 30.0);
+        assert_eq!(draws(&mut app, 6), 1, "the plan covers the whole canvas");
     }
 
     /// What makes a sheet slow is making its triangles: a frame panned, zoomed or lit makes none, shows the sheet where it is, and

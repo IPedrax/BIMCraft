@@ -305,11 +305,14 @@ impl BimApp {
         p.rect_filled(rect, 0.0, pal().desk);
         let own = ui.painter_at(self.canvas.clip(rect));
         let frame = framed.on_screen(view, rect);
-        if let Some(size) = model.sheet_paper(framed.paper) {
+        // Zoomed right into the view, its opaque ground covers even the last edge of the sheet.
+        if !(ready && frame.contains_rect(p.clip_rect()))
+            && let Some(size) = model.sheet_paper(framed.paper)
+        {
             let corner = |q: P2| rect.min + egui::Vec2::from(view.px(q));
             let on = Rect::from_two_pos(corner(P2(0.0, 0.0)), corner(size));
             p.rect(on, 0.0, crate::canvas::sheet_paper(), Stroke::new(1.0, pal().border), StrokeKind::Outside);
-            if let Some(d) = self.paper.drawn.as_ref().filter(|(_, id, _)| *id == framed.paper).map(|(.., d)| Arc::clone(d)) {
+            if self.paper.drawn.as_ref().is_some_and(|(_, id, _)| *id == framed.paper) {
                 let place = Place {
                     origin: corner(P2(0.0, size.1)),
                     k: (view.scale / DENSITY) as f32,
@@ -321,9 +324,9 @@ impl BimApp {
                 let pictures = self.paper.textures(ui.ctx(), k, &mut self.pictures);
                 let mut faded = p.clone();
                 faded.multiply_opacity(FADED);
-                paint(&faded, place, &d, &[], None, self.thin, &pictures);
-                if !ready {
-                    paint(&own, place, &d, &[], None, self.thin, &pictures);
+                self.paint_paper(ui, &faded, place, &[], None, &pictures);
+                if !ready && let Some((_, _, d)) = &self.paper.drawn {
+                    paint(&own, place, d, &[], None, self.thin, &pictures);
                 }
             }
         }
