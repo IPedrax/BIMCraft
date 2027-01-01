@@ -199,6 +199,9 @@ fn a_point_finds_the_reference_and_the_end_near_it_that_every_element_would_give
     s.execute("grid", &json!({"start": [-2000, 18_050], "end": [38_000, 18_050]})).unwrap();
     // A wall at a sharp angle to another, its mitre running far past its end.
     s.execute("wall", &json!({"points": [[9000, 30_000], [16_000, 30_400]], "height": 4000})).unwrap();
+    // Footings round a corner of the plan: a pad, and two strips mitred at a sharp angle.
+    s.execute("footing", &json!({"at": [-6000, -6000]})).unwrap();
+    s.execute("strip_footing", &json!({"points": [[-14_000, -6000], [-9000, -6000], [-13_000, -5000]]})).unwrap();
     let m = &s.model;
     let level = m.guid(m.levels()[0].0);
     let mut dice = Dice(0x005e_edd1);
@@ -220,6 +223,9 @@ fn a_point_finds_the_reference_and_the_end_near_it_that_every_element_would_give
     }
     points.push(P2(9000.0, 18_100.0));
     points.push(P2(16_050.0, 30_380.0));
+    for at in [P2(-6000.0, -6000.0), P2(-9000.0, -6000.0), P2(-12_000.0, -6000.0)] {
+        points.extend((0..12).map(|_| at + P2(dice.mm(900) as f64, dice.mm(900) as f64)));
+    }
     assert!(points.len() > 40);
     let (mut found, mut ends, mut on_columns) = (0, 0, 0);
     for p in points {

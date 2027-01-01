@@ -759,7 +759,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+/// 76: a dimension may measure to the lines of an isolated or a strip footing. A build that reads up to 75 would refuse the file, as
+/// it knows none of them. A file of 75 holds none and needs no step.
+pub const FORMAT: u32 = 76;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -3096,8 +3099,8 @@ impl Reference {
         Reference { face: self.face.mirrored(), point: self.point.map(|p| if along { p.other() } else { p }), ..self }
     }
 
-    /// The same of a mirrored column, which Mirror turns by its reflection (its angle's direction reflected, not run back
-    /// the other way as a wall's is): its left and right faces swap, and the end of a line across it (`across`, a cap) swaps.
+    /// The same of a mirrored column or footing, which Mirror turns by its reflection (its angle's or its line's direction reflected,
+    /// not run back the other way as a wall's is): its left and right faces swap, and the end of a line across it (`across`, a cap) swaps.
     pub fn mirrored_column(self) -> Reference {
         let face = match self.face {
             Face::Left => Face::Right,
@@ -13025,6 +13028,21 @@ impl Model {
         bottom <= z && z < top
     }
 
+    /// Whether a plan of `level` shows footing `e`, an isolated or a strip one: cut, or seen from its cut plane down to its view depth,
+    /// its top flush with that too, as the plan draws it.
+    pub(crate) fn footing_seen_by(&self, e: &Element, level: impl Key) -> bool {
+        let (bottom, top) = match e {
+            Element::Footing(_) => self.column_span(e),
+            Element::StripFooting(_) => match self.run_geom(e) {
+                Some(g) => g.z_span(),
+                None => return false,
+            },
+            _ => return false,
+        };
+        let range = self.plan_range(level);
+        bottom <= range.cut && top > range.depth - TOL
+    }
+
     /// Whether the wall bounds the rooms of `level`: it spans the height rooms are found at, the level's Computation Height
     /// ([`CUT_HEIGHT`] unless set) above it, whatever the level's plan cuts at.
     pub fn bounding(&self, w: &Wall, level: impl Key) -> bool {
@@ -16699,8 +16717,37 @@ impl Model {
             .map_or_else(|| "?".to_string().into(), |said| t.with_own(said.into(), shaped))
     }
 
-    /// The line of column `e` that `face` names: its centre line along its angle, the line across
-    /// it, its left and right faces, or its start and end caps.
+    /// The line of strip footing `e` that `face` names: its centre line, its left or right face (of the way it runs), or its start or end
+    /// across it.
+    fn strip_reference_line(&self, e: &Element, face: Face, id: Guid) -> Result<Line, String> {
+        let Some(g) = self.run_geom(e).filter(|g| !g.vertical()) else {
+            return Err(format!("{} {} has no type to measure", e.category(), id));
+        };
+        let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+        let u = (b - a).unit();
+        let n = u.perp() * (g.width / 2.0);
+        // A face runs to the corners its outline turns at, mitred where it joins another footing.
+        let side = |off: P2| {
+            let (lo, hi) = crate::runs::outline(self, self.elements.id(id).unwrap_or_default())
+                .iter()
+                .map(|p| *p - a - off)
+                .filter(|p| u.cross(*p).abs() <= 1e-6)
+                .map(|p| u.dot(p))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)));
+            if lo < hi { (a + off + u * lo, a + off + u * hi) } else { (a + off, b + off) }
+        };
+        match face {
+            Face::Centre => Ok((a, b)),
+            Face::Left => Ok(side(n)),
+            Face::Right => Ok(side(n * -1.0)),
+            Face::Start => Ok((a - n, a + n)),
+            Face::End => Ok((b - n, b + n)),
+            _ => Err(format!("{} {} has no {}; measure to its centre line, its faces or its ends", e.category(), id, face.name())),
+        }
+    }
+
+    /// The line of column `e` (a structural one, an isolated footing) that `face` names: its centre line along its angle, the line
+    /// across it, its left and right faces, or its start and end caps.
     fn column_reference_line(&self, e: &Element, face: Face, id: Guid) -> Result<Line, String> {
         let (Some(c), Some(t)) = (e.column(), self.column_type(e)) else {
             return Err(format!("{} {} has no type to measure", e.category(), id));
@@ -16733,7 +16780,10 @@ impl Model {
             | Face::LayerInside(_)
             | Face::Named(_)
             | Face::Solid(_) => {
-                return Err(format!("column {id} has no numbered edges or reference planes; measure to its centre lines or faces"));
+                return Err(format!(
+                    "{} {id} has no numbered edges or reference planes; measure to its centre lines or faces",
+                    e.category()
+                ));
             }
         })
     }
@@ -16794,7 +16844,10 @@ impl Model {
             }
             (Some(Element::Grid(g)), Face::Centre) => Ok((g.start, g.end)),
             (Some(Element::Grid(_)), _) => Err(format!("grid {} has no faces; measure to its line", r.id)),
-            (Some(e @ (Element::Column(_) | Element::StructuralColumn(_))), face) => self.column_reference_line(e, face, r.id),
+            (Some(e @ (Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_))), face) => {
+                self.column_reference_line(e, face, r.id)
+            }
+            (Some(e @ Element::StripFooting(_)), face) => self.strip_reference_line(e, face, r.id),
             (Some(Element::Wall(w)), face) => {
                 let axis = walls::Axis::of(w);
                 let (ext, int) = walls::faces(self, w);
@@ -16889,7 +16942,9 @@ impl Model {
                     | Face::Solid(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
                 }
             }
-            (Some(e), _) => Err(format!("{} {} isn't a wall, a door, a window, a column, a grid or a detail line", e.category(), r.id)),
+            (Some(e), _) => {
+                Err(format!("{} {} isn't a wall, a door, a window, a column, a footing, a grid or a detail line", e.category(), r.id))
+            }
             (None, _) => Err(format!("element {} doesn't exist", r.id)),
         }
     }
@@ -16961,8 +17016,10 @@ impl Model {
     pub fn reference_points(&self, id: impl Key) -> Vec<(Reference, P2)> {
         let id = self.guid(id);
         let faces: &[Face] = match self.elements.get(id) {
-            Some(Element::Wall(_)) => &[Face::Centre, Face::Left, Face::Right],
-            Some(Element::Column(_) | Element::StructuralColumn(_)) => &[Face::Centre, Face::Across, Face::Left, Face::Right],
+            Some(Element::Wall(_) | Element::StripFooting(_)) => &[Face::Centre, Face::Left, Face::Right],
+            Some(Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_)) => {
+                &[Face::Centre, Face::Across, Face::Left, Face::Right]
+            }
             Some(Element::Door(_) | Element::Window(_)) => &[Face::Centre, Face::Start, Face::End],
             Some(Element::Grid(_) | Element::DetailLine(_)) => &[Face::Centre],
             _ => &[],
@@ -16994,8 +17051,8 @@ impl Model {
         geo.iter().map(|g| g.0).find(|p| p.dist(first) > 1e-6).map(|p| (p - first).unit())
     }
 
-    /// The lines dimensions measure to on element `id`: a wall's centre line, faces and ends, a
-    /// column's two centre lines and four faces, a door's or a window's centre and jambs, a grid's line.
+    /// The lines dimensions measure to on element `id`: a wall's or a strip footing's centre line, faces and ends, a
+    /// column's or an isolated footing's two centre lines and four faces, a door's or a window's centre and jambs, a grid's line.
     pub fn reference_lines(&self, id: impl Key) -> Vec<(Reference, Line)> {
         let id = self.guid(id);
         // A stair's edges in plan, each by its place.
@@ -17023,9 +17080,10 @@ impl Model {
                 .collect();
         }
         let faces: &[Face] = match self.elements.get(id) {
-            Some(Element::Column(_) | Element::StructuralColumn(_)) => {
+            Some(Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_)) => {
                 &[Face::Centre, Face::Across, Face::Left, Face::Right, Face::Start, Face::End]
             }
+            Some(Element::StripFooting(_)) => &[Face::Centre, Face::Left, Face::Right, Face::Start, Face::End],
             Some(Element::Door(_) | Element::Window(_)) => &[Face::Centre, Face::Start, Face::End],
             Some(Element::Grid(_)) => &[Face::Centre],
             Some(Element::DetailLine(_)) => &[Face::Centre, Face::Start, Face::End],
