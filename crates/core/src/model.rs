@@ -818,7 +818,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 91: a dimension may measure to the lines of an isolated or a strip footing. A build that reads up to 90 would refuse the file, as
 /// it knows none of them. A file of 90 holds none and needs no step.
-pub const FORMAT: u32 = 91;
+///
+/// 92: a tag may be in a plan of another level than its host's (`Tag::view`), a level named for its own plan: what stands through
+/// several storeys is tagged in each. A build that reads up to 91 would refuse the file. A file of 91 holds none and needs no step.
+pub const FORMAT: u32 = 92;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4863,7 +4866,8 @@ fn yes() -> bool {
 #[serde(deny_unknown_fields)]
 pub struct Tag {
     pub host: Guid,
-    /// The plan view of its host's level it is in, when not the level's own plan.
+    /// The view it is in, when not the own plan of its host's level: a plan view or a detail of a plan, of that level or of another whose
+    /// plan shows its host (a level, for its own plan), or a section, an elevation or a detail of one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<Guid>,
     /// The part of `host` it names, by its GUID: a layer of its type, whose material it says ([`crate::tag_parts`]). One that is not there
@@ -14659,7 +14663,10 @@ impl Model {
             // The one it was placed on, else the one it stands on.
             Element::Door(_) | Element::Window(_) => self.opening_level(e),
             Element::Tag(t) if t.note.is_some() => self.plan_level(t.host).map(|l| self.guid(l)),
-            Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
+            // A plan tag belongs to the level of the plan it is drawn in, even when its host starts below it.
+            Element::Tag(t) => t.view.and_then(|v| self.plan_level(v)).map(|l| self.guid(l)).or_else(|| {
+                self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h))
+            }),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
             // Where its host stands; a part is no host.
@@ -23251,19 +23258,10 @@ impl Model {
                         return Err(format!("{who}: {} {} has no place in view {} to point at", host.category(), t.host, self.shown(v)));
                     }
                 } else if let Some(v) = t.view {
-                    // A plan view of its host's level, or a detail (callout) of one of that level's plans.
-                    // A door or window of an upper floor may keep its tag in a plan of its wall's level.
-                    let walls = match host {
-                        Element::Door(o) | Element::Window(o) => self.wall(o.host).map(|w| w.level),
-                        _ => None,
-                    };
-                    let fits = |l: Guid| {
-                        let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
-                            && self.plan_level(v).is_some_and(|p| self.same(p, l));
-                        detail || self.plan_view_of(v, l).is_some()
-                    };
-                    if !self.level_of(e).into_iter().chain(walls).any(fits) {
-                        return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
+                    // A plan, or a detail (callout) of one, of any level: what stands through several storeys is tagged in each. One whose
+                    // range no longer reaches the host keeps the tag and draws none (`render::plan_shows_host`), as a section does.
+                    if self.plan_level(v).is_none() {
+                        return Err(format!("{who}: view {} isn't a plan, or a detail of one", self.shown(v)));
                     }
                 }
                 if t.member.is_some() || t.span.is_some() {
