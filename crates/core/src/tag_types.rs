@@ -997,6 +997,13 @@ impl Model {
         moved
     }
 
+    /// The `view` a tag of element `host` keeps to be in plan `plan`, a level for its own plan, a plan view or a detail of a plan: none in
+    /// the own plan of the element's level, where a tag of no view is; else that plan.
+    pub fn tag_view_in(&self, host: impl crate::ids::Key, plan: Guid) -> Option<Guid> {
+        let home = self.elements.get(host).and_then(|e| self.level_of(e)).unwrap_or(plan);
+        (home != plan || !matches!(self.elements.get(plan), Some(Element::Level(_)))).then_some(plan)
+    }
+
     /// The view tag `t` is in: its own, a cloud's that it names, else the plan of the level of what it names.
     pub fn tag_view(&self, t: &Tag) -> Option<Guid> {
         t.view.or_else(|| match self.elements.get(t.host)? {

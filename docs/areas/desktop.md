@@ -893,6 +893,13 @@ drawing; the Tag tool's preview keeps the spot it found until the tag or the mod
 count, what has no tag among the kinds the plan tags (a room says its own label then, and the line says so) and what two tags of one type name.
 The Tag tool offers no second tag on a room that has one (`Model::room_has_tag`).
 
+A plan's tag is of the element's level, or of any other whose plan shows the element (issue 1408): a column that stands through several storeys is
+tagged in each. `Tag.view` names that plan, a plan view, a detail of a plan or, for a level's own plan, the level (`Model::tag_view_in`); a tag without
+one is in the own plan of its element's level. `tag {level}` refuses, naming the element, a plan whose range, crop or graphics don't show it
+(`render::shown_in_plan`), and never puts the tag on another plan instead; without `level` the tag goes on the element's own. A plan that stops
+showing the element (a column cut short, another view range) keeps the tag and draws it again once the element is back (`render::plan_shows_host`).
+Tag All and Tag as You Draw take what is of the plan's level alone, so what rises through is tagged by hand or by `ids`.
+
 What can be tagged is what has a point in a plan (`Model::anchor`): a railing's and a bar's is halfway along its line, a mass's its middle.
 A shaft, with no field to show, isn't one.
 

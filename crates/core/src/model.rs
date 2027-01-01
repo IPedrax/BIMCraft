@@ -759,7 +759,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+/// 76: a tag may be in a plan of another level than its host's (`Tag::view`), a level named for its own plan: what stands through
+/// several storeys is tagged in each. A build that reads up to 75 would refuse the file. A file of 75 holds none and needs no step.
+pub const FORMAT: u32 = 76;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4461,7 +4464,8 @@ fn yes() -> bool {
 #[serde(deny_unknown_fields)]
 pub struct Tag {
     pub host: Guid,
-    /// The plan view of its host's level it is in, when not the level's own plan.
+    /// The view it is in, when not the own plan of its host's level: a plan view or a detail of a plan, of that level or of another whose
+    /// plan shows its host (a level, for its own plan), or a section, an elevation or a detail of one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<Guid>,
     /// The part of `host` it names, by its GUID: a layer of its type, whose material it says ([`crate::tag_parts`]). One that is not there
@@ -22299,19 +22303,10 @@ impl Model {
                         return Err(format!("{who}: {} {} has no place in view {} to point at", host.category(), t.host, self.shown(v)));
                     }
                 } else if let Some(v) = t.view {
-                    // A plan view of its host's level, or a detail (callout) of one of that level's plans.
-                    // A door or window of an upper floor may keep its tag in a plan of its wall's level.
-                    let walls = match host {
-                        Element::Door(o) | Element::Window(o) => self.wall(o.host).map(|w| w.level),
-                        _ => None,
-                    };
-                    let fits = |l: Guid| {
-                        let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
-                            && self.plan_level(v).is_some_and(|p| self.same(p, l));
-                        detail || self.plan_view_of(v, l).is_some()
-                    };
-                    if !self.level_of(e).into_iter().chain(walls).any(fits) {
-                        return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
+                    // A plan, or a detail (callout) of one, of any level: what stands through several storeys is tagged in each. One whose
+                    // range no longer reaches the host keeps the tag and draws none (`render::plan_shows_host`), as a section does.
+                    if self.plan_level(v).is_none() {
+                        return Err(format!("{who}: view {} isn't a plan, or a detail of one", self.shown(v)));
                     }
                 }
                 if t.member.is_some() || t.span.is_some() {

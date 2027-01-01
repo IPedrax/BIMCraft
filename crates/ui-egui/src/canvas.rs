@@ -10455,7 +10455,7 @@ impl BimApp {
                     let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty() && type_name.is_none());
                     sketched(&Element::Tag(self.tag_placed(Tag {
                         host: m.guid(id),
-                        view: in_view(),
+                        view: m.tag_view_in(id, m.guid(key)),
                         ceiling: matches!(self.sheet, Sheet::Ceiling(_)),
                         offset: type_name.is_none().then(|| m.tag_offset(id)),
                         orientation: m.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
