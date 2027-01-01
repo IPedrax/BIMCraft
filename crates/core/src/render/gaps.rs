@@ -68,14 +68,16 @@ pub(super) fn cut_out(
 
 /// A colour laid over the building's plan (an area's or a room's): the convex pieces of its region, and the box round each.
 pub(super) struct Tint {
+    /// The area or the room it is of, whose look it takes: not the window's, which a plan may show in halftone.
+    of: Id,
     color: Rgb,
     pieces: Vec<Vec<P2>>,
 }
 
 impl Tint {
     /// Of the region `rings`, as [`holed`] gives them.
-    pub(super) fn of(color: Rgb, rings: &[Vec<P2>]) -> Tint {
-        Tint { color, pieces: rings.iter().flat_map(|r| walls::convex_pieces(r)).collect() }
+    pub(super) fn of(of: Id, color: Rgb, rings: &[Vec<P2>]) -> Tint {
+        Tint { of, color, pieces: rings.iter().flat_map(|r| walls::convex_pieces(r)).collect() }
     }
 }
 
@@ -122,7 +124,9 @@ impl Sill<'_> {
                 bare = left;
             }
             if !inside.is_empty() {
+                let (owner, part) = (d.owner.replace(tint.of), std::mem::replace(&mut d.part, Part::Projection));
                 d.fill(&inside, tint.color);
+                (d.owner, d.part) = (owner, part);
             }
         }
         if !bare.is_empty() {

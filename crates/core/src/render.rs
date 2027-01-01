@@ -129,6 +129,9 @@ pub enum Part {
     /// What a placed image or PDF draws, and the wall round a graphic schedule's opening: its fills by the non-zero rule (a letter's counters and a frame's opening stay open),
     /// and kept in their own colours when it is selected or hovered, which a front end shows over the whole of it.
     Picture,
+    /// The gap of a door or a window, in paper under all the rest: nothing is seen of it, and a click in it finds its element as
+    /// one in what that draws there.
+    Open,
 }
 
 impl Part {
@@ -1459,6 +1462,12 @@ impl Drawing {
                     }
                 }
                 Prim::Text { .. } => continue,
+            };
+            // An opening's gap is drawn first of all, and is found where its element draws the rest.
+            let order = if d < 0.0 && self.parts.get(order) == Some(&Part::Open) {
+                self.owners.iter().rposition(|o| *o == owner).unwrap_or(order)
+            } else {
+                order
             };
             if d <= f64::from(tol) && near.get(&id).is_none_or(|&(b, _)| d <= b) {
                 near.insert(id, (d, order));
@@ -7595,6 +7604,7 @@ fn plan_raw_with_shapes(
     let cleared: Vec<&[P2]> = gaps.values().flatten().map(Vec::as_slice).collect();
     // Where a click finds a door, whose gap has nothing of its own in it.
     d.stage(stage::OPEN);
+    d.part(Part::Open);
     for (&id, e) in all().filter(|(id, _)| shown(**id) && !omitted.contains(id)) {
         if let Element::Door(o) | Element::Window(o) = e
             && let Some(w) = m.wall(o.host).filter(|w| m.spans(w, range.cut))
@@ -7607,6 +7617,7 @@ fn plan_raw_with_shapes(
         }
     }
     d.owner = None;
+    d.part(Part::Projection);
     // The scans it sees, under all the rest; then its CAD drawings.
     d.stage(stage::BEHIND);
     if !up && under_again {
@@ -7840,7 +7851,7 @@ fn plan_raw_with_shapes(
             d.drawing(Some(id));
             d.owner = Some(id);
             d.fill(&rings, Rgb(red, green, blue));
-            area_tints.push(gaps::Tint::of(Rgb(red, green, blue), &rings));
+            area_tints.push(gaps::Tint::of(id, Rgb(red, green, blue), &rings));
         }
         measured.insert(id, region.map(|g| g.area()));
     }
@@ -8662,7 +8673,7 @@ fn plan_raw_with_shapes(
                     && let Some([red, green, blue]) = m.room_colour(r)
                     && let Some(g) = bounded.get(id).map_or_else(|| region_of(r).0, |(g, _)| g.clone())
                 {
-                    tints.push(gaps::Tint::of(Rgb(red, green, blue), &holed(&g.outer, &g.holes)));
+                    tints.push(gaps::Tint::of(*id, Rgb(red, green, blue), &holed(&g.outer, &g.holes)));
                 }
             }
             tints

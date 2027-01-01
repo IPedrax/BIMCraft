@@ -4,7 +4,7 @@
 mod tests {
     use bimcraft_core::engine::Session;
     use bimcraft_core::geom::P2;
-    use bimcraft_core::model::Id;
+    use bimcraft_core::model::{Element, Id};
     use bimcraft_core::render::{self, Drawing, PAPER, Prim, Rgb, View};
     use serde_json::{Value, json};
 
@@ -85,6 +85,8 @@ mod tests {
         for y in [70.0, 130.0] {
             assert_eq!(at(7_300.0, y), LIVABLE, "the window at {y}");
         }
+        let window = d.pick(d.view.px(P2(7_310.0, 40.0)), 1.0);
+        assert!(matches!(window.and_then(|id| s.model.elements.get(id)), Some(Element::Window(_))), "the window is picked in its gap");
         assert_ne!(at(5_000.0, 1_500.0), LIVABLE, "a cut wall keeps its own fill over the colour");
         // No paper is left in any opening of a building all of whose plan is the area's.
         let inside = |q: &(f32, f32)| {
