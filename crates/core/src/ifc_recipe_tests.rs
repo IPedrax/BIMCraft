@@ -442,6 +442,70 @@ fn curtains() -> Session {
     s
 }
 
+/// A plate 2200 by 2200 by 100 with `n` pockets 60 across and 40 deep in its top, square or `round`, apart, in rows of twenty.
+fn pockets(n: usize, round: bool) -> Json {
+    let square = |x: f64, y: f64, w: f64| {
+        let c = [[x, y], [x + w, y], [x + w, y + w], [x, y + w]];
+        (0..4).map(|i| json!({"start": c[i], "end": c[(i + 1) % 4]})).collect::<Vec<_>>()
+    };
+    let mut forms = vec![json!({"sketch": square(0.0, 0.0, 2200.0), "from": 0, "to": 100})];
+    // Eight to a void form, each its own cut.
+    for k in (0..n).step_by(8) {
+        let at = |i: usize| {
+            let (x, y) = (50.0 + 105.0 * (i % 20) as f64, 50.0 + 105.0 * (i / 20) as f64);
+            if round { vec![json!({"centre": [x + 30.0, y + 30.0], "radius": 30})] } else { square(x, y, 60.0) }
+        };
+        let sketch: Vec<Json> = (k..n.min(k + 8)).flat_map(at).collect();
+        forms.push(json!({"sketch": sketch, "from": 60, "to": 110, "void": true}));
+    }
+    json!(forms)
+}
+
+#[test]
+fn a_form_of_many_cuts_comes_back_with_them_all_and_past_the_limit_is_triangles() {
+    let max = crate::csg::MAX_CUTS;
+    for (n, round) in [(15, false), (16, false), (17, false), (40, false), (max, false), (max, true), (max + 1, false)] {
+        let s = placed("Plate", pockets(n, round), false);
+        let text = export_as(&s.model, Origin::Internal, Schema::Ifc4);
+        let exact = n <= max;
+        assert_eq!(count(&text, "IFCBOOLEANRESULT"), if exact { n } else { 0 }, "{n}");
+        assert_eq!(count(&text, "IFCTRIANGULATEDFACESET"), usize::from(!exact), "{n}");
+        let back = crate::import::ifc(text.as_bytes(), "back").unwrap();
+        let volume = |m: &crate::model::Model| -> f64 {
+            let components = m.elements.values().filter_map(|e| if let Element::Component(c) = e { Some(c) } else { None });
+            components.flat_map(|c| m.component_local_pieces(c)).map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum()
+        };
+        let (is, was) = (volume(&back.model), volume(&s.model));
+        assert!(back.skipped.is_empty(), "{n}: {:?}", back.skipped);
+        // Less than half of one pocket.
+        assert!((is - was).abs() < 50_000.0, "{n}, round {round}: {is} back for {was}");
+    }
+}
+
+#[test]
+fn a_body_of_more_cuts_than_the_import_reads_is_left_out_and_said_so() {
+    let block = |g: &mut crate::ifc_geometry_tests::G| {
+        let p = g.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1000.,600.)");
+        g.add(&format!("IFCEXTRUDEDAREASOLID(#{p},#5,#8,300.)"))
+    };
+    // One cut in another, one too many; and twenty unions each of the one before with itself, two million solids in all.
+    let long = |g: &mut crate::ifc_geometry_tests::G| {
+        let (body, tool) = (block(g), block(g));
+        (0..=256).fold(body, |b, _| g.add(&format!("IFCBOOLEANRESULT(.DIFFERENCE.,#{b},#{tool})")))
+    };
+    let wide = |g: &mut crate::ifc_geometry_tests::G| {
+        let body = block(g);
+        (0..20).fold(body, |b, _| g.add(&format!("IFCBOOLEANRESULT(.UNION.,#{b},#{b})")))
+    };
+    for (name, make) in [("Long", &long as &dyn Fn(&mut crate::ifc_geometry_tests::G) -> u32), ("Wide", &wide)] {
+        let mut g = crate::ifc_geometry_tests::G::new();
+        let item = make(&mut g);
+        g.proxy(name, &[item]);
+        let back = g.import();
+        assert!(back.skipped.iter().any(|s| s.contains("it is cut more times than BIMCraft reads")), "{name}: {:?}", back.skipped);
+    }
+}
+
 /// Synthetic models for [`write_and_time_exact_against_faceted`]: `n` panels and `n` posts, of twenty sizes, `n` of the
 /// library's families, the sample house, CI's IFC coverage, the doors and windows of [`doors`] and the curtain walls of
 /// [`curtains`].

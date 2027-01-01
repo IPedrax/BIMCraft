@@ -248,7 +248,9 @@ impl Family {
         let mut out: Vec<Solid> = built
             .into_iter()
             .filter_map(|(i, b)| {
-                let exact = b.exact.map(|e| e.into_iter().map(Exact::drilled).collect());
+                // One with more cuts than the import is sure to make is written as triangles.
+                let exact = b.exact.map(|e| e.into_iter().map(Exact::drilled).collect::<Vec<_>>());
+                let exact = exact.filter(|e| e.iter().all(|e| e.minus.len() <= csg::MAX_CUTS));
                 flexed.finished(i, b.piece, values).map(|p| (p, exact))
             })
             .collect();
