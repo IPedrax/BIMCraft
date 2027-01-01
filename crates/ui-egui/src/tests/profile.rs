@@ -198,7 +198,9 @@ fn palette_cards(h: &Harness<BimApp>, from: f32, to: f32) -> Vec<egui::Rect> {
 #[test]
 fn a_long_value_in_a_views_properties_never_pushes_its_card_past_the_one_under_it() {
     // A view's Phasing group holds New Construction, wider than half a palette: Properties over the browser, in both profiles.
-    for (mut h, from, to) in [(app(BOX), 0.0, 300.0), (bimcraft(BOX), 900.0, 1280.0)] {
+    // One app at a time: two at once on a test's stack overflow it on Windows.
+    for (open, from, to) in [(app as fn(&str) -> _, 0.0, 300.0), (bimcraft, 900.0, 1280.0)] {
+        let mut h = open(BOX);
         for look in ["plan", "3D"] {
             if look == "3D" {
                 shortcut(&mut h, "3D");

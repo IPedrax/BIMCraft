@@ -1864,7 +1864,9 @@ fn saving_writes_the_project_and_exports_by_extension() {
 
 #[test]
 fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
+    // One app at a time: two at once on a test's stack overflow it on Windows.
+    for (name, open) in [("Rev", app as fn(&str) -> _), ("BIMCraft", bimcraft)] {
+        let mut h = open(SAMPLE);
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
@@ -6776,7 +6778,9 @@ fn a_selected_runs_ends_are_grips_that_drag_one_end_with_snaps_and_ctrl_keeps_th
 #[test]
 fn a_selected_grids_ends_are_grips_that_each_drag_one_end_as_one_undo_step_in_both_profiles() {
     let script = r#"grid {"start": [0, -2000], "end": [0, 8000]}"#;
-    for (name, mut h) in [("Rev", app(script)), ("BIMCraft", bimcraft(script))] {
+    // One app at a time: two at once on a test's stack overflow it on Windows.
+    for (name, open) in [("Rev", app as fn(&str) -> _), ("BIMCraft", bimcraft)] {
+        let mut h = open(script);
         let grid = ids(&h, "grid")[0];
         let ends = |h: &Harness<BimApp>| match h.state().session.model.elements.get(grid) {
             Some(Element::Grid(g)) => (g.start, g.end),
