@@ -138,12 +138,14 @@ jobs:
       # The X11, Wayland and GL headers egui's window builds against; the tools that check the
       # desktop entry and the AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
       # Ubuntu's archive can hang a download for the job's six hours; a slow mirror has taken 17 minutes.
+      # Liberation stands in for Arial, a text type's default, and the tests of text's layout expect its widths: the arm64
+      # runner has no stand-in but DejaVu, which is wider.
       - name: Tools
         timeout-minutes: 30
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev \
-            libxrandr-dev libxi-dev libgl1-mesa-dev desktop-file-utils appstream zsync
+            libxrandr-dev libxi-dev libgl1-mesa-dev desktop-file-utils appstream zsync fonts-liberation
           packaging/linux/install-nfpm.sh ${{ matrix.deb }}
 
       - name: Rust
