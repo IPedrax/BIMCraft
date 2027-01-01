@@ -10275,21 +10275,18 @@ fn view_range_and_halftone_dialogs_in_three_looks() {
         h.state_mut().light_canvas = light_canvas;
         h.set_size(vec2(1600., 1000.));
         h.state_mut().open_view_ranges(&[100000]);
-        // Its picture's words are set in the interface's language.
-        for lang in [crate::lang::Lang::Portuguese, crate::lang::Lang::English] {
-            h.state_mut().lang = lang;
-            h.run();
-            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}-{}.png", lang.code()))).unwrap();
-        }
-        // And what it says of planes out of order.
-        h.state_mut().lang = crate::lang::Lang::Portuguese;
-        let r = serde_json::from_value(json!({"bottom_from": "unlimited"})).unwrap();
+        // Its picture's words, and what it says of planes out of order, are set in the interface's language.
+        let r = serde_json::from_value(json!({"bottom": 2000})).unwrap();
         let form = crate::viewrange::RangeForm::new(&h.state().session.model, &r, crate::viewrange::Mode::Relative);
         h.state_mut().view_range_dialog.as_mut().unwrap().form = form;
-        h.run();
-        press(&mut h, "OK");
-        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}-refused.png"))).unwrap();
+        for lang in crate::lang::Lang::ALL {
+            h.state_mut().lang = lang;
+            h.run();
+            press(&mut h, crate::lang::translated_in(lang, "Apply").unwrap_or("Apply"));
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}-{}.png", lang.code()))).unwrap();
+        }
         h.state_mut().lang = crate::lang::Lang::English;
+        h.run();
         h.state_mut().view_range_dialog = None;
         h.state_mut().open_halftone();
         h.run();

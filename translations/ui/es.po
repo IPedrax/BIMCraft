@@ -2025,7 +2025,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:40
 msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
-msgstr ""
+msgstr "Profundidad adicional bajo el Inferior. Lo que está en esta zona se ve, por lo general, en semitono."
 
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
@@ -21516,7 +21516,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:39
 msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
-msgstr ""
+msgstr "Límite inferior de la vista principal. Entre él y el Plano de corte, todo se ve en proyección (sin cortar)."
 
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
@@ -21959,7 +21959,7 @@ msgstr ""
 
 #: crates/ui-egui/src/project_units.rs:66
 msgid "Mass Density"
-msgstr ""
+msgstr "Densidad de masa"
 
 #: crates/core/src/commands.rs:1073
 msgid "Mass Floors"
@@ -35351,7 +35351,7 @@ msgstr "Especificar {}"
 
 #: crates/ui-egui/src/project_units.rs:68
 msgid "Speed"
-msgstr ""
+msgstr "Velocidad"
 
 #: crates/ui-egui/src/lib.rs:8927
 #: crates/ui-egui/src/spelling.rs:114
@@ -37621,7 +37621,7 @@ msgstr "La sesión de Co-Work ha terminado: {}. El proyecto queda aquí en solo 
 
 #: crates/ui-egui/src/viewrange/picture.rs:86
 msgid "The Four View Range Levels"
-msgstr ""
+msgstr "Los cuatro niveles del rango de vista"
 
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
@@ -37744,11 +37744,11 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange.rs:212
 msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
-msgstr ""
+msgstr "El Inferior ({}) está por encima del Plano de corte ({}): baje el Inferior o suba el Plano de corte."
 
 #: crates/ui-egui/src/viewrange.rs:208
 msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
-msgstr ""
+msgstr "El Inferior es ilimitado, así que la Profundidad de vista no puede quedar por encima: ponga también la Profundidad de vista en Ilimitado."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -37923,7 +37923,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange.rs:211
 msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
-msgstr ""
+msgstr "El Plano de corte ({}) está por encima del Superior ({}): baje el Plano de corte o suba el Superior."
 
 #: crates/ui-egui/src/viewrange.rs:174
 #: crates/ui-rune/src/discipline/viewrange.rs:216
@@ -38251,7 +38251,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:38
 msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
-msgstr ""
+msgstr "Altura a la que se cortan muros, suelos y cubiertas. Separa lo que se ve en corte y en proyección."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -39406,7 +39406,7 @@ msgstr "Las categorías de suministro de la distribuidora por sistema y uso: la 
 
 #: crates/ui-egui/src/viewrange.rs:214
 msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
-msgstr ""
+msgstr "La Profundidad de vista ({}) está por encima del Inferior ({}): baje la Profundidad de vista o suba el Inferior."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -41927,7 +41927,7 @@ msgstr ""
 #: crates/ui-egui/src/viewrange.rs:94
 #: crates/ui-rune/src/discipline/viewrange.rs:75
 msgid "Unlimited"
-msgstr ""
+msgstr "Ilimitado"
 
 #: crates/ui-egui/src/properties.rs:9184
 msgid "Unlink"
@@ -42095,7 +42095,7 @@ msgstr "Límite superior"
 
 #: crates/ui-egui/src/viewrange/picture.rs:37
 msgid "Upper limit of the view. Elements above it are not shown."
-msgstr ""
+msgstr "Límite superior de la vista. Lo que queda por encima no se muestra."
 
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
@@ -49479,7 +49479,7 @@ msgstr ""
 #: crates/ui-egui/src/project_units.rs:76
 msgctxt "quantity"
 msgid "Time"
-msgstr ""
+msgstr "Tiempo"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"

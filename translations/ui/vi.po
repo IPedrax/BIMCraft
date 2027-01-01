@@ -2025,7 +2025,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:40
 msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
-msgstr ""
+msgstr "Độ sâu thêm bên dưới Dưới cùng. Phần trong vùng này thường hiện ở dạng nửa tông."
 
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
@@ -21516,7 +21516,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:39
 msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
-msgstr ""
+msgstr "Giới hạn dưới của khung nhìn chính. Phần giữa nó và Mặt phẳng cắt hiện ở hình chiếu (không cắt)."
 
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
@@ -21959,7 +21959,7 @@ msgstr "Khối lượng (kg)"
 
 #: crates/ui-egui/src/project_units.rs:66
 msgid "Mass Density"
-msgstr ""
+msgstr "Khối lượng riêng"
 
 #: crates/core/src/commands.rs:1073
 msgid "Mass Floors"
@@ -35351,7 +35351,7 @@ msgstr ""
 
 #: crates/ui-egui/src/project_units.rs:68
 msgid "Speed"
-msgstr ""
+msgstr "Vận tốc"
 
 #: crates/ui-egui/src/lib.rs:8927
 #: crates/ui-egui/src/spelling.rs:114
@@ -37621,7 +37621,7 @@ msgstr "Phiên Co-Work đã kết thúc: {}. Dự án ở đây chỉ còn đọ
 
 #: crates/ui-egui/src/viewrange/picture.rs:86
 msgid "The Four View Range Levels"
-msgstr ""
+msgstr "Bốn mức của phạm vi khung nhìn"
 
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
@@ -37744,11 +37744,11 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange.rs:212
 msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
-msgstr ""
+msgstr "Dưới cùng ({}) nằm trên Mặt phẳng cắt ({}): hạ Dưới cùng hoặc nâng Mặt phẳng cắt."
 
 #: crates/ui-egui/src/viewrange.rs:208
 msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
-msgstr ""
+msgstr "Dưới cùng không giới hạn nên Độ sâu khung nhìn không thể dừng ở phía trên: hãy đặt cả Độ sâu khung nhìn thành Không giới hạn."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -37923,7 +37923,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange.rs:211
 msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
-msgstr ""
+msgstr "Mặt phẳng cắt ({}) nằm trên Đỉnh ({}): hạ Mặt phẳng cắt hoặc nâng Đỉnh."
 
 #: crates/ui-egui/src/viewrange.rs:174
 #: crates/ui-rune/src/discipline/viewrange.rs:216
@@ -38251,7 +38251,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:38
 msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
-msgstr ""
+msgstr "Cao độ cắt tường, sàn và mái. Phân biệt phần bị cắt và phần hình chiếu."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -39406,7 +39406,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange.rs:214
 msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
-msgstr ""
+msgstr "Độ sâu khung nhìn ({}) nằm trên Dưới cùng ({}): hạ Độ sâu khung nhìn hoặc nâng Dưới cùng."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -41927,7 +41927,7 @@ msgstr ""
 #: crates/ui-egui/src/viewrange.rs:94
 #: crates/ui-rune/src/discipline/viewrange.rs:75
 msgid "Unlimited"
-msgstr ""
+msgstr "Không giới hạn"
 
 #: crates/ui-egui/src/properties.rs:9184
 msgid "Unlink"
@@ -42095,7 +42095,7 @@ msgstr "Giới hạn trên"
 
 #: crates/ui-egui/src/viewrange/picture.rs:37
 msgid "Upper limit of the view. Elements above it are not shown."
-msgstr ""
+msgstr "Giới hạn trên của khung nhìn. Phần nằm trên không được hiển thị."
 
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
@@ -49479,7 +49479,7 @@ msgstr ""
 #: crates/ui-egui/src/project_units.rs:76
 msgctxt "quantity"
 msgid "Time"
-msgstr ""
+msgstr "Thời gian"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"

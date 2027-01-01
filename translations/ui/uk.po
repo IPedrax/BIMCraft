@@ -2025,7 +2025,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:40
 msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
-msgstr ""
+msgstr "Додаткова глибина під низом. Елементи в цій зоні видно, зазвичай у півтоні."
 
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
@@ -21516,7 +21516,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:39
 msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
-msgstr ""
+msgstr "Нижня межа основного виду. Елементи між нею та січною площиною показано в проєкції."
 
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
@@ -21959,7 +21959,7 @@ msgstr "Маса (кг)"
 
 #: crates/ui-egui/src/project_units.rs:66
 msgid "Mass Density"
-msgstr ""
+msgstr "Густина маси"
 
 #: crates/core/src/commands.rs:1073
 msgid "Mass Floors"
@@ -35351,7 +35351,7 @@ msgstr "Вкажіть {}"
 
 #: crates/ui-egui/src/project_units.rs:68
 msgid "Speed"
-msgstr ""
+msgstr "Швидкість"
 
 #: crates/ui-egui/src/lib.rs:8927
 #: crates/ui-egui/src/spelling.rs:114
@@ -37621,7 +37621,7 @@ msgstr "Ко-робоча сесія над: {}. Продовжити читан
 
 #: crates/ui-egui/src/viewrange/picture.rs:86
 msgid "The Four View Range Levels"
-msgstr ""
+msgstr "Чотири рівні діапазону виду"
 
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
@@ -37744,11 +37744,11 @@ msgstr "Основа закрита: Редагувати зверху, на д�
 
 #: crates/ui-egui/src/viewrange.rs:212
 msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
-msgstr ""
+msgstr "«Дно» ({}) вище за «Розріз площини» ({}): опустіть «Дно» або підніміть «Розріз площини»."
 
 #: crates/ui-egui/src/viewrange.rs:208
 msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
-msgstr ""
+msgstr "«Дно» без обмежень, тому «Перегляд глибини» не може закінчуватися вище: задайте й для нього «Без обмежень»."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -37923,7 +37923,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange.rs:211
 msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
-msgstr ""
+msgstr "«Розріз площини» ({}) вище за «Топ» ({}): опустіть «Розріз площини» або підніміть «Топ»."
 
 #: crates/ui-egui/src/viewrange.rs:174
 #: crates/ui-rune/src/discipline/viewrange.rs:216
@@ -38251,7 +38251,7 @@ msgstr ""
 
 #: crates/ui-egui/src/viewrange/picture.rs:38
 msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
-msgstr ""
+msgstr "Висота, на якій розрізаються стіни, підлоги й дахи. Розділяє елементи в розрізі та в проєкції."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -39406,7 +39406,7 @@ msgstr "Сервісні категорії утиліти за допомого
 
 #: crates/ui-egui/src/viewrange.rs:214
 msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
-msgstr ""
+msgstr "«Перегляд глибини» ({}) вище за «Дно» ({}): опустіть «Перегляд глибини» або підніміть «Дно»."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -41927,7 +41927,7 @@ msgstr "Невідомий модифікатор: \"{}\""
 #: crates/ui-egui/src/viewrange.rs:94
 #: crates/ui-rune/src/discipline/viewrange.rs:75
 msgid "Unlimited"
-msgstr "Без категорії"
+msgstr "Без обмежень"
 
 #: crates/ui-egui/src/properties.rs:9184
 msgid "Unlink"
@@ -42095,7 +42095,7 @@ msgstr "Верхній ліміт"
 
 #: crates/ui-egui/src/viewrange/picture.rs:37
 msgid "Upper limit of the view. Elements above it are not shown."
-msgstr ""
+msgstr "Верхня межа виду. Елементи над нею не показано."
 
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
@@ -49479,7 +49479,7 @@ msgstr ""
 #: crates/ui-egui/src/project_units.rs:76
 msgctxt "quantity"
 msgid "Time"
-msgstr ""
+msgstr "Час"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"
