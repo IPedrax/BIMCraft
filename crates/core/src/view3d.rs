@@ -6957,7 +6957,9 @@ impl Scene {
             Scene::bare(occluders).raster_cancellable(
                 (cam, Some(clip), None),
                 (w, h),
-                |_| true,
+                // Only what the section draws can hide another element. A framed wall's solid layer, for
+                // example, must leave the bays open when the view shows the studs.
+                |t| t.seen_in(look),
                 None,
                 &|_| None,
                 (&mut tiles.depth, &mut hit, &mut lit),

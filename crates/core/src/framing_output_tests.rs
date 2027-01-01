@@ -74,6 +74,32 @@ fn in_3d_a_framed_walls_studs_are_its_own_with_nothing_between_them_and_hidden_f
 }
 
 #[test]
+fn an_elevation_sees_a_beam_between_studs_even_when_the_wall_spans_the_whole_beam() {
+    let mut s = Session::new();
+    let wall = cabin(&mut s, false);
+    run(&mut s, "type", json!({"category": "beam", "name": "B", "width": 100, "depth": 250, "material": "Timber"}));
+    let beam = first(&run(&mut s, "beam", json!({"type": "B", "points": [[1000, 150], [6000, 150]], "offset": 1600})));
+    let front = first(&run(&mut s, "elevation", json!({"start": [0, -2000], "end": [7320, -2000], "depth": 4000})));
+    let view = render::section_fit(&s.model, front, 1000, 500);
+    let pick = |s: &Session| {
+        let picture = render::section_picture(&s.model, front, view, &[]).unwrap();
+        move |x| {
+            let (u, v) = view.px(P2(x, 1500.0));
+            picture.pick(f64::from(u), f64::from(v))
+        }
+    };
+    let bay = 3.5 * STUD;
+    let at = pick(&s);
+    assert_eq!(at(bay), Some(beam));
+    assert_eq!(at(4.0 * STUD), Some(wall));
+    run(&mut s, "graphics", json!({"view": front, "hide": ["framing"]}));
+    assert_eq!(pick(&s)(bay), Some(wall), "the solid layer is back");
+    run(&mut s, "graphics", json!({"view": front, "show": ["framing"]}));
+    run(&mut s, "modify", json!({"id": front, "depth": 2070}));
+    assert_eq!(pick(&s)(bay), None, "the far clip is between the wall and the beam");
+}
+
+#[test]
 fn the_members_take_the_framing_types_material_and_the_structure_layer_is_never_drawn_with_them() {
     let mut s = Session::new();
     let w = cabin(&mut s, true);
