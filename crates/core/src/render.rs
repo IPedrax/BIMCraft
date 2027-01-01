@@ -747,6 +747,8 @@ pub struct Drawing {
     pictured: usize,
     /// Whether something was left out, or drawn plainer, for how much of it the view shows: a view of less may draw it whole.
     pub limited: bool,
+    /// The lowest and the highest a section or an elevation shows, mm, which its grids run past.
+    heights: Option<(f64, f64)>,
     /// Where its primitives are, for picking: made when it is first picked from, once it is finished.
     grid: std::sync::OnceLock<pick::Grid>,
     /// The pass of a plan's draw each primitive was drawn in, and the element that pass was drawing then, for a plan drawn again
@@ -885,6 +887,7 @@ impl Drawing {
             on_top: Vec::new(),
             pictured: 0,
             limited: false,
+            heights: None,
             grid: std::sync::OnceLock::new(),
             stages: Vec::new(),
             drawers: Vec::new(),
@@ -3311,8 +3314,7 @@ fn bar_in_plan(d: &mut Drawing, rb: &crate::model::Rebar, dashed: bool, seen: &m
     }
 }
 
-/// How far past the lowest and highest heights a section's grids run, mm.
-pub(crate) const GRID_PAST: f64 = 600.0;
+pub(crate) use crate::drawing_plane::GRID_PAST;
 
 /// From the lowest level or solid `look` shows to the highest.
 /// The walls whose layers section or elevation `v` may cut between `first` and `last` along its line, by id: those near
@@ -4841,6 +4843,7 @@ impl SectionOverlay {
             on_top: b.on_top.clone(),
             pictured: b.pictured,
             limited: b.limited,
+            heights: b.heights,
             grid: std::sync::OnceLock::new(),
             stages: Vec::new(),
             drawers: Vec::new(),
@@ -5825,6 +5828,7 @@ fn section_base_cancellable(
     d.owner = None;
     d.part(Part::Projection);
     let (lo, hi) = shown_heights(m, work, &v, &look, cancelled)?;
+    d.heights = Some((lo, hi));
     if v.crop.is_some() {
         let (a, b) = (d.view.px(P2(first, hi)), d.view.px(P2(last, lo)));
         d.crop(a, b, |_| false);
@@ -5857,11 +5861,7 @@ fn section_base_cancellable(
             return None;
         }
         d.owner = Some(grid_id);
-        // On a scope box, it stands from the box's bottom to its top; else past every level.
-        let (bottom, top) = match g.scope_box.and_then(|b| m.elements.get(b)) {
-            Some(Element::ScopeBox(b)) => (b.bottom, b.top),
-            _ => (lo - GRID_PAST, hi + GRID_PAST),
-        };
+        let (bottom, top) = crate::drawing_plane::grid_stands(m, g, (lo, hi));
         grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
     }
     // Scope boxes its line crosses, where it is in their band: each as far along as its line runs inside, between its heights.
