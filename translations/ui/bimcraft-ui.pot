@@ -1038,6 +1038,10 @@ msgstr ""
 msgid "A photo needs a column of its own: Insert Photo Column in a heading's menu adds one."
 msgstr ""
 
+#: crates/core/src/family/title_block/labels.rs:21
+msgid "A picture: choose it in Properties"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1204
 msgid "A pinch zooms in every view, and so does a mouse wheel."
 msgstr ""
@@ -20447,6 +20451,10 @@ msgstr ""
 msgid "Label: click where a label reading a parameter goes"
 msgstr ""
 
+#: crates/ui-egui/src/title_block_labels.rs:227
+msgid "Label: {}"
+msgstr ""
+
 #: crates/ui-egui/src/editor/nested.rs:530
 msgid "Labelled by {}"
 msgstr ""
@@ -26174,6 +26182,18 @@ msgstr ""
 msgid "On a tread"
 msgstr ""
 
+#: crates/ui-egui/src/title_block_labels.rs:65
+msgid "On every sheet of the project"
+msgstr ""
+
+#: crates/ui-egui/src/title_block_labels.rs:67
+msgid "On every sheet of this type"
+msgstr ""
+
+#: crates/ui-egui/src/title_block_labels.rs:69
+msgid "On every sheet with this title block"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:1128
 msgid "On every … step"
 msgstr ""
@@ -26196,6 +26216,14 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:1132
 msgid "On the first and last step of each flight"
+msgstr ""
+
+#: crates/ui-egui/src/title_block_labels.rs:66
+msgid "On this sheet only"
+msgstr ""
+
+#: crates/ui-egui/src/title_block_labels.rs:68
+msgid "On this title block only"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1422

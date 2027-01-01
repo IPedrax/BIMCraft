@@ -2461,6 +2461,26 @@ pub(crate) fn held(kind: ParameterKind) -> Kind {
     }
 }
 
+/// What a field of a family's parameter of `kind` holds.
+pub(crate) fn of_family(kind: family::Kind) -> Kind {
+    match kind {
+        family::Kind::Length => Kind::Length,
+        // A price is a number here, so a schedule sorts and totals it.
+        family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
+        family::Kind::Volume => Kind::Volume,
+        family::Kind::Power => Kind::Power,
+        family::Kind::Airflow => Kind::Airflow,
+        family::Kind::Area => Kind::Area,
+        family::Kind::YesNo => Kind::YesNo,
+        family::Kind::Material
+        | family::Kind::Text
+        | family::Kind::MultilineText
+        | family::Kind::Image
+        | family::Kind::Url
+        | family::Kind::FamilyType => Kind::Text,
+    }
+}
+
 /// The families whose parameters are fields of category `cat`: any for components, those of columns for
 /// columns, of hangers for hangers, of doors for doors and of windows for windows.
 fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
@@ -2549,25 +2569,7 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
         add(&l.name(), held(l.column.kind));
     }
     for p in families(m, cat).flat_map(|f| &f.parameters) {
-        add(
-            &p.name,
-            match p.kind {
-                family::Kind::Length => Kind::Length,
-                // A price is a number here, so a schedule sorts and totals it.
-                family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
-                family::Kind::Volume => Kind::Volume,
-                family::Kind::Power => Kind::Power,
-                family::Kind::Airflow => Kind::Airflow,
-                family::Kind::Area => Kind::Area,
-                family::Kind::YesNo => Kind::YesNo,
-                family::Kind::Material
-                | family::Kind::Text
-                | family::Kind::MultilineText
-                | family::Kind::Image
-                | family::Kind::Url
-                | family::Kind::FamilyType => Kind::Text,
-            },
-        );
+        add(&p.name, of_family(p.kind));
     }
     if cat == "component" {
         add(family::OPENING_AREA, Kind::Area);
