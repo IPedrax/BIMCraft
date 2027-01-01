@@ -5,34 +5,56 @@
  "edition": "Enforcement Order, rev. 2026-11-24",
  "region": "Japan",
  "references": [
-  "Building Standards Act Enforcement Order (lighting, ventilation, wiring not in the Act)"
+  "Building Standards Act Enforcement Order, articles 19 (daylight), 126-4 and 126-5 (emergency lighting)",
+  "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997), articles 2, 14, 15, 22, 58, 63, 64 and 65 (voltage classes, insulation resistance, protection)"
  ],
- "note": "Electrical wiring values come from the Electrical Installation Technical Standards (JIS/IEC), not from the Building Standards Act. Only the Act's lighting and ventilation provisions are cited here; wiring numbers are not encoded. Values marked assumption.",
+ "note": "Lighting is a reference section: daylight ratios come from Enforcement Order article 19(3): 1/5 for a school, kindergarten or nursery room, 1/7 for a dwelling's habitable room, a hospital room or a dormitory room, and 1/10 for other school classrooms and other listed rooms. Emergency lighting comes from articles 126-4 and 126-5: at least 1 lux at the floor, direct lighting, a reserve power source and automatic lighting on power failure. Working space is not set in the Act or in the Electrical Installation Technical Standards Ordinance: the note is an assumption. The ordinance sets the voltage classes (article 2), insulation resistance (article 58) and leakage current limit (article 22) but no section here holds them yet.",
  "sections": {
   "lighting": {
    "natural_light_min_fraction": 0.142857,
-   "article": 19,
-   "note": "Rooms: natural light area >= 1/7 of floor area (article 19)"
+   "natural_light_fractions_by_room": {
+    "school_or_kindergarten_or_nursery_classroom": 0.2,
+    "dwelling_habitable_room": 0.142857,
+    "hospital_room": 0.142857,
+    "dormitory_sleeping_room": 0.142857,
+    "other_school_classroom": 0.1,
+    "other_listed_rooms": 0.1
+   },
+   "emergency_illuminance_min_lx": 1,
+   "emergency_lighting": {
+    "required_in": "rooms of special buildings of appended table 1 (i) items 1 to 4; rooms of a building with 3 or more storeys and over 500 m2 total area; windowless rooms; rooms of a building over 1000 m2 total area; and the corridors, stairs and passages from them to the ground",
+    "exempt": "a detached house or a dwelling unit of a row house or common dwelling; hospital rooms, lodging rooms and dormitory sleeping rooms; schools; rooms on the evacuation floor or next to it where evacuation is safe",
+    "direct_lighting": true,
+    "reserve_power": true,
+    "auto_on_power_failure": true
+   },
+   "daylight_article": 19,
+   "emergency_lighting_article": "126-4 and 126-5",
+   "note": "daylight 1/7 is a dwelling's habitable room (Order article 19(3)); the 1/7 field is the dwelling value; the table lists the other rooms"
   },
   "working_space": {
-   "note": "Not specified in the Act; see Electrical Installation Technical Standards (assumption)"
+   "note": "Not set in the Building Standards Act or the Electrical Installation Technical Standards Ordinance; see the ordinance's interpretation and JIS practice (assumption)"
   }
  },
  "sources": {
-  "lighting": "Building Standards Act Enforcement Order, article 19",
-  "working_space": "Assumption: no value in the Act"
+  "lighting": "Building Standards Act Enforcement Order, article 19(3); articles 126-4 and 126-5 for emergency lighting",
+  "lighting.natural_light_min_fraction": "Building Standards Act Enforcement Order, article 19(3), table item (3): 1/7 for a dwelling's habitable room",
+  "lighting.natural_light_fractions_by_room": "Building Standards Act Enforcement Order, article 19(3), table items (1) to (8)",
+  "lighting.emergency_illuminance_min_lx": "Building Standards Act Enforcement Order, article 126-5, item 1: 1 lux or more at the floor",
+  "lighting.emergency_lighting": "Building Standards Act Enforcement Order, articles 126-4 and 126-5",
+  "working_space": "Assumption: no value in the Building Standards Act or the Electrical Installation Technical Standards Ordinance"
  },
  "documents": {
   "order": {
    "title": "Building Standards Act Enforcement Order (e-Gov)",
-   "edition": "rev. 2026-11-24",
+   "edition": "rev. 325CO0000000338_20261124_508CO0000000355",
    "publisher": "e-Gov",
    "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
-   "accessed": "2026-12-31"
+   "accessed": "2027-01-01"
   }
  },
  "kinds": {
-  "lighting.natural_light_min_fraction": "practice",
   "working_space": "assumption"
- }
+ },
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 126-4 and 126-5) and the Electrical Installation Technical Standards Ordinance (articles 2, 14, 15, 22, 58, 63, 64 and 65) on e-Gov, by Daii1414. Wiring numbers not in those texts are not encoded."
 }

@@ -5,27 +5,29 @@
  "edition": "Enforcement Order, rev. 2026-11-24",
  "region": "Japan",
  "references": [
-  "Building Standards Act Enforcement Order, articles 29 to 32 (toilets, sewage)"
+  "Building Standards Act Enforcement Order, articles 28 to 32 (toilets, septic tanks) and 129-2-4 (water supply, drainage and other piping)",
+  "Order on the Standards for the Structure and Material of Water Supply Fixtures (MLIT Ordinance No. 14 of 2003), articles 1, 3 and 5 (pressure, water hammer and backflow)"
  ],
- "note": "Pipe sizing and fixture units come from Japanese water supply/sewage standards, not the Act. Only the Act's toilet and sewage provisions are cited; pipe numbers are not encoded. Values marked assumption.",
+ "note": "Fixture counts are a reference section: nothing checks them yet. The Enforcement Order sets toilet structure (articles 29 and 30), the septic tank (article 31: two or more chambers, 0.75 m3 and 100 days, or 0.6 m3 and 80 days where the sewage temperature is kept), sewage treatment performance (article 32: BOD removal and effluent limits by plant size, and E. coli 800 CFU/mL or less) and piping requirements (article 129-2-4: corrosion protection, no piping through elevator shafts, safety devices on pressure tanks and hot water, noncombustible ducts, fire compartment penetration rules and noncombustible gas piping in common dwellings of 3 or more storeys). The Water Supply Fixtures Ordinance sets the test pressure 1.75 MPa for one minute (article 1), the water hammer limit 1.5 MPa (article 3) and the backflow prevention distances (article 5). Fixture counts and pipe sizing come from Japanese practice and standards, not from these texts.",
  "sections": {
   "fixture_counts": {
-   "note": "Not specified in the Act; see water supply/sewage standards (assumption)"
+   "note": "Not specified in the Act or the Enforcement Order; Japanese practice and standards give fixture counts (assumption)"
   }
  },
  "sources": {
-  "fixture_counts": "Assumption: no value in the Act"
+  "fixture_counts": "Assumption: no fixture counts in the Building Standards Act or the Enforcement Order"
  },
  "documents": {
   "order": {
    "title": "Building Standards Act Enforcement Order (e-Gov)",
-   "edition": "rev. 2026-11-24",
+   "edition": "rev. 325CO0000000338_20261124_508CO0000000355",
    "publisher": "e-Gov",
    "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
-   "accessed": "2026-12-31"
+   "accessed": "2027-01-01"
   }
  },
  "kinds": {
   "fixture_counts": "assumption"
- }
+ },
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 28 to 32 and 129-2-4) and the Order on the Standards for the Structure and Material of Water Supply Fixtures (articles 1, 3 and 5) on e-Gov, by Daii1414. Fixture counts and pipe sizes are not in those texts."
 }

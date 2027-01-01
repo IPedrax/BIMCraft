@@ -5,39 +5,90 @@
  "edition": "Enforcement Order, rev. 2026-11-24",
  "region": "Japan",
  "references": [
-  "Building Standards Act Enforcement Order, articles 20 and 28 (lighting, ventilation)"
+  "Building Standards Act, article 28 (daylight and ventilation of habitable rooms, combustion rooms)",
+  "Building Standards Act Enforcement Order, articles 20, 20-2, 20-3, 28 and 129-2-4 (ventilation, combustion air, toilets and ducts)",
+  "Building Sanitation Act Enforcement Order, articles 1 and 2 (indoor air environment of specified buildings)"
  ],
- "note": "HVAC duct and ventilation rates come from Japanese industrial standards (JIS) and the Act's ventilation provisions. Only the Act's provisions are cited; duct numbers are not encoded. Values marked assumption.",
+ "note": "Ventilation is a reference section: nothing checks it yet. A habitable room needs a ventilation opening of 1/20 of its floor area (Building Standards Act article 28(2)). Where mechanical or shaft ventilation replaces it, article 20-2 gives the shaft area Av = Af / (250 sqrt(h)) and the mechanical rate V = 20 Af / N, with N the occupant area capped at 3 m2 in a special building and 10 m2 in another room. A kitchen or bathroom with a fire appliance needs ventilation equipment (article 20-3): a dwelling kitchen of 100 m2 or less and 12 kW or less may use an opening of 1/10 of its floor area (at least 0.8 m2); other rooms of 6 kW or less need an effective opening; the exhaust opening sits within 80 cm of the ceiling and the supply opening at half the ceiling height or lower. A toilet needs a window to the open air (article 28) unless it is a water closet with substitute equipment. Design conditions takes the indoor air values of the Building Sanitation Act Enforcement Order, article 2, for specified buildings (article 1: uses of 3000 m2 or more, or 8000 m2 or more for schools): carbon dioxide 1000 ppm or less, carbon monoxide 6 ppm or less, dust 0.15 mg/m3 or less, temperature 18 to 28 degrees C, relative humidity 40 to 70 percent, air flow 0.5 m/s or less and formaldehyde 0.1 mg/m3 or less. Ducts: the Order sets no speed, but article 129-2-4(6) makes ducts noncombustible in a building with 3 or more storeys above ground, habitable rooms in a basement or over 3000 m2 in total; duct speeds are not in the Act.",
  "sections": {
   "ventilation": {
    "toilet_requires_window": true,
-   "article": 28,
-   "note": "Toilets require a window for light and ventilation, unless water-closet with substitute equipment (article 28)"
+   "ventilation_opening_fraction_min": 0.05,
+   "ventilation_opening_article": 28,
+   "toilet_window_article": 28,
+   "natural_ventilation_shaft_area": "Av = Af / (250 * sqrt(h)) m2; h is the height from the supply opening centre to the top of the exhaust shaft",
+   "mechanical_ventilation_rate": "V = 20 * Af / N m3/h; N is the occupant area, capped at 3 m2 in a special building and 10 m2 in another room",
+   "occupant_area_cap_m2": {
+    "special_building": 3,
+    "other_room": 10
+   },
+   "combustion_air": {
+    "dwelling_kitchen_max_floor_area_m2": 100,
+    "dwelling_kitchen_max_heat_output_kw": 12,
+    "kitchen_opening_fraction_min": 0.1,
+    "kitchen_opening_area_min_m2": 0.8,
+    "other_room_max_heat_output_kw": 6,
+    "exhaust_opening_below_ceiling_cm": 80,
+    "supply_opening_height_fraction_max": 0.5,
+    "oxygen_min_fraction": 0.205
+   },
+   "co2_max_ppm": 1000,
+   "co_max_ppm": 6,
+   "note": "Building Standards Act article 28 and Enforcement Order articles 20-2 and 20-3; the CO2 and CO limits also come from the Building Sanitation Act Enforcement Order"
   },
   "ducts": {
-   "note": "Not specified in the Act; see JIS standards (assumption)"
+   "noncombustible_where": {
+    "storeys_above_ground_min": 3,
+    "habitable_rooms_in_basement": true,
+    "total_floor_area_over_m2": 3000
+   },
+   "note": "article 129-2-4(6): ventilation, heating or cooling ducts are noncombustible in a building with 3 or more storeys above ground, habitable rooms in a basement or over 3000 m2 in total, except parts facing outdoors; duct speeds are not in the Act"
   },
   "design_conditions": {
-   "note": "Not specified in the Act (assumption)"
+   "temperature_c": [
+    18,
+    28
+   ],
+   "relative_humidity_pct": [
+    40,
+    70
+   ],
+   "air_flow_m_per_s_max": 0.5,
+   "dust_mg_per_m3_max": 0.15,
+   "formaldehyde_mg_per_m3_max": 0.1,
+   "co2_ppm_max": 1000,
+   "co_ppm_max": 6,
+   "applies_to": "specified buildings: uses of 3000 m2 or more, or schools, first-stage schools etc. of 8000 m2 or more",
+   "note": "Building Sanitation Act Enforcement Order, articles 1 and 2; the values apply where an air-conditioning or mechanical ventilation system serves the room"
   }
  },
  "sources": {
-  "ventilation": "Building Standards Act Enforcement Order, article 28",
-  "ducts": "Assumption: no value in the Act",
-  "design_conditions": "Assumption: no value in the Act"
+  "ventilation": "Building Standards Act article 28; Enforcement Order articles 20-2 and 20-3; Building Sanitation Act Enforcement Order article 2",
+  "ventilation.toilet_requires_window": "Building Standards Act Enforcement Order, article 28: a toilet needs a window to the open air, unless a water closet with substitute equipment",
+  "ventilation.ventilation_opening_fraction_min": "Building Standards Act, article 28, paragraph 2: 1/20 of the floor area",
+  "ventilation.natural_ventilation_shaft_area": "Building Standards Act Enforcement Order, article 20-2, paragraph 1, item 1",
+  "ventilation.mechanical_ventilation_rate": "Building Standards Act Enforcement Order, article 20-2, paragraph 1, item 2: V = 20 Af / N, N capped at 3 m2 or 10 m2",
+  "ventilation.combustion_air": "Building Standards Act Enforcement Order, article 20-3",
+  "ventilation.co2_max_ppm": "Building Sanitation Act Enforcement Order, article 2, item 1: 1000 ppm or less",
+  "ventilation.co_max_ppm": "Building Sanitation Act Enforcement Order, article 2, item 1: 6 ppm or less",
+  "ducts": "Building Standards Act Enforcement Order, article 129-2-4, item 6",
+  "design_conditions": "Building Sanitation Act Enforcement Order, articles 1 and 2",
+  "design_conditions.temperature_c": "Building Sanitation Act Enforcement Order, article 2, item 1: 18 to 28 degrees C",
+  "design_conditions.relative_humidity_pct": "Building Sanitation Act Enforcement Order, article 2, item 1: 40 to 70 percent",
+  "design_conditions.air_flow_m_per_s_max": "Building Sanitation Act Enforcement Order, article 2, item 1: 0.5 m/s or less",
+  "design_conditions.dust_mg_per_m3_max": "Building Sanitation Act Enforcement Order, article 2, item 1: 0.15 mg/m3 or less",
+  "design_conditions.formaldehyde_mg_per_m3_max": "Building Sanitation Act Enforcement Order, article 2, item 1: 0.1 mg/m3 or less",
+  "design_conditions.applies_to": "Building Sanitation Act Enforcement Order, article 1"
  },
  "documents": {
   "order": {
    "title": "Building Standards Act Enforcement Order (e-Gov)",
-   "edition": "rev. 2026-11-24",
+   "edition": "rev. 325CO0000000338_20261124_508CO0000000355",
    "publisher": "e-Gov",
    "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
-   "accessed": "2026-12-31"
+   "accessed": "2027-01-01"
   }
  },
- "kinds": {
-  "ventilation": "practice",
-  "ducts": "assumption",
-  "design_conditions": "assumption"
- }
+ "kinds": {},
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 20, 20-2, 20-3, 28 and 129-2-4) and the Building Sanitation Act Enforcement Order (articles 1 and 2) on e-Gov, by Daii1414. Duct and pipe speeds are not in either Act."
 }
