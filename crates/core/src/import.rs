@@ -799,6 +799,9 @@ struct Reader<'a> {
     /// Why the representation item being read builds nothing, or less than it holds (`give_up`); and, by item, why each
     /// that did so, once read.
     why: Cell<Option<&'static str>>,
+    /// How many booleans the item being read has had so far, and what its cuts have left to spend ([`Reader::start_item`]).
+    booleans: Cell<usize>,
+    cutting: RefCell<crate::csg::Meter>,
     unread: RefCell<HashMap<u64, &'static str>>,
     /// Whether a half space is cut from what it clips: for a body that comes in as it is drawn, not one read for a size.
     clips: Cell<bool>,
@@ -844,6 +847,8 @@ impl<'a> Reader<'a> {
             base: WORLD,
             why: Cell::new(None),
             clips: Cell::new(false),
+            booleans: Cell::new(0),
+            cutting: RefCell::default(),
             unread: RefCell::new(HashMap::new()),
             ahead: RefCell::default(),
             bodies: RefCell::default(),
@@ -1347,7 +1352,7 @@ impl<'a> Reader<'a> {
     fn faces(&self, id: u64, depth: usize, out: &mut Vec<Vec<P3>>) {
         let Some(e) = self.get(id) else { return };
         if depth > 16 {
-            return;
+            return self.give_up(shapes::TOO_DEEP);
         }
         let a = |i: usize| e.args.get(i);
         let polygon = |out: &mut Vec<Vec<P3>>, pts: Vec<P3>| {
@@ -1401,28 +1406,54 @@ impl<'a> Reader<'a> {
             }
             // A union is both; a difference its first less its second, where both are closed solids the cut can take
             // (`shapes::cut`); else, and for an intersection, its first: what a clipping cuts away doesn't change what the
-            // element is, though a body that comes in as it is drawn is cut by a plain half space too (`clips`).
+            // element is, though a body that comes in as it is drawn is cut by a plain half space too (`clips`). A body cut many
+            // times is one in another's first, down to the body itself: they are read in a loop, from the body out.
             "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => {
-                let mut first = Vec::new();
-                if let Some(id) = reference(a(1)) {
-                    self.faces(id, depth + 1, &mut first);
+                let mut chain = vec![e];
+                let mut base = reference(a(1));
+                while let Some(next) = base.and_then(|id| self.get(id)).filter(|n| n.name.starts_with("IFCBOOLEAN")) {
+                    if chain.len() == shapes::MAX_CHAIN {
+                        return self.give_up(shapes::TOO_MANY_CUTS);
+                    }
+                    chain.push(next);
+                    base = reference(next.args.get(1));
                 }
-                let op = enumeration(a(0));
-                let mut second = Vec::new();
-                if matches!(op, Some("UNION" | "DIFFERENCE"))
-                    && let Some(id) = reference(a(2))
-                {
-                    self.faces(id, depth + 1, &mut second);
+                let booleans = self.booleans.get() + chain.len();
+                if booleans > shapes::MAX_BOOLEANS {
+                    return self.give_up(shapes::TOO_MANY_CUTS);
                 }
-                match op {
-                    Some("UNION") => out.extend(first.into_iter().chain(second)),
-                    Some("DIFFERENCE") if !second.is_empty() => out.extend(shapes::cut(&first, &second).unwrap_or(first)),
-                    Some("DIFFERENCE") if self.clips.get() => match self.half_space(a(2)) {
-                        Some((at, past)) => out.extend(shapes::clipped(&first, at, past).unwrap_or(first)),
-                        None => out.extend(first),
-                    },
-                    _ => out.extend(first),
+                self.booleans.set(booleans);
+                let mut body = Vec::new();
+                if let Some(id) = base {
+                    self.faces(id, depth + 1, &mut body);
                 }
+                for e in chain.into_iter().rev() {
+                    let op = enumeration(e.args.first());
+                    let mut second = Vec::new();
+                    if matches!(op, Some("UNION" | "DIFFERENCE"))
+                        && let Some(id) = reference(e.args.get(2))
+                    {
+                        self.faces(id, depth + 1, &mut second);
+                    }
+                    match op {
+                        Some("UNION") => body.extend(second),
+                        Some("DIFFERENCE") if !second.is_empty() => match shapes::cut(&body, &second, &mut self.cutting.borrow_mut()) {
+                            Ok(Some(left)) => body = left,
+                            Ok(None) => {}
+                            Err(_) => self.give_up(shapes::UNCUT),
+                        },
+                        Some("DIFFERENCE") if self.clips.get() => {
+                            let Some((at, past)) = self.half_space(e.args.get(2)) else { continue };
+                            match shapes::clipped(&body, at, past, &mut self.cutting.borrow_mut()) {
+                                Ok(Some(left)) => body = left,
+                                Ok(None) => {}
+                                Err(_) => self.give_up(shapes::UNCUT),
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                out.extend(body);
             }
             "IFCFACETEDBREP" | "IFCFACETEDBREPWITHVOIDS" | "IFCCSGSOLID" => {
                 if let Some(inner) = reference(a(0)) {
@@ -1517,7 +1548,7 @@ impl<'a> Reader<'a> {
     fn looked_items(&self, product: &Entity, looks: &Looks) -> Vec<(Option<Look>, Vec<Vec<P3>>)> {
         let mut out = Vec::new();
         for item in self.chosen(product) {
-            self.why.set(None);
+            self.start_item();
             self.looked(item, 0, None, looks, &mut out);
             if let Some(why) = self.why.take() {
                 self.unread.borrow_mut().insert(item, why);
@@ -1529,7 +1560,7 @@ impl<'a> Reader<'a> {
     fn looked(&self, id: u64, depth: usize, inherited: Option<&Look>, looks: &Looks, out: &mut Vec<(Option<Look>, Vec<Vec<P3>>)>) {
         let Some(e) = self.get(id) else { return };
         if depth > 16 {
-            return;
+            return self.give_up(shapes::TOO_DEEP);
         }
         let look = looks.items.get(&id).or(inherited);
         match e.name.as_str() {
@@ -1617,7 +1648,7 @@ impl<'a> Reader<'a> {
             .into_iter()
             .map(|item| {
                 let mut out = Vec::new();
-                self.why.set(None);
+                self.start_item();
                 self.faces(item, 0, &mut out);
                 if let Some(why) = self.why.take() {
                     self.unread.borrow_mut().insert(item, why);
@@ -2726,6 +2757,27 @@ fn close(a: &[Moments], b: &[Moments]) -> bool {
         })
 }
 
+/// What telling whose type one copy is by its surface may cost, over every type it is held against: past either, the copy is
+/// a type of its own. A file may bring bodies made to fill every cell.
+struct Work {
+    /// Triangles put in the cells of grids ([`Cells`]), each once for every cell it is in: four bytes each.
+    entries: usize,
+    /// Triangles that points are held against.
+    checks: usize,
+}
+
+impl Default for Work {
+    fn default() -> Work {
+        Work { entries: 8_000_000, checks: 100_000_000 }
+    }
+}
+
+/// `n` off `left`: none where it hasn't that many.
+fn spend(left: &mut usize, n: usize) -> Option<()> {
+    *left = left.checked_sub(n)?;
+    Some(())
+}
+
 /// Triangles in the cells of a grid over their box, each in every cell its own box, grown by [`LIKE`], meets: a point's
 /// cell holds every triangle within [`LIKE`] of it.
 struct Cells<'a> {
@@ -2737,7 +2789,8 @@ struct Cells<'a> {
 }
 
 impl<'a> Cells<'a> {
-    fn new(tris: &'a [[P3; 3]]) -> Self {
+    /// The grid of `tris`: none where it takes more entries than `work` has left, before it takes any.
+    fn new(tris: &'a [[P3; 3]], work: &mut Work) -> Option<Self> {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in tris.iter().flatten() {
             for k in 0..3 {
@@ -2749,12 +2802,13 @@ impl<'a> Cells<'a> {
         let per = (tris.len() as f64).cbrt().ceil().clamp(1.0, 24.0);
         let n: [usize; 3] = std::array::from_fn(|k| ((hi[k] - lo[k]) / longest * per).ceil().clamp(1.0, 24.0) as usize);
         let size: P3 = std::array::from_fn(|k| (hi[k] - lo[k]) / n[k] as f64);
-        let mut grid = Cells { tris, lo, size, n, cells: vec![Vec::new(); n[0] * n[1] * n[2]] };
+        let mut grid = Cells { tris, lo, size, n, cells: Vec::new() };
+        for t in tris {
+            spend(&mut work.entries, grid.span(t).iter().map(|(a, b)| b - a + 1).product())?;
+        }
+        grid.cells = vec![Vec::new(); n[0] * n[1] * n[2]];
         for (i, t) in tris.iter().enumerate() {
-            let span: [(usize, usize); 3] = std::array::from_fn(|k| {
-                let (a, b) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[k]), b.max(p[k])));
-                (grid.at(k, a - LIKE), grid.at(k, b + LIKE))
-            });
+            let span = grid.span(t);
             for x in span[0].0..=span[0].1 {
                 for y in span[1].0..=span[1].1 {
                     for z in span[2].0..=span[2].1 {
@@ -2763,7 +2817,15 @@ impl<'a> Cells<'a> {
                 }
             }
         }
-        grid
+        Some(grid)
+    }
+
+    /// The cells `t`'s box, grown by [`LIKE`], meets: the first and the last along each axis.
+    fn span(&self, t: &[P3; 3]) -> [(usize, usize); 3] {
+        std::array::from_fn(|k| {
+            let (a, b) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[k]), b.max(p[k])));
+            (self.at(k, a - LIKE), self.at(k, b + LIKE))
+        })
     }
 
     /// The cell along axis `k` that `v` falls in, the nearest one where it falls outside.
@@ -2771,11 +2833,16 @@ impl<'a> Cells<'a> {
         (((v - self.lo[k]) / self.size[k]).floor().max(0.0) as usize).min(self.n[k] - 1)
     }
 
-    /// The triangles that may lie within [`LIKE`] of `p`: none where it is outside the grid.
-    fn by(&self, p: P3) -> impl Iterator<Item = &'a [P3; 3]> + '_ {
+    /// Whether `near` holds for a triangle that may lie within [`LIKE`] of `p`: for none where `p` is outside the grid. `None`
+    /// where its cell has more triangles than `work` has checks left.
+    fn any(&self, p: P3, work: &mut Work, near: impl Fn(&[P3; 3]) -> bool) -> Option<bool> {
         let inside = (0..3).all(|k| p[k] >= self.lo[k] && p[k] <= self.lo[k] + self.size[k] * self.n[k] as f64);
-        let cell = inside.then(|| (self.at(0, p[0]) * self.n[1] + self.at(1, p[1])) * self.n[2] + self.at(2, p[2]));
-        cell.into_iter().flat_map(|c| self.cells[c].iter()).map(|&i| &self.tris[i as usize])
+        if !inside {
+            return Some(false);
+        }
+        let cell = &self.cells[(self.at(0, p[0]) * self.n[1] + self.at(1, p[1])) * self.n[2] + self.at(2, p[2])];
+        spend(&mut work.checks, cell.len())?;
+        Some(cell.iter().any(|&i| near(&self.tris[i as usize])))
     }
 }
 
@@ -2805,28 +2872,37 @@ fn far2(p: P3, t: &[P3; 3]) -> f64 {
 
 /// Whether every point `a` is sampled at (each triangle's corners, the middles of its edges and its centre) lies within
 /// [`LIKE`] of `b`'s triangles. Both ways round, it tells apart two solids whose moments agree, such as a solid and its
-/// mirror image where its hand doesn't show in them, or holes in other places.
-fn lies_on(a: &[[P3; 3]], b: &Cells) -> bool {
+/// mirror image where its hand doesn't show in them, or holes in other places. `None` past what `work` has left.
+fn lies_on(a: &[[P3; 3]], b: &Cells, work: &mut Work) -> Option<bool> {
     let tol = LIKE * LIKE;
     let mid = |p: P3, q: P3| mul(add(p, q), 0.5);
-    a.iter().all(|t| {
+    for t in a {
         let centre = mul(add(t[0], add(t[1], t[2])), 1.0 / 3.0);
-        [t[0], t[1], t[2], mid(t[0], t[1]), mid(t[1], t[2]), mid(t[2], t[0]), centre]
-            .into_iter()
-            .all(|p| b.by(p).any(|u| far2(p, u) <= tol))
-    })
+        for p in [t[0], t[1], t[2], mid(t[0], t[1]), mid(t[1], t[2]), mid(t[2], t[0]), centre] {
+            if !b.any(p, work, |u| far2(p, u) <= tol)? {
+                return Some(false);
+            }
+        }
+    }
+    Some(true)
 }
 
 /// Whether each triangle of `a` has one of `b`'s on the same corners, each within [`LIKE`]: copies cut into triangles the
 /// same way (as a symmetric solid and its mirror image, often, are not, their triangles crossing its faces the other way).
-fn same_triangles(a: &[[P3; 3]], b: &Cells) -> bool {
+/// `None` past what `work` has left.
+fn same_triangles(a: &[[P3; 3]], b: &Cells, work: &mut Work) -> Option<bool> {
     let tol = LIKE * LIKE;
     let near = |p: P3, q: P3| dot(sub(p, q), sub(p, q)) <= tol;
-    a.len() == b.tris.len()
-        && a.iter().all(|t| {
-            let centre = mul(add(t[0], add(t[1], t[2])), 1.0 / 3.0);
-            b.by(centre).any(|u| (0..3).any(|r| (0..3).all(|i| near(t[i], u[(i + r) % 3]))))
-        })
+    if a.len() != b.tris.len() {
+        return Some(false);
+    }
+    for t in a {
+        let centre = mul(add(t[0], add(t[1], t[2])), 1.0 / 3.0);
+        if !b.any(centre, work, |u| (0..3).any(|r| (0..3).all(|i| near(t[i], u[(i + r) % 3]))))? {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 /// Which way a copy of forms `copy` (of moments `sig`; `flipped`, its mirror image, of moments `flipped_sig`) is the type of
@@ -2834,7 +2910,7 @@ fn same_triangles(a: &[[P3; 3]], b: &Cells) -> bool {
 /// `Some(true)` mirrored, `None` neither. Their moments must agree ([`close`]) and every form's surface lie on the type's,
 /// and the type's on it ([`lies_on`]). Where both ways do (a solid that is its own mirror image), the way whose triangles
 /// are the type's ([`same_triangles`]) is kept, so a mirrored copy written as the type's mirror image comes back mirrored;
-/// failing that, as it is.
+/// failing that, as it is. Neither, too, once telling would cost more than `work` has left.
 fn like_type(
     copy: &[Form],
     sig: Option<&[Moments]>,
@@ -2842,21 +2918,36 @@ fn like_type(
     flipped_sig: Option<&[Moments]>,
     theirs: &[Form],
     their_sig: &[Moments],
+    work: &mut Work,
 ) -> Option<bool> {
     let agree = |s: Option<&[Moments]>| s.is_some_and(|s| close(s, their_sig));
     let (plain, mirror) = (agree(sig), agree(flipped_sig));
     if !plain && !mirror {
         return None;
     }
-    let grids: Vec<Cells> = theirs.iter().map(|f| Cells::new(&f.mesh)).collect();
-    let fits = |forms: &[Form]| {
-        forms.len() == theirs.len()
-            && forms.iter().zip(theirs).zip(&grids).all(|((f, t), g)| lies_on(&f.mesh, g) && lies_on(&t.mesh, &Cells::new(&f.mesh)))
+    let grids: Vec<Cells> = theirs.iter().map(|f| Cells::new(&f.mesh, work)).collect::<Option<_>>()?;
+    let fits = |forms: &[Form], work: &mut Work| {
+        if forms.len() != theirs.len() {
+            return Some(false);
+        }
+        for ((f, t), g) in forms.iter().zip(theirs).zip(&grids) {
+            if !lies_on(&f.mesh, g, work)? || !lies_on(&t.mesh, &Cells::new(&f.mesh, work)?, work)? {
+                return Some(false);
+            }
+        }
+        Some(true)
     };
-    match (plain && fits(copy), mirror && fits(flipped)) {
+    match (plain && fits(copy, work)?, mirror && fits(flipped, work)?) {
         (true, true) => {
-            let cut = |forms: &[Form]| forms.iter().zip(&grids).all(|(f, g)| same_triangles(&f.mesh, g));
-            Some(!cut(copy) && cut(flipped))
+            let cut = |forms: &[Form], work: &mut Work| {
+                for (f, g) in forms.iter().zip(&grids) {
+                    if !same_triangles(&f.mesh, g, work)? {
+                        return Some(false);
+                    }
+                }
+                Some(true)
+            };
+            Some(!cut(copy, work)? && cut(flipped, work)?)
         }
         (true, false) => Some(false),
         (false, true) => Some(true),
@@ -4581,7 +4672,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // moments agree and each surface lies on the other's ([`like_type`]).
         let sig = moments(&forms);
         let flipped_sig = if forms.iter().any(|f| !f.sketch.is_empty()) { None } else { sig.as_ref().and(moments(&flipped)) };
-        let mut chosen = None;
+        let (mut chosen, mut work) = (None, Work::default());
         for name in names {
             if taken.contains(&name) || class.is_some() && made.get(&name).is_some_and(|f| f.ifc.as_ref() != class.as_ref()) {
                 continue;
@@ -4603,7 +4694,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     candidates.clone().find_map(|&i| {
                         let (t, their_forms, .., theirs) = fam.types.get(i)?;
                         let theirs = theirs.as_deref()?;
-                        like_type(&forms, sig.as_deref(), &flipped, flipped_sig.as_deref(), their_forms, theirs).map(|m| (t.clone(), m))
+                        like_type(&forms, sig.as_deref(), &flipped, flipped_sig.as_deref(), their_forms, theirs, &mut work)
+                            .map(|m| (t.clone(), m))
                     })
                 });
             if let Some(pick) = same {
@@ -6556,7 +6648,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     came.sort_unstable();
     for id in came {
         if let Some(because) = e(id).and_then(|x| r.unread(x)) {
-            skipped.push(format!("{}: part of its body was left out, {because}", who(id)));
+            skipped.push(match because {
+                shapes::UNCUT => format!("{}: {because}", who(id)),
+                _ => format!("{}: part of its body was left out, {because}", who(id)),
+            });
         }
     }
     let moved = (r.shift != P2(0.0, 0.0)).then_some(r.shift * -1.0);
@@ -7055,7 +7150,40 @@ mod tests {
     fn like(copy: &[Form], theirs: &[Form]) -> Option<bool> {
         let flipped = mirrored(copy);
         let (sig, flipped_sig, their_sig) = (moments(copy), moments(&flipped), moments(theirs).unwrap());
-        like_type(copy, sig.as_deref(), &flipped, flipped_sig.as_deref(), theirs, &their_sig)
+        like_type(copy, sig.as_deref(), &flipped, flipped_sig.as_deref(), theirs, &their_sig, &mut Work::default())
+    }
+
+    /// `n` thin blades side by side, each from one corner of a box 1000 across to the one opposite: every triangle's box is the
+    /// whole box, or near it.
+    fn blades(n: usize) -> Vec<[P3; 3]> {
+        (0..n)
+            .flat_map(|i| {
+                // A tetrahedron as long as the box, a little aside of the one before.
+                let d = i as f64 * 0.05;
+                let p = [[d, 0.0, 0.0], [d + 0.02, 0.5, 0.0], [d, 0.5, 0.5], [1000.0 + d, 1000.0, 1000.0]];
+                [[p[0], p[2], p[1]], [p[0], p[1], p[3]], [p[1], p[2], p[3]], [p[2], p[0], p[3]]]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn long_diagonal_triangles_cant_fill_the_memory_and_make_a_type_of_their_own() {
+        // Three of four triangles in all 24 x 24 x 24 cells: half a billion entries, which the grid is refused before it is made.
+        let many = blades(12_500);
+        let mut work = Work::default();
+        assert!(Cells::new(&many, &mut work).is_none());
+        let few = blades(40);
+        let cells = Cells::new(&few, &mut Work::default()).unwrap();
+        assert!(cells.cells.iter().map(Vec::len).sum::<usize>() > 100 * cells.cells.len(), "each of them in most cells");
+        // The same body in another order: its type while it is small, one of its own past the limit.
+        let turned = |t: &[[P3; 3]]| t.iter().rev().map(|[a, b, c]| [*b, *c, *a]).collect::<Vec<_>>();
+        assert_eq!(like(&form(turned(&few)), &form(few.clone())), Some(false));
+        assert_eq!(like(&form(turned(&many)), &form(many)), None);
+        // So is one that takes more checks than there are.
+        let (copy, theirs) = (form(turned(&few)), form(few));
+        let (sig, their_sig) = (moments(&copy).unwrap(), moments(&theirs).unwrap());
+        let mut poor = Work { checks: 1000, ..Work::default() };
+        assert_eq!(like_type(&copy, Some(&sig), &[], None, &theirs, &their_sig, &mut poor), None);
     }
 
     #[test]

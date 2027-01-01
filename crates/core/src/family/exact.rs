@@ -273,10 +273,12 @@ impl Family {
         let mut out: Vec<Solid> = built
             .into_iter()
             .filter_map(|(i, b)| {
-                // One solid of several cut away whole has no exact difference to write.
+                // One solid of several cut away whole has no exact difference to write; nor has one with more cuts, its corners'
+                // planes too, than the import is sure to make.
                 let mut checks = MAX_CHECKS;
                 let exact = b.exact.filter(|e| e.len() == 1 || e.iter().all(|e| e.left(&mut checks)));
-                let exact = exact.map(|e| e.into_iter().map(Exact::drilled).collect());
+                let exact = exact.map(|e| e.into_iter().map(Exact::drilled).collect::<Vec<_>>());
+                let exact = exact.filter(|e| e.iter().all(|e| e.minus.len() + e.body.clips.len() <= csg::MAX_CUTS));
                 flexed.finished(i, b.piece, values).map(|p| (p, exact))
             })
             .collect();

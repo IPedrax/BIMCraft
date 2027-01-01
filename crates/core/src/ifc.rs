@@ -594,7 +594,9 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
                 let exact: Vec<Option<&[crate::family::exact::Exact]>> = solids.iter().map(|(_, e)| e.as_deref()).collect();
                 w.solid_bodies(m, &pieces, &exact).map(|body| (body, placed))
             });
-            let (body, at) = if let Some(((items, _, kind), placed)) = body {
+            let mut made_of = Vec::new();
+            let (body, at) = if let Some(((items, materials, kind), placed)) = body {
+                made_of = materials;
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
                 let body = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
                 let (o, x) = (placed.origin, placed.axes[0]);
@@ -629,6 +631,15 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
                 w.typed("IFCWINDOWTYPE", ".WINDOW.", &o.type_name, ent);
                 ent
             };
+            // What it is made of, as one in a wall's opening is ([`exact`]; its face sets, as before, don't say).
+            let relating = match made_of.as_slice() {
+                [] => None,
+                [one] => Some(*one),
+                many => Some(w.made_of(&name, many)),
+            };
+            if let Some(r) = relating {
+                w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{made}),#{r})", w.guid(COMPONENT_MATERIALS, oid)));
+            }
             Some(made)
         })
         .collect();
