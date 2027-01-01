@@ -586,7 +586,10 @@ controls groups of the views that follow it (categories, filters, a plan's view 
 `Model::view_range_of`, a phase with its phase filter, design options, scale, detail level, visual style), and they can't change those
 (`graphics`, `scale`, `detail`, `visual_style` and `modify` refuse). Snaps, Tag All, the desktop's Select All
 Instances and the framing of sections and 3D views take what `Look` shows too. A level's ceiling plan is its plan's view;
-transparency shows in 3D only. A surface is seen through as much as the greater of its material's `transparency` (`Tri::alpha`, in
+in a plan an override's transparency is that of its elements' surfaces alone: `render::see_through` makes the solid fills of a
+surface pattern (the material's or the view's) `Part::SeenThrough`, and a material's picture as clear, so the CAD drawings, scans,
+images and ground drawn before them show through in the window, PNG, SVG, PDF and DXF; a pattern's lines, outlines and what the
+view cuts stay opaque, and PDF/A-1, which has nothing see-through, prints a fill in the colour it has on white paper. In 3D a surface is seen through as much as the greater of its material's `transparency` (`Tri::alpha`, in
 plain views too) and the view's override for its element (not in a plain view); both painters take it from `Tri::alpha`.
 
 `graphics` hides individual elements with `hide_elements`/`show_elements` and whole groups with `hide_groups`/`show_groups`
