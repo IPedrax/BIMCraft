@@ -73,7 +73,7 @@ mod tests {
         let mut s = house();
         floored(&mut s);
         run(&mut s, "area_line", json!({"walls": "exterior"}));
-        run(&mut s, "area", json!({"at": [2_500, 6_000], "name": "MAIN LEVEL", "type": "Livable"}));
+        run(&mut s, "area", json!({"point": [2_500, 6_000], "name": "MAIN LEVEL", "type": "Livable"}));
         let plan = id_of(&run(&mut s, "area_plan", json!({"level": "Level 1"})));
         let d = draw(&s, plan);
         let at = colours(&d);
@@ -107,7 +107,7 @@ mod tests {
         let mut s = house();
         for (name, colour, x) in [("West", [200, 220, 180], 2_500), ("East", [230, 200, 160], 7_500)] {
             run(&mut s, "type", json!({"category": "room", "name": name, "colour": colour}));
-            run(&mut s, "room", json!({"at": [x, 4_000], "name": name, "type": name}));
+            run(&mut s, "room", json!({"point": [x, 4_000], "name": name, "type": name}));
         }
         let d = draw(&s, LEVEL);
         let at = colours(&d);
