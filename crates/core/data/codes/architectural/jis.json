@@ -4,12 +4,12 @@
  "name": "Building Standards Law of Japan",
  "region": "Japan",
  "references": [
-  "Building Standards Act Enforcement Order, articles 19 to 27, 107 to 112 and 119 to 126 (stairs, handrails, guards, ramps, doors, rooms, fire, egress)",
-  "Building Standards Act, articles 42 to 56-2 and appended tables 1 to 4 (site and road, zoning districts: floor area ratio, building coverage ratio, exterior wall setback, height limits, slant planes and shadow, and the use table)",
-  "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order article 19 (accessibility)",
+  "Building Standards Act Enforcement Order, articles 19 to 27, 107 to 112, 119 to 126, 126-2, 126-3 and 128-3 (stairs, handrails, guards, ramps, doors, rooms, fire, smoke exhaust, egress and underground streets)",
+  "Building Standards Act, articles 42 to 56-2 and 64 and appended tables 1 to 4 (site and road, fire zone signs, zoning districts: floor area ratio, building coverage ratio, exterior wall setback, height limits, slant planes and shadow, and the use table)",
+  "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order articles 10 to 20 (accessibility: accessible routes, corridors, stairs, ramps, toilets, seating, hotel rooms, site paths and parking)",
   "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, articles 1, 3, 10 and 12 and appended tables 1 to 3 (envelope UA values, annual heat load and primary energy by climate region and use)"
  ],
- "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112 and 119 to 126), the Building Standards Act (articles 42 to 56-2, including appended tables 1 to 4), the barrier-free enforcement order (article 19) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (articles 1, 3, 10 and 12 and appended tables 1 to 3) on e-Gov, by Daii1414. The reference sections (egress, accessibility, fire, envelope, stairs_table and zoning_districts) are included.",
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112, 119 to 126, 126-2, 126-3 and 128-3), the Building Standards Act (articles 42 to 56-2 and 64, including appended tables 1 to 4), the barrier-free enforcement order (articles 10 to 20) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (articles 1, 3, 10 and 12 and appended tables 1 to 3) on e-Gov, by Daii1414. The reference sections (egress, accessibility, fire, envelope, stairs_table and zoning_districts) are included.",
  "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25); width over 3 m needs a middle one unless riser is 150 mm or less and going 300 mm or more; article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard is guard_min. Ramps: slope at most 1 in 8 (article 26); articles 23 to 25 apply except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress, accessibility, fire, envelope, stairs_table and zoning_districts are reference sections, not checked. Egress takes corridor widths from article 119, travel distances from article 120, the two direct stairs from article 121 and store exit widths from articles 124 and 125. Accessibility is from the barrier-free order, article 19. Fire takes the fire-resistance hours by element and storey from article 107, fire prevention from article 108 and compartments from article 112. Envelope takes UA values by climate (article 1; article 10 for the guiding standard), non-residential scale factors (appended table 1), annual heat loads by use and region (appended table 2) and guiding factors (appended table 3). Stairs table takes rows (1) to (4), outdoor widths, dwelling proviso, winder measure and landing from articles 23 and 24. Zoning districts covers coverage (article 53), floor area ratio and front-road width factor (article 52), setback (article 54), height limits (article 55), slant planes (article 56 and appended table 3) and shadow limits (article 56-2 and appended table 4).",
  "sections": {
   "stairs": {
@@ -214,7 +214,20 @@
    "store_exit_width_per_100m2_above_ground_mm": 270,
    "store_exit_width_per_100m2_basement_mm": 360,
    "store_outdoor_exit_width_per_100m2_mm": 600,
-   "egress_headroom_min": 0
+   "egress_headroom_min": 0,
+   "underground_street": {
+    "connection_passage_length_min_m": 2,
+    "passage_width_min_m": 5,
+    "passage_ceiling_height_min_m": 3,
+    "passage_ramp_slope_max_denominator": 8,
+    "passage_over_m_requires_direct_stairs": 60,
+    "travel_distance_to_stairs_max_m": 30,
+    "exit_width": "at least the passage width; with two or more end exits, their total width is at least the passage width",
+    "fireproof_walls_columns_floors_beams": true,
+    "passage_finish_noncombustible": true,
+    "emergency_lighting_smoke_exhaust_drainage_required": true,
+    "note": "Building Standards Act Enforcement Order, article 128-3: each underground street unit touches an underground passage of 2 m or more; the passage is 5 m wide or more, 3 m high or more and has no stairs and no ramp steeper than 1/8; a passage over 60 m has direct stairs within 30 m; reference section, not checked"
+   }
   },
   "accessibility": {
    "turning_diameter": 1500,
@@ -243,7 +256,36 @@
     1500,
     1500
    ],
-   "elevator_car_width_min_public_2000m2": 1400
+   "elevator_car_width_min_public_2000m2": 1400,
+   "theatre_wheelchair_seats": {
+    "seats_small_max": 400,
+    "places_small_min": 2,
+    "seats_per_place_large": 200,
+    "round_up": true,
+    "note": "Barrier-free Act Enforcement Order, article 15: 2 wheelchair places for 400 seats or fewer; over 400 seats, 1 place per 200 seats, rounded up"
+   },
+   "hotel_accessible_rooms": {
+    "guest_rooms_min": 50,
+    "rooms_per_accessible": 100,
+    "round_up": true,
+    "note": "article 16: a hotel or inn with 50 guest rooms or more has wheelchair-accessible guest rooms at 1 per 100 rooms, rounded up"
+   },
+   "accessible_parking": {
+    "spaces_small_max": 200,
+    "fraction_small_pct": 2,
+    "fraction_large_pct": 1,
+    "plus_large": 2,
+    "width_min_mm": 350,
+    "round_up": true,
+    "note": "article 18: 2 percent of parking spaces for 200 or fewer, 1 percent plus 2 over 200, rounded up; accessible parking space 350 cm wide or more"
+   },
+   "accessible_urinal_height_max_mm": 350,
+   "ramp_handrail": {
+    "slope_over_denominator": 12,
+    "height_over_mm": 160,
+    "site_path_slope_also_over_denominator": 20,
+    "note": "articles 13 and 17: a ramp with a slope over 1/12 or a rise over 16 cm needs a handrail; a site path needs one where the slope is over 1/12 or the rise is over 16 cm, and the slope is over 1/20"
+   }
   },
   "fire": {
    "fire_resistance_wall_min": 1.0,
@@ -318,6 +360,50 @@
     "floor_11_or_higher_quasi_noncombustible_finish_area_max_m2": 200,
     "floor_11_or_higher_noncombustible_finish_area_max_m2": 500,
     "note": "article 112: 1500 m2 compartments (a sprinklered part counts as half its area); floors 11 and above over 100 m2 in total are divided every 100 m2, every 200 m2 with quasi-noncombustible finish or every 500 m2 with noncombustible finish; a vertical shaft in a quasi-fireproof building with rooms on the 3rd floor or higher or in a basement is separated too"
+   },
+   "smoke_exhaust": {
+    "installation_required": [
+     "special buildings of appended table 1 (i) uses (1) to (4) with total floor area over 500 m2",
+     "buildings of 3 or more storeys with total floor area over 500 m2 (rooms in parts 31 m high or less with smoke barriers every 100 m2 or less are excluded)",
+     "windowless habitable rooms",
+     "rooms over 200 m2 in a building with total floor area over 1000 m2 (rooms in parts 31 m high or less with smoke barriers every 100 m2 or less are excluded)"
+    ],
+    "smoke_barrier": {
+     "interval_m2": 100,
+     "hanging_wall_below_ceiling_mm": 500
+    },
+    "exemptions": [
+     "special buildings of appended table 1 (i) use (2) in a compartment of 100 m2 or less (200 m2 or less for a common dwelling unit)",
+     "schools, gymnasiums, bowling alleys, ski grounds, skating rinks, swimming pools and sports practice halls",
+     "stair parts, elevator shafts and their lift lobbies",
+     "machine factories, noncombustible storage warehouses and similar low fire risk buildings",
+     "parts where smoke or gas does not fall to a height that blocks escape in a fire, as the MLIT sets"
+    ],
+    "smoke_compartment_area_max_m2": 500,
+    "outlet_horizontal_distance_max_m": 30,
+    "outlet_opening_area_fraction": {
+     "denominator": 50,
+     "of": "smoke compartment floor area",
+     "unless_direct_outdoor_air": true
+    },
+    "manual_release_height_mm": {
+     "wall_min": 800,
+     "wall_max": 1500,
+     "ceiling_hanging_approx": 1800
+    },
+    "fan_capacity": {
+     "min_m3_per_min": 120,
+     "per_m2_m3_per_min": 1,
+     "multiple_compartments_per_m2_of_largest_m3_per_min": 2
+    },
+    "reserve_power_required": true,
+    "central_control_room_underground_street_over_m2": 1000,
+    "note": "Building Standards Act Enforcement Order, articles 126-2 and 126-3; reference section, not checked"
+   },
+   "fire_zone_signs": {
+    "noncombustible_min_height_m": 3,
+    "roof_signs_noncombustible": true,
+    "note": "Building Standards Act, article 64: in a fire zone, signs, advertising towers, decorative towers and similar structures on a roof or higher than 3 m have their main parts made of or covered with noncombustible material"
    }
   },
   "envelope": {
@@ -982,7 +1068,15 @@
   "accessibility.elevator_car_depth_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(ハ): 135 cm",
   "accessibility.elevator_lobby_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(ニ): width and depth 150 cm",
   "accessibility.elevator_car_width_min_public_2000m2": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 5(チ)(1): 140 cm",
-  "zoning_districts.site_road": "Building Standards Act, articles 42 and 43: road width 4 m (6 m in a designated area); existing road under 4 m: boundary 2 m from the centre line (3 m in a designated area; 1.35 m to 2 m where set), 4 m from a cliff-side boundary (2.7 m to 4 m where set); site frontage 2 m or more"
+  "zoning_districts.site_road": "Building Standards Act, articles 42 and 43: road width 4 m (6 m in a designated area); existing road under 4 m: boundary 2 m from the centre line (3 m in a designated area; 1.35 m to 2 m where set), 4 m from a cliff-side boundary (2.7 m to 4 m where set); site frontage 2 m or more",
+  "fire.smoke_exhaust": "Building Standards Act Enforcement Order, articles 126-2 and 126-3: installation thresholds (500 m2, 1000 m2, room 200 m2, windowless rooms), smoke barriers every 100 m2 with a hanging wall 500 mm below the ceiling, smoke compartment 500 m2, outlet within 30 m, outlet opening 1/50, manual release 800 to 1500 mm on a wall or about 1800 mm from the ceiling, fan 120 m3/min and 1 m3/min per m2 (2 for multiple compartments); reference section, not checked",
+  "fire.fire_zone_signs": "Building Standards Act, article 64: roof signs and towers over 3 m in a fire zone are noncombustible",
+  "egress.underground_street": "Building Standards Act Enforcement Order, article 128-3: underground passage 2 m or more, width 5 m, height 3 m, ramp 1/8 at most, passage over 60 m with direct stairs within 30 m, exits at least the passage width; reference section, not checked",
+  "accessibility.theatre_wheelchair_seats": "Barrier-free Act Enforcement Order, article 15",
+  "accessibility.hotel_accessible_rooms": "Barrier-free Act Enforcement Order, article 16",
+  "accessibility.accessible_parking": "Barrier-free Act Enforcement Order, article 18: 2% up to 200 spaces, 1% plus 2 over 200, rounded up; width 350 cm or more",
+  "accessibility.accessible_urinal_height_max_mm": "Barrier-free Act Enforcement Order, article 14, paragraph 4: wall-hung urinal with rim 35 cm or less, or floor-standing urinal",
+  "accessibility.ramp_handrail": "Barrier-free Act Enforcement Order, articles 13 and 17: handrail where the slope is over 1/12 or the rise over 16 cm; site path where that holds and the slope is over 1/20"
  },
  "documents": {
   "act": {
