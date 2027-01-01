@@ -1055,10 +1055,11 @@ impl Drawing {
     /// Each line's width as its pen draws it in this view, as annotation where `annotation` says its owner is, else as
     /// the model: the last step of drawing a view, once its overrides have set their pens.
     pub(crate) fn weigh(&mut self, annotation: impl Fn(Option<Id>) -> bool) {
-        let (weights, k) = (self.weights, self.paper);
-        for ((prim, owner), pen) in self.prims.iter_mut().zip(&self.owners).zip(&self.pens) {
+        let (weights, k, subs) = (self.weights, self.paper, &self.subs);
+        for (i, ((prim, owner), pen)) in self.prims.iter_mut().zip(&self.owners).zip(&self.pens).enumerate() {
             let Some(pen) = pen else { continue };
-            let width = (weights.mm(*pen, annotation(*owner)) * sheet::DENSITY) as f32 * k;
+            let symbol = subs.get(i).copied().flatten() == Some(SYMBOL);
+            let width = (weights.mm(*pen, symbol || annotation(*owner)) * sheet::DENSITY) as f32 * k;
             match prim {
                 Prim::Line { width: w, .. } => *w = width,
                 // Only dot fills carry a pen. Other fills and font outlines keep their geometry.
@@ -3203,7 +3204,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::DetailLine(l) if m.annotation_in(e, key, false) => extent.extend(l.curve.points()),
             Element::FilledRegion(r) if m.annotation_in(e, key, false) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
             Element::DetailGroup(g) if m.annotation_in(e, key, false) => extent.push(g.at),
-            Element::RepeatingDetail(r) if m.annotation_in(e, key, false) => extent.extend([r.start, r.end]),
+            Element::RepeatingDetail(r) if m.annotation_in(e, key, false) => extent.extend(repeat_reach(m, r)),
             Element::Spot(sp) if m.annotation_in(e, key, false) => extent.push(sp.at),
             Element::NorthArrow(n) if m.annotation_in(e, key, false) => extent.push(n.at),
             _ => {}
@@ -3235,7 +3236,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::DetailLine(l) => detail_line(&mut d, m, l),
         Element::Image(im) => image(&mut d, m, im),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
-        Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
+        Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m), paper),
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
         Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
@@ -6418,7 +6419,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
         match e {
             Element::FilledRegion(r) if m.same(r.view, id) => filled_region(&mut d, m, r),
             Element::DetailLine(l) if arranged && m.same(l.view, id) => detail_line(&mut d, m, l),
-            Element::RepeatingDetail(r) if arranged && m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if arranged && m.same(r.view, id) => detail_members(&mut d, m, &r.members(m), false),
             Element::Annotation(a) if arranged && m.same(a.view, id) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
             _ => {}
         }
@@ -6443,7 +6444,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
                 detail_line(&mut d, m, l);
                 cloud_tags(&mut d, m, nid, letters);
             }
-            Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m), false),
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
@@ -6931,7 +6932,7 @@ pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
                 table::graphic_legend_bounds(m, g).map_or_else(Vec::new, |[lo, hi]| vec![lo, hi])
             }
             Element::Dimension(d) if d.view.is_some_and(|v| m.same(v, id)) => vec![d.at],
-            Element::RepeatingDetail(r) if m.same(r.view, id) => vec![r.start, r.end],
+            Element::RepeatingDetail(r) if m.same(r.view, id) => repeat_reach(m, r),
             Element::DetailGroup(g) if m.same(g.view, id) => vec![g.at],
             Element::Image(im) if im.view.is_some_and(|v| m.same(v, id)) => im.corners(m).map_or(vec![im.at], Vec::from),
             _ => continue,
@@ -6996,7 +6997,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
         match e {
             Element::FilledRegion(r) if m.same(r.view, own_view) => filled_region(&mut d, m, r),
             Element::DetailLine(l) if arranged && m.same(l.view, own_view) => detail_line(&mut d, m, l),
-            Element::RepeatingDetail(r) if arranged && m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if arranged && m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m), false),
             Element::Annotation(a) if arranged && m.same(a.view, own_view) => annotation_symbol(&mut d, m, a, false),
             _ => {}
         }
@@ -7018,7 +7019,7 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
                 detail_line(&mut d, m, l);
                 cloud_tags(&mut d, m, nid, letters);
             }
-            Element::RepeatingDetail(r) if m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m), false),
             // A keynote of a place in it.
             Element::Tag(t) if t.note.is_some() && m.tag_view(t).is_some_and(|v| m.same(v, own_view)) => {
                 if let Some(anchor) = m.tag_anchor(t) {
@@ -9373,7 +9374,7 @@ fn plan_raw_with_shapes(
             match e {
                 Element::FilledRegion(r) => filled_region(&mut d, m, r),
                 Element::DetailLine(l) => detail_line(&mut d, m, l),
-                Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
+                Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m), false),
                 Element::Annotation(a) if noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
                 _ => {}
             }
@@ -9446,7 +9447,7 @@ fn plan_raw_with_shapes(
             Element::Table(t) if m.annotation_in(e, key, up) && noted.takes(t.at) => table::draw(&mut d, m, t),
             Element::GraphicLegend(g) if m.annotation_in(e, key, up) && noted.takes(g.at) => table::draw_graphic_legend(&mut d, m, g),
             Element::DetailLine(l) if m.annotation_in(e, key, up) => detail_line(&mut d, m, l),
-            Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m), false),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && noted.takes(sp.at) => {
                 slope_mark(&mut d, sp.at, m.spot_slope(sp))
             }
@@ -13803,8 +13804,13 @@ fn keep(d: &mut Drawing, prim: Prim, owner: Option<Id>, part: Part, pen: Option<
     d.pens.push(pen);
 }
 
-/// A repeating detail's members where it puts them: its regions under its lines and notes.
-pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element]) {
+/// What a repeating detail draws of a Generic Annotation is marked as: the repeat owns it and draws in the model's line weights,
+/// and the symbol keeps to the annotation's, as one placed by itself does ([`annotates`], [`Drawing::weigh`]).
+const SYMBOL: &str = "annotation";
+
+/// A repeating detail's members where it puts them: its regions under its lines, notes and symbols. `sheet` when it is on a
+/// sheet, where a symbol's millimetres are the paper's ([`annotation_symbol`]).
+pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element], sheet: bool) {
     for e in members {
         if let Element::FilledRegion(r) = e {
             filled_region(d, m, r);
@@ -13815,6 +13821,12 @@ pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element]) {
             Element::DetailLine(l) => detail_line(d, m, l),
             Element::Text(n) => note(d, m, n),
             Element::Table(t) => table::draw(d, m, t),
+            Element::Annotation(a) => {
+                let mark = m.families.get(&a.family).is_some_and(|f| f.paper_scale()).then_some(SYMBOL);
+                let was = std::mem::replace(&mut d.sub, mark);
+                annotation_symbol(d, m, a, sheet);
+                d.sub = was;
+            }
             _ => {}
         }
     }
@@ -14397,6 +14409,18 @@ fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
     let k = if f.paper_scale() { scale_of(m, a.view) } else { 1.0 };
     let place = AnnotationPlace { at: a.at, angle: a.turn(), mirrored: a.mirrored, k };
     [P2(lo.0, lo.1), P2(hi.0, lo.1), P2(hi.0, hi.1), P2(lo.0, hi.1)].into_iter().map(|p| place.point(p)).collect()
+}
+
+/// What of repeating detail `r` a view's extent takes in: the ends of its line, and the corners of the symbols its first repeat
+/// and its last draw, which those between lie between.
+fn repeat_reach(m: &Model, r: &crate::groups::RepeatingDetail) -> Vec<P2> {
+    let mut pts = vec![r.start, r.end];
+    for e in r.outer_members(m) {
+        if let Element::Annotation(a) = e {
+            pts.extend(annotation_corners(m, &a));
+        }
+    }
+    pts
 }
 
 /// `text` broken into lines no wider than `width` in the family's millimetres, keeping the lines it has.

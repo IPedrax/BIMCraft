@@ -3530,7 +3530,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
             && r.view == guid
         {
             d.own(Some(nid));
-            render::detail_members(&mut d, m, &r.members(m));
+            render::detail_members(&mut d, m, &r.members(m), true);
         }
         if let Element::Text(n) = e
             && n.view == guid
