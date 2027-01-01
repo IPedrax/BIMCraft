@@ -81,7 +81,10 @@ fn upright(s: &Session, view: Id, of: Id) -> (f64, f64) {
     use crate::render::{Part, Prim, section, section_fit};
     let d = section(&s.model, view, section_fit(&s.model, view, 1600, 1200));
     let mut out = (f64::MAX, f64::MIN);
-    for (i, p) in d.prims.iter().enumerate().filter(|(i, _)| d.owners[*i] == Some(of) && d.parts[*i] != Part::Text) {
+    for (i, p) in d.prims.iter().enumerate() {
+        if d.owners[i] != Some(of) || d.parts[i] == Part::Text {
+            continue;
+        }
         let Prim::Line { pts, .. } = p else { continue };
         let &[a, b] = pts.as_slice() else { continue };
         if (a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() > 0.5 {
@@ -90,6 +93,7 @@ fn upright(s: &Session, view: Id, of: Id) -> (f64, f64) {
             }
         }
     }
+    assert!(out.0 <= out.1, "dimension {of} has no upright witness line");
     out
 }
 
@@ -132,10 +136,20 @@ fn a_dimension_between_grids_starts_at_their_ends_in_the_view() {
     run(&mut s, "dimension", json!({"id": over, "gaps": [{"ref": 0, "gap": 33430}, {"ref": 1, "gap": 33430}]}));
     let (lo, _) = upright(&s, view, over);
     assert!(lo > 33500.0 - SHORT, "{lo}");
-    // In a callout of it, the callout's own heights.
-    let callout = id(&run(&mut s, "detail_view", json!({"parent": view, "region": [[0, 29500], [4000, 31000]], "name": "Callout"})));
-    let (lo, hi, _) = place(&mut s, callout, 32500.0);
-    assert!(lo > 31600.0 && lo < 31600.0 + SHORT && hi < 32500.0 + SHORT, "{lo} to {hi}");
+}
+
+// A detail keeps its parent's horizontal coordinates and uses its own crop for grid heights.
+#[test]
+fn grid_references_in_a_section_detail_use_its_own_region() {
+    let mut s = Session::new();
+    let (a, b, view) = high_section(&mut s);
+    run(&mut s, "crop", json!({"view": view, "region": [[0, 29000], [4000, 32000]]}));
+    let detail = id(&run(&mut s, "detail_view", json!({"parent": view, "region": [[250, 30000], [3750, 31000]], "name": "Callout"})));
+    for (grid, x) in [(a, 500.0), (b, 3500.0)] {
+        let r = Reference::line(s.model.guid(grid), Face::Centre);
+        let line = reference(&s.model, Some(s.model.guid(detail)), &r).unwrap_or_default();
+        assert_eq!(line, (P2(x, 29400.0), P2(x, 31600.0)));
+    }
 }
 
 #[test]
