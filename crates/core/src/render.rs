@@ -2001,9 +2001,9 @@ fn plan_candidates(
     out
 }
 
-/// The tags that may be in plan `key` of `level` with no view of their own, by id: those of what is of the level
+/// The tags that may be in plan `key` of `level` and name no plan view, by id: those of what is of the level
 /// (`Model::level_of`), what points at it, the doors and windows in its walls, the railings on its stairs and ramps, and
-/// the annotation in its plan views.
+/// the annotation in its plan views; and those that name the level's own plan, of what stands through it from another.
 pub(crate) fn tags_of_level(m: &Model, lookup: &crate::derived::Lookup, level: Guid) -> std::collections::BTreeSet<Id> {
     // Kept with the model for the state of its elements: a plan asks at each draw, a snap at each move of the pointer.
     let kept = m.derived.level_tags(&m.elements, level, || find_tags_of_level(m, lookup, level));
@@ -2015,8 +2015,11 @@ pub(crate) fn tags_of_level(m: &Model, lookup: &crate::derived::Lookup, level: G
 /// [`tags_of_level`] found.
 fn find_tags_of_level(m: &Model, lookup: &crate::derived::Lookup, level: Guid) -> std::collections::BTreeSet<Id> {
     let mut hosts: Vec<Id> = lookup.referrers(&level).collect();
-    let mut more = Vec::new();
+    let (mut more, mut here) = (Vec::new(), Vec::new());
     for &id in &hosts {
+        if matches!(m.elements.get(id), Some(Element::Tag(t)) if t.view == Some(level)) {
+            here.push(id);
+        }
         if matches!(m.elements.get(id), Some(Element::Wall(_) | Element::Stair(_) | Element::Ramp(_) | Element::PlanView(_))) {
             more.extend(lookup.referrers(&m.guid(id)));
         }
@@ -2026,6 +2029,7 @@ fn find_tags_of_level(m: &Model, lookup: &crate::derived::Lookup, level: Guid) -
         .into_iter()
         .flat_map(|h| lookup.referrers(&m.guid(h)).collect::<Vec<_>>())
         .filter(|id| matches!(m.elements.get(*id), Some(Element::Tag(t)) if t.view.is_none()))
+        .chain(here)
         .collect()
 }
 
@@ -6494,11 +6498,43 @@ fn under_tags(boxes: impl Iterator<Item = [f32; 4]>, half: f32, rest: f32) -> f3
     boxes.filter(|b| b[0] < half && b[2] > -half && b[1] < 20.0 && b[3] > 8.0).fold(rest, |y, b| b[3].max(y - 8.0) + 8.0)
 }
 
+/// Whether plan `key`, or its ceiling plan where `up`, shows `host` as far as a tag in it goes. What is of its level, or stands in a wall
+/// of it, it is taken to; what is of another (a column through several storeys) shows while the plan's range reaches it.
+fn plan_shows_host(m: &Model, (key, up): (Guid, bool), host: Id) -> bool {
+    let (Some(e), Some(level)) = (m.elements.get(host), m.plan_level(key).map(|l| m.guid(l))) else { return false };
+    let at_home = m.level_of(e) == Some(level)
+        || match e {
+            Element::Door(o) | Element::Window(o) => m.wall(o.host).is_some_and(|w| w.level == level),
+            // The stair that ends here, or passes.
+            Element::Stair(st) => st.top_level == Some(level) || m.storeys(st).iter().any(|s| s.0 == level),
+            _ => m.cloud(host).is_some(),
+        };
+    if at_home {
+        return true;
+    }
+    // By its heights alone where those say it: this is asked at each draw.
+    let by_heights = matches!(e, Element::Wall(_) | Element::Door(_) | Element::Window(_) | Element::Component(_))
+        || ((e.column().is_some() || e.run().is_some()) && !matches!(e, Element::Curb(_)));
+    if up || !by_heights {
+        return shown_in_plan(m, key, up).contains(&host);
+    }
+    let range = plan_range_of(m, key, level, false);
+    let components = match e {
+        // Those about it, not the plan's all.
+        Element::Component(_) => plan_components(m, level, &range, false, plan_box(m, host, e), true),
+        _ => component_index::Candidates::new(),
+    };
+    !plan_filter(m, key, level, &range, &components, std::iter::once((host, e))).is_empty()
+}
+
 /// Whether plan `key`, or its ceiling plan where `up`, letters `t`, the tag `e`, which its graphics show: one of its own, of what it
 /// shows, standing where its annotation crop, `noted`, takes it. A cloud's goes by its revision's Show.
 fn plan_letters(m: &Model, (key, up): (Guid, bool), look: &Look, noted: &crate::annotation_crop::Shown, (e, t): (&Element, &Tag)) -> bool {
     m.annotation_in(e, key, up)
-        && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| look.shows(h) && crate::areas::drawn_in(m, key, h)))
+        && (t.note.is_some()
+            || m.elements
+                .id(t.host)
+                .is_some_and(|h| look.shows(h) && crate::areas::drawn_in(m, key, h) && plan_shows_host(m, (key, up), h)))
         && m.cloud(t.host).is_none_or(|l| m.cloud_tag_shown(l))
         && noted.tag(m, t)
 }

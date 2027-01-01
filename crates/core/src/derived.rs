@@ -791,7 +791,7 @@ pub struct Derived {
     /// What each wall holds, whole and net of its openings ([`crate::view3d::wall_volume`]), with what it was measured of: a
     /// takeoff on screen asks every wall at each draw, and measuring a solid that leans or is cut costs milliseconds.
     wall_volumes: Mutex<Option<KeptVolumes>>,
-    /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
+    /// Each level's tags ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
     /// The elements each plan shows ([`crate::render::shown_in_plan`]), a floor plan or (true) a ceiling plan, with the token and

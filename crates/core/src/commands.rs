@@ -3693,7 +3693,8 @@ pub static ALL: &[Command] = &[
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs, stairs, railings, masses, bars, and areas on their area plans. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
-         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `orientation` (Revit's): \
+         plan, of any level whose plan shows what it names (a column that stands through several storeys, in each); without it, the \
+         plan of that element's level; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `orientation` (Revit's): \
          `horizontal` (the default) or `vertical` in the view, whichever way the view is turned, or `model`, along what it \
          names as it turns (a door's or window's wall, a wall's or a run's line, a column's or component's angle; what has no \
          direction, a room or a floor, reads level, and the reply's `warnings` say so); it reads from the bottom or the right, \
@@ -23945,7 +23946,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("{name} doesn't show area {id}: `level` names an area plan of its level and its area set")));
     }
     let hosts = crate::tag_types::one_a_unit(m, hosts, named);
-    let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, view, ceiling)).collect();
+    let tags = (hosts.iter())
+        .map(|&host| tag_plan(c, m, p, host, (view, plan), ceiling).map(|view| new_tag(host, view, ceiling)))
+        .collect::<Result<Vec<Tag>, String>>()?;
     // A Model tag of what runs no way (a room, a floor) reads level: say so, as Revit leaves such tags to be turned by hand.
     let level_ones: Vec<Id> = if orientation == Some(TagOrientation::Model) {
         hosts.iter().copied().filter(|h| m.tag_direction(*h).is_none()).collect()
@@ -23973,6 +23976,28 @@ fn tag(s: &mut Session, p: &Value) -> R {
         )]);
     }
     Ok(reply)
+}
+
+/// The `view` a tag of element `host` keeps in `plan`, which the command asks for by `level` and is in `view`, if not a level's own. What is of
+/// another level (a column that stands through several storeys) is tagged there while the plan shows it, never in its level's plan instead.
+fn tag_plan(c: &str, m: &Model, p: &Value, host: Id, (view, plan): (Option<Guid>, Guid), ceiling: bool) -> Result<Option<Guid>, String> {
+    let home = m.elements.get(host).and_then(|e| m.level_of(e));
+    // No plan asked for: its level's. A cloud's is where the cloud is.
+    if absent(p.get("level")) || home.is_none() || home == m.plan_level(plan).map(|l| m.guid(l)) || m.cloud(host).is_some() {
+        return Ok(view);
+    }
+    if !render::shown_in_plan(m, plan, ceiling).contains(&host) {
+        return Err(bad(
+            c,
+            format!(
+                "{} doesn't show element {host}, which is of {}: tag it in a plan whose view range, crop and graphics show it, or leave \
+                 `level` out for its own level's",
+                m.view_name(plan).unwrap_or_default(),
+                home.map(|l| level_name(m, l)).unwrap_or_default(),
+            ),
+        ));
+    }
+    Ok(m.tag_view_in(host, plan))
 }
 
 /// What a tag is told to be: its type, its label, whether it has a leader, how it lies and where its words are.
@@ -24103,7 +24128,7 @@ fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, ori
         };
         let tag = Tag {
             host: m.guid(host),
-            view,
+            view: tag_plan(c, m, p, host, (view, shown), ceiling)?,
             part: None,
             note: None,
             ceiling,
