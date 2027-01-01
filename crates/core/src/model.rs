@@ -14054,6 +14054,7 @@ impl Model {
             "downspout" => crate::downspout::DEFAULT_TYPE,
             "truss" => crate::truss::DEFAULT_TYPE,
             "creeper" => crate::site::creeper::DEFAULT_TYPE,
+            "connection" => crate::connection::ConnectionKind::ShearTab.starter(),
             "door" => "Single 900 x 2100",
             "column" => "Rectangular 400 x 400",
             "roof" => "Generic - 300mm",

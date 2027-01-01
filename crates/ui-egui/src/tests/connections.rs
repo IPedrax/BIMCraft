@@ -59,6 +59,17 @@ fn a_column_alone_takes_its_plate_in_the_3d_view() {
 }
 
 #[test]
+fn the_tool_places_the_type_properties_shows() {
+    let mut h = wide(FRAME);
+    h.state_mut().run("type", json!({"category": "connection", "name": "Base Plate", "kind": "base_plate"})).unwrap();
+    h.state_mut().set_tool(Tool::Connection(None));
+    h.run();
+    assert_eq!(h.state().session.model.default_type("connection"), Some("Base Plate"), "what Properties shows");
+    click(&mut h, P2(0.0, 0.0));
+    assert_eq!(made(&h).iter().map(|c| c.type_name.as_str()).collect::<Vec<_>>(), ["Base Plate"], "{}", h.state().status.text);
+}
+
+#[test]
 fn properties_show_and_change_a_connection_and_its_type() {
     let mut h = wide(FRAME);
     let (beam, girder) = (ids(&h, "beam")[1], ids(&h, "beam")[0]);

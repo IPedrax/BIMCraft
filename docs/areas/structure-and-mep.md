@@ -1184,7 +1184,8 @@ from the later of its members' phases to the first to be demolished, unless it h
 
 **Stacked members.** A connection reads the segment at its joint: a beam's first or last, a girder's under the beam, a column's at
 the beam's height, its lowest for a base plate and its highest for a cap. Split by Segments hands each connection to the piece it
-is at (`connection::split`).
+is at (`connection::split`). It bears on one segment alone: a beam right where two of a girder's meet is refused, for want of a flat
+face, even where both are of one section.
 
 **Refused**, with what to fix: members that don't meet, a section with no web for a tab or angles, a sloped beam or one not square
 to its support, a column that leans, a beam that curves, either with an end cut its own way or of a custom family, a plate on a

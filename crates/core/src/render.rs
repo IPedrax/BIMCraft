@@ -8474,7 +8474,9 @@ fn plan_raw_with_shapes(
                         d.line(&ring, Pen::CUT, INK, true);
                     }
                 } else {
-                    d.line(&crate::connection::seen_from_above(solid), BY_CATEGORY, INK, true);
+                    for ring in crate::connection::seen_from_above(solid) {
+                        d.line(&ring, BY_CATEGORY, INK, true);
+                    }
                 }
             }
             continue;

@@ -1326,7 +1326,13 @@ pub(crate) fn nearer(g: &Geom, p: P2) -> End {
     if p.dist(P2(g.a[0], g.a[1])) <= p.dist(P2(g.b[0], g.b[1])) { End::Start } else { End::End }
 }
 
-/// The outline of convex `solid` seen from above.
-pub(crate) fn seen_from_above(solid: &[[P3; 3]]) -> Vec<P2> {
-    crate::geom::hull(solid.iter().flatten().map(|p| P2(p[0], p[1])).collect::<Vec<_>>())
+/// The outlines of part `solid` seen from above: of an upright one its section, an angle's with its corner; of one that lies, all it
+/// covers.
+pub(crate) fn seen_from_above(solid: &[[P3; 3]]) -> Vec<Vec<P2>> {
+    let points = || solid.iter().flatten();
+    let (lo, hi) = points().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
+    if points().all(|p| p[2] - lo < TOL || hi - p[2] < TOL) {
+        return crate::family::views::plan_cut_outlines(solid, (lo + hi) / 2.0);
+    }
+    vec![crate::geom::hull(points().map(|p| P2(p[0], p[1])).collect::<Vec<_>>())]
 }

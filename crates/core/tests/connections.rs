@@ -619,6 +619,61 @@ mod tests {
         assert_eq!((back.check(), back.rare("connection").len()), (Ok(()), 1), "{skipped:?}");
     }
 
+    /// Areas of the outlines the plan of the first level draws of connection `id`, mm², least first.
+    fn drawn(s: &Session, id: Id) -> Vec<f64> {
+        use bimcraft_core::render::{Prim, View, draw};
+        let view = View { angle: 0.0, scale: 1.0, cx: 4900.0, cy: 0.0, width: 1000, height: 1000 };
+        let d = draw(&s.model, s.model.levels()[0].0, view);
+        let of = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id));
+        let mut out: Vec<f64> = of
+            .filter_map(|(p, _)| if let Prim::Line { pts, closed: true, .. } = p { Some(pts) } else { None })
+            .map(|r| r.iter().zip(r.iter().cycle().skip(1)).map(|(a, b)| f64::from(a.0 * b.1 - b.0 * a.1)).sum::<f64>().abs() / 2.0)
+            .collect();
+        out.sort_by(f64::total_cmp);
+        out
+    }
+
+    #[test]
+    fn a_plan_shows_an_angle_under_its_cut_as_it_is_from_above() {
+        for kind in ["clip_angles", "seat"] {
+            let mut s = Session::default();
+            let girder = id(&run(&mut s, "beam", json!({"points": [[5000, -3000], [5000, 3000]], "type": "IPE 600", "offset": 1000})));
+            let beam = id(&run(&mut s, "beam", json!({"points": [[0, 0], [5000, 0]], "type": "IPE 300", "offset": 1000})));
+            let made = id(&run(&mut s, "connection", json!({"kind": kind, "member": beam, "support": girder})));
+            let w = worked(&s.model, made);
+            let angles: Vec<_> = w.parts.iter().filter(|p| p.kind == PartKind::Angle).collect();
+            // Upright, its section, which its volume over its length is; lying, all it covers.
+            let [lo, hi] = span(&w, PartKind::Angle);
+            let area = if kind == "seat" { (hi[0] - lo[0]) * (hi[1] - lo[1]) } else { angles[0].volume() / angles[0].length };
+            let drawn = drawn(&s, made);
+            let as_wide = drawn.iter().filter(|a| (**a - area).abs() < area * 0.01).count();
+            assert_eq!(as_wide, angles.len(), "{kind}: {area} in {drawn:?}");
+        }
+    }
+
+    /// So Split by Segments there has none to lose.
+    #[test]
+    fn a_beam_right_where_a_girders_segments_meet_is_refused() {
+        let mut s = Session::default();
+        let segments = json!([{"profile": "IPE 400", "length": 3000}, {"profile": "IPE 360"}]);
+        run(&mut s, "type", json!({"category": "beam", "name": "Stack", "segments": segments}));
+        let girder = id(&run(&mut s, "beam", json!({"points": [[5000, -3000], [5000, 3000]], "type": "Stack", "offset": 3000})));
+        let beam = id(&run(&mut s, "beam", json!({"points": [[0, 0], [5000, 0]], "type": "IPE 300", "offset": 3000})));
+        for kind in ["shear_tab", "clip_angles", "seat"] {
+            let e = fails(&mut s, "connection", json!({"kind": kind, "member": beam, "support": girder}));
+            assert!(e.contains("no flat face"), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_connection_takes_a_shear_tab_unless_the_project_has_none() {
+        let mut m = Session::default();
+        run(&mut m, "type", json!({"category": "connection", "name": "Base Plate", "kind": "base_plate"}));
+        assert_eq!(m.model.default_type("connection"), Some("Base Plate"));
+        run(&mut m, "type", json!({"category": "connection", "name": "Shear Tab", "kind": "shear_tab"}));
+        assert_eq!(m.model.default_type("connection"), Some("Shear Tab"));
+    }
+
     /// How long a tower's connections take: `cargo test --test connections -- --ignored --nocapture`.
     #[test]
     #[ignore = "a measurement"]

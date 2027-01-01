@@ -40,17 +40,17 @@ pub(crate) fn takes(tool: &Tool, plate: bool, m: &Model, id: Id) -> bool {
 }
 
 impl BimApp {
-    /// The type the tool places and its kind: the Type Selector's or the Options Bar's while there is one, else a shear tab.
+    /// The type the tool places and its kind: the Type Selector's or the Options Bar's while there is one, else the project's usual one, as
+    /// Properties shows, else a shear tab.
     fn connection_type(&self) -> (String, ConnectionKind) {
         let of = |name: &str| {
             let have = self.session.model.types.connection.get(name).map(|t| t.kind);
             have.or_else(|| ConnectionKind::ALL.into_iter().find(|k| k.starter() == name))
         };
-        let picked = self.types.get("connection").and_then(|name| Some((name.clone(), of(name)?)));
-        picked.unwrap_or_else(|| {
-            let name = ConnectionKind::ShearTab.starter();
-            (name.to_string(), of(name).unwrap_or(ConnectionKind::ShearTab))
-        })
+        let typed = |name: &str| Some((name.to_string(), of(name)?));
+        let picked = self.types.get("connection").and_then(|name| typed(name));
+        let usual = || self.session.model.default_type("connection").and_then(typed);
+        picked.or_else(usual).unwrap_or_else(|| (ConnectionKind::ShearTab.starter().to_string(), ConnectionKind::ShearTab))
     }
 
     /// Whether the tool places a plate at a column's end, which takes one click.
