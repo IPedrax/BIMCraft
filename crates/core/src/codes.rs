@@ -541,7 +541,7 @@ pub fn sections() -> &'static [SectionDef] {
                 Architectural,
                 "zoning_districts",
                 ui_msg!("Zoning districts"),
-                ui_msg!("Building coverage, floor area ratio, setbacks and height by district (Building Standards Act articles 53 to 56)."),
+                ui_msg!("Building coverage, floor area ratio, setbacks and height by district (Building Standards Act articles 52 to 54)."),
                 &[],
                 reference,
             ),

@@ -5010,7 +5010,7 @@ msgid "Building codes"
 msgstr ""
 
 #: crates/core/src/codes.rs:544
-msgid "Building coverage, floor area ratio, setbacks and height by district (Building Standards Act articles 53 to 56)."
+msgid "Building coverage, floor area ratio, setbacks and height by district (Building Standards Act articles 52 to 54)."
 msgstr ""
 
 #: crates/ui-egui/src/start.rs:381
