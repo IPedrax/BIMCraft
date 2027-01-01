@@ -4641,6 +4641,22 @@ fn project_units_and_each_kinds_format_are_said_in_portuguese() {
     assert!(units.iter().any(|u| u == "Quilogramas por metro cúbico"), "{units:?}");
 }
 
+#[test]
+fn project_units_format_buttons_stand_clear_of_each_other() {
+    let mut h = app(BOX);
+    h.state_mut().open_project_units();
+    h.run();
+    let rows = ["1.23 m²", "1.235 m³", "1234.6 kg/m³", "1234.6 s", "12.35 m/s", "1234.57 $"];
+    let mut at = rows.map(|r| h.get_by_role_and_label(Role::Button, r).rect());
+    at.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    for pair in at.windows(2) {
+        assert!(pair[0].bottom() <= pair[1].top(), "{:?} runs into {:?}", pair[0], pair[1]);
+    }
+    let name = h.get_by_label("Speed").rect().center().y;
+    let button = h.get_by_role_and_label(Role::Button, "12.35 m/s").rect().center().y;
+    assert!((name - button).abs() < 2.0, "a kind's name is level with its button: {name}, {button}");
+}
+
 /// Project Units and a kind's format in the three looks, to look at: run with `BIMCRAFT_PROJECT_UNITS_UI_DUMP` a folder.
 #[test]
 fn project_units_dialogs_in_three_looks() {

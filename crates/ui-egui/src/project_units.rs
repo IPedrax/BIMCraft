@@ -306,7 +306,7 @@ impl BimApp {
                             ui.end_row();
                             for q in Quantity::ALL {
                                 ui.label(q.shown());
-                                if ui.add_sized([260.0, 20.0], Button::new(sample(&model, q))).clicked() {
+                                if ui.add(Button::new(sample(&model, q)).min_size(vec2(260.0, 0.0))).clicked() {
                                     pick = Some(q);
                                 }
                                 ui.end_row();
