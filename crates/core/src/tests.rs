@@ -7976,7 +7976,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 85 is truss families, which draw a truss type's webs.
     // 86 is segments, finishes and families of columns' and beams' types.
     // 87 is columns that lean, beams that bow and the cuts of their ends.
-    assert_eq!(FORMAT, 87);
+    // 88 is the Section Boxes category in views' graphics.
+    assert_eq!(FORMAT, 88);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

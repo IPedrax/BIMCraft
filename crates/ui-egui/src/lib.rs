@@ -1914,6 +1914,9 @@ pub struct BimApp {
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
     sweep_sel: Option<(Id, usize)>,
+    /// The 3D view whose section box is selected in it. The box is no element, so it is never one of `selection`, which is empty
+    /// while it is: ask [`BimApp::section_box_selected`], which knows whether it still stands.
+    section_box_sel: Option<Id>,
     /// The fascia picked in the 3D view, as Revit's Modify | Fascias: its roof and its index in the roof's fascias.
     fascia_sel: Option<(Id, usize)>,
     /// The gutter picked in the 3D view, as a fascia is: its roof and its index in the roof's gutters.
@@ -3479,6 +3482,7 @@ impl BimApp {
             gutter_current: None,
             sweep_vertical: false,
             sweep_sel: None,
+            section_box_sel: None,
             fascia_sel: None,
             gutter_sel: None,
             sweep_return: Default::default(),
@@ -3932,7 +3936,9 @@ impl BimApp {
             })
             .collect();
         match categories.len() {
-            0 => None,
+            0 => self
+                .section_box_selected()
+                .map(|_| format!("{} | {}", t("Modify"), lang::category(bimcraft_core::graphics::SECTION_BOX, true))),
             1 => categories.first().map(|c| format!("{} | {}", t("Modify"), c)),
             _ => Some(format!("{} | {}", t("Modify"), t("Multi-Select"))),
         }
@@ -4555,6 +4561,8 @@ impl BimApp {
         if self.curtain_part.is_none() {
             self.curtain_more.clear();
         }
+        // The section box picked is let go by an element selected or a tool taken, and doesn't come back when they go.
+        self.section_box_sel = self.section_box_sel.filter(|_| selected.is_empty() && self.tool == Tool::Modify);
         // A sweep picked stays while its wall is alone selected and the sweep is still there.
         self.sweep_sel = self.sweep_sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.sweeps.len()));
         self.reveal.sel = self.reveal.sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.reveals.len()));
@@ -6701,7 +6709,10 @@ impl BimApp {
             Tool::Modify => {
                 match &mut self.sketch {
                     Some(sk) => sk.picked.clear(),
-                    None => self.selection.clear(),
+                    None => {
+                        self.selection.clear();
+                        self.section_box_sel = None;
+                    }
                 }
                 Tool::Modify
             }
@@ -9944,7 +9955,7 @@ impl BimApp {
         }
         // Hide in View, and Override Graphics: what the selection does in the view on screen.
         // Kept whole while the ribbon makes room: what it offers depends on the selection (Unhide only for what's hidden).
-        if !self.selection.is_empty() && self.graphic_view().is_some() {
+        if (!self.selection.is_empty() || self.section_box_selected().is_some()) && self.graphic_view().is_some() {
             ribbon::kept(ui, "View", |ui| {
                 let tip = msg!("Hide Element (EH): leave the selected elements out of this view");
                 if big_button(ui, Icon::Visibility, "Hide Element", false, tip).clicked() {

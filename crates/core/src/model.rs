@@ -804,7 +804,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 87: a column may lean and a beam bow, and either have its ends cut (`Column::slant`, `Run::curve`); a build that reads up to
 /// 86 would leave them out, stand the column upright and lay the beam straight. A file of 86 holds none and needs no step.
-pub const FORMAT: u32 = 87;
+///
+/// 88: a view's graphics and a view template may name the `sectionbox` category (Section Boxes), and a 3D view's graphics its own
+/// section box, by the view's GUID; a build that reads up to 87 would refuse the first on opening ("isn't a category views draw"),
+/// not say "saved by a newer BIMCraft". A file of 87 holds neither and needs no step.
+pub const FORMAT: u32 = 88;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.

@@ -49594,6 +49594,12 @@ msgctxt "category"
 msgid "Section"
 msgstr "Mặt cắt"
 
+#: crates/ui-egui/src/lang.rs:465
+#: crates/ui-rune/src/props/names.rs:23
+msgctxt "category"
+msgid "Section Box"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:409
 #: crates/ui-rune/src/props/names.rs:56
 msgctxt "category"
@@ -50332,6 +50338,12 @@ msgstr "Bảng thống kê"
 msgctxt "category-plural"
 msgid "Scope Boxes"
 msgstr "Hộp phạm vi"
+
+#: crates/ui-egui/src/lang.rs:465
+#: crates/ui-rune/src/props/names.rs:23
+msgctxt "category-plural"
+msgid "Section Boxes"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:361
 #: crates/ui-rune/src/props/names.rs:20

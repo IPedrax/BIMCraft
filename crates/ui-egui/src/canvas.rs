@@ -6103,6 +6103,7 @@ impl BimApp {
         self.reveal.sel = None;
         self.fascia_sel = None;
         self.gutter_sel = None;
+        self.section_box_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
             return;

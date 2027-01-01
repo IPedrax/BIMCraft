@@ -4248,7 +4248,8 @@ impl BimApp {
         // The box's frame, with no grips: Selection Box on another selection makes another.
         if let Some(b) = boxed {
             let at = on_pane(cam, size, pane);
-            crate::section_box::draw(&p, &cam, b, false, (None, None), |q| at(q).unwrap_or(egui::pos2(f32::NAN, f32::NAN)));
+            let plain = (&bimcraft_core::graphics::Override::default(), crate::section_box::Lit::No);
+            crate::section_box::draw(&p, &cam, b, false, (None, None), plain, |q| at(q).unwrap_or(egui::pos2(f32::NAN, f32::NAN)));
         }
         // The connectors over it, at their places in the family's axes.
         let lit = (crate::style::canvas_pal().accent, crate::style::canvas_pal().hover);

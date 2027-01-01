@@ -49641,6 +49641,12 @@ msgctxt "category"
 msgid "Section"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:465
+#: crates/ui-rune/src/props/names.rs:23
+msgctxt "category"
+msgid "Section Box"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:409
 #: crates/ui-rune/src/props/names.rs:56
 msgctxt "category"
@@ -50378,6 +50384,12 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:467
 msgctxt "category-plural"
 msgid "Scope Boxes"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:465
+#: crates/ui-rune/src/props/names.rs:23
+msgctxt "category-plural"
+msgid "Section Boxes"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:361

@@ -103,8 +103,11 @@ pub(crate) fn merge_patch(old: &Value, new: &Value) -> Value {
     }
 }
 
-/// An element as a list says it: `Wall 12`.
-fn element_name(m: &Model, id: Id) -> String {
+/// An element as a list says it, `Wall 12`; the section box of `view`, the list's own view, by its category alone.
+fn element_name(m: &Model, view: Option<Id>, id: Id) -> String {
+    if bimcraft_core::graphics::is_section_box(m, view, id) {
+        return lang::category(bimcraft_core::graphics::SECTION_BOX, false).to_string();
+    }
     let category = m.elements.get(id).map_or("element", Element::category);
     format!("{} {id}", lang::category(category, false))
 }
@@ -230,6 +233,11 @@ impl VgDialog {
         }
     }
 
+    /// The view it is open on, once the project has it: none for a template or a family's.
+    fn view_id(&self, m: &Model) -> Option<Id> {
+        if self.view == json!("{3D}") { m.default_3d() } else { self.view.as_u64().filter(|id| m.elements.contains_key(id)) }
+    }
+
     /// Whether it is open on a view template.
     pub(crate) fn of_template(&self) -> bool {
         self.template.is_some()
@@ -340,23 +348,18 @@ impl BimApp {
         }
     }
 
-    /// The selected elements views draw.
+    /// The selected elements the active view draws, or its section box, by the view's own id, when that is selected.
     pub(crate) fn drawn_selection(&self, m: &Model) -> Vec<Id> {
-        self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(m, e))).collect()
+        let view = self.active_view_id();
+        let selected = self.selection.iter().copied().chain(self.section_box_selected());
+        selected.filter(|id| bimcraft_core::graphics::draws_in(m, view, *id)).collect()
     }
 
-    /// The selected group instances, and the other selected elements views draw.
+    /// The selected group instances, and what else is selected that the active view draws ([`Self::drawn_selection`]).
     pub(crate) fn graphic_selection(&self, m: &Model) -> (Vec<Id>, Vec<Id>) {
-        let (mut groups, mut elements) = (Vec::new(), Vec::new());
-        for &id in &self.selection {
-            let Some(e) = m.elements.get(id) else { continue };
-            if bimcraft_core::groups::instance(e).is_some() {
-                groups.push(id);
-            } else if bimcraft_core::graphics::draws(m, e) {
-                elements.push(id);
-            }
-        }
-        (groups, elements)
+        let group = |id: &Id| m.elements.get(id).is_some_and(|e| bimcraft_core::groups::instance(e).is_some());
+        let groups = self.selection.iter().copied().filter(group).collect();
+        (groups, self.drawn_selection(m).into_iter().filter(|id| !group(id)).collect())
     }
 
     /// Whether group `id` is hidden as a whole in the active view's graphics `g`.
@@ -383,8 +386,8 @@ impl BimApp {
         }
         let mut p = json!({"view": view});
         if category {
-            let mut cats: BTreeSet<&str> =
-                elements.iter().filter_map(|id| m.elements.get(id)).map(|e| bimcraft_core::graphics::category_of(&m, e)).collect();
+            let own = self.active_view_id();
+            let mut cats: BTreeSet<&str> = elements.iter().filter_map(|id| bimcraft_core::graphics::category_in(&m, own, *id)).collect();
             for &group in &groups {
                 for member in bimcraft_core::groups::members(&m, group) {
                     if let Some(e) = m.elements.get(member) {
@@ -406,6 +409,7 @@ impl BimApp {
         }
         if self.run("graphics", p).is_some() {
             self.selection.clear();
+            self.section_box_sel = None;
         }
     }
 
@@ -415,7 +419,8 @@ impl BimApp {
     pub(crate) fn hidden_selection(&self) -> (Vec<Id>, Vec<Id>, Vec<&'static str>) {
         let (m, g) = (&self.session.model, self.graphics_shown());
         let (mut elements, mut groups, mut categories) = (Vec::new(), Vec::new(), BTreeSet::new());
-        for (id, e) in self.selection.iter().filter_map(|id| Some((*id, m.elements.get(id)?))) {
+        let view = self.active_view_id();
+        for (id, e) in self.selection.iter().copied().chain(self.section_box_selected()).filter_map(|id| Some((id, m.elements.get(id)?))) {
             if bimcraft_core::groups::instance(e).is_some() {
                 if self.group_hidden(m, &g, id) && !groups.contains(&id) {
                     groups.push(id);
@@ -439,7 +444,7 @@ impl BimApp {
                 elements.push(id);
             }
             // A luminaire is hidden with Lighting, or with Components, which an older project may say of all of them.
-            if let Some(by) = g.hidden_by(bimcraft_core::graphics::category_of(m, e)) {
+            if let Some(by) = bimcraft_core::graphics::category_in(m, view, id).and_then(|c| g.hidden_by(c)) {
                 categories.insert(by);
             }
         }
@@ -479,6 +484,7 @@ impl BimApp {
         let (mut ok, mut cancel, mut apply, mut styles) = (false, false, false, false);
         // A cell's dialog over it has its own OK and Cancel.
         let over = d.cell.is_some();
+        let selected = self.drawn_selection(&model);
         let r = Modal::new(UiId::unique("visibility-graphics"), tf("Visibility/Graphics Overrides for {}", &[&d.title]))
             .icon(crate::icons::Icon::Visibility)
             // The table with all its columns, and the scrollbars of its rows and of a short window beside it.
@@ -553,7 +559,7 @@ impl BimApp {
                             }
                         }
                         3 => filters(ui, &mut d, &model, &shown, !followed.contains(&Group::Filters)),
-                        ELEMENTS_TAB => elements(ui, &mut d, &model, &self.selection),
+                        ELEMENTS_TAB => elements(ui, &mut d, &model, &selected),
                         _ => design_options(ui, &mut d, &model, &shown, !followed.contains(&Group::Options)),
                     }
                 });
@@ -1510,12 +1516,13 @@ fn scan_colours(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, 
     }
 }
 
-fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
+fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, drawn: &[Id]) {
+    let view = d.view_id(model);
     let rows: Vec<Row> = (d.listed.iter())
         .filter_map(|id| model.elements.get(id).map(|e| (*id, model.filed_category(e))))
         .map(|(id, cat)| Row {
             pick: Pick::Element(id),
-            name: element_name(model, id),
+            name: element_name(model, view, id),
             over: d.draft.elements.get(&model.guid(id)).cloned().unwrap_or_default(),
             start: model.object_style(cat),
             sub: false,
@@ -1549,13 +1556,8 @@ fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        let drawn: Vec<Id> = selection
-            .iter()
-            .copied()
-            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(model, e)))
-            .collect();
         if ui.add_enabled(!drawn.is_empty(), Button::new(t("Add Selected"))).clicked() {
-            d.listed.extend(drawn);
+            d.listed.extend(drawn.iter().copied());
         }
         let gone = match d.pick {
             Some(Pick::Element(id)) => Some(id),

@@ -64,7 +64,7 @@ use egui::{
 };
 use serde_json::json;
 
-use crate::canvas::{PICK, SNAP, click_modifiers, color};
+use crate::canvas::{BoxTakes, PICK, SNAP, click_modifiers, color};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::project_tab;
@@ -3069,6 +3069,10 @@ impl BimApp {
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
         let box_takes = self.box_takes();
+        let box_selected = self.section_box_selected().is_some();
+        // Linked 3D View's box, which the project doesn't hold, is only drawn.
+        let own_box =
+            active.is_some_and(|v| self.session.model.section_box(v).is_some()) && self.temporary().is_none_or(|t| t.section_box.is_none());
         // Paste from Clipboard: the view's work plane it is put on, and the box of what's pasted, in plan.
         let pasting = self.tool == Tool::Paste && sketch_z.is_none() && !picking;
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
@@ -3234,7 +3238,13 @@ impl BimApp {
         // shows the cut as it goes. The command runs when the drag ends.
         let look3 = o.look(&model);
         let boxed = look3.section_box();
-        if let Some(b) = boxed
+        // Its frame and grips, unless the view hides them (Hide in View, as Revit's): it is cut all the same.
+        let frame = active
+            .or_else(|| model.default_3d())
+            .filter(|_| boxed.is_some())
+            .and_then(|v| bimcraft_core::graphics::section_box_frame(&model, v));
+        let framed = boxed.filter(|_| frame.is_some());
+        if let Some(b) = framed
             && modify
             && o.grip.is_none()
             && !held
@@ -3244,7 +3254,7 @@ impl BimApp {
         {
             o.boxing = Some((k, origin));
         }
-        if boxed.is_none() {
+        if framed.is_none() {
             o.boxing = None;
         }
         let reboxed = match (boxed, o.boxing, latest) {
@@ -3262,7 +3272,7 @@ impl BimApp {
             boxed_to = Some(to);
         }
         // The grip under the pointer shows it: a press there moves that face, not the view.
-        o.hot_grip = boxed
+        o.hot_grip = framed
             .filter(|_| modify && o.grip.is_none() && o.boxing.is_none() && o.drag.is_none())
             .and_then(|b| crate::section_box::grip_at(b, hover?, |p| on_screen(&cam, rect, ppp, p)));
         // The wall or column selected alone has handles: its ends or its place, and arrows on its top and under its base. A drag
@@ -3592,6 +3602,21 @@ impl BimApp {
         let dim_at = |at: Pos2| dims3d::pick(&marks, px(at), f64::from(PICK) * f64::from(ppp));
         let points: Vec<_> = shown_points.into_iter().map(|(pt, q)| (pt, on_screen(&cam, rect, ppp, q))).collect();
         let point_at = |at: Pos2| points.iter().filter(move |(_, p)| p.distance(at) <= 10.0).filter_map(|(pt, _)| pt.id(&model));
+        // On the frame of the section box, the box is what a click takes, not what stands behind it.
+        let on_frame = |at: Pos2| {
+            modify
+                && own_box
+                && sketch_z.is_none()
+                && !picking
+                && self.roof_edge_edit.is_none()
+                && shaped.is_none()
+                && box_takes == BoxTakes::Selects
+                && framed.is_some_and(|b| crate::section_box::on_edge(&cam, b, at, |q| on_screen(&cam, rect, ppp, q)))
+                && point_at(at).next().is_none()
+                && dim_at(at).is_none()
+        };
+        let hot_frame =
+            hover.is_some_and(on_frame) && o.drag.is_none() && o.select.is_none() && o.hot_grip.is_none() && o.hot_handle.is_none();
         let overlay = hover
             .filter(|_| modify && o.drag.is_none() && o.select.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
@@ -3603,6 +3628,7 @@ impl BimApp {
                     && o.select.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
+                    && !hot_frame
                     && sketch_z.is_none()
                     && !picking
             })
@@ -4160,8 +4186,15 @@ impl BimApp {
                 p.line_segment([screen(a), screen(b)], egui::Stroke::new(3.0, pal().accent));
             }
         }
-        if let Some(b) = reboxed.or(boxed) {
-            crate::section_box::draw(&p, &cam, b, modify, (o.boxing.map(|(k, _)| k), o.hot_grip), screen);
+        if let Some(b) = reboxed.or(framed)
+            && let Some(over) = &frame
+        {
+            let lit = match (box_selected, hot_frame) {
+                (true, _) => crate::section_box::Lit::Selected,
+                (_, true) => crate::section_box::Lit::Hovered,
+                _ => crate::section_box::Lit::No,
+            };
+            crate::section_box::draw(&p, &cam, b, modify, (o.boxing.map(|(k, _)| k), o.hot_grip), (over, lit), screen);
         }
         // The others in a Co-Work session: what they selected, and where they look from.
         crate::cowork::paint_3d(&p, &self.cowork, &mut self.cowork_seen, &model, scene, &|q: P3| on_screen(&cam, rect, ppp, q));
@@ -4440,8 +4473,11 @@ impl BimApp {
         // Drawn out of a connector: let go where the run goes.
         let click = if self.canvas.pull.on() { self.canvas.pull.let_go(&self.tool, ui.ctx()) } else { click };
         let click = click.filter(|_| !placement_captured && !released_handle);
-        let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
+        let click = click.filter(|at| !framed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
+        // One on its frame selects the box; with Ctrl or Shift, which add to a selection of elements, it goes to what's behind.
+        let on_box = click.is_some_and(on_frame) && click_modifiers(ui).is_none();
+        let click = click.filter(|_| !on_box);
         let patched = click.is_some_and(|at| on_patch(&o.picker, &cam, at));
         let click = click.filter(|_| !patched);
         // Shape Editing's clicks are the floor's, not the picture's; one on a height label is the label's.
@@ -4527,6 +4563,13 @@ impl BimApp {
         // What Array's point snaps to: a corner or an edge seen near the cursor, as Measure's does.
         let array_snap = array_at.and_then(|at| measure_point(scene, &cam, at, None, ppp, &look3)).map(|r| (r.at, r.edge));
         let array_click = arraying && clicked.is_some();
+        if on_box {
+            self.pick_up(Vec::new(), egui::Modifiers::NONE);
+            self.section_box_sel = active;
+            if self.section_box_selected().is_some() {
+                self.raise_context();
+            }
+        }
         match clicked {
             Some(_) if self.roof_edge_edit.is_some() => self.roof_edge_pick(roof_edge_hit, click_modifiers(ui)),
             Some(_) if self.curtain_face_tool() => {
