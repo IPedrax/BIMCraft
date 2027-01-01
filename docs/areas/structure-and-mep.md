@@ -1174,19 +1174,21 @@ are worked out: as many rows as the web is deep enough for, a plate its column's
 a connection to a column has a `gap`, which sets the beam's `start_extension` or `end_extension` to stand that far clear, again after
 every command that changes either, and puts it back to 0 when the connection goes. An end held so is cut square
 (`runs::cap_with_ext`), whatever other beams meet at the node; one without a gap that is mitred with another is refused. An end
-extended by hand is left as it is unless `gap` is given.
+extended by hand is left as it is unless `gap` is given. A beam copied without its connection is let go. A held beam is in no
+group, whose members change only together: grouping one, or a `gap` on a member of a group, is refused.
 
-**Following.** `connection::keep` runs after each command. A connection whose members no longer meet is deleted, and the reply says
-which and why in `connections`, `{id, note}`; a pinned one stays, not drawn. An edit of the connection or its type that can't be
-built is refused instead. It goes when a member is deleted, is copied when all it joins is, and stays out of groups.
+**Following.** `connection::keep` runs after each command. A connection whose members no longer meet, or whose beam's end another
+beam now mitres, is deleted, and the reply says which and why in `connections`, `{id, note}`; a pinned one stays, not drawn. An edit of the connection or its type that can't be
+built is refused instead. It goes when a member is deleted, is copied when all it joins is, and stays out of groups. It is there
+from the later of its members' phases to the first to be demolished, unless it has phases of its own.
 
 **Stacked members.** A connection reads the segment at its joint: a beam's first or last, a girder's under the beam, a column's at
 the beam's height, its lowest for a base plate and its highest for a cap. Split by Segments hands each connection to the piece it
 is at (`connection::split`).
 
 **Refused**, with what to fix: members that don't meet, a section with no web for a tab or angles, a sloped beam or one not square
-to its support, a column that leans, a beam that curves, either with an end cut its own way or of a custom family, a second
-connection at an end, and bolts that don't fit.
+to its support, a column that leans, a beam that curves, either with an end cut its own way or of a custom family, a plate on a
+column's end cut to a slope, a second connection at an end, and bolts that don't fit.
 
 **IFC.** An `IfcElementAssembly` (`ACCESSORY_ASSEMBLY`) of an `IfcPlate`, `IfcMember`s for angles and an `IfcMechanicalFastener` for
 each bolt (`BOLT` or `ANCHORBOLT`, with its diameter and length). Its `BIMCraft_Connection` property set brings it back from our own

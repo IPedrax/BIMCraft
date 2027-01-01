@@ -398,6 +398,11 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
             *e = Element::Text(n);
         }
     }
+    for id in &take {
+        if let Some(e) = clip.elements.get_mut(*id) {
+            crate::connection::let_go(m, *id, e, &take);
+        }
+    }
     clip.pinned.clear();
     let project = clip.to_json()?;
     let head = serde_json::to_string(&source).map_err(|e| format!("the clipboard couldn't be written: {e}"))?;

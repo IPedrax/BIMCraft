@@ -416,8 +416,7 @@ impl Index {
 
     /// The runs whose bodies reach the box `[x0, y0, x1, y1]`, grown by `grow` mm, at heights `lo` to `hi`, by
     /// id: what a run staying put asks of the runs a command took, to stretch to the joins they had. A move asks
-    /// [`RunsNear::runs_near_box`], which tests hold to this.
-    #[cfg(test)]
+    /// [`RunsNear::runs_near_box`], which tests hold to this; a connection, which runs changed near it.
     pub(crate) fn runs_near_box(&self, b: [f64; 4], grow: f64, lo: f64, hi: f64) -> Vec<Id> {
         let grown = [b[0] - grow, b[1] - grow, b[2] + grow, b[3] + grow];
         let tiled = (grown.iter().all(|v| v.is_finite() && v.abs() < 1e12)).then(|| {

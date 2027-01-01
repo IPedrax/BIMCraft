@@ -4930,10 +4930,6 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 skipped.push(format!("{at}: its set doesn't say which end of its member it is at"));
                 continue;
             };
-            if !ends.insert((*member, end)) {
-                skipped.push(format!("{at}: another connection is already at that end of its member"));
-                continue;
-            }
             // A type of the name that is another keeps it; this one takes the next free.
             let name = text(e(step).and_then(|x| x.args.get(2))).map(clip).filter(|n| !n.trim().is_empty());
             let name = name.unwrap_or_else(|| t.kind.starter().to_string());
@@ -4943,7 +4939,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 free = format!("{name} {n}");
                 *n += 1;
             }
-            let made = crate::connection::Connection {
+            let mut made = crate::connection::Connection {
                 type_name: free.clone(),
                 member: Guid::of_id(*member),
                 end,
@@ -4953,7 +4949,18 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 params: BTreeMap::new(),
             };
             let had = m.types.connection.insert(free.clone(), t);
-            if let Err(why) = crate::connection::check(&m, &made, &at) {
+            let fits = crate::connection::check(&m, &made, &at).and_then(|()| {
+                // A beam read back may run the other way than it was drawn (`run_in`): the end is the one that meets the support.
+                if !crate::connection::meets(&m, &made) {
+                    made = made.turned();
+                    if !crate::connection::meets(&m, &made) {
+                        return Err(format!("{at}: what it joins doesn't meet in the file"));
+                    }
+                }
+                let first = ends.insert((*member, made.end));
+                first.then_some(()).ok_or_else(|| format!("{at}: another connection is already at that end of its member"))
+            });
+            if let Err(why) = fits {
                 if had.is_none() {
                     m.types.connection.remove(&free);
                 }
@@ -4965,6 +4972,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 crate::connection::extend(&mut m, beam, made.end, to);
             }
             let cid = m.insert(Element::Connection(made));
+            elements_from.entry(step).or_default().push(cid);
             from.insert(cid, at);
             origin.entry(step).or_insert(cid);
         }

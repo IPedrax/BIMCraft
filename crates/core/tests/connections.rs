@@ -456,4 +456,192 @@ mod tests {
         assert!(r["connections"][0]["note"].as_str().is_some_and(|n| n.contains("curves")), "{r}");
         assert!(s.model.elements.get(tab).is_none());
     }
+
+    /// The model written to IFC and read back, and what the reading left out.
+    fn round_trip(s: &Session) -> (Model, Vec<String>) {
+        let back = bimcraft_core::import::ifc(bimcraft_core::ifc::export(&s.model).as_bytes(), "back").expect("it reads back");
+        (back.model, back.skipped)
+    }
+
+    #[test]
+    fn ifc_brings_back_connections_on_beams_drawn_any_way() {
+        // A beam from the girder out, to the east, west, north and south of it, tabbed at its start, and one drawn to the girder.
+        for (x, y) in [(4000, 0), (-4000, 0), (0, 4000), (0, -4000)] {
+            for line in [[[0, 0], [x, y]], [[x, y], [0, 0]]] {
+                for side in ["left", "right"] {
+                    let mut s = Session::default();
+                    let across = if x != 0 { [[0, -3000], [0, 3000]] } else { [[-3000, 0], [3000, 0]] };
+                    let girder = id(&run(&mut s, "beam", json!({"points": across, "type": "IPE 400", "offset": 3000})));
+                    let beam = id(&run(&mut s, "beam", json!({"points": line, "type": "IPE 300", "offset": 3000})));
+                    let tab = json!({"kind": "shear_tab", "member": beam, "support": girder, "side": side});
+                    let tab = id(&run(&mut s, "connection", tab));
+                    let (back, skipped) = round_trip(&s);
+                    let there = back.elements.id(s.model.guid(tab)).unwrap_or_else(|| panic!("{line:?} {side}: {skipped:?}"));
+                    let Some(Element::Connection(c)) = back.elements.get(there) else { panic!("{there} isn't a connection") };
+                    let w = shape(&back, c).unwrap_or_else(|e| panic!("{line:?} {side}: {e}"));
+                    let (was, now) = (span(&worked(&s.model, tab), PartKind::Plate), span(&w, PartKind::Plate));
+                    let same = was.iter().flatten().zip(now.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.1);
+                    assert!(same, "{line:?} {side}: {was:?} {now:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ifc_brings_back_what_a_connection_was_given() {
+        let Frame { mut s, girder, beam, .. } = frame();
+        let tab = id(&run(&mut s, "connection", json!({"kind": "shear_tab", "member": beam, "support": girder})));
+        let given = json!({"Mark": "C1", "Phase Created": "New Construction"});
+        run(&mut s, "modify", json!({"id": tab, "params": given}));
+        let (back, _) = round_trip(&s);
+        let there = back.elements.id(s.model.guid(tab)).unwrap();
+        assert_eq!(json!(back.elements.get(there).unwrap().params()), given);
+    }
+
+    #[test]
+    fn the_schedule_names_what_a_connection_joins() {
+        let Frame { mut s, column, girder, beam } = frame();
+        run(&mut s, "connection", json!({"kind": "shear_tab", "member": beam, "support": girder}));
+        run(&mut s, "connection", json!({"kind": "base_plate", "member": column}));
+        let t = run(&mut s, "schedule", json!({"category": "connection", "fields": ["Member", "Support"]}));
+        assert_eq!(t["rows"], json!([[column as f64, null], [beam as f64, girder as f64]]));
+    }
+
+    #[test]
+    fn a_seat_is_bolted_through_the_columns_flange() {
+        let Frame { mut s, column, beam, .. } = frame();
+        let seat = id(&run(&mut s, "connection", json!({"kind": "seat", "member": beam, "support": column})));
+        let w = worked(&s.model, seat);
+        assert!(w.parts.iter().all(|p| p.kind != PartKind::Anchor), "{:?}", w.parts.iter().map(|p| p.kind).collect::<Vec<_>>());
+        // Through the angle and a flange, both 10 mm, and the nut and thread past them.
+        let through: Vec<f64> = w.parts.iter().filter(|p| p.bolt()).map(|p| p.length).collect();
+        assert!(through.len() == 4 && through.iter().all(|l| *l < 50.0), "{through:?}");
+    }
+
+    #[test]
+    fn a_connection_another_beam_breaks_goes_and_the_reply_says_so() {
+        let Frame { mut s, girder, beam, .. } = frame();
+        let tab = id(&run(&mut s, "connection", json!({"kind": "shear_tab", "member": beam, "support": girder})));
+        let away = run(&mut s, "beam", json!({"points": [[5000, 9000], [3000, 9000]], "type": "IPE 300", "offset": 3000}));
+        assert!(away.get("connections").is_none() && s.model.elements.get(tab).is_some());
+        let r = run(&mut s, "beam", json!({"points": [[5000, 0], [3000, 2000]], "type": "IPE 300", "offset": 3000}));
+        assert_eq!(r["connections"][0]["id"], json!(tab), "{r}");
+        assert!(r["connections"][0]["note"].as_str().is_some_and(|n| n.contains("mitred")), "{r}");
+        assert!(s.model.elements.get(tab).is_none());
+        run(&mut s, "undo", json!({}));
+        assert!(s.model.elements.get(tab).is_some());
+    }
+
+    #[test]
+    fn a_beam_copied_without_its_column_is_let_go() {
+        let Frame { mut s, column, beam, .. } = frame();
+        run(&mut s, "connection", json!({"kind": "clip_angles", "member": beam, "support": column}));
+        let held = extension(&s.model, beam);
+        assert!(held.0 < 0.0);
+        let copy = id(&run(&mut s, "copy", json!({"ids": [beam], "by": [0, 1000]})));
+        assert_eq!((extension(&s.model, copy), extension(&s.model, beam)), ((0.0, 0.0), held));
+        run(&mut s, "copy_to_clipboard", json!({"ids": [beam], "view": 100000}));
+        let pasted = id(&run(&mut s, "paste", json!({"view": 100000, "at": [2500, 20000]})));
+        assert_eq!(extension(&s.model, pasted), (0.0, 0.0));
+        // With the column, the copy's connection holds it as before.
+        let r = run(&mut s, "copy", json!({"ids": [beam, column], "by": [0, 9000]}));
+        let copies: Vec<Id> = r["ids"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
+        let copy = copies.into_iter().find(|x| matches!(s.model.elements.get(*x), Some(Element::Beam(_)))).unwrap();
+        assert_eq!(extension(&s.model, copy), held);
+    }
+
+    #[test]
+    fn a_beam_held_off_its_support_stays_out_of_groups() {
+        let Frame { mut s, column, girder, beam } = frame();
+        let clips = id(&run(&mut s, "connection", json!({"kind": "clip_angles", "member": beam, "support": column})));
+        let e = fails(&mut s, "create_group", json!({"ids": [beam], "name": "G"}));
+        assert!(e.contains(&format!("connection {clips}")) && e.contains("gap"), "{e}");
+        run(&mut s, "delete", json!({"ids": [clips]}));
+        run(&mut s, "create_group", json!({"ids": [beam], "name": "G"}));
+        let e = fails(&mut s, "connection", json!({"kind": "clip_angles", "member": beam, "support": column}));
+        assert!(e.contains("group") && e.contains("gap") && !e.contains("group conflict"), "{e}");
+        // One that holds nothing changes nothing of the group, made or deleted.
+        let tab = id(&run(&mut s, "connection", json!({"kind": "shear_tab", "member": beam, "support": girder})));
+        run(&mut s, "delete", json!({"ids": [tab]}));
+    }
+
+    #[test]
+    fn bolts_that_do_not_fit_are_refused() {
+        let Frame { mut s, column, girder, beam } = frame();
+        run(&mut s, "type", json!({"category": "structural_column", "name": "Wide", "width": 500, "depth": 500}));
+        let wide = id(&run(&mut s, "structural_column", json!({"at": [0, 9000], "type": "Wide", "height": 3200})));
+        let on = id(&run(&mut s, "beam", json!({"points": [[0, 9000], [5000, 9000]], "type": "IPE 300", "offset": 3000})));
+        run(&mut s, "type", json!({"category": "connection", "name": "Wide Seat", "kind": "seat", "width": 400}));
+        let e = fails(&mut s, "connection", json!({"type": "Wide Seat", "member": on, "support": wide}));
+        assert!(e.contains("flange") && e.contains("`width`"), "{e}");
+        for (kind, name) in [("shear_tab", "Long Tab"), ("clip_angles", "Long Clip")] {
+            run(&mut s, "type", json!({"category": "connection", "name": name, "kind": kind, "columns": 50, "pitch": 200}));
+            let e = fails(&mut s, "connection", json!({"type": name, "member": beam, "support": girder}));
+            assert!(e.contains("`columns`"), "{e}");
+        }
+        run(&mut s, "type", json!({"category": "connection", "name": "Many", "kind": "base_plate", "rows": 20, "columns": 20}));
+        let e = fails(&mut s, "connection", json!({"type": "Many", "member": column}));
+        assert!(e.contains("`rows`"), "{e}");
+    }
+
+    #[test]
+    fn a_plate_goes_on_no_column_end_cut_to_a_slope() {
+        let mut s = Session::default();
+        let column = id(&run(&mut s, "structural_column", json!({"at": [2000, 2000], "type": "HEA 200", "height": 2500})));
+        let eaves = json!([[0, 0], [8000, 0], [8000, 6000], [0, 6000]]);
+        let roof = id(&run(&mut s, "roof", json!({"boundary": eaves, "offset": 3000, "slope": 30})));
+        run(&mut s, "modify", json!({"id": column, "attach_top": roof}));
+        let e = fails(&mut s, "connection", json!({"kind": "cap_plate", "member": column}));
+        assert!(e.contains("slope"), "{e}");
+        run(&mut s, "connection", json!({"kind": "base_plate", "member": column}));
+    }
+
+    #[test]
+    fn a_connection_is_there_only_while_both_its_members_are() {
+        let Frame { mut s, girder, beam, .. } = frame();
+        run(&mut s, "connection", json!({"kind": "shear_tab", "member": beam, "support": girder}));
+        let phases = |s: &mut Session| {
+            run(s, "schedule", json!({"category": "connection", "fields": ["Phase Created", "Phase Demolished"]}))["rows"][0].clone()
+        };
+        let (old, new) = ("Existing", "New Construction");
+        for (a, b) in [(beam, girder), (girder, beam)] {
+            run(&mut s, "modify", json!({"id": a, "params": {"Phase Created": old, "Phase Demolished": new}}));
+            run(&mut s, "modify", json!({"id": b, "params": {"Phase Created": new, "Phase Demolished": null}}));
+            assert_eq!(phases(&mut s), json!([new, new]), "{a} is the older");
+        }
+        run(&mut s, "modify", json!({"id": girder, "params": {"Phase Created": old, "Phase Demolished": old}}));
+        run(&mut s, "modify", json!({"id": beam, "params": {"Phase Created": old, "Phase Demolished": new}}));
+        assert_eq!(phases(&mut s), json!([old, old]));
+        // Two never there at once are no error, and a file of them opens.
+        run(&mut s, "modify", json!({"id": beam, "params": {"Phase Created": new, "Phase Demolished": null}}));
+        assert_eq!(s.model.check(), Ok(()));
+        let (back, skipped) = round_trip(&s);
+        assert_eq!((back.check(), back.rare("connection").len()), (Ok(()), 1), "{skipped:?}");
+    }
+
+    /// How long a tower's connections take: `cargo test --test connections -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement"]
+    fn how_long_many_connections_take() {
+        let mut s = Session::default();
+        for k in 0..400 {
+            let (x, y) = (f64::from(k % 20) * 9000.0, f64::from(k / 20) * 9000.0);
+            let column = json!({"at": [x, y], "type": "HEA 200", "height": 3200, "angle": 90});
+            let column = id(&run(&mut s, "structural_column", column));
+            let girder = json!({"points": [[x + 5000.0, y - 3000.0], [x + 5000.0, y + 3000.0]], "type": "IPE 400", "offset": 3000});
+            let girder = id(&run(&mut s, "beam", girder));
+            let beam = id(&run(&mut s, "beam", json!({"points": [[x, y], [x + 5000.0, y]], "type": "IPE 300", "offset": 3000})));
+            run(&mut s, "connection", json!({"kind": "clip_angles", "member": beam, "support": column}));
+            run(&mut s, "connection", json!({"kind": "shear_tab", "member": beam, "support": girder}));
+        }
+        let t = std::time::Instant::now();
+        run(&mut s, "type", json!({"category": "structural_column", "name": "HEA 200", "profile": "HEA 220"}));
+        println!("column type changed: {:?}", t.elapsed());
+        let level = run(&mut s, "level", json!({"name": "High", "elevation": 90000}));
+        let t = std::time::Instant::now();
+        for _ in 0..5 {
+            bimcraft_core::render::plan(&s.model, id(&level), 400, 300);
+        }
+        println!("a plan of a level with none of them, five times: {:?}", t.elapsed());
+    }
 }

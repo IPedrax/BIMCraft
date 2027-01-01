@@ -28,6 +28,8 @@ pub(crate) mod command;
 pub const CATEGORY: &str = "connection";
 /// How far short of a support's face a beam's line may end and still meet it, mm.
 const NEAR: f64 = 100.0;
+/// How wide a hexagon bolt's head is across its corners, for one 1 mm across.
+const ACROSS: f64 = 1.7;
 /// The most `gap` holds a beam's end off its support, mm.
 pub const MAX_GAP: f64 = 500.0;
 /// The most any size of a type may be, mm.
@@ -278,6 +280,15 @@ impl Connection {
         gone.contains(&self.member) || self.support.is_some_and(|s| gone.contains(&s))
     }
     /// What it joins, by `to`.
+    /// The same on its beam run the other way.
+    pub(crate) fn turned(&self) -> Connection {
+        let end = match self.end {
+            End::Start => End::End,
+            End::End => End::Start,
+            of_column => of_column,
+        };
+        Connection { end, side: self.side.flipped(), ..self.clone() }
+    }
     pub(crate) fn point_at(&mut self, to: impl Fn(Guid) -> Guid) {
         self.member = to(self.member);
         self.support = self.support.map(to);
@@ -350,7 +361,7 @@ impl Shape {
     /// A bolt `d` across whose head sits at `at`, through `grip` mm the way of unit vector `way`; an anchor has a nut for its head.
     fn bolt(&mut self, at: P3, way: P3, grip: f64, d: f64, kind: PartKind) {
         // Drawn in the proportions a hexagon bolt has: across its corners, its head's and its nut's height.
-        let (across, head, nut) = (1.7 * d, 0.65 * d, 0.8 * d);
+        let (across, head, nut) = (ACROSS * d, 0.65 * d, 0.8 * d);
         let from = |s: f64| add(at, mul(way, s));
         let disc = |c: P3, r: f64, sides: usize| ring_round(c, way, r, sides);
         let mut solids = vec![prism(&disc(from(-head), across / 2.0, 6), mul(way, head))];
@@ -552,6 +563,8 @@ struct Joint<'a> {
     /// Whether that end is cut at an angle to another beam's there.
     mitred: bool,
     extension: f64,
+    /// How long the beam is, or its segment there.
+    length: f64,
 }
 
 fn element(m: &Model, g: Guid) -> Option<(Id, &Element)> {
@@ -641,7 +654,7 @@ fn joint<'a>(m: &'a Model, c: &Connection) -> Result<Joint<'a>, String> {
             if c.end == End::Start { "start" } else { "end" }
         ));
     }
-    Ok(Joint { axes, beam, t, support, reach, mitred: reach - near > 1.0, extension })
+    Ok(Joint { axes, beam, t, support, reach, mitred: reach - near > 1.0, extension, length: g.plan_length() })
 }
 
 /// Element `on` as a support in the axes of beam `beam`'s end.
@@ -731,6 +744,18 @@ impl Joint<'_> {
         ))
     }
 
+    /// How far back from its end the beam's web is bolted: its columns of bolts and an edge either side.
+    fn lap(&self, t: &ConnectionType) -> Result<f64, String> {
+        let lap = 2.0 * t.edge + f64::from(t.columns.max(1) - 1) * t.pitch;
+        if lap > self.length {
+            return Err(format!(
+                "its bolts need {lap:.0} mm of beam {} and it has {:.0}; give the type fewer `columns` or a smaller `pitch`",
+                self.beam, self.length
+            ));
+        }
+        Ok(lap)
+    }
+
     /// How far the beam's end is from `face`; why it can't be connected where it runs into it.
     fn gap(&self, face: f64) -> Result<f64, String> {
         if self.mitred {
@@ -767,7 +792,7 @@ fn shear_tab(j: &Joint, t: &ConnectionType, side: Side) -> Result<Shape, String>
     let (face, _, rows, ys) = j.rows(t, &[x])?;
     j.gap(face)?;
     let columns = t.columns.max(1);
-    let back = j.reach - 2.0 * t.edge - f64::from(columns - 1) * t.pitch;
+    let back = j.reach - j.lap(t)?;
     let mut out = Shape::default();
     out.plate("plate", j.axes.slab([back, x.0, ys.0], [face, x.1, ys.1]));
     // The head on the plate's side.
@@ -787,7 +812,7 @@ fn clip_angles(j: &Joint, t: &ConnectionType) -> Result<Shape, String> {
     let (face, behind, rows, ys) = j.rows(t, &xs)?;
     let gap = j.gap(face)?;
     let columns = t.columns.max(1);
-    let leg = t.leg.max(gap + 2.0 * t.edge + f64::from(columns - 1) * t.pitch);
+    let leg = t.leg.max(gap + j.lap(t)?);
     let mut out = Shape::default();
     for (x, sign) in [(web.1, 1.0), (web.0, -1.0)] {
         let ring = [
@@ -840,6 +865,9 @@ fn seat(j: &Joint, t: &ConnectionType) -> Result<Shape, String> {
             t.bolt
         ));
     }
+    if w / 4.0 + t.bolt / 2.0 > j.t.width / 2.0 {
+        return Err(format!("the bolts of a seat {w:.0} mm wide miss the flange of beam {}; give it a smaller `width`", j.beam));
+    }
     let gap = j.gap(face)?;
     let leg = t.leg.max(gap + 2.0 * t.edge);
     let ring = [
@@ -855,7 +883,10 @@ fn seat(j: &Joint, t: &ConnectionType) -> Result<Shape, String> {
     out.angle(prism(&ring, mul(j.axes.n3(), w)), w);
     for x in [-w / 4.0, w / 4.0] {
         out.bolt_into(j.axes.at(j.reach - t.edge, x, under - t.thickness), [0.0, 0.0, 1.0], t, flange(j.t));
-        out.bolt_into(j.axes.at(face - t.thickness, x, under - t.leg + t.edge), j.axes.u3(), t, behind);
+        // What is behind the bolt, not behind the middle, where a column's web stands.
+        let y = under - t.leg + t.edge;
+        let behind = j.support.face(x, y).map_or(behind, |(_, behind)| behind);
+        out.bolt_into(j.axes.at(face - t.thickness, x, y), j.axes.u3(), t, behind);
     }
     Ok(out)
 }
@@ -873,6 +904,9 @@ fn column_plate(m: &Model, c: &Connection, t: &ConnectionType) -> Result<Shape, 
     let Some((id, e @ Element::StructuralColumn(col))) = element(m, c.member) else {
         return Err("its member isn't a structural column".into());
     };
+    if !crate::walls::column_end_level(m, e, col, t.kind == ConnectionKind::CapPlate) {
+        return Err(format!("structural column {id} is cut to a slope at that end; a plate goes on a level one"));
+    }
     let (foot, top) = m.column_span(e);
     let e = part(m, id, e, |p| over(m, p, if t.kind == ConnectionKind::BasePlate { foot } else { top }))?;
     let ct = m.column_type(&e).ok_or_else(|| format!("structural column {id} has no type"))?;
@@ -888,6 +922,12 @@ fn column_plate(m: &Model, c: &Connection, t: &ConnectionType) -> Result<Shape, 
         out.plate("plate", axes.slab([-w, -d, 0.0], [w, d, t.thickness]));
         // Round the plate's edge, down into what the column stands on.
         let (nx, ny) = (t.columns.max(2), t.rows.max(2));
+        if [(w, nx), (d, ny)].into_iter().any(|(half, n)| 2.0 * (half - t.edge) < f64::from(n - 1) * ACROSS * t.bolt) {
+            return Err(format!(
+                "{nx} by {ny} bolts {:.0} mm across don't fit round its plate; give it fewer `rows` and `columns`",
+                t.bolt
+            ));
+        }
         let along = |half: f64, k: u32, n: u32| (half - t.edge) * (2.0 * f64::from(k) / f64::from(n - 1) - 1.0);
         for i in 0..nx {
             for k in 0..ny {
@@ -960,7 +1000,60 @@ fn resting(m: &Model, member: Id, type_name: &str) -> Option<Id> {
         gap: None,
         params: BTreeMap::new(),
     };
-    m.elements.iter().find(|(id, e)| matches!(e, Element::Beam(_)) && shape(m, &cap(**id)).is_ok()).map(|(id, _)| *id)
+    let e = m.elements.get(member)?;
+    let (at, top, t) = (e.column()?.at, m.column_span(e).1, type_of(m, type_name).ok()?);
+    let mut near = m.wall_index().runs_near(at, top - 1.0, top + t.thickness + 1.0);
+    near.sort_unstable();
+    near.into_iter().find(|id| matches!(m.elements.get(*id), Some(Element::Beam(_))) && shape(m, &cap(*id)).is_ok())
+}
+
+/// Whether what connection `c` joins meets where it says.
+pub(crate) fn meets(m: &Model, c: &Connection) -> bool {
+    match c.end {
+        End::Base | End::Top => shape(m, c).is_ok(),
+        // Whatever its end is trimmed to.
+        End::Start | End::End => joint(m, &Connection { gap: Some(0.0), ..c.clone() }).is_ok(),
+    }
+}
+
+/// The least and the most height connection `c` may reach, by its member and its type alone; none where they can't say.
+pub(crate) fn heights(m: &Model, c: &Connection) -> Option<(f64, f64)> {
+    let (t, (_, e)) = (m.types.connection.get(&c.type_name)?, element(m, c.member)?);
+    let (lo, hi) = match c.end {
+        End::Start | End::End => m.run_geom(e)?.z_span(),
+        End::Base => (m.column_span(e).0, m.column_span(e).0),
+        End::Top => (m.column_span(e).1, m.column_span(e).1),
+    };
+    // A plate, a leg or an anchor past it, and a bolt's head or nut and thread.
+    let past = t.leg + 2.0 * t.thickness + t.embed + 2.0 * t.bolt;
+    Some((lo - past, hi + past))
+}
+
+/// Beam `e`, a copy of element `id`, let go at an end that a connection holds and whose connection isn't among the `copied`.
+pub(crate) fn let_go(m: &Model, id: Id, e: &mut Element, copied: &std::collections::BTreeSet<Id>) {
+    let Element::Beam(r) = e else { return };
+    for (end, extension) in [(End::Start, &mut r.start_extension), (End::End, &mut r.end_extension)] {
+        if *extension != 0.0 && holder(m, id, end).is_some_and(|c| !copied.contains(&c)) {
+            *extension = 0.0;
+        }
+    }
+}
+
+/// Why a gap can't hold beam `id`, a member of a group, which changes only with it.
+fn ungrouped(m: &Model, id: Id) -> Result<(), String> {
+    crate::groups::group_of(m, id).map_or(Ok(()), |group| {
+        Err(format!("a `gap` holds beam {id}, a member of group {group}: ungroup that, or exclude the beam from it, first"))
+    })
+}
+
+/// Why elements `ids` can't be members of a group, if they can't: a group's members change with it alone, and a beam held by a
+/// connection's gap changes with its support.
+pub(crate) fn groupable(m: &Model, ids: &[Id]) -> Result<(), String> {
+    let held = |id: &Id| [End::Start, End::End].into_iter().find_map(|end| Some((*id, holder(m, *id, end)?)));
+    match ids.iter().find_map(held) {
+        Some((beam, by)) => Err(format!("beam {beam} can't be grouped: connection {by} holds its end by a `gap`; delete that first")),
+        None => Ok(()),
+    }
 }
 
 /// The extension beam `c.member` needs at `c.end` for its end to stand `c.gap` clear of its support, where it isn't what it has.
@@ -982,10 +1075,26 @@ pub(crate) fn extend(m: &mut Model, id: Id, end: End, to: f64) {
 
 /// Whether a connection's gap holds beam `id`'s end off its support.
 pub(crate) fn holds(m: &Model, id: Id, at_end: bool) -> bool {
-    let (Some(g), end) = (m.elements.guid(id), if at_end { End::End } else { End::Start }) else { return false };
-    m.lookup()
-        .referrers(&g)
-        .any(|x| matches!(m.elements.get(x), Some(Element::Connection(c)) if c.member == g && c.end == end && c.gap.is_some()))
+    holder(m, id, if at_end { End::End } else { End::Start }).is_some()
+}
+
+/// The connection whose gap holds beam `id`'s `end` off its support.
+fn holder(m: &Model, id: Id, end: End) -> Option<Id> {
+    let g = m.elements.guid(id)?;
+    let holds = |x: &Id| matches!(m.elements.get(*x), Some(Element::Connection(c)) if c.member == g && c.end == end && c.gap.is_some());
+    m.lookup().referrers(&g).find(holds)
+}
+
+/// The beams whose ends the beams among `changed` may trim, as they stand now or stood in `before`.
+fn trimmed_by(m: &Model, before: &Model, changed: &std::collections::BTreeSet<Id>) -> std::collections::BTreeSet<Id> {
+    let line = |m: &Model, id: &Id| m.elements.get(*id).filter(|e| matches!(e, Element::Beam(_))).and_then(|e| m.run_geom(e));
+    let mut out = std::collections::BTreeSet::new();
+    for g in changed.iter().flat_map(|id| [line(m, id), line(before, id)]).flatten() {
+        let (lo, hi) = g.z_span();
+        let around = [g.a[0].min(g.b[0]), g.a[1].min(g.b[1]), g.a[0].max(g.b[0]), g.a[1].max(g.b[1])];
+        out.extend(m.wall_index().runs_near_box(around, g.width / 2.0 + TOL, lo, hi));
+    }
+    out
 }
 
 /// Which connections are at each end of a member.
@@ -1037,6 +1146,11 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Result<Vec
     let level =
         |id: &Id| [s.model.elements.get(*id), before.elements.get(*id)].into_iter().flatten().any(|e| matches!(e, Element::Level(_)));
     let every = changed.as_ref().is_none_or(|ids| ids.iter().any(level));
+    // An end not held by a gap is trimmed to every beam that meets it, not only to its support.
+    let trimmed = match &changed {
+        Some(ids) if !every && !now.is_empty() => trimmed_by(&s.model, before, &ids.iter().copied().collect()),
+        _ => Default::default(),
+    };
     let touched: Vec<(Id, Connection)> = now
         .iter()
         .filter_map(|id| match s.model.elements.get(*id) {
@@ -1045,7 +1159,11 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Result<Vec
         })
         .filter(|(id, c)| {
             let hit = |id: Option<Id>| id.is_none_or(|id| changed.as_ref().is_none_or(|ids| ids.contains(&id)));
-            every || hit(Some(*id)) || hit(s.model.elements.id(c.member)) || c.support.is_some_and(|g| hit(s.model.elements.id(g)))
+            every
+                || hit(Some(*id))
+                || hit(s.model.elements.id(c.member))
+                || c.support.is_some_and(|g| hit(s.model.elements.id(g)))
+                || (c.gap.is_none() && s.model.elements.id(c.member).is_some_and(|b| trimmed.contains(&b)))
         })
         .collect();
     // Ends let go: held before by a connection that is gone, is elsewhere or holds no more, and as it left them.
@@ -1066,8 +1184,13 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Result<Vec
             extend(s.model_mut(), beam, old.end, 0.0);
         }
     }
+    if touched.is_empty() {
+        return Ok(Vec::new());
+    }
     let (mut notes, mut gone) = (Vec::new(), Vec::new());
     let (ends, ends_were) = (by_end(&s.model, &now), by_end(before, &was));
+    // Every end set first, then every shape worked out: beams changed in between would have the model indexed again for each.
+    let mut worked = Vec::with_capacity(touched.len());
     for (id, c) in touched {
         let other = ends.get(&(c.member, c.end)).and_then(|ids| ids.iter().find(|x| **x != id));
         // A pair a file came with stays, to be put right by hand.
@@ -1075,18 +1198,19 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) -> Result<Vec
         if let Some(other) = other.filter(|x| !came(x)) {
             return Err(format!("connections {other} and {id} are at one end of {}; an end has one", s.model.shown(c.member)));
         }
-        let mut why = match extension(&s.model, &c) {
+        let why = match extension(&s.model, &c) {
             Ok(Some((beam, to))) => {
+                ungrouped(&s.model, beam).map_err(|e| format!("connection {id}: {e}"))?;
                 extend(s.model_mut(), beam, c.end, to);
                 None
             }
             Ok(None) => None,
             Err(e) => Some(e),
         };
-        if why.is_none() {
-            why = shape(&s.model, &c).err();
-        }
-        let Some(why) = why else { continue };
+        worked.push((id, c, why));
+    }
+    for (id, c, why) in worked {
+        let Some(why) = why.or_else(|| shape(&s.model, &c).err()) else { continue };
         // One that couldn't be before either was said then.
         let had = before.elements.get(id).and_then(|e| if let Element::Connection(c) = e { Some(c) } else { None });
         let old = had.and_then(|c| shape(before, c).err());
@@ -1176,7 +1300,7 @@ pub(crate) fn check_type(who: &str, t: &ConnectionType) -> Result<(), String> {
         return Err(format!("{who}: up to {MAX_BOLTS} `rows` and `columns` of bolts"));
     }
     // Nothing of one bolt over another or over an edge.
-    if t.pitch < 1.7 * t.bolt || t.edge < 0.5 * t.bolt {
+    if t.pitch < ACROSS * t.bolt || t.edge < 0.5 * t.bolt {
         return Err(format!("{who}: bolts {} mm across need more `pitch` than {} or more `edge` than {}", t.bolt, t.pitch, t.edge));
     }
     if angle && t.leg < t.thickness + t.edge {

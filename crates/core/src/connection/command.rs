@@ -100,6 +100,7 @@ pub(crate) fn connection(s: &mut Session, p: &Value) -> R {
     };
     super::check(m, &made, "it").map_err(|e| bad(c, e))?;
     if let Some((beam, to)) = extension(m, &made).map_err(|e| bad(c, e))? {
+        super::ungrouped(m, beam).map_err(|e| bad(c, e))?;
         super::extend(s.model_mut(), beam, made.end, to);
     }
     let worked = shape(&s.model, &made).map_err(|e| bad(c, e))?;

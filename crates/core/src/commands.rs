@@ -40359,6 +40359,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     for &id in ids {
         // A copy comes in on top of its view's draw order, as a new detail element does.
         let mut made = transformed(c, m, id, mo, &copying)?;
+        crate::connection::let_go(m, id, &mut made, &copying);
         crate::draw_order::placed(&mut made);
         // A framing system copied without what it is hosted on stands by itself, across the contour it had there.
         if let Element::FramingSystem(sys) = &mut made

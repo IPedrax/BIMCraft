@@ -1007,6 +1007,7 @@ pub fn type_keeping(
         }
     }
     outside(m, ids, kind, view)?;
+    crate::connection::groupable(m, ids)?;
     let mut map: BTreeMap<Guid, Guid> = BTreeMap::new();
     let mut slots = Vec::with_capacity(ids.len());
     for &id in ids {

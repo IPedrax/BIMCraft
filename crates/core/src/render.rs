@@ -2260,6 +2260,7 @@ fn plan_filter<'a>(
                 let (bottom, top) = g.z_span();
                 reaches(bottom, top)
             }),
+            Element::Connection(c) => crate::connection::heights(m, c).is_none_or(|(bottom, top)| reaches(bottom, top)),
             _ => true,
         })
         .collect()
