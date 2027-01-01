@@ -25,8 +25,6 @@ pub use raster::{features_for, points_drawn_by};
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The plane a pixel shows and its element.
 const IDS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
-/// The element seen through at a pixel.
-const CLEAR_IDS: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// A vertex (see [`Vertex`]) as the card takes it: its position as three floats, its two normals as four 16-bit signed fractions
 /// each (the fourth 0), and three words: its colour or its texture ([`look`]), its owner and its plane. 40 bytes, not the 52
@@ -1393,7 +1391,7 @@ impl Gpu {
         });
         let group2 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bimcraft-3d-clear-targets"),
-            entries: &[texture(0, float), texture(1, uint)],
+            entries: &[texture(0, float), texture(1, uint), texture(4, wgpu::TextureSampleType::Depth)],
         });
         let layout = |label, groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1480,7 +1478,7 @@ impl Gpu {
             "vs_instanced_clear",
             "fs_clear",
             &[Some(vertex_layout.clone()), Some(instance_layout)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         let scene = pipeline(
@@ -1498,7 +1496,7 @@ impl Gpu {
             "vs_scene",
             "fs_clear",
             &[Some(vertex_layout)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         let marking = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1561,7 +1559,7 @@ impl Gpu {
             "vs_dot",
             "fs_dot_clear",
             &[Some(dot_layout)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         // The nodes of scans' indexes: a point in 12 bytes, and the node's numbers bound at its slot for each draw.
@@ -1598,7 +1596,7 @@ impl Gpu {
             "vs_node_clear",
             "fs_dot_clear",
             &[Some(node_vertices)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         let align = u64::from(limits.min_uniform_buffer_offset_alignment.max(1));
@@ -3238,8 +3236,8 @@ impl Gpu {
         let (color, ids, depth) = (view(&color_texture), view(&ids_texture), view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)));
         let (clear_color, clear_ids, clear_depth) = (
             view(&texture("bimcraft-3d-clear-color", COLOR, render | sampled)),
-            view(&texture("bimcraft-3d-clear-ids", CLEAR_IDS, render | sampled)),
-            view(&texture("bimcraft-3d-clear-depth", DEPTH, render)),
+            view(&texture("bimcraft-3d-clear-ids", IDS, render | sampled)),
+            view(&texture("bimcraft-3d-clear-depth", DEPTH, render | sampled)),
         );
         let picture =
             texture("bimcraft-3d-picture", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST);
@@ -3259,6 +3257,7 @@ impl Gpu {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&clear_color) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&clear_ids) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&clear_depth) },
             ],
         });
         if let Some(state) = &self.state {
@@ -5145,6 +5144,34 @@ floor {}"#,
         s.execute("mass", &serde_json::json!({"level": "Level 1", "boundary": [[-3000, -3000], [3000, -3000], [3000, 3000], [-3000, 3000]], "height": 9000}))
             .unwrap();
         draws_as_the_processor(&mut gpu, &s, &[]);
+    }
+
+    #[test]
+    fn the_card_draws_a_translucent_roofs_hips_and_silhouette_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the roof's strokes are not compared");
+            return;
+        };
+        let mut s = Session::new();
+        let id = s
+            .execute("roof", &serde_json::json!({"level":"Level 2","boundary":[[0,0],[8000,0],[8000,5400],[0,5400]],"slope":30}))
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        s.execute("graphics", &serde_json::json!({"view":"{3D}","hide":["level","grid"],"categories":{"roof":{"transparency":1,"projection":{"fill":[235,190,120],"color":[177,14,38]}}}})).unwrap();
+        let cam = Scene::new(&s.model).fit_in(-55.0, 28.0, 760, 450, &Look::of_3d(&s.model));
+        for (edges, silhouette) in [(true, 2), (true, 0), (false, 5), (false, 0)] {
+            s.execute(
+                "graphic_display_options",
+                &serde_json::json!({"view":"{3D}","edges":edges,"silhouette":silhouette,"ambient_shadows":false}),
+            )
+            .unwrap();
+            draws_through(&mut gpu, &s, &[], cam);
+        }
+        s.execute("graphic_display_options", &serde_json::json!({"view":"{3D}","edges":true,"silhouette":4})).unwrap();
+        s.execute("graphics", &serde_json::json!({"view":"{3D}","categories":{"roof":{"transparency":100}}})).unwrap();
+        draws_through(&mut gpu, &s, &[], cam);
+        draws_through(&mut gpu, &s, &[(id, Rgb(255, 160, 0))], cam);
     }
 
     #[test]

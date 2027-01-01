@@ -841,10 +841,12 @@ camera written back or a 3D dimension: `Orbit::keep_for_a_new_box`, `view3d::sce
 same projection and barycentric test for triangles (the nearest seen through where it is nearer than the nearest opaque one), and for levels the same `LevelMarks` that `Scene::picture` draws (`level_marks`: one
 definition of a level's lines and head). The desktop's `gpu.rs` and `gpu.wgsl` draw it in passes into a texture egui shows like the
 processor's picture: the opaque surfaces (lit as `picture` lights them, textured as `Sampler::at` looks up), those seen through (the
-nearest in front of the opaque depth, in targets of their own), then an edge wherever the opaque plane changes between a pixel and the one
+nearest in front of the opaque depth, with their own planes, owners and depths), then an edge in each layer wherever the plane changes between a pixel and the one
 to its right or below, and across all of a surface only two pixels across between others (`view3d::edge_at`, `gpu.wgsl`'s `sliver`: a
 face seen nearly edge on, a door leaf's top under its head, would otherwise show its colour between its two lines a pixel here and there, a
-broken line), else the surface tinted halfway where selected, with what is seen through blended over it, and the levels' lines
+broken line), else the surface tinted halfway where selected. The nearest translucent surface's edges and silhouette blend over the
+opaque picture at the surface's opacity, including the part of a stroke just outside the surface. There the stroke takes its colour
+and opacity from a visible neighbour without covering a nearer opaque object or changing what a click picks. The levels' lines draw
 where nothing opaque nearer hides them. What changes between pictures is the camera and the lines; the owners' tints and the textures'
 lookups are written again only when they change. A change to how
 the processor shades, draws an edge or marks a level goes in the shader too: `the_card_draws_what_the_processor_does` and the core's

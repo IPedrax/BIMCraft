@@ -3,12 +3,12 @@
 //      shows and its element), with their depth; then vs_instanced / fs_scene, each shape's copies, placed. Under a section box,
 //      fs_scene_cut, which keeps only what lies in it. Then vs_dot / fs_dot, a scan's points, in the same targets and depth.
 //   2. vs_scene and vs_instanced_clear / fs_clear: the surfaces seen through, the nearest of them where it is nearer than anything opaque, into a
-//      colour target and an element target of their own (only when the view sees through something).
-//   3. vs_full / fs_post: an edge wherever the opaque plane changes between a pixel and the one to its right or below it, and
+//      colour, plane, element and depth targets of their own (only when the view sees through something).
+//   3. vs_full / fs_post: an edge in each layer wherever its plane changes between a pixel and the one to its right or below it, and
 //      across a surface only two pixels across (`sliver`) (where
 //      the view shows its edges) and a silhouette as wide as the view says, else the shaded colour (in ambient shadow where the
 //      view shows them, read off the opaque depth round the pixel; tinted halfway where selected), else the ground; and over it
-//      what is seen through, blended.
+//      what is seen through, including its strokes, blended.
 //   4. vs_line / fs_line: each level's plane and name as lines, where nothing opaque nearer hides them.
 //   5. vs_full / fs_marks: the work plane and its patch (core `PlaneMark`), each pixel's ray met with the plane, blended over
 //      the picture where nothing opaque is nearer, as the processor's `Image::draw_marks` lays them.
@@ -138,6 +138,7 @@ struct Seg {
 
 @group(2) @binding(0) var clear_color: texture_2d<f32>;
 @group(2) @binding(1) var clear_ids: texture_2d<u32>;
+@group(2) @binding(4) var clear_depth: texture_depth_2d;
 
 // Lit from over the viewer's left shoulder, a face turned away from the light keeping 62%; or by the view's own light,
 // which stands in the model, as the core's `light::Shade` has it.
@@ -420,23 +421,18 @@ fn fs_scene_cut(in: SceneOut, @builtin(front_facing) front: bool) -> SceneTarget
     return scene_targets(in, front);
 }
 
-struct ClearTargets {
-    @location(0) color: vec4<f32>,
-    @location(1) owner: u32,
-}
-
 // Only nearer than what is opaque there: as near is behind it. Two surfaces in one plane, a wall's face and a copy's back flush
 // against it, come out apart here where the processor's depths are equal, as a card snaps each triangle's corners to 1/256 of a pixel:
 // so as near is within a sixty-fourth of how far the depth runs across a pixel, and a few of f32's steps.
 @fragment
-fn fs_clear(in: SceneOut, @builtin(front_facing) front: bool) -> ClearTargets {
+fn fs_clear(in: SceneOut, @builtin(front_facing) front: bool) -> SceneTargets {
     let tie = max(fwidth(in.clip.z) / 64.0, 2.5e-7);
     if in.clip.z <= textureLoad(scene_depth, vec2<i32>(in.clip.xy), 0) + tie || (g.cut_lo.w > 0.5 && cut_away(in.world)) {
         discard;
     }
-    var out: ClearTargets;
+    var out: SceneTargets;
     out.color = vec4<f32>(shaded(in, front) / 255.0, 1.0);
-    out.owner = in.ids.y;
+    out.ids = in.ids;
     return out;
 }
 
@@ -446,12 +442,27 @@ fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
 }
 
-fn ids_at(x: i32, y: i32) -> vec2<u32> {
+// A plane, its owner and its depth in either the opaque or the nearest translucent layer.
+fn plane_and_owner(q: vec2<i32>, clear: bool) -> vec2<u32> {
+    if clear {
+        return textureLoad(clear_ids, q, 0).xy;
+    }
+    return textureLoad(scene_ids, q, 0).xy;
+}
+
+fn surface_depth(q: vec2<i32>, clear: bool) -> f32 {
+    if clear {
+        return textureLoad(clear_depth, q, 0);
+    }
+    return textureLoad(scene_depth, q, 0);
+}
+
+fn ids_at(x: i32, y: i32, clear: bool) -> vec2<u32> {
     let size = vec2<i32>(g.size.xy);
     if x < 0 || y < 0 || x >= size.x || y >= size.y {
         return vec2<u32>(0u, 0u);
     }
-    return textureLoad(scene_ids, vec2<i32>(x, y), 0).xy;
+    return plane_and_owner(vec2<i32>(x, y), clear);
 }
 
 // A colour target's pixel as 0 to 255.
@@ -459,16 +470,13 @@ fn bytes(c: vec4<f32>) -> vec3<f32> {
     return floor(c.xyz * 255.0 + vec3<f32>(0.5));
 }
 
-// The opaque depth at a pixel: 0 where nothing is, and outside the picture.
-fn depth_at(x: i32, y: i32) -> f32 {
-    let size = vec2<i32>(g.size.xy);
-    if x < 0 || y < 0 || x >= size.x || y >= size.y {
+// The depth of the surface at a pixel: 0 where nothing is, at a scan point and outside the picture.
+fn depth_at(x: i32, y: i32, clear: bool) -> f32 {
+    let q = vec2<i32>(x, y);
+    if any(q < vec2<i32>(0)) || any(q >= vec2<i32>(g.size.xy)) || plane_and_owner(q, clear).x == DOT_PLANE {
         return 0.0;
     }
-    if textureLoad(scene_ids, vec2<i32>(x, y), 0).x == DOT_PLANE {
-        return 0.0;
-    }
-    return textureLoad(scene_depth, vec2<i32>(x, y), 0);
+    return surface_depth(q, clear);
 }
 
 // A pixel's worth of depth where the depth is `d`, as the core's `Camera::slack` gives it.
@@ -491,8 +499,8 @@ fn ambient(x: i32, y: i32, z: f32) -> f32 {
     var n = 0.0;
     for (var i = 0; i < 8; i++) {
         let o = offsets[i];
-        let a = depth_at(x + o.x, y + o.y);
-        let b = depth_at(x - o.x, y - o.y);
+        let a = depth_at(x + o.x, y + o.y, false);
+        let b = depth_at(x - o.x, y - o.y, false);
         let unit = px * length(vec2<f32>(o));
         if a <= 0.0 || b <= 0.0 || !(unit > 0.0) || abs(a - z) > 4.0 * unit || abs(b - z) > 4.0 * unit {
             continue;
@@ -523,9 +531,9 @@ fn is_soft(p: u32) -> bool {
 // Whether two neighbouring pixels on different planes may have a line between them, as the core's `line_between`: always in
 // hidden line and between surfaces that aren't soft; never on a soft one's own outline; and where something stands in front of
 // a soft one, told by lying nearer than it by four pixels' worth and twice as much again as it slopes a pixel.
-fn line_between(a: vec2<i32>, b: vec2<i32>) -> bool {
-    let soft_a = is_soft(ids_at(a.x, a.y).x);
-    let soft_b = is_soft(ids_at(b.x, b.y).x);
+fn line_between(a: vec2<i32>, b: vec2<i32>, clear: bool) -> bool {
+    let soft_a = is_soft(ids_at(a.x, a.y, clear).x);
+    let soft_b = is_soft(ids_at(b.x, b.y, clear).x);
     if g.ground.w > 0.5 || !(soft_a || soft_b) {
         return true;
     }
@@ -538,15 +546,15 @@ fn line_between(a: vec2<i32>, b: vec2<i32>) -> bool {
         hard = b;
         leaf = a;
     }
-    let front = depth_at(hard.x, hard.y);
-    let back = depth_at(leaf.x, leaf.y);
+    let front = depth_at(hard.x, hard.y, clear);
+    let back = depth_at(leaf.x, leaf.y, clear);
     if front <= 0.0 || back <= 0.0 {
         return false;
     }
     let past = 2 * hard - leaf;
-    let beyond = depth_at(past.x, past.y);
+    let beyond = depth_at(past.x, past.y, clear);
     var slope = 0.0;
-    if beyond > 0.0 && ids_at(past.x, past.y).x == ids_at(hard.x, hard.y).x {
+    if beyond > 0.0 && ids_at(past.x, past.y, clear).x == ids_at(hard.x, hard.y, clear).x {
         slope = abs(beyond - front);
     }
     return front - back > 4.0 * worth(front) + 2.0 * slope;
@@ -554,7 +562,7 @@ fn line_between(a: vec2<i32>, b: vec2<i32>) -> bool {
 
 // Whether a pixel is in a silhouette as wide as the view says: whether the square one wider than it, from half its width before
 // the pixel, holds two neighbours with a silhouette between them, as the core's `outlines` finds.
-fn outlined(x: i32, y: i32) -> bool {
+fn outlined(x: i32, y: i32, clear: bool) -> bool {
     let width = min(i32(g.display.y), 10);
     if width <= 0 {
         return false;
@@ -574,17 +582,17 @@ fn outlined(x: i32, y: i32) -> bool {
             var d = 0.0;
             var p = 0u;
             if inside {
-                p = textureLoad(scene_ids, q, 0).x;
-                d = textureLoad(scene_depth, q, 0);
+                p = plane_and_owner(q, clear).x;
+                d = surface_depth(q, clear);
             }
             // The processor finds silhouettes before a scan's points are drawn: a pixel a point covers is asked of no neighbour.
             if p == DOT_PLANE {
                 inside = false;
             }
-            if inside && left_in && gap(left_d, left_p, d, p) && line_between(q - vec2<i32>(1, 0), q) {
+            if inside && left_in && gap(left_d, left_p, d, p) && line_between(q - vec2<i32>(1, 0), q, clear) {
                 return true;
             }
-            if inside && above_in[i] && gap(above_d[i], above_p[i], d, p) && line_between(q - vec2<i32>(0, 1), q) {
+            if inside && above_in[i] && gap(above_d[i], above_p[i], d, p) && line_between(q - vec2<i32>(0, 1), q, clear) {
                 return true;
             }
             above_d[i] = d;
@@ -610,46 +618,77 @@ fn inked(c: vec3<f32>) -> vec3<f32> {
 // Whether the pixel at (x, y), on plane `here`, is the first of a surface two pixels across between others (a face seen nearly
 // edge on, a door leaf's top under its head), which is edge throughout rather than its colour showing between its two lines a
 // pixel here and there: the processor's `view3d::edge_at`.
-fn sliver(x: i32, y: i32, here: u32) -> bool {
+fn sliver(x: i32, y: i32, here: u32, clear: bool) -> bool {
     if here == 0u || here == DOT_PLANE {
         return false;
     }
     let size = vec2<i32>(g.size.xy);
-    let across = x >= 1 && x + 2 < size.x && plane_differs(x - 1, y, here) && plane_same(x + 1, y, here) && plane_differs(x + 2, y, here)
-        && line_between(vec2<i32>(x - 1, y), vec2<i32>(x, y)) && line_between(vec2<i32>(x + 1, y), vec2<i32>(x + 2, y));
-    let down = y >= 1 && y + 2 < size.y && plane_differs(x, y - 1, here) && plane_same(x, y + 1, here) && plane_differs(x, y + 2, here)
-        && line_between(vec2<i32>(x, y - 1), vec2<i32>(x, y)) && line_between(vec2<i32>(x, y + 1), vec2<i32>(x, y + 2));
+    let across = x >= 1 && x + 2 < size.x && plane_differs(x - 1, y, here, clear) && plane_same(x + 1, y, here, clear) && plane_differs(x + 2, y, here, clear)
+        && line_between(vec2<i32>(x - 1, y), vec2<i32>(x, y), clear) && line_between(vec2<i32>(x + 1, y), vec2<i32>(x + 2, y), clear);
+    let down = y >= 1 && y + 2 < size.y && plane_differs(x, y - 1, here, clear) && plane_same(x, y + 1, here, clear) && plane_differs(x, y + 2, here, clear)
+        && line_between(vec2<i32>(x, y - 1), vec2<i32>(x, y), clear) && line_between(vec2<i32>(x, y + 1), vec2<i32>(x, y + 2), clear);
     return across || down;
 }
 
 // Whether the pixel at (x, y) shows a surface on another plane than `here`, or nothing (a point is neither).
-fn plane_differs(x: i32, y: i32, here: u32) -> bool {
-    let p = ids_at(x, y).x;
+fn plane_differs(x: i32, y: i32, here: u32, clear: bool) -> bool {
+    let p = ids_at(x, y, clear).x;
     return p != DOT_PLANE && p != here;
 }
 
 // Whether the pixel at (x, y) shows plane `here` (not a point).
-fn plane_same(x: i32, y: i32, here: u32) -> bool {
-    let p = ids_at(x, y).x;
+fn plane_same(x: i32, y: i32, here: u32, clear: bool) -> bool {
+    let p = ids_at(x, y, clear).x;
     return p != DOT_PLANE && p == here;
+}
+
+// The same edge test for each layer. Hidden line draws its edges whatever the view says.
+fn edge_at(x: i32, y: i32, here: u32, right: u32, below: u32, clear: bool) -> bool {
+    if here == DOT_PLANE {
+        return false;
+    }
+    if g.display.x > 0.5 || g.ground.w > 0.5 {
+        let size = vec2<i32>(g.size.xy);
+        let at = vec2<i32>(x, y);
+        if (x + 1 < size.x && right != DOT_PLANE && right != here && line_between(at, at + vec2<i32>(1, 0), clear))
+            || (y + 1 < size.y && below != DOT_PLANE && below != here && line_between(at, at + vec2<i32>(0, 1), clear))
+            || sliver(x, y, here, clear) {
+            return true;
+        }
+    }
+    return outlined(x, y, clear);
+}
+
+// For a stroke outside its surface, take the ink and opacity from a visible neighbour, as in the core's clear_ink.
+fn clear_neighbour(at: vec2<i32>) -> u32 {
+    let behind = textureLoad(scene_depth, at, 0);
+    let width = min(i32(g.display.y), 10);
+    let corner = at - vec2<i32>(width / 2);
+    for (var j = 0; j <= max(width, 1); j++) {
+        for (var i = 0; i <= max(width, 1); i++) {
+            if width == 0 && i + j != 1 {
+                continue;
+            }
+            let q = corner + vec2<i32>(i, j);
+            let v = ids_at(q.x, q.y, true);
+            if v.y != 0u && v.x != DOT_PLANE && !is_soft(v.x) && textureLoad(clear_depth, q, 0) > behind {
+                return v.y;
+            }
+        }
+    }
+    return 0u;
 }
 
 @fragment
 fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let x = i32(frag.x);
     let y = i32(frag.y);
-    let size = vec2<i32>(g.size.xy);
-    let here = ids_at(x, y);
-    let right = ids_at(x + 1, y);
-    let below = ids_at(x, y + 1);
-    // A surface's edge is where it meets another surface or nothing; a point is not one. Hidden line draws its edges whatever
-    // the view says, as the processor's does.
+    let here = ids_at(x, y, false);
+    let right = ids_at(x + 1, y, false);
+    let below = ids_at(x, y + 1, false);
     let on_dot = here.x == DOT_PLANE;
     let lines = g.ground.w > 0.5;
-    let at = vec2<i32>(x, y);
-    let differs = (x + 1 < size.x && right.x != DOT_PLANE && right.x != here.x && line_between(at, at + vec2<i32>(1, 0)))
-        || (y + 1 < size.y && below.x != DOT_PLANE && below.x != here.x && line_between(at, at + vec2<i32>(0, 1)));
-    let edge = !on_dot && (((g.display.x > 0.5 || lines) && (differs || sliver(x, y, here.x))) || outlined(x, y));
+    let edge = edge_at(x, y, here.x, right.x, below.x, false);
     var rgb = select(g.ground.xyz, vec3<f32>(255.0), lines);
     if edge {
         // In the tint where the pixel's own element is tinted, else in the edge colour of the first element of it, the pixel
@@ -686,16 +725,21 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     // selecting it would show nothing).
     var glass = false;
     if g.size.w > 0.5 {
-        let clear = textureLoad(clear_ids, vec2<i32>(x, y), 0).x;
+        let front = ids_at(x, y, true);
+        let stroke = edge_at(x, y, front.x, ids_at(x + 1, y, true).x, ids_at(x, y + 1, true).x, true);
+        var clear = front.y;
+        if stroke && clear == 0u {
+            clear = clear_neighbour(vec2<i32>(x, y));
+        }
         if clear != 0u {
-            glass = true;
             let owner = owners[clear - 1u];
-            var s = bytes(textureLoad(clear_color, vec2<i32>(x, y), 0));
+            var s = select(bytes(textureLoad(clear_color, vec2<i32>(x, y), 0)), owner.edge.xyz, stroke);
             var weight = owner.edge.w;
             if owner.tint.w > 0.5 {
-                s = floor((s + owner.tint.xyz) / 2.0);
+                s = select(floor((s + owner.tint.xyz) / 2.0), owner.tint.xyz, stroke);
                 weight = max(weight, 0.35);
             }
+            glass = weight > 0.0;
             rgb = floor(rgb + (s - rgb) * weight + vec3<f32>(0.5));
         }
     }
@@ -842,13 +886,13 @@ fn fs_dot(in: DotOut) -> SceneTargets {
 // A point of a scan the view sees through, drawn with the surfaces seen through (fs_clear): only nearer than what is opaque there,
 // as the processor's are, the nearest of them and of those surfaces holding the pixel.
 @fragment
-fn fs_dot_clear(in: DotOut) -> ClearTargets {
+fn fs_dot_clear(in: DotOut) -> SceneTargets {
     if in.clip.z <= textureLoad(scene_depth, vec2<i32>(in.clip.xy), 0) {
         discard;
     }
-    var out: ClearTargets;
+    var out: SceneTargets;
     out.color = vec4<f32>(in.color / 255.0, 1.0);
-    out.owner = in.ids.y;
+    out.ids = in.ids;
     return out;
 }
 
