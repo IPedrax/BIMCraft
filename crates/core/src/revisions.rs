@@ -24,7 +24,6 @@ use crate::language::Language;
 use crate::lines::DetailLine;
 use crate::model::{Element, Id, Key, MAX_TEXT, Model, Tag};
 
-pub mod compare;
 mod elements;
 pub use elements::ElementCloud;
 mod systems;
@@ -706,11 +705,9 @@ impl Model {
         let at = self.guid(sheet);
         let mut on: BTreeSet<Guid> = self.sheet(at).map(|s| s.revisions.clone()).unwrap_or_default();
         let viewports = self.on_sheet(at);
-        if self.has_element_clouds() {
-            for id in &viewports {
-                on.extend(self.marks_in_viewport(*id).into_keys());
-            }
-        }
+        // A ticked or previously issued row is already on this sheet. Finding its visible
+        // hosts again cannot change a title block or the membership of a revision table.
+        on.extend(self.revisions.iter().filter(|r| r.issued_sheets.contains(&at)).map(|r| r.guid));
         for (id, l) in self.clouds_drawn() {
             if let Some(g) = l.revision.as_ref().and_then(RevisionRef::guid)
                 && !on.contains(&g)
@@ -719,7 +716,19 @@ impl Model {
                 on.insert(g);
             }
         }
-        self.revisions.iter().enumerate().filter(|(_, r)| on.contains(&r.guid) || r.issued_sheets.contains(&at)).map(|(i, _)| i).collect()
+        if self.has_element_clouds() {
+            let mut missing: BTreeSet<_> = self.project_clouds().map(|(_, c)| c.revision).filter(|g| !on.contains(g)).collect();
+            for id in &viewports {
+                if missing.is_empty() {
+                    break;
+                }
+                for g in self.marks_in_viewport(*id).into_keys() {
+                    missing.remove(&g);
+                    on.insert(g);
+                }
+            }
+        }
+        self.revisions.iter().enumerate().filter(|(_, r)| on.contains(&r.guid)).map(|(i, _)| i).collect()
     }
 
     /// The clouds of revision `g` drawn, those sheet `on` shows where it is given: what its row of a schedule picks.
@@ -980,9 +989,16 @@ pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
     }
     let held = |g: Guid| before.revision(g).is_some_and(|(_, r)| r.issued) && m.revision(g).is_some_and(|(_, r)| r.issued);
     let copied: Vec<Id> = m
-        .clouds_drawn()
-        .filter(|(id, l)| !before.elements.contains_key(*id) && l.revision.as_ref().and_then(RevisionRef::guid).is_some_and(held))
-        .map(|(id, _)| id)
+        .rare(CLOUD)
+        .into_iter()
+        .filter(|id| {
+            !before.elements.contains_key(*id)
+                && match m.elements.get(*id) {
+                    Some(Element::DetailLine(l)) => l.revision.as_ref().and_then(RevisionRef::guid).is_some_and(held),
+                    Some(Element::RevisionCloud(c)) => held(c.revision),
+                    _ => false,
+                }
+        })
         .collect();
     let open = m.open_revision();
     let dangle = m.revision_sheets_dangle();
@@ -993,8 +1009,10 @@ pub(crate) fn settle(s: &mut crate::engine::Session, before: &Model) {
     if !copied.is_empty() {
         let on = open.unwrap_or_else(|| m.start_revision());
         for id in copied {
-            if let Some(Element::DetailLine(l)) = m.elements.get_mut(id) {
-                l.revision = Some(RevisionRef::Of(on));
+            match m.elements.get_mut(id) {
+                Some(Element::DetailLine(l)) => l.revision = Some(RevisionRef::Of(on)),
+                Some(Element::RevisionCloud(c)) => c.revision = on,
+                _ => {}
             }
         }
     }
@@ -1098,6 +1116,21 @@ pub(crate) fn guard(before: &Model, now: &Model) -> Result<(), String> {
     if sheet_numbers_may_differ(before, now) {
         for (sheet, on) in &sheets {
             let Some(name) = now.sheet(*sheet).map(|s| s.number.as_str()) else { continue };
+            // Only a preceding row in the same sequence can change an issued number. In the
+            // common case all such rows are already fixed on this sheet by earlier issues.
+            if same_list
+                && before.revisions_by_sheet == now.revisions_by_sheet
+                && on.iter().all(|&(i, _, _)| {
+                    let r = &before.revisions[i];
+                    r.number.is_some()
+                        || r.numbering.is_none()
+                        || !before.revisions[..i]
+                            .iter()
+                            .any(|prior| prior.system == r.system && prior.numbering == r.numbering && !prior.issued_sheets.contains(sheet))
+                })
+            {
+                continue;
+            }
             let (was, is) = (before.revision_numbers_on(*sheet), now.revision_numbers_on(*sheet));
             for (i, j, id) in on {
                 let (a, b) = (was.get(*i).map_or("", String::as_str), is.get(*j).map_or("", String::as_str));
@@ -1154,7 +1187,7 @@ pub(crate) fn bring_ticked(to: &mut Model, from: &Model, ticked: &mut BTreeSet<G
 /// Revision `g` of `from` in `to`: the same one by its GUID, or a copy of it, not issued and last in the list, of the current
 /// system. Numbers are each project's own, so one of the same number here is another revision. Returns what the list calls the
 /// copy it made, if it made one.
-fn bring_one(to: &mut Model, from: &Model, g: Guid) -> Option<String> {
+pub(crate) fn bring_one(to: &mut Model, from: &Model, g: Guid) -> Option<String> {
     if to.revision(g).is_some() {
         return None;
     }

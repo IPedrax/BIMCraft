@@ -183,6 +183,19 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Element::DetailLine(l) = &mut e {
             out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
         }
+        if let Element::RevisionCloud(c) = &mut e {
+            out.library.extend(crate::revisions::bring_one(to, from, c.revision).map(|r| format!("revision: {r}")));
+            // Views limit where a cloud shows. Keep that limit even when none of those views come along.
+            if let Some(views) = &mut c.views {
+                *views = views
+                    .iter()
+                    .filter_map(|g| {
+                        let here = instead.get(g).copied().unwrap_or(*g);
+                        (coming.contains(g) || to.revision_view(here)).then_some(here)
+                    })
+                    .collect();
+            }
+        }
         if let Element::Sheet(sh) = &mut e {
             out.library.extend(crate::revisions::bring_ticked(to, from, &mut sh.revisions).into_iter().map(|r| format!("revision: {r}")));
         }
@@ -1133,6 +1146,33 @@ mod tests {
         let path = dir.path().join("source.bimc");
         run(other, "save", json!({"path": path}));
         s.execute("insert", &json!({"path": path}))
+    }
+
+    #[test]
+    fn insert_project_revision_cloud_brings_its_revision_and_preserves_its_view_scope() {
+        let mut other = Session::new();
+        let revision = run(&mut other, "revision", json!({"description": "Lintel"}));
+        let wall = run(&mut other, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap();
+        let view = run(&mut other, "duplicate_view", json!({"view": FIRST_ID, "name": "Lintel plan"}))["id"].as_u64().unwrap();
+        let cloud = run(&mut other, "revision_cloud", json!({"hosts": [wall], "views": [FIRST_ID, view]}))["id"].as_u64().unwrap();
+        run(&mut other, "revision", json!({"id": revision["id"], "issued": true}));
+        let revision_guid = other.model.revisions[0].guid;
+
+        let mut s = Session::new();
+        let level = s.model.guid(FIRST_ID);
+        run(&mut s, "revision", json!({"description": "Existing"}));
+        let inserted = insert_file(&mut s, &mut other).unwrap();
+        let cloud = s.model.project_cloud(inserted["ids"][cloud.to_string()].as_u64().unwrap()).unwrap();
+        let wall = inserted["ids"][wall.to_string()].as_u64().unwrap();
+        let view = inserted["ids"][view.to_string()].as_u64().unwrap();
+        assert_eq!(cloud.revision, revision_guid);
+        assert_eq!(cloud.hosts, [s.model.guid(wall)]);
+        assert_eq!(cloud.views, Some([level, s.model.guid(view)].into()));
+        let (_, imported) = s.model.revision(revision_guid).unwrap();
+        assert_eq!(imported.description, "Lintel");
+        assert!(!imported.issued);
+        assert!(inserted["library"].as_array().unwrap().contains(&json!("revision: 2 - Lintel")));
+        assert_eq!(s.model.check(), Ok(()));
     }
 
     #[test]

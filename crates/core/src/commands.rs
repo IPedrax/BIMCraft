@@ -39630,6 +39630,13 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             }
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
+            // A linked revision cloud follows the copies of its hosts.
+            Some(Element::RevisionCloud(cloud)) => {
+                for host in &mut cloud.hosts {
+                    *host = hosts.get(host).copied().unwrap_or(*host);
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         for at in ties {

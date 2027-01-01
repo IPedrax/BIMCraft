@@ -73,7 +73,7 @@ mod surfaces;
 pub(crate) use surfaces::surface_pattern;
 mod under_roofs;
 
-pub use revision_clouds::{clip_revision_region, element_cloud_hosts, element_cloud_overlay, revision_points_3d, visible_revision_regions};
+pub use revision_clouds::{clip_revision_region, element_cloud_overlay, revision_points_3d, visible_revision_regions};
 
 pub use again::PlanKept;
 pub use spots::leader_end;

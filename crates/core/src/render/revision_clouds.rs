@@ -103,37 +103,35 @@ pub(super) fn pictured(bounds: &mut Bounds, image: &super::Image, ids: &HashSet<
     }
 }
 
-/// A view's model owners, without resolving revision numbers, for sheet revision membership.
-pub fn element_cloud_hosts(m: &Model, key: Guid, view: View) -> BTreeSet<Id> {
+/// Measure the requested owners only. Keep the whole scene for joins and occlusion.
+pub(crate) fn element_cloud_hosts(m: &Model, key: Guid, view: View, ids: &HashSet<Id>) -> BTreeSet<Id> {
     let up = is_ceiling(m, key);
     let crop = crop(m, key, view);
     let frame = frame(view);
     let Some(window) = crop.map_or(Some(frame), |c| intersect(frame, c)) else { return BTreeSet::new() };
-    let look = Look::of(m, key);
     let mut bounds = Bounds::new();
     if m.plan_level(key).is_some() {
         let n = sheet::DENSITY / view.scale;
         let near = super::near_box(&view);
         let mut shapes = super::PlanShapes::new(m, &view);
         let raw = super::plan_raw_with_shapes(m, key, view, up, 1.0, n, true, near, None, near, &mut shapes, None, true);
-        drawn(&mut bounds, &raw.d, Some(window), |id| m.can_revise_element(id) && look.shows(id));
+        drawn(&mut bounds, &raw.d, Some(window), |id| ids.contains(&id));
     } else if let Some(Element::View3D(v)) = m.elements.get(key) {
-        return sheet::element_cloud_hosts_3d(m, key, v, view, &look);
+        return sheet::element_cloud_hosts_3d(m, key, v, view, ids);
     } else if m.section_geometry(key).is_some() {
         let work = super::SectionWork::new_for_view(m, key);
         let n = sheet::DENSITY / view.scale;
         let d = super::section_base(m, &work, key, view, 1.0, n);
-        drawn(&mut bounds, &d, Some(window), |id| m.can_revise_element(id) && look.shows(id));
-        let ids: HashSet<Id> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.can_revise_element(*id) && look.shows(*id)).collect();
+        drawn(&mut bounds, &d, Some(window), |id| ids.contains(&id));
         // Sheet views can be wider than one render. Read each tile's visibility without making a full-sized picture.
         if let Some(parts) = super::picture_parts(view) {
             for part in parts {
                 let Some(image) = super::section_picture_of_in(m, &work, key, view, part.view, &[]) else { continue };
                 let origin = P2(f64::from(part.at.0) - f64::from(part.from.0), f64::from(part.at.1) - f64::from(part.from.1));
-                pictured(&mut bounds, &image, &ids, (origin, P2(1.0, 1.0)), Some(window));
+                pictured(&mut bounds, &image, ids, (origin, P2(1.0, 1.0)), Some(window));
             }
         } else if let Some(image) = super::section_picture_of_in(m, &work, key, view, view, &[]) {
-            pictured(&mut bounds, &image, &ids, (P2(0.0, 0.0), P2(1.0, 1.0)), Some(window));
+            pictured(&mut bounds, &image, ids, (P2(0.0, 0.0), P2(1.0, 1.0)), Some(window));
         }
     }
     bounds.into_keys().collect()
@@ -277,6 +275,17 @@ pub fn visible_revision_regions(m: &Model, key: Guid, view: View) -> BTreeSet<Id
     }
     let Some(projection) = Projection::of(m, key, up) else { return BTreeSet::new() };
     m.project_clouds().filter_map(|(id, mark)| projected_bounds(&projection, mark.region?, view, window).map(|_| id)).collect()
+}
+
+/// In an uncropped plan each active region that meets the view range expands the
+/// frame to include itself (see `fit_points`). No model extents need to be measured.
+/// Inactive systems and fixed frames still need the actual paper bounds.
+pub(crate) fn regions_framing_view(m: &Model, key: Guid) -> Option<BTreeSet<Id>> {
+    if !matches!(m.elements.get(key), Some(Element::Level(_) | Element::PlanView(_))) || Crop::of(m, key).is_some() {
+        return None;
+    }
+    let projection = Projection::of(m, key, is_ceiling(m, key))?;
+    Some(m.project_clouds_in(key).filter_map(|(id, c, ..)| projection.ring(c.region?).map(|_| id)).collect())
 }
 
 /// Model points of visible free revision regions in an automatically framed 2D view.
@@ -494,7 +503,10 @@ mod tests {
         assert_eq!(s.model.revisions_on(sheet).len(), 2);
         for id in views {
             let frame = sheet::framing(&s.model, id, 50.0).unwrap();
-            assert!(element_cloud_hosts(&s.model, s.model.guid(id), frame).contains(&window), "host is visible in {id}");
+            assert!(
+                element_cloud_hosts(&s.model, s.model.guid(id), frame, &HashSet::from([window])).contains(&window),
+                "host is visible in {id}"
+            );
             let drawing = sheet::draw_view(&s.model, id, 50.0).unwrap();
             let outline = red_lines(&drawing).find(|p| p.len() > 10).expect("a native scalloped outline");
             let (lo, hi) = round(outline.iter().copied().map(point)).unwrap();

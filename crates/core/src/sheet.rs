@@ -3377,9 +3377,8 @@ pub(crate) fn revision_view_camera(m: &Model, key: Guid, view: &crate::model::Vi
 }
 
 /// Model owners visible in a 3D viewport framed for paper. This pass does not draw tags or read revision numbers.
-pub(crate) fn element_cloud_hosts_3d(m: &Model, key: Guid, v: &crate::model::View3D, view: View, look: &Look) -> BTreeSet<Id> {
-    let targets: HashSet<_> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.can_revise_element(*id) && look.shows(*id)).collect();
-    draw_3d(m, &mut None, (key, v), view, look, None, &targets).cloud_bounds.into_keys().collect()
+pub(crate) fn element_cloud_hosts_3d(m: &Model, key: Guid, v: &crate::model::View3D, view: View, targets: &HashSet<Id>) -> BTreeSet<Id> {
+    draw_3d(m, &mut None, (key, v), view, &Look::of(m, key), None, targets).cloud_bounds.into_keys().collect()
 }
 
 /// `lines` of a 3D view in its frame `view`: the edges in their categories' projection pens, or the weight and pattern `look`

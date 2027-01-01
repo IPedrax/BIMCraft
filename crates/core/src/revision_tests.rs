@@ -8,6 +8,8 @@ use crate::lines::DetailLine;
 use crate::model::{Element, Id, Model};
 use crate::revisions::{CloudArc, Count, Numbering, RevisionRef};
 
+mod project_clouds;
+
 pub(crate) fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
@@ -986,4 +988,58 @@ fn revision_cloud_refuses_invalid_or_ambiguous_definitions_without_creating_a_re
         refused(&mut s, "revision_cloud", params);
     }
     assert!(s.model.revisions.is_empty());
+}
+
+#[test]
+fn a_copy_of_an_issued_project_cloud_starts_a_revision_where_none_is_open() {
+    let mut s = Session::new();
+    let region = [[900., 1200., 500.], [1900., 2500., 2300.]];
+    let created = run(&mut s, "revision_cloud", json!({"region":region,"mark":"RC7","comments":"New soffit"}));
+    let cloud = id_of(&created);
+    let original = s.model.project_cloud(cloud).unwrap().clone();
+    run(&mut s, "revision", json!({"id":created["revision"], "issued":true}));
+    assert!(s.model.open_revision().is_none());
+
+    let copies = run(&mut s, "copy", json!({"ids":[cloud], "by":[3000,-500,200]}));
+    let copy = copies["ids"][0].as_u64().unwrap();
+    assert_ne!(copy, cloud);
+    assert_eq!(numbers(&s), ["1", "2"]);
+    let next = &s.model.revisions[1];
+    assert!(next.id != 0 && !next.issued);
+    assert_eq!(s.model.project_cloud(cloud), Some(&original));
+    let expected =
+        crate::revisions::ElementCloud { revision: next.guid, region: Some([[3900., 700., 700.], [4900., 2000., 2500.]]), ..original };
+    assert_eq!(s.model.project_cloud(copy), Some(&expected));
+}
+
+#[test]
+fn a_copy_of_an_issued_linked_cloud_follows_the_copied_host_on_the_open_revision() {
+    let mut s = Session::new();
+    s.script(
+        r#"wall {"points":[[0,0],[8000,0]]}
+        window {"at":[2000,0]}"#,
+    )
+    .unwrap();
+    let window = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Window(_))).unwrap().0;
+    let created = run(&mut s, "revision_cloud", json!({"hosts":[window],"mark":"W1","comments":"Revised glazing"}));
+    let cloud = id_of(&created);
+    let original = s.model.project_cloud(cloud).unwrap().clone();
+    let original_window = s.model.elements.get(window).unwrap().clone();
+    run(&mut s, "revision", json!({"id":created["revision"], "issued":true}));
+    revision(&mut s, "Next issue");
+    let open = s.model.open_revision().unwrap();
+
+    let copies = run(&mut s, "copy", json!({"ids":[cloud, window], "by":[3000,0]}));
+    let copies = copies["ids"].as_array().unwrap();
+    assert_eq!(copies.len(), 2);
+    let cloud_copy = copies[0].as_u64().unwrap();
+    let window_copy = copies[1].as_u64().unwrap();
+    assert_ne!(cloud_copy, cloud);
+    assert_ne!(window_copy, window);
+    assert!(matches!(s.model.elements.get(window_copy), Some(Element::Window(_))));
+    assert_eq!(s.model.revisions.len(), 2);
+    assert_eq!(s.model.project_cloud(cloud), Some(&original));
+    assert_eq!(s.model.elements.get(window), Some(&original_window));
+    let expected = crate::revisions::ElementCloud { revision: open, hosts: vec![s.model.guid(window_copy)], ..original };
+    assert_eq!(s.model.project_cloud(cloud_copy), Some(&expected));
 }

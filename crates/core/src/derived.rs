@@ -1098,8 +1098,8 @@ type KeptHosts =
     ((u64, u64), crate::shared::Identity<crate::model::Types>, crate::shared::Identity<Families>, HashMap<(Guid, u64), FramedOwners>);
 
 struct FramedOwners {
-    /// Free clouds contributing to the current frame. The system or show mode can change independently of the elements.
-    clouds: Vec<Id>,
+    /// Eligible clouds and whether they contribute to the frame. The system and show mode can change without an element edit.
+    clouds: Vec<(Id, bool)>,
     owners: Arc<BTreeSet<Id>>,
 }
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
@@ -1440,7 +1440,7 @@ impl Derived {
         m: &crate::model::Model,
         view: Guid,
         scale: f64,
-        clouds: Vec<Id>,
+        clouds: Vec<(Id, bool)>,
         make: impl FnOnce() -> BTreeSet<Id>,
     ) -> Arc<BTreeSet<Id>> {
         let key = (view, scale.to_bits());

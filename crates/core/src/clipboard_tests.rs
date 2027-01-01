@@ -152,6 +152,28 @@ fn another_project_pastes_the_clipboards_text_with_the_types_it_hasnt() {
 }
 
 #[test]
+fn paste_project_revision_cloud_brings_its_revision_and_stays_restricted() {
+    let mut a = Session::new();
+    run(&mut a, "revision", json!({"description": "Lintel"}));
+    let view = run(&mut a, "duplicate_view", json!({"view": 100000, "name": "Lintel plan"}))["id"].as_u64().unwrap();
+    let region = [[900., 1200., 500.], [1900., 2500., 2300.]];
+    let cloud = run(&mut a, "revision_cloud", json!({"region": region, "views": [view]}))["id"].as_u64().unwrap();
+    let revision = a.model.revisions[0].guid;
+    let copied = run(&mut a, "copy_to_clipboard", json!({"ids": [cloud]}));
+
+    let mut b = Session::new();
+    run(&mut b, "revision", json!({"description": "Existing"}));
+    let pasted = run(&mut b, "paste", json!({"clipboard": copied["clipboard"], "mode": "same_place"}));
+    let cloud = b.model.project_cloud(ids(&pasted)[0]).unwrap();
+    assert_eq!(cloud.revision, revision);
+    assert_eq!(cloud.region, Some(region));
+    assert_eq!(cloud.views, Some(Default::default()));
+    assert_eq!(b.model.revision(revision).unwrap().1.description, "Lintel");
+    assert_eq!(b.model.revision_numbers(), ["1", "2"]);
+    assert_eq!(b.model.check(), Ok(()));
+}
+
+#[test]
 fn cut_takes_them_away_and_paste_puts_them_back() {
     let mut s = Session::new();
     let (walls, _) = house(&mut s);

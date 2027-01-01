@@ -7930,8 +7930,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 73 adds wall compositions by phase.
     // 74 is finish layers on columns and beams by side and phase.
     // 75 is compositions of ceilings by phase.
-    // 76 is revision clouds attached to model elements.
-    assert_eq!(FORMAT, 76);
+    // 76 is reserved for Parts. 77 adds project revision clouds.
+    assert_eq!(FORMAT, 77);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7967,6 +7967,10 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
         for old in 4..FORMAT {
             let mut was = v.clone();
             was["format"] = json!(old);
+            if old == 76 {
+                assert!(Model::read(&was.to_string()).unwrap_err().contains("file format 76"));
+                continue;
+            }
             let (m, left_out) = Model::read(&was.to_string()).unwrap();
             assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, v["elements"].as_object().unwrap().len()));
         }

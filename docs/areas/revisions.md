@@ -82,6 +82,18 @@ return when the camera stops.
 
 A sheet lists the revision once when any viewport shows an eligible cloud or tag. Crop, view depth, visibility and the
 cloud's view list all matter. Other clouds, manual entries and the record of an earlier issue can keep a revision on a sheet.
+A reflected ceiling plan on a sheet now looks up, as it does in the editor. Existing sheets with ceiling plans can
+therefore show different geometry and annotations when reopened, including in projects without model clouds.
+
+With numbering by sheet, moving a wall across a crop or in front of a marked host can add or remove a revision.
+If this would renumber an issued row, BIMCraft refuses the edit and identifies the sheet. For example, an open
+revision above an issued row can change its number from 2 to 1 when the last visible cloud leaves the sheet.
+The issued row itself stays on each sheet it was issued with, even if its own cloud leaves the view.
+
+Insert and cross-project paste bring along the cloud's revision. A copy of an issued cloud uses the last open
+revision or starts one. Copying its hosts with it attaches the new cloud to the copies. A restricted cloud with
+no corresponding views in the destination stays hidden until views are selected.
+
 Issuing a revision locks its clouds. Merging revisions preserves the individual clouds. Removing a revision with
 `clouds:true` removes its clouds and leaves their hosts in place.
 
@@ -174,35 +186,6 @@ Two, both the revisions of the sheet they are on (`revision_table_tests.rs`):
 row off the sheet. From then on `revisions::guard`, after every command, refuses what would change its row, its number (another
 row moved before it, its numbering changed) or its clouds' shape or revision, until Issued is cleared. Deleting its clouds is
 allowed. A copy of an issued cloud goes on the open revision.
-
-## Review and issue in Central
-
-A Central version records a shared step. A revision groups clouds and sheets for an issue. Many versions can contribute
-to one issue. Each time a row changes from open to issued, the Central journal records the model at that version, the
-author and the revision as it was numbered then. Reopening and reissuing a row keeps both issues in the history.
-The model used to start the folder is **Initial model · v0**. Rows already issued at import have no earlier Central history.
-
-1. In **Revisions**, choose the **Active revision** for new clouds in this window. Other writers keep their own choice.
-   This choice lasts for the session. On opening a working copy, the last open revision is the default.
-   Both **Revision Cloud** and **3D Revision Cloud** use this choice. You can also change it on the Options Bar.
-   If a refresh shows the row was issued or removed, choose another open revision before drawing.
-   Clicking a different row for review leaves the drawing choice alone.
-2. Select a row and choose **Review changes…**. The first comparison uses the preceding issue in this revision system,
-   or the initial model. An open row compares against the working copy, including unpublished edits. An issued row
-   opens its latest recorded issue. Use **Compare from** and **Compare to** to inspect two earlier issues read-only.
-3. Review added (green), modified (orange) and removed (red) model elements. The preview shows their 3D bounds
-   with dashed previous extents and arrows for movement. Select a row and use **Fit Change**, or switch to plan or
-   elevation. A change to a window can also change the cuts in its wall. The comparison skips annotations and sheets.
-4. For an open row, check the changes to mark and choose **Create selected clouds**. Each new element gets a linked
-   cloud. A modification gets a fixed region around both extents, a deletion around the earlier one. **Combine into
-   one region** makes a single fixed box if all selected changes have bounds. The batch is one local undo step.
-5. Check the clouds and affected sheets. **Save and review** publishes local work and reloads the comparison.
-   Review the saved version, tick the confirmation and choose **Approve and issue**. The **Issued** checkbox in
-   the register also opens this review. A newer model commit requires a refresh and another review. Borrowing and
-   releasing elements alone keep the review valid.
-
-The confirmation is the issuing writer's acknowledgement. Central does not enforce a separate reviewer role.
-Standalone projects keep their existing issue controls.
 
 ## The window
 

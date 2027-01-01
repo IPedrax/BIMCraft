@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use bimcraft_core::bridge::{self, Access, Request};
 use bimcraft_core::central::{BorrowingReplica, Rejected};
 use bimcraft_core::engine::{Session, find};
-use bimcraft_core::model::{Guid, Model};
+use bimcraft_core::model::Model;
 use egui::{Context, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 
@@ -36,8 +36,6 @@ pub(crate) struct Project {
     copy: BorrowingReplica,
     folder: PathBuf,
     author: String,
-    /// The revision this working copy draws on. Never written to the shared project.
-    pub(crate) active_revision: Option<Guid>,
     /// Label and number of pending lines for each desktop undo step.
     steps: Vec<(String, usize)>,
 }
@@ -54,32 +52,12 @@ impl Project {
         self.steps.iter().rev().map(|(name, _)| name.clone()).collect()
     }
 
-    pub(crate) fn version(&self) -> u64 {
-        self.copy.replica().version()
-    }
-
-    pub(crate) fn review_folder(&self) -> PathBuf {
-        self.folder.clone()
-    }
-
-    pub(crate) fn uncertain(&self) -> bool {
-        self.copy.folder().pending_submission().is_some()
-    }
-
-    pub(crate) fn pending(&self) -> bool {
+    fn pending(&self) -> bool {
         !self.copy.replica().replies().is_empty()
-    }
-
-    /// An unset choice can start the first row. A stale choice needs the writer's decision.
-    pub(crate) fn stale_revision(&self, m: &Model) -> bool {
-        self.active_revision.is_some_and(|g| m.revision(g).is_none_or(|(_, r)| r.issued || !m.is_current(r)))
     }
 
     fn display(&mut self, session: &mut Session) {
         session.adopt_shared(self.copy.shared_model());
-        if self.active_revision.is_none() {
-            self.active_revision = session.model.open_revision();
-        }
         session.make_in(self.copy.replica().made_in());
         session.clipboard = self.copy.clipboard();
         if self.pending() {
@@ -162,7 +140,7 @@ impl Project {
         self.edit(session, t("Script"), |copy| copy.script(text))
     }
 
-    fn publish(&mut self, reviewed: &mut Option<Guid>) -> Result<(), String> {
+    fn publish(&mut self) -> Result<(), String> {
         if !self.pending() {
             // The previous submission may have succeeded but its release may need a retry.
             if self.copy.needs_release() {
@@ -170,12 +148,6 @@ impl Project {
             }
             return self.copy.reload();
         }
-        // The authority assigns the final GUID of a revision created in this batch.
-        let revision = |v: &Value| {
-            v["cloud"]["revision"].as_str().or_else(|| v["revision_guid"].as_str()).or_else(|| v["guid"].as_str()).and_then(Guid::parse)
-        };
-        let local = [self.active_revision, *reviewed]
-            .map(|row| row.and_then(|g| self.copy.replica().replies().iter().position(|v| revision(v) == Some(g))));
         let synced = self.copy.sync()?.map_err(|why| match why {
             Rejected::Held { error } | Rejected::Invalid { error, .. } => error,
             Rejected::Refused { command, why } => tf("{} was refused. {}", &[&command, &why]),
@@ -187,11 +159,6 @@ impl Project {
                 t("The central version has changed. Your work is still in this window.").to_string()
             }
         })?;
-        for (row, line) in [&mut self.active_revision, reviewed].into_iter().zip(local) {
-            if let Some(reply) = line.and_then(|i| synced.accepted.results.get(i)) {
-                *row = revision(reply);
-            }
-        }
         synced.release.map(|_| ()).map_err(|why| tf("Changes published. Save again to release the borrowed elements. {}", &[&why]))
     }
 }
@@ -318,8 +285,7 @@ impl BimApp {
         self.session.read_only = Some("Use the desktop to edit this central model");
         self.reopened();
         self.reconcile_tabs();
-        self.central =
-            Some(Box::new(Project { active_revision: copy.replica().model().open_revision(), copy, folder, author, steps: Vec::new() }));
+        self.central = Some(Box::new(Project { copy, folder, author, steps: Vec::new() }));
         // Crash recovery stays local, as for an untitled standalone project.
         self.autosave_document();
         self.status =
@@ -335,12 +301,6 @@ impl BimApp {
     }
 
     pub(crate) fn save_central(&mut self) -> bool {
-        self.save_central_tracking(&mut None)
-    }
-
-    /// Keep a revision selected across the authority's replay, even when it is
-    /// neither the active drawing revision nor the last row in the register.
-    pub(crate) fn save_central_tracking(&mut self, reviewed: &mut Option<Guid>) -> bool {
         if self.sketch.is_some() || self.roof_edge_edit.is_some() {
             self.status = Status {
                 text: t("Finish or cancel the current edit before saving the central model.").to_string(),
@@ -351,7 +311,7 @@ impl BimApp {
         }
         let Some(project) = &mut self.central else { return false };
         let before = Arc::clone(&self.session.model);
-        let result = project.publish(reviewed);
+        let result = project.publish();
         project.display(&mut self.session);
         let saved = !project.pending();
         self.active_option = self.session.option.clone();

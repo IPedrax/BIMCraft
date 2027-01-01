@@ -191,16 +191,40 @@ impl Model {
         if eligible.is_empty() {
             return BTreeMap::new();
         }
+        // The visibility cache also depends on which cloud definitions can appear here.
+        // A view limited to free regions never needs the model's rendered owner buffer.
+        let linked = eligible.iter().any(|(_, c)| !c.hosts.is_empty());
+        let regions = eligible.iter().any(|(_, c)| c.region.is_some());
         let clouds = eligible
             .iter()
-            .filter(|(_, c)| c.region.is_some() && self.revision(c.revision).is_some_and(|(_, r)| self.is_current(r)))
-            .map(|(id, _)| *id)
+            .map(|(id, c)| {
+                let frames = c.region.is_some() && self.revision(c.revision).is_some_and(|(_, r)| self.is_current(r));
+                (*id, frames)
+            })
             .collect();
+        let auto_regions = !linked && eligible.iter().all(|(_, c)| self.revision(c.revision).is_some_and(|(_, r)| self.is_current(r)));
         let visible = self.derived.revision_hosts(self, view, scale, clouds, || {
+            if auto_regions && let Some(ids) = render::revision_clouds::regions_framing_view(self, view) {
+                return ids;
+            }
+            let mut hosts = std::collections::HashSet::new();
+            if linked {
+                let look = graphics::Look::of(self, view);
+                hosts.extend(
+                    eligible
+                        .iter()
+                        .flat_map(|(_, c)| &c.hosts)
+                        .filter_map(|g| self.elements.id(*g))
+                        .filter(|id| self.can_revise_element(*id) && look.shows(*id)),
+                );
+            }
+            if hosts.is_empty() && !regions {
+                return BTreeSet::new();
+            }
             // Framing can measure a hand-drawn cloud's tag, which itself asks for the sheet's numbers.
             // Avoid that cycle when both kinds of cloud share a view.
             let mut unnumbered;
-            let source = if self.revisions_by_sheet && !self.rare(CLOUD).is_empty() {
+            let source = if self.revisions_by_sheet && self.clouds_drawn().next().is_some() {
                 unnumbered = self.clone();
                 unnumbered.revisions_by_sheet = false;
                 &unnumbered
@@ -208,12 +232,9 @@ impl Model {
                 self
             };
             let Some(frame) = sheet::framing(source, view, scale) else { return BTreeSet::new() };
-            let mut ids = if source.project_clouds().any(|(_, c)| !c.hosts.is_empty()) {
-                render::element_cloud_hosts(source, view, frame)
-            } else {
-                BTreeSet::new()
-            };
-            if source.project_clouds().any(|(_, c)| c.region.is_some()) {
+            let mut ids =
+                if hosts.is_empty() { BTreeSet::new() } else { render::revision_clouds::element_cloud_hosts(source, view, frame, &hosts) };
+            if regions {
                 ids.extend(render::visible_revision_regions(source, view, frame));
             }
             ids
