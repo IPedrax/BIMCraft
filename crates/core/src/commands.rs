@@ -5810,7 +5810,9 @@ pub static ALL: &[Command] = &[
         &[],
         "{type, start: [x,y], end: [x,y], spacing, mirrored?, view?} detail group `type` repeated along the line from \
          `start` to `end`, every `spacing` mm from `start` (at most 2000 of them), each turned along the line, as Revit's \
-         Repeating Detail Component: brick coursing, blocking, batt ties. A view draws up to 10000 group members in all (a \
+         Repeating Detail Component: brick coursing, blocking, batt ties. Each repeat draws the type's lines, regions, notes, \
+         tables, detail items and generic annotations, as a placed group does; not its dimensions, which measure the \
+         elements of a placed group. A view draws up to 10000 group members in all (a \
          repeat places each member of the type again), so a type of 100 members repeats up to 100 times. `ceiling: true` is \
          refused: a ceiling plan takes no repeating details yet. Returns {id, count}",
         repeating_detail,

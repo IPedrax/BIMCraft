@@ -1446,10 +1446,23 @@ impl RepeatingDetail {
 
     /// Each repeat's members, placed.
     pub fn members(&self, m: &Model) -> Vec<Element> {
-        self.places()
-            .unwrap_or_default()
-            .into_iter()
-            .flat_map(|(at, angle)| placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored, rise: 0.0 }))
+        self.members_at(m, &self.places().unwrap_or_default())
+    }
+
+    /// The members of its first repeat and of its last, placed: the rest lie between.
+    pub fn outer_members(&self, m: &Model) -> Vec<Element> {
+        let places = self.places().unwrap_or_default();
+        match places.as_slice() {
+            [first, .., last] => self.members_at(m, &[*first, *last]),
+            few => self.members_at(m, few),
+        }
+    }
+
+    fn members_at(&self, m: &Model, places: &[(P2, f64)]) -> Vec<Element> {
+        (places.iter())
+            .flat_map(|&(at, angle)| {
+                placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored, rise: 0.0 })
+            })
             .collect()
     }
 }

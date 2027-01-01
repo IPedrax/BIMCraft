@@ -66,8 +66,9 @@ direction is its line's (`Annotation::turn`), so it takes no `angle`.
 `end`, its `length` and `line_based: true`, and every instance's `values`. Scale (RE) doesn't take detail items yet,
 point-based or line-based.
 
-Detail groups hold detail items of either kind, as Revit's do; a Generic Annotation that scales with the view stays out
-of them (`groups::kind_of`).
+Detail groups hold detail items of either kind, as Revit's do, and a Generic Annotation that scales with the view too
+(`groups::kind_of`). A repeating detail of such a group repeats them, one symbol at each repeat
+([groups](groups.md#files)).
 
 ## Draw order
 
@@ -121,7 +122,7 @@ These are the later slices of the plan, each its own pull request:
 - A line-based detail item's Chain on the Options Bar, as the Detail Line tool has (to check in Revit), and its
   linework locked to its end planes rather than drawn by formulas over `Length`.
 - Scale (RE) of detail items.
-- A repeating detail that repeats a detail item.
+- A repeating detail that repeats a detail item with no group made of it first.
 - Detail Items schedules and Detail Item Tags.
 - Detail items nested in model families (seen in parallel views) and in profile families (seen where a sweep is cut).
 - Legends: whether Revit draws a detail component in a legend is still to be checked.
