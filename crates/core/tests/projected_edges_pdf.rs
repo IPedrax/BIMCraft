@@ -68,10 +68,11 @@ mod tests {
         let before = save(&mut s, "before.json");
         let omitted = export(&mut s, dir, "omitted", "pdf", "A101", None, false);
         // FNV-1a of the same command on the version before this feature: without the option the file is byte for byte the same.
-        // A change meant to alter how a sheet is written changes it: since then the section's mark is a link to its view.
+        // A change meant to alter how a sheet is written changes it: since then the section's mark is a link to its view, and
+        // the papers of the views lie under all of them.
         // Issue 1310 did too: the column's cut has the fill of the cut's union over its own, as its plan draws it.
         let hash = omitted.iter().fold(0xcbf29ce484222325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3));
-        assert_eq!(hash, 0x94bd_253c_491a_5601);
+        assert_eq!(hash, 0x94dd_f382_9e0d_260b);
         assert!(omitted == export(&mut s, dir, "off", "pdf", "A101", Some(false), false));
         let on = export(&mut s, dir, "on", "pdf", "A101", Some(true), false);
         let legacy = stroke_widths_mm(omitted);

@@ -28,7 +28,11 @@ as n, 1 : n, or two lengths (`1/4" = 1'-0"`).
 A viewport's frame is what its view draws and `ROOM` round it (`sheet::framing`). A cropped section, elevation or detail of
 one has its crop's middle for the frame's (`render::section_on_paper`), so its crop is centred where it is placed: names of
 levels take room, as much either side, only where the crop shows a level, and grids over and under it only where it shows a
-grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it.
+grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it; a
+cropped drafting view's paper does too. The papers of all the views lie under all their drawings, so what a view leaves blank
+(the `ROOM` round it, a corner nothing is drawn in) hides nothing of its neighbour's lines; a paper is there for a click over the
+view to pick it. A schedule or a panel schedule, whose table has no such room, keeps its paper right under it, over the views
+drawn before it, and a 3D view's or an uncropped section's picture covers what it covers.
 `keep_still` leaves such a viewport where it is when its heads take another room.
 
 With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
