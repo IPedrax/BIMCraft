@@ -541,6 +541,10 @@ msgstr ""
 msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
 msgstr "Un plan de plafond n'affiche pas d'images : collez-la dans un plan d'étage ou sur une feuille."
 
+#: crates/ui-egui/src/lib.rs:5961
+msgid "A chain can have at most 32 roof joins. Choose another roof."
+msgstr "Une chaîne peut compter au maximum 32 raccords de toiture. Choisissez un autre toit."
+
 #: crates/ui-egui/src/assistant.rs:614
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
@@ -38454,6 +38458,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/dimensions.rs:1489
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2925
+msgid "That roof already runs into the selected roof, directly or through other roofs. Choose another roof."
+msgstr "Ce toit rejoint déjà le toit sélectionné, directement ou par l’intermédiaire d’autres toits. Choisissez un autre toit."
 
 #: crates/ui-egui/src/sketch.rs:1607
 msgid "That roof edge has its line already."

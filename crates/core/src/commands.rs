@@ -3162,7 +3162,7 @@ pub static ALL: &[Command] = &[
          the gable choice there. At least one edge of a pitched roof must slope. Or with `extrusion` {line: \
          [[x,y],[x,y]], profile: [[along, up],…], from?, to}: its underside's profile in the upright plane through `line`, \
          along it from its start and up from the base, swept square to it from `from` (0) to `to` mm to its left. \
-         `openings` are holes through it in plan; with `join`, a roof it runs into, it ends where it meets that one's top. \
+         `openings` are holes through it in plan. `join` ends it at another roof's top. A chain allows up to 32 joins and no cycles. \
          `rafter_cut` (Revit's Rafter Cut) ends a footprint roof's eaves: `plumb` (the default), a plumb face its whole \
          thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm tall from the eave's top, then level in to the \
          underside; `two_cut_square`, a face square to the slope `fascia_depth` mm deep, then level in from its foot. A \
@@ -29721,8 +29721,8 @@ fn dormer(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let host = id_opt(c, p, "host")?.ok_or_else(|| bad(c, "`host`, the roof it stands on, is required"))?;
     let hr = match m.elements.get(host) {
-        Some(Element::Roof(r)) if r.join.is_none() => r.clone(),
-        _ => return Err(bad(c, format!("{host} isn't a roof that joins none"))),
+        Some(Element::Roof(r)) => r.clone(),
+        _ => return Err(bad(c, format!("{host} isn't a roof"))),
     };
     let at = point_req(c, p, "at")?;
     let (w, height, slope) =

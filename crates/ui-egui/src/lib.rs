@@ -2958,8 +2958,8 @@ const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
 /// What Join Roofs and Unjoin Roofs ask for with none or several roofs selected.
 const ONE_ROOF: &str = msg!("Select one roof: the one that runs into another");
-/// Why a roof others run into can't be joined itself.
-const HAS_JOINED: &str = msg!("Another roof runs into the selected one, so it can't run into a third. Unjoin that one first.");
+/// Why the current host, or a host farther along the chain, cannot run back into this roof.
+const ROOF_JOIN_CYCLE: &str = msg!("That roof already runs into the selected roof, directly or through other roofs. Choose another roof.");
 
 /// What Annotation Crop does, on its button and its row in Properties.
 pub(crate) const ANNOTATION_CROP_TIP: &str = msg!(
@@ -6023,8 +6023,8 @@ impl BimApp {
             let text = match why {
                 Why::NotARoof => t("There is no roof there to run into. Click the main roof."),
                 Why::Itself => t("That is the selected roof itself. Click the roof it runs into."),
-                Why::HostJoined => t("That roof runs into another one already. Click the main roof instead."),
-                Why::HasJoined => t(HAS_JOINED),
+                Why::Cycle => t(ROOF_JOIN_CYCLE),
+                Why::TooLong => t("A chain can have at most 32 roof joins. Choose another roof."),
                 Why::Apart => t("The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."),
             };
             self.status = Status { text: text.to_string(), error: true, folders: Vec::new() };
@@ -6053,8 +6053,8 @@ impl BimApp {
 
     /// Why Join Roofs can't start with what is selected, for its greyed button's tip and the status line.
     pub(crate) fn join_refused(&self) -> Option<String> {
-        let Some(roof) = self.selected_roof() else { return Some(t(ONE_ROOF).to_string()) };
-        (!self.session.model.roofs_joined_to(roof).is_empty()).then(|| t(HAS_JOINED).to_string())
+        // A roof that already has another running into it may itself run into a third.
+        self.selected_roof().is_none().then(|| t(ONE_ROOF).to_string())
     }
 
     /// Why Unjoin Roofs has nothing to do with what is selected. A roof others run into is joined too, to the eye: it names them.

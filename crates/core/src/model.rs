@@ -811,7 +811,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 89: any view with a title on its sheet may have a number there (`Viewport::detail_number`), as only a section could; a
 /// build that reads up to 88 refuses the project. A file of 88 needs no step: what numbers it holds are sections'.
-pub const FORMAT: u32 = 89;
+///
+/// 90: a roof may join a roof that already joins another. Earlier builds reject such chains during model
+/// validation. The format number lets them report that the project needs a newer BIMCraft. Older roofs
+/// use the same `join` field and need no migration.
+pub const FORMAT: u32 = 90;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5991,10 +5995,12 @@ pub enum RoofJoinRefusal {
     NotARoof,
     /// The two are one roof.
     Itself,
-    /// The other runs into a third roof.
-    HostJoined,
-    /// Another roof runs into this one.
-    HasJoined,
+    /// Following the other roof's joins would lead back to this one.
+    /// A canopy may join a wing that runs into the main roof. Joining the
+    /// main roof to that canopy would close the loop.
+    Cycle,
+    /// The chain would exceed the limit on successive joins.
+    TooLong,
     /// One is nowhere over the other in plan.
     Apart,
 }
@@ -14936,7 +14942,7 @@ impl Model {
         self.roof_faces_indexed(r).map(|faces| faces.into_iter().filter_map(|(edge, face)| edge.map(|edge| (edge, face))).collect())
     }
 
-    fn roof_faces_indexed(&self, r: &Roof) -> Result<Vec<(Option<usize>, Slope)>, String> {
+    fn unjoined_roof_faces(&self, r: &Roof) -> Result<Vec<(Option<usize>, Slope)>, String> {
         let base = self.elevation(r.level) + r.offset;
         let faces = match &r.extrusion {
             Some(x) => {
@@ -15034,24 +15040,27 @@ impl Model {
                     .collect()
             }
         };
-        let Some(h) = r.join else { return Ok(faces) };
-        let host = match self.elements.get(h) {
-            Some(Element::Roof(host)) if host.join.is_none() => host,
-            _ => return Err(format!("it joins element {h}, which isn't a roof that joins none")),
-        };
+        Ok(faces)
+    }
+
+    fn trim_roof_faces(
+        &self,
+        r: &Roof,
+        host: &Roof,
+        host_faces: Vec<(Option<usize>, Slope)>,
+    ) -> Result<Vec<(Option<usize>, Slope)>, String> {
         // Over the roof it joins, only where its top is over that one's.
         // A dormer's cut in that one is under this roof, above which it stands clear, so it ends nothing: left in, it would only
         // part the slopes along the hole's sides.
-        let uncut = Roof { dormer_cuts: Vec::new(), ..host.clone() };
-        let tops: Vec<(Vec<P2>, walls::Plane)> = self
-            .roof_pieces(&uncut)?
+        let tops: Vec<(Vec<P2>, walls::Plane)> = host_faces
             .into_iter()
-            .flat_map(|(ring, p)| {
+            .flat_map(|(_, (loops, p))| {
                 let top = walls::Plane { z: p.z + self.roof_rise(host, &p), ..p };
-                walls::convex_pieces(&ring).into_iter().map(move |c| (c, top))
+                solid(&loops, &host.openings).into_iter().flat_map(|ring| walls::convex_pieces(&ring)).map(move |c| (c, top))
             })
             .collect();
-        Ok(faces
+        Ok(self
+            .unjoined_roof_faces(r)?
             .into_iter()
             .flat_map(|(edge, (loops, plane))| {
                 let mine = walls::Plane { z: plane.z + self.roof_rise(r, &plane), ..plane };
@@ -15506,11 +15515,8 @@ impl Model {
         if id == host {
             return Some(RoofJoinRefusal::Itself);
         }
-        if h.join.is_some() {
-            return Some(RoofJoinRefusal::HostJoined);
-        }
-        if !self.roofs_joined_to(id).is_empty() {
-            return Some(RoofJoinRefusal::HasJoined);
+        if let Some(why) = self.roof_host_refusal(self.guid(id), self.guid(host)) {
+            return Some(why);
         }
         let hosts = walls::convex_pieces(&self.roof_outline(h));
         let over =
@@ -24129,6 +24135,8 @@ fn parallel_wall_end(from: P2, end: P2, walls: &[WallSegment]) -> Option<P2> {
         .filter(|cap| end.dist(*cap) > TOL)
         .min_by(|a, b| end.dist(*a).total_cmp(&end.dist(*b)))
 }
+
+mod roof_join;
 
 #[cfg(test)]
 mod tests {

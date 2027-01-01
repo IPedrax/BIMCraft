@@ -5942,12 +5942,57 @@ fn a_roof_says_which_roofs_it_can_run_into() {
     // In plan, the roof under the point that it can run into: never itself.
     assert_eq!(s.model.roof_to_join_at(100001, P2(5000.0, 1000.0), small), Some(main));
     run(&mut s, "modify", json!({"id": small, "join": main}));
-    assert_eq!(s.model.roof_join_refusal(main, other), Some(Why::HasJoined));
-    assert_eq!(s.model.roof_join_refusal(other, small), Some(Why::HostJoined));
+    assert_eq!(s.model.roof_join_refusal(main, other), None);
+    assert_eq!(s.model.roof_join_refusal(other, small), Some(Why::Apart));
     assert_eq!(s.model.roof_join_refusal(small, main), None, "joined, it may be joined again");
-    // What it says is what the command does.
-    assert!(s.execute("modify", &json!({"id": main, "join": other})).is_err());
-    assert!(s.execute("modify", &json!({"id": other, "join": small})).is_err());
+    // A roof can acquire a host after the roof that runs into it. A return path, even indirect, is a cycle.
+    run(&mut s, "modify", json!({"id": main, "join": other}));
+    let before = s.model.to_json().unwrap();
+    for (id, host, why) in
+        [(small, small, Why::Itself), (main, small, Why::Cycle), (other, small, Why::Cycle), (small, 100001, Why::NotARoof)]
+    {
+        assert_eq!(s.model.roof_join_refusal(id, host), Some(why));
+        assert!(s.execute("modify", &json!({"id": id, "join": host})).is_err());
+        assert_eq!(s.model.to_json().unwrap(), before);
+    }
+}
+
+#[test]
+fn a_canopy_runs_into_a_wing_that_runs_into_the_main_roof() {
+    let mut s = Session::new();
+    let mut roof = |p| run(&mut s, "roof", p)["id"].as_u64().unwrap();
+    let main = roof(json!({"boundary":[[0,0],[12000,0],[12000,8000],[0,8000]],"slope":27}));
+    let wing = roof(json!({"boundary":[[1000,-3500],[7000,-3500],[7000,3000],[1000,3000]],"slope":30,"gables":[2],"join":main}));
+    let canopy = roof(json!({"boundary":[[1800,-5000],[4200,-5000],[4200,-1800],[1800,-1800]],"slope":28,"gables":[2],"join":wing}));
+    assert_eq!(s.model.roof_join_refusal(canopy, wing), None);
+    assert_eq!(s.model.roofs_joined_to(main), [wing]);
+    assert_eq!(s.model.roofs_joined_to(wing), [canopy]);
+    let over = |s: &Session, x, y| crate::view3d::tops_at(&s.model, P2(x, y)).contains_key(&canopy);
+    assert!(over(&s, 3000., -4200.));
+    assert!(!over(&s, 3000., -1900.), "trimmed to the wing");
+    let area = element(&mut s, canopy)["plan_area_m2"].as_f64().unwrap();
+    assert!(area > 3.6 && area < 7.68, "{area}");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("roofs.bimc");
+    run(&mut s, "save", json!({"path":path}));
+    let mut back = Session::new();
+    run(&mut back, "open", json!({"path":path}));
+    assert_eq!(element(&mut back, canopy)["plan_area_m2"], area);
+    run(&mut back, "delete", json!({"ids":[wing]}));
+    assert_eq!(element(&mut back, canopy)["join"], Value::Null);
+    assert!(over(&back, 3000., -1900.));
+    run(&mut back, "undo", json!({}));
+    assert!(!over(&back, 3000., -1900.));
+}
+
+#[test]
+fn a_dormer_can_stand_on_a_roof_that_runs_into_another() {
+    let mut s = Session::new();
+    let main = run(&mut s, "roof", json!({"boundary":[[0,6000],[12000,6000],[12000,18000],[0,18000]],"slope":30}))["id"].clone();
+    let host =
+        run(&mut s, "roof", json!({"boundary":[[0,0],[12000,0],[12000,8000],[0,8000]],"slope":30,"join":main}))["id"].as_u64().unwrap();
+    let d = run(&mut s, "dormer", json!({"host":host,"at":[6000,1000],"width":1600,"height":800}));
+    assert_eq!(s.model.roofs_joined_to(host), [d["roof"].as_u64().unwrap()]);
 }
 
 #[test]
@@ -7978,7 +8023,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 87 is columns that lean, beams that bow and the cuts of their ends.
     // 88 is the Section Boxes category in views' graphics.
     // 89 is a number on its sheet for any view with a title.
-    assert_eq!(FORMAT, 89);
+    // 90 allows a roof to join one that has a host of its own.
+    assert_eq!(FORMAT, 90);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

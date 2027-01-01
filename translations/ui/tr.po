@@ -38414,6 +38414,10 @@ msgstr "O rampanın tipi yok: katına kadar dolu."
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr "O referans, ölçünün zaten sahip olduğu bir referansın üzerinde: hiçbir şey ölçmez."
 
+#: crates/ui-egui/src/lib.rs:2925
+msgid "That roof already runs into the selected roof, directly or through other roofs. Choose another roof."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:1607
 msgid "That roof edge has its line already."
 msgstr ""

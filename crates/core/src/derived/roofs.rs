@@ -1,19 +1,19 @@
 //! What a view asks of each roof every time it is drawn, worked out once and kept until something it is made of changes: the
-//! roof itself, its level, the roof it is joined to and that one's level, or the types. An edit of anything else (a text note, a
+//! roof itself, the roofs along its chain of joins, their levels, or the types. An edit of anything else (a text note, a
 //! wall) keeps it, and so does a pan: the model's copies share what is kept, so the copy an edit makes finds it there.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use crate::geom::P2;
-use crate::ids::{Guid, Id, Revision};
+use crate::ids::{Id, Revision};
 use crate::model::{Element, Model, Roof, Types};
 use crate::shared::Identity;
 use crate::walls::Plane;
 
-/// What a roof's shape is made of beside the types: the revisions of the roof, its level, the roof it is joined to and that one's
-/// level. A revision is never given twice, so an undo finds none of another state's.
-type Of = [Option<Revision>; 4];
+/// The roof and its level, followed by each host and its level. A revision is never given twice, so an undo finds
+/// none of another state's. A roof with no join needs no allocation for its hosts.
+type Of = (Revision, Option<Revision>, Vec<(Option<Revision>, Option<Revision>)>);
 
 /// The most roofs kept with a model's copies; past that they are let go, all at once.
 const ROOFS: usize = 8192;
@@ -35,15 +35,12 @@ pub(super) struct KeptRoof {
 impl super::Derived {
     /// What is kept of roof `id`, `r` of `m`: another's place where it is made of something else now.
     fn roof(&self, m: &Model, id: Id, r: &Roof) -> Arc<KeptRoof> {
-        let level = |g: Guid| m.elements.revision(g);
-        let host = r.join.and_then(|h| match m.elements.get(h) {
-            Some(Element::Roof(host)) => Some((m.elements.revision(h), level(host.level))),
-            _ => None,
-        });
-        let (host, its_level) = host.unwrap_or_default();
-        let of = [m.elements.revision(id), level(r.level), host, its_level];
         // One of no revision can't be told from another.
-        let Some(mut kept) = self.roofs.lock().ok().filter(|_| of[0].is_some()) else { return Arc::default() };
+        let Some(own) = m.elements.revision(id) else { return Arc::default() };
+        let Ok(hosts) = m.roof_hosts(r.join) else { return Arc::default() };
+        let revisions = hosts.into_iter().map(|(g, h)| (m.elements.revision(g), m.elements.revision(h.level))).collect();
+        let of = (own, m.elements.revision(r.level), revisions);
+        let Ok(mut kept) = self.roofs.lock() else { return Arc::default() };
         if let Some((was, types, roof)) = kept.get(&id)
             && *was == of
             && types.is_of(&m.types)
@@ -173,6 +170,29 @@ mod tests {
         for _ in 0..7 {
             s.execute("undo", &json!({})).unwrap();
             hold(&s, &ids);
+        }
+    }
+
+    #[test]
+    fn a_roof_is_trimmed_to_the_remaining_part_of_its_host_as_that_hosts_host_moves() {
+        let mut s = Session::new();
+        let mut roof = |x, z, level, host: Option<u64>| {
+            let p = json!({"boundary":[[x,0],[x+3000,0],[x+3000,2000],[x,2000]],"level":level,"offset":z,"slope":0,"join":host});
+            s.execute("roof", &p).unwrap()["id"].as_u64().unwrap()
+        };
+        let main = roof(2000, 0, 100001, None);
+        let wing = roof(1000, 1500, 100000, Some(main));
+        let canopy = roof(0, 0, 100000, Some(wing));
+        let area = |s: &Session| s.model.roof_prisms_kept(canopy).iter().map(|(p, ..)| crate::geom::area(p).abs()).sum::<f64>();
+        assert_eq!(area(&s), 4e6);
+        for (id, change) in [(main, json!({"offset":-2000})), (100001, json!({"elevation":1000}))] {
+            let mut p = change;
+            p["id"] = json!(id);
+            s.execute("modify", &p).unwrap();
+            hold(&s, &[main, wing, canopy]);
+            assert_eq!(area(&s), 2e6);
+            s.execute("undo", &json!({})).unwrap();
+            assert_eq!(area(&s), 4e6);
         }
     }
 
