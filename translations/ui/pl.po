@@ -2052,6 +2052,10 @@ msgstr ""
 msgid "Additional Settings: the family's own line styles, line patterns and fill patterns, which it carries into a project"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:40
+msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
+msgstr "Dodatkowa głębokość poniżej Dołu. Elementy w tej strefie są widoczne, zwykle w półtonie."
+
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
 #: crates/ui-rune/src/ui/cowork.rs:193
@@ -21935,6 +21939,10 @@ msgstr ""
 msgid "Low point"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:39
+msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
+msgstr "Dolna granica widoku głównego. Elementy między nią a Płaszczyzną cięcia są w rzucie (niecięte)."
+
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
 msgstr ""
@@ -22384,6 +22392,10 @@ msgstr "Bryła (MS): kliknij narożniki obrysu; naciśnij Enter lub ponownie kli
 #: crates/ui-rune/src/props/table.rs:129
 msgid "Mass (kg)"
 msgstr "Masa (kg)"
+
+#: crates/ui-egui/src/project_units.rs:66
+msgid "Mass Density"
+msgstr "Gęstość masy"
 
 #: crates/core/src/commands.rs:1075
 msgid "Mass Floors"
@@ -36078,6 +36090,10 @@ msgstr "Określ kąt"
 msgid "Specify {}"
 msgstr "Określ {}"
 
+#: crates/ui-egui/src/project_units.rs:68
+msgid "Speed"
+msgstr "Prędkość"
+
 #: crates/ui-egui/src/lib.rs:8977
 #: crates/ui-egui/src/spelling.rs:114
 #: crates/ui-egui/src/spelling.rs:115
@@ -38408,6 +38424,10 @@ msgstr "Sesja Co-Work się zakończyła"
 msgid "The Co-Work session is over: {}. The project stays read-only here: save it as a file of your own to go on"
 msgstr "Sesja Co-Work się zakończyła: {}. Projekt pozostaje tu tylko do odczytu: zapisz go jako własny plik, aby kontynuować"
 
+#: crates/ui-egui/src/viewrange/picture.rs:86
+msgid "The Four View Range Levels"
+msgstr "Cztery poziomy zakresu widoku"
+
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
 msgstr "Początek wewnętrzny to własny punkt pliku 0, 0, 0: nigdy się nie przesuwa. Przesuń bazowy punkt projektu lub punkt geodezyjny."
@@ -38526,6 +38546,14 @@ msgstr "Podstawa"
 #: crates/ui-egui/src/editor/sketch.rs:2148
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr "Podstawa jest zamknięta: polecenie Edytuj górę pozwala naszkicować górną część na drugim końcu wyciągnięcia z przejściem."
+
+#: crates/ui-egui/src/viewrange.rs:212
+msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
+msgstr "Dół ({}) jest powyżej Płaszczyzny cięcia ({}): obniż Dół lub podnieś Płaszczyznę cięcia."
+
+#: crates/ui-egui/src/viewrange.rs:208
+msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
+msgstr "Dół jest bez ograniczeń, więc Głębokość widoku nie może kończyć się nad nim: ustaw także Głębokość widoku na Bez ograniczeń."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -38697,6 +38725,10 @@ msgstr ""
 #: crates/ui-egui/src/dormercut.rs:191
 msgid "The cut is still open on the sides lit in red: click {}."
 msgstr ""
+
+#: crates/ui-egui/src/viewrange.rs:211
+msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
+msgstr "Płaszczyzna cięcia ({}) jest powyżej Góry ({}): obniż Płaszczyznę cięcia lub podnieś Górę."
 
 #: crates/ui-egui/src/viewrange.rs:171
 #: crates/ui-rune/src/discipline/viewrange.rs:216
@@ -39029,6 +39061,10 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:433
 msgid "The height above the sea the site has in Location"
 msgstr ""
+
+#: crates/ui-egui/src/viewrange/picture.rs:38
+msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
+msgstr "Wysokość, na której cięte są ściany, stropy i dachy. Oddziela elementy cięte od rzutowanych."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -40196,6 +40232,10 @@ msgstr "Podkład {}"
 #: crates/core/src/codes.rs:592
 msgid "The utility's service categories by supply system and use: the load or demand of each, with its breaker and cables."
 msgstr "Kategorie instalacji według systemu zasilania i zastosowania: obciążenie lub zapotrzebowanie każdego elementu wraz z jego wyłącznikiem i przewodami."
+
+#: crates/ui-egui/src/viewrange.rs:214
+msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
+msgstr "Głębokość widoku ({}) jest powyżej Dołu ({}): obniż Głębokość widoku lub podnieś Dół."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -42954,6 +42994,10 @@ msgstr "Aktualizacje"
 #: crates/ui-rune/src/props/table.rs:64
 msgid "Upper Limit"
 msgstr "Ograniczenie górne"
+
+#: crates/ui-egui/src/viewrange/picture.rs:37
+msgid "Upper limit of the view. Elements above it are not shown."
+msgstr "Górna granica widoku. Elementy powyżej nie są pokazywane."
 
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
@@ -50428,6 +50472,12 @@ msgstr ""
 msgctxt "menu"
 msgid "Edit"
 msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:67
+#: crates/ui-egui/src/project_units.rs:76
+msgctxt "quantity"
+msgid "Time"
+msgstr "Czas"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"

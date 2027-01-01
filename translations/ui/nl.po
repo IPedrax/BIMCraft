@@ -2053,6 +2053,10 @@ msgstr ""
 msgid "Additional Settings: the family's own line styles, line patterns and fill patterns, which it carries into a project"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:40
+msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
+msgstr "Extra diepte onder de Onderkant. Wat hier ligt, wordt getoond, meestal in halftoon."
+
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
 #: crates/ui-rune/src/ui/cowork.rs:193
@@ -21936,6 +21940,10 @@ msgstr ""
 msgid "Low point"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:39
+msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
+msgstr "Ondergrens van de hoofdweergave. Alles tussen deze grens en het Snijvlak staat in projectie (niet gesneden)."
+
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
 msgstr ""
@@ -22385,6 +22393,10 @@ msgstr "Massa (MS): klik op de hoeken van de projectie; Enter, of opnieuw de eer
 #: crates/ui-rune/src/props/table.rs:129
 msgid "Mass (kg)"
 msgstr "Massa (kg)"
+
+#: crates/ui-egui/src/project_units.rs:66
+msgid "Mass Density"
+msgstr "Massadichtheid"
 
 #: crates/core/src/commands.rs:1075
 msgid "Mass Floors"
@@ -36079,6 +36091,10 @@ msgstr "Hoek opgeven"
 msgid "Specify {}"
 msgstr "{} opgeven"
 
+#: crates/ui-egui/src/project_units.rs:68
+msgid "Speed"
+msgstr "Snelheid"
+
 #: crates/ui-egui/src/lib.rs:8977
 #: crates/ui-egui/src/spelling.rs:114
 #: crates/ui-egui/src/spelling.rs:115
@@ -38409,6 +38425,10 @@ msgstr "De Co-Work-sessie is afgelopen"
 msgid "The Co-Work session is over: {}. The project stays read-only here: save it as a file of your own to go on"
 msgstr "De Co-Work-sessie is afgelopen: {}. Het project blijft hier alleen-lezen: sla het op als eigen bestand om verder te werken"
 
+#: crates/ui-egui/src/viewrange/picture.rs:86
+msgid "The Four View Range Levels"
+msgstr "De vier niveaus van het weergavebereik"
+
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
 msgstr "De interne oorsprong is het eigen 0, 0, 0 van het bestand: die verplaatst nooit. Verplaats het projectbasispunt of het meetpunt."
@@ -38527,6 +38547,14 @@ msgstr "De basis"
 #: crates/ui-egui/src/editor/sketch.rs:2148
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr "De basis is gesloten: Bovenkant bewerken om de bovenkant te schetsen, op het tweede uiteinde van de overgang."
+
+#: crates/ui-egui/src/viewrange.rs:212
+msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
+msgstr "De Onderkant ({}) ligt boven het Snijvlak ({}): verlaag de Onderkant of verhoog het Snijvlak."
+
+#: crates/ui-egui/src/viewrange.rs:208
+msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
+msgstr "De Onderkant is onbeperkt, dus de Weergavediepte kan er niet boven eindigen: zet ook de Weergavediepte op Onbeperkt."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -38698,6 +38726,10 @@ msgstr ""
 #: crates/ui-egui/src/dormercut.rs:191
 msgid "The cut is still open on the sides lit in red: click {}."
 msgstr ""
+
+#: crates/ui-egui/src/viewrange.rs:211
+msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
+msgstr "Het Snijvlak ({}) ligt boven de Bovenkant ({}): verlaag het Snijvlak of verhoog de Bovenkant."
 
 #: crates/ui-egui/src/viewrange.rs:171
 #: crates/ui-rune/src/discipline/viewrange.rs:216
@@ -39030,6 +39062,10 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:433
 msgid "The height above the sea the site has in Location"
 msgstr ""
+
+#: crates/ui-egui/src/viewrange/picture.rs:38
+msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
+msgstr "Hoogte waarop wanden, vloeren en daken worden gesneden. Scheidt wat gesneden en in projectie is."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -40197,6 +40233,10 @@ msgstr "De onderlegger van {}"
 #: crates/core/src/codes.rs:592
 msgid "The utility's service categories by supply system and use: the load or demand of each, with its breaker and cables."
 msgstr "De dienstcategorieën van de netbeheerder per voedingssysteem en gebruik: de belasting of vraag van elke categorie, met de automaat en de kabels."
+
+#: crates/ui-egui/src/viewrange.rs:214
+msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
+msgstr "De Weergavediepte ({}) ligt boven de Onderkant ({}): verlaag de Weergavediepte of verhoog de Onderkant."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -42955,6 +42995,10 @@ msgstr "Updates"
 #: crates/ui-rune/src/props/table.rs:64
 msgid "Upper Limit"
 msgstr "Bovengrens"
+
+#: crates/ui-egui/src/viewrange/picture.rs:37
+msgid "Upper limit of the view. Elements above it are not shown."
+msgstr "Bovengrens van de weergave. Wat erboven ligt, wordt niet getoond."
 
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
@@ -50429,6 +50473,12 @@ msgstr ""
 msgctxt "menu"
 msgid "Edit"
 msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:67
+#: crates/ui-egui/src/project_units.rs:76
+msgctxt "quantity"
+msgid "Time"
+msgstr "Tijd"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"

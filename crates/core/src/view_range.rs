@@ -236,9 +236,7 @@ impl Model {
             }
         }
         let Some(level) = self.plan_level(key).map(|l| self.guid(l)) else { return Ok(()) };
-        let h = self.range_heights(level, &r);
-        // The top as files have always had it (none: the level above) isn't held to the cut plane; one given is.
-        let implicit_top = r.top.is_none() && r.top_from == Base::Associated;
+        let Some((p, q)) = self.range_clash(level, &r) else { return Ok(()) };
         // Where a plane is, as the message says it: its height, and what it is measured from.
         let shown = |p: Plane, z: f64| {
             let (base, offset) = r.plane(p);
@@ -251,17 +249,21 @@ impl Model {
             };
             if z.is_infinite() { format!("unlimited: {from} is missing") } else { format!("{}, {from} {offset:+}", self.with_unit(z)) }
         };
+        let at = |p: Plane| shown(p, self.plane_height(level, &r, p));
+        Err(clash(who, (p, &at(p)), (q, &at(q))))
+    }
+
+    /// The first two planes of range `r`, in a plan of `level`, that are out of order: the one that should be at or over the
+    /// other, and the other, which is over it. None where they run top ≥ cut plane ≥ bottom ≥ view depth. The top as files have
+    /// always had it (none: the level above) isn't held to the cut plane; one given is.
+    pub fn range_clash(&self, level: Guid, r: &ViewRange) -> Option<(Plane, Plane)> {
+        let h = self.range_heights(level, r);
+        let implicit_top = r.top.is_none() && r.top_from == Base::Associated;
         let order = [(Plane::Top, h.top), (Plane::Cut, h.cut), (Plane::Bottom, h.bottom), (Plane::Depth, h.depth)];
-        for pair in order.windows(2) {
+        order.windows(2).find_map(|pair| {
             let [(p, hi), (q, lo)] = [pair[0], pair[1]];
-            if p == Plane::Top && implicit_top {
-                continue;
-            }
-            if hi < lo - TOL {
-                return Err(clash(who, (p, &shown(p, hi)), (q, &shown(q, lo))));
-            }
-        }
-        Ok(())
+            (!(p == Plane::Top && implicit_top) && hi < lo - TOL).then_some((p, q))
+        })
     }
 }
 

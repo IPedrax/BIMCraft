@@ -2053,6 +2053,10 @@ msgstr ""
 msgid "Additional Settings: the family's own line styles, line patterns and fill patterns, which it carries into a project"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:40
+msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
+msgstr "Profundidade extra abaixo do Inferior. O que fica nessa faixa aparece, em geral, em meio-tom."
+
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
 #: crates/ui-rune/src/ui/cowork.rs:193
@@ -8872,10 +8876,10 @@ msgid "Comments"
 msgstr ""
 
 #: crates/core/src/areas.rs:170
-#: crates/ui-egui/src/project_units.rs:286
-#: crates/ui-egui/src/project_units.rs:287
+#: crates/ui-egui/src/project_units.rs:296
+#: crates/ui-egui/src/project_units.rs:297
 msgid "Common"
-msgstr ""
+msgstr "Comum"
 
 #: crates/core/src/schedule.rs:1933
 #: crates/ui-egui/src/plants.rs:766
@@ -10250,25 +10254,25 @@ msgstr "Cruzetas"
 msgid "Crosshatch"
 msgstr "Hachura cruzada"
 
-#: crates/core/src/units.rs:492
+#: crates/core/src/units.rs:450
 msgid "Cubic centimetres"
-msgstr ""
+msgstr "Centímetros cúbicos"
 
-#: crates/core/src/units.rs:495
+#: crates/core/src/units.rs:453
 msgid "Cubic feet"
-msgstr ""
+msgstr "Pés cúbicos"
 
-#: crates/core/src/units.rs:494
+#: crates/core/src/units.rs:452
 msgid "Cubic inches"
-msgstr ""
+msgstr "Polegadas cúbicas"
 
-#: crates/core/src/units.rs:493
+#: crates/core/src/units.rs:451
 msgid "Cubic metres"
-msgstr ""
+msgstr "Metros cúbicos"
 
-#: crates/core/src/units.rs:491
+#: crates/core/src/units.rs:449
 msgid "Cubic millimetres"
-msgstr ""
+msgstr "Milímetros cúbicos"
 
 #: crates/core/src/commands.rs:1830
 #: crates/core/src/tag_types.rs:940
@@ -10292,11 +10296,12 @@ msgstr ""
 msgid "Curb: an edging of its own type and shape. Draw it as a line, or use Add to Edges on the Options Bar and click the edges of a hardscape, a floor or a toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/editor.rs:382
+#: crates/ui-egui/src/editor.rs:381
 #: crates/ui-egui/src/parameters.rs:48
+#: crates/ui-egui/src/project_units.rs:69
 #: crates/ui-rune/src/family/props/associate.rs:47
 msgid "Currency"
-msgstr ""
+msgstr "Moeda"
 
 #: crates/ui-egui/src/properties.rs:7893
 msgid "Current"
@@ -10761,9 +10766,9 @@ msgstr "Casas decimais"
 msgid "Decimal places"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:307
+#: crates/ui-egui/src/project_units.rs:317
 msgid "Decimal symbol/digit grouping:"
-msgstr ""
+msgstr "Símbolo decimal/separador de milhar:"
 
 #: crates/ui-egui/src/leveltypes.rs:52
 #: crates/ui-egui/src/leveltypes.rs:55
@@ -10869,18 +10874,18 @@ msgstr ""
 msgid "Defines Slope: click an edge of a roof's footprint to have it raise a slope again"
 msgstr ""
 
-#: crates/core/src/units.rs:558
+#: crates/core/src/units.rs:516
 msgid "Degrees"
-msgstr ""
+msgstr "Graus"
 
 #: crates/ui-egui/src/ceilingslopes.rs:174
 msgid "Degrees (30°), a pitch (6/12) or a percent (50%): the picked edge's, or what the next edge clicked gets"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:2084
-#: crates/ui-egui/src/project_units.rs:403
+#: crates/ui-egui/src/lib.rs:2059
+#: crates/ui-egui/src/project_units.rs:413
 msgid "Degrees (°)"
-msgstr ""
+msgstr "Graus (°)"
 
 #: crates/ui-egui/src/display.rs:274
 msgid "Degrees above the horizon: 90 is straight overhead"
@@ -11873,11 +11878,10 @@ msgstr "Descartar alterações"
 msgid "Discard the changes made here?"
 msgstr ""
 
-#: crates/ui-egui/src/graphics.rs:127
 #: crates/ui-egui/src/presets.rs:494
-#: crates/ui-egui/src/project_units.rs:285
+#: crates/ui-egui/src/project_units.rs:295
 msgid "Discipline"
-msgstr ""
+msgstr "Disciplina"
 
 #: crates/ui-egui/src/finishes.rs:60
 #: crates/ui-egui/src/finishes.rs:96
@@ -14784,9 +14788,9 @@ msgstr "Pés e polegadas"
 msgid "Feet and small inches"
 msgstr ""
 
-#: crates/core/src/units.rs:684
+#: crates/core/src/units.rs:642
 msgid "Feet per second"
-msgstr ""
+msgstr "Pés por segundo"
 
 #: crates/ui-egui/src/site/mod.rs:500
 #: crates/ui-egui/src/site/plans.rs:97
@@ -16188,10 +16192,10 @@ msgid "Form {}'s path follows what is picked: delete it too, or give it another 
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:550
-#: crates/ui-egui/src/project_units.rs:295
-#: crates/ui-egui/src/project_units.rs:354
+#: crates/ui-egui/src/project_units.rs:305
+#: crates/ui-egui/src/project_units.rs:364
 msgid "Format"
-msgstr ""
+msgstr "Formato"
 
 #: crates/ui-egui/src/schedgrid/ribbon.rs:116
 msgid "Format Units"
@@ -18089,9 +18093,9 @@ msgstr ""
 msgid "Host this project"
 msgstr "Hospedar este projeto"
 
-#: crates/core/src/units.rs:639
+#: crates/core/src/units.rs:597
 msgid "Hours"
-msgstr ""
+msgstr "Horas"
 
 #: crates/ui-egui/src/view_house.rs:1103
 msgid "House Colors"
@@ -20265,13 +20269,13 @@ msgstr ""
 msgid "Kick"
 msgstr "Expulsar"
 
-#: crates/core/src/units.rs:597
+#: crates/core/src/units.rs:555
 msgid "Kilograms per cubic metre"
-msgstr ""
+msgstr "Quilogramas por metro cúbico"
 
-#: crates/core/src/units.rs:683
+#: crates/core/src/units.rs:641
 msgid "Kilometres per hour"
-msgstr ""
+msgstr "Quilômetros por hora"
 
 #: crates/ui-egui/src/codes.rs:849
 #: crates/ui-egui/src/editor/connectors.rs:290
@@ -21938,6 +21942,10 @@ msgstr ""
 msgid "Low point"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:39
+msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
+msgstr "Limite inferior da vista principal. Entre ele e o Plano de corte, tudo aparece em projeção (sem corte)."
+
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
 msgstr ""
@@ -22387,6 +22395,10 @@ msgstr "Massa (MS): clique nos cantos da projeção; Enter, ou o primeiro canto 
 #: crates/ui-rune/src/props/table.rs:129
 msgid "Mass (kg)"
 msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:66
+msgid "Mass Density"
+msgstr "Densidade de massa"
 
 #: crates/core/src/commands.rs:1075
 msgid "Mass Floors"
@@ -22841,9 +22853,9 @@ msgstr ""
 msgid "Metres"
 msgstr "Metros"
 
-#: crates/core/src/units.rs:682
+#: crates/core/src/units.rs:640
 msgid "Metres per second"
-msgstr ""
+msgstr "Metros por segundo"
 
 #: crates/ui-egui/src/editor.rs:2313
 #: crates/ui-egui/src/site/stormwater.rs:20
@@ -22867,9 +22879,9 @@ msgstr "Meio do texto"
 msgid "Midpoint"
 msgstr "Ponto médio"
 
-#: crates/core/src/units.rs:685
+#: crates/core/src/units.rs:643
 msgid "Miles per hour"
-msgstr ""
+msgstr "Milhas por hora"
 
 #: crates/ui-egui/src/camera.rs:112
 #: crates/ui-egui/src/view_house.rs:1024
@@ -22963,9 +22975,9 @@ msgstr ""
 msgid "Minimum offcut"
 msgstr "Sobra mínima"
 
-#: crates/core/src/units.rs:638
+#: crates/core/src/units.rs:596
 msgid "Minutes"
-msgstr ""
+msgstr "Minutos"
 
 #: crates/core/src/commands.rs:5522
 #: crates/ui-egui/src/editor/modify.rs:1700
@@ -27523,9 +27535,9 @@ msgstr ""
 msgid "Pending slopes on or off: edges {}"
 msgstr ""
 
-#: crates/core/src/units.rs:559
+#: crates/core/src/units.rs:517
 msgid "Percent"
-msgstr ""
+msgstr "Porcentagem"
 
 #: crates/ui-egui/src/lib.rs:2083
 msgid "Percent (%)"
@@ -29504,9 +29516,9 @@ msgstr ""
 msgid "Posts go at the ends, at corners and where landings start, turn and end. Between them they are no more than this far apart. On a stair they can stand on every few steps instead: the count starts again after each post."
 msgstr ""
 
-#: crates/core/src/units.rs:598
+#: crates/core/src/units.rs:556
 msgid "Pounds per cubic foot"
-msgstr ""
+msgstr "Libras por pé cúbico"
 
 #: crates/ui-egui/src/editor.rs:387
 #: crates/ui-egui/src/schedwindow.rs:194
@@ -32808,10 +32820,10 @@ msgstr ""
 msgid "Rounded Walk Line"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:214
-#: crates/ui-egui/src/project_units.rs:381
+#: crates/ui-egui/src/project_units.rs:224
+#: crates/ui-egui/src/project_units.rs:391
 msgid "Rounding"
-msgstr ""
+msgstr "Arredondamento"
 
 #: crates/ui-egui/src/properties.rs:9790
 msgid "Rounds the wall length during a free drag. Set to zero to keep the free length."
@@ -33771,9 +33783,9 @@ msgstr ""
 msgid "Secondary Contours"
 msgstr ""
 
-#: crates/core/src/units.rs:637
+#: crates/core/src/units.rs:595
 msgid "Seconds"
-msgstr ""
+msgstr "Segundos"
 
 #: crates/core/src/commands.rs:3828
 #: crates/core/src/schedule/lists.rs:22
@@ -34803,9 +34815,9 @@ msgstr "Teclas de Atalho"
 msgid "Show"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:436
+#: crates/ui-egui/src/project_units.rs:446
 msgid "Show + for positive values"
-msgstr ""
+msgstr "Mostrar + em valores positivos"
 
 #: crates/core/src/phasing.rs:145
 #: crates/ui-egui/src/phasing.rs:96
@@ -35070,9 +35082,9 @@ msgstr ""
 msgid "Show units"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:432
+#: crates/ui-egui/src/project_units.rs:442
 msgid "Show units in values"
-msgstr ""
+msgstr "Mostrar unidades nos valores"
 
 #: crates/ui-egui/src/properties.rs:10716
 msgid "Show units puts the unit in the cell and removes it from the heading; Hide units puts it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
@@ -35090,9 +35102,9 @@ msgstr ""
 msgid "Show zero as"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:440
+#: crates/ui-egui/src/project_units.rs:450
 msgid "Show ± for zero"
-msgstr ""
+msgstr "Mostrar ± no zero"
 
 #: crates/ui-egui/src/inquiry.rs:173
 #: crates/ui-rune/src/discipline/select_by_id.rs:137
@@ -36081,6 +36093,10 @@ msgstr "Especificar ângulo"
 msgid "Specify {}"
 msgstr "Especificar {}"
 
+#: crates/ui-egui/src/project_units.rs:68
+msgid "Speed"
+msgstr "Velocidade"
+
 #: crates/ui-egui/src/lib.rs:8977
 #: crates/ui-egui/src/spelling.rs:114
 #: crates/ui-egui/src/spelling.rs:115
@@ -36316,25 +36332,25 @@ msgstr ""
 msgid "Square Grid"
 msgstr "Quadriculado"
 
-#: crates/core/src/units.rs:405
+#: crates/core/src/units.rs:363
 msgid "Square centimetres"
-msgstr ""
+msgstr "Centímetros quadrados"
 
-#: crates/core/src/units.rs:408
+#: crates/core/src/units.rs:366
 msgid "Square feet"
-msgstr ""
+msgstr "Pés quadrados"
 
-#: crates/core/src/units.rs:407
+#: crates/core/src/units.rs:365
 msgid "Square inches"
-msgstr ""
+msgstr "Polegadas quadradas"
 
-#: crates/core/src/units.rs:406
+#: crates/core/src/units.rs:364
 msgid "Square metres"
-msgstr ""
+msgstr "Metros quadrados"
 
-#: crates/core/src/units.rs:404
+#: crates/core/src/units.rs:362
 msgid "Square millimetres"
-msgstr ""
+msgstr "Milímetros quadrados"
 
 #: crates/ui-egui/src/properties.rs:361
 #: crates/ui-egui/src/site/planting.rs:334
@@ -37153,17 +37169,17 @@ msgstr "Sustentado"
 msgid "Supports"
 msgstr "Suportes"
 
-#: crates/ui-egui/src/project_units.rs:453
+#: crates/ui-egui/src/project_units.rs:463
 msgid "Suppress 0 feet"
-msgstr ""
+msgstr "Suprimir 0 pés"
 
-#: crates/ui-egui/src/project_units.rs:455
+#: crates/ui-egui/src/project_units.rs:465
 msgid "Suppress spaces"
-msgstr ""
+msgstr "Suprimir espaços"
 
-#: crates/ui-egui/src/project_units.rs:452
+#: crates/ui-egui/src/project_units.rs:462
 msgid "Suppress trailing 0's"
-msgstr ""
+msgstr "Suprimir zeros à direita"
 
 #: crates/ui-egui/src/schedwindow.rs:181
 msgid "Suppress zero"
@@ -38411,6 +38427,10 @@ msgstr "A sessão do Co-Work terminou"
 msgid "The Co-Work session is over: {}. The project stays read-only here: save it as a file of your own to go on"
 msgstr "A sessão do Co-Work terminou: {}. O projeto fica somente leitura aqui: salve-o como um arquivo seu para continuar"
 
+#: crates/ui-egui/src/viewrange/picture.rs:86
+msgid "The Four View Range Levels"
+msgstr "Os quatro níveis do intervalo da vista"
+
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
 msgstr "A Origem Interna é o 0, 0, 0 do próprio arquivo: ela nunca se move. Mova o Ponto Base do Projeto ou o Ponto de Levantamento."
@@ -38529,6 +38549,14 @@ msgstr "A base"
 #: crates/ui-egui/src/editor/sketch.rs:2148
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr ""
+
+#: crates/ui-egui/src/viewrange.rs:212
+msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
+msgstr "O Inferior ({}) está acima do Plano de corte ({}): abaixe o Inferior ou suba o Plano de corte."
+
+#: crates/ui-egui/src/viewrange.rs:208
+msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
+msgstr "O Inferior está ilimitado, então a Profundidade da vista não pode parar acima dele: coloque a Profundidade da vista em Ilimitado também."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -38700,6 +38728,10 @@ msgstr ""
 #: crates/ui-egui/src/dormercut.rs:191
 msgid "The cut is still open on the sides lit in red: click {}."
 msgstr ""
+
+#: crates/ui-egui/src/viewrange.rs:211
+msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
+msgstr "O Plano de corte ({}) está acima do Superior ({}): abaixe o Plano de corte ou suba o Superior."
 
 #: crates/ui-egui/src/viewrange.rs:171
 #: crates/ui-rune/src/discipline/viewrange.rs:216
@@ -39032,6 +39064,10 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:433
 msgid "The height above the sea the site has in Location"
 msgstr ""
+
+#: crates/ui-egui/src/viewrange/picture.rs:38
+msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
+msgstr "Altura do corte em paredes, pisos e telhados. Separa o que aparece em corte e em projeção."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -40199,6 +40235,10 @@ msgstr ""
 #: crates/core/src/codes.rs:592
 msgid "The utility's service categories by supply system and use: the load or demand of each, with its breaker and cables."
 msgstr "As categorias de atendimento da concessionária por sistema e uso: a carga ou demanda de cada uma, com o seu disjuntor e cabos."
+
+#: crates/ui-egui/src/viewrange.rs:214
+msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
+msgstr "A Profundidade da vista ({}) está acima do Inferior ({}): abaixe a Profundidade da vista ou suba o Inferior."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -42702,9 +42742,9 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:457
+#: crates/ui-egui/src/project_units.rs:467
 msgid "Unit symbol"
-msgstr ""
+msgstr "Símbolo da unidade"
 
 #: crates/ui-egui/src/coordinates.rs:967
 msgid "Unit: {}"
@@ -42958,6 +42998,10 @@ msgstr "Atualizações"
 msgid "Upper Limit"
 msgstr "Limite superior"
 
+#: crates/ui-egui/src/viewrange/picture.rs:37
+msgid "Upper limit of the view. Elements above it are not shown."
+msgstr "Limite superior da vista. O que fica acima dele não aparece."
+
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
 msgstr ""
@@ -43012,9 +43056,9 @@ msgstr "Usar Esta Caixa"
 msgid "Use all-lines style"
 msgstr ""
 
-#: crates/ui-egui/src/project_units.rs:454
+#: crates/ui-egui/src/project_units.rs:464
 msgid "Use digit grouping"
-msgstr ""
+msgstr "Usar separador de milhar"
 
 #: crates/ui-egui/src/section/tools.rs:327
 msgid "Use drawn detail shapes in this view; Pick Lines and Fillet are not supported yet."
@@ -50431,6 +50475,12 @@ msgstr ""
 msgctxt "menu"
 msgid "Edit"
 msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:67
+#: crates/ui-egui/src/project_units.rs:76
+msgctxt "quantity"
+msgid "Time"
+msgstr "Tempo"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"
