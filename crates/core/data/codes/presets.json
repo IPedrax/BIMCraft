@@ -104,9 +104,21 @@
   },
   {
    "name": "Japan",
-   "note": "The Building Standards Law's enforcement order.",
+   "note": "The Building Standards Act, its Enforcement Order, the barrier-free order and the Building Sanitation Act: JIS codes for all five disciplines (structural, electrical, mechanical and plumbing are reference sections; no JIS industrial standard is encoded yet).",
    "choices": {
     "architectural": {
+     "code": "jis"
+    },
+    "structural": {
+     "code": "jis"
+    },
+    "electrical": {
+     "code": "jis"
+    },
+    "mechanical": {
+     "code": "jis"
+    },
+    "plumbing": {
      "code": "jis"
     }
    }
