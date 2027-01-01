@@ -6677,7 +6677,7 @@ impl BimApp {
                             |mm| if units.imperial() { units.length(mm) } else { format!("{} {}", units.length(mm), units.name()) };
                         ui.separator();
                         let effective =
-                            |r| d.before.roof_pitch_summary(r).ok().and_then(|s| s.common).map_or_else(|| t("Varies").to_string(), &said);
+                            |r| d.before.roof_pitch_summary(r).ok().and_then(|s| s.common).map_or_else(|| t("Varies").to_string(), said);
                         ui.label(tf("Effective pitches: {} → {}", &[&effective(old), &effective(&next)]));
                         ui.label(tf("Roof {}: eave elevation {} → {}", &[&id.to_string(), &length(before), &length(after)]));
                         let note = if delta.abs() < 1e-6 {
