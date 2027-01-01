@@ -871,6 +871,7 @@ impl Plugins {
                 let files = plugin.manifest.asks_for_files() && self.permission_granted(&plugin.manifest.id, "files");
                 let update = self.update_call(plugin);
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
+                let error_hints = plugin.manifest.error_hints.clone();
                 // Each command's closure owns its copies: one plugin's functions share the data folder and the network.
                 let (net, data, instance, host) = (net.clone(), data.clone(), Arc::clone(&instance), Arc::clone(&host));
                 let rt = Arc::clone(rt);
@@ -895,6 +896,7 @@ impl Plugins {
                         instance: Arc::clone(&instance),
                         selection,
                         host: Arc::clone(&host),
+                        error_hints: error_hints.clone(),
                     };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
                 };

@@ -218,6 +218,8 @@ pub struct Call<'a> {
     pub selection: Vec<bimcraft_core::model::Id>,
     /// The installation's host id and trusted clock, shared by the plugins of this folder.
     pub host: Arc<Host>,
+    /// One-line hints this plugin declared in `describe` for the host's own sandbox errors.
+    pub error_hints: std::collections::BTreeMap<String, String>,
 }
 
 /// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
@@ -552,6 +554,7 @@ impl Runtime {
                 instance: Arc::new(std::sync::Mutex::new(None)),
                 selection: Vec::new(),
                 host: Host::session(Arc::clone(log)),
+                error_hints: std::collections::BTreeMap::new(),
             },
         )
     }
@@ -640,7 +643,22 @@ impl Runtime {
         call: Call<'_>,
         batch_limit: Duration,
     ) -> Result<Value, String> {
-        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance, selection, host } = call;
+        let Call {
+            files,
+            update,
+            params,
+            log,
+            limits: budget,
+            settings,
+            scripts,
+            progress,
+            net,
+            data,
+            instance,
+            selection,
+            host,
+            error_hints,
+        } = call;
         let failure_host = Arc::clone(&host);
         let failure_data = data.clone();
         let failure_log = Arc::clone(log);
@@ -723,7 +741,7 @@ impl Runtime {
                 let detail = if kind == "fuel" { fuel_report(&trace, calls, left, budget, progress_done) } else { message.to_string() };
                 record_call_failure(self.abi, failure_data.as_ref(), &failure_host, &failure_log, plugin, function, kind, &detail);
             }
-            if failed.why.contains("all fuel consumed") {
+            let mut why = if failed.why.contains("all fuel consumed") {
                 format!("plugin `{plugin}`, function `{function}`: {}", fuel_report(&trace, calls, left, budget, progress_done))
             } else {
                 let mut why = format!("plugin `{plugin}`, function `{function}`: {}", failed.why);
@@ -733,7 +751,13 @@ impl Runtime {
                     why.push_str(&format!("; it stopped at `{}`", last.text));
                 }
                 why
+            };
+            if failed.stopped
+                && let Some(hint) = error_hints.get(failure_kind(&failed.why).0)
+            {
+                why.push_str(&format!("; hint: {hint}"));
             }
+            why
         })
     }
 

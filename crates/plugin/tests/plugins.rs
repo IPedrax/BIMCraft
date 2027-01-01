@@ -589,6 +589,7 @@ fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
         instance: std::sync::Arc::new(std::sync::Mutex::new(None)),
         selection: Vec::new(),
         host: bimcraft_plugin::host::Host::session(Arc::clone(log)),
+        error_hints: std::collections::BTreeMap::new(),
     }
 }
 
@@ -813,6 +814,7 @@ fn a_granted_plugin_reaches_its_host_and_an_ungranted_one_is_refused_before_the_
             instance: Arc::new(std::sync::Mutex::new(None)),
             selection: Vec::new(),
             host: bimcraft_plugin::host::Host::session(Arc::clone(&log)),
+            error_hints: std::collections::BTreeMap::new(),
         };
         rt.invoke_call(&mut s, "test", "run", call)
     };
@@ -1094,4 +1096,27 @@ fn fuel_budget_settings_reject_bad_values_and_keep_high_ones_clamped() {
     plugins.set_plugin_settings("sample", values).unwrap();
     assert_eq!(plugins.plugin_settings("sample")["fuel_budget"], json!(999_999));
     assert_eq!(bimcraft_plugin::runtime::Limits::from_plugin_settings(&plugins.plugin_settings("sample")).fuel, 2_000_000_000);
+}
+
+#[test]
+fn a_sandbox_stop_appends_the_plugins_error_hint() {
+    let rt = runtime("guzzler.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let params = level("Roof");
+    let mut hints = std::collections::BTreeMap::new();
+    hints.insert("fuel".to_string(), "Raise \"Call fuel budget, M\" in Settings".to_string());
+    hints.insert("trap".to_string(), "Check the script for a wasm trap".to_string());
+
+    let mut request = call(&params, &log, small_limits());
+    request.error_hints = hints;
+    let e = rt.invoke_call(&mut s, "test", "run", request).unwrap_err();
+    assert!(e.contains("all fuel consumed: used"), "{e}");
+    assert!(e.contains("; hint: Raise \"Call fuel budget, M\" in Settings"), "{e}");
+    assert!(!e.contains("Check the script for a wasm trap"), "{e}");
+
+    // Without hints, the host's message has no hint line.
+    let plain = rt.invoke_call(&mut s, "test", "run", call(&params, &log, small_limits())).unwrap_err();
+    assert!(plain.contains("all fuel consumed: used"), "{plain}");
+    assert!(!plain.contains("hint:"), "{plain}");
 }

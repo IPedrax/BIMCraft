@@ -1158,12 +1158,16 @@ The answer is an object:
   "icon": "script",
   "settings": {"title": "…", "description": "…", "fields": [ … ], "scripts": { … }},
   "panels": [ … ],
-  "functions": [ … ]
+  "functions": [ … ],
+  "error_hints": {"fuel": "Raise \"Call fuel budget, M\" in Settings, or reduce the work per call"}
 }
 ```
 
-`settings` (which may be `null`), `panels` and `functions` are required keys; the four metadata fields and `icon` are
-optional. An unknown key is refused. The host validates the answer by the same rules as a manifest — `Settings::check`,
+`settings` (which may be `null`), `panels` and `functions` are required keys; the four metadata fields, `icon` and
+`error_hints` are optional. An unknown key is refused. `error_hints` maps stable sandbox failure kinds (`fuel`,
+`timeout`, `reply`, `memory`, `trap`, `module`, `host`) to short one-line English hints (at most 240 characters, no
+Markdown or control characters): when the host stops a call with that kind, its popup error appends `; hint: <text>`
+after the usual error report, so a plugin can say what to do even when the guest was halted and could not answer. The host validates the answer by the same rules as a manifest — `Settings::check`,
 each panel and widget, each function and its parameters, icons from the host's set, unique ids and the limits — and
 merges it into the manifest. A missing answer, bad JSON or any failed check leaves the plugin failed with that reason
 and no panel or commands; the window shows it as a broken plugin. The call changes no model, makes no undo step and

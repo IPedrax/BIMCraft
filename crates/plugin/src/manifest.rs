@@ -45,6 +45,10 @@ pub const ICONS: &[&str] = &["code", "script", "settings", "play", "refresh", "f
 pub const MAX_FIELDS: usize = 32;
 /// The most buttons a Settings window may declare: they run the plugin's functions, not hold values.
 pub const MAX_SETTINGS_BUTTONS: usize = 8;
+/// The kinds a plugin may attach a one-line hint to in `describe`'s `error_hints`.
+pub const ERROR_HINT_KINDS: &[&str] = &["fuel", "timeout", "reply", "memory", "trap", "module", "host"];
+/// The longest one `error_hints` line, characters.
+pub const MAX_ERROR_HINT: usize = 240;
 /// The default script folder limits.
 pub const MAX_SCRIPT_FILES: usize = 200;
 pub const MAX_SCRIPT_BYTES: u64 = 262_144;
@@ -93,6 +97,9 @@ pub struct Manifest {
     /// The functions the plugin exposes. An ABI 4 manifest leaves this out: they come from the plugin's `describe`.
     #[serde(default)]
     pub functions: Vec<Function>,
+    /// One-line hints the host adds to its own sandbox error messages, by failure kind (`fuel`, `memory`, …).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub error_hints: std::collections::BTreeMap<String, String>,
 }
 
 /// What an ABI 4 plugin answers from `describe`: the metadata, Settings window, panels and functions its minimal
@@ -116,6 +123,9 @@ pub struct Described {
     pub settings: Option<Settings>,
     pub panels: Vec<Panel>,
     pub functions: Vec<Function>,
+    /// Optional hints for the host's own sandbox errors, e.g. `{"fuel": "Raise Call fuel budget, M in Settings"}`.
+    #[serde(default)]
+    pub error_hints: std::collections::BTreeMap<String, String>,
 }
 
 /// Parses `settings`, present or `null`: with [`Described::settings`] not defaulted, a missing key is an error naming it.
@@ -134,6 +144,7 @@ impl Described {
         manifest.settings = self.settings;
         manifest.panels = self.panels;
         manifest.functions = self.functions;
+        manifest.error_hints = self.error_hints;
     }
 }
 
@@ -808,6 +819,17 @@ impl Manifest {
                 check_text(field, value)?;
             }
         }
+        for (kind, hint) in &self.error_hints {
+            if !ERROR_HINT_KINDS.contains(&kind.as_str()) {
+                return Err(format!("an `error_hints` key `{kind}` isn't a sandbox failure kind"));
+            }
+            if hint.trim().is_empty() || hint.chars().count() > MAX_ERROR_HINT {
+                return Err(format!("an `error_hints` line for `{kind}` is 1 to {MAX_ERROR_HINT} characters"));
+            }
+            if hint.chars().any(|c| c.is_control() || c == '\n' || c == '\r') {
+                return Err(format!("an `error_hints` line for `{kind}` is one line without control characters"));
+            }
+        }
         if !SUPPORTED.contains(&self.abi) {
             return Err(format!("host ABI {}, this BIMCraft speaks ABI {}: rebuild the plugin for it", self.abi, spoken()));
         }
@@ -1298,6 +1320,15 @@ mod tests {
         })
     }
 
+    /// An ABI 4 manifest with the fields `describe` fills.
+    fn described() -> serde_json::Value {
+        let mut v = sample();
+        v["abi"] = serde_json::json!(4);
+        v["settings"] = serde_json::Value::Null;
+        v["panels"] = serde_json::json!([]);
+        v
+    }
+
     fn check(v: serde_json::Value) -> Result<Manifest, String> {
         let m: Manifest = serde_json::from_value(v).map_err(|e| e.to_string())?;
         m.check().map(|()| m)
@@ -1337,6 +1368,28 @@ mod tests {
             "functions": [{"id": "summary", "label": "Area Summary", "tab": "Areas", "panel": "Rooms", "order": 1,
                            "params": {"type": "object", "properties": {}, "required": []}}]
         })
+    }
+
+    #[test]
+    fn error_hints_are_validated_by_their_kind_and_one_line_text() {
+        let mut v = described();
+        v["error_hints"] = serde_json::json!({"fuel": "Raise Call fuel budget, M in Settings"});
+        let m = check(v).unwrap();
+        assert_eq!(m.error_hints["fuel"], "Raise Call fuel budget, M in Settings");
+        let d: Described = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(d.error_hints["fuel"], "Raise Call fuel budget, M in Settings");
+
+        let mut v = described();
+        v["error_hints"] = serde_json::json!({"unknown": "do something"});
+        assert!(check(v).unwrap_err().contains("isn't a sandbox failure kind"));
+
+        let mut v = described();
+        v["error_hints"] = serde_json::json!({"fuel": "line one\nline two"});
+        assert!(check(v).unwrap_err().contains("one line"));
+
+        let mut v = described();
+        v["error_hints"] = serde_json::json!({"memory": "x".repeat(MAX_ERROR_HINT + 1)});
+        assert!(check(v).unwrap_err().contains("characters"));
     }
 
     #[test]
