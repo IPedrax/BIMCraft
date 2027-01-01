@@ -36,27 +36,18 @@ pub(super) fn cut_out(
             let (host, wall, voids) = match e {
                 Element::Door(o) | Element::Window(o) => {
                     let host = m.elements.id(o.host).filter(|id| mine(*id))?;
-                    let w = m.wall(o.host).filter(|w| m.spans(w, cut))?;
-                    let h = walls::hole_in_phase(m, w, e, o, look.phase()).filter(|h| h.bottom <= cut && cut < h.top)?;
-                    let voids = if o.family.is_some() { m.opening_voids_in_phase(e, look.phase()) } else { Vec::new() };
-                    if voids.is_empty() {
-                        let faces = walls::faces_at_in_phase(m, w, Some(cut), look.phase());
-                        return Some((host, walls::convex_pieces(&opening_gap(&Axis::of(w), (h.s0, h.s1), faces, past))));
-                    }
-                    (host, w, voids)
+                    return Some((host, of_opening(m, e, look.phase(), cut, past)));
                 }
                 Element::Wall(w) if mine(id) && look.shows(id) && m.spans(w, cut) => {
                     let hosted = m.hosted_voids(id).into_iter().filter(|(by, _)| !omitted.contains(by)).flat_map(|(_, voids)| voids);
-                    (id, w, hosted.chain(plan_reveals(m, id, detail, None)).collect())
+                    (id, w, hosted.chain(plan_reveals(m, id, detail, None)).collect::<Vec<_>>())
                 }
                 _ => return None,
             };
             if voids.is_empty() {
                 return None;
             }
-            let (axis, faces) = (Axis::of(wall), walls::faces_at_in_phase(m, wall, Some(cut), look.phase()));
-            let rings = voids.iter().flat_map(|v| view3d::level_slice(v, cut));
-            Some((host, rings.flat_map(|ring| walls::convex_pieces(&void_gap(&axis, faces, past, &ring))).collect()))
+            Some((host, of_voids(m, wall, &voids, look.phase(), cut, past)))
         })
         .collect();
     let mut gaps = Gaps::new();
@@ -64,6 +55,67 @@ pub(super) fn cut_out(
         gaps.entry(host).or_default().extend(pieces.into_iter().filter(|p| p.len() >= 3));
     }
     gaps
+}
+
+/// The gap door or window `e` leaves in its wall at height `cut`, `past` beyond its faces, in convex pieces: none where the cut
+/// misses either.
+fn of_opening(m: &Model, e: &Element, phase: Option<&str>, cut: f64, past: f64) -> Vec<Vec<P2>> {
+    let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
+    let Some(w) = m.wall(o.host).filter(|w| m.spans(w, cut)) else { return Vec::new() };
+    let Some(h) = walls::hole_in_phase(m, w, e, o, phase).filter(|h| h.bottom <= cut && cut < h.top) else { return Vec::new() };
+    let voids = if o.family.is_some() { m.opening_voids_in_phase(e, phase) } else { Vec::new() };
+    if voids.is_empty() {
+        let faces = walls::faces_at_in_phase(m, w, Some(cut), phase);
+        return walls::convex_pieces(&opening_gap(&Axis::of(w), (h.s0, h.s1), faces, past));
+    }
+    of_voids(m, w, &voids, phase, cut, past)
+}
+
+/// The gaps `voids` leave in wall `w` at height `cut`, likewise.
+fn of_voids(m: &Model, w: &Wall, voids: &[Vec<[view3d::P3; 3]>], phase: Option<&str>, cut: f64, past: f64) -> Vec<Vec<P2>> {
+    let (axis, faces) = (Axis::of(w), walls::faces_at_in_phase(m, w, Some(cut), phase));
+    let rings = voids.iter().flat_map(|v| view3d::level_slice(v, cut));
+    rings.flat_map(|ring| walls::convex_pieces(&void_gap(&axis, faces, past, &ring))).collect()
+}
+
+/// The gaps of the doors and windows that stand where `id`, taken down in phase `at`, comes down: what is drawn of it in its wall
+/// gives way to them.
+pub(super) fn of_replacements(
+    m: &Model,
+    elements: &[(Id, &Element)],
+    (id, at): (Id, usize),
+    omitted: &std::collections::BTreeSet<Id>,
+    phase: Option<&str>,
+    cut: f64,
+    past: f64,
+) -> Vec<Vec<P2>> {
+    let host = |e: &Element| match e {
+        Element::Door(o) | Element::Window(o) => Some(o.host),
+        _ => None,
+    };
+    if !crate::phasing::taken_down_in(m, id, at) {
+        return Vec::new();
+    }
+    let Some(wall) = m.elements.get(id).and_then(host) else { return Vec::new() };
+    let others = elements.iter().filter(|(other, e)| {
+        *other != id && host(e) == Some(wall) && !omitted.contains(other) && !crate::phasing::taken_down_in(m, *other, at)
+    });
+    others.flat_map(|(_, e)| of_opening(m, e, phase, cut, past)).filter(|p| p.len() >= 3).collect()
+}
+
+/// The elements of `boxes` the colour of a room may be laid over a sill of, where the room's box is among `rooms`: those a plan
+/// draws again with the room ([`Sill`]).
+pub(super) fn sills_near(m: &Model, boxes: &BTreeMap<Id, [f64; 4]>, rooms: &[[f64; 4]]) -> Vec<Id> {
+    if rooms.is_empty() || m.room_area == crate::model::RoomArea::Finish {
+        return Vec::new();
+    }
+    let sill = |id: Id| match m.elements.get(id) {
+        Some(Element::Door(_) | Element::Window(_)) => true,
+        Some(Element::Wall(w)) => !w.reveals.is_empty() || !m.hosted_voids(id).is_empty(),
+        _ => false,
+    };
+    let meets = |a: &[f64; 4], b: &[f64; 4]| a[0] - TOL <= b[2] && b[0] <= a[2] + TOL && a[1] - TOL <= b[3] && b[1] <= a[3] + TOL;
+    boxes.iter().filter(|(id, b)| rooms.iter().any(|r| meets(r, b)) && sill(**id)).map(|(id, _)| *id).collect()
 }
 
 /// A colour laid over the building's plan (an area's or a room's): the convex pieces of its region, and the box round each.

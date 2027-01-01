@@ -1324,6 +1324,49 @@ impl Drawing {
         }
     }
 
+    /// The lines and fills pushed since `from`, all of one pass and element, cut away inside the convex `holes`.
+    fn clear_since(&mut self, from: usize, holes: &[Vec<P2>]) {
+        if holes.is_empty() || from >= self.prims.len() {
+            return;
+        }
+        let holes: Vec<&[P2]> = holes.iter().map(Vec::as_slice).collect();
+        let (mut subs, mut caps) = (self.take_subs(), self.take_caps());
+        let (subs_after, caps_after) = (subs.split_off(from), caps.split_off(from));
+        (self.subs, self.caps) = (subs, caps);
+        let (prims, owners) = (self.prims.split_off(from), self.owners.split_off(from));
+        let (parts, pens) = (self.parts.split_off(from), self.pens.split_off(from));
+        let (view, sub) = (self.view, self.sub);
+        let mm = |pts: &[(f32, f32)]| pts.iter().map(|q| view.mm(*q)).collect::<Vec<P2>>();
+        let px = |pts: &[P2]| pts.iter().map(|q| view.px(*q)).collect::<Vec<_>>();
+        for (((((prim, owner), part), pen), of), cap) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs_after).zip(caps_after)
+        {
+            self.sub = of;
+            match prim {
+                Prim::Line { pts, width, color, dash, closed } => {
+                    let mut line = mm(&pts);
+                    if !holes.iter().any(|h| boxes_meet(&line, h)) {
+                        keep(self, Prim::Line { pts, width, color, dash, closed }, owner, part, pen, cap);
+                        continue;
+                    }
+                    if closed {
+                        line.extend(line.first().copied());
+                    }
+                    for run in lines_outside_columns(&line, &holes) {
+                        keep(self, Prim::Line { pts: px(&run), width, color, dash: dash.clone(), closed: false }, owner, part, pen, cap);
+                    }
+                }
+                Prim::Fill { rings, color } => {
+                    let rings: Vec<_> = outside_columns(rings.iter().map(|r| mm(r)).collect(), &holes).iter().map(|r| px(r)).collect();
+                    if !rings.is_empty() {
+                        keep(self, Prim::Fill { rings, color }, owner, part, pen, cap);
+                    }
+                }
+                other => keep(self, other, owner, part, pen, cap),
+            }
+        }
+        self.sub = sub;
+    }
+
     /// `text` centred on `(x, y)` px, capitals `height` px tall, turned `angle` radians clockwise
     /// on screen (y runs down).
     pub(crate) fn text_turned(&mut self, text: &str, (x, y): (f32, f32), height: f32, angle: f32, color: Rgb) {
@@ -8695,6 +8738,7 @@ fn plan_raw_with_shapes(
     };
     let sill = gaps::Sill { floor: m.elevation(level), always: up, tints: &tints_over };
     d.stage(stage::OPENING);
+    let at = crate::graphics::phase_at(m, &graphics);
     for (&id, e) in all() {
         d.drawing(Some(id));
         // The opening is the wall's: with neither the wall nor the opening shown, there is nothing to leave a gap in.
@@ -8706,6 +8750,7 @@ fn plan_raw_with_shapes(
         {
             d.owner = Some(id);
             let paint = m.elements.id(o.host).is_none_or(|id| !look.no_fill(id, true)).then_some(&sill);
+            let from = d.prims.len();
             opening(
                 &mut d,
                 m,
@@ -8723,6 +8768,7 @@ fn plan_raw_with_shapes(
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range, look.phase());
             }
+            d.clear_since(from, &gaps::of_replacements(m, &elements, (id, at), &omitted, look.phase(), range.cut, past));
         }
         // A component on one of a wall's faces whose voids cut it (T16b): the wall cleared where the cut plane passes through
         // them, as a door's voids clear it. The hole is the wall's: the component hidden, it is still there.
@@ -10014,7 +10060,17 @@ fn outside_columns(rings: Vec<Vec<P2>>, columns: &[&[P2]]) -> Vec<Vec<P2>> {
 /// The parts of `line` outside the columns' outlines.
 fn lines_outside_columns(line: &[P2], columns: &[&[P2]]) -> Vec<Vec<P2>> {
     columns.iter().fold(vec![line.to_vec()], |lines, hole| {
-        lines.into_iter().flat_map(|l| if boxes_meet(&l, hole) { geom::line_outside_convex(&l, hole) } else { vec![l] }).collect()
+        lines
+            .into_iter()
+            .flat_map(|l| {
+                if !boxes_meet(&l, hole) {
+                    return vec![l];
+                }
+                // Between two holes that share a side a cut leaves a line of no length, which would be drawn as a dot.
+                let drawn = |l: &Vec<P2>| l.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>() > 0.01;
+                geom::line_outside_convex(&l, hole).into_iter().filter(drawn).collect()
+            })
+            .collect()
     })
 }
 

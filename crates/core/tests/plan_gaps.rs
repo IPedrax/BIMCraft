@@ -149,6 +149,82 @@ mod tests {
         }
     }
 
+    /// A window taken down and a door made in its place in the same phase: none of the window lies across the doorway.
+    #[test]
+    fn a_door_made_where_a_window_comes_down_is_clear() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [10_000, 0]]}));
+        let old = id_of(&run(&mut s, "window", json!({"at": [5_000, 0]})));
+        run(&mut s, "modify", json!({"id": old, "params": {"Phase Demolished": "New Construction"}}));
+        floored(&mut s);
+        s.phase = Some("New Construction".into());
+        run(&mut s, "door", json!({"at": [5_000, 0]}));
+        run(&mut s, "graphics", json!({"view": LEVEL, "phase": "New Construction", "phase_filter": "Show All"}));
+        let d = draw(&s, LEVEL);
+        let at = colours(&d);
+        // The floor's own edge is along the wall's outside face.
+        for y in (-80..=120).step_by(10) {
+            assert_eq!(at(5_050.0, f64::from(y)), FLOORING, "at {y}");
+        }
+        assert!(d.owners.contains(&Some(old)), "beside it the window is still drawn");
+    }
+
+    /// A curved wall's gap is cut in pieces: no dot of its outline is left where two of them meet.
+    #[test]
+    fn a_doorway_in_a_curved_wall_is_clear() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[5_000, 1_000], [5_000, 7_000]], "arc": 180}));
+        let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).expect("a wall");
+        run(&mut s, "door", json!({"wall": wall, "offset": 3_000}));
+        for scale in [0.1, 0.02, 0.5] {
+            let d = render::draw(&s.model, LEVEL, View { angle: 0.0, scale, cx: 5_000.0, cy: 4_000.0, width: 1400, height: 1200 });
+            let short = d.prims.iter().zip(&d.owners).filter(|(p, o)| match p {
+                Prim::Line { pts, .. } => {
+                    let long: f32 = pts.windows(2).map(|w| (w[0].0 - w[1].0).hypot(w[0].1 - w[1].1)).sum();
+                    **o == Some(wall) && f64::from(long) < 200.0 * scale
+                }
+                _ => false,
+            });
+            assert_eq!(short.count(), 0, "at {scale}");
+        }
+    }
+
+    /// A plan drawn again after each edit is the plan drawn whole: the colour over a window's sill goes with its room's, however far
+    /// from the window the edit that changed the room is.
+    #[test]
+    fn a_rooms_colour_over_a_sill_is_drawn_again_with_the_room() {
+        use std::sync::Arc;
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [10_000, 0], [10_000, 8_000], [0, 8_000]], "closed": true}));
+        run(&mut s, "window", json!({"at": [10_000, 4_000]}));
+        run(&mut s, "window", json!({"at": [7_500, 8_000]}));
+        let room = id_of(&run(&mut s, "room", json!({"point": [2_000, 2_000], "name": "West"})));
+        let colour = |c: [u8; 3]| json!({"category": "room", "name": "Standard", "colour": c});
+        run(&mut s, "type", colour([200, 120, 40]));
+        floored(&mut s);
+        let view = View { angle: 0.0, scale: 0.1, cx: 5_000.0, cy: 4_000.0, width: 1400, height: 1200 };
+        let whole = |s: &Session| render::draw_near_kept(&Arc::clone(&s.model), LEVEL, view, false, None);
+        let sill = |d: &Drawing| colours(d)(9_950.0, 3_700.0);
+        let (first, mut kept) = whole(&s);
+        let painted = sill(&first);
+        let steps = [
+            ("wall", json!({"points": [[5_000, 0], [5_000, 8_000]]}), false),
+            ("undo", json!({}), true),
+            ("redo", json!({}), false),
+            ("room", json!({"point": [8_000, 2_000], "name": "East"}), true),
+            ("delete", json!({"ids": [room]}), true),
+            ("undo", json!({}), true),
+            ("undo", json!({}), false),
+        ];
+        for (command, params, coloured) in steps {
+            run(&mut s, command, params.clone());
+            let (again, k) = render::draw_near_kept(&Arc::clone(&s.model), LEVEL, view, false, Some(kept));
+            assert_eq!(sill(&again) == painted, coloured, "the sill after {command} {params}");
+            assert!(render::png(&again).expect("a picture") == render::png(&whole(&s).0).expect("a picture"), "{command} {params}");
+            kept = k;
+        }
+    }
+
     #[test]
     fn a_compound_walls_layers_stop_at_a_doorway() {
         let mut s = Session::new();

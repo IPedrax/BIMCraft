@@ -91,7 +91,9 @@ foundation: annotation categories' object styles and subcategories, viewports as
 **Openings in plan** (`render/gaps.rs`). A cut wall is cut away at a door, a window, a hosted component's void or an upright reveal: its poché, its layers, its members and
 its outline stop there, and nothing is painted over. So flooring, an area's colour and a room's run through a doorway. Where the wall goes on
 under the gap (a window's sill: `Sill`), its top hides the flooring, and the areas' and rooms' colours lie over it. A ceiling plan covers every gap, since it looks
-up at the wall over the opening. A door draws nothing in its gap, so a click there finds it by a fill under everything (`stage::OPEN`).
+up at the wall over the opening. A door draws nothing in its gap, so a click there finds it, and Tab its wall, by fills under everything (`stage::OPEN`), which the window never paints. Where an opening
+taken down in the phase shown has another in its place, what is drawn of it is cut by that one's gap (`gaps::of_replacements`). A room drawn
+again takes the openings its colour reaches with it (`gaps::sills_near`).
 
 **Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009 — and VN — TCVN 5671 / 5570, `standards/vn.rs`:
 `standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A

@@ -356,6 +356,9 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         // What the changed elements draw now may reach past their boxes: drawn again with what is near that too.
         reach.extend(drawn_boxes(&new.d, Some(&changed_set)).into_values());
         let mut more = to_draw([m, &before], &old, &boxes, &changed, &reach, &lookups);
+        // A room's colour reaches the sills round it, as it is now.
+        let coloured_now: Vec<[f64; 4]> = new.rooms.iter().filter(|(id, _)| new.coloured.contains(id)).filter_map(|(_, b)| *b).collect();
+        more.extend(gaps::sills_near(m, &boxes, &coloured_now));
         // An outline next to one drawn again whose inked edges changed too, as a corner carried on along another's changed.
         more.extend(changed_edges(&old.edges, &new.edges, &only));
         if !more.is_subset(&only) {
@@ -431,6 +434,14 @@ fn to_draw(
     if only.iter().chain(changed).any(|&id| in_the_way(m, id) || in_the_way(before, id)) {
         only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::RefPlane(_)))));
     }
+    // And as it was.
+    let coloured: Vec<[f64; 4]> = old
+        .rooms
+        .iter()
+        .filter(|(id, _)| old.coloured.contains(id) && (only.contains(id) || changed.contains(id)))
+        .filter_map(|(_, b)| *b)
+        .collect();
+    only.extend(gaps::sills_near(m, boxes, &coloured));
     only
 }
 
