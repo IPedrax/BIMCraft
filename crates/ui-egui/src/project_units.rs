@@ -4,11 +4,12 @@
 
 use bimcraft_core::dims::{PositiveSign, ZeroSign};
 use bimcraft_core::units::{AreaUnit, DecimalStyle, FormatOptions, MassDensityUnit, SlopeUnit, SpeedUnit, TimeUnit, Units, VolumeUnit};
+use bimcraft_i18n::msg;
 use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, vec2};
 use serde_json::{Value, json};
 
 use crate::BimApp;
-use crate::lang::t;
+use crate::lang::{t, tc};
 use crate::popup::Modal;
 use crate::settings::{Precision, precision_choices, precision_label, precision_of, precision_params};
 use crate::style::pal;
@@ -54,17 +55,26 @@ impl Quantity {
         }
     }
 
+    /// Its name in English, which its controls are told apart by.
     fn label(self) -> &'static str {
         match self {
-            Quantity::Length => "Length",
-            Quantity::Area => "Area",
-            Quantity::Volume => "Volume",
-            Quantity::Angle => "Angle",
-            Quantity::Slope => "Slope",
-            Quantity::MassDensity => "Mass Density",
-            Quantity::Time => "Time",
-            Quantity::Speed => "Speed",
-            Quantity::Currency => "Currency",
+            Quantity::Length => msg!("Length"),
+            Quantity::Area => msg!("Area"),
+            Quantity::Volume => msg!("Volume"),
+            Quantity::Angle => msg!("Angle"),
+            Quantity::Slope => msg!("Slope"),
+            Quantity::MassDensity => msg!("Mass Density"),
+            Quantity::Time => msg!("quantity", "Time"),
+            Quantity::Speed => msg!("Speed"),
+            Quantity::Currency => msg!("Currency"),
+        }
+    }
+
+    /// Its name in the interface's language. A length of time is not the time of day, which Graphic Display Options asks for.
+    fn shown(self) -> &'static str {
+        match self {
+            Quantity::Time => tc("quantity", "Time"),
+            other => t(other.label()),
         }
     }
 }
@@ -295,7 +305,7 @@ impl BimApp {
                             ui.label(RichText::new(t("Format")).strong());
                             ui.end_row();
                             for q in Quantity::ALL {
-                                ui.label(t(q.label()));
+                                ui.label(q.shown());
                                 if ui.add_sized([260.0, 20.0], Button::new(sample(&model, q))).clicked() {
                                     pick = Some(q);
                                 }
@@ -354,7 +364,7 @@ impl BimApp {
             Modal::new(UiId::unique("project-units-format"), t("Format")).icon(crate::icons::Icon::Units).width(420.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(t(quantity.label())).strong());
+                    ui.label(RichText::new(quantity.shown()).strong());
                     ui.add_space(4.0);
                     let show_units_label = d.options.show_units.unwrap_or(global_show);
                     match d.draft.as_mut() {

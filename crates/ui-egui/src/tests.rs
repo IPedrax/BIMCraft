@@ -4620,6 +4620,47 @@ fn project_units_show_and_read_lengths_in_feet_and_inches() {
 }
 
 #[test]
+fn project_units_and_each_kinds_format_are_said_in_portuguese() {
+    let mut h = app(BOX);
+    h.state_mut().lang = crate::lang::Lang::Portuguese;
+    h.state_mut().open_project_units();
+    h.run();
+    for word in ["Disciplina", "Formato", "Densidade de massa", "Tempo", "Velocidade", "Moeda", "Símbolo decimal/separador de milhar:"] {
+        assert!(h.query_by_label(word).is_some(), "{word}");
+    }
+    for word in ["Discipline", "Common", "Format", "Mass Density", "Time", "Speed", "Currency", "Decimal symbol/digit grouping:"] {
+        assert!(h.query_by_label(word).is_none(), "{word} in English");
+    }
+    press(&mut h, "1234.6 kg/m³");
+    for word in
+        ["Densidade de massa", "Arredondamento", "Mostrar unidades nos valores", "Mostrar + em valores positivos", "Mostrar ± no zero"]
+    {
+        assert!(h.query_by_label(word).is_some(), "{word}");
+    }
+    let units = h.get_all_by_role(Role::ComboBox).filter_map(|c| c.value()).collect::<Vec<_>>();
+    assert!(units.iter().any(|u| u == "Quilogramas por metro cúbico"), "{units:?}");
+}
+
+/// Project Units and a kind's format in the three looks, to look at: run with `BIMCRAFT_PROJECT_UNITS_UI_DUMP` a folder.
+#[test]
+fn project_units_dialogs_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PROJECT_UNITS_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.state_mut().lang = crate::lang::Lang::Portuguese;
+        h.set_size(vec2(1000., 900.));
+        h.state_mut().open_project_units();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("units-{name}.png"))).unwrap();
+        press(&mut h, "1234.6 kg/m³");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("format-{name}.png"))).unwrap();
+    }
+}
+
+#[test]
 fn project_units_offer_the_decimals_their_units_allow_and_the_project_keeps_the_one_picked() {
     use egui::accesskit::Role;
     let mut h = app(&format!("{BOX}\nunits {}", json!({"length": "m"})));
