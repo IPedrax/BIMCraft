@@ -8656,8 +8656,10 @@ fn plan_raw_with_shapes(
                 // No element's own: the wall may be in halftone, and what fills it is new.
                 d.owner = None;
                 let mut outlines = Vec::new();
+                // Not where another stands in its place, whose opening is clear.
+                let clear: Vec<&[P2]> = columns.iter().copied().chain(gaps::of(&gaps, id)).collect();
                 for &by in omitted.iter().filter(|by| crate::phasing::taken_down_in(m, **by, at)) {
-                    let rings = outside_columns(infill(m, &look, w, id, by, range.cut), &columns);
+                    let rings = outside_columns(infill(m, &look, w, id, by, range.cut), &clear);
                     d.fill(&rings, POCHE);
                     outlines.extend(rings.into_iter().map(|ring| (id, ring)));
                 }
@@ -16202,7 +16204,14 @@ component {"family":"Cutter","at":[0,0]}"#,
         let level = s.model.levels()[0].0;
         let view = View { angle: 0.0, scale: 0.05, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
         let fills = |m: &Model| {
-            draw(m, level, view).prims.iter().filter(|p| matches!(p, Prim::Fill { color, .. } if *color == Rgb(200, 120, 40))).count()
+            let d = draw(m, level, view);
+            let middle = view.px(P2(4000.0, 3000.0));
+            // Its region, which goes round the room's middle: a window's sill has the colour laid over it too, a piece in the wall.
+            let round = |rings: &[Vec<(f32, f32)>]| {
+                let ring = |r: &Vec<(f32, f32)>| r.iter().map(|q| P2(f64::from(q.0), f64::from(q.1))).collect::<Vec<_>>();
+                rings.iter().any(|r| geom::contains(&ring(r), P2(f64::from(middle.0), f64::from(middle.1))))
+            };
+            d.prims.iter().filter(|p| matches!(p, Prim::Fill { color, rings } if *color == Rgb(200, 120, 40) && round(rings))).count()
         };
         assert_eq!(fills(&s.model), 0);
         // The colour is its type's; a room has none of its own.

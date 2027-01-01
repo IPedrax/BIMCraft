@@ -10403,8 +10403,8 @@ msgstr "Zylinder"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:11630
-#: crates/core/src/render.rs:12227
+#: crates/core/src/render.rs:11632
+#: crates/core/src/render.rs:12229
 msgid "DN"
 msgstr "DN"
 
@@ -23462,7 +23462,7 @@ msgid "N/S"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8836
+#: crates/core/src/render.rs:8838
 msgid "NOT ENCLOSED"
 msgstr "NICHT UMSCHLOSSEN"
 
@@ -29623,8 +29623,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8836
-#: crates/core/src/render.rs:9188
+#: crates/core/src/render.rs:8838
+#: crates/core/src/render.rs:9190
 msgid "REDUNDANT"
 msgstr "REDUNDANT"
 
@@ -41516,8 +41516,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11630
-#: crates/core/src/render.rs:12227
+#: crates/core/src/render.rs:11632
+#: crates/core/src/render.rs:12229
 msgid "UP"
 msgstr "OBEN"
 

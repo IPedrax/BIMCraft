@@ -131,6 +131,24 @@ mod tests {
         assert_eq!(d.pick_all(d.view.px(P2(5_010.0, 6_480.0)), 1.0), [door, wall], "then the wall it is in, which Tab reaches");
     }
 
+    /// A door taken down and another made in its place: what fills the old one's opening leaves the new one's clear.
+    #[test]
+    fn a_doorway_replaced_in_a_later_phase_is_clear() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [10_000, 0]]}));
+        let old = id_of(&run(&mut s, "door", json!({"at": [5_000, 0]})));
+        run(&mut s, "modify", json!({"id": old, "params": {"Phase Demolished": "New Construction"}}));
+        let show = json!({"view": LEVEL, "phase": "New Construction", "phase_filter": "Show Previous + New"});
+        run(&mut s, "graphics", show);
+        assert_ne!(colours(&draw(&s, LEVEL))(5_000.0, 0.0), PAPER, "filled, with no door in its place");
+        s.phase = Some("New Construction".into());
+        run(&mut s, "door", json!({"at": [5_000, 0]}));
+        for filter in ["Show Previous + New", "Show All", "Show Complete"] {
+            run(&mut s, "graphics", json!({"view": LEVEL, "phase_filter": filter}));
+            assert_eq!(colours(&draw(&s, LEVEL))(5_000.0, 0.0), PAPER, "{filter}");
+        }
+    }
+
     #[test]
     fn a_compound_walls_layers_stop_at_a_doorway() {
         let mut s = Session::new();

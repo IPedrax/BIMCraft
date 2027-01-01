@@ -10404,8 +10404,8 @@ msgstr "Cilinder"
 msgid "Cyrillic Upper"
 msgstr "Cyrillisch hoofdletters"
 
-#: crates/core/src/render.rs:11630
-#: crates/core/src/render.rs:12227
+#: crates/core/src/render.rs:11632
+#: crates/core/src/render.rs:12229
 msgid "DN"
 msgstr "DN"
 
@@ -23463,7 +23463,7 @@ msgid "N/S"
 msgstr "N/Z"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8836
+#: crates/core/src/render.rs:8838
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -29624,8 +29624,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8836
-#: crates/core/src/render.rs:9188
+#: crates/core/src/render.rs:8838
+#: crates/core/src/render.rs:9190
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -41517,8 +41517,8 @@ msgstr "Types, gescheiden door komma's (leeg: alle):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11630
-#: crates/core/src/render.rs:12227
+#: crates/core/src/render.rs:11632
+#: crates/core/src/render.rs:12229
 msgid "UP"
 msgstr "OMHOOG"
 
