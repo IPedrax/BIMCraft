@@ -396,6 +396,9 @@ fn convex_sides(hole: &[P2]) -> Vec<(P2, P2)> {
 /// and inside those before it): none when the hole covers it, itself when the hole misses it.
 pub fn subtract_convex(ring: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
     let sides = convex_sides(hole);
+    if sides.is_empty() {
+        return vec![ring.to_vec()];
+    }
     let mut pieces = Vec::new();
     // What lies inside the sides before this one, narrowing as the sides go.
     let mut inside = ring.to_vec();
@@ -1264,6 +1267,12 @@ mod tests {
         assert_eq!(area(&left), 4.0);
         assert!(clip(&sq, |p| -1.0 - p.0).is_empty());
         assert_eq!(clip(&sq, |p| 9.0 - p.0), sq);
+    }
+
+    #[test]
+    fn subtracting_an_empty_hole_leaves_the_ring_whole() {
+        let ring = vec![P2(0., 0.), P2(4., 0.), P2(4., 4.), P2(0., 4.)];
+        assert_eq!(subtract_convex(&ring, &[]), vec![ring]);
     }
 
     #[test]
