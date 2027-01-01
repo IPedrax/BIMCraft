@@ -605,7 +605,7 @@ fn info_names_the_default_budget_and_its_limits() {
     let log = Arc::new(Log::new());
     let params = json!({});
     let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
-    assert_eq!(reply["abi"], json!(5));
+    assert_eq!(reply["abi"], json!(6));
     assert_eq!(reply["app"], json!("bimcraft"));
     assert!(reply["version"].as_str().is_some_and(|v| !v.is_empty()), "{reply}");
     assert_eq!(reply["units"], json!("mm"));
@@ -1016,7 +1016,7 @@ fn abi6_call<'a>(params: &'a Value, log: &'a Arc<Log>, data: Option<Arc<Store>>,
 }
 
 fn abi6_file(fixture: &str, request: Value, data: &Arc<Store>, files: bool) -> Value {
-    let rt = Runtime::new_for(6, &wat(fixture)).unwrap();
+    let rt = Runtime::new_for(6, &wat(&format!("{fixture}.wat"))).unwrap();
     let mut s = Session::new();
     let log = Arc::new(Log::new());
     let c = abi6_call(&request, &log, Some(Arc::clone(data)), files);
