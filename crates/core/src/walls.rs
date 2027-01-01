@@ -865,6 +865,41 @@ impl WallEnd {
     }
 }
 
+/// Three straight, single-layer framed walls ending together. Give the plan and each layer line the same square
+/// cap: framing uses those lines for the ends of its plates. The opposing arms butt against the cross wall, which
+/// runs through to the farther of their two far faces even if the arms' axes are offset.
+fn framed_three_way(m: &Model, me: &Arm, a: &Arm, b: &Arm, phase: Option<&str>) -> Option<WallEnd> {
+    let framed = |arm: &Arm| {
+        m.wall(arm.id).filter(|w| {
+            !arm.leans
+                && w.arc == 0.0
+                && m.wall_framing(w).is_some()
+                && matches!(&*m.wall_layers_at(w, phase), [layer] if layer.function == Function::Structure)
+        })
+    };
+    framed(me)?;
+    let (wa, wb) = (framed(a)?, framed(b)?);
+    if !stacked(m, wa, wb) || !ends_meet_in_phase(m, wa, a.at_end, wb, b.at_end, phase) {
+        return None;
+    }
+    // Distances into this arm from its end. The nearer face is farther into the arm.
+    let faces = |other: &Arm| {
+        let [x, y] = [other.cw, other.ccw].map(|p| (p - me.centre).dot(me.way));
+        (x.max(y), x.min(y))
+    };
+    let (u, v, t) = (me.way, a.way, b.way);
+    let d = if (v + t).length() <= 1e-6 && u.dot(v).abs() <= 1e-6 {
+        faces(a).1.min(faces(b).1)
+    } else if (u + v).length() <= 1e-6 && u.dot(t).abs() <= 1e-6 {
+        faces(b).0
+    } else if (u + t).length() <= 1e-6 && u.dot(v).abs() <= 1e-6 {
+        faces(a).0
+    } else {
+        return None;
+    };
+    Some(WallEnd::plain(vec![me.cw + me.way * d, me.ccw + me.way * d]))
+}
+
 /// [`cap`] and how a compound corner shares it, joined only to walls `keep` keeps.
 fn end_geometry(
     m: &Model,
@@ -893,6 +928,13 @@ fn end_geometry(
         };
         let d = against.iter().map(reach).fold(f64::MAX, f64::min);
         return WallEnd::plain(if d < f64::MAX { vec![me.cw + me.way * d, me.ccw + me.way * d] } else { vec![me.cw, me.ccw] });
+    }
+    if n == 3
+        && !through
+        && against.is_empty()
+        && let Some(end) = framed_three_way(m, me, prev, next, phase)
+    {
+        return end;
     }
     // A square compound corner is of upright walls: a slanted one mitres. It is not
     // only a two-wall corner: at a node of three or more arms — a wall running on
