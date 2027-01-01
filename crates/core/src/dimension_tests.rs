@@ -281,6 +281,67 @@ fn a_dimension_number_can_be_dragged_and_gets_a_leader_when_far() {
     assert!(e.contains("offset"), "{e}");
 }
 
+/// The leader dimension `id` draws from its segment's centre in the plan, and the box of all its words, model mm.
+fn leader_and_words(s: &Session, id: Id) -> (Option<P2>, [P2; 2]) {
+    use crate::render::{Part, Prim};
+    let Some(Element::Dimension(dim)) = s.model.elements.get(id) else { panic!("no dimension") };
+    let anchor = crate::render::dimension_text_places(&s.model, dim)[0].anchor;
+    let level = s.model.levels()[0].0;
+    let d = crate::render::plan(&s.model, level, 1600, 1200);
+    let (mut lo, mut hi, mut leader) = (P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN), None);
+    for (i, p) in d.prims.iter().enumerate().filter(|(i, _)| d.owners[*i] == Some(id)) {
+        let pts: Vec<P2> = match p {
+            Prim::Fill { rings, .. } => rings.iter().flatten().map(|p| d.view.mm(*p)).collect(),
+            Prim::Line { pts, .. } => pts.iter().map(|p| d.view.mm(*p)).collect(),
+            _ => Vec::new(),
+        };
+        if d.parts.get(i) == Some(&Part::Text) {
+            for q in pts {
+                (lo, hi) = (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)));
+            }
+        } else if matches!(p, Prim::Line { .. }) && pts[0].dist(anchor) < 1.0 {
+            assert!(leader.replace(pts[1]).is_none(), "one leader");
+        }
+    }
+    (leader, [lo, hi])
+}
+
+/// Issue 1419: the leader ran to the number through the text below it.
+#[test]
+fn a_leader_ends_at_the_text_above_and_below_its_number_not_through_it() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [3000, 0], "end": [3000, 1000]})));
+    run(&mut s, "dimension_type", json!({"name": "Clear", "background": "transparent"}));
+    let id = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [1500, -500], "type": "Clear"})));
+    let size = s.model.dimension_types["Clear"].text_size * crate::graphics::scale_of(&s.model, s.model.levels()[0].0);
+    let mut drag = |above: &str, below: &str, offset: [f64; 2]| {
+        run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "above": above, "below": below, "offset": offset}));
+        let (leader, [lo, hi]) = leader_and_words(&s, id);
+        (leader, lo, hi)
+    };
+    // Dragged up, the leader comes from under and stops at the words below the number; dragged down, at those above it.
+    let (leader, lo, _) = drag("", "BELOW LABEL", [400.0, 3000.0]);
+    let end = leader.expect("a leader");
+    assert!(end.1 < lo.1 + 0.1 * size && end.1 > lo.1 - 0.5 * size, "{end:?} meets the words from under, at {}", lo.1);
+    let (leader, _, hi) = drag("ABOVE LABEL", "", [400.0, -3000.0]);
+    let end = leader.expect("a leader");
+    assert!(end.1 > hi.1 - 0.1 * size && end.1 < hi.1 + 0.5 * size, "{end:?} meets the words from over, at {}", hi.1);
+    // On the side its number faces, and with no words but the number, it ends at the number as ever.
+    for (above, below) in [("ABOVE LABEL", ""), ("", "")] {
+        let (leader, lo, _) = drag(above, below, [0.0, 3000.0]);
+        let end = leader.expect("a leader");
+        assert!(end.1 < lo.1 + 0.1 * size && end.1 > lo.1 - 0.5 * size, "{end:?} meets the number from under, at {}", lo.1);
+    }
+    // From beside, at the side of the widest.
+    let (leader, lo, _) = drag("ABOVE LABEL", "BELOW LABEL", [6000.0, 0.0]);
+    let end = leader.expect("a leader");
+    assert!(end.0 < lo.0 + 0.1 * size && end.0 > lo.0 - 0.5 * size, "{end:?} meets the words from the left, at {}", lo.0);
+    // Its segment's centre under the words themselves, there is nothing to join.
+    assert_eq!(drag("", "BELOW LABEL", [2.0 * size, 0.0]).0, None);
+    assert!(drag("", "", [2.0 * size, 0.0]).0.is_some());
+}
+
 #[test]
 fn a_dimension_to_points_draws_its_witness_lines_from_the_points() {
     let mut s = Session::new();
