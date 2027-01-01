@@ -514,9 +514,11 @@ explicit layer for a plugin or a person who needs the members as elements of the
 optional `host` and `system`, a `key`, a `material` and an optional `density`. Its length, volume and mass are derived; its
 width and depth directions are unit vectors square to its axis and to each other.
 
-Bind an instance parameter to `structuralframing` to use it in a member's `params`, for example
-`parameter {"name":"Notes","kind":"text","categories":["structuralframing"]}`. These members have no type of their own.
-The `beam` category applies to standalone beams. Updates by `key` preserve the member's id and GUID. Omitting `params` keeps
+Bind an instance parameter to `framing` to use it in a member's `params`, for example
+`parameter {"name":"Notes","kind":"text","categories":["framing"]}`. These members have no type of their own.
+Both the command and parameter files read `Structural Framing`, `structuralframing` and `OST_StructuralFraming` as
+`beam` for standalone beams. The reply explains the choice. Parameter exports use `framing` for members, while
+`elements` still lists them under `structuralframing`. Updates by `key` preserve the member's id and GUID. Omitting `params` keeps
 its values, as does regenerating a system for every key it keeps. An explicit `params` replaces the map. The `prune` option
 removes members the system's package no longer lists.
 

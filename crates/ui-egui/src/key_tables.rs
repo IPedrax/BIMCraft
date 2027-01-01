@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bimcraft_core::key_tables::{self, KeyTable};
-use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, Scope};
+use bimcraft_core::model::{Model, ParameterKind, Scope};
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
@@ -21,7 +21,7 @@ use crate::lang::{self, t, tf};
 use crate::popup::{self, Modal};
 use crate::properties::{parameter_text, parameter_value};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{BimApp, Status, parameters::binding_label};
 
 /// The window's size, its left column's width, and the width of a column of the grid by what it holds.
 const SIZE: egui::Vec2 = vec2(860.0, 520.0);
@@ -751,12 +751,12 @@ impl BimApp {
                         ui.add_space(6.0);
                         ScrollArea::vertical().id_salt("key-pick-categories").max_height(220.0).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            let mut all = PARAMETER_CATEGORIES.to_vec();
+                            let mut all = bimcraft_core::parameters::binding_categories().to_vec();
                             all.retain(|c| !key_tables::NOT_PICKED.contains(c));
-                            all.sort_by_key(|c| lang::category(c, true));
+                            all.sort_by_key(|c| binding_label(c));
                             for c in all {
                                 let mut on = categories.contains(c);
-                                if ui.checkbox(&mut on, lang::category(c, true)).changed() {
+                                if ui.checkbox(&mut on, binding_label(c)).changed() {
                                     if on {
                                         categories.insert(c.to_string());
                                     } else {

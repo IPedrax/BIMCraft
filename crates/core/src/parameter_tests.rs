@@ -115,10 +115,74 @@ fn params_of(s: &Session, id: u64) -> serde_json::Map<String, Value> {
 }
 
 #[test]
+fn framing_parameter_names_agree_in_commands_and_imports_and_round_trip() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("categories.csv");
+    for spelling in ["Structural Framing", "structuralframing", "OST_StructuralFraming", "structural_framing", "beam", "framing"] {
+        let mut direct = Session::new();
+        let mut imported = Session::new();
+        let answer = run(&mut direct, "parameter", json!({"name":"Notes", "categories":[spelling]}));
+        std::fs::write(&path, format!("Name,Kind,Categories\nNotes,Text,{spelling}\n")).unwrap();
+        let preview = run(&mut imported, "parameter_import", json!({"path":path, "dry_run":true}));
+        let report = run(&mut imported, "parameter_import", json!({"path":path}));
+        let row = &report["rows"][0];
+        let member = spelling == "framing";
+        let target = if member { "structuralframing" } else { "beam" };
+        assert_eq!(direct.model.parameters["Notes"].categories, [target], "{spelling}");
+        assert_eq!(imported.model.parameters["Notes"].categories, [target], "{spelling}");
+        assert_eq!(row, &preview["rows"][0]);
+        assert_eq!(answer["parameter"]["categories"], row["categories"], "{spelling}");
+        if !member && spelling != "beam" {
+            for note in [&answer["notes"], &row["notes"]] {
+                assert!(note.to_string().contains("beam") && note.to_string().contains("framing"), "{spelling}: {note}");
+            }
+        }
+    }
+    let mut s = Session::new();
+    run(&mut s, "parameter", json!({"name":"Notes","categories":["framing"],"sets":{"framing":"JoistData"}}));
+    assert_eq!(s.model.parameters["Notes"].sets["structuralframing"], "JoistData");
+    let listed = run(&mut s, "parameter_list", json!({}));
+    assert_eq!(listed["parameters"][0]["parameter"]["categories"], json!(["framing"]));
+    assert_eq!(listed["parameters"][0]["parameter"]["sets"]["framing"], "JoistData");
+    for ext in ["csv", "xlsx", "bimparams"] {
+        let path = path.with_extension(ext);
+        run(&mut s, "parameter_export", json!({"path":path}));
+        let mut back = Session::new();
+        run(&mut back, "parameter_import", json!({"path":path}));
+        assert_eq!(back.model.parameters["Notes"].categories, ["structuralframing"]);
+        let again = run(&mut back, "parameter_import", json!({"path":path}));
+        assert_eq!(again["existing"], 1, "{ext}: {again}");
+    }
+}
+
+#[test]
+fn framing_bindings_survive_a_parameter_import_edit_and_a_saved_map() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("bindings.csv");
+    let mut s = Session::new();
+    std::fs::write(&path, "Name,Categories\nA,structuralframing\nB,Joists\nC,\n").unwrap();
+    let options = json!({"path":path, "map":{"Joists":"framing"}, "categories":["framing"]});
+    run(&mut s, "parameter_import", options.clone());
+    let repeated = run(&mut s, "parameter_import", options);
+    assert_eq!(repeated["existing"], 3, "{repeated}");
+    assert_eq!(s.model.parameters["A"].categories, ["beam"]);
+    for name in ["B", "C"] {
+        assert_eq!(s.model.parameters[name].categories, ["structuralframing"]);
+    }
+    std::fs::write(&path, "Name,Categories,Description\nB,Joists,Updated\n").unwrap();
+    let changed = run(&mut s, "parameter_import", json!({"path":path}));
+    assert_eq!(changed["modify"], 1, "{changed}");
+    assert_eq!(s.model.parameters["B"].categories, ["structuralframing"]);
+    let batch = run(&mut s, "parameter_batch", json!({"ops":[{"name":"B","categories":["framing","Structural Framing"]}]}));
+    assert!(batch["done"][0]["notes"].to_string().contains("beam"));
+    assert_eq!(s.model.parameters["B"].categories, ["beam", "structuralframing"]);
+}
+
+#[test]
 fn structural_framing_parameters_follow_the_key_and_validate_the_whole_batch() {
     let mut s = Session::new();
     let mut member = json!({"key":"A", "role":"joist", "width":90, "depth":300, "start":[0,200,0], "end":[4000,200,0]});
-    let definition = json!({"name":"Notes", "kind":"text", "categories":["structuralframing"]});
+    let definition = json!({"name":"Notes", "kind":"text", "categories":["framing"]});
     run(&mut s, "parameter", definition);
     let mut first = member.clone();
     first["params"] = json!({"Notes":"I SECTION"});
@@ -157,7 +221,7 @@ fn structural_framing_parameters_follow_the_key_and_validate_the_whole_batch() {
 #[test]
 fn structural_framing_parameters_stay_on_their_member_when_the_system_regenerates() {
     let mut s = Session::new();
-    run(&mut s, "parameter", json!({"name":"Notes", "categories":["structuralframing"]}));
+    run(&mut s, "parameter", json!({"name":"Notes", "categories":["framing"]}));
     let sys = run(&mut s, "framing_system", json!({"kind":"manual","outline":[[0,0],[4000,0],[4000,1200],[0,1200]],"generate":true}));
     let members = run(&mut s, "elements", json!({"category":"structuralframing"}));
     let id = members["elements"][0]["id"].as_u64().unwrap();
@@ -168,10 +232,6 @@ fn structural_framing_parameters_stay_on_their_member_when_the_system_regenerate
     assert_eq!(s.model.guid(id), guid);
     assert_eq!(params_of(&s, id)["Notes"], "END JOIST");
     assert_eq!(s.model.elements.values().filter(|e| e.params().is_some_and(|p| p.contains_key("Notes"))).count(), 1);
-    assert_eq!(crate::parameters::match_category("structuralframing"), Some(("structuralframing", false)));
-    for alias in ["OST_StructuralFraming", "Structural Framing", "structural_framing"] {
-        assert_eq!(crate::parameters::match_category(alias), Some(("beam", false)));
-    }
 }
 
 /// The walls of `s`, last made last.
