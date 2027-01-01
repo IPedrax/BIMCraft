@@ -184,6 +184,26 @@ fn on_a_curved_walls_side_it_faces_out_from_the_centre() {
 }
 
 #[test]
+fn moving_a_face_hosted_light_past_either_end_of_an_arc_keeps_its_station_and_warns() {
+    let mut s = Session::new();
+    light(&mut s, false);
+    let w = first(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "arc": 180, "height": 3000})));
+    let c = on(&mut s, w, "interior", json!([2000, -2100, 1000]));
+    let warned =
+        |s: &Session| s.model.warnings().iter().any(|w| w.contains(&format!("component {c}")) && w.contains("off its host's face"));
+    // Both targets are on the continuation of the face, radius 2100 about (2000, 0).
+    // Clamping to the wall would put them at (-100, 0) and (4100, 0) with no warning.
+    for dx in [-2016.0, 2016.0] {
+        run(&mut s, "move", json!({"ids": [c], "by": [dx, 2688]}));
+        assert!(near(point(&s, c), [2000.0 + dx, 588.0, 1000.0]), "{:?}", point(&s, c));
+        assert!(warned(&s));
+        run(&mut s, "undo", json!({}));
+        assert!(near(point(&s, c), [2000.0, -2100.0, 1000.0]));
+        assert!(!warned(&s));
+    }
+}
+
+#[test]
 fn on_a_roofs_slope_it_rises_with_the_slope() {
     let mut s = Session::new();
     light(&mut s, true);

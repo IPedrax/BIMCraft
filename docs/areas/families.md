@@ -2317,7 +2317,10 @@ face's normal, so it tilts with a slope, stands out from a wall and hangs from a
 roof's face it then tilts as on a plane; on a wall's side `angle` turns it from the face's level direction (`HostAt::across`,
 to the right of someone facing the wall), about z or the normal, so it turns with its wall, and following the face its y
 goes up it. `component {…, host: {face: {element, face}}}` takes `at` [x, y] onto a floor's, a ceiling's or a roof's face
-and [x, y, z] onto a wall's side (its nearest point; [x, y] alone is refused there), `offset` along the face's normal;
+and [x, y, z] onto a wall's side ([x, y] alone is refused there), with `offset` along the face's normal.
+Past a wall end, placement and moves follow the continuation of the line or arc. The component keeps its position
+and the off-face warning above applies. On an arc the station follows the turn nearest the middle of the wall.
+
 `edit_work_plane {ids, host: {face: …}}` puts components on one. Work Plane reads `Floor : Generic - 200mm : Top`, `elements`
 gives `host_element` and component schedules a Host field. Always Vertical is a component option: an annotation family is 2D
 and has no sloped host to stay upright on, so its row is shown greyed.

@@ -111,17 +111,30 @@ impl Axis {
     /// How far along it the point nearest `p` is (from 0 to its length), and how far to its left
     /// `p` lies.
     pub fn project(&self, p: P2) -> (f64, f64) {
+        self.coordinates(p, true)
+    }
+
+    /// Signed distance along the continued axis and offset to its left. Unlike [`Self::project`],
+    /// the first coordinate is negative before the start and exceeds the length past the end.
+    /// On a circle, take the turn nearest the middle of the arc.
+    pub(crate) fn station(&self, p: P2) -> (f64, f64) {
+        self.coordinates(p, false)
+    }
+
+    fn coordinates(&self, p: P2, bounded: bool) -> (f64, f64) {
         match self.arc {
             Some((c, r, a0, sweep)) => {
                 // Turned from its start the way it turns, counted from its middle so a point past
                 // either end goes to the nearer one.
                 let mid = sweep.abs() / 2.0;
                 let t = (sweep.signum() * ((p.1 - c.1).atan2(p.0 - c.0) - a0) - mid + PI).rem_euclid(TAU) - PI + mid;
-                (t.clamp(0.0, sweep.abs()) * r, sweep.signum() * (r - p.dist(c)))
+                let t = if bounded { t.clamp(0.0, sweep.abs()) } else { t };
+                (t * r, sweep.signum() * (r - p.dist(c)))
             }
             None => {
                 let u = (self.end - self.start).unit();
-                ((p - self.start).dot(u).clamp(0.0, self.length()), (p - self.start).dot(u.perp()))
+                let s = (p - self.start).dot(u);
+                (if bounded { s.clamp(0.0, self.length()) } else { s }, (p - self.start).dot(u.perp()))
             }
         }
     }
@@ -2206,6 +2219,23 @@ mod tests {
         let a = Axis::new(P2(100.0, 50.0), P2(2100.0, -900.0), -75.0);
         assert!((sweep_through(a.start, a.at(700.0, 0.0), a.end) + 75.0).abs() < 1e-9);
         assert_eq!(sweep_through(P2(0.0, 0.0), P2(1000.0, 0.0), P2(4000.0, 0.0)), 0.0);
+    }
+
+    #[test]
+    fn stations_extend_past_both_ends_but_projection_stays_on_the_wall() {
+        for sweep in [0., 90., -90., 240., -240.] {
+            let axis = Axis::new(P2(200., 100.), P2(4200., 100.), sweep);
+            let end = axis.length();
+            for s in [-200., end / 3., end + 300.] {
+                for off in [-75., 125.] {
+                    let p = axis.at(s, off);
+                    let (along, left) = axis.station(p);
+                    assert!((along - s).abs() < 1e-8 && (left - off).abs() < 1e-8, "{sweep} at {s}");
+                    let (on, left) = axis.project(p);
+                    assert!((on - s.clamp(0., end)).abs() < 1e-8 && (left - off).abs() < 1e-8);
+                }
+            }
+        }
     }
 
     #[test]
