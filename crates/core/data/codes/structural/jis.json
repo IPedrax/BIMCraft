@@ -6,9 +6,9 @@
  "region": "Japan",
  "references": [
   "Building Standards Act, article 20 (structural safety)",
-  "Building Standards Act Enforcement Order, articles 81 to 88 and 93 (structural calculation, loads, snow, wind, seismic and foundations)"
+  "Building Standards Act Enforcement Order, articles 38, 81 to 88 and 93 (foundations, structural calculation, loads, snow, wind, seismic and ground bearing capacity)"
  ],
- "note": "Loads are a reference section: nothing checks them yet. The Order lists the load and action types (article 83) and the calculation rules (articles 81 and 82 to 82-6). Dead loads are calculated from the actual building, with an optional table in article 84 not encoded here. Live loads are the table of article 85, with the column reduction factors of article 85(2) and the 3900 N/m2 minimum for a warehouse of article 85(3). Snow is article 86 (unit load 20 N/m2 per cm of depth, roof shape factor), wind is article 87 (q = 0.6 E V0^2, V0 from 30 to 46 m/s) and seismic force is article 88 (Ci = Z Rt Ai Co, Co at least 0.2, 0.3 for a wooden building on very soft ground and 1.0 for the required bearing capacity calculation). Material strengths and allowable stresses (articles 89 to 99) are not encoded; concrete design rules need JIS standards that are not in the Act.",
+ "note": "Loads are a reference section: nothing checks them yet. The Order lists the load and action types (article 83) and the calculation rules (articles 81 and 82 to 82-6). Dead loads are calculated from the actual building, with an optional table in article 84 not encoded here. Live loads are the table of article 85, with the column reduction factors of article 85(2) and the 3900 N/m2 minimum for a warehouse of article 85(3). Snow is article 86 (unit load 20 N/m2 per cm of depth, roof shape factor), wind is article 87 (q = 0.6 E V0^2, V0 from 30 to 46 m/s) and seismic force is article 88 (Ci = Z Rt Ai Co, Co at least 0.2, 0.3 for a wooden building on very soft ground and 1.0 for the required bearing capacity calculation). Material strengths and allowable stresses (articles 89 to 99) are not encoded; concrete design rules need JIS standards that are not in the Act. Foundation rules are article 38 (bearing stratum where the building is over 13 m or over 3000 m2 and the load exceeds 100 kN/m2 of the lowest floor), ground allowable bearing capacity is the article 93 table (rock 1000 down to loam 50 kN/m2, short term twice the long term value), the storey drift limit is 1/200 or 1/120 (article 82-2), and article 81(2) sets the structural calculation method by height (over 31 m: holding capacity or limit strength calculation).",
  "sections": {
   "loads": {
    "types": [
@@ -132,7 +132,48 @@
     "basement_horizontal_coefficient": "k >= 0.1 * (1 - H / 40) * Z, H the depth capped at 20 m",
     "snow_added_in_heavy_snow_areas": true
    },
-   "note": "Reference only; all values are in the Enforcement Order articles 83 to 88"
+   "note": "Reference only; all values are in the Enforcement Order articles 83 to 88",
+   "foundation": {
+    "transfer_loads_and_resist_settlement": true,
+    "mixed_foundation_methods": false,
+    "bearing_stratum_required_when": {
+     "height_over_m": 13,
+     "total_floor_area_over_m2": 3000,
+     "load_over_kn_per_m2": 100
+    },
+    "note": "article 38: the foundation carries loads safely into the ground and is safe against settlement and deformation; different foundation methods are not mixed; where the building is over 13 m high or has a total floor area over 3000 m2, and the load exceeds 100 kN per m2 of the lowest floor, the foundation bottom (pile tip for piles) reaches good ground; a calculation under MLIT standards may replace this"
+   },
+   "allowable_bearing_capacity_kpa": {
+    "rock": 1000,
+    "dense_sand": 500,
+    "hard_soil_rock": 300,
+    "dense_gravel": 300,
+    "dense_sandy_ground": 200,
+    "sand_without_liquefaction_risk": 50,
+    "stiff_clayey_ground": 100,
+    "clayey_ground": 20,
+    "stiff_loam": 100,
+    "loam": 50,
+    "short_term_factor": 2,
+    "note": "article 93 table: long-term allowable stress by ground type, kN/m2; short-term allowable stress is twice the long-term value"
+   },
+   "interstorey_drift_max": {
+    "general_denominator": 200,
+    "no_significant_damage_denominator": 120,
+    "note": "article 82-2: the storey drift ratio from the seismic force is 1/200 or less, or 1/120 where the deformation does not risk significant damage to parts of the building"
+   },
+   "calculation_methods_by_height": {
+    "height_over_m": 31,
+    "over": [
+     "holding capacity calculation",
+     "limit strength calculation"
+    ],
+    "up_to": [
+     "allowable stress calculation",
+     "holding capacity calculation"
+    ],
+    "note": "article 81, paragraph 2: buildings over 31 m high need a holding capacity calculation or a limit strength calculation (or an equivalent MLIT method); buildings 31 m or less need an allowable stress calculation, or the methods for higher buildings"
+   }
   }
  },
  "sources": {
@@ -144,7 +185,11 @@
   "loads.warehouse_min_live_load_n_per_m2": "Building Standards Act Enforcement Order, article 85, paragraph 3",
   "loads.snow": "Building Standards Act Enforcement Order, article 86",
   "loads.wind": "Building Standards Act Enforcement Order, article 87",
-  "loads.seismic": "Building Standards Act Enforcement Order, article 88"
+  "loads.seismic": "Building Standards Act Enforcement Order, article 88",
+  "loads.foundation": "Building Standards Act Enforcement Order, article 38: bearing stratum reached where height over 13 m or total area over 3000 m2 and load over 100 kN/m2 of the lowest floor; no mixing of foundation methods",
+  "loads.allowable_bearing_capacity_kpa": "Building Standards Act Enforcement Order, article 93, table: rock 1000, dense sand 500, hard soil rock 300, dense gravel 300, dense sandy ground 200, sand without liquefaction risk 50, stiff clay 100, clay 20, stiff loam 100, loam 50 kN/m2; short term twice the long term",
+  "loads.interstorey_drift_max": "Building Standards Act Enforcement Order, article 82-2: 1/200, or 1/120 where significant damage is not a risk",
+  "loads.calculation_methods_by_height": "Building Standards Act Enforcement Order, article 81, paragraph 2: over 31 m holding capacity or limit strength calculation; 31 m or less allowable stress calculation or those methods"
  },
  "documents": {
   "order": {
@@ -163,5 +208,5 @@
   }
  },
  "kinds": {},
- "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 81 to 88 and 93) on e-Gov, by Daii1414. The load types, live load table, reduction factors, snow unit load, wind speed range and seismic coefficients are taken from articles 83 to 88."
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 38, 81 to 88 and 93) on e-Gov, by Daii1414. The load types, live load table, reduction factors, snow unit load, wind speed range and seismic coefficients are taken from articles 83 to 88; the foundation, drift, calculation method by height and ground bearing values are from articles 38, 81(2), 82-2 and 93."
 }
