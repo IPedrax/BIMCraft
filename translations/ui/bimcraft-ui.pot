@@ -4303,7 +4303,7 @@ msgstr ""
 msgid "Batch {} of {} · waiting for the answer… {} s"
 msgstr ""
 
-#: crates/core/src/codes.rs:559
+#: crates/core/src/codes.rs:575
 msgid "Bathroom Volumes"
 msgstr ""
 
@@ -4981,7 +4981,7 @@ msgstr ""
 msgid "Building Codes…"
 msgstr ""
 
-#: crates/core/src/codes.rs:575
+#: crates/core/src/codes.rs:591
 #: crates/core/src/commands.rs:7440
 msgid "Building Demand"
 msgstr ""
@@ -5007,6 +5007,10 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:2023
 #: crates/ui-egui/src/codes.rs:2028
 msgid "Building codes"
+msgstr ""
+
+#: crates/core/src/codes.rs:544
+msgid "Building coverage, floor area ratio, setbacks and height by district (Building Standards Act articles 53 to 56)."
 msgstr ""
 
 #: crates/ui-egui/src/start.rs:381
@@ -5265,7 +5269,7 @@ msgstr ""
 msgid "Cable Tray (CT): click its start and its end; a chain of clicks makes a tray for each step"
 msgstr ""
 
-#: crates/core/src/codes.rs:647
+#: crates/core/src/codes.rs:663
 msgid "Cable Tray Bends"
 msgstr ""
 
@@ -5306,11 +5310,11 @@ msgstr ""
 msgid "Cable Tray Reducer"
 msgstr ""
 
-#: crates/core/src/codes.rs:837
+#: crates/core/src/codes.rs:853
 msgid "Cable Tray Sizes"
 msgstr ""
 
-#: crates/core/src/codes.rs:838
+#: crates/core/src/codes.rs:854
 msgid "Cable Tray Systems"
 msgstr ""
 
@@ -6698,7 +6702,7 @@ msgstr ""
 msgid "Circuit Number"
 msgstr ""
 
-#: crates/core/src/codes.rs:623
+#: crates/core/src/codes.rs:639
 msgid "Circuit Sizing"
 msgstr ""
 
@@ -8388,7 +8392,7 @@ msgstr ""
 msgid "Coil up to"
 msgstr ""
 
-#: crates/core/src/codes.rs:719
+#: crates/core/src/codes.rs:735
 msgid "Cold Water"
 msgstr ""
 
@@ -8752,7 +8756,7 @@ msgstr ""
 msgid "Conceptual Mass"
 msgstr ""
 
-#: crates/core/src/codes.rs:543
+#: crates/core/src/codes.rs:559
 #: crates/core/src/family.rs:5505
 msgid "Concrete"
 msgstr ""
@@ -8761,7 +8765,7 @@ msgstr ""
 msgid "Concrete block"
 msgstr ""
 
-#: crates/core/src/codes.rs:544
+#: crates/core/src/codes.rs:560
 msgid "Concrete cover by exposure class, steel ratios, bars, stirrups and skin bars, used by the reinforcement check."
 msgstr ""
 
@@ -8795,7 +8799,7 @@ msgstr ""
 msgid "Conduit (CN): click its start and its end; a chain of clicks makes a conduit for each step"
 msgstr ""
 
-#: crates/core/src/codes.rs:655
+#: crates/core/src/codes.rs:671
 msgid "Conduit Bends"
 msgstr ""
 
@@ -8827,7 +8831,7 @@ msgstr ""
 msgid "Conduit Elbow"
 msgstr ""
 
-#: crates/core/src/codes.rs:631
+#: crates/core/src/codes.rs:647
 #: crates/core/src/commands.rs:7103
 msgid "Conduit Fill"
 msgstr ""
@@ -8841,11 +8845,11 @@ msgstr ""
 msgid "Conduit Reducer"
 msgstr ""
 
-#: crates/core/src/codes.rs:839
+#: crates/core/src/codes.rs:855
 msgid "Conduit Sizes"
 msgstr ""
 
-#: crates/core/src/codes.rs:840
+#: crates/core/src/codes.rs:856
 msgid "Conduit Systems"
 msgstr ""
 
@@ -10507,7 +10511,7 @@ msgstr ""
 msgid "Days a week:"
 msgstr ""
 
-#: crates/core/src/codes.rs:730
+#: crates/core/src/codes.rs:746
 msgid "Days of water stored, refill time, compartments and pumps."
 msgstr ""
 
@@ -11190,7 +11194,7 @@ msgstr ""
 msgid "Design"
 msgstr ""
 
-#: crates/core/src/codes.rs:703
+#: crates/core/src/codes.rs:719
 msgid "Design Conditions"
 msgstr ""
 
@@ -11736,7 +11740,7 @@ msgstr ""
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/codes.rs:599
+#: crates/core/src/codes.rs:615
 #: crates/core/src/commands.rs:2643
 #: crates/ui-egui/src/electrical.rs:21
 msgid "Distribution Systems"
@@ -12129,7 +12133,7 @@ msgstr ""
 msgid "Drainage Check…"
 msgstr ""
 
-#: crates/core/src/codes.rs:745
+#: crates/core/src/codes.rs:761
 msgid "Drainage Fittings by Direction"
 msgstr ""
 
@@ -12324,7 +12328,7 @@ msgstr ""
 msgid "Drip Line"
 msgstr ""
 
-#: crates/core/src/codes.rs:753
+#: crates/core/src/codes.rs:769
 msgid "Drip Lines"
 msgstr ""
 
@@ -12366,12 +12370,12 @@ msgstr ""
 msgid "Duct Connector: where a duct meets the family, round, rectangular or oval, and the air it carries"
 msgstr ""
 
-#: crates/core/src/codes.rs:679
+#: crates/core/src/codes.rs:695
 #: crates/ui-egui/src/editor.rs:1814
 msgid "Duct Fittings"
 msgstr ""
 
-#: crates/core/src/codes.rs:835
+#: crates/core/src/codes.rs:851
 msgid "Duct Segments and Sizes"
 msgstr ""
 
@@ -12379,7 +12383,7 @@ msgstr ""
 msgid "Duct Settings: the duct segments (round and rectangular sizes) and the duct systems, in the mechanical code of Manage > Building Codes"
 msgstr ""
 
-#: crates/core/src/codes.rs:836
+#: crates/core/src/codes.rs:852
 msgid "Duct Systems"
 msgstr ""
 
@@ -12387,7 +12391,7 @@ msgstr ""
 msgid "Ducts"
 msgstr ""
 
-#: crates/core/src/codes.rs:695
+#: crates/core/src/codes.rs:711
 msgid "Ducts and Piping"
 msgstr ""
 
@@ -12495,7 +12499,7 @@ msgstr ""
 msgid "Duplicate…"
 msgstr ""
 
-#: crates/core/src/codes.rs:567
+#: crates/core/src/codes.rs:583
 msgid "Dwelling Lighting and Outlets"
 msgstr ""
 
@@ -12521,7 +12525,7 @@ msgstr ""
 msgid "Each ceiling finish once, with its area in the whole building"
 msgstr ""
 
-#: crates/core/src/codes.rs:835
+#: crates/core/src/codes.rs:851
 msgid "Each duct material, round with its sizes or rectangular with its widths and depths."
 msgstr ""
 
@@ -12545,7 +12549,7 @@ msgstr ""
 msgid "Each finish once, with how much of it the whole building takes"
 msgstr ""
 
-#: crates/core/src/codes.rs:712
+#: crates/core/src/codes.rs:728
 msgid "Each fixture's design flows, weight, fixture units and minimum drain."
 msgstr ""
 
@@ -12565,11 +12569,11 @@ msgstr ""
 msgid "Each item a group of one type, kept as an array: select one to change the count on the plan, Edit Group changes them all. A door or a window is kept along its wall, a change to one a change to all."
 msgstr ""
 
-#: crates/core/src/codes.rs:837
+#: crates/core/src/codes.rs:853
 msgid "Each kind of cable tray, with the widths and depths it is made in."
 msgstr ""
 
-#: crates/core/src/codes.rs:839
+#: crates/core/src/codes.rs:855
 msgid "Each kind of conduit, with its sizes and their inside and outside diameters."
 msgstr ""
 
@@ -12605,7 +12609,7 @@ msgstr ""
 msgid "Each pen's width on paper, mm, in views at each scale: a view between two takes the nearer one's. Pen 0 is always a hairline."
 msgstr ""
 
-#: crates/core/src/codes.rs:833
+#: crates/core/src/codes.rs:849
 msgid "Each pipe material and class, with its nominal sizes and their inside and outside diameters, and how rough or flexible it is."
 msgstr ""
 
@@ -13680,7 +13684,7 @@ msgstr ""
 msgid "Equality Text"
 msgstr ""
 
-#: crates/core/src/codes.rs:671
+#: crates/core/src/codes.rs:687
 msgid "Equipment Working Space"
 msgstr ""
 
@@ -15124,7 +15128,7 @@ msgstr ""
 msgid "Fire Safety"
 msgstr ""
 
-#: crates/core/src/codes.rs:818
+#: crates/core/src/codes.rs:834
 msgid "Fire hydrant systems by type, the fire water reserve, pipe roughness, and the limits on speed and pressure."
 msgstr ""
 
@@ -15216,7 +15220,7 @@ msgstr ""
 msgid "Fixed to Dimension Line"
 msgstr ""
 
-#: crates/core/src/codes.rs:711
+#: crates/core/src/codes.rs:727
 msgid "Fixtures"
 msgstr ""
 
@@ -17726,11 +17730,11 @@ msgstr ""
 msgid "House Colors…"
 msgstr ""
 
-#: crates/core/src/codes.rs:576
+#: crates/core/src/codes.rs:592
 msgid "How a utility or a country calculates a building's demand: the demand of one home, the factor for the number of homes, and the shared loads."
 msgstr ""
 
-#: crates/core/src/codes.rs:616
+#: crates/core/src/codes.rs:632
 msgid "How a utility works out one unit's demand, and the supply category it gives for the load or demand."
 msgstr ""
 
@@ -17835,11 +17839,11 @@ msgstr ""
 msgid "How far the tread finish stands out past the riser finish below it."
 msgstr ""
 
-#: crates/core/src/codes.rs:770
+#: crates/core/src/codes.rs:786
 msgid "How fast water may run in irrigation pipes."
 msgstr ""
 
-#: crates/core/src/codes.rs:632
+#: crates/core/src/codes.rs:648
 msgid "How full a conduit may be, the conduits makers sell, and the outside size of each cable."
 msgstr ""
 
@@ -17859,7 +17863,7 @@ msgstr ""
 msgid "How it shows what is, in the view's phase:"
 msgstr ""
 
-#: crates/core/src/codes.rs:786
+#: crates/core/src/codes.rs:802
 msgid "How large on paper a plan draws the symbols of sprinklers and valves."
 msgstr ""
 
@@ -17889,7 +17893,7 @@ msgstr ""
 msgid "How many elements the schedule lists, after the word for the total."
 msgstr ""
 
-#: crates/core/src/codes.rs:738
+#: crates/core/src/codes.rs:754
 msgid "How many fixture units branches, stacks and building drains can carry by size and slope, and vents and trap distances."
 msgstr ""
 
@@ -17930,7 +17934,7 @@ msgstr ""
 msgid "How much of each finish every room takes, less its doors and windows"
 msgstr ""
 
-#: crates/core/src/codes.rs:810
+#: crates/core/src/codes.rs:826
 msgid "How much of the rain runs off each kind of surface, which materials are which, and the least slope of paving."
 msgstr ""
 
@@ -17962,7 +17966,7 @@ msgstr ""
 msgid "How steep this flight is. On a ramp drawn along a line, type it in any of the three: the flight grows or shrinks to climb what it did"
 msgstr ""
 
-#: crates/core/src/codes.rs:794
+#: crates/core/src/codes.rs:810
 msgid "How steeply a horizontal drain falls at the least, by what it carries and its size."
 msgstr ""
 
@@ -18035,7 +18039,7 @@ msgstr ""
 msgid "Hull"
 msgstr ""
 
-#: crates/core/src/codes.rs:817
+#: crates/core/src/codes.rs:833
 msgid "Hydrants and Hose Reels"
 msgstr ""
 
@@ -18640,7 +18644,7 @@ msgstr ""
 msgid "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
 msgstr ""
 
-#: crates/core/src/codes.rs:704
+#: crates/core/src/codes.rs:720
 msgid "Indoor temperatures and humidity for heating and cooling."
 msgstr ""
 
@@ -19081,7 +19085,7 @@ msgstr ""
 msgid "Irrigation End Cap"
 msgstr ""
 
-#: crates/core/src/codes.rs:769
+#: crates/core/src/codes.rs:785
 msgid "Irrigation Limits"
 msgstr ""
 
@@ -19113,7 +19117,7 @@ msgstr ""
 msgid "Irrigation Sprinklers"
 msgstr ""
 
-#: crates/core/src/codes.rs:785
+#: crates/core/src/codes.rs:801
 msgid "Irrigation Symbols"
 msgstr ""
 
@@ -19130,7 +19134,7 @@ msgstr ""
 msgid "Irrigation Valves"
 msgstr ""
 
-#: crates/core/src/codes.rs:777
+#: crates/core/src/codes.rs:793
 msgid "Irrigation Water Needs"
 msgstr ""
 
@@ -20258,7 +20262,7 @@ msgstr ""
 msgid "Leaf retention:"
 msgstr ""
 
-#: crates/core/src/codes.rs:793
+#: crates/core/src/codes.rs:809
 msgid "Least Pipe Slopes"
 msgstr ""
 
@@ -20680,7 +20684,7 @@ msgstr ""
 msgid "Lighting Fixture (LF): a luminaire, where you click, hung from the slab; Space turns it"
 msgstr ""
 
-#: crates/core/src/codes.rs:663
+#: crates/core/src/codes.rs:679
 msgid "Lighting Levels"
 msgstr ""
 
@@ -21270,7 +21274,7 @@ msgstr ""
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
-#: crates/core/src/codes.rs:535
+#: crates/core/src/codes.rs:551
 msgid "Loads and Combinations"
 msgstr ""
 
@@ -21607,7 +21611,7 @@ msgstr ""
 msgid "Mains Tap"
 msgstr ""
 
-#: crates/core/src/codes.rs:664
+#: crates/core/src/codes.rs:680
 msgid "Maintained illuminance by room or task, and emergency lighting."
 msgstr ""
 
@@ -22486,7 +22490,7 @@ msgstr ""
 msgid "Minimum Digits"
 msgstr ""
 
-#: crates/core/src/codes.rs:825
+#: crates/core/src/codes.rs:841
 msgid "Minimum Fixtures by Use"
 msgstr ""
 
@@ -26214,7 +26218,7 @@ msgstr ""
 msgid "Out through edge {} of the main roof"
 msgstr ""
 
-#: crates/core/src/codes.rs:688
+#: crates/core/src/codes.rs:704
 msgid "Outdoor air by use, per person and per area, default occupancies and exhaust rates."
 msgstr ""
 
@@ -26717,7 +26721,7 @@ msgstr ""
 msgid "Partial Ellipse: click the ends of its axis, then how far it bulges"
 msgstr ""
 
-#: crates/core/src/codes.rs:536
+#: crates/core/src/codes.rs:552
 msgid "Partial factors, imposed loads by use and unit weights."
 msgstr ""
 
@@ -27929,7 +27933,7 @@ msgstr ""
 msgid "Pipe Segments"
 msgstr ""
 
-#: crates/core/src/codes.rs:833
+#: crates/core/src/codes.rs:849
 msgid "Pipe Segments and Sizes"
 msgstr ""
 
@@ -27937,7 +27941,7 @@ msgstr ""
 msgid "Pipe Settings: the pipe segments (materials and their sizes) and the pipe systems, in the plumbing code of Manage > Building Codes"
 msgstr ""
 
-#: crates/core/src/codes.rs:834
+#: crates/core/src/codes.rs:850
 msgid "Pipe Systems"
 msgstr ""
 
@@ -29788,7 +29792,7 @@ msgstr ""
 msgid "Rainfall intensity"
 msgstr ""
 
-#: crates/core/src/codes.rs:802
+#: crates/core/src/codes.rs:818
 msgid "Rainfall, slopes, roughness, the minimum downpipe and the downpipe charts."
 msgstr ""
 
@@ -31029,7 +31033,7 @@ msgstr ""
 msgid "Reporting Parameter"
 msgstr ""
 
-#: crates/core/src/codes.rs:729
+#: crates/core/src/codes.rs:745
 msgid "Reservation"
 msgstr ""
 
@@ -31179,7 +31183,7 @@ msgstr ""
 msgid "Residential Load Points"
 msgstr ""
 
-#: crates/core/src/codes.rs:551
+#: crates/core/src/codes.rs:567
 msgid "Residual-Current Devices"
 msgstr ""
 
@@ -32508,7 +32512,7 @@ msgstr ""
 msgid "Sand"
 msgstr ""
 
-#: crates/core/src/codes.rs:737
+#: crates/core/src/codes.rs:753
 msgid "Sanitary Drainage and Vents"
 msgstr ""
 
@@ -33746,7 +33750,7 @@ msgstr ""
 msgid "Sequence"
 msgstr ""
 
-#: crates/core/src/codes.rs:583
+#: crates/core/src/codes.rs:599
 msgid "Service Categories"
 msgstr ""
 
@@ -35539,7 +35543,7 @@ msgstr ""
 msgid "Sprinkler Coverage"
 msgstr ""
 
-#: crates/core/src/codes.rs:761
+#: crates/core/src/codes.rs:777
 msgid "Sprinkler Heads"
 msgstr ""
 
@@ -35617,6 +35621,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:1251
 msgid "Stair and landing"
+msgstr ""
+
+#: crates/core/src/codes.rs:535
+msgid "Stair table (article 23)"
 msgstr ""
 
 #: crates/ui-rune/src/discipline/stairtype.rs:479
@@ -36081,7 +36089,7 @@ msgstr ""
 msgid "Stories"
 msgstr ""
 
-#: crates/core/src/codes.rs:801
+#: crates/core/src/codes.rs:817
 msgid "Storm Drainage"
 msgstr ""
 
@@ -36089,7 +36097,7 @@ msgstr ""
 msgid "Stormwater Flow"
 msgstr ""
 
-#: crates/core/src/codes.rs:809
+#: crates/core/src/codes.rs:825
 msgid "Stormwater Runoff"
 msgstr ""
 
@@ -36451,7 +36459,7 @@ msgstr ""
 msgid "Surfaces"
 msgstr ""
 
-#: crates/core/src/codes.rs:639
+#: crates/core/src/codes.rs:655
 msgid "Surge Protection"
 msgstr ""
 
@@ -37773,11 +37781,11 @@ msgstr ""
 msgid "The checked parameters were added to {}."
 msgstr ""
 
-#: crates/core/src/codes.rs:762
+#: crates/core/src/codes.rs:778
 msgid "The classes of sprinkler new projects' sprinkler types are made from: throw, arc, pressure, and the water they give."
 msgstr ""
 
-#: crates/core/src/codes.rs:672
+#: crates/core/src/codes.rs:688
 msgid "The clear space in front of panels and switchboards."
 msgstr ""
 
@@ -37864,7 +37872,7 @@ msgstr ""
 msgid "The control port, through which an agent works on this project (bimcraft-cli mcp --connect): whether it is open, how many agents are connected, and whether they may only read. Click for File > Settings > Agents"
 msgstr ""
 
-#: crates/core/src/codes.rs:624
+#: crates/core/src/codes.rs:640
 msgid "The current each cable carries, the corrections for heat, grouping and soil, voltage drop, cable sizes and breakers."
 msgstr ""
 
@@ -37956,11 +37964,11 @@ msgstr ""
 msgid "The drawing's own"
 msgstr ""
 
-#: crates/core/src/codes.rs:754
+#: crates/core/src/codes.rs:770
 msgid "The drip lines new projects' drip line types are made from: a pipe size, its emitters' flow and spacing."
 msgstr ""
 
-#: crates/core/src/codes.rs:836
+#: crates/core/src/codes.rs:852
 msgid "The duct systems a duct may belong to: what air each carries, its abbreviation and its colour."
 msgstr ""
 
@@ -38088,7 +38096,7 @@ msgstr ""
 msgid "The first whose Up To holds the rough opening's width is its header; blank, any width."
 msgstr ""
 
-#: crates/core/src/codes.rs:721
+#: crates/core/src/codes.rs:737
 msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the pipe segment cold water is sized in: its sizes, roughness and fittings are under Pipe Segments and Sizes."
 msgstr ""
 
@@ -38257,7 +38265,7 @@ msgstr ""
 msgid "The kind of solution to look through"
 msgstr ""
 
-#: crates/core/src/codes.rs:608
+#: crates/core/src/codes.rs:624
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
 msgstr ""
 
@@ -38278,7 +38286,7 @@ msgstr ""
 msgid "The leaf is too wide. Use a pair of narrower leaves."
 msgstr ""
 
-#: crates/core/src/codes.rs:656
+#: crates/core/src/codes.rs:672
 msgid "The least radius a conduit bends on, by its size."
 msgstr ""
 
@@ -38391,7 +38399,7 @@ msgstr ""
 msgid "The mature spread is two lengths: from, and to."
 msgstr ""
 
-#: crates/core/src/codes.rs:696
+#: crates/core/src/codes.rs:712
 msgid "The maximum air and water speeds, and friction losses."
 msgstr ""
 
@@ -38415,7 +38423,7 @@ msgstr ""
 msgid "The minimum clear width and height of doors, the widest leaf, and the doors that are not checked."
 msgstr ""
 
-#: crates/core/src/codes.rs:568
+#: crates/core/src/codes.rs:584
 msgid "The minimum lighting and outlets for each room of a home, and the power of each point."
 msgstr ""
 
@@ -38568,7 +38576,7 @@ msgstr ""
 msgid "The picture is found by the plant's Latin name alone, on Wikipedia and then DuckDuckGo. It may show another plant."
 msgstr ""
 
-#: crates/core/src/codes.rs:834
+#: crates/core/src/codes.rs:850
 msgid "The pipe systems a pipe may belong to: what each carries, its abbreviation and its colour."
 msgstr ""
 
@@ -38886,11 +38894,11 @@ msgstr ""
 msgid "The property's limits, and what is built outside them"
 msgstr ""
 
-#: crates/core/src/codes.rs:680
+#: crates/core/src/codes.rs:696
 msgid "The radii a rectangular duct's elbows are tried at before a square throat with vanes, and how steeply a transition may change a duct's size."
 msgstr ""
 
-#: crates/core/src/codes.rs:648
+#: crates/core/src/codes.rs:664
 msgid "The radii cable tray bends come in."
 msgstr ""
 
@@ -39083,11 +39091,11 @@ msgstr ""
 msgid "The selection has no material"
 msgstr ""
 
-#: crates/core/src/codes.rs:838
+#: crates/core/src/codes.rs:854
 msgid "The services a cable tray may carry: power, lighting, data, control."
 msgstr ""
 
-#: crates/core/src/codes.rs:840
+#: crates/core/src/codes.rs:856
 msgid "The services a conduit may carry: power, lighting, data, control."
 msgstr ""
 
@@ -39262,7 +39270,7 @@ msgstr ""
 msgid "The system's own title bar and frame, rather than the window's: the app bar then sits under it"
 msgstr ""
 
-#: crates/core/src/codes.rs:600
+#: crates/core/src/codes.rs:616
 msgid "The systems that feed a board: the phases and wires, the voltages, and the earthing."
 msgstr ""
 
@@ -39359,7 +39367,7 @@ msgstr ""
 msgid "The underlay of {}"
 msgstr ""
 
-#: crates/core/src/codes.rs:584
+#: crates/core/src/codes.rs:600
 msgid "The utility's service categories by supply system and use: the load or demand of each, with its breaker and cables."
 msgstr ""
 
@@ -39407,7 +39415,7 @@ msgstr ""
 msgid "The voltages of the project, in volts, and the band a device may read within. A distribution system names them."
 msgstr ""
 
-#: crates/core/src/codes.rs:592
+#: crates/core/src/codes.rs:608
 msgid "The voltages the project uses, each with the lowest and highest a device may get."
 msgstr ""
 
@@ -39438,6 +39446,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:11883
 msgid "The width on paper every table line draws at when it has no width of its own. Each line can set its own width below."
+msgstr ""
+
+#: crates/core/src/codes.rs:536
+msgid "The width, riser and tread by use of stair, from article 23 of the Enforcement Order."
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:161
@@ -39482,7 +39494,7 @@ msgstr ""
 msgid "The work plane must be horizontal: a floor, a ceiling, a roof or a shaft is sketched on a level plane. Set the Work Plane (the 3D view's control bar) on a level, a level surface or three points at one height."
 msgstr ""
 
-#: crates/core/src/codes.rs:560
+#: crates/core/src/codes.rs:576
 msgid "The zones around a bathtub or shower, their size, the IP rating, and what may be installed in each."
 msgstr ""
 
@@ -40558,7 +40570,7 @@ msgstr ""
 msgid "To wall"
 msgstr ""
 
-#: crates/core/src/codes.rs:826
+#: crates/core/src/codes.rs:842
 msgid "Toilets, washbasins and other fixtures a building needs for the people in it."
 msgstr ""
 
@@ -41760,7 +41772,7 @@ msgstr ""
 msgid "Unit Count"
 msgstr ""
 
-#: crates/core/src/codes.rs:615
+#: crates/core/src/codes.rs:631
 msgid "Unit Demand and Supply"
 msgstr ""
 
@@ -42340,7 +42352,7 @@ msgstr ""
 msgid "Vector projected edges"
 msgstr ""
 
-#: crates/core/src/codes.rs:687
+#: crates/core/src/codes.rs:703
 msgid "Ventilation"
 msgstr ""
 
@@ -42836,7 +42848,7 @@ msgstr ""
 msgid "Voltage {} {}"
 msgstr ""
 
-#: crates/core/src/codes.rs:591
+#: crates/core/src/codes.rs:607
 #: crates/ui-egui/src/electrical.rs:21
 msgid "Voltages"
 msgstr ""
@@ -43323,7 +43335,7 @@ msgstr ""
 msgid "What its cells are held to"
 msgstr ""
 
-#: crates/core/src/codes.rs:778
+#: crates/core/src/codes.rs:794
 msgid "What lawns and plants need of water in a week, as a share of the climate's evapotranspiration, and how fast soils take it in."
 msgstr ""
 
@@ -43482,7 +43494,7 @@ msgstr ""
 msgid "When Selected"
 msgstr ""
 
-#: crates/core/src/codes.rs:640
+#: crates/core/src/codes.rs:656
 msgid "When a surge protective device is needed, where it goes, how it is connected, and the least currents and voltages."
 msgstr ""
 
@@ -43611,11 +43623,11 @@ msgstr ""
 msgid "Whether the ramp is solid down to its level or a slab of its layers, and how plans draw ramps of this type."
 msgstr ""
 
-#: crates/core/src/codes.rs:552
+#: crates/core/src/codes.rs:568
 msgid "Which circuits need a high-sensitivity residual-current device (RCD), by place and type of point, and the highest residual current allowed."
 msgstr ""
 
-#: crates/core/src/codes.rs:746
+#: crates/core/src/codes.rs:762
 msgid "Which fittings a drain may change direction with, from horizontal to vertical, back, and level, and how sharp its bends may be."
 msgstr ""
 
@@ -43894,7 +43906,7 @@ msgstr ""
 msgid "Wire Guard"
 msgstr ""
 
-#: crates/core/src/codes.rs:607
+#: crates/core/src/codes.rs:623
 #: crates/core/src/commands.rs:2654
 #: crates/ui-egui/src/electrical.rs:21
 msgid "Wire Types"
@@ -44398,6 +44410,10 @@ msgstr ""
 
 #: crates/core/src/codes.rs:495
 msgid "Zoning"
+msgstr ""
+
+#: crates/core/src/codes.rs:543
+msgid "Zoning districts"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles/creator.rs:126
