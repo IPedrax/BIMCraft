@@ -431,7 +431,7 @@ msgstr ""
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/templates.rs:732
 #: crates/ui-egui/src/underlay.rs:379
-#: crates/ui-egui/src/viewrange.rs:93
+#: crates/ui-egui/src/viewrange.rs:95
 #: crates/ui-rune/src/discipline/viewrange.rs:76
 #: crates/ui-rune/src/family/props/plane.rs:47
 #: crates/ui-rune/src/props/extras.rs:165
@@ -1334,7 +1334,7 @@ msgstr ""
 msgid "A view template is named {} already: give the set another name"
 msgstr "Já existe um modelo de vista chamado {}: dê outro nome ao conjunto"
 
-#: crates/ui-egui/src/viewrange.rs:251
+#: crates/ui-egui/src/viewrange.rs:281
 #: crates/ui-rune/src/discipline/viewrange.rs:221
 msgid "A view template, {}, controls the view range."
 msgstr "Um modelo de vista, {}, controla o intervalo da vista."
@@ -2022,6 +2022,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1142
 msgid "Additional Settings: the family's own line styles, line patterns and fill patterns, which it carries into a project"
 msgstr ""
+
+#: crates/ui-egui/src/viewrange/picture.rs:40
+msgid "Additional depth below the bottom. Elements in this zone are shown, usually in halftone."
+msgstr "Profundidade extra abaixo do Inferior. O que fica nessa faixa aparece, em geral, em meio-tom."
 
 #: crates/ui-egui/src/cowork.rs:753
 #: crates/ui-rune/src/ui/cowork.rs:185
@@ -3050,7 +3054,7 @@ msgstr "Vale para todas as vistas; faz snap na grade principal ou na subgrade at
 #: crates/ui-egui/src/tagdrawn.rs:181
 #: crates/ui-egui/src/texttypes.rs:437
 #: crates/ui-egui/src/typeprops.rs:491
-#: crates/ui-egui/src/viewrange.rs:261
+#: crates/ui-egui/src/viewrange.rs:291
 #: crates/ui-rune/src/discipline/codecheck.rs:889
 #: crates/ui-rune/src/discipline/codecheck.rs:900
 #: crates/ui-rune/src/discipline/codecheck.rs:903
@@ -3674,7 +3678,7 @@ msgstr ""
 #: crates/core/src/browser.rs:131
 #: crates/core/src/schedule.rs:2127
 #: crates/ui-egui/src/properties.rs:1028
-#: crates/ui-egui/src/viewrange.rs:89
+#: crates/ui-egui/src/viewrange.rs:91
 #: crates/ui-rune/src/discipline/viewrange.rs:72
 #: crates/ui-rune/src/props/table.rs:466
 msgid "Associated Level"
@@ -4588,7 +4592,7 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:1172
 #: crates/ui-egui/src/reinforce.rs:204
 #: crates/ui-egui/src/site/landscape.rs:778
-#: crates/ui-egui/src/viewrange.rs:185
+#: crates/ui-egui/src/viewrange.rs:188
 #: crates/ui-rune/src/messages.rs:48
 msgid "Bottom"
 msgstr "Inferior"
@@ -5590,7 +5594,7 @@ msgstr ""
 #: crates/ui-egui/src/texttypes.rs:433
 #: crates/ui-egui/src/texttypes.rs:438
 #: crates/ui-egui/src/typeprops.rs:492
-#: crates/ui-egui/src/viewrange.rs:262
+#: crates/ui-egui/src/viewrange.rs:292
 #: crates/ui-egui/src/workplane.rs:353
 #: crates/ui-rune/src/discipline/curtain.rs:662
 #: crates/ui-rune/src/discipline/electrical.rs:640
@@ -10332,7 +10336,7 @@ msgid "Cut Plan (CU): how many stock bars of the length you type to buy for the 
 msgstr "Plano de corte (CU): quantas barras comerciais do comprimento digitado comprar para as barras, e quais peças vão em cada uma"
 
 #: crates/ui-egui/src/editor/view_graphics.rs:352
-#: crates/ui-egui/src/viewrange.rs:184
+#: crates/ui-egui/src/viewrange.rs:187
 #: crates/ui-rune/src/messages.rs:102
 msgid "Cut Plane"
 msgstr "Plano de corte"
@@ -20573,12 +20577,12 @@ msgstr "Nível"
 msgid "Level (LL): a new level at an elevation"
 msgstr "Nível (LL): um novo nível numa elevação"
 
-#: crates/ui-egui/src/viewrange.rs:90
+#: crates/ui-egui/src/viewrange.rs:92
 #: crates/ui-rune/src/discipline/viewrange.rs:73
 msgid "Level Above"
 msgstr "Nível acima"
 
-#: crates/ui-egui/src/viewrange.rs:91
+#: crates/ui-egui/src/viewrange.rs:93
 #: crates/ui-rune/src/discipline/viewrange.rs:74
 msgid "Level Below"
 msgstr "Nível abaixo"
@@ -21506,6 +21510,10 @@ msgstr ""
 msgid "Low point"
 msgstr ""
 
+#: crates/ui-egui/src/viewrange/picture.rs:39
+msgid "Lower limit of the main view. Elements between it and the cut plane are shown in projection (uncut)."
+msgstr "Limite inferior da vista principal. Entre ele e o Plano de corte, tudo aparece em projeção (sem corte)."
+
 #: crates/ui-egui/src/site/landscape.rs:459
 msgid "Lowest"
 msgstr ""
@@ -22239,7 +22247,7 @@ msgstr ""
 msgid "Measured From"
 msgstr ""
 
-#: crates/ui-egui/src/viewrange.rs:173
+#: crates/ui-egui/src/viewrange.rs:176
 msgid "Measured from the level of each plan: Associated Level is its own. Top ≥ Cut Plane ≥ Bottom ≥ View Depth."
 msgstr "Medido a partir do nível de cada planta: Nível associado é o dela. Superior ≥ Plano de corte ≥ Inferior ≥ Profundidade da vista."
 
@@ -25274,7 +25282,7 @@ msgstr ""
 #: crates/ui-egui/src/texttypes.rs:434
 #: crates/ui-egui/src/texttypes.rs:439
 #: crates/ui-egui/src/typeprops.rs:493
-#: crates/ui-egui/src/viewrange.rs:263
+#: crates/ui-egui/src/viewrange.rs:293
 #: crates/ui-egui/src/workplane.rs:354
 #: crates/ui-rune/src/discipline/curtain.rs:662
 #: crates/ui-rune/src/discipline/electrical.rs:640
@@ -25438,7 +25446,7 @@ msgstr "Desativado: nenhum agente alcança esta janela"
 #: crates/ui-egui/src/site/contour_display.rs:195
 #: crates/ui-egui/src/sketch.rs:1961
 #: crates/ui-egui/src/sketch.rs:2834
-#: crates/ui-egui/src/viewrange.rs:160
+#: crates/ui-egui/src/viewrange.rs:163
 #: crates/ui-egui/src/workplane.rs:341
 #: crates/ui-rune/src/discipline/framing_system.rs:147
 #: crates/ui-rune/src/discipline/framing_system.rs:257
@@ -37598,6 +37606,10 @@ msgstr "A sessão do Co-Work terminou"
 msgid "The Co-Work session is over: {}. The project stays read-only here: save it as a file of your own to go on"
 msgstr "A sessão do Co-Work terminou: {}. O projeto fica somente leitura aqui: salve-o como um arquivo seu para continuar"
 
+#: crates/ui-egui/src/viewrange/picture.rs:86
+msgid "The Four View Range Levels"
+msgstr "Os quatro níveis do intervalo da vista"
+
 #: crates/ui-egui/src/coordinates.rs:1455
 msgid "The Internal Origin is the file's own 0, 0, 0: it never moves. Move the Project Base Point or the Survey Point."
 msgstr "A Origem Interna é o 0, 0, 0 do próprio arquivo: ela nunca se move. Mova o Ponto Base do Projeto ou o Ponto de Levantamento."
@@ -37716,6 +37728,14 @@ msgstr "A base"
 #: crates/ui-egui/src/editor/sketch.rs:2148
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr ""
+
+#: crates/ui-egui/src/viewrange.rs:212
+msgid "The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."
+msgstr "O Inferior ({}) está acima do Plano de corte ({}): abaixe o Inferior ou suba o Plano de corte."
+
+#: crates/ui-egui/src/viewrange.rs:208
+msgid "The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too."
+msgstr "O Inferior está ilimitado, então a Profundidade da vista não pode parar acima dele: coloque a Profundidade da vista em Ilimitado também."
 
 #: crates/ui-egui/src/site/map.rs:553
 msgid "The box can still be drawn on the lines, or typed."
@@ -37888,7 +37908,11 @@ msgstr ""
 msgid "The cut is still open on the sides lit in red: click {}."
 msgstr ""
 
-#: crates/ui-egui/src/viewrange.rs:171
+#: crates/ui-egui/src/viewrange.rs:211
+msgid "The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."
+msgstr "O Plano de corte ({}) está acima do Superior ({}): abaixe o Plano de corte ou suba o Superior."
+
+#: crates/ui-egui/src/viewrange.rs:174
 #: crates/ui-rune/src/discipline/viewrange.rs:216
 msgid "The cut plane is always over the plan's own level. Top ≥ Cut Plane ≥ Bottom ≥ View Depth."
 msgstr "O plano de corte é sempre medido do nível da própria planta. Superior ≥ Plano de corte ≥ Inferior ≥ Profundidade da vista."
@@ -38211,6 +38235,10 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:433
 msgid "The height above the sea the site has in Location"
 msgstr ""
+
+#: crates/ui-egui/src/viewrange/picture.rs:38
+msgid "The height at which elements are cut (walls, floors, roofs): what is shown cut, and what in projection."
+msgstr "Altura do corte em paredes, pisos e telhados. Separa o que aparece em corte e em projeção."
 
 #: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
@@ -39362,6 +39390,10 @@ msgstr ""
 #: crates/core/src/codes.rs:584
 msgid "The utility's service categories by supply system and use: the load or demand of each, with its breaker and cables."
 msgstr "As categorias de atendimento da concessionária por sistema e uso: a carga ou demanda de cada uma, com o seu disjuntor e cabos."
+
+#: crates/ui-egui/src/viewrange.rs:214
+msgid "The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom."
+msgstr "A Profundidade da vista ({}) está acima do Inferior ({}): abaixe a Profundidade da vista ou suba o Inferior."
 
 #: crates/ui-egui/src/sketch3d.rs:454
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
@@ -40624,7 +40656,7 @@ msgstr "Ferramentas"
 #: crates/ui-egui/src/railingtype.rs:1175
 #: crates/ui-egui/src/reinforce.rs:204
 #: crates/ui-egui/src/schedstyle.rs:140
-#: crates/ui-egui/src/viewrange.rs:183
+#: crates/ui-egui/src/viewrange.rs:186
 #: crates/ui-rune/src/messages.rs:372
 msgid "Top"
 msgstr "Superior"
@@ -40737,7 +40769,7 @@ msgstr ""
 msgid "Top right"
 msgstr ""
 
-#: crates/ui-egui/src/viewrange.rs:138
+#: crates/ui-egui/src/viewrange.rs:141
 msgid "Top, Cut Plane, Bottom and View Depth, in a section through a house"
 msgstr "Superior, Plano de corte, Inferior e Profundidade da vista, num corte de uma casa"
 
@@ -41879,7 +41911,7 @@ msgid "Unknown modifier: \"{}\""
 msgstr ""
 
 #: crates/ui-egui/src/editor/view_graphics.rs:352
-#: crates/ui-egui/src/viewrange.rs:92
+#: crates/ui-egui/src/viewrange.rs:94
 #: crates/ui-rune/src/discipline/viewrange.rs:75
 msgid "Unlimited"
 msgstr "Ilimitado"
@@ -42047,6 +42079,10 @@ msgstr "Atualizações"
 #: crates/ui-rune/src/props/table.rs:64
 msgid "Upper Limit"
 msgstr "Limite superior"
+
+#: crates/ui-egui/src/viewrange/picture.rs:37
+msgid "Upper limit of the view. Elements above it are not shown."
+msgstr "Limite superior da vista. O que fica acima dele não aparece."
 
 #: crates/ui-egui/src/editor/options.rs:157
 msgid "Upright"
@@ -42450,7 +42486,7 @@ msgid "View"
 msgstr "Vista"
 
 #: crates/ui-egui/src/editor/view_graphics.rs:352
-#: crates/ui-egui/src/viewrange.rs:186
+#: crates/ui-egui/src/viewrange.rs:189
 #: crates/ui-rune/src/messages.rs:382
 msgid "View Depth"
 msgstr "Profundidade da vista"
@@ -42486,18 +42522,18 @@ msgstr "Propriedades da vista"
 #: crates/ui-egui/src/properties.rs:1039
 #: crates/ui-egui/src/templates.rs:727
 #: crates/ui-egui/src/templates.rs:770
-#: crates/ui-egui/src/viewrange.rs:242
+#: crates/ui-egui/src/viewrange.rs:272
 #: crates/ui-rune/src/discipline/viewrange.rs:192
 #: crates/ui-rune/src/props/table.rs:470
 msgid "View Range"
 msgstr "Intervalo da vista"
 
-#: crates/ui-egui/src/viewrange.rs:241
+#: crates/ui-egui/src/viewrange.rs:271
 #: crates/ui-rune/src/discipline/viewrange.rs:192
 msgid "View Range: {}"
 msgstr "Intervalo da vista: {}"
 
-#: crates/ui-egui/src/viewrange.rs:243
+#: crates/ui-egui/src/viewrange.rs:273
 msgid "View Range: {} plans"
 msgstr "Intervalo da vista: {} plantas"
 
@@ -47716,7 +47752,7 @@ msgstr ""
 msgid "{}: column {}, row {}"
 msgstr ""
 
-#: crates/ui-egui/src/viewrange.rs:165
+#: crates/ui-egui/src/viewrange.rs:168
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: a distância acima do nível de onde é medido"
 
@@ -47772,7 +47808,7 @@ msgstr ""
 msgid "{}: size {}"
 msgstr ""
 
-#: crates/ui-egui/src/viewrange.rs:118
+#: crates/ui-egui/src/viewrange.rs:120
 #: crates/ui-rune/src/discipline/viewrange.rs:161
 msgid "{}: the offset is a length"
 msgstr "{}: o deslocamento é um comprimento"
