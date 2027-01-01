@@ -500,6 +500,12 @@ fn plain(name: &str) -> String {
     name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
 }
 
+/// The surface of a bar of steel `grade` as the project's structural code has it (`plain`, `indented`, `ribbed`: the name
+/// of its bond factor), what its anchorage is worked out with; none where the code has no bond rules.
+pub(crate) fn bar_surface(m: &Model, grade: &str) -> Option<String> {
+    m.rules::<ConcreteRules>().bond.as_ref().map(|b| b.surface_of(grade).to_string())
+}
+
 /// The Concrete section a `check` names, by its `standard`: the project's structural code's, then one of the project's own
 /// codes', then one of BIMCraft's library's (EN 1992-1-1 is the Eurocode's), each with what the project changed where it is
 /// one of the project's layers. And the standards it could have named, for a refusal.

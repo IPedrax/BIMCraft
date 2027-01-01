@@ -156,6 +156,8 @@ const STAIR_TRIM_MATERIALS: u64 = 131;
 const PORT: u64 = 132;
 const PORT_NESTS: u64 = 133;
 const PORT_JOINS: u64 = 134;
+/// The reinforcing bars of one steel, each steel's a relation of its own.
+const REBAR_MATERIALS: u64 = 135;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -1297,7 +1299,7 @@ impl Step {
         written
     }
 
-    /// Quantity set `name` of `(name, kind, value)` for `ent`: kind `LENGTH` in mm, `AREA` in m², `VOLUME` in m³.
+    /// Quantity set `name` of `(name, kind, value)` for `ent`: kind `LENGTH` in mm, `AREA` in m², `VOLUME` in m³, `WEIGHT` in kg.
     fn quantities(&mut self, ent: u64, name: &str, values: &[(&str, &str, f64)], key: u64) {
         let qs: Vec<u64> = values.iter().map(|(n, kind, v)| self.add(format!("IFCQUANTITY{kind}({},$,$,{},$)", s(n), real(*v)))).collect();
         let set = self.add(format!("IFCELEMENTQUANTITY({},$,{},$,$,({}))", self.guid(QUANTITIES, key), s(name), refs(&qs)));
@@ -1802,7 +1804,8 @@ impl Step {
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
         let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
-        let pts: Vec<u64> = stairs::railing_along(m, rl)
+        let along = stairs::railing_along(m, rl);
+        let pts: Vec<u64> = along
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
             .collect();
@@ -1812,6 +1815,9 @@ impl Step {
         let rat = self.place(Some(at), (0.0, 0.0, 0.0), None);
         let name = s(&rl.type_name);
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
+        // What it measures: its length along the line it is written with as its axis, up a stair's slope.
+        let length: f64 = along.windows(2).map(|w| w[0].0.dist(w[1].0).hypot(w[1].1 - w[0].1)).sum();
+        self.quantities(whole, "Qto_RailingBaseQuantities", &[("Length", "LENGTH", length)], id);
         // Its parts, the pieces of one part (a panel's along a bend) one product.
         let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
         let guards: Vec<&str> = m
@@ -2103,6 +2109,40 @@ fn member_quantities(
     values
 }
 
+/// The base quantities of a pipe, a duct, a conduit, a tray, a wire or a cable, by the segment class it is written as: the
+/// class, its set's name, the name the area of its section has there, and whether the set has its outer surface. A pipe's, a
+/// duct's, a conduit's and a tray's section is the one they are drawn with, the whole of it: the model has no wall
+/// thickness, so no net section. A wire's and a cable's section as drawn is not its conductors', so only its length is
+/// given. A class that is not here has no such set (a curb's member).
+const SEGMENT_QUANTITIES: &[(&str, &str, Option<&str>, bool)] = &[
+    ("IFCPIPESEGMENT", "Qto_PipeSegmentBaseQuantities", Some("GrossCrossSectionArea"), true),
+    ("IFCDUCTSEGMENT", "Qto_DuctSegmentBaseQuantities", Some("GrossCrossSectionArea"), true),
+    ("IFCCABLECARRIERSEGMENT", "Qto_CableCarrierSegmentBaseQuantities", Some("CrossSectionArea"), false),
+    ("IFCCABLESEGMENT", "Qto_CableSegmentBaseQuantities", None, false),
+];
+
+/// What a segment measures, for its set of [`SEGMENT_QUANTITIES`]: its `length` along its centre line as it is drawn, between
+/// the connectors of its fittings, as IFC defines it for these sets; the area of its section (m²) as `section`, where the set
+/// names one; and, where `surface`, its outer surface (m²), the sides only, perimeter by length, as IFC defines it.
+fn segment_quantities(
+    section: Option<&'static str>,
+    surface: bool,
+    (width, depth, round): (f64, f64, bool),
+    length: f64,
+) -> Vec<(&'static str, &'static str, f64)> {
+    let (area, perimeter) = if round {
+        (std::f64::consts::PI * width * width / 4.0, std::f64::consts::PI * width)
+    } else {
+        (width * depth, 2.0 * (width + depth))
+    };
+    let mut values = vec![("Length", "LENGTH", length)];
+    values.extend(section.map(|name| (name, "AREA", area / 1e6)));
+    if surface {
+        values.push(("OuterSurfaceArea", "AREA", perimeter * length / 1e6));
+    }
+    values
+}
+
 /// What a wall measures, for its `Qto_WallBaseQuantities`: its length along its axis, its thickness and height, its side
 /// (length by height, m²) and that less its doors, windows and the voids their families cut (`Model::quantities`), and
 /// both through its thickness (m³), its joins aside. An attached wall has no single height; its volumes follow its
@@ -2317,6 +2357,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         "IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)",
         "IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)",
         "IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)",
+        // What a weight quantity is in: a framing member's, a reinforcing bar's.
+        "IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)",
     ]
     .map(|u| w.add(u));
     let units = w.add(format!("IFCUNITASSIGNMENT(({}))", refs(&units)));
@@ -2452,6 +2494,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let mut wholes: BTreeMap<Id, (u64, u64, f64, Vec<u64>)> = BTreeMap::new();
     // Reinforcing bars as (level, host, entity): aggregated to their host, else in their level.
     let mut bars: Vec<(Guid, Option<Id>, u64)> = Vec::new();
+    // And by the steel they are of.
+    let mut steels: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     // Each component's shared nested instances (T6b), written as elements of their own: its parts, aggregated into it.
     // Embedded definitions may differ from the project library in older files. Use their content
     // only when needed to distinguish same-named types; visiting another placement reuses the key.
@@ -3109,8 +3153,16 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         ];
                         w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                     }
-                    // A pipe, duct, conduit, tray, wire or cable: its type is of the segment class it is written as.
-                    _ => w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent),
+                    // A pipe, duct, conduit, tray, wire or cable: its type is of the segment class it is written as, and it
+                    // has that class's base quantities, its length along the ground where it follows it.
+                    _ => {
+                        w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent);
+                        let length = path.as_deref().map_or_else(|| g.length(), crate::rebar::length);
+                        if let Some(&(_, set, section, surface)) = SEGMENT_QUANTITIES.iter().find(|(c, ..)| *c == class) {
+                            let values = segment_quantities(section, surface, (g.width, g.depth, g.round), length);
+                            w.quantities(ent, set, &values, id);
+                        }
+                    }
                 }
                 // A beam's material is in its type's material profile set; the others' is the material itself.
                 if !t.material.is_empty() && !matches!(e, Element::Beam(_)) {
@@ -3656,16 +3708,31 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
                 let shape = w.disks_along(&rb.path, rb.diameter / 2.0);
                 let area = std::f64::consts::PI * rb.diameter * rb.diameter / 4.0;
+                let length = crate::rebar::length(&rb.path);
+                // Its surface is its steel's, as the project's structural code has it for the bar's anchorage. IFC tells a
+                // plain bar from a textured one, which a ribbed and an indented one both are; a code with no bond rules
+                // says neither.
+                let surface = match crate::reinforce::bar_surface(m, &rb.grade).as_deref() {
+                    Some("plain") => ".PLAIN.",
+                    Some("ribbed" | "indented") => ".TEXTURED.",
+                    _ => "$",
+                };
                 let ent = w.add(format!(
-                    "IFCREINFORCINGBAR({},$,{},$,$,#{at},#{shape},'{id}',{},{},{},{},.NOTDEFINED.,.PLAIN.)",
+                    "IFCREINFORCINGBAR({},$,{},$,$,#{at},#{shape},'{id}',{},{},{},{},.NOTDEFINED.,{surface})",
                     w.guid(ELEMENT, id),
                     s(&format!("Bar {}", rb.diameter)),
                     s(&rb.grade),
                     real(rb.diameter),
                     // In the file's square metres, to twelve places: a bar's section is a ten-thousandth of one.
                     ratio(area / 1e6),
-                    real(crate::rebar::length(&rb.path))
+                    real(length)
                 ));
+                // What it measures: its length along its path and its weight, as its schedule and the steel list have them.
+                let values = [("Length", "LENGTH", length), ("Weight", "WEIGHT", crate::rebar::weight_kg(rb.diameter, length))];
+                w.quantities(ent, "Qto_ReinforcingElementBaseQuantities", &values, id);
+                if !rb.grade.trim().is_empty() {
+                    steels.entry(rb.grade.as_str()).or_default().push(ent);
+                }
                 bars.push((rb.level, rb.host.and_then(|h| m.elements.id(h)), ent));
                 products.insert(id, ent);
             }
@@ -3794,6 +3861,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Some(h) => reinforced.entry(h).or_default().push(ent),
             None => contained.entry(level).or_default().push(ent),
         }
+    }
+    // The bars of a steel are of a material of its name. IFC4 has a bar's `SteelGrade` deprecated for a material association,
+    // which it expects at the bar's type; no bar type is written, so it is the bars' own.
+    for (grade, ents) in &steels {
+        let material = w.material(m, grade);
+        let key = grade.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+        w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{material})", w.guid(REBAR_MATERIALS, mix(key)), refs(ents)));
     }
     for (host, parts) in &reinforced {
         if let Some(ent) = products.get(host) {
@@ -5737,5 +5811,114 @@ mod tests {
             assert!(new.contains("'RatedCurrent'") && new.contains("'RatedVoltage'"), "{schema:?}");
             assert!(!new.contains("'NominalCurrent'") && !new.contains("'NominalVoltage'"), "{schema:?}");
         }
+    }
+
+    #[test]
+    fn a_pipe_a_duct_a_conduit_a_tray_and_a_wire_carry_their_segment_s_base_quantities() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        // A section of the test's own each: a pipe and a conduit 100 across, a duct and a tray 100 by 60, each 6 m long.
+        for (category, round) in [("pipe", true), ("duct", false), ("conduit", true), ("cabletray", false)] {
+            run(&mut s, "type", json!({"category": category, "name": "Measured", "width": 100, "depth": 60, "round": round}));
+        }
+        run(&mut s, "pipe", json!({"type": "Measured", "points": [[0, 6000], [6000, 6000]], "offset": 500}));
+        run(&mut s, "duct", json!({"type": "Measured", "points": [[0, 7000], [6000, 7000]], "offset": 2500}));
+        run(&mut s, "conduit", json!({"type": "Measured", "points": [[0, 8000], [6000, 8000]], "offset": 2500}));
+        run(&mut s, "cable_tray", json!({"type": "Measured", "points": [[0, 9000], [6000, 9000]], "offset": 2700}));
+        run(&mut s, "wire", json!({"points": [[0, 10000], [6000, 10000]], "offset": 2500}));
+        let f = export(&s.model);
+        dangling(&f);
+        let circle = std::f64::consts::PI * 0.1 * 0.1 / 4.0;
+        // The one segment of `class` named `name` has exactly `wants` in its set `set`, to the file's millionth.
+        let check = |class: &str, name: &str, set: &str, wants: &[(&str, f64)]| {
+            let ents: Vec<u64> = of_kind(&f, class).into_iter().filter(|n| attributes(&line(&f, *n))[2] == format!("'{name}'")).collect();
+            assert_eq!(ents.len(), 1, "{class} {name}");
+            let has = quantities_of(&f, ents[0], set);
+            assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), wants.iter().map(|w| w.0).collect::<Vec<_>>(), "{class} {name}");
+            for (key, want) in wants {
+                assert!((has[*key] - want).abs() < 2e-6, "{class} {name} {key}: {} is not {want}", has[*key]);
+            }
+        };
+        // A pipe and a duct: the whole of the section they are drawn with, and their sides (perimeter by length).
+        let pipe = [("GrossCrossSectionArea", circle), ("Length", 6000.0), ("OuterSurfaceArea", std::f64::consts::PI * 0.1 * 6.0)];
+        check("IFCPIPESEGMENT", "Measured", "Qto_PipeSegmentBaseQuantities", &pipe);
+        let duct = [("GrossCrossSectionArea", 0.006), ("Length", 6000.0), ("OuterSurfaceArea", 1.92)];
+        check("IFCDUCTSEGMENT", "Measured", "Qto_DuctSegmentBaseQuantities", &duct);
+        // A conduit and a tray, both cable carriers: their section and their length.
+        let carriers: Vec<u64> = of_kind(&f, "IFCCABLECARRIERSEGMENT");
+        assert_eq!(carriers.len(), 2);
+        let mut sections: Vec<f64> = Vec::new();
+        for carrier in carriers {
+            let has = quantities_of(&f, carrier, "Qto_CableCarrierSegmentBaseQuantities");
+            assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["CrossSectionArea", "Length"]);
+            assert!((has["Length"] - 6000.0).abs() < 2e-6, "{has:?}");
+            sections.push(has["CrossSectionArea"]);
+        }
+        sections.sort_by(f64::total_cmp);
+        assert!((sections[0] - 0.006).abs() < 2e-6 && (sections[1] - circle).abs() < 2e-6, "{sections:?}");
+        // A wire's section as drawn is not its conductors': its length alone.
+        let wires = of_kind(&f, "IFCCABLESEGMENT");
+        assert_eq!(wires.len(), 1);
+        let has = quantities_of(&f, wires[0], "Qto_CableSegmentBaseQuantities");
+        assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["Length"]);
+        assert!((has["Length"] - 6000.0).abs() < 2e-6, "{has:?}");
+    }
+
+    #[test]
+    fn a_bar_is_of_its_steel_and_carries_its_length_its_weight_and_its_surface() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        // NBR 6118 has CA-25 plain and CA-60 indented, and any other steel, CA-50, ribbed.
+        run(&mut s, "building_code", json!({"discipline": "structural", "set": "nbr-6118"}));
+        let steels = [("CA-25", ".PLAIN."), ("CA-50", ".TEXTURED."), ("CA-60", ".TEXTURED.")];
+        for (k, (grade, _)) in steels.iter().enumerate() {
+            let y = 200 * k;
+            run(&mut s, "rebar", json!({"points": [[0, y, 0], [3000, y, 0]], "diameter": 20, "grade": grade}));
+        }
+        let f = export(&s.model);
+        dangling(&f);
+        let bars = of_kind(&f, "IFCREINFORCINGBAR");
+        assert_eq!(bars.len(), steels.len());
+        for (bar, (grade, surface)) in bars.iter().zip(steels) {
+            // IFC tells a plain bar from a textured one: a ribbed and an indented one are both textured.
+            assert_eq!(attributes(&line(&f, *bar)).last().map(String::as_str), Some(surface), "{grade}");
+            // Its material is its steel, by its grade's name.
+            let material = line(&f, material_of(&f, *bar));
+            assert!(material.contains(&format!("=IFCMATERIAL('{grade}',")), "{grade}: {material}");
+            // Its length along its path, and its weight as its schedule has it.
+            let has = quantities_of(&f, *bar, "Qto_ReinforcingElementBaseQuantities");
+            assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["Length", "Weight"], "{grade}");
+            assert!((has["Length"] - 3000.0).abs() < 2e-6, "{grade}: {has:?}");
+            assert!((has["Weight"] - crate::rebar::weight_kg(20.0, 3000.0)).abs() < 2e-6, "{grade}: {has:?}");
+        }
+        // Each steel's bars share one relation to their material: here, a bar each.
+        assert_eq!(entities(&f, "IFCRELASSOCIATESMATERIAL").len(), steels.len());
+    }
+
+    #[test]
+    fn a_weight_is_in_the_file_s_mass_unit_the_kilogram() {
+        let f = export(&Session::new().model);
+        let units = of_kind(&f, "IFCSIUNIT");
+        let mass: Vec<u64> = units.iter().copied().filter(|n| line(&f, *n).contains("(*,.MASSUNIT.,.KILO.,.GRAM.)")).collect();
+        assert_eq!(mass.len(), 1, "one mass unit");
+        let assigned = entities(&f, "IFCUNITASSIGNMENT");
+        assert_eq!(assigned.len(), 1);
+        assert!(assigned[0].contains(&format!("#{})", mass[0])) || assigned[0].contains(&format!("#{},", mass[0])), "{}", assigned[0]);
+    }
+
+    #[test]
+    fn a_railing_carries_its_length_along_its_axis() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0], [4000, 3000]]}));
+        let f = export(&s.model);
+        dangling(&f);
+        // The railing itself is written before its parts. A rail is an `IfcRailing` too, and has no length of its own written.
+        let railings = of_kind(&f, "IFCRAILING");
+        assert!(!railings.is_empty());
+        let has = quantities_of(&f, railings[0], "Qto_RailingBaseQuantities");
+        assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["Length"]);
+        assert!((has["Length"] - 7000.0).abs() < 2e-6, "{has:?}");
+        assert!(railings[1..].iter().all(|r| quantities_of(&f, *r, "Qto_RailingBaseQuantities").is_empty()), "the railing's alone");
     }
 }
