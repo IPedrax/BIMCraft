@@ -22,7 +22,7 @@ pub(super) struct Colours {
     lettering: Color32,
 }
 
-/// The faces the masters are drawn in: those of the dark theme's own accent.
+/// The faces the masters are drawn in, names for the tones [`Colours::of`] puts in their place.
 const MASTER: [&str; 6] = ["#62A5F5", "#3A88EE", "#2D70CB", "#8DA3C3", "#6D81A2", "#546782"];
 const MASTER_LINE: &str = "#8C95A3";
 const MASTER_LETTERING: &str = "#FFFFFF";
@@ -32,20 +32,16 @@ impl Colours {
     /// can be told apart and from the outline, however dark or pale the user's accent is.
     pub(super) fn of(p: &Palette) -> Self {
         let (l, c, h) = lch(p.accent);
-        let l = l.clamp(0.56, 0.74);
+        let l = l.clamp(0.56, 0.75);
         let tint = (c * 0.32).min(0.052);
-        let faces = if p.accent == style::DARK.accent {
-            MASTER.map(|m| Color32::from_hex(m).unwrap_or(p.accent))
-        } else {
-            [
-                rgb(l + 0.085, c * 0.85, h),
-                rgb(l, c, h),
-                rgb(l - 0.085, c * 0.92, h),
-                rgb(0.71, tint, h),
-                rgb(0.60, tint * 1.05, h),
-                rgb(0.51, tint * 0.95, h),
-            ]
-        };
+        let faces = [
+            rgb(l + 0.085, c * 0.85, h),
+            rgb(l, c, h),
+            rgb(l - 0.085, c * 0.92, h),
+            rgb(0.71, tint, h),
+            rgb(0.60, tint * 1.05, h),
+            rgb(0.51, tint * 0.95, h),
+        ];
         let grounds = [p.panel, p.bar, p.hover_fill, p.select_fill];
         let shown = |c| style::step(c, p.text, &grounds, 3.0);
         let lettering = if l > 0.7 { Color32::from_hex(OUTLINE).unwrap_or(Color32::BLACK) } else { Color32::WHITE };
@@ -109,7 +105,7 @@ mod tests {
     use crate::icons::Icon;
     use crate::style::{DARK, LIGHT, contrast};
 
-    const ACCENTS: [u32; 8] = [0x3A88EE, 0x000000, 0xFFFFFF, 0x842513, 0xFFB4A5, 0xE6C229, 0x00FF00, 0x808080];
+    const ACCENTS: [u32; 9] = [0x81ACFF, 0x3A88EE, 0x000000, 0xFFFFFF, 0x842513, 0xFFB4A5, 0xE6C229, 0x00FF00, 0x808080];
 
     fn accented(p: Palette, accent: u32) -> Palette {
         let [_, r, g, b] = accent.to_be_bytes();
@@ -128,9 +124,12 @@ mod tests {
     }
 
     #[test]
-    fn the_dark_themes_own_accent_leaves_a_masters_faces_as_drawn() {
-        let c = Colours::of(&DARK);
-        assert_eq!(c.faces.map(|c| format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())), MASTER.map(String::from));
+    fn a_themes_own_accent_is_the_colour_of_an_icons_front_face() {
+        for p in [LIGHT, DARK] {
+            let (front, accent) = (Colours::of(&p).faces[1], p.accent);
+            let off = [(front.r(), accent.r()), (front.g(), accent.g()), (front.b(), accent.b())].map(|(a, b)| a.abs_diff(b));
+            assert!(off.iter().all(|d| *d <= 1), "{front:?} for {accent:?}");
+        }
     }
 
     #[test]

@@ -239,7 +239,7 @@ fn bimcraft_blue_is_the_default_and_dtg_is_opt_in() {
         h.state_mut().use_settings(file.clone());
         h.run();
         let light = rgb([0x26, 0x78, 0xDA]);
-        let dark = rgb([0x3A, 0x88, 0xEE]);
+        let dark = rgb([0x81, 0xAC, 0xFF]);
         assert_eq!(pal().accent, if crate::style::dark() { dark } else { light });
         press(&mut h, "Settings");
         for (label, accent, is_dark) in [
