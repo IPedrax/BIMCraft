@@ -7,10 +7,10 @@
   "Building Standards Act Enforcement Order, articles 19 to 27, 107 to 112 and 119 to 126 (stairs, handrails, guards, ramps, doors, rooms, fire, egress)",
   "Building Standards Act, articles 52 to 56-2 and appended tables 1 to 4 (zoning districts: floor area ratio, building coverage ratio, exterior wall setback, height limits, slant planes and shadow, and the use table)",
   "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order article 19 (accessibility)",
-  "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, tables 1 and 2 (envelope UA values by climate region)"
+  "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, articles 1, 3, 10 and 12 and appended tables 1 to 3 (envelope UA values, annual heat load and primary energy by climate region and use)"
  ],
- "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112 and 119 to 126), the Building Standards Act (articles 52 to 56-2, including appended tables 1 to 4), the barrier-free enforcement order (article 19) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (tables 1 and 2) on e-Gov, by Daii1414. The reference sections (egress, accessibility, fire, envelope, stairs_table and zoning_districts) are included.",
- "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25), width over 3 m needs a middle one unless the riser is 150 mm or less and the going 300 mm or more, and article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard height is the stairs section's guard_min. Ramps: slope 1 in 8 at most (article 26), and articles 23 to 25 apply to ramps except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress, accessibility, fire, envelope, stairs_table and zoning_districts are reference sections: shown and kept, not checked. Egress takes corridor widths from article 119, travel distances from article 120, the two direct stairs from article 121 and store exit widths from articles 124 and 125. Accessibility takes its values from the barrier-free order, article 19. Fire takes the fire-resistance hours by element and storey from article 107, fire prevention from article 108 and compartments from article 112. Envelope takes UA values by climate region from the Ministerial Ordinance tables 1 and 2. Stairs table takes rows (1) to (4), the outdoor widths, the dwelling proviso, the winder measure and the landing from articles 23 and 24. Zoning districts takes building coverage (article 53), floor area ratio and the front-road width factor (article 52), setback (article 54), height limits (article 55), slant planes (article 56 and appended table 3) and shadow limits (article 56-2 and appended table 4).",
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112 and 119 to 126), the Building Standards Act (articles 52 to 56-2, including appended tables 1 to 4), the barrier-free enforcement order (article 19) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (articles 1, 3, 10 and 12 and appended tables 1 to 3) on e-Gov, by Daii1414. The reference sections (egress, accessibility, fire, envelope, stairs_table and zoning_districts) are included.",
+ "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25); width over 3 m needs a middle one unless riser is 150 mm or less and going 300 mm or more; article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard is guard_min. Ramps: slope at most 1 in 8 (article 26); articles 23 to 25 apply except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress, accessibility, fire, envelope, stairs_table and zoning_districts are reference sections, not checked. Egress takes corridor widths from article 119, travel distances from article 120, the two direct stairs from article 121 and store exit widths from articles 124 and 125. Accessibility is from the barrier-free order, article 19. Fire takes the fire-resistance hours by element and storey from article 107, fire prevention from article 108 and compartments from article 112. Envelope takes UA values by climate (article 1; article 10 for the guiding standard), non-residential scale factors (appended table 1), annual heat loads by use and region (appended table 2) and guiding factors (appended table 3). Stairs table takes rows (1) to (4), outdoor widths, dwelling proviso, winder measure and landing from articles 23 and 24. Zoning districts covers coverage (article 53), floor area ratio and front-road width factor (article 52), setback (article 54), height limits (article 55), slant planes (article 56 and appended table 3) and shadow limits (article 56-2 and appended table 4).",
  "sections": {
   "stairs": {
    "riser": 180,
@@ -331,7 +331,151 @@
     0.6,
     0.6,
     null
-   ]
+   ],
+   "non_residential_scale_coefficients": {
+    "office": 0.8,
+    "hotel": 0.8,
+    "hospital": 0.85,
+    "department_store": 0.8,
+    "school": 0.8,
+    "restaurant": 0.85,
+    "assembly": 0.85,
+    "factory": 0.75,
+    "under_300_m2": 1.0
+   },
+   "non_residential_scale_threshold_m2": 300,
+   "non_residential_annual_heat_load_max_mj_per_m2_year": {
+    "regions": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "office": [
+     480,
+     480,
+     480,
+     470,
+     470,
+     470,
+     450,
+     570
+    ],
+    "hotel_guest_rooms": [
+     650,
+     650,
+     650,
+     500,
+     500,
+     500,
+     510,
+     670
+    ],
+    "hotel_banquet_rooms": [
+     990,
+     990,
+     990,
+     1260,
+     1260,
+     1260,
+     1470,
+     2220
+    ],
+    "hospital_wards": [
+     900,
+     900,
+     900,
+     830,
+     830,
+     830,
+     800,
+     980
+    ],
+    "hospital_other_rooms": [
+     460,
+     460,
+     460,
+     450,
+     450,
+     450,
+     440,
+     650
+    ],
+    "department_store": [
+     640,
+     640,
+     640,
+     720,
+     720,
+     720,
+     810,
+     1290
+    ],
+    "school": [
+     420,
+     420,
+     420,
+     470,
+     470,
+     470,
+     500,
+     630
+    ],
+    "restaurant": [
+     710,
+     710,
+     710,
+     820,
+     820,
+     820,
+     900,
+     1430
+    ],
+    "library": [
+     590,
+     590,
+     590,
+     580,
+     580,
+     580,
+     550,
+     650
+    ],
+    "gym": [
+     790,
+     790,
+     790,
+     910,
+     910,
+     910,
+     910,
+     1000
+    ],
+    "cinema": [
+     1490,
+     1490,
+     1490,
+     1510,
+     1510,
+     1510,
+     1510,
+     2090
+    ]
+   },
+   "non_residential_guiding_scale_coefficients": {
+    "office": 0.6,
+    "hotel": 0.7,
+    "hospital": 0.7,
+    "department_store": 0.7,
+    "school": 0.6,
+    "restaurant": 0.7,
+    "assembly": 0.7,
+    "factory": 0.6
+   }
   },
   "stairs_table": {
    "rows": [
@@ -770,9 +914,9 @@
   "fire.fire_resistance_exterior_wall_min": "Building Standards Act Enforcement Order, article 108, load-bearing exterior wall: 30 minutes (article 107 also sets 1 hour at least for a load-bearing exterior wall in a fireproof building)",
   "fire.compartment_area_max": "Building Standards Act Enforcement Order, article 112, paragraph 1: a fire compartment every 1500 m2",
   "fire.compartment_area_max_sprinklered": "Building Standards Act Enforcement Order, article 112, paragraph 1: a sprinklered part counts as half its floor area (so 3000 m2 in all)",
-  "envelope": "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, tables 1 and 2 (UA values by climate region 1 to 8); reference section, not checked",
-  "envelope.ua_values_table_1": "Ministerial Ordinance, table 1, first row: UA values by climate region 1 to 8 (region 8 has no limit)",
-  "envelope.ua_values_table_2": "Ministerial Ordinance, table 1, second row: UA values by climate region 1 to 8 (region 8 has no limit)",
+  "envelope": "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (rev. 2026-04-01), articles 1, 3, 10 and 12 and appended tables 1 to 3; reference section, not checked",
+  "envelope.ua_values_table_1": "Ministerial Ordinance, article 1, paragraph 1, item 2(1), table: UA values by climate region 1 to 8 (region 8 has no limit)",
+  "envelope.ua_values_table_2": "Ministerial Ordinance, article 10, item 2(1), table: guiding-standard UA values by climate region 1 to 8 (region 8 has no limit)",
   "stairs_table": "Building Standards Act Enforcement Order, articles 23 and 24 (table, proviso, landing interval and landing depth)",
   "zoning_districts": "Building Standards Act, articles 52 to 56-2 and appended tables 3 and 4",
   "stairs_table.flight_rise_max_mm": "Building Standards Act Enforcement Order, article 24, paragraph 1: 3 m for rows (1) and (2), 4 m for the others",
@@ -801,7 +945,11 @@
   "zoning_districts.road_slant_plane": "Building Standards Act, article 56, paragraph 1, item 1, paragraph 3 and appended table 3",
   "zoning_districts.adjacent_slant_plane": "Building Standards Act, article 56, paragraph 1, item 2",
   "zoning_districts.north_side_slant_plane": "Building Standards Act, article 56, paragraph 1, item 3",
-  "zoning_districts.shadow_regulation": "Building Standards Act, article 56-2 and appended table 4"
+  "zoning_districts.shadow_regulation": "Building Standards Act, article 56-2 and appended table 4",
+  "envelope.non_residential_scale_coefficients": "Ministerial Ordinance, article 3 and appended table 1: coefficient by use for a non-residential floor area of 300 m2 or more; 1.0 below 300 m2",
+  "envelope.non_residential_scale_threshold_m2": "Ministerial Ordinance, appended table 1, item (1): 300 m2",
+  "envelope.non_residential_annual_heat_load_max_mj_per_m2_year": "Ministerial Ordinance, article 10 and appended table 2: annual heat load of the perimeter space by use and climate region 1 to 8, MJ/m2/year",
+  "envelope.non_residential_guiding_scale_coefficients": "Ministerial Ordinance, article 12 and appended table 3: guiding-standard coefficient by use"
  },
  "kinds": {
   "stairs.riser": "forgiving",
