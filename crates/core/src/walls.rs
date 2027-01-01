@@ -584,6 +584,14 @@ pub fn stacked(m: &Model, a: &Wall, b: &Wall) -> bool {
     m.base_z(a) < m.top_z(b) && m.base_z(b) < m.top_z(a)
 }
 
+/// The thickest wall there may be, mm: of the wall types and of the walls with a build-up of their own in some phase. Every
+/// wall's end asks, so it reads those walls alone ([`crate::derived::Lookup::composed`]), never the whole model.
+fn thickest(m: &Model) -> f64 {
+    let lookup = m.lookup();
+    let own = lookup.composed().filter_map(|id| m.wall(id)).map(|w| m.wall_thickness_at(w, None));
+    m.types.wall.values().map(|t| t.thickness).chain(own).filter(|t| t.is_finite()).fold(0.0, f64::max)
+}
+
 /// Whether wall `id`'s start, or with `at_end` its end, is joined to another wall there: one whose body reaches the node
 /// and overlaps it in height (see [`stacked`]). A wall refusing to join, a column's or a grid's meeting it, and nothing at
 /// all, are no join.
@@ -613,19 +621,8 @@ pub(crate) fn joined_perpendicular_in(m: &Model, id: Id, at_end: bool, index: Op
     let near: Vec<Id> = match index {
         Some(index) => index.neighbours_at(id, node),
         None => {
-            let thickest = m
-                .types
-                .wall
-                .values()
-                .map(|t| t.thickness)
-                .chain(m.elements.values().filter_map(|e| match e {
-                    Element::Wall(w) => Some(m.wall_thickness_at(w, None)),
-                    _ => None,
-                }))
-                .filter(|t| t.is_finite())
-                .fold(0.0, f64::max);
             let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
-            m.lookup().walls_near_at(&[at], thickest + 1.0).into_iter().collect()
+            m.lookup().walls_near_at(&[at], thickest(m) + 1.0).into_iter().collect()
         }
     };
     near.into_iter()
@@ -767,19 +764,8 @@ fn arms(
         // The walls whose location lines come within the thickest wall's thickness of the node (those that end at it,
         // and those it ends on: the node within their thickness), of heights it overlaps (only those join it).
         None => {
-            let thickest = m
-                .types
-                .wall
-                .values()
-                .map(|t| t.thickness)
-                .chain(m.elements.values().filter_map(|e| match e {
-                    Element::Wall(w) => Some(m.wall_thickness_at(w, None)),
-                    _ => None,
-                }))
-                .filter(|t| t.is_finite())
-                .fold(0.0, f64::max);
             let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
-            let near = m.lookup().walls_near_at(&[at], thickest + 1.0);
+            let near = m.lookup().walls_near_at(&[at], thickest(m) + 1.0);
             Box::new(near.into_iter().filter_map(|id| Some((id, m.wall(id)?))))
         }
     };
@@ -2210,6 +2196,30 @@ mod tests {
             holed += usize::from(!every.is_empty());
         }
         assert!(walls > 20 && holed > 10, "{walls} walls, {holed} with openings: the tower should have both");
+    }
+
+    #[test]
+    fn the_thickest_wall_is_found_among_the_walls_with_a_build_up_of_their_own_and_let_go_with_it() {
+        let every = |m: &Model| {
+            let own = m.elements.values().filter_map(|e| if let Element::Wall(w) = e { Some(m.wall_thickness_at(w, None)) } else { None });
+            m.types.wall.values().map(|t| t.thickness).chain(own).fold(0.0, f64::max)
+        };
+        let mut s = session(r#"wall {"points": [[0, 0], [5000, 0], [5000, 4000]]}"#);
+        let types = thickest(&s.model);
+        assert!(types > 0.0 && types == every(&s.model), "{types}");
+        let id = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
+        let plain = s.model.elements.get(id).cloned().unwrap();
+        let mut own = plain.clone();
+        let phase = s.model.phases.last().cloned().unwrap();
+        let mut layer = s.model.types.wall.values().find_map(|t| t.layers.first()).cloned().unwrap();
+        layer.thickness = types + 700.0;
+        let Element::Wall(w) = &mut own else { panic!("a wall") };
+        w.compositions.push(crate::model::WallComposition::new(phase, vec![layer]));
+        std::sync::Arc::make_mut(&mut s.model).elements.insert(id, own);
+        assert_eq!(thickest(&s.model), types + 700.0);
+        assert_eq!(thickest(&s.model), every(&s.model));
+        std::sync::Arc::make_mut(&mut s.model).elements.insert(id, plain);
+        assert_eq!(thickest(&s.model), types);
     }
 
     #[test]
