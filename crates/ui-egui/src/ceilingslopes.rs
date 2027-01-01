@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 
 use crate::canvas::{PICK, tag};
 use crate::lang::{t, tf};
-use crate::properties::roof_pitch;
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool};
 
@@ -31,13 +30,15 @@ impl Fields {
     }
 }
 
-/// A slope of `degrees` as people of these units say it: a pitch over 12 where it is one to the quarter inch, else degrees.
-pub(crate) fn said(degrees: f64, units: Units) -> String {
+/// A slope of `degrees` as people of `m`'s units say it: a percentage where the project's slopes are, else a pitch over 12
+/// where it is one to the quarter inch in feet and inches, else degrees.
+pub(crate) fn said(degrees: f64, m: &Model) -> String {
+    let (value, sign) = m.display.slope(degrees);
     let quarters = degrees.to_radians().tan() * 48.0;
-    if units.imperial() && quarters.round() >= 1.0 && (quarters - quarters.round()).abs() < 1e-3 {
+    if sign == "°" && m.units.imperial() && quarters.round() >= 1.0 && (quarters - quarters.round()).abs() < 1e-3 {
         return format!("{}/12", quarters.round() / 4.0);
     }
-    format!("{}°", (degrees * 100.0).round() / 100.0)
+    format!("{}{sign}", (value * 100.0).round() / 100.0)
 }
 
 /// How each edge of `c`'s boundary slopes, 0 for one that doesn't.
@@ -118,7 +119,7 @@ impl BimApp {
 
     /// The slope typed on the Options Bar, or none and why.
     fn typed_ceiling_slope(&mut self) -> Option<f64> {
-        let slope = roof_pitch(&self.ceiling_slopes.slope);
+        let slope = self.typed_pitch(&self.ceiling_slopes.slope);
         if slope.is_none() {
             let text = tf("`{}` is not a slope: type degrees (30°), a pitch (6/12) or a percent (50%)", &[&self.ceiling_slopes.slope]);
             self.status = Status { text, error: true, folders: Vec::new() };
@@ -144,7 +145,7 @@ impl BimApp {
         let next = if now > 0.0 && picked == Some(edge) {
             0.0
         } else if now > 0.0 {
-            self.ceiling_slopes.slope = said(now, self.session.model.units);
+            self.ceiling_slopes.slope = said(now, &self.session.model);
             self.tool = Tool::CeilingSlopes(Some(edge));
             return;
         } else {
@@ -260,7 +261,7 @@ impl BimApp {
             let foot = at(mid);
             let way = at(mid + (b - a).unit().perp() * (inward * 1000.0)) - foot;
             let (u, side) = (way.normalized(), way.normalized().rot90());
-            let text = said(slope, m.units);
+            let text = said(slope, m);
             // How far the label reaches along the arrow, its soft background with it.
             let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(6.0, 2.0);
             let long = u.x.abs() * size.x + u.y.abs() * size.y;

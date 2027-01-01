@@ -93,4 +93,5 @@ For footprint geometry or slope definition, choose **Edit Boundary**, then selec
 **Defines Slope** and their pitch together. Mixed values show honestly. The roof's Slope reports its common effective
 pitch or **Varies**; entering a new pitch offers a choice to keep individual pitches or change all defining edges,
 with an eave-height preview before Apply. Roof and boundary-line inputs accept degrees, ratios (`6:12`, `6/12`) and
-positive percentages (`50%`); values display in degrees. [Workflow, limits and before/after pictures](roof-slope-review.md).
+positive percentages (`50%`); values display in degrees, or in percent where Project Units has Slope in percent, and a plain
+number is read in that unit. [Workflow, limits and before/after pictures](roof-slope-review.md).

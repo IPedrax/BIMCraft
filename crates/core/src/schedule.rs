@@ -26,7 +26,7 @@ use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model, ParameterKind, Sched
 use crate::phasing;
 use crate::rooms::Rooms;
 use crate::texture::Picture;
-use crate::units::Units;
+use crate::units::{SlopeUnit, Units};
 
 pub mod belongs;
 pub mod cells;
@@ -665,6 +665,50 @@ pub struct FieldFormat {
     pub prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suffix: Option<String>,
+    /// How the slopes of a column of them read, by the project's units: worked out with the table, never kept.
+    #[serde(skip)]
+    pub slope: Option<SlopeRead>,
+}
+
+/// A slope's unit as the model keeps it, and the one a schedule shows it in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlopeRead {
+    kept: SlopeUnit,
+    shown: SlopeUnit,
+}
+
+impl SlopeRead {
+    /// How a schedule of `cat` reads its field `name`, where that is a slope of its own and the project's units say how slopes
+    /// are shown: a roof keeps degrees and a ramp percent.
+    fn of(m: &Model, cat: &str, name: &str) -> Option<SlopeRead> {
+        let kept = match cat {
+            "roof" => SlopeUnit::Degrees,
+            "ramp" => SlopeUnit::Percent,
+            _ => return None,
+        };
+        m.display.slope.filter(|_| name == "Slope").map(|shown| SlopeRead { kept, shown })
+    }
+
+    /// A kept slope as it is shown.
+    fn said(self, x: f64) -> f64 {
+        match (self.kept, self.shown) {
+            (SlopeUnit::Percent, SlopeUnit::Degrees) => fine((x / 100.0).atan().to_degrees()),
+            (SlopeUnit::Degrees, shown) => fine(shown.convert(x).0),
+            (SlopeUnit::Percent, SlopeUnit::Percent) => x,
+        }
+    }
+
+    fn sign(self) -> &'static str {
+        self.shown.convert(0.0).1
+    }
+}
+
+/// `v`, a cell of a column of `format`, in the unit it is shown in where it is a slope.
+fn slope_said<'a>(format: Option<&FieldFormat>, v: &'a Value) -> Cow<'a, Value> {
+    match (format.and_then(|f| f.slope), v.as_f64()) {
+        (Some(slope), Some(x)) => Cow::Owned(serde_json::json!(slope.said(x))),
+        _ => Cow::Borrowed(v),
+    }
 }
 
 impl FieldFormat {
@@ -2555,6 +2599,14 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
     {
         return Some(ramp_slope(m, percent));
     }
+    // And a roof's, in degrees, where the project's units say how slopes are shown.
+    if name == "Slope"
+        && m.display.slope.is_some()
+        && let Some(degrees) = v.as_f64()
+        && m.elements.get(id).is_some_and(|e| e.category() == "roof")
+    {
+        return Some(m.slope_text(degrees));
+    }
     Some(shown_to(m.units, m.decimals, kind, &v))
 }
 
@@ -4268,6 +4320,19 @@ fn table_of(
     let legacy_vertical = app.vertical_alignment;
     let default_cell_vertical = app.cell.vertical_alignment.or(legacy_vertical).unwrap_or_default();
     let default_total_vertical = app.total.vertical_alignment.or(app.cell.vertical_alignment).or(legacy_vertical).unwrap_or_default();
+    // Slopes read in the project's unit; a column that adds them up, in the one they are kept in.
+    let fields: Vec<Field> = (fields.iter().cloned())
+        .map(|mut f| {
+            if let Some(read) = SlopeRead::of(m, &cat, &f.name).filter(|_| f.formula.is_none()) {
+                let read = if f.total { SlopeRead { shown: read.kept, ..read } } else { read };
+                f.format.get_or_insert_default().slope = Some(read);
+                if let Some(total) = &mut f.total_format {
+                    total.slope = Some(read);
+                }
+            }
+            f
+        })
+        .collect();
     let columns: Vec<Column> = fields
         .iter()
         .map(|f| {
@@ -4395,7 +4460,11 @@ fn table_of(
         let about = |n: &str| {
             let f = fields.iter().find(|f| f.name == n);
             let heading = f.and_then(|f| f.heading.clone()).unwrap_or_else(|| n.to_string());
-            (heading, kind_of(n).unwrap_or_default(), f.and_then(|f| f.format.clone()))
+            let format = f.and_then(|f| f.format.clone()).or_else(|| {
+                let slope = SlopeRead::of(m, &cat, n)?;
+                Some(FieldFormat { slope: Some(slope), ..FieldFormat::default() })
+            });
+            (heading, kind_of(n).unwrap_or_default(), format)
         };
         // A group's totals, as its rows would show them were they one: areas as they are rounded, and one that is open said.
         let totalled = |rows: &[Arc<rows::Made>], i: usize, f: &Field| {
@@ -4699,7 +4768,7 @@ pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: U
             Kind::Length if !units.imperial() => Some(units.name()),
             Kind::Area => Some(display.area(units, 0.0).1),
             Kind::Volume => Some(display.volume(units, 0.0).1),
-            _ => None,
+            _ => column.format.as_ref().and_then(|f| f.slope).map(SlopeRead::sign),
         },
         _ => None,
     };
@@ -4769,6 +4838,7 @@ pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>,
     if let Some(show_units) = format.show_units {
         show.show_units = show_units;
     }
+    let v = &*slope_said(Some(format), v);
     let text = match v.as_f64() {
         Some(x) if format.feet_inches == Some(true) && kind == Kind::Length && show.units.imperial() => {
             crate::size_text::signed_feet_inches(show.rounding.map_or(x, |digits| show.units.round_before(x, digits)))
@@ -4778,7 +4848,8 @@ pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>,
     if text.is_empty() || !v.is_number() {
         return text;
     }
-    format!("{}{}{}", format.prefix.as_deref().unwrap_or(""), text, format.suffix.as_deref().unwrap_or(""))
+    let sign = format.slope.filter(|_| format.show_units != Some(false)).map_or("", SlopeRead::sign);
+    format!("{}{text}{sign}{}", format.prefix.as_deref().unwrap_or(""), format.suffix.as_deref().unwrap_or(""))
 }
 
 /// What a cell of column `c` says in place of `v`, a zero or no value, where the column says something else for it.

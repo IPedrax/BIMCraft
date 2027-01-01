@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::units::SlopeUnit;
 use egui::{Align2, FontId, Modifiers, Painter, Pos2, Shape, Stroke, Ui, vec2};
 use serde_json::json;
 
@@ -16,8 +17,19 @@ use crate::style::canvas_pal;
 use crate::{BimApp, Sheet, Status, Tool};
 
 /// What a roof tool's Slope box asks for in a project of `units`.
-pub(crate) fn pitch_hint(units: bimcraft_core::units::Units) -> &'static str {
-    if units.imperial() { "8:12" } else { "°" }
+pub(crate) fn pitch_hint(m: &bimcraft_core::model::Model) -> &'static str {
+    match m.display.slope.unwrap_or_default() {
+        SlopeUnit::Percent => "%",
+        SlopeUnit::Degrees if m.units.imperial() => "8:12",
+        SlopeUnit::Degrees => "°",
+    }
+}
+
+impl BimApp {
+    /// A roof's or a ceiling's slope typed, in degrees: a plain number is in the project's slope unit.
+    pub(crate) fn typed_pitch(&self, typed: &str) -> Option<f64> {
+        crate::properties::roof_pitch(typed, self.session.model.display.slope.unwrap_or_default())
+    }
 }
 
 /// Where an edge's name stands on the canvas, over its eave's middle.
@@ -254,6 +266,7 @@ impl BimApp {
         ui.label(t("Click an eave to select its outlined plane. Ctrl/Command-click toggles edges; Shift-click removes."));
         ui.separator();
         let model = Arc::clone(&edit.before);
+        let format = crate::properties::Format::of(&model, self.show_units);
         let mut row = None;
         // The fields and the buttons hold their places over the table, whatever is picked and however many edges it lists.
         {
@@ -266,7 +279,7 @@ impl BimApp {
             } else if mixed {
                 t("Varies").to_string()
             } else {
-                crate::properties::roof_pitch_text(first, model.units)
+                crate::properties::roof_pitch_text(first, &format)
             };
             let plate = |i: &usize| edit.plates.get(*i).copied().unwrap_or(0.0);
             let raised = edit.picked.first().map(plate).unwrap_or(0.0);
@@ -298,7 +311,14 @@ impl BimApp {
                     ui.disable();
                 }
                 let label = ui.label(t("Selected pitch"));
-                typed = self.field(ui, edit.id, "roof-edge-pitch", current, label.id, t("Degrees, 6:12 or 50%"));
+                typed = self.field(
+                    ui,
+                    edit.id,
+                    "roof-edge-pitch",
+                    current,
+                    label.id,
+                    crate::properties::roof_pitch_takes(model.display.slope.unwrap_or_default()),
+                );
                 ui.end_row();
                 let label = ui.label(t("Selected plate offset"));
                 typed_plate = self.field(ui, edit.id, "roof-edge-plate", raised_text, label.id, model.units.name());
@@ -318,7 +338,7 @@ impl BimApp {
                 }
             }
             if let Some(typed) = typed {
-                let pitch = if typed.trim().is_empty() { Some(0.0) } else { crate::properties::roof_pitch(&typed) };
+                let pitch = if typed.trim().is_empty() { Some(0.0) } else { self.typed_pitch(&typed) };
                 match pitch {
                     Some(pitch) => {
                         for i in &edit.picked {
@@ -371,7 +391,7 @@ impl BimApp {
                 }
                 let slope = edit.slopes.get(*i).copied().filter(|s| *s > 0.0).unwrap_or(edit.default);
                 if edit.slopes_from(*i) {
-                    ui.label(crate::properties::roof_pitch_text(slope, model.units));
+                    ui.label(crate::properties::roof_pitch_text(slope, &format));
                     ui.label(model.with_unit(edit.plates.get(*i).copied().unwrap_or(0.0)));
                 } else {
                     ui.label(t("No Slope"));

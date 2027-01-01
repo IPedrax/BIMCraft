@@ -3119,7 +3119,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Image(im) => image(&mut d, m, im),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
-        Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
+        Element::Spot(sp) if sp.slope => slope_mark(&mut d, m, sp),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
         Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
         Element::NorthArrow(n) => north_arrow(&mut d, m, n.at),
@@ -7890,7 +7890,7 @@ fn plan_raw_with_shapes(
             d.sub(None);
         }
         if let Some([tail, head]) = f.arrow.filter(|_| f.slope != 0.0) {
-            slope_arrow(&mut d, tail, head, f.slope);
+            slope_arrow(&mut d, tail, head, &m.slope_text(f.slope));
         }
     }
     if coloured {
@@ -9107,9 +9107,7 @@ fn plan_raw_with_shapes(
             Element::GraphicLegend(g) if m.annotation_in(e, key, up) && noted.takes(g.at) => table::draw_graphic_legend(&mut d, m, g),
             Element::DetailLine(l) if m.annotation_in(e, key, up) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m)),
-            Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && noted.takes(sp.at) => {
-                slope_mark(&mut d, sp.at, m.spot_slope(sp))
-            }
+            Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && noted.takes(sp.at) => slope_mark(&mut d, m, sp),
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key, up) && noted.takes(sp.at) => {
                 spots::spot_coordinate(&mut d, m, sp)
             }
@@ -9817,15 +9815,14 @@ fn holes(
     }
 }
 
-/// A slope arrow from `tail` up to `head`, and its slope beside its middle.
-fn slope_arrow(d: &mut Drawing, tail: P2, head: P2, slope: f64) {
+/// A slope arrow from `tail` up to `head`, and `text`, its slope, beside its middle.
+fn slope_arrow(d: &mut Drawing, tail: P2, head: P2, text: &str) {
     d.line(&[tail, head], Pen::PROJECTION, INK, false);
     let (a, b) = (d.view.px(tail), d.view.px(head));
     let (x, y) = arrow(d, a, b);
-    let text = format!("{}°", figure(slope));
     // Beside it, to its left on screen.
-    let clear = font::width(&text, d.px(10.0)) / 2.0 * y.abs() + d.px(6.0) * x.abs() + d.px(4.0);
-    d.text(&text, ((a.0 + b.0) / 2.0 + y * clear, (a.1 + b.1) / 2.0 - x * clear), d.px(10.0), INK);
+    let clear = font::width(text, d.px(10.0)) / 2.0 * y.abs() + d.px(6.0) * x.abs() + d.px(4.0);
+    d.text(text, ((a.0 + b.0) / 2.0 + y * clear, (a.1 + b.1) / 2.0 - x * clear), d.px(10.0), INK);
 }
 
 /// A shaft cut in plan: its outline, and the diagonals of its box across it.
@@ -14212,12 +14209,19 @@ fn north_arrow(d: &mut Drawing, m: &Model, at: P2) {
     d.text("N", point(44.0, 0.0), d.px(10.0), INK);
 }
 
-/// A spot slope: from its point an arrow 24 px long pointing downhill, and the fall over it, as `1.5%`; on the level, `0%`
-/// alone; `?` while its host has no top there.
-fn slope_mark(d: &mut Drawing, at: P2, read: Option<(f64, Option<P2>)>) {
+/// A spot slope: from its point an arrow 24 px long pointing downhill, and the fall over it, as `1.5%` or, where the
+/// project's units say how slopes are shown, as they do; on the level, `0%` alone; `?` while its host has no top there.
+fn slope_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot) {
+    let (at, read) = (sp.at, m.spot_slope(sp));
     let from = d.prims.len();
     let (x, y) = d.view.px(at);
-    let text = read.map_or_else(|| "?".into(), |(f, _)| format!("{}%", figure(f)));
+    let text = read.map_or_else(
+        || "?".into(),
+        |(f, _)| match m.display.slope {
+            Some(_) => m.slope_text((f / 100.0).atan().to_degrees()),
+            None => format!("{}%", figure(f)),
+        },
+    );
     let w = font::width(&text, 10.0);
     match read.and_then(|(_, way)| way) {
         Some(way) => {
@@ -16864,6 +16868,21 @@ component {"family":"Cutter","at":[0,0]}"#,
         let d = plan(&s.model, 100000, 800, 600);
         let ramp: Vec<&Prim> = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(100010)).map(|(p, _)| p).collect();
         assert!(ramp.iter().any(|p| matches!(p, Prim::Fill { color, .. } if *color == INK)), "its slope arrow's head");
+        // Its slope beside the arrow, and a spot slope's on it, in the unit the project shows slopes in.
+        s.execute("spot_slope", &serde_json::json!({"at": [2000, 1000], "view": 100000})).unwrap();
+        let mut drawn = |unit: Option<&str>| {
+            if let Some(unit) = unit {
+                s.execute("units", &serde_json::json!({"slope": unit})).unwrap();
+            }
+            let d = plan(&s.model, 100000, 800, 600);
+            let of = |id| d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)).flat_map(|(p, _)| p.points()).collect::<Vec<_>>();
+            (of(100010), of(100013), s.model.slope_text(5.0))
+        };
+        let (plain, percent, degrees) = (drawn(None), drawn(Some("percent")), drawn(Some("deg")));
+        assert_eq!((percent.2.as_str(), degrees.2.as_str()), ("8.75%", "5°"));
+        assert!(!plain.1.is_empty(), "the spot slope is drawn");
+        assert!(plain.0 == degrees.0 && plain.0 != percent.0, "an arrow says degrees unless the project says percent");
+        assert!(plain.1 == percent.1 && plain.1 != degrees.1, "a spot slope says percent unless the project says degrees");
         // Cut by Level 1's plan, the shaft shows its outline and a cross; from Level 2, the hole in its floor.
         assert_eq!(d.pick(d.view.px(P2(3500.0, 4000.0)), 2.0), Some(100012), "where its cross crosses");
         let up = plan(&s.model, 100001, 800, 600);

@@ -74,7 +74,7 @@ fn unit(m: &Model, c: &Column) -> (f64, &'static str) {
             (n, name) if n > 0.0 => (1.0 / n, name),
             _ => (1.0, "m³"),
         },
-        _ => (1.0, ""),
+        _ => (1.0, c.format.as_ref().and_then(|f| f.slope).map_or("", super::SlopeRead::sign)),
     }
 }
 
@@ -95,6 +95,8 @@ fn unit_said(kind: Kind, name: &str) -> Option<f64> {
         Kind::Length => Units::ALL.into_iter().map(length_unit).find(|(_, n)| *n == name).map(|(per, _)| per),
         Kind::Area => AreaUnit::from_symbol(name).map(|u| u.mm2_per() / 1e6),
         Kind::Volume => VolumeUnit::from_symbol(name).map(|u| u.mm3_per() / 1e9),
+        // A slope's, which is in the file as it is shown.
+        Kind::Number if matches!(name, "%" | "°") => Some(1.0),
         _ => None,
     }
 }
@@ -113,9 +115,9 @@ fn titled(m: &Model, c: &Column) -> String {
     }
 }
 
-/// A value as a cell of the file has it: a number in the column's unit, a yes or no in the project's language.
-fn told(l: Language, per: f64, v: &Value) -> Cell {
-    match v {
+/// A value as a cell of column `c` in the file has it: a number in the unit `per` is one of, a yes or no in the project's language.
+fn told(l: Language, c: &Column, per: f64, v: &Value) -> Cell {
+    match &*super::slope_said(c.format.as_ref(), v) {
         Value::Null => Cell::Empty,
         Value::Bool(b) => Cell::Text(l.word(if *b { "Yes" } else { "No" }).to_string()),
         Value::Number(x) => x.as_f64().map_or(Cell::Empty, |x| Cell::Number(tidy(x / per))),
@@ -174,7 +176,7 @@ fn keys(m: &Model, t: &Table) -> Vec<String> {
 /// The totals as a row of cells, the word for them under the first column that has none.
 fn totals(m: &Model, sc: &Schedule, t: &Table) -> Option<Vec<Cell>> {
     let sums = t.totals.as_ref()?;
-    let mut row: Vec<Cell> = sums.iter().zip(&t.columns).map(|(v, c)| told(m.language, unit(m, c).0, v)).collect();
+    let mut row: Vec<Cell> = sums.iter().zip(&t.columns).map(|(v, c)| told(m.language, c, unit(m, c).0, v)).collect();
     if let Some(first) = row.first_mut().filter(|c| **c == Cell::Empty) {
         *first = Cell::Text(super::total_label(sc, t.ids.iter().map(Vec::len).sum(), &|w| m.language.word(w).to_string()));
     }
@@ -301,7 +303,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
             // A group's heading or totals: nothing to type in, and nothing to read back.
             Line::Band(b) => {
                 let said = t.bands.get(*b).map(|b| groups::row(m, &t.columns, b)).unwrap_or_default();
-                let cells = said.iter().zip(&units).map(|(v, u)| told(m.language, u.0, v)).collect();
+                let cells = said.iter().zip(&t.columns).zip(&units).map(|((v, c), u)| told(m.language, c, u.0, v)).collect();
                 rows.push(total_row(marked(t, *b), cells, out));
                 continue;
             }
@@ -311,7 +313,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
         let mut line = vec![wrote(key.clone())];
         let mut said = vec![wrote("row"), wrote(key.clone())];
         for (i, (c, v)) in t.columns.iter().zip(row).enumerate() {
-            let cell = told(m.language, units.get(i).map_or(1.0, |u| u.0), v);
+            let cell = told(m.language, c, units.get(i).map_or(1.0, |u| u.0), v);
             let open = ids.first().is_some_and(|id| cells::editable(m, sc, *id, &c.field).is_ok());
             let look = cell_look(&sc.conditional, &c.field, c.kind, v, m.units);
             let wide = match &cell {
@@ -540,7 +542,7 @@ fn text_file(c: &str, m: &Model, sc: &Schedule, t: &Table, p: &Value, txt: bool)
         if shown && v.is_number() {
             shown_formatted(show.clone(), c.kind, c.format.as_ref(), v)
         } else {
-            text(told(m.language, unit(m, c).0, v))
+            text(told(m.language, c, unit(m, c).0, v))
         }
     };
     let keys = keys(m, t);
@@ -740,7 +742,10 @@ fn from_table(m: &Model, rows: Vec<(usize, Vec<Said>)>, named: Option<&Value>, l
     };
     let (mut base, mut elements) = (BTreeMap::new(), BTreeMap::new());
     for ((row, ids), key) in t.rows.iter().zip(&t.ids).zip(keys(m, &t)) {
-        let of = |i: Option<usize>, per: f64| i.and_then(|i| row.get(i)).map_or(Said::Empty, |v| said(told(m.language, per, v)));
+        let of = |i: Option<usize>, per: f64| {
+            let cell = i.and_then(|i| t.columns.get(i).zip(row.get(i)));
+            cell.map_or(Said::Empty, |(c, v)| said(told(m.language, c, per, v)))
+        };
         base.insert(key.clone(), known.iter().zip(&place).map(|((.., per), i)| of(*i, *per)).collect());
         elements.insert(key, ids.iter().map(|id| m.guid(*id)).collect());
     }

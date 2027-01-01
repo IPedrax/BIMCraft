@@ -944,6 +944,54 @@ fn a_feet_projects_roof_takes_and_shows_its_slope_as_a_pitch() {
     assert_eq!(h.get_by_role_and_label(Role::TextInput, "Slope").value(), Some("35°".into()));
 }
 
+/// Revit's Project Units with Slope as a percentage: every pitch field of a roof reads a plain number as one and says it so.
+#[test]
+fn a_percent_projects_roof_takes_and_shows_its_slope_as_a_percentage() {
+    let atan = |percent: f64| percent.atan2(100.0).to_degrees();
+    for rev in [false, true] {
+        let script = format!("{BOX}\n{SLOPED}\nunits {{\"slope\":\"percent\"}}");
+        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let roof = ids(&h, "roof")[0];
+        h.state_mut().selection = vec![roof];
+        h.run();
+        let slope = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Slope").value().unwrap_or_default();
+        // The whole roof's, and the window that asks about its edges' own pitches.
+        type_into(&mut h, "Slope", "35");
+        key(&mut h, Key::Enter);
+        assert!(h.query_by_label("New pitch: 35.00%").is_some(), "rev {rev}");
+        press(&mut h, "Apply slope");
+        assert_eq!(field(&h, roof, "slope").as_f64().unwrap(), atan(35.0), "rev {rev}");
+        // One edge's, on its line in Edit Boundary.
+        h.state_mut().edit_boundary();
+        h.run();
+        key(&mut h, Key::Escape);
+        click(&mut h, P2(8000.0, 3000.0));
+        assert_eq!(slope(&h), "100.00%", "rev {rev}");
+        for (typed, shown) in [("40", "40.00%"), ("12.5%", "12.50%"), ("45°", "100.00%"), ("6:12", "50.00%")] {
+            type_into(&mut h, "Slope", typed);
+            key(&mut h, Key::Enter);
+            assert_eq!(slope(&h), shown, "{typed}: rev {rev}");
+        }
+        type_into(&mut h, "Slope", "400");
+        key(&mut h, Key::Enter);
+        assert!(h.state().status.error, "past the steepest a roof may be");
+        assert_eq!(slope(&h), "50.00%", "rev {rev}");
+        finish_edit_mode(&mut h);
+        assert_eq!(field(&h, roof, "slopes")[1].as_f64().unwrap(), atan(50.0), "rev {rev}");
+        // And in Edit roof pitches, field and table.
+        press(&mut h, "Edit roof pitches");
+        press(&mut h, "Edge 2");
+        assert_eq!(h.get_by_role_and_label(Role::TextInput, "Selected pitch").value(), Some("50.00%".into()), "rev {rev}");
+        type_into(&mut h, "Selected pitch", "30");
+        key(&mut h, Key::Enter);
+        press(&mut h, "Apply pitches");
+        assert_eq!(field(&h, roof, "slopes")[1].as_f64().unwrap(), atan(30.0), "rev {rev}");
+        // The Options Bar's own 30° stays 30° whatever the project's unit; a plain number there is the project's.
+        assert_eq!(h.state().typed_pitch(&h.state().roof_slope), Some(30.0), "rev {rev}");
+        assert_eq!(h.state().typed_pitch("30"), Some(atan(30.0)), "rev {rev}");
+    }
+}
+
 #[test]
 fn roof_edge_edits_keep_pending_scope_and_cancel_without_touching_project_history() {
     let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "gables":[1,3]}"#);
