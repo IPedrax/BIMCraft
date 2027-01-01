@@ -142,7 +142,14 @@ pub fn ray_hit(p: P2, dir: P2, edges: impl Iterator<Item = (P2, P2)>) -> Option<
 
 /// Signed area of a ring (counter-clockwise positive).
 pub fn area(ring: &[P2]) -> f64 {
-    ring_edges(ring).map(|(a, b)| a.cross(b)).sum::<f64>() / 2.0
+    let Some((&origin, rest)) = ring.split_first() else { return 0.0 };
+    // Keep the usual rounding near the origin. Once a product of coordinates can lose
+    // a 0.01 mm square, fan the ring about its first corner, as for the centroid below.
+    let distance = origin.0.abs().max(origin.1.abs());
+    if distance * distance * f64::EPSILON < 0.01 * 0.01 {
+        return ring_edges(ring).map(|(a, b)| a.cross(b)).sum::<f64>() / 2.0;
+    }
+    rest.windows(2).map(|edge| (edge[0] - origin).cross(edge[1] - origin)).sum::<f64>() / 2.0
 }
 
 /// The centre of a ring's area; its corners' average when it has none.
@@ -1321,6 +1328,22 @@ mod tests {
         let mut a: Vec<f64> = faces(segs, 1.0).iter().map(|f| area(f)).collect();
         a.sort_by(f64::total_cmp);
         a
+    }
+
+    #[test]
+    fn distant_takeoff_preserves_ring_area_winding_and_centroid() {
+        let origin = P2(800_000_000.0, 800_000_000.0);
+        let mut ring = [P2(0.0, 0.0), P2(6.0, 0.0), P2(6.0, 3.0), P2(0.0, 1.0)].map(|p| p + origin);
+        let centre = origin + P2(3.5, 13.0 / 12.0);
+        assert_eq!(area(&ring), 12.0);
+        assert_eq!(centroid(&ring), centre);
+        ring.reverse();
+        assert_eq!(area(&ring), -12.0);
+        assert_eq!(centroid(&ring), centre);
+        assert_eq!(area(&ring[..2]), 0.0);
+        assert_eq!(area(&[]), 0.0);
+        let a = 80_000_000.0;
+        assert_eq!(area(&[P2(a, a), P2(a + 2.5, a), P2(a, a + 3.0)]), 3.75);
     }
 
     #[test]
