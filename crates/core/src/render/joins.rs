@@ -248,10 +248,12 @@ impl Bands {
     }
 
     /// The layers of those not drawn, put with the ones that were.
-    pub(super) fn rest(&self, drawn: &mut Layers) {
+    pub(super) fn rest(&self, drawn: &mut Layers, gaps: &super::gaps::Gaps) {
         let done: std::collections::BTreeSet<Id> = drawn.rings.iter().map(|(o, ..)| *o).collect();
         for b in self.bands.iter().filter(|b| !done.contains(&b.owner)) {
-            drawn.add(b.owner, &b.material, &b.ring);
+            for ring in super::outside_columns(vec![b.ring.clone()], &super::gaps::of(gaps, b.owner)) {
+                drawn.add(b.owner, &b.material, &ring);
+            }
         }
     }
 
@@ -274,16 +276,19 @@ impl Bands {
     }
 
     /// `owner`'s layers: each its material's cut pattern, and a thin line between two that meet, as a compound element's
-    /// have; what is drawn goes into `drawn` for the lines between elements.
-    pub(super) fn draw(&self, d: &mut Drawing, m: &Model, owner: Id, drawn: &mut Layers) {
+    /// have; what is drawn goes into `drawn` for the lines between elements. Nothing is drawn in its `gaps`.
+    pub(super) fn draw(&self, d: &mut Drawing, m: &Model, owner: Id, drawn: &mut Layers, gaps: &super::gaps::Gaps) {
         d.owner = Some(owner);
+        let open = super::gaps::of(gaps, owner);
         let own: Vec<&Band> = self.bands.iter().filter(|b| b.owner == owner).collect();
         for b in &own {
             let [x0, y0, x1, y1] = geom::ring_box(&b.ring, 0.0);
             let room = (x1 - x0).min(y1 - y0).min(b.thickness.unwrap_or(f64::INFINITY)) * d.view.scale;
             let layer = Layer { function: b.function, material: b.material.clone(), thickness: room, ..Layer::default() };
-            cut_layer(d, m, &layer, &b.ring, run_of(m, owner, &b.ring), room);
-            drawn.add(owner, &b.material, &b.ring);
+            for ring in super::outside_columns(vec![b.ring.clone()], &open) {
+                cut_layer(d, m, &layer, &ring, run_of(m, owner, &b.ring), room);
+                drawn.add(owner, &b.material, &ring);
+            }
         }
         d.part(Part::Pattern);
         for b in &own {
@@ -293,7 +298,9 @@ impl Bands {
                 continue;
             }
             for run in against(&b.ring, &next, |_| true) {
-                d.line(&run, Pen::PROJECTION, INK, false);
+                for part in super::lines_outside_columns(&run, &open) {
+                    d.line(&part, Pen::PROJECTION, INK, false);
+                }
             }
         }
         d.part(Part::Cut);

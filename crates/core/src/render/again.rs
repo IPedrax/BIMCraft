@@ -336,10 +336,19 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         }
         let coloured = old.coloured.iter().any(|id| !only.contains(id));
         let outlines = old.outlines.iter().filter(|(id, _)| !only.contains(id)).cloned().collect();
+        let gaps = old.gaps.iter().filter(|(id, _)| !only.contains(id)).map(|(id, g)| (*id, g.clone())).collect();
         let only_set: HashSet<Id> = only.iter().copied().collect();
         base.only.clone_from(&only_set);
-        let redraw =
-            Redraw { components: &components, elements, only: only_set, outlines, coloured, under: again_under, base: Some(&mut base) };
+        let redraw = Redraw {
+            components: &components,
+            elements,
+            only: only_set,
+            outlines,
+            gaps,
+            coloured,
+            under: again_under,
+            base: Some(&mut base),
+        };
         let new = plan_raw(m, how.key, how.view, how.up, how.k, how.n, true, how.near, Some(redraw));
         if new.whole || (coloured || !new.coloured.is_empty()) != !old.coloured.is_empty() {
             return None;
@@ -567,7 +576,9 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
 fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     let only = &old.only;
     let Raw { underlay, outlines: _, edges: old_edges, rooms, coloured, .. } = old_raw;
-    let Raw { d: mut b, underlay: new_underlay, outlines, edges: new_edges, rooms: new_rooms, coloured: new_coloured, elements, .. } = new;
+    let Raw {
+        d: mut b, underlay: new_underlay, outlines, gaps, edges: new_edges, rooms: new_rooms, coloured: new_coloured, elements, ..
+    } = new;
     let mut edges: Vec<(Id, Vec<Vec<P2>>)> = old_edges.into_iter().filter(|(id, _)| !only.contains(id)).collect();
     edges.extend(new_edges.into_iter().filter(|(id, _)| only.contains(id)));
     edges.sort_by_key(|(id, _)| *id);
@@ -587,7 +598,7 @@ fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     b.notes = Vec::new();
     b.stage = 0;
     b.drawer = None;
-    Some(Raw { d: b, underlay, elements, outlines, edges, rooms, coloured, whole: false })
+    Some(Raw { d: b, underlay, elements, outlines, gaps, edges, rooms, coloured, whole: false })
 }
 
 /// The first primitive where two drawings differ, in what it is or whose it is; none, the same.
