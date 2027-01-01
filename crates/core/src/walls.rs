@@ -117,7 +117,7 @@ impl Axis {
     /// Signed distance along the continued axis and offset to its left. Unlike [`Self::project`],
     /// the first coordinate is negative before the start and exceeds the length past the end.
     /// On a circle, take the turn nearest the middle of the arc.
-    pub fn station(&self, p: P2) -> (f64, f64) {
+    pub(crate) fn station(&self, p: P2) -> (f64, f64) {
         self.coordinates(p, false)
     }
 

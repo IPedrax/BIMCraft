@@ -560,7 +560,7 @@ impl Model {
     }
 
     /// The place on face `face` of element `element` of a point `b` on it (or near it): on a wall's side, its nearest point,
-    /// `[along, up]` (along the line carried on past its ends, if it's straight); on a floor's, a ceiling's or a roof's, the
+    /// `[along, up]` on the line or arc continued past either end. On a floor's, a ceiling's or a roof's, the
     /// point in plan.
     pub fn face_uv(&self, element: Guid, face: FaceRole, b: P3) -> Option<[f64; 2]> {
         let e = self.elements.get(element)?;
@@ -571,7 +571,8 @@ impl Model {
             Element::Wall(w) => {
                 let axis = Axis::of(w);
                 let p = P2(b[0], b[1]);
-                let along = if w.arc == 0.0 { (p - w.start).dot(axis.tangent(0.0)) } else { axis.project(p).0 };
+                // Keep the signed station so face_at can tell when the wall no longer reaches the component.
+                let along = axis.station(p).0;
                 Some([along, b[2] - self.own_base(w)])
             }
             _ => Some([b[0], b[1]]),
