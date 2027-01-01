@@ -30,7 +30,7 @@ const READERS: [&str; 23] = [
 ];
 
 /// What a reader may keep: caps on what it takes, tolerances, and physics.
-const ALLOWED: [&str; 20] = [
+const ALLOWED: [&str; 21] = [
     "MAX_OWN",
     "MAX_NAME",
     // How many names of rooms a row may hold in each list.
@@ -57,6 +57,8 @@ const ALLOWED: [&str; 20] = [
     "MAX_GAP",
     "MAX_SIZE",
     "MAX_BOLTS",
+    // The shape of a hexagon bolt's head, drawn and kept clear of the next one: a proportion, not a strength or a code's limit.
+    "ACROSS",
 ];
 
 /// A `const` or `static` of `text` whose value holds a number: its name, where it isn't allowed.

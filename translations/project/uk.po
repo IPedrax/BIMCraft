@@ -3017,7 +3017,7 @@ msgstr "Сталь"
 
 #: crates/core/src/schedule.rs:1390
 msgid "Support"
-msgstr ""
+msgstr "Опора"
 
 #~ msgid "Project number"
 #~ msgstr ""
