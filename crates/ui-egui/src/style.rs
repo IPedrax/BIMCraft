@@ -95,10 +95,10 @@ pub const LIGHT: Palette = Palette {
 pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0x4A90E2), select_fill: rgb(0xBFD8F7), ..LIGHT };
 
 pub const DARK: Palette = Palette {
-    accent: rgb(0x3A88EE),
+    accent: rgb(0x81ACFF),
     primary_fill: rgb(0x2E6DBE),
     accent_ink: rgb(0x89B8F5),
-    hover: rgb(0x60A5FA),
+    hover: rgb(0xA9C7FF),
     select_fill: rgb(0x2A466E),
     hover_fill: rgb(0x363D4A),
     text: rgb(0xDEE2E8),

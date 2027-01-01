@@ -29,11 +29,11 @@ fn a_ribbon_icon_is_shaded_in_the_accent_and_changes_with_it() {
     h.ctx.set_theme(egui::ThemePreference::Dark);
     h.run();
     let blue = icon_of(&mut h, "Wall");
-    assert!(has(&blue, [0x3A, 0x88, 0xEE]) && has(&blue, [0x8D, 0xA3, 0xC3]), "the wall's face in the accent, its top grey");
+    assert!(has(&blue, [0x81, 0xAC, 0xFF]) && has(&blue, [0x94, 0xA2, 0xBC]), "the wall's face in the accent, its top grey");
     h.state_mut().accent = Some([0x2F, 0xA8, 0x66]);
     h.run();
     let green = icon_of(&mut h, "Wall");
-    assert!(!has(&green, [0x3A, 0x88, 0xEE]) && has(&green, [0x2F, 0xA8, 0x66]));
+    assert!(!has(&green, [0x81, 0xAC, 0xFF]) && has(&green, [0x2F, 0xA8, 0x66]));
 }
 
 #[test]
