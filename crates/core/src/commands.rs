@@ -4069,11 +4069,11 @@ pub static ALL: &[Command] = &[
         ui_msg!("Detail Level"),
         &[],
         "{view, detail?: coarse | medium | fine} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
-         poché and openings as their gaps; medium, compound layers with the lines between them and an opening's leaf, swing and \
-         glass; fine (the default), the layers' patterns and a floor's surface pattern too. A family's forms and symbols with \
-         Visibility Settings (`family` `visibility`) are drawn only at the levels they tick, in every view. A 3D view (`{3D}` \
-         for the default one, made when its level first changes) has a detail level too, which only those settings read. \
-         Without `detail` it only says what the view has",
+         poché, openings as their gaps and a beam in plan as one line; medium, compound layers with the lines between them and an \
+         opening's leaf, swing and glass; fine (the default), the layers' patterns and a floor's surface pattern too. A family's \
+         forms and symbols with Visibility Settings (`family` `visibility`) are drawn only at the levels they tick, in every \
+         view. A 3D view (`{3D}` for the default one, made when its level first changes) has a detail level too, which only \
+         those settings read. Without `detail` it only says what the view has",
         view_detail,
     ),
     edit(

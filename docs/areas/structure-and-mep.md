@@ -45,7 +45,10 @@ is the run it was drawn for, as [levels, walls and roofs](levels-walls-roofs.md)
 carry one (`Model::check`). In plan (`render::stands`) a footing or a run
 hangs under the level it is drawn on, its top flush with the view's bottom, and is seen (`seen_below` allows `TOL` for these only,
 or a wall of the storey below would show in the plan above); through the cut plane it's cut; over it and under the view range's top
-it's dashed; a faint dashed centre line is drawn where it's seen or overhead, which is also where a click picks it. A structural column and an
+it's dashed; a faint dashed centre line is drawn where it's seen or overhead, which is also where a click picks it. At Coarse a beam
+is one line instead (`runs::one_line`), in a floor plan and a ceiling plan: its centre line from end to end, extended or cut back as
+its ends are, in the pen and colour of Beams in projection, solid where it is seen or cut and dashed where it is over a floor plan's
+cut plane. It has no outline, poché or faint centre line there, so lines meet where beams join; Medium and Fine draw the outline. A structural column and an
 isolated footing are `Column`s in their own categories (`Element::StructuralColumn`, `Element::Footing`; ask `Element::column()`,
 `Model::column_type(e)` and `column_outline(e)`, which take the element, not the column) with types of their own
 (`Types::structural_column`, `Types::footing`); a footing is laid down, its `height` its thickness and its `base_offset` putting its

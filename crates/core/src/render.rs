@@ -1620,7 +1620,8 @@ fn cut_outlines(
             // A curb lies on the ground, which a plan sees whole whatever its cut plane: seen from above, never cut.
             Element::Curb(_) => Vec::new(),
             _ if single.is_some_and(|detail| {
-                crate::routing::preference::routed(e).is_some_and(|(c, _)| !crate::routing::display::double(c, detail))
+                crate::runs::one_line(m, e, detail).is_some()
+                    || crate::routing::preference::routed(e).is_some_and(|(c, _)| !crate::routing::display::double(c, detail))
             }) =>
             {
                 Vec::new()
@@ -1878,8 +1879,8 @@ fn shows_finish(look: &Look, e: &Element) -> bool {
 }
 
 /// The walls and columns a plan sees below its cut plane, down to its view depth: their outlines,
-/// and their tops; but for those `look` hides. Without `routed`, but for pipes, ducts, trays and conduits, which a plan draws
-/// apart (`routed_runs`).
+/// and their tops; but for those `look` hides. With `drawn`, the level of detail the plan is drawn at, but for what it draws
+/// apart: pipes, ducts, trays and conduits (`routed_runs`), and what is one line there ([`crate::runs::one_line`]).
 fn seen_below(
     m: &Model,
     elements: &[(Id, &Element)],
@@ -1887,14 +1888,16 @@ fn seen_below(
     r: &PlanRange,
     look: &Look,
     index: Option<&walls::Index>,
-    routed: bool,
+    drawn: Option<Detail>,
 ) -> Vec<(Id, Vec<P2>, f64)> {
     use rayon::prelude::*;
     // Each joined on its own, on every core, in the order of the elements.
     elements
         .par_iter()
         .filter(|(id, _)| look.shows(*id))
-        .filter(|(_, e)| routed || crate::routing::preference::routed(e).is_none())
+        .filter(|(_, e)| {
+            drawn.is_none_or(|detail| crate::routing::preference::routed(e).is_none() && crate::runs::one_line(m, e, detail).is_none())
+        })
         // The segments of a stacked one that end under the cut are seen, whatever stands on them.
         .flat_map_iter(|&(id, e)| m.member_parts(e).into_iter().map(move |part| (id, part)))
         .filter_map(|(id, part)| {
@@ -3079,7 +3082,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
         m.elements.iter().map(|(id, e)| (*id, e)).collect()
     };
     let mut extent: Vec<P2> = cut_outlines(m, &elements, r.cut, &look, index, None).into_iter().flat_map(|(_, o)| o).collect();
-    extent.extend(seen_below(m, &elements, level, &r, &look, index, true).into_iter().flat_map(|(_, o, _)| o));
+    extent.extend(seen_below(m, &elements, level, &r, &look, index, None).into_iter().flat_map(|(_, o, _)| o));
     // What of a leaning or stacked column the plan shows past its cut.
     for (_, e) in elements.iter().filter(|(id, e)| look.shows(*id) && e.column().is_some() && m.reaches_past_its_cut(e)) {
         if m.member_heights(e).is_some_and(|(lo, hi)| lo <= r.cut && r.cut < hi) {
@@ -8232,7 +8235,7 @@ fn plan_raw_with_shapes(
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
     d.stage(stage::SEEN);
-    for (id, o, top) in seen_below(m, mine, level, &range, &look, index, false).into_iter().filter(|_| !up) {
+    for (id, o, top) in seen_below(m, mine, level, &range, &look, index, Some(d.detail)).into_iter().filter(|_| !up) {
         d.drawing(Some(id));
         d.owner = Some(id);
         // A curb with a line of its own is filled stretch by stretch, and outlined on both sides where it closes.
@@ -8387,7 +8390,8 @@ fn plan_raw_with_shapes(
     // is under the plane is seen from above, down to the view depth, in projection; what of a column is over it, up to the view
     // range's top, in the line its type says. A reflected ceiling plan looks the other way: it sees what is over its cut.
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
-        if !m.reaches_past_its_cut(e) {
+        // A beam drawn as one line has no outline to go past its cut.
+        if !m.reaches_past_its_cut(e) || crate::runs::one_line(m, e, d.detail).is_some() {
             continue;
         }
         let Some((lo, hi)) = m.member_heights(e).filter(|(lo, hi)| *lo <= range.cut && range.cut < *hi) else { continue };
@@ -8436,7 +8440,9 @@ fn plan_raw_with_shapes(
             }
         }
     }
-    // A run's centre line, faint and dashed, where it is seen but not cut: Revit's mark of a beam, and where to pick it.
+    // A run's centre line, faint and dashed, where it is seen but not cut: Revit's mark of a beam, and where to pick it. One drawn
+    // as a line at this detail level is that line, in its category's pen, seen or cut; over the cut plane, it is drawn with
+    // what is overhead.
     d.stage(stage::RUN_LINE);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         // A curb is drawn by its outline alone; a pipe, a duct, a tray and a conduit by `routed_runs`.
@@ -8446,13 +8452,18 @@ fn plan_raw_with_shapes(
         let Some(g) = m.run_geom(e).filter(|g| !g.vertical()) else { continue };
         d.drawing(Some(id));
         let (lo, hi) = g.z_span();
-        let seen = range.depth - TOL < hi && hi <= range.cut;
-        let over = range.cut < lo && lo <= range.top;
+        let line = crate::runs::one_line(m, e, d.detail);
+        let seen = range.depth - TOL < hi && if line.is_some() { lo <= range.cut } else { hi <= range.cut };
+        let over = line.is_none() && range.cut < lo && lo <= range.top;
         if seen || over {
             if seen && range.under(hi) {
                 underlay.insert(id);
             }
             d.owner = Some(id);
+            if let Some(line) = line {
+                d.line(&line, BY_CATEGORY, INK, false);
+                continue;
+            }
             let line = if g.bent.is_some() { m.member_line(e) } else { vec![P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1])] };
             let pts = line.iter().map(|p| d.view.px(*p)).collect();
             let dash = d.dash(&[14.0, 5.0]);
@@ -8466,7 +8477,8 @@ fn plan_raw_with_shapes(
         routed_runs(&mut d, m, mine, &elements, &routed, &mut underlay);
     }
     // Looking up from its cut, a reflected ceiling plan sees the beams and columns over it, up to the ceilings: their outlines,
-    // in projection. One over a ceiling it lies above is hidden by that ceiling.
+    // in projection, or a beam's line where it is one, over the cut or through it. One over a ceiling it lies above is hidden by
+    // that ceiling.
     d.stage(stage::OVERHEAD);
     if up {
         // Of every element: one not drawn again may hide one that is.
@@ -8485,8 +8497,10 @@ fn plan_raw_with_shapes(
                 continue;
             }
             d.drawing(Some(id));
-            let Some((outline, bottom, _)) = stands(m, id, e, index, &look) else { continue };
-            if !(range.cut < bottom && bottom <= range.top) || outline.is_empty() {
+            let Some((outline, bottom, top)) = stands(m, id, e, index, &look) else { continue };
+            let line = crate::runs::one_line(m, e, d.detail);
+            let over = range.cut < if line.is_some() { top } else { bottom };
+            if !(over && bottom <= range.top) || outline.is_empty() {
                 continue;
             }
             let mid = outline.iter().fold(P2(0.0, 0.0), |s, p| s + *p) * (1.0 / outline.len() as f64);
@@ -8496,7 +8510,10 @@ fn plan_raw_with_shapes(
             });
             if !hidden {
                 d.owner = Some(id);
-                d.line(&outline, BY_CATEGORY, INK, true);
+                match line {
+                    Some(line) => d.line(&line, BY_CATEGORY, INK, false),
+                    None => d.line(&outline, BY_CATEGORY, INK, true),
+                }
             }
         }
     }
@@ -9274,9 +9291,10 @@ fn plan_raw_with_shapes(
                     && crate::routing::preference::routed(e).is_none()
                     && m.run_geom(e).is_some_and(|g| range.cut < g.z_span().0 && g.z_span().0 <= range.top)
                 {
-                    let pts = crate::runs::outline_in(m, id, index).iter().map(|p| d.view.px(*p)).collect();
-                    let dash = d.dash(&DASHED);
-                    d.stroke(pts, BY_CATEGORY, INK, dash, true);
+                    match crate::runs::one_line(m, e, d.detail) {
+                        Some(line) => d.dashed(&line, BY_CATEGORY, INK, false),
+                        None => d.dashed(&crate::runs::outline_in(m, id, index), BY_CATEGORY, INK, true),
+                    }
                 }
             }
             _ => {}
