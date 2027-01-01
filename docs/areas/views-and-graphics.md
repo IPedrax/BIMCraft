@@ -1347,7 +1347,8 @@ the edges of lower components, walls and floors, and model lines stop at whateve
   fittings of one line. Two things of one height leave each other whole.
 - What is never hidden: detail lines, notes, tags and dimensions, rooms and their colour, a family's own symbolic lines, plumbing
   fixtures (a sink set in a counter with no hole for it), and, but by roofs, beams, columns, footings, pipes and ducts, and the stairs
-  that go up from here. A floor hides floors, walls, roofs and components only. The ground is drawn whole.
+  that go up from here. A floor hides floors, walls, roofs and components only, so
+  the ground shows across it; a table hides the ground's pattern as it does a floor's.
 A thing that is wholly covered can't be picked in that plan. `Covers` finds what may cover a line by place (`BoxGrid`) and works a
 thing's outline out once, only when something lies under it; a kept drawing's `Raw::hidden` holds the boxes of what was hidden whole,
 so an edit that uncovers it draws it again.
