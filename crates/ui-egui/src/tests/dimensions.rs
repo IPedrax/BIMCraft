@@ -117,6 +117,30 @@ fn edit_type_on_a_dimension_opens_dimension_type_properties_where_a_duplicate_is
 }
 
 #[test]
+fn a_dimension_type_s_places_are_fractions_of_an_inch_in_feet_and_inches() {
+    let mut h = app(&format!(
+        "{BOX}\n@a = detail_line {{\"view\": \"Level 1\", \"start\": [2000, 2000], \"end\": [2000, 4000]}}
+         @b = detail_line {{\"view\": \"Level 1\", \"start\": [2071.5, 2000], \"end\": [2071.5, 4000]}}
+         dimension {{\"refs\": [{{\"id\": \"@a\"}}, {{\"id\": \"@b\"}}], \"at\": [2000, 3000]}}"
+    ));
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Edit Type");
+    for (row, value) in [("Units Format", "Feet and inches"), ("Decimal Places", "1/8\"")] {
+        h.get_by_role_and_label(Role::ComboBox, row).scroll_to_me();
+        h.run();
+        choose(&mut h, row, value);
+    }
+    press(&mut h, "OK");
+    assert!(h.state().dimension_type_dialog.is_none(), "{}", h.state().status.text);
+    let m = &h.state().session.model;
+    let d = dimension(&h, id);
+    assert_eq!(m.dimension_types[&d.type_name].decimals, Some(3));
+    assert_eq!(m.dimension_labels(&d), ["0'-2 7/8\""], "71.5 mm, 2 13/16\" to a sixteenth");
+}
+
+#[test]
 fn a_dimension_type_s_move_narrow_text_outside_holds_for_its_dimensions_but_one_that_differs() {
     let narrow = |x: i32| {
         format!(

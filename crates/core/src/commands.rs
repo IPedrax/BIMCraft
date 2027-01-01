@@ -3522,7 +3522,8 @@ pub static ALL: &[Command] = &[
          text types take; Arial), `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1), `text_offset` off \
          the line (1), `auto_text_outside` (true: a number too wide for its segment moves past the outer witness line; a \
          dimension may differ, by `modify`), `background` opaque|transparent, `read` up_then_left|up_then_right (Read Convention), `units` (mm, cm, \
-         m, in, ft, ft-in; null for the project's) and `decimals` (0 to 6; null as the units show), `radius_symbol` (R), \
+         m, in, ft, ft-in; null for the project's) and `decimals` (0 to 6; null as the units show; in in and ft-in the binary \
+         fraction of an inch: 0 a whole inch, 3 an eighth, 4 and more a sixteenth), `radius_symbol` (R), \
          `diameter_symbol` (Ø), `equality_text` (EQ). A new one starts as `like` says, else as the default. A project starts \
          with `Diagonal - 2.5mm Arial` (aligned, linear, angular and arc length dimensions start in it) and `Arrow - 2.5mm \
          Arial` (radial and diameter ones). `rename` renames it, its dimensions following; `delete` takes it away while no \
@@ -3590,7 +3591,8 @@ pub static ALL: &[Command] = &[
          `background` opaque|transparent, `origin` base|survey|internal (Coordinate Origin), `top` and `bottom` \
          north_south|east_west|none (Top Value, Bottom Value), `north_south_indicator` (\"N \"), `east_west_indicator` \
          (\"E \"), `include_elevation`, `elevation_indicator` (\"EL \"), `indicator` prefix|suffix, `units` (mm, cm, m, in, \
-         ft, ft-in; null for the project's) and `decimals` (0 to 6), `alternate` none|right|below with \
+         ft, ft-in; null for the project's) and `decimals` (0 to 6; in in and ft-in the binary fraction of an inch: 3 an \
+         eighth, 4 and more a sixteenth), `alternate` none|right|below with \
          `alternate_units`, `alternate_decimals`, `alternate_prefix` and `alternate_suffix`. A new one starts as `like` \
          says, else as the default. A project starts with `Spot Coordinate - Project Base Point` and `Spot Coordinate - \
          Survey Point`. `rename` renames it, its spot coordinates following; `delete` takes it away while none is of it. \
