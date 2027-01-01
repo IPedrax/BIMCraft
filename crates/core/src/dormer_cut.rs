@@ -1089,7 +1089,7 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
     };
     let joins = join
         && matches!(m.elements.get(cut.dormer), Some(Element::Roof(d)) if d.join.is_none())
-        && m.roof_join_acyclic(cut.dormer, cut.roof);
+        && m.roof_host_refusal(cut.dormer, cut.roof).is_none();
     let area = said(&cut);
     let (dormer, roof) = (cut.dormer, cut.roof);
     let m = s.model_mut();

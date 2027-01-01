@@ -126,7 +126,7 @@ The core caches what it works out from the model and keeps the whole computation
   a type say and where they stand kept for the elements' state (a command's copy makes them again); and large tops' planes and
   triangulations, which an edit changes only where it touches. The lookup is brought up to date by what changed (`Model::lookup`). Walls with reveals cut (`grooved`) are kept by
   what went into the cut, compared whole, and shared by a model's copies.
-- `model/roof_join.rs` follows the chain of roof joins and rejects cycles. `derived/roofs.rs` keeps each roof's heights and
+- `model/roof_join.rs` refuses cycles and paths longer than 32 joins before cutting. `derived/roofs.rs` keeps each roof's heights and
   slab pieces (`Model::roof_heights`, `Model::roof_prisms_kept`) until that roof, any host along the chain, a level they
   use or a type changes. The model's copies share them. A pass that draws every roof reads these, never `roof_prisms`.
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to

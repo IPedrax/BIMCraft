@@ -846,7 +846,8 @@ given by `picked` alone is that face's line, joined to its neighbours: `floor {s
 sketch refuses it.
 A roof's `join` runs it into another: it ends where it meets that one's top, as a dormer's roof does, or a cricket's, a small gable
 roof behind a chimney. A canopy can run into a wing that runs into the main roof. In either order, each roof ends at the
-slopes left after its host's own join. A roof cannot join itself, directly or through other roofs.
+slopes left after its host's own join. A roof cannot join itself, directly or through other roofs. A chain can have up to
+32 successive joins (33 roofs). The limit applies to each path, so several wings can still share the same main roof.
 In the window it is Join Roofs and Unjoin Roofs on the ribbon's Modify Roof panel (`Tool::JoinRoofs`,
 `BimApp::join_roof_to`), with one roof selected: click the roof it runs into, in a plan (by its edge or anywhere over it) or the 3D view.
 `Model::roof_join_refusal` says why a roof can't be joined, and the tool lights only those that can.

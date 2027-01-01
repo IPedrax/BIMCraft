@@ -5957,8 +5957,8 @@ impl BimApp {
             let text = match why {
                 Why::NotARoof => t("There is no roof there to run into. Click the main roof."),
                 Why::Itself => t("That is the selected roof itself. Click the roof it runs into."),
-                // A different host can still be picked without restarting the tool.
                 Why::Cycle => t(ROOF_JOIN_CYCLE),
+                Why::TooLong => t("A chain can have at most 32 roof joins. Choose another roof."),
                 Why::Apart => t("The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."),
             };
             self.status = Status { text: text.to_string(), error: true, folders: Vec::new() };

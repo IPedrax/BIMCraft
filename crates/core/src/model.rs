@@ -759,7 +759,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 75: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
 /// build that reads up to 74 would leave them out of a file and draw every ceiling as its type. A file of 74 holds none and
 /// needs no step.
-pub const FORMAT: u32 = 75;
+///
+/// 77: a roof may join a roof that already joins another. Earlier builds reject such chains during model
+/// validation. The format number lets them report that the project needs a newer BIMCraft. Older roofs
+/// use the same `join` field and need no migration.
+pub const FORMAT: u32 = 77;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5573,6 +5577,8 @@ pub enum RoofJoinRefusal {
     /// A canopy may join a wing that runs into the main roof. Joining the
     /// main roof to that canopy would close the loop.
     Cycle,
+    /// The chain would exceed the limit on successive joins.
+    TooLong,
     /// One is nowhere over the other in plan.
     Apart,
 }
@@ -14861,8 +14867,8 @@ impl Model {
         if id == host {
             return Some(RoofJoinRefusal::Itself);
         }
-        if !self.roof_join_acyclic(self.guid(id), self.guid(host)) {
-            return Some(RoofJoinRefusal::Cycle);
+        if let Some(why) = self.roof_host_refusal(self.guid(id), self.guid(host)) {
+            return Some(why);
         }
         let hosts = walls::convex_pieces(&self.roof_outline(h));
         let over =
