@@ -33,7 +33,10 @@ impl ReviewGuard {
                 self.depends_on_register |= !reference(&p["revision"]);
             }
             "element_revision" => self.depends_on_register |= !reference(&p["revision"]),
-            "detail_line" if p.get("cloud").is_some() => self.depends_on_register |= !reference(&p["revision"]),
+            // An omitted revision selects the open row. Explicit null leaves the sketch unassigned.
+            "detail_line" if !absent(p.get("cloud")) && !p.get("revision").is_some_and(Value::is_null) => {
+                self.depends_on_register |= !reference(&p["revision"]);
+            }
             _ => {}
         }
     }
@@ -280,6 +283,29 @@ mod tests {
 
     fn sketch() -> Value {
         json!({"cloud":"paper", "start":[0,0], "end":[1200,600]})
+    }
+
+    #[test]
+    fn plain_lines_and_unassigned_sketches_can_refresh_when_the_register_changes() {
+        let (mut c, _) = start();
+        let mut ana = Replica::join(&c, "Ana");
+        let mut plain = sketch();
+        plain["cloud"] = Value::Null;
+        ana.run("detail_line", &plain).unwrap();
+        let mut unassigned = sketch();
+        unassigned["revision"] = Value::Null;
+        unassigned["tag"] = json!(false);
+        ana.run("detail_line", &unassigned).unwrap();
+
+        c.submit("Bo", 0, Batch::Script(NEXT.into())).unwrap();
+        ana.pull(&c).unwrap();
+        ana.push(&mut c).unwrap();
+        let m = c.head();
+        assert_eq!(m.revisions.len(), 2);
+        let lines: Vec<_> = m.elements.iter().filter_map(|(_, e)| if let Element::DetailLine(l) = e { Some(l) } else { None }).collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines.iter().filter(|l| l.cloud.is_some()).count(), 1);
+        assert!(lines.iter().all(|l| l.revision.is_none()));
     }
 
     #[test]
