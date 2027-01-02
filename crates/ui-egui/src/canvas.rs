@@ -1447,6 +1447,10 @@ pub(crate) fn paint_prim(
     if owner.is_some() && owner == at.hide {
         return;
     }
+    // An opening's gap is there to be clicked: nothing is seen of it, its wall selected or not.
+    if part == render::Part::Open {
+        return;
+    }
     if outside(prim, at, thin, clip) {
         return;
     }
@@ -11530,6 +11534,20 @@ mod text_carrier_tests {
             assert!(!actual.is_empty());
             assert_eq!(actual, shapes(fallback));
         }
+    }
+
+    #[test]
+    fn an_openings_gap_is_not_lit_with_its_wall() {
+        let ring = vec![(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)];
+        let gap = Prim::Fill { rings: vec![ring], color: render::PAPER };
+        let clip = Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 50.0));
+        let painted = |part: render::Part| {
+            let mut out = Vec::new();
+            let (at, selected) = (Place::at(Pos2::ZERO), HashSet::from([7]));
+            paint_prim(&mut |s| out.push(s), clip, at, (&gap, Some(7), part), &selected, None, false, &mut [].iter());
+            out.len()
+        };
+        assert_eq!((painted(render::Part::Cut), painted(render::Part::Open)), (1, 0));
     }
 }
 

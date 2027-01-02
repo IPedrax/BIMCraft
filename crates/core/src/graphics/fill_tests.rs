@@ -256,8 +256,8 @@ fn no_fill_opening_keeps_floor_jambs_and_leaf_without_bridging_gaps() {
     let window = 100006;
     coloured_floor(&mut s);
     let before = plan(&s, 100000);
-    assert_eq!(pixel(&before, P2(2000.0, 70.0)), PAPER);
-    assert_eq!(pixel(&before, P2(4000.0, 70.0)), PAPER);
+    assert_eq!(pixel(&before, P2(2000.0, 70.0)), FLOOR_COLOR, "the floor runs through a doorway");
+    assert_eq!(pixel(&before, P2(4000.0, 70.0)), PAPER, "a window's sill hides it");
     run(&mut s, "graphics", json!({"categories":{"wall":{"cut":{"no_fill":true}}}}));
     let d = plan(&s, 100000);
     for x in [2000.0, 4000.0] {

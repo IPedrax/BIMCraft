@@ -301,7 +301,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Oprawa sufitowa"
 
-#: crates/core/src/render.rs:9721
+#: crates/core/src/render.rs:9923
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
@@ -509,8 +509,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Wytnij do schowka"
 
-#: crates/core/src/render.rs:12132
-#: crates/core/src/render.rs:12729
+#: crates/core/src/render.rs:12311
+#: crates/core/src/render.rs:12908
 msgid "DN"
 msgstr "W DÓŁ"
 
@@ -1434,7 +1434,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:9190
+#: crates/core/src/render.rs:9391
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTY OBSZAR"
 
@@ -1824,8 +1824,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:9190
-#: crates/core/src/render.rs:9560
+#: crates/core/src/render.rs:9391
+#: crates/core/src/render.rs:9761
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -2637,8 +2637,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:12132
-#: crates/core/src/render.rs:12729
+#: crates/core/src/render.rs:12311
+#: crates/core/src/render.rs:12908
 msgid "UP"
 msgstr "W GÓRĘ"
 

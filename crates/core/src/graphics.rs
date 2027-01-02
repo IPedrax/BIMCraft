@@ -2602,6 +2602,9 @@ impl Look {
         let paper = d.paper();
         let subs = &d.subs;
         for (i, (((prim, owner), part), pen)) in d.prims.iter_mut().zip(&d.owners).zip(&d.parts).zip(d.pens.iter_mut()).enumerate() {
+            if *part == Part::Open {
+                continue;
+            }
             let sub = subs.get(i).copied().flatten();
             let of_sub = owner.zip(sub).and_then(|k| self.sub_paint.get(&k));
             let Some(over) = of_sub.or_else(|| owner.and_then(|id| self.over(id))) else { continue };
