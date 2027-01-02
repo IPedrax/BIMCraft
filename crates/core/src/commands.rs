@@ -3822,7 +3822,7 @@ pub static ALL: &[Command] = &[
         "{view? | sheet?, ceiling?} looks over the tags before a set goes out and changes nothing: of the plan `view` (a level or a plan view), \
          the plans on `sheet`, or, without either, those on every sheet. For each: `missing`, elements of the kinds the plan tags as they are drawn (`graphics` with `tag_new`) \
          without a tag there; `overlapping`, pairs of a tag and the tag, note or other \
-         lettering it lies over; `empty`, tags with nothing to say; `cut`, tags the view's crop cuts; `leader_off`, tags whose leader ends off \
+         lettering it lies over; `empty`, tags with nothing to say (a family's symbol without a label is none); `cut`, tags the view's crop cuts; `leader_off`, tags whose leader ends off \
          what they name; and, which may be meant so and aren't in `count`, `maybe_missing`, elements without a tag of the kinds the plan tags \
          others of, and `maybe_twice`, elements with two tags of one type there. Of a sheet or all: `tagged_nowhere`, those missing that have a tag in none of its plans. `tag_arrange` moves tags clear",
         tag_check,
