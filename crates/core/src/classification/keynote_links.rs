@@ -633,7 +633,7 @@ pub fn sources(m: &Model) -> Vec<Source> {
     // From the lookup: the window asks each frame.
     for id in m.lookup().rare("link") {
         if let Some(Element::Link(l)) = m.elements.get(id) {
-            links.entry(l.path.as_str()).or_insert((id, l));
+            links.entry(m.link_path(l)).or_insert((id, l));
         }
     }
     let stem = |path: &str| Path::new(path).file_stem().map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned());
@@ -786,14 +786,15 @@ pub(crate) fn source(s: &mut Session, p: &Value) -> R {
 
 /// The project's copy of a link's keynotes, made where it has none: its name.
 fn copy_of(s: &mut Session, c: &str, l: &crate::model::Link, table: Option<String>) -> Result<String, String> {
+    let path = s.model.link_path(l).to_string();
     let copies: Vec<(String, Guid)> = s
         .model
         .classification
         .tables
         .iter()
-        .filter_map(|(n, t)| Some((n.clone(), t.link.as_ref().filter(|k| k.path == l.path)?.table)))
+        .filter_map(|(n, t)| Some((n.clone(), t.link.as_ref().filter(|k| k.path == path)?.table)))
         .collect();
-    let Some(other) = s.model.loaded.get(&l.path).cloned() else {
+    let Some(other) = s.model.loaded.get(&path).cloned() else {
         // Its file isn't read, but what it held is here.
         return match copies.as_slice() {
             [(n, _)] if table.is_none() => Ok(n.clone()),
@@ -819,12 +820,12 @@ fn copy_of(s: &mut Session, c: &str, l: &crate::model::Link, table: Option<Strin
     // The same file linked again from elsewhere: its copy, with what waits in it, is this link's.
     let elsewhere = m.classification.tables.iter().find(|(_, t)| t.link.as_ref().is_some_and(|k| k.table == g)).map(|(n, _)| n.clone());
     if let Some(n) = elsewhere {
-        let linked = |path: &str| m.elements.values().any(|e| matches!(e, Element::Link(l) if l.path == path));
+        let linked = |path: &str| m.link_type_of(path).is_some();
         if !m.classification.tables.get(&n).and_then(|t| t.link.as_ref()).is_some_and(|k| linked(&k.path)) {
             if let Some(k) = m.classification.tables.get_mut(&n).and_then(|t| t.link.as_mut()) {
-                k.path.clone_from(&l.path);
+                k.path.clone_from(&path);
             }
-            pull_from(m, &l.path, &other);
+            pull_from(m, &path, &other);
             return Ok(n);
         }
     }
@@ -837,8 +838,8 @@ fn copy_of(s: &mut Session, c: &str, l: &crate::model::Link, table: Option<Strin
         .map(|n| if n == 1 { format!("Keynote ({from})") } else { format!("Keynote ({from}) {n}") })
         .find(|n| !m.classification.tables.contains_key(n))
         .unwrap_or_default();
-    let source = Path::new(&l.path).file_name().map(|n| n.to_string_lossy().chars().take(MAX_TEXT).collect()).unwrap_or_default();
-    let copy = Table { source, link: Some(Linked { path: l.path.clone(), table: g, removed: Vec::new() }), ..t.clone() };
+    let source = Path::new(&path).file_name().map(|n| n.to_string_lossy().chars().take(MAX_TEXT).collect()).unwrap_or_default();
+    let copy = Table { source, link: Some(Linked { path: path.clone(), table: g, removed: Vec::new() }), ..t.clone() };
     m.classification.tables.insert(name.clone(), copy);
     Ok(name)
 }

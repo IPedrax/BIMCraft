@@ -1400,7 +1400,7 @@ floors, components, curtain walls, roofs, toposolids, railings and ramps of ever
 their storeys' own display.
 
 Halftone is how far toward the paper (`Model::halftone`, 1 to 100 percent, 50 as a project starts; `graphics::Fade`): the underlay,
-Visibility/Graphics' Halftone, a link and a stair's halftone part all take it (`Look::fade`). The `halftone` command sets it, and Manage >
+Visibility/Graphics' Halftone, a link's among them, and a stair's halftone part all take it (`Look::fade`). The `halftone` command sets it, and Manage >
 Annotation Settings > Halftone/Underlay is its slider (`crates/ui-egui/src/halftone.rs`). The desktop's View Range dialog
 (`crates/ui-egui/src/viewrange.rs`, Properties' View Range: Edit…, and the template editor's View Range row) shows each plane as a list
 of what it is measured from and its offset, under a picture of the four planes (`assets/help/view-range.jpg`, the project's own, without words:
@@ -1465,18 +1465,40 @@ and separators; a family's 3D view chains its reference lines, and a 3D sketch i
 ## Linked models
 
 A `Link` element (`link.rs`; commands `link` and `reload`) is another project shown in this one as a reference. The file holds its name, its
-path, where its origin stands (`at`) and a turn (`angle`); what it read is `Model::loaded`, by path, outside the file (`serde(skip)`), filled by
+type, where its origin stands (`at`) and a turn (`angle`). The type (`link::LinkType` in `Model::link_types`, a library entry) holds the file's path and
+whether it is unloaded: a file linked twice is one type with two instances, and a type goes with its last (`Model::unplaced_link_types`, in
+`Session::perform`). A file up to format 97 kept the path in each link; `Model::typed_links` makes the types; what it read is `Model::loaded`, by path, outside the file (`serde(skip)`), filled by
 `link`, `reload` and `open` (`relink`, which doesn't follow the links of a linked file). The views draw `link::seen(model)`: the project with
 each loaded link's built elements (`built`: not its views, callouts, sheets, schedules, panel schedules, rebar details, annotation, detail lines, filled regions, detail groups, rooms, grids, links or its project's information, none of which has a place in plan: one of them brought in failed the whole link, which `seen` then draws as not there, and every IFC has its IfcProject's) moved and turned by `commands::transformed`
 and brought in with `insert::insert_as(.., linked: true)` under ids from `LINKED` up (`ids.rs`), so `link::is_linked(id)` tells them; a level of the
 link at the height of one of the project's (1 mm) is that level, another comes in named `link: level`. Everything that takes a `&Model` draws and snaps to
-them without knowing: `Look::with` makes a linked id halftone, and picking never answers one (`Drawing::pick_all`, `in_box`, `Image::pick`,
+them without knowing, as it does the project's own elements, and picking never answers one (`Drawing::pick_all`, `in_box`, `Image::pick`,
 `in_box`, `shows` and `Mesh::pick` leave them out). The commands that make an image (`render`, `save` to svg, png or pdf) draw `seen`; the desktop's
 `view_model` does, cached by the project's `Arc`. The schedules, `Model::check`, IFC and every command that edits work on the project itself.
 In the desktop, Link Model reads a big file (an IFC of 1 MB, a project of 16 MB) on a thread of its own with the box Open has, its stage,
 bar and Cancel (`opening::Then::Link`), and hands the model read to `link` in `Session::ready`, which `link`, `reload`, `reload_from`
 and `insert` take rather than read the file again (`engine::read_project` is the read they share).
-To do: a link's graphics overrides and visibility per view, hosting on a linked wall.
+To do: picking, hiding and overriding one element of a link, a link drawn by a view of its own file, a link's phases and rooms bounded by it,
+nested links, and hosting on a linked wall.
+
+### How a view shows its links
+
+A link is drawn as the project's own elements are unless the view says otherwise (`Graphics::links`, `link/shown.rs`; `graphics`' and
+`template`'s `links`): by link type, for every instance, and by link. Each says `hidden`, `halftone`, `underlay` and `display`. What a type says
+and what an instance says add up, but an instance's `display` goes in place of its type's (Revit's Override display settings for this
+instance). `display` by the host view is the view's own categories and filters; `custom` has the link's `model` and `imported` categories in
+place of the view's, either left null being the view's, and `no_filters`. Custom holds whole categories only: the parts of one (a curtain
+wall's panels, a stair's treads, a wall's layers) show in a view for every element alike (`Look::bare`).
+
+`shown::rules` works out one `Rule` for each link the view says anything of, and `Each::put` draws a linked element by its link's. Which link
+it is of is `Model::origins`, which only the views' model holds: a file's second instance has GUIDs of its own, so those alone don't say. A
+link in halftone is kept in the `Look` as the link (`faded_links`), not as an override for each of its elements, which may be a hundred
+thousand. An underlay is drawn in halftone and, in a plan, a section and an elevation, under the rest of the model (`Look::underlaid`,
+`Drawing::linked_under`); any other link's elements are drawn in the order of the project's. Exports draw through the same look, so a PDF or a
+DXF has what the view shows. A template controls it by `links` (`Group::Links`).
+
+In the desktop it is Visibility/Graphics' Linked Models tab (`crates/ui-egui/src/graphics/links.rs`), a tree of files and their instances
+with Visibility, Halftone, Underlay and Display Settings, and a row of a view template.
 
 ### Manage Links
 
@@ -1487,7 +1509,7 @@ the point the family stands on in the file), `images` (the pictures placed in pl
 lists a link's type: `path` as kept, `path_type`, `resolved` (relative to the project's file), `status` (loaded, not loaded,
 unloaded, not found, imported) and its `instances` with their `ids`.
 
-`unload {id}` sets `Link::unloaded` on every link of that file and drops it from `loaded`. It's an undo step, and it's kept in
+`unload {id}` sets `LinkType::unloaded` of that link's file, so of every link of it, and drops it from `loaded`. It's an undo step, and it's kept in
 the file, so `open` (`relink`) doesn't read the link. `reload {id}` loads it again, and `reload` without an id reads only the
 loaded links. `reload_from {id, path}` points every link of the file at another and reads it; a file that can't be read
 refuses the command. `reload_cad {cad, path}` is a drawing's Reload From, which links an imported drawing from then on.

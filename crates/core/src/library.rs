@@ -56,6 +56,8 @@ pub enum Kind {
     TextType,
     /// A viewport type: how a viewport's title, rule and automatic scale show and are lettered.
     ViewportType,
+    /// A file the project links, which its links are instances of.
+    LinkType,
     /// A named set of parameters for `reinforce`, for one kind of host.
     ReinforcementPreset,
     DimensionType,
@@ -140,6 +142,7 @@ impl Kind {
             Kind::ModelGroup => "model group".into(),
             Kind::TextType => "text type".into(),
             Kind::ViewportType => "viewport type".into(),
+            Kind::LinkType => "link type".into(),
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
@@ -199,6 +202,7 @@ impl Kind {
             "model-group" => Kind::ModelGroup,
             "text-type" => Kind::TextType,
             "viewport-type" => Kind::ViewportType,
+            "link-type" => Kind::LinkType,
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
@@ -258,6 +262,7 @@ impl fmt::Display for Kind {
             Kind::ModelGroup => f.write_str("model-group"),
             Kind::TextType => f.write_str("text-type"),
             Kind::ViewportType => f.write_str("viewport-type"),
+            Kind::LinkType => f.write_str("link-type"),
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
@@ -1089,6 +1094,7 @@ impl Model {
             },
             Kind::GridType => mv(&mut self.grid_types, from, to),
             Kind::ViewportType => mv(&mut self.viewport_types, from, to),
+            Kind::LinkType => mv(&mut self.link_types, from, to),
             _ => false,
         }
     }
@@ -1240,6 +1246,7 @@ impl Model {
         add(Kind::ModelGroup, &mut self.model_groups.keys());
         add(Kind::TextType, &mut self.text_types.keys());
         add(Kind::ViewportType, &mut self.viewport_types.keys());
+        add(Kind::LinkType, &mut self.link_types.keys());
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
@@ -1852,7 +1859,8 @@ impl Model {
 /// Each name `g` holds of a library entry, given to `f` with what it names, which may put another in its place: a view's
 /// template, filters, phase, phase filter, design options, its linework's line styles and the CAD drawings whose layers it hides.
 pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
-    for o in g.categories.values_mut().chain(g.elements.values_mut()).chain(g.filters.iter_mut().map(|a| &mut a.over)) {
+    let over = g.categories.values_mut().chain(g.elements.values_mut()).chain(g.filters.iter_mut().map(|a| &mut a.over));
+    for o in over.chain(g.links.overrides_mut()) {
         for name in o.patterns_mut() {
             f(&Kind::FillPattern, name);
         }
@@ -1883,6 +1891,13 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
         .map(|(mut cad, layers)| {
             f(&Kind::Cad, &mut cad);
             (cad, layers)
+        })
+        .collect();
+    g.links.types = std::mem::take(&mut g.links.types)
+        .into_iter()
+        .map(|(mut name, look)| {
+            f(&Kind::LinkType, &mut name);
+            (name, look)
         })
         .collect();
 }
@@ -2243,6 +2258,7 @@ impl crate::model::Element {
             }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
             Element::Viewport(v) => f(&Kind::ViewportType, &mut v.type_name),
+            Element::Link(l) if !l.type_name.is_empty() => f(&Kind::LinkType, &mut l.type_name),
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),

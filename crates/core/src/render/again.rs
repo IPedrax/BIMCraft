@@ -427,10 +427,10 @@ fn to_draw(
     only
 }
 
-/// The order of a primitive of pass `stage`, owned by `owner`, drawn for `drawer`: the model's layer first, what links build first
+/// The order of a primitive of pass `stage`, drawn for `drawer`: the model's layer first, what lies `under` the rest of it first
 /// in it ([`Drawing::linked_under`]), then by pass and element.
-fn order(stage: u16, owner: Option<Id>, drawer: Option<Id>) -> (bool, bool, u16, Option<Id>) {
-    if stage < stage::REGION { (false, !owner.is_some_and(crate::link::is_linked), stage, drawer) } else { (true, false, stage, drawer) }
+fn order(stage: u16, under: bool, drawer: Option<Id>) -> (bool, bool, u16, Option<Id>) {
+    if stage < stage::REGION { (false, !under, stage, drawer) } else { (true, false, stage, drawer) }
 }
 
 /// Whether pass `stage` is drawn for no one element, all again whenever the plan is.
@@ -495,8 +495,8 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
             return None;
         }
     }
-    let key_a = |i: usize| order(old.d.stages[i], old.d.owners[i], old.d.drawers[i]);
-    let key_b = |j: usize| order(new.stages[j], new.owners[j], new.drawers[j]);
+    let key_a = |i: usize| order(old.d.stages[i], new.lies_under(old.d.owners[i]), old.d.drawers[i]);
+    let key_b = |j: usize| order(new.stages[j], new.lies_under(new.owners[j]), new.drawers[j]);
     // Both in order already: the whole draw's order is the passes' and the elements' in each.
     let sorted = |keys: Vec<(bool, bool, u16, Option<Id>)>| keys.windows(2).all(|w| w[0] <= w[1]);
     if !sorted(kept.iter().map(|&i| key_a(i)).collect()) || !sorted(ours.iter().map(|&j| key_b(j)).collect()) {

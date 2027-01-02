@@ -874,6 +874,7 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
         Kind::ModelGroup => one(&mut to.model_groups, Some(&from.model_groups), name),
         Kind::TextType => one(&mut to.text_types, Some(&from.text_types), name),
         Kind::ViewportType => one(&mut to.viewport_types, Some(&from.viewport_types), name),
+        Kind::LinkType => one(&mut to.link_types, Some(&from.link_types), name),
         Kind::ReinforcementPreset => one(&mut to.reinforcement, Some(&from.reinforcement), name),
         Kind::DimensionType => one(&mut to.dimension_types, Some(&from.dimension_types), name),
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),
@@ -952,6 +953,7 @@ pub(crate) struct Names {
     sections: BTreeSet<String>,
     elevations: BTreeSet<String>,
     callouts: BTreeSet<String>,
+    links: BTreeSet<String>,
 }
 
 impl Names {
@@ -966,6 +968,7 @@ impl Names {
             sections: none(),
             elevations: none(),
             callouts: none(),
+            links: none(),
         };
         for (id, e) in &m.elements {
             if whole && let Element::Level(l) = e {
@@ -982,6 +985,7 @@ impl Names {
                 Element::ScopeBox(b) => n.scope_boxes.insert(b.name.clone()),
                 Element::Sheet(sh) => n.sheets.insert(sh.number.clone()),
                 Element::RefPlane(p) => n.planes.insert(p.name.clone()),
+                Element::Link(l) => n.links.insert(l.name.clone()),
                 _ => m.view_name(*id).is_some_and(|v| n.views.insert(v.to_string())),
             };
         }
@@ -1010,6 +1014,7 @@ impl Names {
             Element::Grid(g) => (&mut g.name, &mut self.grids),
             Element::ScopeBox(b) => (&mut b.name, &mut self.scope_boxes),
             Element::Sheet(sh) => (&mut sh.number, &mut self.sheets),
+            Element::Link(l) => (&mut l.name, &mut self.links),
             // Any number of planes have no name.
             Element::RefPlane(p) if !p.name.is_empty() => (&mut p.name, &mut self.planes),
             _ => return,
@@ -1050,6 +1055,11 @@ impl Names {
             Element::RefPlane(p) if !p.name.is_empty() => (&mut p.name, &mut self.planes),
             Element::View3D(v) => (&mut v.name, &mut self.views),
             Element::DetailView(v) if v.target.is_none() => (&mut v.name, &mut self.views),
+            Element::Link(l) => {
+                l.name = crate::link::free(&l.name, |n| self.links.contains(n));
+                self.links.insert(l.name.clone());
+                return;
+            }
             _ => return,
         };
         *name = crate::names::next_name(name, taken);
@@ -1097,6 +1107,7 @@ fn tidy_graphics(m: &mut Model) {
                 .keys()
                 .copied()
                 .chain(g.linework.iter().map(|line| line.element))
+                .chain(g.links.instances.keys().copied())
                 .filter(|guid| m.elements.guid(*guid) != Some(*guid))
                 .collect();
             (!missing.is_empty()).then_some((view, missing))
@@ -1108,6 +1119,7 @@ fn tidy_graphics(m: &mut Model) {
                 g.elements.remove(guid);
             }
             g.linework.retain(|line| !missing.contains(&line.element));
+            g.links.forget(&[], &missing);
         }
     }
 }

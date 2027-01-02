@@ -343,3 +343,209 @@ fn a_3d_model_is_listed_with_its_families_and_reloaded() {
     let e = s.execute("reload_mesh", &json!({"path": "nowhere.obj"})).unwrap_err();
     assert!(e.contains("no family"), "{e}");
 }
+
+/// A plan of level 1, wide enough for two houses side by side.
+fn plan(s: &Session) -> crate::render::Drawing {
+    let view = crate::render::View { angle: 0.0, scale: 0.03, cx: 14_000.0, cy: 3000.0, width: 1000, height: 300 };
+    crate::render::draw(&crate::link::seen(&s.model), s.model.levels()[0].0, view)
+}
+
+/// The darkest channel of any pixel of the drawing between `x` mm, its PNG read back.
+fn darkest(d: &crate::render::Drawing, x: [f64; 2]) -> u8 {
+    use crate::geom::P2;
+    let pm = tiny_skia::Pixmap::decode_png(&crate::render::png(d).unwrap()).unwrap();
+    let [from, to] = x.map(|x| d.view.px(P2(x, 0.0)).0 as usize);
+    let rows = pm.pixels().chunks(pm.width() as usize);
+    rows.flat_map(|row| &row[from..to]).map(|c| c.red().min(c.green()).min(c.blue())).min().unwrap()
+}
+
+/// Where each of [`twice`]'s houses stands in plan, x mm.
+const WEST: [f64; 2] = [-500.0, 8500.0];
+const EAST: [f64; 2] = [15_500.0, 24_500.0];
+
+/// The project that links `path` twice, the second 16 m east: the links' ids.
+fn twice(path: &str) -> (Session, [u64; 2]) {
+    let mut s = Session::new();
+    let a = run(&mut s, "link", json!({"path": path}))["id"].as_u64().unwrap();
+    let b = run(&mut s, "link", json!({"path": path, "at": [16_000, 0]}))["id"].as_u64().unwrap();
+    (s, [a, b])
+}
+
+#[test]
+fn a_link_is_drawn_pixel_for_pixel_as_the_same_walls_of_the_project() {
+    let dir = dir("same");
+    let path = architect(&dir, "House.bimc");
+    let mut own = Session::new();
+    run(&mut own, "open", json!({"path": path}));
+    let mut s = Session::new();
+    run(&mut s, "link", json!({"path": path}));
+    assert_eq!(crate::render::png(&plan(&s)).unwrap(), crate::render::png(&plan(&own)).unwrap(), "in plan");
+    let image = |s: &Session| {
+        let m = crate::link::seen(&s.model);
+        let scene = crate::view3d::Scene::new(&m);
+        let cam = scene.fit(30.0, 30.0, 200, 150);
+        let image = scene.render_in(&cam, &[], &crate::graphics::Look::of_3d(&m));
+        (0..200).flat_map(|x| (0..150).map(move |y| (x, y))).map(|(x, y)| image.color(f64::from(x), f64::from(y))).collect::<Vec<_>>()
+    };
+    assert!(image(&s) == image(&own), "in 3D");
+}
+
+#[test]
+fn a_view_halftones_a_link_type_or_one_of_its_links_and_hides_either() {
+    let dir = dir("halftone");
+    let path = architect(&dir, "House.bimc");
+    let (mut s, [a, b]) = twice(&path);
+    let dark = |s: &Session| (darkest(&plan(s), WEST), darkest(&plan(s), EAST));
+    let (full, _) = dark(&s);
+    assert_eq!(dark(&s), (full, full));
+    assert!(full < 60);
+    let say = |s: &mut Session, links: Value| run(s, "graphics", json!({"view": "Level 1", "links": links}));
+    say(&mut s, json!({b.to_string(): {"halftone": true}}));
+    let (west, east) = dark(&s);
+    assert!(west == full && east > 100, "one link alone: {west} {east}");
+    say(&mut s, json!({b.to_string(): null, "House": {"halftone": true}}));
+    let (west, east) = dark(&s);
+    assert!(west > 100 && east > 100, "both, by their type: {west} {east}");
+    say(&mut s, json!({"House": null, a.to_string(): {"hidden": true}}));
+    assert_eq!(dark(&s), (255, full), "one hidden");
+    let v = say(&mut s, json!({a.to_string(): null, "House": {"hidden": true}}));
+    assert_eq!(v["links"]["types"]["House"], json!({"hidden": true}), "{v}");
+    assert_eq!(dark(&s), (255, 255), "both");
+    say(&mut s, json!({"House": null}));
+    assert!(crate::graphics::graphics_of(&s.model, s.model.levels()[0].0).unwrap().links.is_empty(), "nothing said is nothing kept");
+    let e = s.execute("graphics", &json!({"view": "Level 1", "links": {"Barn": {"hidden": true}}})).unwrap_err();
+    assert!(e.contains("no link type"), "{e}");
+    let e = s.execute("graphics", &json!({"view": "Level 1", "links": {"House": {"half": true}}})).unwrap_err();
+    assert!(e.contains("half"), "{e}");
+}
+
+#[test]
+fn a_template_says_how_links_show_in_the_views_that_follow_it() {
+    let dir = dir("template");
+    let path = architect(&dir, "House.bimc");
+    let (mut s, [a, _]) = twice(&path);
+    run(&mut s, "template", json!({"name": "Base", "controls": ["links"], "links": {"House": {"halftone": true}}}));
+    run(&mut s, "graphics", json!({"view": "Level 1", "template": "Base"}));
+    assert!(darkest(&plan(&s), WEST) > 100);
+    let e = s.execute("graphics", &json!({"view": "Level 1", "links": {a.to_string(): {"hidden": true}}})).unwrap_err();
+    assert!(e.contains("Base"), "the template's to change: {e}");
+    run(&mut s, "template", json!({"name": "Base", "links": {"House": null}}));
+    assert!(darkest(&plan(&s), WEST) < 60);
+}
+
+#[test]
+fn a_links_own_display_settings_go_in_place_of_the_host_views() {
+    let dir = dir("custom");
+    let path = architect(&dir, "House.bimc");
+    let (mut s, [a, b]) = twice(&path);
+    let dark = |s: &Session| (darkest(&plan(s), WEST), darkest(&plan(s), EAST));
+    let (full, _) = dark(&s);
+    let say = |s: &mut Session, p: Value| run(s, "graphics", p);
+    // The type hides its walls, and one link of it goes by the host view.
+    say(&mut s, json!({"view": "Level 1", "links": {"House": {"display": {"by": "custom", "model": {"wall": {"hidden": true}}}}}}));
+    assert_eq!(dark(&s), (255, 255));
+    say(&mut s, json!({"view": "Level 1", "links": {a.to_string(): {"display": {"by": "host_view"}}}}));
+    assert_eq!(dark(&s), (full, 255));
+    // The host view hides walls, its own and that link's; one with its own categories shows them.
+    say(&mut s, json!({"view": "Level 1", "hide": ["walls"], "links": {b.to_string(): {"display": {"by": "custom", "model": {}}}}}));
+    assert_eq!(dark(&s), (255, full));
+    // A filter of the host view reaches a link unless its settings say none.
+    say(&mut s, json!({"view": "Level 1", "reset": true}));
+    run(&mut s, "filter", json!({"name": "All walls", "categories": ["wall"]}));
+    say(&mut s, json!({"view": "Level 1", "filters": [{"filter": "All walls", "hidden": true}]}));
+    assert_eq!(dark(&s), (255, 255));
+    say(&mut s, json!({"view": "Level 1", "links": {b.to_string(): {"display": {"by": "custom", "no_filters": true}}}}));
+    assert_eq!(dark(&s), (255, full));
+    // Whole categories alone: the parts of one show for every element of a view alike.
+    let p = json!({"view": "Level 1", "links": {"House": {"display": {"by": "custom", "model": {"dooropening": {"hidden": true}}}}}});
+    assert!(s.execute("graphics", &p).unwrap_err().contains("dooropening"));
+}
+
+#[test]
+fn a_file_linked_again_is_one_more_link_of_its_type_and_the_type_goes_with_its_last() {
+    let dir = dir("types");
+    let path = architect(&dir, "House.bimc");
+    let (mut s, [a, b]) = twice(&path);
+    assert_eq!(s.model.link_types.len(), 1);
+    assert_eq!(run(&mut s, "links", json!({}))["projects"][0]["names"], json!(["House", "House 2"]), "named apart");
+    run(&mut s, "graphics", json!({"view": "Level 1", "links": {"House": {"halftone": true}, b.to_string(): {"hidden": true}}}));
+    let links = |s: &Session| crate::graphics::graphics_of(&s.model, s.model.levels()[0].0).unwrap().links.clone();
+    let copy = run(&mut s, "copy", json!({"ids": [a], "by": [0, 9000]}))["ids"][0].as_u64().unwrap();
+    assert_eq!(s.model.link_types.len(), 1, "a copy is one more");
+    run(&mut s, "delete", json!({"ids": [b, copy]}));
+    assert!(links(&s).instances.is_empty() && links(&s).types.contains_key("House"));
+    run(&mut s, "delete", json!({"ids": [a]}));
+    assert!(s.model.link_types.is_empty() && links(&s).is_empty() && s.model.loaded.is_empty());
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.link_types.contains_key("House") && links(&s).types.contains_key("House"));
+    assert!(darkest(&plan(&s), WEST) < 255, "drawn again");
+}
+
+#[test]
+fn what_views_say_of_links_is_kept_by_a_file_and_follows_a_type_reloaded_from_another() {
+    let dir = dir("kept");
+    let path = architect(&dir, "House.bimc");
+    let other = architect(&dir, "House v2.bimc");
+    let (mut s, [a, b]) = twice(&path);
+    run(&mut s, "graphics", json!({"view": "Level 1", "links": {"House": {"halftone": true}, b.to_string(): {"underlay": true}}}));
+    let file = dir.join("Host.bimc").to_string_lossy().into_owned();
+    run(&mut s, "save", json!({"path": file}));
+    let mut back = Session::new();
+    run(&mut back, "open", json!({"path": file}));
+    let links = |s: &Session| crate::graphics::graphics_of(&s.model, s.model.levels()[0].0).unwrap().links.clone();
+    assert_eq!(links(&back), links(&s));
+    assert!(darkest(&plan(&back), EAST) > 100);
+    run(&mut back, "reload_from", json!({"id": a, "path": other}));
+    let names: Vec<&String> = back.model.link_types.keys().collect();
+    assert_eq!(names, ["House v2"]);
+    assert!(links(&back).types.contains_key("House v2"), "{:?}", links(&back));
+    assert!(darkest(&plan(&back), WEST) > 100);
+}
+
+#[test]
+fn a_file_of_format_97_opens_with_a_type_for_each_path_and_its_links_in_full_colour() {
+    let dir = dir("format97");
+    let path = architect(&dir, "House.bimc");
+    let (mut s, _) = twice(&path);
+    let file = dir.join("Old.bimcraft");
+    run(&mut s, "save", json!({"path": file.to_string_lossy()}));
+    let mut old: Value = serde_json::to_value(&*s.model).unwrap();
+    old["format"] = json!(97);
+    old.as_object_mut().unwrap().remove("link_types");
+    let mut made_old = 0;
+    for e in old["elements"].as_object_mut().unwrap().values_mut().filter(|e| e["category"] == "link") {
+        e.as_object_mut().unwrap().remove("type");
+        e["path"] = json!(path);
+        made_old += 1;
+    }
+    assert_eq!(made_old, 2);
+    let (m, _) = crate::model::Model::read(&old.to_string()).unwrap();
+    let links: Vec<_> = m.elements.values().filter_map(|e| if let crate::model::Element::Link(l) = e { Some(l) } else { None }).collect();
+    assert_eq!(links.len(), 2);
+    assert!(links.iter().all(|l| l.type_name == "House" && m.link_path(l) == path), "{links:?}");
+    assert_eq!(m.link_types.len(), 1);
+    assert!(m.check().is_ok());
+    std::fs::write(&file, old.to_string()).unwrap();
+    let mut back = Session::new();
+    run(&mut back, "open", json!({"path": file.to_string_lossy()}));
+    assert!(darkest(&plan(&back), WEST) < 60, "no halftone is made up for it");
+}
+
+#[test]
+fn a_halftoned_link_is_lighter_in_a_dxf_too() {
+    let dir = dir("dxf");
+    let path = architect(&dir, "House.bimc");
+    let mut s = Session::new();
+    run(&mut s, "link", json!({"path": path}));
+    let out = dir.join("plan.dxf").to_string_lossy().into_owned();
+    let colours = |s: &mut Session| {
+        run(s, "export", json!({"format": "dxf", "view": "Level 1", "path": out, "overwrite": true}));
+        let text = std::fs::read_to_string(&out).unwrap();
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        lines.chunks(2).filter(|p| p[0] == "420").map(|p| p[1].to_string()).collect::<std::collections::BTreeSet<_>>()
+    };
+    let before = colours(&mut s);
+    run(&mut s, "graphics", json!({"view": "Level 1", "links": {"House": {"halftone": true}}}));
+    let after = colours(&mut s);
+    assert!(!before.is_empty() && before != after, "{before:?} {after:?}");
+}

@@ -5,6 +5,8 @@
 //! the difference as one `graphics` command; the other two run their commands as they go, as
 //! Project Parameters does.
 
+pub(crate) mod links;
+
 use crate::popup::Modal;
 
 use bimcraft_i18n::msg;
@@ -32,13 +34,21 @@ use crate::style::pal;
 use crate::{BimApp, Sheet, Status};
 
 /// Visibility/Graphics' tabs.
-const TABS: [&str; 6] =
-    [msg!("Model Categories"), msg!("Annotation Categories"), msg!("Imported Categories"), "Filters", "Elements", "Design Options"];
+const TABS: [&str; 7] = [
+    msg!("Model Categories"),
+    msg!("Annotation Categories"),
+    msg!("Imported Categories"),
+    "Filters",
+    "Elements",
+    "Design Options",
+    msg!("Linked Models"),
+];
 
-/// The Elements tab's place in [`TABS`], the Filters' and the Design Options'.
+/// The Elements tab's place in [`TABS`], the Filters', the Design Options' and the Linked Models'.
 pub(crate) const ELEMENTS_TAB: usize = 4;
 pub(crate) const FILTERS_TAB: usize = 3;
 pub(crate) const OPTIONS_TAB: usize = 5;
+pub(crate) const LINKS_TAB: usize = 6;
 
 /// What a list of the dialog has picked, to edit its override.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +79,10 @@ pub(crate) struct VgDialog {
     /// Opened on a family document's view: its Model and Annotation Categories tabs alone, listing what the family's
     /// views draw, and OK hands the draft back to the document rather than running a command.
     family: Option<crate::editor::view_graphics::FamilyView>,
+    /// A link's display settings, while their dialog is open over it.
+    link: Option<links::DisplayEdit>,
+    /// Its categories are listed whole, without their subcategories: a link's own.
+    whole: bool,
 }
 
 /// What the Filters dialog has picked: a filter, and the name typed for it.
@@ -133,6 +147,7 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::BackgroundGrid => msg!("Background Grids"),
         Group::Stairs => msg!("Stair Display"),
         Group::Tags => msg!("Tag as You Draw"),
+        Group::Links => "Linked Models",
     }
 }
 
@@ -212,6 +227,8 @@ impl VgDialog {
             search: String::new(),
             unfolded: BTreeSet::new(),
             family: None,
+            link: None,
+            whole: false,
         }
     }
 
@@ -230,6 +247,8 @@ impl VgDialog {
             search: String::new(),
             unfolded: BTreeSet::new(),
             family: Some(view),
+            link: None,
+            whole: false,
         }
     }
 
@@ -334,6 +353,8 @@ impl BimApp {
             search: String::new(),
             unfolded: BTreeSet::new(),
             family: None,
+            link: None,
+            whole: false,
         });
     }
 
@@ -483,7 +504,7 @@ impl BimApp {
         let followed = controls(&model, d.draft.template.as_ref());
         let (mut ok, mut cancel, mut apply, mut styles) = (false, false, false, false);
         // A cell's dialog over it has its own OK and Cancel.
-        let over = d.cell.is_some();
+        let over = d.cell.is_some() || d.link.is_some();
         let selected = self.drawn_selection(&model);
         let r = Modal::new(UiId::unique("visibility-graphics"), tf("Visibility/Graphics Overrides for {}", &[&d.title]))
             .icon(crate::icons::Icon::Visibility)
@@ -560,6 +581,7 @@ impl BimApp {
                         }
                         3 => filters(ui, &mut d, &model, &shown, !followed.contains(&Group::Filters)),
                         ELEMENTS_TAB => elements(ui, &mut d, &model, &selected),
+                        LINKS_TAB => links::tab(ui, &mut d, &model, &shown, !followed.contains(&Group::Links)),
                         _ => design_options(ui, &mut d, &model, &shown, !followed.contains(&Group::Options)),
                     }
                 });
@@ -576,6 +598,7 @@ impl BimApp {
                 });
             });
         cell_window(ctx, &mut d, &model);
+        links::window(ctx, &mut d, &model);
         if styles {
             // From a family document's view, the family's own: the family's category first, and the note that it changes the project.
             self.object_styles_dialog = Some(match d.family.as_ref().and_then(|f| Some((f.doc, *f.model.first()?))) {
@@ -603,6 +626,7 @@ impl BimApp {
                 slot.graphics.categories = d.draft.categories.clone();
                 slot.graphics.filters = d.draft.filters.clone();
                 slot.graphics.options = d.draft.options.clone();
+                slot.graphics.links = d.draft.links.clone();
             }
             d.own = d.draft.clone();
         } else if ok || apply {
@@ -965,6 +989,10 @@ fn patch(d: &VgDialog, followed: &BTreeSet<Group>) -> Option<Value> {
     put("elements", json!(d.own.elements), json!(d.draft.elements), false);
     put("options", json!(d.own.options), json!(d.draft.options), followed.contains(&Group::Options));
     put("layers", json!(d.own.layers), json!(d.draft.layers), false);
+    let of_links = links::patch(&d.own.links, &d.draft.links);
+    if !followed.contains(&Group::Links) && of_links.as_object().is_some_and(|o| !o.is_empty()) {
+        p.insert("links".into(), of_links);
+    }
     if !followed.contains(&Group::Filters) && d.own.filters != d.draft.filters {
         p.insert("filters".into(), json!(d.draft.filters));
     }
@@ -1390,6 +1418,7 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
         let subs: Vec<(String, String)> = bimcraft_core::graphics::subcategories(cat)
             .map(|s| (s.key.to_string(), t(s.name).to_string()))
             .chain(model.subcategories_of(cat).map(|(k, s)| (k, s.name.clone())))
+            .filter(|_| !d.whole)
             .collect();
         let found: Vec<&(String, String)> = subs.iter().filter(|(_, n)| n.to_lowercase().contains(&needle)).collect();
         let matched = name.to_lowercase().contains(&needle);
@@ -1419,7 +1448,7 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
     let mut styles = false;
     ui.horizontal(|ui| {
         visibility_buttons(ui, d, model, &rows, enabled);
-        if model_tab {
+        if model_tab && !d.whole {
             ui.add_space(16.0);
             ui.label(RichText::new(t("Categories not overridden are drawn as Object Styles sets them.")).color(pal().muted));
             styles = ui.button(t("Object Styles…")).clicked();

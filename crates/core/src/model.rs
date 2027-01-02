@@ -836,7 +836,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 97: creepers ([`crate::site::creeper`]), an element of their own, and their types. A build that reads up to 96 would leave them
 /// out, and drop them on save. A file of 96 holds none and needs no step.
-pub const FORMAT: u32 = 97;
+///
+/// 98: a link is an instance of a link type (`link_types`), which holds its file's path and whether it is unloaded, and a view
+/// says how its links show ([`crate::link::shown`]). A build that reads up to 97 would find no path in a link and draw every link
+/// in halftone. A link of 97 is given a type for its path ([`Model::typed_links`]).
+pub const FORMAT: u32 = 98;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4360,14 +4364,20 @@ pub struct NorthArrow {
     pub at: P2,
 }
 
-/// Another project shown in this one, a reference that can't be edited: Revit's linked model. The file stays where it is;
-/// what it holds is read when the link is made, and again by `reload`.
+/// Another project shown in this one, a reference that can't be edited: Revit's linked model, an instance of a link type
+/// ([`crate::link::LinkType`]), which says what file it reads. The file stays where it is; what it holds is read when the link
+/// is made, and again by `reload`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Link {
     pub name: String,
-    /// The `.bimc` (or earlier `.bimcraft`) or `.ifc` it reads, as it was given: a relative one is relative to this project's file.
-    pub path: String,
+    #[serde(rename = "type", default)]
+    pub type_name: String,
+    /// A file up to format 97 says here what its type says now ([`Model::typed_links`]): never held once read.
+    #[serde(rename = "path", default, skip_serializing_if = "String::is_empty")]
+    pub(crate) old_path: String,
+    #[serde(rename = "unloaded", default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) old_unloaded: bool,
     /// Where its origin stands in this project, and how far it is turned about it, degrees. Its levels stand at their own
     /// elevations. By base points or shared coordinates, both are worked out each time it is drawn (`link::placement`).
     pub at: P2,
@@ -4385,10 +4395,6 @@ pub struct Link {
     /// By base points or shared coordinates, where it stood when last worked out with its file loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placed: Option<Placed>,
-    /// Unloaded, as Manage Links unloads it: it stays where it stands and draws nothing, and opening the project doesn't
-    /// read its file. `reload` loads it again. An older version leaves it out of a file and loads the link.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unloaded: bool,
 }
 
 /// Where a link stood when it was last worked out with its file loaded: its origin in plan, its turn, degrees, and how far it
@@ -10423,6 +10429,9 @@ pub struct Model {
     /// Its viewport types, by name: how each shows and letters a viewport's title, rule and automatic scale.
     #[serde(default = "crate::viewport::default_types")]
     pub viewport_types: BTreeMap<String, crate::viewport::ViewportType>,
+    /// The files the project links, which its links are instances of.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub link_types: BTreeMap<String, crate::link::LinkType>,
     /// Its dimension types, by name: how the dimensions of each draw and letter their numbers.
     #[serde(default = "crate::dims::types")]
     pub dimension_types: BTreeMap<String, crate::dims::DimensionType>,
@@ -10549,6 +10558,9 @@ pub struct Model {
     /// not loaded, and draws nothing.
     #[serde(skip)]
     pub loaded: BTreeMap<String, Arc<Model>>,
+    /// In the model the views draw alone ([`crate::link::seen`]): which link each of the links' elements comes from.
+    #[serde(skip)]
+    pub origins: Arc<crate::link::Origins>,
     /// What its elements point at, looked up the other way (`Model::lookup`): no part of the model, never in a file.
     #[serde(skip)]
     pub derived: crate::derived::Derived,
@@ -11307,6 +11319,7 @@ impl Model {
             area_types: crate::areas::types(language),
             text_types: crate::text::types(language),
             viewport_types: crate::viewport::default_types(),
+            link_types: BTreeMap::new(),
             dimension_types: crate::dims::types(),
             spot_coordinate_types: crate::spots::types(),
             spot_elevation_types: crate::elevation_types::spot_types(),
@@ -11347,6 +11360,7 @@ impl Model {
             elements: Elements::new(),
             library: crate::library::Library::default(),
             loaded: BTreeMap::new(),
+            origins: Default::default(),
             derived: Default::default(),
             code_cache: Default::default(),
         };
@@ -12751,6 +12765,8 @@ impl Model {
         self.typed_notes();
         // A file from before viewport types held their title settings on each viewport: types are made from them on read.
         self.typed_viewports();
+        // 97 to 98: a link's file is its type's.
+        self.typed_links();
         // 8 to 9: freely ordered graphic line segments; existing dash/space/dot patterns need no conversion.
         // 9 to 10: a dimension may measure to a line's end (`point`) and run horizontal or vertical (`linear`), and has a
         // dimension type; one of 10 read by 9 would measure its points as lines. A dimension of 9 gets its kind's type.
@@ -13973,6 +13989,7 @@ impl Model {
             "region" => names(&self.region_types),
             "text" => names(&self.text_types),
             "viewport" => names(&self.viewport_types),
+            "link" => names(&self.link_types),
             "dimension" => names(&self.dimension_types),
             "spotcoordinate" => names(&self.spot_coordinate_types),
             "spot" => names(&self.spot_elevation_types),
@@ -17696,7 +17713,7 @@ impl Model {
     /// is no link, gives why.
     pub fn link_map(&self, link: Guid) -> Result<(&Model, impl Fn(P2) -> P2 + use<>), String> {
         let Some(Element::Link(l)) = self.elements.get(link) else { return Err(format!("{link} isn't a link of this project")) };
-        let other = self.loaded.get(&l.path).ok_or_else(|| format!("link {} isn't loaded", l.name))?;
+        let other = self.link_source(l).ok_or_else(|| format!("link {} isn't loaded", l.name))?;
         let (at, angle, _) = crate::link::placement(self, l, other);
         let (sin, cos) = angle.to_radians().sin_cos();
         Ok((other.as_ref(), move |p: P2| P2(p.0 * cos - p.1 * sin + at.0, p.0 * sin + p.1 * cos + at.1)))
@@ -18449,7 +18466,7 @@ impl Model {
             .iter()
             .filter_map(|(id, e)| match e {
                 Element::Link(l) if l.by != crate::link::By::Manual => {
-                    let other = self.loaded.get(&l.path)?;
+                    let other = self.link_source(l)?;
                     let (at, angle, raised) = crate::link::placement(self, l, other);
                     let now = Placed { at, angle, raised };
                     (l.placed != Some(now)).then_some((*id, now))
@@ -19942,6 +19959,14 @@ impl Model {
         }
         crate::key_tables::check(self)?;
         crate::schedule::snapshot::sound(self)?;
+        if self.link_types.len() > crate::link::MAX_TYPES {
+            return Err(format!("the project has {} link types; it holds up to {}", self.link_types.len(), crate::link::MAX_TYPES));
+        }
+        for (n, t) in &self.link_types {
+            if n.trim().is_empty() || n.chars().count() > MAX_TEXT || t.path.trim().is_empty() || t.path.chars().count() > MAX_TEXT {
+                return Err(format!("link type `{n}`: it needs a name and the path of a file, up to {MAX_TEXT} characters"));
+            }
+        }
         if self.viewport_types.len() > crate::viewport::MAX_TYPES {
             return Err(format!(
                 "the project has {} viewport types; it holds up to {}",
@@ -22275,8 +22300,14 @@ impl Model {
             }
             Element::Link(l) => {
                 text(&who, "name", &l.name)?;
-                if l.name.trim().is_empty() || l.path.trim().is_empty() || l.path.chars().count() > MAX_TEXT {
-                    return Err(format!("{who}: a link needs a name and the path of a file, up to {MAX_TEXT} characters"));
+                if l.name.trim().is_empty() {
+                    return Err(format!("{who}: a link needs a name"));
+                }
+                if !l.old_path.is_empty() || l.old_unloaded {
+                    return Err(format!("{who}: its file is its type's: `reload_from` reads another, `unload` unloads it"));
+                }
+                if !self.link_types.contains_key(&l.type_name) {
+                    return Err(format!("{who}: there's no link type `{}`: `links` lists them, and `link` adds a file", l.type_name));
                 }
                 point(&format!("{who} at"), l.at)?;
                 if !(l.angle.is_finite() && l.angle.abs() <= 360.0) {
@@ -23554,6 +23585,7 @@ impl Model {
             area_types,
             text_types,
             viewport_types,
+            link_types,
             dimension_types,
             spot_coordinate_types,
             spot_elevation_types,
@@ -23595,6 +23627,7 @@ impl Model {
             elements: _,
             library,
             loaded,
+            origins,
             derived: _,
             code_cache: _,
             room_area_default,
@@ -23647,6 +23680,7 @@ impl Model {
             && *area_types == o.area_types
             && *text_types == o.text_types
             && *viewport_types == o.viewport_types
+            && *link_types == o.link_types
             && *dimension_types == o.dimension_types
             && *spot_coordinate_types == o.spot_coordinate_types
             && *spot_elevation_types == o.spot_elevation_types
@@ -23686,6 +23720,7 @@ impl Model {
             && *revisions_by_sheet == o.revisions_by_sheet
             && *classification == o.classification
             && *library == o.library
+            && (Arc::ptr_eq(origins, &o.origins) || origins == &o.origins)
             && loaded.len() == o.loaded.len()
             && loaded.iter().zip(&o.loaded).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
     }

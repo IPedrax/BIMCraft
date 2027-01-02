@@ -19,7 +19,7 @@ use egui::{
 };
 use serde_json::{Value, json};
 
-use crate::graphics::{FILTERS_TAB, OPTIONS_TAB, VgDialog, detail_combo, group_name, merge_patch, scale_combo, style_combo};
+use crate::graphics::{FILTERS_TAB, LINKS_TAB, OPTIONS_TAB, VgDialog, detail_combo, group_name, merge_patch, scale_combo, style_combo};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::{pal, semibold};
@@ -79,7 +79,7 @@ fn listed(t: &ViewTemplate, kind: ViewKind) -> bool {
 const SET: [Group; 3] = [Group::Categories, Group::Filters, Group::Phase];
 
 /// The settings of a template, Revit's order: how it draws, what it shows, then its range and phase.
-const ORDER: [Group; 13] = [
+const ORDER: [Group; 14] = [
     Group::Scale,
     Group::Detail,
     Group::Discipline,
@@ -88,6 +88,7 @@ const ORDER: [Group; 13] = [
     Group::Categories,
     Group::Filters,
     Group::Options,
+    Group::Links,
     Group::Range,
     Group::Phase,
     Group::BackgroundGrid,
@@ -138,6 +139,9 @@ fn patch(was: &ViewTemplate, now: &ViewTemplate) -> Option<serde_json::Map<Strin
     }
     if a.options != b.options {
         p.insert("options".into(), merge_patch(&json!(a.options), &json!(b.options)));
+    }
+    if a.links != b.links {
+        p.insert("links".into(), crate::graphics::links::patch(&a.links, &b.links));
     }
     if a.background_grid != b.background_grid {
         p.insert("background_grid".into(), json!(b.background_grid));
@@ -748,6 +752,7 @@ fn group_rows(rows: &mut Rows, g: Group, now: &mut ViewTemplate, m: &Model) -> O
         Group::Categories => rows.edit(t("V/G Overrides"), include, Ask::Graphics(0)),
         Group::Filters => rows.edit(t("V/G Filters"), include, Ask::Graphics(FILTERS_TAB)),
         Group::Options => rows.edit(t("Design Options"), include, Ask::Graphics(OPTIONS_TAB)),
+        Group::Links => rows.edit(t("V/G Linked Models"), include, Ask::Graphics(LINKS_TAB)),
         Group::Range => rows.edit(t("View Range"), include, Ask::Range),
         Group::BackgroundGrid => rows.edit(t("Background Grids"), include, Ask::Grid),
         Group::Stairs => rows.edit(t("Stair Display"), include, Ask::Stairs),

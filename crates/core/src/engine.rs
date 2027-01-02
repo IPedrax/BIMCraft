@@ -1007,6 +1007,11 @@ impl Session {
                     }
                     m.forget_cad_layers(&unplaced);
                 }
+                // A link type, with its last link.
+                let unplaced = self.model.unplaced_link_types();
+                if !unplaced.is_empty() {
+                    self.model_mut().forget_link_types(&unplaced);
+                }
                 // Each loaded link placed by base points or shared coordinates remembers where it stands, as Revit's file does,
                 // so Reset Coordinates can pin it there when its file is gone.
                 let moved = self.model.links_moved();

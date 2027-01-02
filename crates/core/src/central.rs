@@ -498,6 +498,7 @@ const BY_ENTRY: &[&str] = &[
     "area_types",
     "text_types",
     "viewport_types",
+    "link_types",
     "dimension_types",
     "tag_types",
     "tag_defaults",
