@@ -136,6 +136,7 @@ pub mod draw_order;
 pub mod drawing_plane;
 #[cfg(test)]
 mod dry_run_tests;
+pub mod duplicate;
 pub mod dxf;
 #[cfg(test)]
 mod eberick_tests;
@@ -722,6 +723,8 @@ mod dimension_edit_tests;
 mod dimension_tests;
 #[cfg(test)]
 mod drafting_tests;
+#[cfg(test)]
+mod duplicate_tests;
 #[cfg(test)]
 mod line_tests;
 #[cfg(test)]

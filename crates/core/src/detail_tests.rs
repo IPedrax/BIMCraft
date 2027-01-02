@@ -677,6 +677,8 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
             json!({"view": "{3D}", "mode": "detailing", "seen": {"azimuth": 30.0, "elevation": 20.0, "target": [0, 0, 0], "height": 9000.0}}),
         ),
         ("duplicate_view", json!({"view": "{3D}", "seen": {"eye": [1000, 2000, 3000], "target": [0, 0, 0]}})),
+        ("duplicate_view", json!({"view": 100000, "include": {"dimensions": true, "overrides": false, "settings": false}})),
+        ("duplicate_view", json!({"view": "{3D}", "include": {"dimensions": 1e300, "hidden": null}})),
         ("trim_extend", json!({"boundary": 100002, "ids": [a], "keep": [[1e300, 0]]})),
         ("trim_extend", json!({"boundary": a, "ids": [a], "keep": [[0, 0]]})),
         ("trim_extend", json!({"boundary": 5, "ids": [circle, spline], "keep": "x"})),

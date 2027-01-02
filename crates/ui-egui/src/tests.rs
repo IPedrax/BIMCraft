@@ -9291,6 +9291,7 @@ mod dormer_cut;
 mod double_click;
 mod downspout;
 mod draw;
+mod duplicate;
 mod edit_on_sheet;
 mod electrical;
 mod export;
