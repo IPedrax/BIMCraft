@@ -16,6 +16,7 @@ pub mod anthropic;
 pub mod attach;
 pub mod chat;
 pub mod gemini;
+pub mod litellm;
 pub mod net;
 pub mod openai;
 pub mod openrouter;
@@ -85,10 +86,12 @@ pub enum Provider {
     OpenAi,
     Gemini,
     OpenRouter,
+    /// A LiteLLM proxy the user runs ([`litellm`]), at the address [`litellm::BASE_ENV`] names.
+    LiteLLM,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 4] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini, Provider::OpenRouter];
+    pub const ALL: [Provider; 5] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini, Provider::OpenRouter, Provider::LiteLLM];
 
     /// What the palette calls it.
     pub fn name(self) -> &'static str {
@@ -97,6 +100,7 @@ impl Provider {
             Provider::OpenAi => "OpenAI",
             Provider::Gemini => "Google Gemini",
             Provider::OpenRouter => "OpenRouter",
+            Provider::LiteLLM => "LiteLLM",
         }
     }
 
@@ -107,6 +111,7 @@ impl Provider {
             Provider::OpenAi => "openai",
             Provider::Gemini => "gemini",
             Provider::OpenRouter => "openrouter",
+            Provider::LiteLLM => "litellm",
         }
     }
 
@@ -121,6 +126,7 @@ impl Provider {
             Provider::OpenAi => "OPENAI_API_KEY",
             Provider::Gemini => "GEMINI_API_KEY",
             Provider::OpenRouter => "OPENROUTER_API_KEY",
+            Provider::LiteLLM => "LITELLM_API_KEY",
         }
     }
 
@@ -133,6 +139,9 @@ impl Provider {
             Provider::OpenAi => &["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.5"],
             Provider::Gemini => &["gemini-3.8-flash", "gemini-3.5-flash"],
             Provider::OpenRouter => &["openai/gpt-6.2-astra", "anthropic/claude-sonnet-5.5", "google/gemini-4-neon", "x-ai/grok-4.7"],
+            // A proxy's models are the names its own config gives them: the palette reads them from the proxy ([`litellm::catalog`]),
+            // and this one, the name LiteLLM's own examples use, is only what the field shows before it has.
+            Provider::LiteLLM => &["gpt-4o"],
         }
     }
 
@@ -301,6 +310,8 @@ pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, 
         Provider::OpenAi => openai::request(model, key, history),
         Provider::Gemini => gemini::request(model, key, history),
         Provider::OpenRouter => openrouter::request(model, key, history),
+        // The proxy's address is the user's: it is checked before anything goes to it.
+        Provider::LiteLLM => return litellm::complete(&litellm::base(), net, model, key, history),
     };
     let (status, body) = net.post(&request)?;
     match provider {
@@ -308,5 +319,6 @@ pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, 
         Provider::OpenAi => openai::parse(status, &body),
         Provider::Gemini => gemini::parse(status, &body),
         Provider::OpenRouter => openrouter::parse(status, &body),
+        Provider::LiteLLM => litellm::parse(status, &body),
     }
 }

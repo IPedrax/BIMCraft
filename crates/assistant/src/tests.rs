@@ -15,7 +15,7 @@ use crate::net::{Net, Request, Ureq, allowed};
 use crate::testing::Fake;
 use crate::{
     Attached, Body, Call, Chat, Done, Line, MAX_FILES, MAX_FILES_TOTAL, Msg, Provider, Status, Usage, anthropic, clip, complete, gemini,
-    key_ok, model_ok, openai, openrouter, tools,
+    key_ok, litellm, model_ok, openai, openrouter, tools,
 };
 
 const KEY: &str = "sk-test-0123456789abcdef";
@@ -324,6 +324,124 @@ fn openrouter_reads_the_model_catalogue_and_drops_what_is_not_an_id() {
 }
 
 #[test]
+fn litellm_sends_the_chat_completions_shape_to_the_proxy_with_drop_params() {
+    let message = json!({"role": "assistant", "content": "Drawing.", "reasoning_content": "Walls first.",
+        "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "execute", "arguments": WALL}}]});
+    let r = litellm::parse(200, &openrouter_reply(message, "tool_calls")).unwrap();
+    assert_eq!((r.text.as_str(), r.thinking.as_str()), ("Drawing.", "Walls first."), "LiteLLM's reasoning_content is the thinking");
+    assert_eq!(r.calls[0].name, "execute");
+    assert_eq!(r.usage, Usage { input: 10, output: 5 });
+    let done = Done { id: "call_1".into(), name: "execute".into(), text: "{\"id\":100200}".into(), error: false };
+    let sent = litellm::request(
+        "http://localhost:4000",
+        "claude-sonnet",
+        KEY,
+        &[Msg::user("a wall"), Msg::Assistant(r), Msg::Results(vec![done])],
+    );
+    assert_eq!(sent.url, "http://localhost:4000/v1/chat/completions");
+    assert_eq!(sent.headers, vec![("Authorization".to_string(), format!("Bearer {KEY}"))]);
+    let body: Value = serde_json::from_str(&sent.body).unwrap();
+    assert_eq!((body["model"].as_str(), body["drop_params"].as_bool()), (Some("claude-sonnet"), Some(true)));
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert!(body["messages"][2].get("reasoning_content").is_none(), "the model's reasoning is its own record, not sent again");
+    assert_eq!(body["messages"][3], json!({"role": "tool", "tool_call_id": "call_1", "content": "{\"id\":100200}"}));
+    assert_eq!(body["tools"][0]["function"]["name"], tools::all()[0].name);
+    assert!(!sent.body.contains(KEY) && !sent.url.contains(KEY));
+}
+
+#[test]
+fn litellm_errors_name_the_proxy() {
+    let e = litellm::parse(401, r#"{"error":{"message":"Authentication Error, Invalid proxy server token passed."}}"#).unwrap_err();
+    assert!(e.starts_with("LiteLLM says HTTP 401 (check the key)") && e.contains("Invalid proxy server token"), "{e}");
+    let e = litellm::parse(400, r#"{"error":{"message":"Invalid model name passed in model=nope"}}"#).unwrap_err();
+    assert!(e.contains("model=nope"), "{e}");
+    assert!(litellm::parse(200, "<html>").unwrap_err().starts_with("LiteLLM"));
+}
+
+#[test]
+fn litellm_base_comes_from_the_environment_style_value_and_defaults_to_a_local_proxy() {
+    assert_eq!(litellm::normalize(None), litellm::DEFAULT_BASE);
+    assert_eq!(litellm::normalize(Some("  ")), "http://localhost:4000");
+    assert_eq!(litellm::normalize(Some("https://llm.example.com/v1/")), "https://llm.example.com");
+    assert_eq!(litellm::normalize(Some(" http://127.0.0.1:4000/ ")), "http://127.0.0.1:4000");
+    assert_eq!(litellm::normalize(Some("https://gw.example.com/litellm")), "https://gw.example.com/litellm");
+}
+
+#[test]
+fn litellm_sends_a_key_only_over_https_or_to_this_machine() {
+    for yes in [
+        "http://localhost:4000",
+        "http://127.0.0.1:4000",
+        "http://[::1]:4000",
+        "http://LOCALHOST:4000",
+        "https://llm.example.com",
+        "https://llm.example.com:8443/litellm",
+    ] {
+        assert!(litellm::base_ok(yes), "{yes}");
+    }
+    for no in [
+        "http://llm.example.com",
+        "http://192.168.1.20:4000",
+        "http://localhost.evil.example:4000",
+        "https://user:pass@llm.example.com",
+        "https://llm.example.com/?key=1",
+        "https://llm.example.com/#x",
+        "https://llm.example.com/../x",
+        "https://llm.example.com/%2e%2e",
+        "ftp://llm.example.com",
+        "llm.example.com",
+        "https://",
+        "",
+    ] {
+        assert!(!litellm::base_ok(no), "{no}");
+    }
+    assert!(litellm::serves("http://localhost:4000", "http://localhost:4000/v1/chat/completions"));
+    assert!(!litellm::serves("http://localhost:4000", "http://localhost:40001/v1/chat/completions"), "another port is another server");
+    assert!(!litellm::serves("http://localhost:4000", "https://api.openai.com/v1/responses"));
+    assert!(!litellm::serves("http://10.0.0.5:4000", "http://10.0.0.5:4000/v1/chat/completions"), "plain HTTP off this machine");
+}
+
+#[test]
+fn litellm_refuses_an_address_it_would_not_send_a_key_to_before_sending() {
+    let net = Fake::default().reply(200, openrouter_reply(json!({"role": "assistant", "content": "hi"}), "stop"));
+    let e = litellm::complete("http://llm.example.com", &net, "gpt-4o", KEY, &[Msg::user("hi")]).unwrap_err();
+    assert!(e.contains(litellm::BASE_ENV) && e.contains("https://"), "{e}");
+    assert!(net.seen().is_empty(), "nothing went out");
+    let r = litellm::complete("http://localhost:4000", &net, "gpt-4o", KEY, &[Msg::user("hi")]).unwrap();
+    assert_eq!(r.text, "hi");
+    assert_eq!(net.seen()[0].url, "http://localhost:4000/v1/chat/completions");
+}
+
+#[test]
+fn litellm_reads_the_proxys_chat_models_and_falls_back_to_its_model_list() {
+    let info = json!({"data": [
+        {"model_name": "gpt-4.1-mini", "model_info": {"mode": "chat"}},
+        {"model_name": "gpt-4.1-mini", "model_info": {"mode": "chat"}},
+        {"model_name": "claude-sonnet", "model_info": {"mode": "chat"}},
+        {"model_name": "emb-small", "model_info": {"mode": "embedding"}},
+        {"model_name": "dall-e", "model_info": {"mode": "image_generation"}},
+        {"model_name": "custom", "model_info": {}},
+        {"model_name": "bad id", "model_info": {"mode": "chat"}},
+        {"nomodel": 1},
+    ]});
+    let net = Fake::default().reply(200, info.to_string());
+    let ids = litellm::catalog("http://localhost:4000", &net, KEY).unwrap();
+    assert_eq!(ids, ["claude-sonnet", "custom", "gpt-4.1-mini"], "chat models only, once each, sorted");
+    assert_eq!(net.seen()[0].url, "http://localhost:4000/model/info");
+    assert!(net.seen()[0].headers.contains(&("Authorization".into(), format!("Bearer {KEY}"))));
+
+    let older = Fake::default().reply(404, "Not Found").reply(200, json!({"data": [{"id": "b"}, {"id": "a"}]}).to_string());
+    assert_eq!(litellm::catalog("http://localhost:4000", &older, KEY).unwrap(), ["a", "b"]);
+    assert_eq!(older.seen()[1].url, "http://localhost:4000/v1/models");
+
+    let denied = Fake::default().reply(401, "{}").reply(401, r#"{"error":{"message":"Invalid proxy server token passed."}}"#);
+    assert!(litellm::catalog("http://localhost:4000", &denied, KEY).unwrap_err().contains("401 (check the key)"));
+    let empty = Fake::default().reply(200, r#"{"data": [{"model_name": "e", "model_info": {"mode": "embedding"}}]}"#);
+    assert!(litellm::catalog("http://localhost:4000", &empty, KEY).is_err(), "no chat model is an error, not an empty list");
+    assert!(litellm::catalog("http://llm.example.com", &Fake::default(), KEY).is_err());
+}
+
+#[test]
 fn a_key_or_model_that_is_no_key_or_model_never_reaches_a_request() {
     let net = Fake::default();
     let history = [Msg::user("hi")];
@@ -431,6 +549,22 @@ fn a_reply_is_read_with_its_status_and_capped_and_a_redirect_goes_nowhere() {
     assert!(said[0].ends_with("{\"q\":1}"));
     let e = net.post(&Request { url: "https://api.openai.com/v1/responses".into(), headers: vec![], body: String::new() }).unwrap_err();
     assert!(e.contains("won't send") && !e.contains("/v1/responses"), "{e}");
+}
+
+#[test]
+fn the_desktops_network_reaches_a_litellm_proxy_on_this_machine_and_nothing_else_in_plain_http() {
+    let (base, server) = serve(vec![(200, br#"{"ok":1}"#.to_vec())]);
+    let net = Ureq::with_litellm(&base);
+    let post =
+        |url: String| net.post(&Request { url, headers: vec![("Authorization".into(), format!("Bearer {KEY}"))], body: "{}".into() });
+    assert_eq!(post(format!("{base}/v1/chat/completions")).unwrap(), (200, r#"{"ok":1}"#.to_string()));
+    assert!(server.join().unwrap()[0].starts_with("POST /v1/chat/completions "));
+    // Plain HTTP anywhere else is refused before a connection is made, and so is a proxy address off this machine.
+    assert!(post("http://127.0.0.1:9/v1/chat/completions".into()).unwrap_err().contains("won't send"));
+    let remote = Ureq::with_litellm("http://10.0.0.5:4000");
+    let e =
+        remote.post(&Request { url: "http://10.0.0.5:4000/v1/chat/completions".into(), headers: vec![], body: "{}".into() }).unwrap_err();
+    assert!(e.contains("won't send"), "{e}");
 }
 
 // ---------- the tools ----------

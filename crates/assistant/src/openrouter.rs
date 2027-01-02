@@ -18,6 +18,20 @@ const MODELS_URL: &str = "https://openrouter.ai/api/v1/models";
 const MAX_TOKENS: u32 = 16_000;
 
 pub fn request(model: &str, key: &str, history: &[Msg]) -> Request {
+    Request {
+        url: URL.into(),
+        headers: vec![
+            ("Authorization".into(), format!("Bearer {key}")),
+            // Identifies BIMCraft on the router's rankings; harmless to any model.
+            ("X-OpenRouter-Title".into(), "BIMCraft".into()),
+            ("HTTP-Referer".into(), "https://github.com/IPedrax/BIMCraft".into()),
+        ],
+        body: body(model, history).to_string(),
+    }
+}
+
+/// The Chat Completions body for `history`: the system prompt, the conversation and the tools. A LiteLLM proxy takes the same shape.
+pub(crate) fn body(model: &str, history: &[Msg]) -> Value {
     // The system prompt is one more message here, where the other clients carry it beside the conversation.
     let mut messages: Vec<Value> = vec![json!({"role": "system", "content": SYSTEM})];
     for m in history {
@@ -38,17 +52,7 @@ pub fn request(model: &str, key: &str, history: &[Msg]) -> Request {
         .into_iter()
         .map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.about, "parameters": t.schema}}))
         .collect();
-    let body = json!({"model": model, "max_tokens": MAX_TOKENS, "messages": messages, "tools": tools});
-    Request {
-        url: URL.into(),
-        headers: vec![
-            ("Authorization".into(), format!("Bearer {key}")),
-            // Identifies BIMCraft on the router's rankings; harmless to any model.
-            ("X-OpenRouter-Title".into(), "BIMCraft".into()),
-            ("HTTP-Referer".into(), "https://github.com/IPedrax/BIMCraft".into()),
-        ],
-        body: body.to_string(),
-    }
+    json!({"model": model, "max_tokens": MAX_TOKENS, "messages": messages, "tools": tools})
 }
 
 /// The model's own turn as Chat Completions takes it back: the message it sent, keeping only the fields the next request may carry
@@ -67,22 +71,27 @@ fn assistant_message(reply: &Reply) -> Value {
 }
 
 pub fn parse(status: u16, body: &str) -> Result<Reply, String> {
-    const WHO: &str = "OpenRouter";
+    parse_as("OpenRouter", status, body)
+}
+
+/// A Chat Completions reply, from whichever service `who` names: the router, or a LiteLLM proxy.
+pub(crate) fn parse_as(who: &str, status: u16, body: &str) -> Result<Reply, String> {
     if !(200..300).contains(&status) {
-        return Err(api_error(WHO, status, body));
+        return Err(api_error(who, status, body));
     }
-    let v = json_body(WHO, body)?;
+    let v = json_body(who, body)?;
     let Some(choice) = v["choices"].as_array().and_then(|c| c.first()) else {
-        return Err(format!("{WHO} sent a reply with no choices ({})", clip(body.trim(), 80)));
+        return Err(format!("{who} sent a reply with no choices ({})", clip(body.trim(), 80)));
     };
     let message = &choice["message"];
     let mut text = message["content"].as_str().unwrap_or_default().to_string();
-    // The router puts a reasoning model's own words here; the other clients carry them beside the answer.
-    let thinking = message["reasoning"].as_str().unwrap_or_default().to_string();
+    // The router puts a reasoning model's own words in `reasoning`, LiteLLM in `reasoning_content`; the other clients carry them
+    // beside the answer.
+    let thinking = message["reasoning"].as_str().or_else(|| message["reasoning_content"].as_str()).unwrap_or_default().to_string();
     let mut calls = Vec::new();
     for call in message["tool_calls"].as_array().into_iter().flatten() {
         let (Some(id), Some(name)) = (call["id"].as_str(), call["function"]["name"].as_str()) else {
-            return Err(format!("{WHO} sent a tool call with no id or name"));
+            return Err(format!("{who} sent a tool call with no id or name"));
         };
         // The arguments are JSON written as text, and a model may write it badly: what is not an object is answered as an error.
         let raw = call["function"]["arguments"].as_str().unwrap_or("{}");
@@ -91,12 +100,12 @@ pub fn parse(status: u16, body: &str) -> Result<Reply, String> {
     }
     match choice["finish_reason"].as_str() {
         Some("error") => {
-            return Err(format!("{WHO} failed: {}", clip(choice["error"]["message"].as_str().unwrap_or("no reason given"), 300)));
+            return Err(format!("{who} failed: {}", clip(choice["error"]["message"].as_str().unwrap_or("no reason given"), 300)));
         }
-        Some("content_filter") => return Err(format!("{WHO} declined this request (content filter)")),
+        Some("content_filter") => return Err(format!("{who} declined this request (content filter)")),
         // A cut-off call's input is a partial object that parses as a whole one: nothing of it runs.
         Some("length") if !calls.is_empty() => {
-            return Err(format!("{WHO}'s reply was cut off at its length limit, in the middle of a tool call: ask for less at once"));
+            return Err(format!("{who}'s reply was cut off at its length limit, in the middle of a tool call: ask for less at once"));
         }
         Some("length") => text.push_str("\n\n(cut off at the length limit)"),
         _ => {}
