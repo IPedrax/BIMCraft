@@ -437,8 +437,8 @@ msgid "Copper"
 msgstr "Měď"
 
 #: crates/core/src/commands.rs:5466
-#: crates/core/src/commands.rs:31685
-#: crates/core/src/commands.rs:31934
+#: crates/core/src/commands.rs:31695
+#: crates/core/src/commands.rs:31944
 msgid "Copy"
 msgstr "Kopie"
 
@@ -560,7 +560,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:31729
+#: crates/core/src/commands.rs:31739
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -587,7 +587,7 @@ msgid "Desk"
 msgstr "Pracovní stůl"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:31323
+#: crates/core/src/commands.rs:31333
 msgid "Detail"
 msgstr ""
 
@@ -636,7 +636,7 @@ msgstr "Rozváděč"
 msgid "Distribution System"
 msgstr ""
 
-#: crates/core/src/commands.rs:25929
+#: crates/core/src/commands.rs:25930
 #: crates/core/src/table.rs:1215
 #: crates/core/src/tag_types.rs:922
 msgid "Door"
@@ -674,7 +674,7 @@ msgstr "Dvoukřídlé otočné"
 msgid "Down Conductor"
 msgstr "Svod hromosvodu"
 
-#: crates/core/src/commands.rs:31394
+#: crates/core/src/commands.rs:31404
 msgid "Drafting"
 msgstr ""
 
@@ -726,9 +726,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:31031
-#: crates/core/src/commands.rs:31063
-#: crates/core/src/commands.rs:40405
+#: crates/core/src/commands.rs:31041
+#: crates/core/src/commands.rs:31073
+#: crates/core/src/commands.rs:40415
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -920,14 +920,14 @@ msgstr "Sklo"
 msgid "Grade"
 msgstr ""
 
-#: crates/core/src/commands.rs:25793
-#: crates/core/src/commands.rs:25818
-#: crates/core/src/commands.rs:25821
+#: crates/core/src/commands.rs:25794
+#: crates/core/src/commands.rs:25819
+#: crates/core/src/commands.rs:25822
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
 
-#: crates/core/src/commands.rs:25930
+#: crates/core/src/commands.rs:25931
 msgid "Graphic Schedule"
 msgstr ""
 
@@ -1242,7 +1242,7 @@ msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:232
 #: crates/core/src/commands/osm_plans.rs:483
-#: crates/core/src/commands.rs:16893
+#: crates/core/src/commands.rs:16894
 #: crates/core/src/model.rs:11709
 #: crates/core/src/schedule/belongs.rs:41
 #: crates/core/src/takeoff.rs:329
@@ -1332,7 +1332,7 @@ msgstr "Označení"
 msgid "Masking"
 msgstr "Maskovací"
 
-#: crates/core/src/commands.rs:21816
+#: crates/core/src/commands.rs:21817
 #: crates/core/src/schedule.rs:2147
 #: crates/core/src/schedule.rs:2221
 #: crates/core/src/schedule.rs:2270
@@ -1396,7 +1396,7 @@ msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
 #: crates/core/src/commands.rs:9320
-#: crates/core/src/commands.rs:37401
+#: crates/core/src/commands.rs:37411
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5778
 #: crates/core/src/model.rs:14376
@@ -1623,7 +1623,7 @@ msgstr ""
 msgid "Paste"
 msgstr ""
 
-#: crates/core/src/commands.rs:17928
+#: crates/core/src/commands.rs:17929
 msgid "Pasted picture"
 msgstr "Vložený obrázek"
 
@@ -1811,7 +1811,7 @@ msgstr "Projekt"
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:18660
+#: crates/core/src/commands.rs:18661
 #: crates/core/src/tag_types.rs:937
 msgid "Property Line"
 msgstr ""
@@ -2045,7 +2045,7 @@ msgid "Roof: Gutter"
 msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:251
-#: crates/core/src/commands.rs:23485
+#: crates/core/src/commands.rs:23486
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/schedule/belongs.rs:37
 #: crates/core/src/tag_types.rs:924
@@ -2180,9 +2180,9 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:30865
-#: crates/core/src/commands.rs:30909
-#: crates/core/src/commands.rs:40404
+#: crates/core/src/commands.rs:30875
+#: crates/core/src/commands.rs:30919
+#: crates/core/src/commands.rs:40414
 #: crates/core/src/model.rs:5037
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2116
@@ -2563,7 +2563,7 @@ msgstr "Horní podlaží"
 msgid "Top Offset"
 msgstr "Horní odsazení"
 
-#: crates/core/src/commands.rs:18940
+#: crates/core/src/commands.rs:18941
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -2686,7 +2686,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:32361
+#: crates/core/src/commands.rs:32371
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
@@ -2913,7 +2913,7 @@ msgstr "Šířka"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:25929
+#: crates/core/src/commands.rs:25930
 #: crates/core/src/table.rs:1215
 #: crates/core/src/tag_types.rs:923
 msgid "Window"

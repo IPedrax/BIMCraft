@@ -11416,7 +11416,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:31729
+#: crates/core/src/commands.rs:31739
 msgid "Dependent"
 msgstr ""
 
@@ -11558,7 +11558,7 @@ msgstr ""
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:31323
+#: crates/core/src/commands.rs:31333
 #: crates/ui-egui/src/draw.rs:959
 #: crates/ui-egui/src/editor/document.rs:1023
 #: crates/ui-egui/src/editor/document.rs:1725
@@ -12159,7 +12159,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:823
-#: crates/core/src/commands.rs:25929
+#: crates/core/src/commands.rs:25930
 #: crates/core/src/table.rs:1215
 #: crates/core/src/tag_types.rs:922
 #: crates/ui-egui/src/curtain.rs:719
@@ -12325,7 +12325,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:31394
+#: crates/core/src/commands.rs:31404
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr ""
@@ -17028,9 +17028,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:25793
-#: crates/core/src/commands.rs:25818
-#: crates/core/src/commands.rs:25821
+#: crates/core/src/commands.rs:25794
+#: crates/core/src/commands.rs:25819
+#: crates/core/src/commands.rs:25822
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -17052,7 +17052,7 @@ msgid "Graphic Overrides"
 msgstr ""
 
 #: crates/core/src/commands.rs:3406
-#: crates/core/src/commands.rs:25930
+#: crates/core/src/commands.rs:25931
 #: crates/ui-egui/src/browser.rs:2594
 #: crates/ui-egui/src/lib.rs:9423
 #: crates/ui-egui/src/schedgrid/ribbon.rs:88
@@ -27621,7 +27621,7 @@ msgstr ""
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
-#: crates/core/src/commands.rs:17928
+#: crates/core/src/commands.rs:17929
 msgid "Pasted picture"
 msgstr ""
 
@@ -30323,7 +30323,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1318
-#: crates/core/src/commands.rs:18660
+#: crates/core/src/commands.rs:18661
 #: crates/core/src/tag_types.rs:937
 #: crates/ui-egui/src/site/toposolid.rs:120
 msgid "Property Line"
@@ -42008,7 +42008,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1375
-#: crates/core/src/commands.rs:18940
+#: crates/core/src/commands.rs:18941
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -43216,7 +43216,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:32361
+#: crates/core/src/commands.rs:32371
 msgid "Unnamed"
 msgstr ""
 
@@ -45155,7 +45155,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:842
-#: crates/core/src/commands.rs:25929
+#: crates/core/src/commands.rs:25930
 #: crates/core/src/table.rs:1215
 #: crates/core/src/tag_types.rs:923
 #: crates/ui-egui/src/curtain.rs:719

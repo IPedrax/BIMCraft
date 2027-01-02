@@ -225,3 +225,58 @@ fn the_used_by_list_and_library_uses_agree_for_a_family() {
         assert_eq!(list.iter().map(|u| u.uses).sum::<usize>(), used, "{family}: {list:?}");
     }
 }
+
+/// A type's own command with `delete`, refused as `{command}: {label} `{name}` is used by {who}…`, the project as it was.
+fn kept(s: &mut Session, command: &str, name: &str, who: &str) {
+    let was = s.model.clone();
+    let e = refused(s, command, json!({"name": name, "delete": true}));
+    assert!(e.starts_with(&format!("{command}: ")) && e.contains(&format!("`{name}` is used by ")) && e.contains(who), "{e}");
+    assert!(e.ends_with(": change or delete what uses it first"), "{e}");
+    assert!(s.model == was, "{command} changed the project");
+}
+
+#[test]
+fn a_fill_type_or_line_style_a_familys_symbol_is_drawn_in_is_kept_by_its_own_command() {
+    let mut s = Session::new();
+    run(&mut s, "filled_region_type", json!({"name": "My Fill", "foreground_color": "#ff0000"}));
+    run(&mut s, "line_style", json!({"name": "My Line", "pen": 5}));
+    run(&mut s, "text_type", json!({"name": "My Text", "size": 3}));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Mark", "category": "annotation", "types": {"A": {}}, "symbols": [
+            {"fill": {"rings": [[[-2, -2], [2, -2], [2, 2], [-2, 2]]], "type": "My Fill"}},
+            {"line": [[0, 0], [10, 0]], "style": "My Line"}]}),
+    );
+    kept(&mut s, "filled_region_type", "My Fill", "family Mark");
+    kept(&mut s, "line_style", "My Line", "family Mark");
+    // Once nothing is drawn in them they go.
+    run(&mut s, "family", json!({"name": "Mark", "delete": true}));
+    run(&mut s, "filled_region_type", json!({"name": "My Fill", "delete": true}));
+    run(&mut s, "line_style", json!({"name": "My Line", "delete": true}));
+    run(&mut s, "text_type", json!({"name": "My Text", "delete": true}));
+}
+
+#[test]
+fn a_type_a_3d_dimension_or_a_views_graphics_name_is_kept_and_the_refusal_says_who() {
+    let mut s = Session::new();
+    run(&mut s, "dimension_type", json!({"name": "Site"}));
+    let d =
+        run(&mut s, "dimension_3d", json!({"refs": [{"at": [0, 0, 0]}, {"at": [1000, 0, 0]}], "at": [0, -500, 0], "type": "Site"}))["id"]
+            .as_u64()
+            .unwrap();
+    kept(&mut s, "dimension_type", "Site", &d.to_string());
+    run(&mut s, "fill_pattern", json!({"name": "Mine", "lines": [{"angle": 45, "spacing": 2}]}));
+    run(&mut s, "graphics", json!({"view": 100000, "categories": {"wall": {"cut": {"foreground": {"pattern": "Mine"}}}}}));
+    kept(&mut s, "fill_pattern", "Mine", "100000");
+}
+
+#[test]
+fn a_standards_own_copy_of_a_type_doesnt_keep_it() {
+    let mut s = Session::new();
+    run(&mut s, "custom_standard", json!({"name": "Office", "from_project": true, "set": true}));
+    run(&mut s, "text_type", json!({"name": "Ours", "size": 3}));
+    assert!(s.model.standards["Office"].text_types.contains_key("Ours"));
+    run(&mut s, "text_type", json!({"name": "Ours", "delete": true}));
+    assert!(!s.model.text_types.contains_key("Ours") && !s.model.standards["Office"].text_types.contains_key("Ours"));
+}
