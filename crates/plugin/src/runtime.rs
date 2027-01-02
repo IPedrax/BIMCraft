@@ -33,8 +33,8 @@ pub const DEFAULT_FUEL: u64 = 500_000_000;
 pub const MIN_FUEL_M: u64 = 500;
 /// The default fuel budget in millions of instructions.
 pub const DEFAULT_FUEL_M: u64 = DEFAULT_FUEL / 1_000_000;
-/// The largest fuel budget a plugin may ask for in its Settings, in millions of instructions: 2 billion fuel.
-pub const MAX_FUEL_M: u64 = 2000;
+/// The largest fuel budget a plugin may ask for in its Settings, in millions of instructions: 10 billion fuel.
+pub const MAX_FUEL_M: u64 = 10000;
 /// The most memory a guest may have, bytes.
 pub const MEMORY: usize = 64 << 20;
 /// The most elements a guest's tables may hold, in all: a host keeps room for a call's own tables, and no plugin
@@ -2063,6 +2063,11 @@ mod tests {
             Limits { fuel: 1_500_000_000, commands: DEFAULT_COMMANDS, profile: "settings" }
         );
         assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": 1})).fuel, MIN_FUEL_M * 1_000_000);
+        assert_eq!(
+            Limits::from_plugin_settings(&json!({"fuel_budget": 10000})),
+            Limits { fuel: 10_000_000_000, commands: DEFAULT_COMMANDS, profile: "settings" }
+        );
+        assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": 10_001})).fuel, MAX_FUEL_M * 1_000_000);
         assert_eq!(Limits::from_plugin_settings(&json!({"fuel_budget": 999_999})).fuel, MAX_FUEL_M * 1_000_000);
     }
     #[test]

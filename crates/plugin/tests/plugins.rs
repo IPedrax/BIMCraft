@@ -1092,10 +1092,20 @@ fn fuel_budget_settings_reject_bad_values_and_keep_high_ones_clamped() {
         let e = plugins.set_plugin_settings("sample", values).unwrap_err();
         assert!(e.contains("`fuel_budget`"), "{bad}: {e}");
     }
+    let values: std::collections::BTreeMap<String, Value> = serde_json::from_value(json!({"fuel_budget": 10000})).unwrap();
+    plugins.set_plugin_settings("sample", values).unwrap();
+    assert_eq!(bimcraft_plugin::runtime::Limits::from_plugin_settings(&plugins.plugin_settings("sample")).fuel, 10_000_000_000);
+    assert!(!plugins.log().iter().any(|e| e.text.contains("above the ceiling")), "{:?}", plugins.log());
+
+    let values: std::collections::BTreeMap<String, Value> = serde_json::from_value(json!({"fuel_budget": 10_001})).unwrap();
+    plugins.set_plugin_settings("sample", values).unwrap();
+    assert_eq!(bimcraft_plugin::runtime::Limits::from_plugin_settings(&plugins.plugin_settings("sample")).fuel, 10_000_000_000);
+    assert!(plugins.log().iter().any(|e| e.text.contains("above the ceiling")), "{:?}", plugins.log());
+
     let values: std::collections::BTreeMap<String, Value> = serde_json::from_value(json!({"fuel_budget": 999_999})).unwrap();
     plugins.set_plugin_settings("sample", values).unwrap();
     assert_eq!(plugins.plugin_settings("sample")["fuel_budget"], json!(999_999));
-    assert_eq!(bimcraft_plugin::runtime::Limits::from_plugin_settings(&plugins.plugin_settings("sample")).fuel, 2_000_000_000);
+    assert_eq!(bimcraft_plugin::runtime::Limits::from_plugin_settings(&plugins.plugin_settings("sample")).fuel, 10_000_000_000);
 }
 
 #[test]

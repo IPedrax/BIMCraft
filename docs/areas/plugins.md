@@ -195,11 +195,11 @@ ignored. `host_info().limits` returns
 really stops guest code; a host command spends no fuel and may take as long as it needs (import, export, save), so
 there is no wall-clock limit on ordinary work.
 
-A plugin's Settings window may declare a `fuel_budget` field (a whole number of millions of fuel, from 500 to 2000).
+A plugin's Settings window may declare a `fuel_budget` field (a whole number of millions of fuel, from 500 to 10000).
 Saved in `state.json` for that plugin alone, it takes effect on its next call without restarting or re-registering
 commands: `host_info().limits` then reports `fuel` = `fuel_budget * 1000000` and `profile: "settings"`, while
 `commands` stays 5000 and the batch guard stays 30 minutes. `describe` always uses its own 50 M / 0 commands budget.
-A value above 2000 is clamped to it with a warning in the log; text, negative, zero or fractional values are refused
+A value above 10000 is clamped to it with a warning in the log; text, negative, zero or fractional values are refused
 by Settings with an English error that stays in the window. When a call runs out of fuel, the error, the log trail
 and the ABI 5 failure journal report the fuel used and its share of the budget, the number of commands, the profile,
 the last step and its cost, and — when the script reported `@progress <done>/<total>` — an approximate fuel estimate
