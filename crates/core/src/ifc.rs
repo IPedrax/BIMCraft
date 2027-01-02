@@ -3190,7 +3190,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             }
             // A run: its section swept along its axis, in its material, a member of the system it is in.
             // See the plan and the 3D view for its joints: the file keeps the line and the section a reader
-            // comes back to, whatever the mitres show on screen.
+            // comes back to, whatever the mitres show on screen. A strip footing is poured, each corner once: where it
+            // joins, its body is its outline swept up, and its line is beside it.
             crate::model::run_arm!(r) => {
                 // A curb that bends, is turned over or is cut at a corner: the surface it is drawn with, in its storey's place.
                 let bent = crate::site::curb::Swept::of(m, e).filter(|b| !b.straight());
@@ -3252,7 +3253,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let at = w.place(Some(storey), (g.a[0], g.a[1], g.a[2] - m.elevation(r.level)), None);
                 // A beam's section is its type's, which the type's material profile set holds too.
                 let section = Section::new(g.width, g.depth, g.round).with_profile(t.profile.as_ref());
-                let profile = if matches!(e, Element::Beam(_)) {
+                let poured = if matches!(e, Element::StripFooting(_)) && !g.round { crate::runs::joined_outline(m, id, &g) } else { None };
+                let profile = if let Some(ring) = &poured {
+                    let ring: Vec<P2> = ring.iter().map(|p| *p - P2(g.a[0], g.a[1])).collect();
+                    w.profile(&ring, &[])
+                } else if matches!(e, Element::Beam(_)) {
                     w.section_profile(section.clone())
                 } else if g.round {
                     let c = w.point(P2(0.0, 0.0));
@@ -3264,6 +3269,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let shape = if let Some(path) = &path {
                     let from: Vec<P3> = path.iter().map(|q| crate::view3d::sub(*q, g.a)).collect();
                     w.disks_along(&from, g.width / 2.0)
+                } else if poured.is_some() {
+                    let (a, b) = (w.point(P2(0.0, 0.0)), w.point(P2(g.b[0] - g.a[0], g.b[1] - g.a[1])));
+                    let line = w.add(format!("IFCPOLYLINE((#{a},#{b}))"));
+                    let line = w.add(format!("IFCSHAPEREPRESENTATION(#{axis},'Axis','Curve2D',(#{line}))"));
+                    w.body(profile, -g.depth / 2.0, g.depth, &[line])
                 } else {
                     let axis = crate::view3d::unit(crate::view3d::sub(g.b, g.a));
                     let across = if g.vertical() { [1.0, 0.0, 0.0] } else { crate::view3d::unit([-axis[1], axis[0], 0.0]) };

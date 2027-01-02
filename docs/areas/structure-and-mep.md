@@ -19,7 +19,10 @@ The outline is the one source for what every view draws — the plan's fill and 
 snaps' corners, the 3D prism (and a round run's tube, cut by the same end planes, `runs::end_cuts` and `runs::clip_tube`, its
 cap layer first) and the sections — so a joint is the same everywhere. Its line (`start`–`end`) never changes: a join only
 shapes the outline. IFC still writes a run's section swept along its axis (a reader comes back to the line and section it was
-given), so a joint shows in the plan, the 3D view and the sections, not in an exported body. A run's end may be dragged with
+given), so a joint shows in the plan, the 3D view and the sections, not in an exported body. A rectangular strip footing is the
+exception, since a file's concrete is taken off from its bodies: where it joins (`runs::joined_outline`) its `IfcFooting` is its
+outline swept up, so a corner is filled once, with its line as the `Axis` representation, which the import reads it back from
+(`a_closed_strip_footing_fills_each_corner_once_in_ifc`). A run's end may be dragged with
 `move {end}`, one run alone, and the runs joined there follow as walls' do (an end on an end goes with it; an end on the span
 slides along its own line onto the crossing). Moved whole, a run's end that lay on a neighbour's line runs on or is cut back
 to their new crossing, as a wall's does, and the neighbour keeps its own axis and only stretches to it — whether the pair is

@@ -489,17 +489,167 @@ fn two_joined_steel_beams_mitre_their_plates_where_their_outlines_do() {
 #[test]
 fn a_runs_ifc_body_is_its_section_swept_along_its_axis_whatever_its_joints() {
     let mut s = session(
-        r#"wall {"points": [[0, -4000], [0, 4000]], "type": "Exterior - 300mm"}
-           strip_footing {"points": [[-4000, 0], [0, 0]]}"#,
+        r#"beam {"points": [[0, -3000], [0, 3000]], "type": "Beam 200 x 500"}
+           beam {"points": [[-4000, 0], [0, 0]], "type": "Beam 200 x 500"}"#,
     );
     let file = ifc(&mut s);
-    assert_eq!(entities(&file, "IFCFOOTING").len(), 1);
+    assert_eq!(entities(&file, "IFCBEAM").len(), 2);
     let solids: Vec<&str> = entities(&file, "IFCEXTRUDEDAREASOLID");
-    // The footing keeps the body a reader comes back to: its section, 600 by 300, swept its 4000 along
-    // its axis. (The wall is swept up its 8000.)
+    // The beam ending on the other keeps the body a reader comes back to: its section, 200 by 500, swept its 4000 along
+    // its axis.
     assert!(solids.iter().any(|e| e.ends_with(",4000.);")), "{solids:?}");
-    let swept_up = solids.iter().any(|e| e.ends_with(",300.);"));
+    let swept_up = solids.iter().any(|e| e.ends_with(",500.);"));
     assert!(!swept_up, "no body swept up its section's depth: {solids:?}");
+}
+
+/// Each `IfcFooting` of an IFC `file` whose body is an outline swept up, in the order they were written: that outline in plan, and
+/// its bottom and top.
+fn footings_swept_up(file: &str) -> Vec<(Vec<P2>, f64, f64)> {
+    use crate::step::{Entity, V};
+    let f = crate::step::parse(file.as_bytes()).unwrap();
+    let at = |v: &V| -> &Entity {
+        let V::Ref(id) = v else { panic!("a reference: {v:?}") };
+        &f.entities[id]
+    };
+    let list = |v: &V| -> Vec<V> {
+        let V::List(l) = v else { panic!("a list: {v:?}") };
+        l.clone()
+    };
+    let point = |e: &Entity| -> Vec<f64> {
+        let numbers = list(&e.args[0]).into_iter().map(|x| match x {
+            V::Real(x) => x,
+            V::Int(x) => x as f64,
+            other => panic!("a number: {other:?}"),
+        });
+        numbers.collect()
+    };
+    let mut footings: Vec<(&u64, &Entity)> = f.entities.iter().filter(|(_, e)| e.name == "IFCFOOTING").collect();
+    footings.sort_by_key(|(id, _)| **id);
+    let mut out = Vec::new();
+    for (_, e) in footings {
+        // Its own placement is turned no way, in a storey at the origin.
+        let o = point(at(&at(&at(&e.args[5]).args[1]).args[0]));
+        let body = at(&list(&at(&e.args[6]).args[2])[0]);
+        assert_eq!(body.args[1], V::Str("Body".into()));
+        let solid = at(&list(&body.args[3])[0]);
+        let profile = at(&solid.args[0]);
+        if profile.name != "IFCARBITRARYCLOSEDPROFILEDEF" {
+            continue;
+        }
+        let bottom = o[2] + point(at(&at(&solid.args[1]).args[0]))[2];
+        let V::Real(depth) = solid.args[3] else { panic!("a depth") };
+        let mut ring: Vec<P2> =
+            list(&at(&profile.args[2]).args[0]).iter().map(|p| point(at(p))).map(|p| P2(p[0] + o[0], p[1] + o[1])).collect();
+        ring.pop();
+        out.push((ring, bottom, bottom + depth));
+    }
+    out
+}
+
+/// The strip footings of `s` as `[start, end]`, width, depth and the height of their top, in id order.
+fn strips(s: &Session) -> Vec<([P2; 2], f64, f64, f64)> {
+    let strip = |id: u64| {
+        let g = s.model.run_geom(s.model.elements.get(id).unwrap()).unwrap();
+        ([P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1])], g.width, g.depth, g.z_span().1)
+    };
+    runs(s, "stripfooting").into_iter().map(strip).collect()
+}
+
+/// The project read back from its own IFC `file`.
+fn read_back(file: &str) -> Session {
+    let mut s = Session::new();
+    s.model = crate::import::ifc(file.as_bytes(), "x").unwrap().model.into();
+    assert_eq!(s.model.check(), Ok(()));
+    s
+}
+
+#[test]
+fn a_closed_strip_footing_fills_each_corner_once_in_ifc() {
+    let mut s = session(
+        r#"type {"category": "stripfooting", "name": "Test", "width": 600, "depth": 250}
+           strip_footing {"type": "Test", "points": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "closed": true}"#,
+    );
+    let file = ifc(&mut s);
+    let bodies = footings_swept_up(&file);
+    assert_eq!(bodies.len(), 4, "every one of them joins");
+    assert!(bodies.iter().all(|(_, lo, hi)| (lo + 250.0).abs() < 1e-6 && hi.abs() < 1e-6), "{bodies:?}");
+    // A band 600 wide round the line: 5600 by 4600 outside, 4400 by 3400 inside.
+    let band = 5600.0 * 4600.0 - 4400.0 * 3400.0;
+    let sum: f64 = bodies.iter().map(|(r, ..)| geom::area(r).abs()).sum();
+    let rings: Vec<Vec<P2>> = bodies.iter().map(|(r, ..)| r.clone()).collect();
+    let union: f64 = crate::overlay::union(&rings).unwrap().iter().map(geom::Region::area).sum();
+    assert!((sum - band).abs() < 1.0 && (union - band).abs() < 1.0, "the sum is {sum} and the union {union}, not {band}");
+    // And no two of them share any of it, the last and the first included.
+    for (i, a) in rings.iter().enumerate() {
+        for b in &rings[i + 1..] {
+            let both: f64 = crate::overlay::union(&[a.clone(), b.clone()]).unwrap().iter().map(geom::Region::area).sum();
+            assert!((geom::area(a).abs() + geom::area(b).abs() - both).abs() < 1.0, "{a:?} and {b:?} overlap");
+        }
+    }
+    // Each quarter of each corner is in one body: the outside one was in none, the inside one in two.
+    for corner in [P2(0.0, 0.0), P2(5000.0, 0.0), P2(5000.0, 4000.0), P2(0.0, 4000.0)] {
+        for by in [P2(150.0, 140.0), P2(-150.0, 140.0), P2(-150.0, -140.0), P2(150.0, -140.0)] {
+            let holding = rings.iter().filter(|r| geom::contains(r, corner + by)).count();
+            assert_eq!(holding, 1, "at {corner:?} + {by:?}");
+        }
+    }
+}
+
+#[test]
+fn joined_strip_footings_come_back_from_ifc_on_their_lines() {
+    // A closed loop; a corner that isn't square, of two widths; one ending on another; one ending on a wall.
+    for script in [
+        r#"strip_footing {"points": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "closed": true, "offset": -700}"#,
+        r#"type {"category": "stripfooting", "name": "Wide", "width": 900, "depth": 300}
+           strip_footing {"points": [[0, 0], [5000, 0]]}
+           strip_footing {"points": [[5000, 0], [7000, 3000]], "type": "Wide"}"#,
+        r#"strip_footing {"points": [[0, 0], [6000, 0]]}
+           strip_footing {"points": [[3000, 2000], [3000, 0]]}"#,
+        r#"wall {"points": [[0, -4000], [0, 4000]], "type": "Exterior - 300mm"}
+           strip_footing {"points": [[-4000, 0], [0, 0]]}"#,
+    ] {
+        let mut s = session(script);
+        let file = ifc(&mut s);
+        let back = read_back(&file);
+        let (before, mut after) = (strips(&s), strips(&back));
+        assert_eq!(before.len(), after.len(), "{script}");
+        // One that joins nothing comes back running east, as it did.
+        for (b, a) in before.iter().zip(&mut after) {
+            assert!(near(b.0[0], a.0[0]) && near(b.0[1], a.0[1]), "{b:?} came back as {a:?}: {script}");
+            assert!((b.1 - a.1).abs() < 0.01 && (b.2 - a.2).abs() < 0.01 && (b.3 - a.3).abs() < 0.01, "{b:?} came back as {a:?}: {script}");
+        }
+        // And joined as they were.
+        for (b, a) in runs(&s, "stripfooting").into_iter().zip(runs(&back, "stripfooting")) {
+            let (b, a) = (outline(&s, b), outline(&back, a));
+            assert!((geom::area(&b) - geom::area(&a)).abs() < 1.0, "{b:?} came back as {a:?}: {script}");
+        }
+    }
+}
+
+#[test]
+fn a_strip_footing_with_square_ends_is_its_section_swept_in_ifc() {
+    // Alone, straight on from another, or refusing to join: nothing shapes its ends.
+    for (script, count) in
+        [(r#"strip_footing {"points": [[0, 0], [4000, 0]]}"#, 1), (r#"strip_footing {"points": [[0, 0], [4000, 0], [9000, 0]]}"#, 2)]
+    {
+        let mut s = session(script);
+        let file = ifc(&mut s);
+        assert_eq!(entities(&file, "IFCFOOTING").len(), count, "{script}");
+        assert!(footings_swept_up(&file).is_empty(), "{script}");
+    }
+    let (mut s, ids) = corner();
+    s.execute("modify", &json!({"id": ids[0], "join": false})).unwrap();
+    assert!(footings_swept_up(&ifc(&mut s)).is_empty());
+}
+
+#[test]
+fn a_strip_footing_too_short_for_its_two_corners_keeps_a_sound_body_in_ifc() {
+    // 500 between two corners turning the same way, 600 wide: its mitres cross before they reach the inside face.
+    let mut s = session(r#"strip_footing {"points": [[0, 3000], [0, 0], [500, 0], [500, 3000]]}"#);
+    let file = ifc(&mut s);
+    assert_eq!(entities(&file, "IFCFOOTING").len(), 3);
+    assert_eq!(footings_swept_up(&file).len(), 2, "the short one is its section swept");
+    assert!(entities(&file, "IFCEXTRUDEDAREASOLID").iter().any(|e| e.ends_with(",500.);")));
 }
 
 /// The ids of the walls, in id order.

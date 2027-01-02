@@ -150,3 +150,6 @@ roof {"boundary":[[0,80000],[8000,80000],[8000,86000],[0,86000]],"gables":[1,3],
 truss {"start":[4000,80000],"end":[4000,86000],"level":100000,"offset":2700}
 type {"category":"truss","name":"Howe 2x6","family":"Howe Truss","top_chord":{"width":38,"depth":140,"size":"2x6"}}
 truss {"start":[12000,80000],"end":[12000,92000],"level":100000,"offset":2700,"attach_top":null,"height":3000,"overhang_start":600,"overhang_end":600,"plies":3,"type":"Howe 2x6"}
+# Strip footings that join, whose bodies are their outlines swept up: a closed run, and one ending on another.
+strip_footing {"points": [[0,40000],[5000,40000],[5000,44000],[0,44000]], "closed": true}
+strip_footing {"points": [[2500,42000],[2500,40000]]}
