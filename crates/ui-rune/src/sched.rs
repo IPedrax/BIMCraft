@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Element, Model};
-use bimcraft_core::schedule::{self, Column, Kind};
+use bimcraft_core::schedule::{self, Column};
 use rune_kit::{SortDir, TableState};
 use serde_json::Value;
 
@@ -171,7 +171,7 @@ pub fn make(model: &Arc<Model>, kind: ViewKind) -> Shown {
         .iter()
         .map(|c| {
             let heading = Column { heading: t(&c.heading).to_string(), kind: c.kind, ..Column::default() };
-            Head { title: schedule::heading(units, &heading), numeric: matches!(c.kind, Kind::Number | Kind::Length | Kind::Area) }
+            Head { title: schedule::heading(units, &heading), numeric: c.kind.numeric() }
         })
         .collect();
     let said = |c: &Column, v: &Value| {

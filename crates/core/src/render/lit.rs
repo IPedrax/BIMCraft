@@ -105,7 +105,7 @@ impl Drawing {
                 let hi = if hi.0 > len + width { len } else { hi.0 + hi.1 };
                 // What the fills drawn after it cover, down the middle of each half of it.
                 let covers = near.iter().skip(k + 1).filter(|&&c| shown(c)).filter_map(|&c| match (self.prims.get(c), self.parts.get(c)) {
-                    (Some(Prim::Fill { .. }), Some(Part::Text | Part::Picture | Part::LinePattern)) => None,
+                    (Some(Prim::Fill { .. }), Some(Part::Text | Part::Picture | Part::LinePattern | Part::SeenThrough(_))) => None,
                     (Some(Prim::Fill { rings, .. }), _) => Some(rings),
                     _ => None,
                 });

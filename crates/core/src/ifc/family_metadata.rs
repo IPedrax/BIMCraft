@@ -38,10 +38,11 @@ pub(super) struct Property {
     words: bool,
 }
 
-fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool) -> Vec<Property> {
+/// `f`'s parameters of the kinds `of` takes, with their `values`; its types' alone with `type_only`.
+pub(super) fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool, of: &dyn Fn(Kind) -> bool) -> Vec<Property> {
     f.parameters
         .iter()
-        .filter(|p| !type_only || !p.instance)
+        .filter(|p| (!type_only || !p.instance) && of(p.kind))
         .filter_map(|p| {
             let (measure, value) = match (p.kind, values.get(&p.name)?) {
                 (Kind::Length, Val::Number(x)) => ("IFCLENGTHMEASURE", real(*x)),
@@ -49,6 +50,8 @@ fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool) -> Ve
                 (Kind::Angle, Val::Number(x)) => ("IFCPLANEANGLEMEASURE", ratio(x.to_radians())),
                 (Kind::Area, Val::Number(x)) => ("IFCAREAMEASURE", ratio(x / 1e6)),
                 (Kind::Volume, Val::Number(x)) => ("IFCVOLUMEMEASURE", ratio(x / 1e9)),
+                (Kind::Power, Val::Number(x)) => ("IFCPOWERMEASURE", ratio(*x)),
+                (Kind::Airflow, Val::Number(x)) => ("IFCVOLUMETRICFLOWRATEMEASURE", ratio(x / 3600.0)),
                 (Kind::Integer, Val::Number(x)) => ("IFCINTEGER", (*x as i64).to_string()),
                 (Kind::YesNo, Val::Number(x)) => ("IFCBOOLEAN", if *x == 0.0 { ".F." } else { ".T." }.into()),
                 (Kind::Text | Kind::MultilineText | Kind::Material | Kind::Url, Val::Text(t)) => ("IFCTEXT", s(t)),
@@ -65,7 +68,7 @@ fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool) -> Ve
 }
 
 impl Step {
-    fn family_property_ids(&mut self, props: &[Property]) -> Vec<u64> {
+    pub(super) fn family_property_ids(&mut self, props: &[Property]) -> Vec<u64> {
         props.iter().map(|p| self.typed_property(&p.name, p.measure, &p.value)).collect()
     }
 
@@ -77,7 +80,7 @@ impl Step {
         n: &crate::nested_elements::NestedElement,
         definition: Option<(&Family, &BTreeMap<String, Val>)>,
     ) {
-        let props = definition.map(|(f, v)| properties(f, v, false)).unwrap_or_default();
+        let props = definition.map(|(f, v)| properties(f, v, false, &|_| true)).unwrap_or_default();
         let (set, ids) = if props.is_empty() {
             (IDENTITY, vec![self.text_property("Family", None, &n.family), self.text_property("Type", None, &n.type_name)])
         } else {
@@ -106,7 +109,7 @@ impl Step {
             // A shared nested child's type says every value it declares, one placed for itself its words: its article number, its
             // maker, what its body can't say. A type that is both says them all.
             if build.family_props.is_none() || nested && !build.family_whole {
-                let mut props = f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true)).unwrap_or_default();
+                let mut props = f.values(type_name, &BTreeMap::new()).map(|v| properties(f, &v, true, &|_| true)).unwrap_or_default();
                 if !nested {
                     // A plant's own words choose its drawing: its `BIMCraft_Planting` set says what it is.
                     let plant = crate::plants::generic::draws(f);

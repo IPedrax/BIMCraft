@@ -3,7 +3,7 @@
 
 use bimcraft_core::family::Category;
 
-pub const CATEGORIES: [Category; 28] = [
+pub const CATEGORIES: [Category; 29] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -23,6 +23,7 @@ pub const CATEGORIES: [Category; 28] = [
     Category::StructuralColumn,
     Category::Beam,
     Category::Mechanical,
+    Category::Hanger,
     Category::Specialty,
     Category::AudioVisual,
     Category::FireProtection,
@@ -44,6 +45,7 @@ pub fn label(c: Category) -> &'static str {
         Category::PipeFitting => "Pipe Fittings",
         Category::PipeAccessory => "Pipe Accessories",
         Category::DuctFitting => "Duct Fittings",
+        Category::Hanger => "Hangers",
         Category::DuctAccessory => "Duct Accessories",
         Category::CableTrayFitting => "Cable Tray Fittings",
         Category::ConduitFitting => "Conduit Fittings",
@@ -83,6 +85,8 @@ pub fn label(c: Category) -> &'static str {
         Category::TitleBlock => "Title Block",
         // Not offered either: a profile is drawn as sketch lines, which Rune's family editor doesn't edit yet.
         Category::Profile => "Profile",
+        // Nor a truss family, whose webs are drawn as lines too.
+        Category::Truss => "Truss",
         Category::Baluster => "Balusters and Newels",
     }
 }
@@ -97,6 +101,6 @@ mod tests {
             assert!(!label(*c).is_empty());
             assert!(!CATEGORIES[..i].contains(c), "{c:?} twice");
         }
-        assert_eq!(CATEGORIES.len(), 28);
+        assert_eq!(CATEGORIES.len(), 29);
     }
 }

@@ -281,6 +281,67 @@ fn a_dimension_number_can_be_dragged_and_gets_a_leader_when_far() {
     assert!(e.contains("offset"), "{e}");
 }
 
+/// The leader dimension `id` draws from its segment's centre in the plan, and the box of all its words, model mm.
+fn leader_and_words(s: &Session, id: Id) -> (Option<P2>, [P2; 2]) {
+    use crate::render::{Part, Prim};
+    let Some(Element::Dimension(dim)) = s.model.elements.get(id) else { panic!("no dimension") };
+    let anchor = crate::render::dimension_text_places(&s.model, dim)[0].anchor;
+    let level = s.model.levels()[0].0;
+    let d = crate::render::plan(&s.model, level, 1600, 1200);
+    let (mut lo, mut hi, mut leader) = (P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN), None);
+    for (i, p) in d.prims.iter().enumerate().filter(|(i, _)| d.owners[*i] == Some(id)) {
+        let pts: Vec<P2> = match p {
+            Prim::Fill { rings, .. } => rings.iter().flatten().map(|p| d.view.mm(*p)).collect(),
+            Prim::Line { pts, .. } => pts.iter().map(|p| d.view.mm(*p)).collect(),
+            _ => Vec::new(),
+        };
+        if d.parts.get(i) == Some(&Part::Text) {
+            for q in pts {
+                (lo, hi) = (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)));
+            }
+        } else if matches!(p, Prim::Line { .. }) && pts[0].dist(anchor) < 1.0 {
+            assert!(leader.replace(pts[1]).is_none(), "one leader");
+        }
+    }
+    (leader, [lo, hi])
+}
+
+/// Issue 1419: the leader ran to the number through the text below it.
+#[test]
+fn a_leader_ends_at_the_text_above_and_below_its_number_not_through_it() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [3000, 0], "end": [3000, 1000]})));
+    run(&mut s, "dimension_type", json!({"name": "Clear", "background": "transparent"}));
+    let id = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [1500, -500], "type": "Clear"})));
+    let size = s.model.dimension_types["Clear"].text_size * crate::graphics::scale_of(&s.model, s.model.levels()[0].0);
+    let mut drag = |above: &str, below: &str, offset: [f64; 2]| {
+        run(&mut s, "dimension_text", json!({"id": id, "segment": 0, "above": above, "below": below, "offset": offset}));
+        let (leader, [lo, hi]) = leader_and_words(&s, id);
+        (leader, lo, hi)
+    };
+    // Dragged up, the leader comes from under and stops at the words below the number; dragged down, at those above it.
+    let (leader, lo, _) = drag("", "BELOW LABEL", [400.0, 3000.0]);
+    let end = leader.expect("a leader");
+    assert!(end.1 < lo.1 + 0.1 * size && end.1 > lo.1 - 0.5 * size, "{end:?} meets the words from under, at {}", lo.1);
+    let (leader, _, hi) = drag("ABOVE LABEL", "", [400.0, -3000.0]);
+    let end = leader.expect("a leader");
+    assert!(end.1 > hi.1 - 0.1 * size && end.1 < hi.1 + 0.5 * size, "{end:?} meets the words from over, at {}", hi.1);
+    // On the side its number faces, and with no words but the number, it ends at the number as ever.
+    for (above, below) in [("ABOVE LABEL", ""), ("", "")] {
+        let (leader, lo, _) = drag(above, below, [0.0, 3000.0]);
+        let end = leader.expect("a leader");
+        assert!(end.1 < lo.1 + 0.1 * size && end.1 > lo.1 - 0.5 * size, "{end:?} meets the number from under, at {}", lo.1);
+    }
+    // From beside, at the side of the widest.
+    let (leader, lo, _) = drag("ABOVE LABEL", "BELOW LABEL", [6000.0, 0.0]);
+    let end = leader.expect("a leader");
+    assert!(end.0 < lo.0 + 0.1 * size && end.0 > lo.0 - 0.5 * size, "{end:?} meets the words from the left, at {}", lo.0);
+    // Its segment's centre under the words themselves, there is nothing to join.
+    assert_eq!(drag("", "BELOW LABEL", [2.0 * size, 0.0]).0, None);
+    assert!(drag("", "", [2.0 * size, 0.0]).0.is_some());
+}
+
 #[test]
 fn a_dimension_to_points_draws_its_witness_lines_from_the_points() {
     let mut s = Session::new();
@@ -409,6 +470,67 @@ fn a_project_starts_with_dimension_types_and_a_dimension_takes_its_kind_s() {
 }
 
 #[test]
+fn a_lower_dimension_label_keeps_the_types_gap_on_both_axes() {
+    use crate::render::{Part, Prim, View};
+
+    for (orient, end, at, normal) in
+        [("horizontal", [400, 0], [200, -100], P2(0.0, 1.0)), ("vertical", [0, 400], [100, 200], P2(-1.0, 0.0))]
+    {
+        let mut s = Session::new();
+        let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge", "scale": 10})));
+        let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": end})));
+        run(
+            &mut s,
+            "dimension_type",
+            json!({"name": "Edge size", "like": crate::dims::DIAGONAL, "font": crate::text::SANS, "text_size": 2.5,
+                "text_offset": 0.8, "background": "transparent", "units": "mm", "decimals": 0}),
+        );
+        let id = id_of(&run(
+            &mut s,
+            "dimension",
+            json!({"view": view, "kind": "linear", "orient": orient, "at": at, "type": "Edge size",
+                "refs": [{"id": line, "point": "start"}, {"id": line, "point": "end"}]}),
+        ));
+        run(&mut s, "dimension_text", json!({"id": id, "below": "TEST"}));
+        // Measure the outlines actually drawn, in paper millimetres perpendicular to the dimension line.
+        let clearance = |s: &Session| {
+            let origin = P2(f64::from(at[0]), f64::from(at[1]));
+            let frame = View { scale: 1.0, cx: origin.0, cy: origin.1, width: 800, height: 800, angle: 0.0 };
+            let d = crate::render::drafting(&s.model, view, frame);
+            let mut gaps = [f64::INFINITY; 2];
+            for (i, prim) in d.prims.iter().enumerate() {
+                if d.owners[i] != Some(id) || d.parts[i] != Part::Text {
+                    continue;
+                }
+                let distance = |&p| (frame.mm(p) - origin).dot(normal) / 10.0;
+                let mut bounds = (f64::INFINITY, f64::NEG_INFINITY);
+                let mut record = |x: f64| bounds = (bounds.0.min(x), bounds.1.max(x));
+                match prim {
+                    Prim::Fill { rings, .. } => rings.iter().flatten().map(distance).for_each(&mut record),
+                    Prim::Line { pts, .. } => pts.iter().map(distance).for_each(&mut record),
+                    _ => continue,
+                }
+                let (low, high) = bounds;
+                assert!(low > 0.0 || high < 0.0, "{orient}: glyph crosses the dimension line at {bounds:?}");
+                if low > 0.0 {
+                    gaps[0] = gaps[0].min(low);
+                } else {
+                    gaps[1] = gaps[1].min(-high);
+                }
+            }
+            assert!(gaps.iter().all(|g| g.is_finite() && *g > 0.0), "{orient}: {gaps:?}");
+            gaps
+        };
+        let before = clearance(&s);
+        run(&mut s, "dimension_type", json!({"name": "Edge size", "text_offset": 1.2}));
+        let after = clearance(&s);
+        for i in 0..2 {
+            assert!((after[i] - before[i] - 0.4).abs() < 1e-3, "{orient}: {before:?} to {after:?}");
+        }
+    }
+}
+
+#[test]
 fn a_dimension_s_own_text_goes_round_its_value_or_replaces_it() {
     let mut s = Session::new();
     let w = house(&mut s);
@@ -440,6 +562,62 @@ fn a_dimension_s_own_text_goes_round_its_value_or_replaces_it() {
     assert_eq!(crate::commands::element_json(&s.model, d)["labels"], json!(["0", "4000", "8000"]));
     run(&mut s, "dimension_type", json!({"name": "Ordinate", "string": "baseline"}));
     assert_eq!(crate::commands::element_json(&s.model, d)["labels"], json!(["4000", "8000"]));
+}
+
+#[test]
+fn diagonal_ticks_agree_across_a_chain_and_adjacent_dimensions_but_arrows_still_face_out() {
+    use crate::pen::Pen;
+    use crate::render::{Prim, View, draw};
+
+    for (orient, along) in [("horizontal", P2(1.0, 0.0)), ("vertical", P2(0.0, 1.0))] {
+        let mut s = Session::new();
+        let refs = [0.0, 3000.0, 6000.0].map(|x| {
+            let start = along * x;
+            let id = id_of(&run(&mut s, "detail_line", json!({"start": start, "end": start + along.perp() * 500.0})));
+            json!({"id": id, "point": "start"})
+        });
+        run(&mut s, "dimension_type", json!({"name": "Ticks", "tick": "diagonal", "tick_pen": 11}));
+        // The two single dimensions share a witness line. One was picked in reverse order.
+        for (points, offset) in [(json!(refs), 1500), (json!([refs[0], refs[1]]), 1000), (json!([refs[2], refs[1]]), 1000)] {
+            run(
+                &mut s,
+                "dimension",
+                json!({"kind": "linear", "orient": orient, "refs": points,
+                "at": along.perp() * f64::from(offset), "type": "Ticks"}),
+            );
+        }
+        let view = View { angle: 0.0, scale: 0.1, cx: 2500.0, cy: 2500.0, width: 1000, height: 1000 };
+        let ticks = |s: &Session| {
+            let d = draw(&s.model, 100000, view);
+            d.prims
+                .iter()
+                .zip(&d.pens)
+                .filter_map(|(p, pen)| match p {
+                    Prim::Line { pts, .. } if *pen == Some(Pen(11)) => Some(pts.iter().map(|p| view.mm(*p)).collect::<Vec<_>>()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let slashes = ticks(&s);
+        assert_eq!(slashes.len(), 3 + 2 + 2);
+        for tick in slashes {
+            let [a, b] = tick[..] else { panic!("expected a slash, got {tick:?}") };
+            let v = (b - a).unit();
+            assert!(v.dot(along) * v.dot(along.perp()) > 0.49, "{orient}: {tick:?}");
+        }
+        run(&mut s, "dimension_type", json!({"name": "Ticks", "tick": "open_arrow"}));
+        let arrows = ticks(&s);
+        assert_eq!(arrows.len(), 4 + 2 + 2);
+        let mut directions = Vec::new();
+        for arrow in arrows {
+            let [a, tip, b] = arrow[..] else { panic!("expected an arrow, got {arrow:?}") };
+            let station = (tip.dot(along) / 3000.0).round() as i32;
+            let direction = (tip - (a + b) * 0.5).dot(along);
+            directions.push((station, direction > 0.0));
+        }
+        directions.sort_unstable();
+        assert_eq!(directions, [(0, false), (0, false), (1, false), (1, false), (1, true), (1, true), (2, true), (2, true)]);
+    }
 }
 
 #[test]
@@ -714,6 +892,114 @@ fn a_mirrored_column_keeps_its_dimensions_on_the_same_faces_and_ends() {
     assert_eq!(all(&mut s, &copied), kept, "{mirrored}");
     run(&mut s, "mirror", json!({"ids": [a, b], "axis": [[0, 0], [0, 1000]]}));
     assert_eq!(all(&mut s, &dims), kept);
+}
+
+/// Types for the footings below: a pad 1200 along its angle by 800 across it, and a strip 600 wide.
+fn footing_types(s: &mut Session) {
+    run(s, "type", json!({"category": "footing", "name": "Pad", "width": 1200, "depth": 800}));
+    run(s, "type", json!({"category": "stripfooting", "name": "Strip", "width": 600, "depth": 300}));
+}
+
+/// A dimension between the lines `a` and `b` of elements, through `at`.
+fn between(s: &mut Session, a: (Id, &str), b: (Id, &str), at: [f64; 2]) -> Id {
+    id_of(&run(s, "dimension", json!({"refs": [{"id": a.0, "face": a.1}, {"id": b.0, "face": b.1}], "at": at})))
+}
+
+#[test]
+fn a_dimension_measures_an_isolated_footings_faces_and_follows_it() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    let pad = id_of(&run(&mut s, "footing", json!({"at": [0, 0], "type": "Pad"})));
+    let other = id_of(&run(&mut s, "footing", json!({"at": [5000, 0], "type": "Pad"})));
+    let deep = between(&mut s, (pad, "left"), (pad, "right"), [-1000.0, 0.0]);
+    let wide = between(&mut s, (pad, "start"), (pad, "end"), [0.0, -1000.0]);
+    let apart = between(&mut s, (pad, "across"), (other, "across"), [2500.0, -1000.0]);
+    let all = |s: &mut Session| [deep, wide, apart].map(|d| values(s, d));
+    assert_eq!(all(&mut s), [json!([800.0]), json!([1200.0]), json!([5000.0])]);
+    // Its type made bigger, and a footing moved.
+    run(&mut s, "type", json!({"category": "footing", "name": "Pad", "width": 1500, "depth": 1000}));
+    run(&mut s, "move", json!({"ids": [other], "by": [250, 0]}));
+    assert_eq!(all(&mut s), [json!([1000.0]), json!([1500.0]), json!([5250.0])]);
+    // A point on a face finds it, and a corner as an endpoint.
+    let near = run(&mut s, "dimension", json!({"refs": [[760, 100], [4490, 100]], "at": [2500, -1500]}));
+    assert_eq!(near["values"], json!([3750.0]));
+    let ends = json!({"refs": [{"endpoint": [-745, 495]}, {"endpoint": [745, 505]}], "at": [0, 1500]});
+    assert_eq!(run(&mut s, "dimension", ends)["values"], json!([1500.0]));
+    // A round one has its centre lines and its edge.
+    run(&mut s, "type", json!({"category": "footing", "name": "Round", "width": 900, "round": true}));
+    let round = id_of(&run(&mut s, "footing", json!({"at": [0, 5000], "type": "Round"})));
+    let e = err(&mut s, "dimension", json!({"refs": [{"id": round, "face": "left"}, {"id": round, "face": "right"}], "at": [-1000, 5000]}));
+    assert!(e.contains("round footing"), "{e}");
+}
+
+#[test]
+fn a_dimension_measures_a_strip_footings_faces_and_follows_it() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    // An L: east, then north.
+    let ids = run(&mut s, "strip_footing", json!({"points": [[0, 0], [6000, 0], [6000, 4000]], "type": "Strip"}))["ids"].clone();
+    let (south, east) = (ids[0].as_u64().unwrap(), ids[1].as_u64().unwrap());
+    let wide = between(&mut s, (south, "left"), (south, "right"), [-1000.0, 0.0]);
+    let long = between(&mut s, (south, "start"), (east, "right"), [3000.0, -1000.0]);
+    assert_eq!([wide, long].map(|d| values(&mut s, d)), [json!([600.0]), json!([6300.0])]);
+    // Its outer face runs to the corner the plan draws, where the two are mitred.
+    let corner = crate::model::Reference {
+        point: Some(crate::model::End::End),
+        ..crate::model::Reference::line(s.model.guid(south), crate::model::Face::Right)
+    };
+    let at = s.model.reference_point(&corner).unwrap();
+    assert!(at.dist(crate::geom::P2(6300.0, -300.0)) < 1e-6, "{at:?}");
+    run(&mut s, "type", json!({"category": "stripfooting", "name": "Strip", "width": 750}));
+    assert_eq!([wide, long].map(|d| values(&mut s, d)), [json!([750.0]), json!([6375.0])]);
+    // Points on its faces find them.
+    let near = run(&mut s, "dimension", json!({"refs": [[3000, 380], [3000, -370]], "at": [-1500, 0]}));
+    assert_eq!(near["values"], json!([750.0]));
+    // Mirrored, it keeps them on the faces they were on.
+    run(&mut s, "mirror", json!({"ids": [south, east], "axis": [[0, 0], [1000, 0]]}));
+    assert_eq!([wide, long].map(|d| values(&mut s, d)), [json!([750.0]), json!([6375.0])]);
+    let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(wide) else { panic!("no dimension") };
+    let faces: Vec<_> = d.refs.iter().map(|r| r.face).collect();
+    assert_eq!(faces, [crate::model::Face::Right, crate::model::Face::Left]);
+    let e = err(&mut s, "dimension", json!({"refs": [{"id": south, "face": "across"}, {"id": south}], "at": [0, 0]}));
+    assert!(e.contains("strip"), "{e}");
+}
+
+#[test]
+fn a_point_on_a_wall_over_its_footing_is_still_on_the_wall() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    // The footing is there first: its centre line lies with the wall's.
+    let strip = made(&run(&mut s, "strip_footing", json!({"points": [[0, 0], [6000, 0]], "type": "Strip"})));
+    let wall = made(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]})));
+    let far = made(&run(&mut s, "wall", json!({"points": [[0, 4000], [6000, 4000]]})));
+    let d = run(&mut s, "dimension", json!({"refs": [[3000, 0], [3000, 4000]], "at": [-1000, 2000]}));
+    let of = |s: &Session, d: &Value| {
+        let refs = crate::commands::element_json(&s.model, id_of(d))["refs"].clone();
+        [0, 1].map(|i| refs[i]["id"].clone())
+    };
+    let [wall, far, strip] = [wall, far, strip].map(|id| json!(s.model.guid(id)));
+    assert_eq!(of(&s, &d), [wall, far.clone()]);
+    // Its own edge, which the wall's faces don't reach, is the footing's.
+    let d = run(&mut s, "dimension", json!({"refs": [[3000, 305], [3000, 4000]], "at": [-1500, 2000]}));
+    assert_eq!((d["values"].clone(), of(&s, &d)), (json!([3700.0]), [strip, far]));
+    // Under the plan's view depth it isn't there to find.
+    run(&mut s, "strip_footing", json!({"points": [[0, 9000], [6000, 9000]], "type": "Strip", "offset": -1500}));
+    let e = err(&mut s, "dimension", json!({"refs": [[3000, 9300], [3000, 8700]], "at": [-1000, 9000]}));
+    assert!(e.contains("no wall face"), "{e}");
+}
+
+#[test]
+fn a_project_with_a_dimension_of_a_footing_opens_as_it_was() {
+    let mut s = Session::new();
+    footing_types(&mut s);
+    let strip = made(&run(&mut s, "strip_footing", json!({"points": [[0, 0], [6000, 0]], "type": "Strip"})));
+    let d = between(&mut s, (strip, "left"), (strip, "right"), [-1000.0, 0.0]);
+    // A build that reads up to 75 refuses the file as one from a newer BIMCraft.
+    let file: Value = serde_json::from_str(&s.model.to_json().unwrap_or_default()).unwrap_or_default();
+    assert!(file["format"].as_u64().is_some_and(|f| f >= 76), "{}", file["format"]);
+    let (m, left_out) = Model::read(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(crate::commands::element_json(&m, d)["values"], json!([600.0]));
 }
 
 #[test]

@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>DetailView</title>
 <g transform="translate(-0.04 0.82) scale(1.3198)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<rect x="2.8" y="11" width="10.5" height="9.3" rx="2.4" fill="#f4f4f2"/>
-<path d="M11.5 11.2l3.3-3.1" fill="none"/>
-<circle cx="17.7" cy="6.5" r="3.8" fill="#dededc"/>
-<path d="M14.4 6.5H21" fill="none" stroke-width="1.1"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.8" y="11" width="10.5" height="9.3" rx="2.4" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.796"/>
+<path d="M11.5 11.2l3.3-3.1" fill="none" stroke="#1F2021" stroke-width="2.2"/>
+<path d="M11.5 11.2l3.3-3.1" fill="none" stroke="#8C95A3" stroke-width="1.06"/>
+<circle cx="17.7" cy="6.5" r="3.8" fill="#3A88EE" stroke="#1F2021" stroke-width="0.796"/>
+<path d="M14.4 6.5H21" fill="none" stroke-width="0.833" stroke="#1F2021"/>
 </g>
 </g>
 </svg>

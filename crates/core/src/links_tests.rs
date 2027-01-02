@@ -127,6 +127,56 @@ fn a_kind_it_has_no_tab_for_is_refused() {
     assert!(e.contains("projects, ifc, cad, pdf, images, clouds or models"), "{e}");
 }
 
+/// The corners of the box `r` says a view is cut to.
+fn corners(r: &Value) -> ([f64; 3], [f64; 3]) {
+    let at = |k: &str| std::array::from_fn(|i| r[k][i].as_f64().unwrap_or_else(|| panic!("{k} of {r}")));
+    (at("min"), at("max"))
+}
+
+/// Issue 1207: a section box turned on is fitted round what the 3D view draws, its links' elements too, with nothing or
+/// with little of the project's own beside them.
+#[test]
+fn a_section_box_is_fitted_round_the_links_too() {
+    let dir = dir("section-box");
+    let path = architect(&dir, "Architecture.bimc");
+    let mut s = Session::new();
+    run(&mut s, "link", json!({"path": path, "at": [20_000, 0]}));
+    let (lo, hi) = corners(&run(&mut s, "section_box", json!({})));
+    assert!((lo[0] - 19_600.0).abs() < 1.0 && (hi[0] - 28_400.0).abs() < 1.0, "300 mm clear of the link's walls: {lo:?} {hi:?}");
+    // Beside a small wall of the project's own, round the two.
+    let mut s = Session::new();
+    run(&mut s, "link", json!({"path": path, "at": [20_000, 0]}));
+    run(&mut s, "wall", json!({"points": [[0, 0], [1000, 0]]}));
+    let (lo, hi) = corners(&run(&mut s, "section_box", json!({})));
+    assert!(lo[0] <= -300.0 && hi[0] > 28_300.0 && hi[1] > 6300.0, "{lo:?} {hi:?}");
+    // An unloaded link isn't drawn, so it isn't boxed.
+    let mut s = Session::new();
+    let link = run(&mut s, "link", json!({"path": path}))["id"].clone();
+    run(&mut s, "unload", json!({"id": link}));
+    let e = s.execute("section_box", &json!({})).unwrap_err();
+    assert!(e.contains("nothing in the project"), "{e}");
+}
+
+/// Issue 1207: what a view doesn't limit is the extent of what is drawn, links too; what it limits is still its own.
+#[test]
+fn orient_to_view_boxes_the_links_too() {
+    let dir = dir("orient");
+    let path = architect(&dir, "Architecture.bimc");
+    let mut s = Session::new();
+    run(&mut s, "link", json!({"path": path, "at": [20_000, 0]}));
+    run(&mut s, "wall", json!({"points": [[0, 0], [1000, 0]]}));
+    let r = run(&mut s, "orient_to_view", json!({"to": "Level 1"}));
+    let (lo, hi) = corners(&r["section_box"]);
+    assert!(lo[0] <= -300.0 && hi[0] > 28_300.0 && hi[1] > 6300.0, "{r}");
+    let level = s.model.view_named("Level 1").unwrap();
+    assert_eq!(hi[2], s.model.plan_range(level).cut, "its cut plane is its own: {r}");
+    // A section looking north without a far clip reaches the link's far wall.
+    let id = run(&mut s, "section", json!({"start": [-1000, 3000], "end": [30_000, 3000]}))["id"].clone();
+    run(&mut s, "modify", json!({"id": id, "depth": null}));
+    let r = run(&mut s, "orient_to_view", json!({"to": id}));
+    assert!(corners(&r["section_box"]).1[1] > 6300.0, "{r}");
+}
+
 /// How many walls the views draw: the project's and its links'.
 fn walls_seen(s: &Session) -> usize {
     let seen = crate::link::seen(&s.model);

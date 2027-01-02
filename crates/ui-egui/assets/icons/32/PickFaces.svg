@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>PickFaces</title>
 <g transform="translate(-0.67 -0.33) scale(1.3333)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M12 3 21 7.5 13 11.5 4 7Z" fill="#f4f4f2"/>
-<path d="M4 7 13 11.5 13 21.5 4 17Z" fill="#b3b3b1"/>
-<path d="M13 11.5 21 7.5 21 17.5 13 21.5Z" fill="#dededc"/>
-<path d="M15 13.3h3.4 M16.7 11.6v3.4" fill="none"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3 21 7.5 13 11.5 4 7Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.788"/>
+<path d="M4 7 13 11.5 13 21.5 4 17Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.788"/>
+<path d="M13 11.5 21 7.5 21 17.5 13 21.5Z" fill="#3A88EE" stroke="#1F2021" stroke-width="0.788"/>
+<path d="M15 13.3h3.4 M16.7 11.6v3.4" fill="none" stroke="#1F2021" stroke-width="0.825"/>
 </g>
 </g>
 </svg>

@@ -206,7 +206,9 @@ pub fn preview(m: &Model, id: Id, handle: Handle, to: P2, z: f64) -> Vec<Vec<P3>
             let (lo, hi) = mid(lo, hi);
             let by = if handle == Handle::Place { to - c.at } else { P2(0.0, 0.0) };
             let ring = m.column_outline(e);
-            [lo, hi].iter().map(|h| ring.iter().map(|q| [q.0 + by.0, q.1 + by.1, *h]).collect()).collect()
+            // One that leans stands over another point at each height.
+            let over = |h: f64| m.column_at(e, h) - c.at + by;
+            [lo, hi].iter().map(|h| ring.iter().map(|q| [q.0 + over(*h).0, q.1 + over(*h).1, *h]).collect()).collect()
         }
         // A scope box: its outline round its bottom and round its top, the face held where the pointer is.
         Some(Element::ScopeBox(b)) => {

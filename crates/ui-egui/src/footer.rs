@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::graphics::{self, ANNOTATION, Detail, Group, MODEL, VisualStyle};
-use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::model::{Id, Model};
 use egui::{
     Color32, FontId, Frame, Key, Margin, Popup, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder,
     WidgetInfo, pos2, vec2,
@@ -33,7 +33,7 @@ pub(crate) struct Temp {
     elements: BTreeSet<Id>,
     categories: BTreeSet<String>,
     /// What the view hides for good is drawn instead, in magenta.
-    reveal: bool,
+    pub(crate) reveal: bool,
     /// The 3D view's section box for now, Linked 3D View's: what the plan it follows shows (`section_box.rs`).
     pub(crate) section_box: Option<([f64; 3], [f64; 3])>,
 }
@@ -48,6 +48,8 @@ impl Temp {
 pub(crate) struct Shadow {
     base: Arc<Model>,
     sheet: Sheet,
+    /// The 3D view it is of: they all open on the one sheet, and each hides its own.
+    three_d: Option<Id>,
     temp: Temp,
     /// The scale it is drawn at in place of its own, on a sheet.
     scale: Option<f64>,
@@ -102,7 +104,7 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp, s
         Sheet::View3D => (three_d.map_or_else(|| json!("{3D}"), |id| json!(id)), three_d.or_else(|| base.default_3d())),
         Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => return Ok(Arc::clone(base)),
     };
-    let drawn = |id: &Id| base.elements.get(id).is_some_and(|e| graphics::draws(base, e));
+    let drawn = |i: &Id| graphics::draws_in(base, id, *i);
     let mut p = json!({
         "view": view,
         "hide_elements": temp.elements.iter().copied().filter(drawn).collect::<Vec<_>>(),
@@ -118,14 +120,14 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp, s
         let cats: Vec<&str> = g.categories.iter().filter(|(_, o)| o.hidden).map(|(c, _)| c.as_str()).collect();
         let els: Vec<Id> =
             g.elements.iter().filter(|(_, o)| o.hidden).filter_map(|(g, _)| base.elements.id(g)).filter(|i| drawn(i)).collect();
-        // Each of them, and each element of a category hidden, in magenta.
+        // Each of them, and each element of a category hidden (the view's section box of its own), in magenta.
         let paint = json!({"projection": {"color": REVEALED}, "cut": {"color": REVEALED}});
         // Hidden with its own category, or with `component`, which an older project may say of all of them.
-        let hidden_whole = |e: &Element| {
-            let c = graphics::category_of(base, e);
-            cats.contains(&c) || (graphics::COMPONENTS.contains(&c) && cats.contains(&graphics::COMPONENT))
+        let hidden_whole = |i: &Id| {
+            graphics::category_in(base, id, *i)
+                .is_some_and(|c| cats.contains(&c) || (graphics::COMPONENTS.contains(&c) && cats.contains(&graphics::COMPONENT)))
         };
-        let by_category = base.elements.iter().filter(|(_, e)| hidden_whole(e)).map(|(i, _)| *i);
+        let by_category = base.elements.keys().copied().filter(hidden_whole);
         if !cats.is_empty() {
             p["show"] = json!(cats);
         }
@@ -165,17 +167,19 @@ impl BimApp {
             return base;
         }
         let temp = temp.unwrap_or_default();
+        let three_d = self.active_3d();
         if let Some(s) = &self.shadow
             && s.sheet == self.sheet
+            && s.three_d == three_d
             && s.temp == temp
             && s.scale == scale
             && Arc::ptr_eq(&s.base, &base)
         {
             return Arc::clone(&s.model);
         }
-        match shadowed(&base, self.sheet, self.active_3d(), &temp, scale) {
+        match shadowed(&base, self.sheet, three_d, &temp, scale) {
             Ok(model) => {
-                self.shadow = Some(Shadow { base, sheet: self.sheet, temp, scale, model: Arc::clone(&model) });
+                self.shadow = Some(Shadow { base, sheet: self.sheet, three_d, temp, scale, model: Arc::clone(&model) });
                 model
             }
             Err(e) => {
@@ -201,11 +205,13 @@ impl BimApp {
             false => t.elements.extend(picked.0),
         }
         self.selection.clear();
+        self.section_box_sel = None;
     }
 
     /// Temporary Isolate Element (HI), or with `category`, Isolate Category (IC): all but what is selected goes.
     pub(crate) fn temp_isolate(&mut self, category: bool) {
         let Some((elements, categories)) = self.temp_picked() else { return };
+        let view = self.active_view_id();
         let m = &self.session.model;
         let t = self.temporary.entry(self.sheet).or_default();
         let kept = |id: &Id| !elements.contains(id);
@@ -213,16 +219,16 @@ impl BimApp {
             true => {
                 (BTreeSet::new(), MODEL.iter().chain(&ANNOTATION).filter(|c| !categories.contains(**c)).map(|c| c.to_string()).collect())
             }
-            false => (m.elements.iter().filter(|(id, e)| graphics::draws(m, e) && kept(id)).map(|(id, _)| *id).collect(), BTreeSet::new()),
+            false => (m.elements.keys().copied().filter(|id| graphics::draws_in(m, view, *id) && kept(id)).collect(), BTreeSet::new()),
         };
         self.selection.clear();
+        self.section_box_sel = None;
     }
 
     /// What is selected, and its categories, when the view has graphics and something drawn is selected; else says why not.
     fn temp_picked(&mut self) -> Option<(BTreeSet<Id>, BTreeSet<&'static str>)> {
         let m = Arc::clone(&self.session.model);
-        let elements: BTreeSet<Id> =
-            self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::draws(&m, e))).collect();
+        let elements: BTreeSet<Id> = self.drawn_selection(&m).into_iter().collect();
         if self.graphic_view().is_none() {
             self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return None;
@@ -231,7 +237,8 @@ impl BimApp {
             self.status = Status { text: t("select what to hide or isolate first").into(), error: true, folders: Vec::new() };
             return None;
         }
-        let categories = elements.iter().filter_map(|id| m.elements.get(id)).map(|e| graphics::category_of(&m, e)).collect();
+        let view = self.active_view_id();
+        let categories = elements.iter().filter_map(|id| graphics::category_in(&m, view, *id)).collect();
         Some((elements, categories))
     }
 

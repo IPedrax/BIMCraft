@@ -19,9 +19,10 @@ without the new fields draws as it always did. `render::material_surface` and `r
 `Material::fills` and `fills_mut` are every fill pattern a material names: use them wherever a fill pattern's name is checked or renamed.
 The drop-downs show each pattern through `render::pattern_swatch`.
 
-A surface's ready-made pattern (`surface`: brick, crosshatch) shows in plans only; one of the project's fill patterns shows on walls,
-roofs, floors and ceilings in [elevations and sections](views-and-graphics.md#surface-patterns-in-elevations) too. The window's
-menu says so over each group.
+A surface's pattern of lines, ready-made (`surface`: brick, crosshatch) or one of the project's fill patterns, shows on walls, roofs,
+floors and ceilings in plans and in [elevations and sections](views-and-graphics.md#surface-patterns-in-elevations) alike. One that
+isn't lines (solid, concrete, insulation) and an image fill show in plans only: the window's list says so on its row, and a warning
+stands under the one chosen.
 
 ## Priority
 
@@ -57,6 +58,60 @@ texture. Grass has its picture as its texture in 3D, and in plan its surface pat
 (`fills::GRASS`: tufts of two or three short strokes at 60°, `///`, in two sets on spacings that never line up, so they
 read as scattered) in dark green (`GRASS_PEN`), as a site plan draws a lawn. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
 project stays small. Water is 50% transparent (`WATER_TRANSPARENCY`). The sources and licences are in that folder's README and in NOTICE. Paving is CC BY 3.0 and must stay credited.
+
+## How a picture lies on a surface
+
+Nobody says how a texture is mapped: the 3D view tells it from the surface. A flat face takes its picture across its own plane
+(`view3d::basis`). A curved one is looked at whole (`view3d/lay.rs`), and its picture rolled round it at its real size, one lay
+(`Lay`) for all its facets:
+
+| The surface | What tells it | Across | Up |
+| --- | --- | --- | --- |
+| Cylinder (a curved wall's side, a round column, a vault) | its normals are square to one axis, its corners on a circle | round it by its radius; along it where it lies | along its axis; round it where it lies |
+| Cone (a curved wall that leans) | its normals make one angle with an axis | round it by its middle radius | up its slope |
+| Sphere (a dome) | its corners are one distance from a point | round it by its radius | from its equator |
+| Extrusion of another smooth outline (a box with rounded corners) | its normals are square to one axis | along the outline | along its axis |
+| Anything else (a ring, a sweep round a bend) | none of these | as a flat face turned to the side each facet faces the most | the same |
+
+- **Where it starts.** Up is counted from the project's zero, so a curved wall's courses are level with the straight wall's beside it.
+  Round a curved wall the picture starts at the wall's middle, where its surface pattern in an elevation does (`fills/round.rs`).
+  Round anything else it starts at the middle of what there is of it; all the way round, at its front, its seam behind. The size is
+  never stretched to close on a seam. A placed component's curved surfaces are laid in its own axes, so its picture turns with it.
+  An extrusion's widest flat lies as a flat face, and the rest goes on from there.
+- **On a cone** only the middle height is true to size across: a brick is as much wider at the foot as the wall is. On a sphere
+  bricks close up toward the pole.
+- **What it costs.** It is worked out once, where an element's triangles are made, for its triangles that are textured *and* curved.
+  A round side drawn as flat facets (a round column, a slab edge along an arc) counts, told by facets that turn a little from the
+  next. An element with none is told by one look at them and holds nothing (`Span::laid`); an edit works out those it makes again, and
+  keeps the others'. A card gets the lays once with the mesh (`gpu::Lay`, a vertex naming its own with `LAID`), never as the camera
+  turns, and copies of a round component share their shape's.
+- Known limits: a toposolid's top keeps the plan's axes; a stretched copy (a run's tube) with a texture is drawn of its own triangles.
+
+### Align Material
+
+One face can be told otherwise: where its picture and its surface pattern start, how far they are turned and how many times as big
+they are. The two share it, so bricks lined up in an elevation are lined up in the 3D view. `align_material` `{id, at, normal?,
+origin?, angle?, scale?}` tells a face, `reset: true` puts it back. In the window it is **Align Material** in the right click menu of
+what is selected (`ui-egui/src/align_material.rs`), in plans, ceiling plans, sections, elevations and the 3D view: the face under the
+cursor lights and a click takes it; then its point is dragged to where the material starts (a corner of the face draws it in, Alt
+lets it by), and the end of the line from it turns the material (Shift by 15°) and, dragged longer or shorter, scales it. The Options
+Bar takes both as numbers, and Reset. Finish (Enter) keeps it all as one undo step, Cancel (Esc) puts the face back.
+
+To run a straight wall's bricks on round a curved one, start both faces at the corner they share.
+
+- **Where it is kept** (`view3d/face_align.rs`): where a face's surface pattern always kept it, plus a scale: a wall's sides and a
+  pitched roof's slopes in `surface_patterns` (`scale`), the top of a floor, a ceiling and a toposolid in `pattern_origin`,
+  `pattern_angle` and `pattern_scale`. So Align, Rotate, Move and the padlock of patterns work on it too, and what they do shows in
+  the 3D view. Any other face (a wall's end, a column's side, a slab's edge, a face of a component) is an entry of the element's
+  `params` under `Material Alignment`: a point of the face, its normal, the start, the angle and the scale, in the element's own axes,
+  so it moves, turns and copies with the element. The entry finds its face again by that point and normal: the nearest face that looks
+  the same way. An element keeps 256 of them at most.
+- **What it costs.** A face told nothing is laid as above, and nobody asks it anything: an element is looked at once (`told`) when its
+  triangles are made, and only the faces it names are laid otherwise (`compose`), in the same `Span::laid`. An edit makes that one
+  element again.
+- **A picture at another size** looks up in the level of its pixels that suits the size it is drawn at (`Lay::scale`), in both painters.
+
+Tests: `view3d/face_align_tests.rs`, `ui-egui/src/tests/align_material.rs`; for the lays, `view3d/lay_tests.rs`; `the_card_rolls_a_picture_round_a_curved_surface_as_the_processor_does`.
 
 ## Physical properties
 
